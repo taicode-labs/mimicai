@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 
 import { UserError } from '@errors'
+import { resolveDataDirectory } from '@helpers/data-directory'
 import { DEFAULT_DATASET_VERSION, sha256Buffer } from '@helpers/dataset'
 import type { CassetteSummary } from '@modules/cassette/schema'
 import type { CassetteService } from '@modules/cassette/service'
@@ -57,29 +57,6 @@ interface RemoteState {
   protocols: ProtocolView[]
   fetchedAt: Date | null
   error: string | null
-}
-
-const HERE = dirname(fileURLToPath(import.meta.url))
-
-/** dataDir 允许相对路径；从 cwd 逐级向上找带 index.json 的目录，兼容 dev / build / Docker。 */
-async function resolveDataDir(configured: string): Promise<string> {
-  if (isAbsolute(configured)) return configured
-  const bases = [
-    process.cwd(),
-    resolve(process.cwd(), '../..'),
-    resolve(process.cwd(), '../../..'),
-    resolve(HERE, '../../../..'),
-  ]
-  for (const base of bases) {
-    const candidate = resolve(base, configured)
-    try {
-      await readFile(join(candidate, 'index.json'), 'utf8')
-      return candidate
-    } catch {
-      // 继续尝试下一个候选目录
-    }
-  }
-  return resolve(process.cwd(), configured)
 }
 
 function toEntries(
@@ -184,7 +161,7 @@ export function createDatasetService(
   let remote: RemoteState = { entries: [], protocols: [], fetchedAt: null, error: null }
 
   function directory(): Promise<string> {
-    if (resolvedDir === null) resolvedDir = resolveDataDir(dataDir)
+    if (resolvedDir === null) resolvedDir = resolveDataDirectory(dataDir)
     return resolvedDir
   }
 

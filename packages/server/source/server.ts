@@ -12,6 +12,7 @@ import { runnerRoutes } from './modules/runner/index'
 import { taskRoutes } from './modules/task/index'
 import { adminAuthPlugin } from './plugins/admin-auth'
 import { protocolPlugin } from './plugins/protocol'
+import { seedSyncPlugin } from './plugins/seed-sync'
 import { services } from './services/index'
 import { stores } from './stores/index'
 
@@ -31,7 +32,7 @@ export const server = defineServer({
   stores,
   configs,
   services,
-  plugins: [adminAuthPlugin, protocolPlugin],
+  plugins: [adminAuthPlugin, protocolPlugin, seedSyncPlugin],
   routes: [
     ...cassetteRoutes,
     ...datasetRoutes,

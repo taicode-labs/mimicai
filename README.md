@@ -42,7 +42,9 @@ Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。MimicAI 容器内由 Ngi
 | `http://localhost:8451/v1` | 模拟 AI 上游入口 |
 | `http://localhost:8451/health` | API 健康检查 |
 
-首次启动时，API 会自动执行 `prisma migrate deploy`。PostgreSQL 数据保存在 `mimicai-postgres` volume 中；自动生成的网关密钥保存在 `mimicai-state` volume 中，请保留该卷，否则已加密保存的网关 API Key 将无法解密。仓库自带的测试数据是只读素材，需要在控制台「测试数据」页安装后才会写入当前数据库。
+首次启动时，API 会自动执行 `prisma migrate deploy`，并幂等初始化内置网关「MimicAI 内置」、`openai-chat-tiny` 自测数据和「MimicAI 自测」任务。启动后在「测试任务」直接运行自测任务，即可验证回放数据面、基础延迟探测和实时报告链路。其余仓库测试数据仍需在「测试数据」页安装后才会写入当前数据库。
+
+PostgreSQL 数据保存在 `mimicai-postgres` volume 中；自动生成的网关密钥保存在 `mimicai-state` volume 中，请保留该卷，否则已加密保存的网关 API Key 将无法解密。
 
 常用维护命令：
 
@@ -131,7 +133,7 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 - **概览** `/overview`：查看最近回放指标、接入流程示意图与资源数量，并按接入说明把目标网关指向 MimicAI。
 - **网关管理** `/gateways`：统一维护被测网关名称、加密保存的 API Key，以及各已注册协议对应的请求入口地址。
 - **请求观测** `/observations`：查看经过 MimicAI 的回放请求、命中的 cassette、延迟、速度、usage、状态和错误。
-- **测试任务** `/tasks`：从已有网关中选择目标网关，再通过分步表单创建手动、一次性或 cron 任务，配置协议、协议参数、模型、测试数据、时延预设、并发、预热、超时和基础延迟探测。任务只保存网关引用，不保存网关地址或 API Key。
+- **测试任务** `/tasks`：从已有网关中选择目标网关，再通过分步表单创建手动、一次性或 cron 任务，配置协议、协议参数、模型、测试数据、时延预设、并发、预热、超时和基础延迟探测。任务只保存网关引用，不保存网关地址或 API Key；任一任务都可以一键复制为独立副本，定时任务的副本默认停用。内置自测任务不可编辑或删除，但可以运行和复制。
 - **测试报告** `/reports`：查看实时聚合指标；独立详情页 `/reports/:runId` 每 2 秒静默刷新运行状态与逐请求记录，展示基础探测、延迟校正、生成速度与吞吐速度曲线，并支持导出 Markdown 报告和完整 CSV 原始数据。
 - **测试数据** `/datasets`：按协议筛选、安装内置数据集、上传自定义 cassette，或刷新并安装官方索引中的数据集。
 - **时延预设** `/profiles`：维护可复用的延迟、速度及抖动比例，供回放请求和测试任务引用。

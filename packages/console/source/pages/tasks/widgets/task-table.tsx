@@ -1,4 +1,4 @@
-import { ListChecksIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react'
+import { CopyIcon, ListChecksIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
 import {
@@ -29,6 +29,7 @@ interface TaskTableProps {
   readonly loading: boolean
   readonly runningTaskId: string | null
   readonly onRun: (task: TestTaskView) => void
+  readonly onCopy: (task: TestTaskView) => void
   readonly onEdit: (task: TestTaskView) => void
   readonly onDelete: (task: TestTaskView) => void
   readonly onCreate: () => void
@@ -41,6 +42,7 @@ export function TaskTable(props: TaskTableProps) {
     loading,
     runningTaskId,
     onRun,
+    onCopy,
     onEdit,
     onDelete,
     onCreate,
@@ -55,6 +57,7 @@ export function TaskTable(props: TaskTableProps) {
       cell: (row) => (
         <div className="flex min-w-0 max-w-[240px] items-center gap-2">
           <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
+          {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
           {row.enabled ? null : <Badge variant="secondary" className="shrink-0">已停用</Badge>}
         </div>
       ),
@@ -302,17 +305,22 @@ export function TaskTable(props: TaskTableProps) {
             disabled={runningTaskId === row.id}
             onClick={() => onRun(row)}
           />
-          <ListAction
-            icon={<PencilIcon />}
-            label="编辑"
-            onClick={() => onEdit(row)}
-          />
-          <ListAction
-            icon={<Trash2Icon />}
-            label="删除"
-            tone="danger"
-            onClick={() => onDelete(row)}
-          />
+          <ListAction icon={<CopyIcon />} label="复制" onClick={() => onCopy(row)} />
+          {row.builtIn ? null : (
+            <>
+              <ListAction
+                icon={<PencilIcon />}
+                label="编辑"
+                onClick={() => onEdit(row)}
+              />
+              <ListAction
+                icon={<Trash2Icon />}
+                label="删除"
+                tone="danger"
+                onClick={() => onDelete(row)}
+              />
+            </>
+          )}
         </ListActions>
       ),
     },

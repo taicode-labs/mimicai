@@ -142,6 +142,7 @@ const STEP_FIELDS: readonly (readonly (keyof TaskFormValues)[])[] = [
 interface TaskFormDialogProps {
   readonly open: boolean
   readonly task: TestTaskView | null
+  readonly template: TestTaskView | null
   readonly gateways: readonly GatewayView[]
   readonly cassettes: readonly CassetteSummary[]
   readonly profiles: readonly TimingProfile[]
@@ -188,6 +189,15 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     runAt: task.mode === 'once' ? toDateTimeLocal(task.nextRunTime) : '',
     streaming: task.streaming,
     enabled: task.enabled,
+  }
+}
+
+function toCopiedFormValues(template: TestTaskView): TaskFormValues {
+  const values = toFormValues(template)
+  return {
+    ...values,
+    name: `${template.name} 副本`,
+    enabled: values.mode === 'manual' ? values.enabled : false,
   }
 }
 
@@ -365,6 +375,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const {
     open,
     task,
+    template,
     gateways,
     cassettes,
     profiles,
@@ -391,6 +402,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       form.reset(toFormValues(task))
       return
     }
+    if (template !== null) {
+      form.reset(toCopiedFormValues(template))
+      return
+    }
     const initialGateway = gateways[0]
     const initialProtocol = initialGateway?.endpoints[0]?.protocol
       ?? protocols[0]?.id
@@ -402,11 +417,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       protocol: initialProtocol,
       path: protocolDefaultPath(descriptor, EMPTY_TASK.model, EMPTY_TASK.streaming),
     })
-  }, [form, gateways, open, protocols, task])
+  }, [form, gateways, open, protocols, task, template])
 
   const values = form.watch()
   const errors = form.formState.errors
   const editing = task !== null
+  const copying = template !== null
   const lastStep = TASK_STEPS.length - 1
   const currentStep = TASK_STEPS[step] ?? TASK_STEPS[0]
   const gatewayId = values.gatewayId
@@ -588,8 +604,14 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
       <DialogContent className="h-[min(88dvh,54rem)] sm:max-w-(--dialog-width-2xl)">
         <DialogHeader className="border-b border-border px-5 py-4">
-          <DialogTitle>{editing ? '编辑测试任务' : '新建测试任务'}</DialogTitle>
-          <DialogDescription>按步骤完成目标网关、请求与调度配置；开始运行时会先测量同协议基础延迟。</DialogDescription>
+          <DialogTitle>
+            {editing ? '编辑测试任务' : copying ? '复制测试任务' : '新建测试任务'}
+          </DialogTitle>
+          <DialogDescription>
+            {copying
+              ? '已带入原任务配置并创建独立副本；定时副本默认停用，确认后再启用。'
+              : '按步骤完成目标网关、请求与调度配置；开始运行时会先测量同协议基础延迟。'}
+          </DialogDescription>
         </DialogHeader>
 
         <nav
@@ -1267,7 +1289,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               loading={saving}
               loadingText="正在保存…"
             >
-              {editing ? '保存修改' : '创建任务'}
+              {editing ? '保存修改' : copying ? '创建副本' : '创建任务'}
             </LoadingButton>
           )}
         </DialogFooter>

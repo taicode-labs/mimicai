@@ -35,6 +35,7 @@ export function TasksPage() {
   const [mode, setMode] = useState<TaskModeFilter | undefined>()
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TestTaskView | null>(null)
+  const [template, setTemplate] = useState<TestTaskView | null>(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<TestTaskView | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
@@ -69,11 +70,19 @@ export function TasksPage() {
 
   function openCreate() {
     setEditing(null)
+    setTemplate(null)
     setFormOpen(true)
   }
 
   function openEdit(task: TestTaskView) {
     setEditing(task)
+    setTemplate(null)
+    setFormOpen(true)
+  }
+
+  function openCopy(task: TestTaskView) {
+    setEditing(null)
+    setTemplate(task)
     setFormOpen(true)
   }
 
@@ -89,6 +98,7 @@ export function TasksPage() {
       }
       setFormOpen(false)
       setEditing(null)
+      setTemplate(null)
     } catch (cause) {
       toaster.error(errorMessage(cause))
     } finally {
@@ -216,6 +226,7 @@ export function TasksPage() {
         loading={tasks.loading}
         runningTaskId={runningTaskId}
         onRun={(task) => { void runNow(task) }}
+        onCopy={openCopy}
         onEdit={openEdit}
         onDelete={setDeleting}
         onCreate={openCreate}
@@ -224,6 +235,7 @@ export function TasksPage() {
       <TaskFormDialog
         open={formOpen}
         task={editing}
+        template={template}
         gateways={gateways.gateways}
         cassettes={tasks.cassettes}
         profiles={tasks.profiles}
@@ -231,12 +243,16 @@ export function TasksPage() {
         saving={saving}
         onOpenChange={(open) => {
           setFormOpen(open)
-          if (!open) setEditing(null)
+          if (!open) {
+            setEditing(null)
+            setTemplate(null)
+          }
         }}
         onSubmit={save}
         onManageGateways={() => {
           setFormOpen(false)
           setEditing(null)
+          setTemplate(null)
           navigate({ to: '/gateways' })
         }}
       />
