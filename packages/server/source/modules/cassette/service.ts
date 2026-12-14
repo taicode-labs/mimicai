@@ -6,7 +6,7 @@ import { findMatch,indexEntry } from '@helpers/matcher'
 import { formatSseEvents } from '@helpers/sse'
 import type { EntryTiming, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
 import type { Prisma } from '@prisma/generated/client'
-import { DEFAULT_PROTOCOL_ID, inferProtocolFromPaths } from '@root/protocols'
+import { getProtocolAdapter, inferProtocolFromPaths } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -15,6 +15,28 @@ import type { CassetteImportBody, CassetteSummary, ParsedEntry } from './schema'
 import { parseImportEntries } from './schema'
 
 export type CassetteService = ReturnType<typeof createCassetteService>
+
+function resolveImportProtocol(explicit: string | undefined, paths: readonly string[]): string {
+  if (explicit !== undefined) {
+    if (getProtocolAdapter(explicit) === null) {
+      throw new UserError(
+        'UNSUPPORTED_PROTOCOL',
+        { protocol: explicit },
+        `协议「${explicit}」未在代码注册表中登记`,
+      )
+    }
+    return explicit
+  }
+  const inferred = inferProtocolFromPaths(paths)
+  if (inferred === null) {
+    throw new UserError(
+      'PROTOCOL_REQUIRED',
+      { paths: [...new Set(paths)] },
+      '无法从请求路径推断协议，请指定已注册协议或在代码中新增 ProtocolAdapter',
+    )
+  }
+  return inferred.id
+}
 
 function headerRecord(value: Prisma.JsonValue | null): Record<string, string> | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
@@ -209,9 +231,10 @@ export function createCassetteService(db: Database) {
     }
 
     const models = [...new Set(parsed.map((entry) => requestModel(entry.request.body)).filter((model): model is string => model !== null))]
-    const protocol = body.protocol
-      ?? inferProtocolFromPaths(parsed.map((entry) => entry.request.path))?.id
-      ?? DEFAULT_PROTOCOL_ID
+    const protocol = resolveImportProtocol(
+      body.protocol,
+      parsed.map((entry) => entry.request.path),
+    )
     const version = body.version ?? DEFAULT_DATASET_VERSION
     const sha256 = body.sha256 ?? sha256Json({
       name: body.name,

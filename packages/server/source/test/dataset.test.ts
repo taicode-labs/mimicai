@@ -52,12 +52,12 @@ describe('dataset management', () => {
       'anthropic-messages-heavy',
       'google-gemini-heavy',
     ]))
-    expect(body.data.protocols.map((item) => item.id)).toEqual(expect.arrayContaining([
+    expect(body.data.protocols.map((item) => item.id)).toEqual([
       'openai-chat',
       'openai-responses',
       'anthropic-messages',
       'google-gemini',
-    ]))
+    ])
     expect(body.data.list.every((item) => item.origin === 'builtin')).toBe(true)
     expect(body.data.list.every((item) => item.protocol !== '' && item.version === '1.0.0')).toBe(true)
     expect(body.data.list.every((item) => /^[a-f0-9]{64}$/.test(item.sha256))).toBe(true)
@@ -185,5 +185,51 @@ describe('dataset management', () => {
       },
     })
     expect(invalid.statusCode).toBe(400)
+  })
+
+  it('rejects protocols and paths that are not registered in code', async () => {
+    const unsupported = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/upload',
+      payload: {
+        name: 'unsupported-upload',
+        protocol: 'acme-completion',
+        entries: [{
+          request: { method: 'POST', path: '/v2/acme/complete', body: {} },
+          response: { status: 200, body: { ok: true } },
+        }],
+      },
+    })
+    expect(unsupported.statusCode).toBe(400)
+    expect(unsupported.json<{ status: string }>().status).toBe('UNSUPPORTED_PROTOCOL')
+
+    const unknownPath = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/upload',
+      payload: {
+        name: 'unknown-path-upload',
+        entries: [{
+          request: { method: 'POST', path: '/v2/acme/complete', body: {} },
+          response: { status: 200, body: { ok: true } },
+        }],
+      },
+    })
+    expect(unknownPath.statusCode).toBe(400)
+    expect(unknownPath.json<{ status: string }>().status).toBe('PROTOCOL_REQUIRED')
+
+    const importUnsupported = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: {
+        name: 'unsupported-import',
+        protocol: 'acme-completion',
+        entries: [{
+          request: { method: 'POST', path: '/v1/chat/completions', body: {} },
+          response: { status: 200, body: {} },
+        }],
+      },
+    })
+    expect(importUnsupported.statusCode).toBe(400)
+    expect(importUnsupported.json<{ status: string }>().status).toBe('UNSUPPORTED_PROTOCOL')
   })
 })

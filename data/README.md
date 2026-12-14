@@ -15,7 +15,8 @@ data/
 ## 约束
 
 - `index.json` 的 `schemaVersion` 固定为 `1`，顶层 `version` 和每个数据集的 `version` 使用 SemVer。
-- 协议 ID 只能包含小写字母、数字和连字符，并且必须先出现在 `index.json.protocols`。
+- 协议只支持代码扩展：必须先实现并登记 `ProtocolAdapter`，不能通过 `index.json` 或上传配置新增协议。
+- 协议 ID 只能包含小写字母、数字和连字符，并且必须已在代码注册表中登记；`index.json` 不允许包含顶层 `protocols` 字段。
 - 目录名、`cassette.name` 和 `cassette.protocol` 必须与索引一致。
 - `cassette.json` 使用 `schemaVersion: 1`，包含 `name`、`title`、`protocol`、`version`、`tags` 和至少一条 `entries`。
 - 索引中的 `sha256` 是 `cassette.json` 原始文件字节的 SHA-256。不要手工修改哈希。
@@ -46,7 +47,7 @@ pnpm run data:check
 
 ## 更新流程
 
-1. 在 `protocols/<protocol>/<dataset>/<version>/cassette.json` 添加或更新数据。
+1. 确认协议已在 `packages/server/source/protocols/index.ts` 的 `BUILTIN_ADAPTERS` 中登记，再在 `protocols/<protocol>/<dataset>/<version>/cassette.json` 添加或更新数据。
 2. 执行 `pnpm run data:build`，脚本会扫描全部 cassette、校验目录与元数据，并重写 `index.json` 中的数据集列表与 SHA-256。
 3. 检查 `data/index.json` 的差异并提交。CI 会执行 `pnpm run data:check`，索引过期或哈希不一致会直接失败。
 

@@ -70,49 +70,6 @@ export function getBuiltinProtocol(id: string): ProtocolView | null {
   return adapter === null ? null : descriptorOf(adapter)
 }
 
-export function resolveProtocol(
-  id: string,
-  fallback?: {
-    readonly title?: string | null
-    readonly description?: string | null
-    readonly requestPaths?: readonly string[]
-  },
-): ProtocolView {
-  const builtin = getBuiltinProtocol(id)
-  if (builtin !== null) {
-    return {
-      ...builtin,
-      title: fallback?.title?.trim() || builtin.title,
-      description: fallback?.description?.trim() || builtin.description,
-      requestPaths: fallback?.requestPaths !== undefined && fallback.requestPaths.length > 0
-        ? [...fallback.requestPaths]
-        : builtin.requestPaths,
-    }
-  }
-  return ProtocolDescriptorSchema.parse({
-    id,
-    title: fallback?.title?.trim() || id,
-    description: fallback?.description?.trim() || '',
-    requestPaths: fallback?.requestPaths ?? [],
-  })
-}
-
-/**
- * 合并内置协议与仓库声明的协议。协议元数据可按需覆盖展示信息，
- * 新协议不需要修改数据集或控制台业务代码。
- */
-export function mergeProtocols(
-  declarations: readonly Partial<ProtocolView>[] = [],
-): ProtocolView[] {
-  const byId = new Map<string, ProtocolView>()
-  for (const protocol of listBuiltinProtocols()) byId.set(protocol.id, protocol)
-  for (const declaration of declarations) {
-    if (declaration.id === undefined) continue
-    byId.set(declaration.id, resolveProtocol(declaration.id, declaration))
-  }
-  return [...byId.values()]
-}
-
 export function inferProtocolFromPath(path: string): ProtocolView | null {
   const adapter = inferProtocolAdapterFromPath(path)
   return adapter === null ? null : descriptorOf(adapter)
@@ -134,15 +91,6 @@ export function inferProtocolFromPaths(paths: readonly string[]): ProtocolView |
     const protocol = inferProtocolFromPath(path)
     if (protocol !== null) return protocol
   }
-  return null
-}
-
-export function inferProtocolFromFile(file: string): ProtocolView | null {
-  const normalized = file.toLowerCase()
-  if (normalized.includes('anthropic') || normalized.includes('messages')) return getBuiltinProtocol('anthropic-messages')
-  if (normalized.includes('responses')) return getBuiltinProtocol('openai-responses')
-  if (normalized.includes('gemini')) return getBuiltinProtocol('google-gemini')
-  if (normalized.includes('openai') || normalized.includes('chat')) return getBuiltinProtocol('openai-chat')
   return null
 }
 

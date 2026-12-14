@@ -9,7 +9,7 @@ import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import { runtimeConfig } from '@root/configs'
 import type { ProtocolView } from '@root/protocols'
-import { mergeProtocols, resolveProtocol } from '@root/protocols'
+import { getBuiltinProtocol, listBuiltinProtocols } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
 import type {
@@ -49,12 +49,10 @@ interface CatalogEntry {
 
 interface CatalogState {
   entries: CatalogEntry[]
-  protocols: ProtocolView[]
 }
 
 interface RemoteState {
   entries: CatalogEntry[]
-  protocols: ProtocolView[]
   fetchedAt: Date | null
   error: string | null
 }
@@ -91,9 +89,21 @@ function parseCatalog(payload: unknown, origin: CatalogEntry['origin'], path?: s
       `${origin === 'builtin' ? '内置' : '官方'} index.json 格式不正确`,
     )
   }
+  const registered = new Set(listBuiltinProtocols().map((protocol) => protocol.id))
+  const unsupported = [...new Set(
+    parsed.data.datasets
+      .map((dataset) => dataset.protocol)
+      .filter((protocol) => !registered.has(protocol)),
+  )]
+  if (unsupported.length > 0) {
+    throw new UserError(
+      'UNSUPPORTED_PROTOCOL',
+      { protocols: unsupported },
+      `index.json 包含未在代码注册表中登记的协议：${unsupported.join('、')}`,
+    )
+  }
   return {
     entries: toEntries(parsed.data.datasets, origin),
-    protocols: mergeProtocols(parsed.data.protocols),
   }
 }
 
@@ -158,7 +168,7 @@ export function createDatasetService(
   cassettes: CassetteService,
 ) {
   let resolvedDir: Promise<string> | null = null
-  let remote: RemoteState = { entries: [], protocols: [], fetchedAt: null, error: null }
+  let remote: RemoteState = { entries: [], fetchedAt: null, error: null }
 
   function directory(): Promise<string> {
     if (resolvedDir === null) resolvedDir = resolveDataDirectory(dataDir)
@@ -169,7 +179,7 @@ export function createDatasetService(
     const dir = await directory()
     const indexPath = join(dir, 'index.json')
     const text = await readFile(indexPath, 'utf8').catch(() => null)
-    if (text === null) return { entries: [], protocols: mergeProtocols() }
+    if (text === null) return { entries: [] }
     let payload: unknown
     try {
       payload = JSON.parse(text) as unknown
@@ -181,16 +191,14 @@ export function createDatasetService(
 
   async function refresh(): Promise<RemoteState> {
     if (officialDatasetUrl === null) {
-      remote = { entries: [], protocols: [], fetchedAt: null, error: null }
+      remote = { entries: [], fetchedAt: null, error: null }
       return remote
     }
     try {
       const payload = await fetchJson(requireHttpUrl(officialDatasetUrl))
-      const parsed = DatasetCatalogFileSchema.safeParse(payload)
-      if (!parsed.success) throw new Error('index.json 格式不正确')
+      const catalog = parseCatalog(payload, 'official')
       remote = {
-        entries: toEntries(parsed.data.datasets, 'official'),
-        protocols: mergeProtocols(parsed.data.protocols),
+        entries: catalog.entries,
         fetchedAt: new Date(),
         error: null,
       }
@@ -222,7 +230,6 @@ export function createDatasetService(
     }
     return {
       entries: [...byId.values()],
-      protocols: mergeProtocols([...builtin.protocols, ...remote.protocols]),
     }
   }
 
@@ -249,13 +256,20 @@ export function createDatasetService(
     remoteFetchedAt: string | null
   }> {
     const [catalog, installed] = await Promise.all([catalogState(), installedMap()])
-    const protocolMap = new Map(catalog.protocols.map((protocol) => [protocol.id, protocol]))
+    const protocols = listBuiltinProtocols()
+    const protocolMap = new Map(protocols.map((protocol) => [protocol.id, protocol]))
     const catalogNames = new Set(catalog.entries.map((entry) => entry.name))
 
     const datasets = catalog.entries.map((entry): DatasetView => {
       const summary = installed.get(entry.name) ?? null
-      const declared = protocolMap.get(entry.protocol)
-      const protocol = resolveProtocol(entry.protocol, declared)
+      const protocol = protocolMap.get(entry.protocol)
+      if (protocol === undefined) {
+        throw new UserError(
+          'UNSUPPORTED_PROTOCOL',
+          { protocol: entry.protocol },
+          `协议「${entry.protocol}」未在代码注册表中登记`,
+        )
+      }
       return {
         id: entry.id,
         name: entry.name,
@@ -284,10 +298,11 @@ export function createDatasetService(
 
     for (const summary of installed.values()) {
       if (catalogNames.has(summary.name)) continue
+      const protocol = protocolMap.get(summary.protocol)
+      if (protocol === undefined) continue
       const origin: Origin = summary.source === 'builtin' || summary.source === 'official'
         ? summary.source
         : 'upload'
-      const protocol = resolveProtocol(summary.protocol, protocolMap.get(summary.protocol))
       datasets.push({
         id: summary.name,
         name: summary.name,
@@ -316,7 +331,7 @@ export function createDatasetService(
 
     return {
       datasets,
-      protocols: catalog.protocols,
+      protocols,
       officialConfigured: officialDatasetUrl !== null,
       officialUrl: officialDatasetUrl,
       remoteError: remote.error,
@@ -377,6 +392,13 @@ export function createDatasetService(
     if (entry === undefined) throw new UserError('DATASET_NOT_FOUND', { id: body.id })
 
     const file = await readCassetteFile(entry)
+    if (getBuiltinProtocol(entry.protocol) === null) {
+      throw new UserError(
+        'UNSUPPORTED_PROTOCOL',
+        { protocol: entry.protocol },
+        `协议「${entry.protocol}」未在代码注册表中登记`,
+      )
+    }
     return cassettes.importCassette({
       name: entry.name,
       description: file.description ?? entry.description ?? entry.title,

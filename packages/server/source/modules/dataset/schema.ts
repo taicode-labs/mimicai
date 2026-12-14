@@ -1,5 +1,5 @@
 import { DatasetChecksumSchema, DatasetVersionSchema } from '@helpers/dataset'
-import { ProtocolDescriptorSchema, ProtocolIdSchema } from '@root/protocols'
+import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
 export const DatasetOriginSchema = z.enum(['builtin', 'official', 'upload'])
@@ -31,11 +31,10 @@ export const DatasetViewSchema = z.object({
 
 export type DatasetView = z.infer<typeof DatasetViewSchema>
 
-export const DatasetCatalogFileSchema = z.object({
+export const DatasetCatalogFileSchema = z.strictObject({
   schemaVersion: z.literal(1),
   version: DatasetVersionSchema,
   updatedTime: z.string().datetime().optional(),
-  protocols: z.array(ProtocolDescriptorSchema).default([]),
   datasets: z.array(z.object({
     id: z.string().min(1),
     name: z.string().min(1).max(120),

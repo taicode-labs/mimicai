@@ -128,7 +128,6 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
 
   const errors = form.formState.errors
   const replace = form.watch('replace')
-  const protocolValue = form.watch('protocol')
 
   async function selectFile(file: File | undefined) {
     setSubmitError(null)
@@ -143,6 +142,12 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       const text = await file.text()
       const parsed = parseDatasetFile(JSON.parse(text) as unknown)
       if (parsed.entries.length === 0) throw new Error('数据集至少需要包含 1 条记录')
+      if (
+        parsed.protocol !== undefined
+        && !protocols.some((protocol) => protocol.id === parsed.protocol)
+      ) {
+        throw new Error(`协议「${parsed.protocol}」未在代码注册表中登记`)
+      }
       const next: ParsedDatasetFile = {
         file,
         name: parsed.name ?? fileNameToDatasetName(file.name),
@@ -174,6 +179,10 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       form.setError('name', { message: '数据集名称不能为空' })
       return
     }
+    if (!protocols.some((protocol) => protocol.id === values.protocol)) {
+      form.setError('protocol', { message: '请选择代码已注册的协议' })
+      return
+    }
 
     await onSubmit({
       name: values.name.trim(),
@@ -191,7 +200,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
         <DialogHeader>
           <DialogTitle>上传测试数据</DialogTitle>
           <DialogDescription>
-            导入后即可在测试任务中作为 Cassette 使用，协议、版本与描述会优先从文件内容读取。
+            导入后即可在测试任务中作为 Cassette 使用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
@@ -238,9 +247,6 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
               >
                 {protocols.length === 0 ? (
                   <NativeSelectOption value="openai-chat">OpenAI Chat Completions</NativeSelectOption>
-                ) : null}
-                {protocolValue !== '' && !protocols.some((item) => item.id === protocolValue) ? (
-                  <NativeSelectOption value={protocolValue}>{protocolValue}（自定义协议）</NativeSelectOption>
                 ) : null}
                 {protocols.map((item) => (
                   <NativeSelectOption key={item.id} value={item.id}>

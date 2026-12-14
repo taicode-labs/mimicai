@@ -207,7 +207,7 @@ data/
 
 1. **内置数据**：从 `MIMICAI_DATA_DIR` 读取随镜像发布的 `index.json` 与 cassette。
 2. **官方数据**：刷新 `MIMICAI_OFFICIAL_DATASET_URL` 指向的索引，按索引中的相对 URL 拉取并校验 cassette。远端版本高于内置版本时，控制台会优先展示远端版本并标记可更新。
-3. **用户上传**：上传完整的 cassette 对象或 entry 数组，指定协议与版本；缺少协议时会根据请求路径推断。安装后的数据写入 PostgreSQL，并在测试数据列表中按「上传」来源展示。
+3. **用户上传**：上传完整的 cassette 对象或 entry 数组，指定代码已注册的协议与版本；缺少协议时只会根据请求路径推断已注册协议，无法识别会直接拒绝。安装后的数据写入 PostgreSQL，并在测试数据列表中按「上传」来源展示。
 
 官方索引示例：
 
@@ -215,13 +215,6 @@ data/
 {
   "schemaVersion": 1,
   "version": "2026.12.14",
-  "protocols": [
-    {
-      "id": "openai-chat",
-      "title": "OpenAI Chat Completions",
-      "requestPaths": ["/v1/chat/completions"]
-    }
-  ],
   "datasets": [
     {
       "id": "openai-chat-demo",
@@ -247,7 +240,9 @@ data/
 
 协议执行能力集中在 [`packages/server/source/protocols/index.ts`](packages/server/source/protocols/index.ts)。每个协议在 `protocols/definitions/` 中实现一个 `ProtocolAdapter`，并登记到 `BUILTIN_ADAPTERS`。适配器同时负责路径归一化、任务请求构造、协议鉴权头、最小合法请求和最小合法响应，因此新增协议不会把条件分支散落到任务执行器或数据面。
 
-官方仓库的 `index.json.protocols` 可以补充协议的展示名称、说明和入口路径，控制台会与内置注册表合并。若新协议需要独立执行任务、基础探测或专用响应格式，必须实现并注册对应的 `ProtocolAdapter`；已录制好的 SSE 会原样回放。
+协议扩展只支持代码扩展，不提供无代码配置。协议列表、展示信息和执行能力都以 `BUILTIN_ADAPTERS` 为唯一来源：在 `protocols/definitions/` 新增实现并登记后，服务端、任务执行器、基础延迟探测和控制台会自动获得该协议能力；已录制好的 SSE 会原样回放。
+
+仓库的 `data/index.json` 只负责数据索引，不允许声明或扩展协议。每条数据集的 `protocol` 必须引用代码注册表中已登记的协议 ID，否则索引校验、数据集安装和上传都会被拒绝。控制台的上传流程也只能选择代码已注册的协议。
 
 维护官方数据时使用：
 

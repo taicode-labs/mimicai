@@ -2,40 +2,6 @@
   "schemaVersion": 1,
   "version": "2026.12.14",
   "updatedTime": "2026-12-14T15:30:38.018Z",
-  "protocols": [
-    {
-      "id": "openai-chat",
-      "title": "OpenAI Chat Completions",
-      "description": "OpenAI Chat Completions API，使用 prompt/completion usage。",
-      "requestPaths": [
-        "/v1/chat/completions"
-      ]
-    },
-    {
-      "id": "openai-responses",
-      "title": "OpenAI Responses",
-      "description": "OpenAI Responses API，使用 input/output usage 与 response 事件流。",
-      "requestPaths": [
-        "/v1/responses"
-      ]
-    },
-    {
-      "id": "anthropic-messages",
-      "title": "Anthropic Messages",
-      "description": "Anthropic Messages API，包含流式 SSE 与 input/output usage。",
-      "requestPaths": [
-        "/v1/messages"
-      ]
-    },
-    {
-      "id": "google-gemini",
-      "title": "Google Gemini",
-      "description": "Gemini generateContent / streamGenerateContent 协议。",
-      "requestPaths": [
-        "/v1beta/models"
-      ]
-    }
-  ],
   "datasets": [
     {
       "id": "anthropic-messages-balanced",

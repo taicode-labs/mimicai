@@ -3,10 +3,9 @@ import {
   buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
+  getBuiltinProtocol,
   inferProtocolFromPath,
   listBuiltinProtocols,
-  mergeProtocols,
-  resolveProtocol,
 } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
@@ -19,19 +18,14 @@ describe('protocol registry', () => {
     expect(inferProtocolFromPath('/v1/unknown')).toBeNull()
   })
 
-  it('merges repository-declared protocols without changing the extension point', () => {
-    const protocols = mergeProtocols([{
-      id: 'acme-completion',
-      title: 'Acme Completion',
-      description: '第三方协议',
-      requestPaths: ['/v2/acme/complete'],
-    }])
-    expect(protocols.map((protocol) => protocol.id)).toEqual(expect.arrayContaining([
-      ...listBuiltinProtocols().map((protocol) => protocol.id),
-      'acme-completion',
-    ]))
-    expect(resolveProtocol('acme-completion', protocols.find((protocol) => protocol.id === 'acme-completion'))
-      .requestPaths).toEqual(['/v2/acme/complete'])
+  it('only exposes protocols registered by code adapters', () => {
+    expect(listBuiltinProtocols().map((protocol) => protocol.id)).toEqual([
+      'openai-chat',
+      'openai-responses',
+      'anthropic-messages',
+      'google-gemini',
+    ])
+    expect(getBuiltinProtocol('acme-completion')).toBeNull()
   })
 
   it('builds minimal legal requests for every built-in protocol', () => {

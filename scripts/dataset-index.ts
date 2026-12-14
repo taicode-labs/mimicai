@@ -5,12 +5,15 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { listBuiltinProtocols } from '../packages/server/source/protocols/index.ts'
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA_DIR = join(ROOT, 'data')
 const INDEX_PATH = join(DATA_DIR, 'index.json')
 const CASSETTE_ROOT = join(DATA_DIR, 'protocols')
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 const PROTOCOL_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const REGISTERED_PROTOCOLS = new Set(listBuiltinProtocols().map((protocol) => protocol.id))
 
 function fail(message) {
   throw new Error(`[dataset-index] ${message}`)
@@ -111,14 +114,16 @@ function trafficOf(entries) {
   return { requestPath, requestBytes, responseBytes }
 }
 
-async function readCassette(path, declaredProtocols) {
+async function readCassette(path) {
   const pathParts = relative(DATA_DIR, path).split(sep).join('/').split('/')
   if (pathParts.length !== 5 || pathParts[0] !== 'protocols' || pathParts[4] !== 'cassette.json') {
     fail(`cassette 路径必须为 protocols/<protocol>/<name>/<version>/cassette.json：${path}`)
   }
   const [, protocol, name, version] = pathParts
   if (!PROTOCOL_ID.test(protocol)) fail(`协议 ID 不合法：${protocol}`)
-  if (!declaredProtocols.has(protocol)) fail(`协议未在 data/index.json 的 protocols 中声明：${protocol}`)
+  if (!REGISTERED_PROTOCOLS.has(protocol)) {
+    fail(`协议未在代码 ProtocolAdapter 注册表中登记：${protocol}`)
+  }
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) fail(`数据集目录名不合法：${name}`)
   if (!SEMVER.test(version)) fail(`版本目录不是 SemVer：${version}`)
 
@@ -165,21 +170,14 @@ async function main() {
   const write = process.argv.includes('--write')
   const check = process.argv.includes('--check') || !write
   const index = JSON.parse(await readFile(INDEX_PATH, 'utf8'))
-  if (!isRecord(index) || index.schemaVersion !== 1 || !Array.isArray(index.protocols)) {
-    fail('data/index.json 必须包含 schemaVersion=1 与 protocols')
+  if (!isRecord(index) || index.schemaVersion !== 1 || !Array.isArray(index.datasets)) {
+    fail('data/index.json 必须包含 schemaVersion=1 与 datasets')
   }
+  if ('protocols' in index) fail('data/index.json 不应声明 protocols；协议只由代码 ProtocolAdapter 注册表提供')
   if (!SEMVER.test(index.version)) fail('data/index.json 的 version 必须是 SemVer')
-  const declaredProtocols = new Set()
-  for (const protocol of index.protocols) {
-    if (!isRecord(protocol) || typeof protocol.id !== 'string' || !PROTOCOL_ID.test(protocol.id)) {
-      fail('data/index.json 中存在不合法的协议声明')
-    }
-    if (declaredProtocols.has(protocol.id)) fail(`协议重复声明：${protocol.id}`)
-    declaredProtocols.add(protocol.id)
-  }
 
   const files = await findCassetteFiles(CASSETTE_ROOT)
-  const scanned = await Promise.all(files.map((path) => readCassette(path, declaredProtocols)))
+  const scanned = await Promise.all(files.map((path) => readCassette(path)))
   const latest = new Map()
   for (const item of scanned) {
     const existing = latest.get(item.id)
@@ -208,7 +206,8 @@ async function main() {
   if (check) fail('data/index.json 已过期，请执行 pnpm run data:build 并提交更新')
 
   const nextIndex = {
-    ...index,
+    schemaVersion: index.schemaVersion,
+    version: index.version,
     updatedTime: new Date().toISOString(),
     datasets,
   }
