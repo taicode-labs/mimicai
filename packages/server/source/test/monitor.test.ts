@@ -486,6 +486,47 @@ describe('realtime gateway monitors', () => {
     expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledAt.getTime())
   })
 
+  it('records target resolution errors without fabricating request samples', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        name: '目标解析失败',
+        gatewayId,
+        protocol: 'openai-chat',
+        model: 'mimicai-demo',
+        intervalMs: 1000,
+        baselineRequests: 1,
+        enabled: false,
+      },
+    })
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    await testApp.stores.database.gatewayEndpoint.deleteMany({
+      where: { gatewayId, protocol: 'openai-chat' },
+    })
+    const scheduledTime = new Date(Date.now() - 5000)
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: { enabled: true, nextSampleTime: scheduledTime },
+    })
+
+    expect(await testApp.services.monitor.dispatchDue()).toBe(1)
+    await testApp.services.monitor.flush()
+
+    const monitor = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+    })
+    expect(monitor.lastStatus).toBe('Error')
+    expect(monitor.lastErrorCode).toBe('GATEWAY_PROTOCOL_NOT_CONFIGURED')
+    expect(monitor.lastSampleTime).not.toBeNull()
+    expect(monitor.nextSampleTime).not.toBeNull()
+    expect(monitor.nextSampleTime!.getTime()).toBeGreaterThan(Date.now() - 1000)
+    expect((monitor.nextSampleTime!.getTime() - scheduledTime.getTime()) % 1000).toBe(0)
+    expect(await testApp.stores.database.monitorSample.count({
+      where: { monitorId },
+    })).toBe(0)
+  })
+
   it('purges samples beyond the configured retention period', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
