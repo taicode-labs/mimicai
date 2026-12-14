@@ -1,6 +1,8 @@
 import { UserError } from '@errors'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
+import type { GatewayService } from '@modules/gateway/service'
+import { gatewayService } from '@modules/gateway/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -22,7 +24,10 @@ import type {
 } from './schema'
 
 export type TaskService = ReturnType<typeof createTaskService>
-export type TaskRow = Prisma.TestTaskGetPayload<undefined>
+const taskInclude = {
+  gateway: { select: { name: true } },
+} as const
+export type TaskRow = Prisma.TestTaskGetPayload<{ include: typeof taskInclude }>
 
 function nextCronTime(expression: string, from = new Date()): Date {
   return CronExpressionParser.parse(expression, { currentDate: from }).next().toDate()
@@ -46,8 +51,9 @@ function taskView(
     id: task.id,
     name: task.name,
     description: task.description,
-    targetBaseUrl: task.targetBaseUrl,
-    apiKeySet: task.apiKey !== '',
+    gatewayId: task.gatewayId,
+    gatewayName: task.gateway.name,
+    builtIn: task.builtIn,
     protocol: task.protocol,
     protocolConfig: jsonRecord(task.protocolConfig),
     model: task.model,
@@ -94,6 +100,7 @@ export function createTaskService(
   db: Database,
   cassettes: CassetteService,
   profiles: ProfileService,
+  gateways: GatewayService,
 ) {
   async function lastRunOf(taskId: string) {
     return db.testRun.findFirst({
@@ -104,12 +111,15 @@ export function createTaskService(
   }
 
   async function listTasks(): Promise<TestTaskView[]> {
-    const tasks = await db.testTask.findMany({ orderBy: { createdTime: 'desc' } })
+    const tasks = await db.testTask.findMany({
+      include: taskInclude,
+      orderBy: { createdTime: 'desc' },
+    })
     return Promise.all(tasks.map(async (task) => taskView(task, await lastRunOf(task.id))))
   }
 
   async function findTask(taskId: string): Promise<TaskRow | null> {
-    return db.testTask.findUnique({ where: { id: taskId } })
+    return db.testTask.findUnique({ where: { id: taskId }, include: taskInclude })
   }
 
   async function requireTask(taskId: string): Promise<TaskRow> {
@@ -190,13 +200,14 @@ export function createTaskService(
     const runAt = body.runAt === undefined ? null : new Date(body.runAt)
     const enabled = body.enabled ?? true
     const nextRunTime = computeNextRun(mode, cron, runAt, enabled)
+    const gateway = await gateways.requireGateway(body.gatewayId)
+    await gateways.requireEndpoint(gateway.id, protocol)
 
     const task = await db.testTask.create({
       data: {
         name: body.name,
         description: body.description ?? null,
-        targetBaseUrl: body.targetBaseUrl.replace(/\/+$/, ''),
-        apiKey: body.apiKey ?? '',
+        gatewayId: gateway.id,
         protocol,
         protocolConfig: (body.protocolConfig ?? {}) as Prisma.InputJsonValue,
         model: body.model,
@@ -217,12 +228,16 @@ export function createTaskService(
         enabled,
         nextRunTime,
       },
+      include: taskInclude,
     })
     return taskView(task, null)
   }
 
   async function updateTask(body: UpdateTestTaskBody): Promise<TestTaskView> {
     const existing = await requireTask(body.taskId)
+    if (existing.builtIn) {
+      throw new UserError('BUILT_IN_TASK_READ_ONLY', { taskId: existing.id }, '内置自测任务不可修改')
+    }
     const cassetteName = body.cassetteName === undefined
       ? existing.cassetteName
       : body.cassetteName.trim() || null
@@ -252,14 +267,15 @@ export function createTaskService(
       expectedGenerationSpeed: body.expectedGenerationSpeed,
     }, existing)
     const nextRunTime = computeNextRun(mode, cron, runAt, enabled)
+    const gatewayId = body.gatewayId ?? existing.gatewayId
+    await gateways.requireEndpoint(gatewayId, protocol)
 
     const task = await db.testTask.update({
       where: { id: body.taskId },
       data: {
         ...(body.name === undefined ? {} : { name: body.name }),
         ...(body.description === undefined ? {} : { description: body.description ?? null }),
-        ...(body.targetBaseUrl === undefined ? {} : { targetBaseUrl: body.targetBaseUrl.replace(/\/+$/, '') }),
-        ...(body.apiKey === undefined ? {} : { apiKey: body.apiKey }),
+        ...(body.gatewayId === undefined ? {} : { gatewayId: body.gatewayId }),
         protocol,
         ...(body.protocolConfig === undefined ? {} : { protocolConfig: body.protocolConfig as Prisma.InputJsonValue }),
         ...(body.model === undefined ? {} : { model: body.model }),
@@ -280,12 +296,16 @@ export function createTaskService(
         enabled,
         nextRunTime,
       },
+      include: taskInclude,
     })
     return taskView(task, await lastRunOf(task.id))
   }
 
   async function removeTask(taskId: string): Promise<boolean> {
-    await requireTask(taskId)
+    const task = await requireTask(taskId)
+    if (task.builtIn) {
+      throw new UserError('BUILT_IN_TASK_READ_ONLY', { taskId: task.id }, '内置自测任务不可删除')
+    }
     await db.testTask.delete({ where: { id: taskId } })
     return true
   }
@@ -300,6 +320,7 @@ export function createTaskService(
 
   async function listDueTasks(now = new Date()): Promise<TaskRow[]> {
     return db.testTask.findMany({
+      include: taskInclude,
       where: {
         enabled: true,
         mode: { in: ['once', 'cron'] },
@@ -345,10 +366,11 @@ export function createTaskService(
 
 export const taskService = defineService({
   name: 'task',
-  uses: [databaseStore, cassetteService, profileService] as const,
+  uses: [databaseStore, cassetteService, profileService, gatewayService] as const,
   create: (ctx) => createTaskService(
     ctx.stores.database,
     ctx.services.cassette,
     ctx.services.profile,
+    ctx.services.gateway,
   ),
 })

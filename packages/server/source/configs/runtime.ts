@@ -12,6 +12,8 @@ const RuntimeConfigSchema = z.object({
   requestRetentionHours: z.number().int().positive().default(72),
   dataDir: z.string().min(1).default('data'),
   officialDatasetUrl: z.string().url().nullable().default(DEFAULT_OFFICIAL_DATASET_URL),
+  stateDir: z.string().min(1).default('.mimicai'),
+  encryptionKey: z.string().min(1).nullable().default(null),
 })
 
 export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>
@@ -25,6 +27,8 @@ export interface RuntimeEnv {
   MIMICAI_REQUEST_RETENTION_HOURS?: string
   MIMICAI_DATA_DIR?: string
   MIMICAI_OFFICIAL_DATASET_URL?: string
+  MIMICAI_STATE_DIR?: string
+  MIMICAI_ENCRYPTION_KEY?: string
 }
 
 function numberOrUndefined(value: string | undefined): number | undefined {
@@ -45,6 +49,8 @@ export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeE
       requestRetentionHours: numberOrUndefined(ctx.env.MIMICAI_REQUEST_RETENTION_HOURS),
       dataDir: ctx.env.MIMICAI_DATA_DIR?.trim() || undefined,
       officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,
+      stateDir: ctx.env.MIMICAI_STATE_DIR?.trim() || undefined,
+      encryptionKey: ctx.env.MIMICAI_ENCRYPTION_KEY?.trim() || null,
     })
   },
 })

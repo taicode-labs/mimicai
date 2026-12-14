@@ -604,6 +604,232 @@ export type DeleteDatasetResponses = {
 
 export type DeleteDatasetResponse = DeleteDatasetResponses[keyof DeleteDatasetResponses];
 
+export type ListGatewayData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/gateway/list';
+};
+
+export type ListGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ListGatewayError = ListGatewayErrors[keyof ListGatewayErrors];
+
+export type ListGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            list: Array<{
+                id: string;
+                name: string;
+                description: string | null;
+                builtIn: boolean;
+                apiKeySet: boolean;
+                endpoints: Array<{
+                    protocol: string;
+                    baseUrl: string;
+                }>;
+                taskCount: number;
+                createdTime: string;
+                updatedTime: string;
+            }>;
+        };
+    };
+};
+
+export type ListGatewayResponse = ListGatewayResponses[keyof ListGatewayResponses];
+
+export type CreateGatewayData = {
+    body: {
+        name: string;
+        description?: string;
+        apiKey?: string | null;
+        endpoints: Array<{
+            protocol: string;
+            baseUrl: string;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/gateway/create';
+};
+
+export type CreateGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type CreateGatewayError = CreateGatewayErrors[keyof CreateGatewayErrors];
+
+export type CreateGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            name: string;
+            description: string | null;
+            builtIn: boolean;
+            apiKeySet: boolean;
+            endpoints: Array<{
+                protocol: string;
+                baseUrl: string;
+            }>;
+            taskCount: number;
+            createdTime: string;
+            updatedTime: string;
+        };
+    };
+};
+
+export type CreateGatewayResponse = CreateGatewayResponses[keyof CreateGatewayResponses];
+
+export type UpdateGatewayData = {
+    body: {
+        gatewayId: string;
+        name?: string;
+        description?: string | null;
+        apiKey?: string | null;
+        endpoints?: Array<{
+            protocol: string;
+            baseUrl: string;
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/gateway/update';
+};
+
+export type UpdateGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type UpdateGatewayError = UpdateGatewayErrors[keyof UpdateGatewayErrors];
+
+export type UpdateGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            name: string;
+            description: string | null;
+            builtIn: boolean;
+            apiKeySet: boolean;
+            endpoints: Array<{
+                protocol: string;
+                baseUrl: string;
+            }>;
+            taskCount: number;
+            createdTime: string;
+            updatedTime: string;
+        };
+    };
+};
+
+export type UpdateGatewayResponse = UpdateGatewayResponses[keyof UpdateGatewayResponses];
+
+export type DeleteGatewayData = {
+    body: {
+        gatewayId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/gateway/delete';
+};
+
+export type DeleteGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type DeleteGatewayError = DeleteGatewayErrors[keyof DeleteGatewayErrors];
+
+export type DeleteGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            deleted: boolean;
+        };
+    };
+};
+
+export type DeleteGatewayResponse = DeleteGatewayResponses[keyof DeleteGatewayResponses];
+
 export type ListTimingProfileData = {
     body?: never;
     path?: never;
@@ -940,6 +1166,7 @@ export type ListTestRunData = {
     body: {
         limit?: number;
         taskId?: string;
+        gatewayId?: string;
         status?: string;
     };
     path?: never;
@@ -980,6 +1207,8 @@ export type ListTestRunResponses = {
                 id: string;
                 taskId: string | null;
                 taskName: string;
+                gatewayId: string | null;
+                gatewayName: string;
                 trigger: string;
                 status: string;
                 startedTime: string | null;
@@ -1071,6 +1300,8 @@ export type GetTestRunResponses = {
             id: string;
             taskId: string | null;
             taskName: string;
+            gatewayId: string | null;
+            gatewayName: string;
             trigger: string;
             status: string;
             startedTime: string | null;
@@ -1239,8 +1470,9 @@ export type ListTestTaskResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                targetBaseUrl: string;
-                apiKeySet: boolean;
+                gatewayId: string;
+                gatewayName: string;
+                builtIn: boolean;
                 protocol: string;
                 protocolConfig: {
                     [key: string]: unknown;
@@ -1277,8 +1509,7 @@ export type CreateTestTaskData = {
     body: {
         name: string;
         description?: string;
-        targetBaseUrl: string;
-        apiKey?: string;
+        gatewayId: string;
         protocol?: string;
         protocolConfig?: {
             [key: string]: unknown;
@@ -1338,8 +1569,9 @@ export type CreateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
-            targetBaseUrl: string;
-            apiKeySet: boolean;
+            gatewayId: string;
+            gatewayName: string;
+            builtIn: boolean;
             protocol: string;
             protocolConfig: {
                 [key: string]: unknown;
@@ -1375,8 +1607,7 @@ export type UpdateTestTaskData = {
     body: {
         name?: string;
         description?: string;
-        targetBaseUrl?: string;
-        apiKey?: string;
+        gatewayId?: string;
         protocol?: string;
         protocolConfig?: {
             [key: string]: unknown;
@@ -1437,8 +1668,9 @@ export type UpdateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
-            targetBaseUrl: string;
-            apiKeySet: boolean;
+            gatewayId: string;
+            gatewayName: string;
+            builtIn: boolean;
             protocol: string;
             protocolConfig: {
                 [key: string]: unknown;

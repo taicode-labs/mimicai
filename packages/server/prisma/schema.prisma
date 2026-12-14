@@ -68,6 +68,35 @@ model TimingProfile {
   updatedTime            DateTime @default(now()) @updatedAt
 }
 
+/// 被测 AI 网关：统一保存鉴权密文和各协议入口地址
+model Gateway {
+  id                String   @id @default(uuid())
+  name              String   @unique
+  description       String?
+  apiKeyCiphertext  String?
+  builtIn           Boolean  @default(false)
+  createdTime       DateTime @default(now())
+  updatedTime       DateTime @default(now()) @updatedAt
+
+  endpoints GatewayEndpoint[]
+  tasks     TestTask[]
+  runs      TestRun[]
+}
+
+/// 网关在某个已注册协议下的请求入口
+model GatewayEndpoint {
+  id          String   @id @default(uuid())
+  gatewayId   String
+  gateway     Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Cascade)
+  protocol    String
+  baseUrl     String
+  createdTime DateTime @default(now())
+  updatedTime DateTime @default(now()) @updatedAt
+
+  @@unique([gatewayId, protocol])
+  @@index([protocol])
+}
+
 /// 网关打到 MimicAI 的每一次回放请求（请求观测）
 model ReplayRequest {
   id              String    @id @default(uuid())
@@ -109,8 +138,9 @@ model TestTask {
   id                      String    @id @default(uuid())
   name                    String    @unique
   description             String?
-  targetBaseUrl           String
-  apiKey                  String    @default("")
+  gatewayId               String
+  gateway                 Gateway   @relation(fields: [gatewayId], references: [id], onDelete: Restrict)
+  builtIn                 Boolean   @default(false)
   protocol                String    @default("openai-chat")
   /// 协议专属请求参数；稳定的网关、模型与负载字段保留强类型列
   protocolConfig          Json      @default("{}")
@@ -138,6 +168,7 @@ model TestTask {
   runs TestRun[]
 
   @@index([enabled, nextRunTime])
+  @@index([gatewayId])
 }
 
 /// 一次压测执行及其报告
@@ -146,6 +177,9 @@ model TestRun {
   taskId       String?
   task         TestTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
   taskName     String
+  gatewayId    String?
+  gateway      Gateway?  @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
+  gatewayName  String    @default("")
   trigger      String    @default("manual")
   status       String    @default("Pending")
   startedTime  DateTime?
@@ -159,6 +193,7 @@ model TestRun {
   @@index([createdTime])
   @@index([status])
   @@index([taskId])
+  @@index([gatewayId])
 }
 
 /// 测试任务执行期间逐条持久化的基础探测、预热与正式请求

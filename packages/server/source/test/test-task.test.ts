@@ -9,6 +9,7 @@ interface CapturedRequest {
   readonly method: string
   readonly url: string
   readonly baseline: boolean
+  readonly authorization: string | undefined
   readonly body: Record<string, unknown>
 }
 
@@ -60,6 +61,7 @@ function startTargetServer(upstreamUrl: string): Promise<{
       method: request.method ?? '',
       url: request.url ?? '',
       baseline,
+      authorization: request.headers.authorization,
       body,
     })
 
@@ -118,6 +120,7 @@ describe('test task baseline and gateway latency correction', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let upstreamUrl = ''
   let target: Awaited<ReturnType<typeof startTargetServer>>
+  let gatewayId = ''
 
   beforeAll(async () => {
     testApp = await createTestApp()
@@ -130,6 +133,17 @@ describe('test task baseline and gateway latency correction', () => {
   beforeEach(async () => {
     await testApp.reset()
     target.requests.length = 0
+    const gateway = await testApp.app.inject({
+      method: 'POST',
+      url: '/gateway/create',
+      payload: {
+        name: 'baseline-target',
+        apiKey: 'sk-baseline-gateway',
+        endpoints: [{ protocol: 'openai-chat', baseUrl: target.url }],
+      },
+    })
+    expect(gateway.statusCode).toBe(200)
+    gatewayId = gateway.json<{ data: { id: string } }>().data.id
   })
 
   afterAll(async () => {
@@ -143,7 +157,7 @@ describe('test task baseline and gateway latency correction', () => {
       url: '/test/task/create',
       payload: {
         name: 'baseline-check',
-        targetBaseUrl: target.url,
+        gatewayId,
         model: 'mimicai-test',
         path: '/v1/chat/completions',
         prompt: 'x'.repeat(16_000),
@@ -243,6 +257,7 @@ describe('test task baseline and gateway latency correction', () => {
     expect(baselineRequests.every((request) => (
       request.method === 'POST'
       && request.url === '/v1/chat/completions'
+      && request.authorization === 'Bearer sk-baseline-gateway'
       && request.body.model === 'mimicai-test'
       && request.body.stream === true
       && JSON.stringify(request.body)

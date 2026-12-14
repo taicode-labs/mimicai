@@ -4,6 +4,7 @@ import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import { ManageLayout } from '@root/base/layout/manage/layout'
 import { DatasetsPage } from '@root/pages/datasets'
+import { GatewaysPage } from '@root/pages/gateways'
 import { ObservationsPage } from '@root/pages/observations'
 import { OverviewPage } from '@root/pages/overview'
 import { ProfilesPage } from '@root/pages/profiles'
@@ -47,6 +48,11 @@ export const routes = [
         path: 'observations',
         title: '请求观测',
         component: ObservationsPage,
+      }),
+      defineRoute({
+        path: 'gateways',
+        title: '网关管理',
+        component: GatewaysPage,
       }),
       defineRoute({
         path: 'tasks',

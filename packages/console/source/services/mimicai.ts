@@ -3,7 +3,9 @@ import { defineService, StatefulService } from '@taicode/common-web/core'
 import {
   cancelTestRun,
   clearReplayRequests,
+  createGateway,
   createTestTask,
+  deleteGateway,
   deleteDataset,
   deleteTestTask,
   deleteTimingProfile,
@@ -13,12 +15,14 @@ import {
   installDataset,
   listCassette,
   listDataset,
+  listGateway,
   listReplayRequest,
   listTestRun,
   listTestTask,
   listTimingProfile,
   refreshDataset,
   runTestTask,
+  updateGateway,
   updateTestTask,
   uploadDataset,
   upsertTimingProfile,
@@ -28,18 +32,22 @@ import { mimicaiClient } from '@root/clients'
 
 import type { MimicaiClient } from '@root/clients'
 import type {
+  CreateGatewayData,
   CreateTestTaskData,
+  DeleteGatewayData,
   ExportTestRunResponse,
   GetReplaySummaryResponse,
   GetTestRunResponse,
   ListCassetteResponse,
   ListDatasetResponse,
+  ListGatewayResponse,
   ListReplayRequestResponse,
   ListTestRunResponse,
   ListTestTaskResponse,
   ListTimingProfileResponse,
   RefreshDatasetResponse,
   UpdateTestTaskData,
+  UpdateGatewayData,
   UploadDatasetData,
   UpsertTimingProfileData,
 } from '@root/clients/generated'
@@ -51,6 +59,7 @@ export type CassetteSummary = ApiData<ListCassetteResponse>['list'][number]
 export type DatasetList = ApiData<ListDatasetResponse>
 export type DatasetProtocol = DatasetList['protocols'][number]
 export type DatasetView = DatasetList['list'][number]
+export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
 export type ReplayRequestRow = ApiData<ListReplayRequestResponse>['list'][number]
 export type ReplaySummary = ApiData<GetReplaySummaryResponse>
 export type RunSample = TestRunDetail['requests'][number]
@@ -62,6 +71,9 @@ export type TimingProfile = ApiData<ListTimingProfileResponse>['list'][number]
 
 export type CreateTestTaskInput = CreateTestTaskData['body']
 export type UpdateTestTaskInput = Omit<UpdateTestTaskData['body'], 'taskId'>
+export type CreateGatewayInput = CreateGatewayData['body']
+export type UpdateGatewayInput = Omit<UpdateGatewayData['body'], 'gatewayId'>
+export type DeleteGatewayInput = DeleteGatewayData['body']
 export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingProfileInput = UpsertTimingProfileData['body']
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
@@ -93,6 +105,14 @@ export interface ReportsState {
   readonly error: unknown
 }
 
+export interface GatewaysState {
+  readonly gateways: readonly GatewayView[]
+  readonly protocols: readonly DatasetProtocol[]
+  readonly loading: boolean
+  readonly loaded: boolean
+  readonly error: unknown
+}
+
 export interface DatasetsState {
   readonly data: DatasetList | null
   readonly loading: boolean
@@ -109,6 +129,7 @@ export interface ProfilesState {
 
 export interface MimicaiState {
   readonly observations: ObservationsState
+  readonly gateways: GatewaysState
   readonly tasks: TasksState
   readonly reports: ReportsState
   readonly datasets: DatasetsState
@@ -125,6 +146,13 @@ const INITIAL_STATE: MimicaiState = {
     hours: 24,
     summary: null,
     rows: [],
+    loading: false,
+    loaded: false,
+    error: null,
+  },
+  gateways: {
+    gateways: [],
+    protocols: [],
     loading: false,
     loaded: false,
     error: null,
@@ -161,6 +189,7 @@ const INITIAL_STATE: MimicaiState = {
 export class MimicaiService extends StatefulService<MimicaiState> {
   private state: MimicaiState = INITIAL_STATE
   private observationsRequest = 0
+  private gatewaysRequest = 0
   private tasksRequest = 0
   private reportsRequest = 0
   private datasetsRequest = 0
@@ -186,6 +215,14 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     this.state = {
       ...this.state,
       tasks: { ...this.state.tasks, ...patch },
+    }
+    this.emit()
+  }
+
+  private updateGateways(patch: Partial<GatewaysState>): void {
+    this.state = {
+      ...this.state,
+      gateways: { ...this.state.gateways, ...patch },
     }
     this.emit()
   }
@@ -312,6 +349,60 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       }
       throw cause
     }
+  }
+
+  async loadGateways(options: LoadOptions = {}): Promise<void> {
+    const request = ++this.gatewaysRequest
+    if (options.silent !== true) {
+      this.updateGateways({ loading: true, error: null })
+    }
+
+    try {
+      const [gatewayResponse, datasetResponse] = await Promise.all([
+        listGateway({ client: this.mimicai, throwOnError: true }),
+        listDataset({ client: this.mimicai, throwOnError: true }),
+      ])
+      if (request !== this.gatewaysRequest) return
+      this.updateGateways({
+        gateways: gatewayResponse.data.data.list,
+        protocols: datasetResponse.data.data.protocols,
+        loading: false,
+        loaded: true,
+        error: null,
+      })
+    } catch (cause) {
+      if (request === this.gatewaysRequest) {
+        this.updateGateways({ loading: false, error: cause })
+      }
+      throw cause
+    }
+  }
+
+  async createGateway(body: CreateGatewayInput): Promise<void> {
+    await createGateway({
+      client: this.mimicai,
+      body,
+      throwOnError: true,
+    })
+    await this.loadGateways()
+  }
+
+  async updateGateway(gatewayId: string, body: UpdateGatewayInput): Promise<void> {
+    await updateGateway({
+      client: this.mimicai,
+      body: { ...body, gatewayId },
+      throwOnError: true,
+    })
+    await this.loadGateways()
+  }
+
+  async deleteGateway(gatewayId: string): Promise<void> {
+    await deleteGateway({
+      client: this.mimicai,
+      body: { gatewayId },
+      throwOnError: true,
+    })
+    await this.loadGateways()
   }
 
   async createTask(body: CreateTestTaskInput): Promise<void> {

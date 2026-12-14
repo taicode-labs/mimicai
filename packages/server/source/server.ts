@@ -4,6 +4,7 @@ import packageJson from '../package.json'
 import { configs } from './configs/index'
 import { cassetteRoutes } from './modules/cassette/index'
 import { datasetRoutes } from './modules/dataset/index'
+import { gatewayRoutes } from './modules/gateway/index'
 import { profileRoutes } from './modules/profile/index'
 import { replayRoutes } from './modules/replay/index'
 import { reportRoutes } from './modules/report/index'
@@ -34,6 +35,7 @@ export const server = defineServer({
   routes: [
     ...cassetteRoutes,
     ...datasetRoutes,
+    ...gatewayRoutes,
     ...profileRoutes,
     ...replayRoutes,
     ...reportRoutes,

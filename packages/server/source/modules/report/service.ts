@@ -122,6 +122,9 @@ function metric(value: number | null, suffix = ''): string {
 
 function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
   const config = run.config
+  const gateway = config.gatewayName === undefined || config.gatewayName === ''
+    ? config.targetBaseUrl ?? '-'
+    : `${String(config.gatewayName)} (${String(config.gatewayBaseUrl ?? '-')})`
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
     '',
@@ -143,7 +146,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('目标网关', config.targetBaseUrl ?? '-'),
+    markdownRow('目标网关', gateway),
     markdownRow('协议', config.protocol ?? '-'),
     markdownRow('模型', config.model ?? '-'),
     markdownRow('请求路径', config.path ?? '-'),
@@ -292,6 +295,8 @@ export function createReportService(db: Database) {
       id: string
       taskId: string | null
       taskName: string
+      gatewayId: string | null
+      gatewayName: string
       trigger: string
       status: string
       startedTime: Date | null
@@ -312,6 +317,8 @@ export function createReportService(db: Database) {
       id: run.id,
       taskId: run.taskId,
       taskName: run.taskName,
+      gatewayId: run.gatewayId,
+      gatewayName: run.gatewayName,
       trigger: run.trigger,
       status: run.status,
       startedTime: run.startedTime?.toISOString() ?? null,
@@ -324,10 +331,16 @@ export function createReportService(db: Database) {
     }
   }
 
-  async function listRuns(options: { limit?: number; taskId?: string; status?: string } = {}): Promise<TestRunView[]> {
+  async function listRuns(options: {
+    limit?: number
+    taskId?: string
+    gatewayId?: string
+    status?: string
+  } = {}): Promise<TestRunView[]> {
     const runs = await db.testRun.findMany({
       where: {
         ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
+        ...(options.gatewayId === undefined ? {} : { gatewayId: options.gatewayId }),
         ...(options.status === undefined ? {} : { status: options.status }),
       },
       orderBy: { createdTime: 'desc' },
@@ -336,6 +349,8 @@ export function createReportService(db: Database) {
         id: true,
         taskId: true,
         taskName: true,
+        gatewayId: true,
+        gatewayName: true,
         trigger: true,
         status: true,
         startedTime: true,

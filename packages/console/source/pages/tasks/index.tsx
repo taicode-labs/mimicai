@@ -30,7 +30,7 @@ export function TasksPage() {
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { tasks } = useServiceState(mimicaiService)
+  const { tasks, gateways } = useServiceState(mimicaiService)
   const [keyword, setKeyword] = useState('')
   const [mode, setMode] = useState<TaskModeFilter | undefined>()
   const [formOpen, setFormOpen] = useState(false)
@@ -41,7 +41,10 @@ export function TasksPage() {
   const [runningTaskId, setRunningTaskId] = useState<string | null>(null)
 
   useEffect(() => {
-    void mimicaiService.loadTasks().catch(() => {})
+    void Promise.all([
+      mimicaiService.loadTasks(),
+      mimicaiService.loadGateways(),
+    ]).catch(() => {})
   }, [mimicaiService])
 
   const filtered = useMemo(() => {
@@ -52,7 +55,7 @@ export function TasksPage() {
       return [
         task.name,
         task.description ?? '',
-        task.targetBaseUrl,
+        task.gatewayName,
         task.path,
         task.model,
         task.protocol,
@@ -179,7 +182,12 @@ export function TasksPage() {
           <RefreshButton
             label="刷新"
             loading={tasks.loading}
-            onClick={() => { void mimicaiService.loadTasks().catch(() => {}) }}
+            onClick={() => {
+              void Promise.all([
+                mimicaiService.loadTasks(),
+                mimicaiService.loadGateways(),
+              ]).catch(() => {})
+            }}
           />
           <ResponsiveActionButton
             type="button"
@@ -216,6 +224,7 @@ export function TasksPage() {
       <TaskFormDialog
         open={formOpen}
         task={editing}
+        gateways={gateways.gateways}
         cassettes={tasks.cassettes}
         profiles={tasks.profiles}
         protocols={tasks.protocols}
@@ -225,6 +234,11 @@ export function TasksPage() {
           if (!open) setEditing(null)
         }}
         onSubmit={save}
+        onManageGateways={() => {
+          setFormOpen(false)
+          setEditing(null)
+          navigate({ to: '/gateways' })
+        }}
       />
 
       <ConfirmDialog

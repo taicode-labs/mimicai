@@ -39,6 +39,7 @@ ENV NODE_ENV=production \
     ENV=production \
     API_PORT=8451 \
     MIMICAI_DATA_DIR=/app/data \
+    MIMICAI_STATE_DIR=/var/lib/mimicai \
     RUN_MIGRATIONS=true
 
 # 这里保留工作区的 node_modules：pnpm 的依赖链接跨根目录和 packages/server 两层。
@@ -58,8 +59,9 @@ COPY docker/api-entrypoint.sh /usr/local/bin/api-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/api-entrypoint.sh \
   && sed -i 's/\r$//' /usr/local/bin/api-entrypoint.sh \
-  && mkdir -p /var/cache/nginx /var/log/nginx /var/lib/nginx \
-  && chown -R nodejs:nodejs /var/cache/nginx /var/log/nginx /var/lib/nginx
+  && mkdir -p /var/cache/nginx /var/log/nginx /var/lib/nginx /var/lib/mimicai \
+  && chmod 700 /var/lib/mimicai \
+  && chown -R nodejs:nodejs /var/cache/nginx /var/log/nginx /var/lib/nginx /var/lib/mimicai
 
 USER nodejs
 

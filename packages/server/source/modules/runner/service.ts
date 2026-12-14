@@ -4,6 +4,8 @@ import { UserError } from '@errors'
 import { percentile } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
+import type { GatewayService } from '@modules/gateway/service'
+import { gatewayService } from '@modules/gateway/service'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -27,12 +29,15 @@ function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
     : {}
 }
 
-function snapshotOf(task: TaskRow): RunnerTaskSnapshot {
+async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<RunnerTaskSnapshot> {
+  const connection = await gateways.resolveConnection(task.gatewayId, task.protocol)
   return {
     id: task.id,
     name: task.name,
-    targetBaseUrl: task.targetBaseUrl.replace(/\/+$/, ''),
-    apiKey: task.apiKey,
+    gatewayId: connection.gatewayId,
+    gatewayName: connection.gatewayName,
+    gatewayBaseUrl: connection.baseUrl,
+    apiKey: connection.apiKey,
     protocol: task.protocol,
     protocolConfig: asRecord(task.protocolConfig),
     model: task.model,
@@ -53,8 +58,9 @@ function snapshotOf(task: TaskRow): RunnerTaskSnapshot {
 
 function configSnapshot(task: RunnerTaskSnapshot): Prisma.InputJsonValue {
   return {
-    targetBaseUrl: task.targetBaseUrl,
-    apiKeySet: task.apiKey !== '',
+    gatewayId: task.gatewayId,
+    gatewayName: task.gatewayName,
+    gatewayBaseUrl: task.gatewayBaseUrl,
     protocol: task.protocol,
     protocolConfig: task.protocolConfig,
     model: task.model,
@@ -81,6 +87,7 @@ export function createRunnerService(
   db: Database,
   cassettes: CassetteService,
   tasks: TaskService,
+  gateways: GatewayService,
 ) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
@@ -256,11 +263,13 @@ export function createRunnerService(
     if (await tasks.busy(task.id)) {
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
-    const snapshot = snapshotOf(task)
+    const snapshot = await snapshotOf(task, gateways)
     const run = await db.testRun.create({
       data: {
         taskId: task.id,
         taskName: task.name,
+        gatewayId: snapshot.gatewayId,
+        gatewayName: snapshot.gatewayName,
         trigger,
         status: 'Pending',
         config: configSnapshot(snapshot),
@@ -317,11 +326,12 @@ export function createRunnerService(
 
 export const runnerService = defineService({
   name: 'runner',
-  uses: [databaseStore, cassetteService, taskService] as const,
+  uses: [databaseStore, cassetteService, taskService, gatewayService] as const,
   create: (ctx) => createRunnerService(
     ctx.stores.database,
     ctx.services.cassette,
     ctx.services.task,
+    ctx.services.gateway,
   ),
   async init(service) {
     await service.reconcileInterruptedRuns()

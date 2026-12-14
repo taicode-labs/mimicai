@@ -16,7 +16,9 @@ import { request } from 'undici'
 export interface RunnerTaskSnapshot {
   readonly id: string
   readonly name: string
-  readonly targetBaseUrl: string
+  readonly gatewayId: string
+  readonly gatewayName: string
+  readonly gatewayBaseUrl: string
   readonly apiKey: string
   readonly protocol: string
   readonly protocolConfig: Record<string, unknown>
@@ -185,7 +187,7 @@ export async function executeFormalRequest(input: {
   const payload = payloadForTask(task, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const url = `${task.targetBaseUrl}${payload.path}`
+  const url = `${task.gatewayBaseUrl}${payload.path}`
   const headers = {
     ...baseHeaders(task, runId, task.streaming ? 'text/event-stream' : 'application/json'),
     ...(payload.entry === null ? {} : { 'x-mimicai-cassette': payload.entry.cassetteName }),
@@ -315,7 +317,7 @@ export async function executeBaselineRequest(input: {
   })
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const url = `${task.targetBaseUrl}${payload.path}`
+  const url = `${task.gatewayBaseUrl}${payload.path}`
   const headers = {
     ...baseHeaders(task, runId, task.streaming ? 'text/event-stream' : 'application/json'),
     [BASELINE_HEADER]: '1',

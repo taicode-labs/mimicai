@@ -71,6 +71,8 @@ export const TestRunViewSchema = z.object({
   id: z.string(),
   taskId: z.string().nullable(),
   taskName: z.string(),
+  gatewayId: z.string().nullable(),
+  gatewayName: z.string(),
   trigger: z.string(),
   status: z.string(),
   startedTime: z.string().nullable(),

@@ -98,3 +98,30 @@ export function ProfileReference(props: ProfileReferenceProps) {
     </ReferenceTag>
   )
 }
+
+interface GatewayReferenceProps {
+  readonly name: string
+  readonly fields?: readonly ReferenceTagDetailField[]
+}
+
+export function GatewayReference(props: GatewayReferenceProps) {
+  const { name, fields = [] } = props
+
+  return (
+    <ReferenceTag
+      truncate
+      toneKey={name}
+      detail={{
+        title: name,
+        description: '目标网关引用',
+        fields: [
+          { label: '网关名称', value: name },
+          ...fields,
+        ],
+        copyValue: name,
+      }}
+    >
+      {name}
+    </ReferenceTag>
+  )
+}

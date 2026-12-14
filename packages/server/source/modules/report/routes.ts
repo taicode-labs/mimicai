@@ -24,6 +24,7 @@ export const reportRoutes = [
       body: z.object({
         limit: z.number().int().min(1).max(200).optional(),
         taskId: z.string().optional(),
+        gatewayId: z.string().optional(),
         status: z.string().optional(),
       }),
     },

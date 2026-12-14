@@ -1,0 +1,190 @@
+import { useEffect, useMemo, useState } from 'react'
+import { PlusIcon, XIcon } from 'lucide-react'
+
+import { useCore, useServiceState } from '@taicode/common-web/core'
+import { ErrorDetails } from '@taicode/common-web/components/error-details'
+import {
+  FilterBar,
+  createTextFilterField,
+} from '@taicode/common-web/components/filter-bar'
+import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
+import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { Button } from '@taicode/common-web/ui'
+
+import { ManageContent } from '@root/base/layout/manage/layout'
+import { useServices } from '@root/services/core'
+
+import { GatewayFormDialog, type GatewaySubmitPayload } from './widgets/gateway-form-dialog'
+import { GatewayTable } from './widgets/gateway-table'
+
+import type { GatewayView } from '@root/services/mimicai'
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+export function GatewaysPage() {
+  const { toaster } = useCore()
+  const mimicaiService = useServices().mimicai
+  const { gateways } = useServiceState(mimicaiService)
+  const [keyword, setKeyword] = useState('')
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<GatewayView | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState<GatewayView | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+
+  useEffect(() => {
+    void mimicaiService.loadGateways().catch(() => {})
+  }, [mimicaiService])
+
+  const filtered = useMemo(() => {
+    const needle = keyword.trim().toLocaleLowerCase()
+    if (needle === '') return gateways.gateways
+    return gateways.gateways.filter((gateway) => [
+      gateway.name,
+      gateway.description ?? '',
+      ...gateway.endpoints.flatMap((endpoint) => [endpoint.protocol, endpoint.baseUrl]),
+    ].some((value) => value.toLocaleLowerCase().includes(needle)))
+  }, [gateways.gateways, keyword])
+
+  function openCreate() {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  function openEdit(gateway: GatewayView) {
+    setEditing(gateway)
+    setFormOpen(true)
+  }
+
+  async function save(payload: GatewaySubmitPayload) {
+    setSaving(true)
+    try {
+      if (editing === null) {
+        await mimicaiService.createGateway(payload.create)
+        toaster.success('目标网关已创建')
+      } else {
+        await mimicaiService.updateGateway(editing.id, payload.update)
+        toaster.success('目标网关已更新')
+      }
+      setFormOpen(false)
+      setEditing(null)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (deleting === null) return
+    setDeleteLoading(true)
+    try {
+      await mimicaiService.deleteGateway(deleting.id)
+      toaster.success('目标网关已删除')
+      setDeleting(null)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
+  const fields = [
+    createTextFilterField({
+      key: 'keyword',
+      label: '网关或地址',
+      value: keyword,
+      onChange: setKeyword,
+      inputPlaceholder: '搜索网关名称、协议或地址',
+      defaultActive: true,
+      editorWidth: 320,
+      debounceMs: 400,
+    }),
+  ]
+
+  return (
+    <ManageContent
+      title="网关管理"
+      description="集中维护被测网关的名称、API Key 与各协议请求地址；创建测试任务时直接选择已有网关。"
+      filters={(
+        <FilterBar
+          fields={fields}
+          actions={keyword.trim() === '' ? undefined : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => setKeyword('')}
+            >
+              <XIcon />
+              清除筛选
+            </Button>
+          )}
+        />
+      )}
+      toolbar={(
+        <div className="flex shrink-0 items-center gap-2">
+          <RefreshButton
+            label="刷新"
+            loading={gateways.loading}
+            onClick={() => { void mimicaiService.loadGateways().catch(() => {}) }}
+          />
+          <ResponsiveActionButton
+            type="button"
+            icon={<PlusIcon />}
+            label="新建网关"
+            onClick={openCreate}
+          />
+        </div>
+      )}
+    >
+      {gateways.error === null ? null : (
+        <ErrorDetails
+          error={gateways.error}
+          title="目标网关加载失败"
+          action={(
+            <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadGateways().catch(() => {}) }}>
+              重试
+            </Button>
+          )}
+        />
+      )}
+
+      <GatewayTable
+        gateways={filtered}
+        totalCount={gateways.gateways.length}
+        loading={gateways.loading}
+        onEdit={openEdit}
+        onDelete={setDeleting}
+        onCreate={openCreate}
+      />
+
+      <GatewayFormDialog
+        open={formOpen}
+        gateway={editing}
+        protocols={gateways.protocols}
+        saving={saving}
+        onOpenChange={(open) => {
+          setFormOpen(open)
+          if (!open) setEditing(null)
+        }}
+        onSubmit={save}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => { if (!open) setDeleting(null) }}
+        title="删除目标网关"
+        description={`确认删除「${deleting?.name ?? ''}」？`}
+        confirmText="删除"
+        variant="destructive"
+        loading={deleteLoading}
+        impact={<span>历史测试报告会保留网关名称快照；仍有任务引用时无法删除。</span>}
+        onConfirm={remove}
+      />
+    </ManageContent>
+  )
+}

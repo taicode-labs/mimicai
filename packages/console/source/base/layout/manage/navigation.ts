@@ -6,6 +6,7 @@ import {
   Gauge,
   LayoutDashboard,
   ListChecks,
+  Network,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -33,6 +34,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     key: 'testing',
     title: '测试',
     items: [
+      { title: '网关管理', url: '/gateways', icon: Network },
       { title: '测试任务', url: '/tasks', icon: ListChecks },
       { title: '测试报告', url: '/reports', icon: BarChart3 },
     ],

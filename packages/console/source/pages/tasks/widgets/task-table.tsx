@@ -1,7 +1,12 @@
 import { ListChecksIcon, PencilIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
-import { CassetteReference, ProfileReference, ProtocolReference } from '@root/base/reference'
+import {
+  CassetteReference,
+  GatewayReference,
+  ProfileReference,
+  ProtocolReference,
+} from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
@@ -56,16 +61,17 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'target',
-      header: '目标网关地址',
-      minWidth: 220,
-      sortValue: (row) => row.targetBaseUrl,
+      header: '目标网关',
+      minWidth: 190,
+      sortValue: (row) => row.gatewayName,
       cell: (row) => (
-        <span
-          className="block max-w-[260px] truncate font-mono text-ui-xs"
-          title={row.targetBaseUrl}
-        >
-          {row.targetBaseUrl}
-        </span>
+        <GatewayReference
+          name={row.gatewayName}
+          fields={[
+            { label: '网关标识', value: row.gatewayId, mono: true },
+            { label: '当前协议', value: row.protocol, mono: true },
+          ]}
+        />
       ),
     },
     {
@@ -184,16 +190,12 @@ export function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      key: 'auth',
-      header: '鉴权',
-      minWidth: 120,
+      key: 'gatewayId',
+      header: '网关 ID',
+      minWidth: 180,
       defaultHidden: true,
-      sortValue: (row) => row.apiKeySet ? '1' : '0',
-      cell: (row) => (
-        <span className="text-ui-xs text-muted-foreground">
-          {row.apiKeySet ? '已配置 API Key' : '未配置 API Key'}
-        </span>
-      ),
+      sortValue: (row) => row.gatewayId,
+      cell: (row) => <IdCell value={row.gatewayId} />,
     },
     {
       key: 'streaming',

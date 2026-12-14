@@ -17,6 +17,7 @@ node_modules/
 output/
 .turbo/
 *.tsbuildinfo
+.mimicai/
 
 # Prisma generated client
 packages/server/prisma/generated/

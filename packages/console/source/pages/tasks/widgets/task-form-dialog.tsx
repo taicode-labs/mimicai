@@ -35,6 +35,7 @@ import type {
   CassetteSummary,
   CreateTestTaskInput,
   DatasetProtocol,
+  GatewayView,
   TestTaskView,
   TimingProfile,
   UpdateTestTaskInput,
@@ -45,8 +46,7 @@ export type TaskMode = 'manual' | 'once' | 'cron'
 export interface TaskFormValues {
   readonly name: string
   readonly description: string
-  readonly targetBaseUrl: string
-  readonly apiKey: string
+  readonly gatewayId: string
   readonly protocol: string
   readonly protocolConfig: string
   readonly model: string
@@ -76,8 +76,7 @@ export interface TaskSubmitPayload {
 const EMPTY_TASK: TaskFormValues = {
   name: '',
   description: '',
-  targetBaseUrl: 'http://localhost:8451',
-  apiKey: '',
+  gatewayId: '',
   protocol: 'openai-chat',
   protocolConfig: '{}',
   model: 'mimicai-demo',
@@ -134,7 +133,7 @@ const TASK_STEPS = [
 
 const STEP_FIELDS: readonly (readonly (keyof TaskFormValues)[])[] = [
   ['name', 'description'],
-  ['targetBaseUrl', 'apiKey', 'protocol', 'protocolConfig', 'model', 'path', 'streaming'],
+  ['gatewayId', 'protocol', 'protocolConfig', 'model', 'path', 'streaming'],
   ['cassetteName', 'prompt', 'profileName', 'expectedLatencyMs', 'expectedGenerationSpeed'],
   ['concurrency', 'totalRequests', 'warmupRequests', 'timeoutMs', 'baselineRequests'],
   ['mode', 'cron', 'runAt', 'enabled'],
@@ -143,12 +142,14 @@ const STEP_FIELDS: readonly (readonly (keyof TaskFormValues)[])[] = [
 interface TaskFormDialogProps {
   readonly open: boolean
   readonly task: TestTaskView | null
+  readonly gateways: readonly GatewayView[]
   readonly cassettes: readonly CassetteSummary[]
   readonly profiles: readonly TimingProfile[]
   readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly onSubmit: (payload: TaskSubmitPayload) => Promise<void>
+  readonly onManageGateways: () => void
 }
 
 function errorMessage(cause: unknown): string {
@@ -167,8 +168,7 @@ function toFormValues(task: TestTaskView): TaskFormValues {
   return {
     name: task.name,
     description: task.description ?? '',
-    targetBaseUrl: task.targetBaseUrl,
-    apiKey: '',
+    gatewayId: task.gatewayId,
     protocol: task.protocol,
     protocolConfig: JSON.stringify(task.protocolConfig ?? {}, null, 2),
     model: task.model,
@@ -202,16 +202,6 @@ function validateInteger(
     return `${label}必须是 ${min} 到 ${max} 之间的整数`
   }
   return true
-}
-
-function validateHttpUrl(value: string): true | string {
-  try {
-    const url = new URL(value.trim())
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return '目标网关必须是有效的 HTTP 或 HTTPS 地址'
-    return true
-  } catch {
-    return '目标网关必须是有效的 HTTP 或 HTTPS 地址'
-  }
 }
 
 function parseProtocolConfig(value: string): Record<string, unknown> {
@@ -256,9 +246,8 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('任务名称不能为空')
 
-  const targetBaseUrl = form.targetBaseUrl.trim()
-  const targetValidation = validateHttpUrl(targetBaseUrl)
-  if (targetValidation !== true) throw new Error(targetValidation)
+  const gatewayId = form.gatewayId.trim()
+  if (gatewayId === '') throw new Error('请选择已有目标网关')
 
   const model = form.model.trim()
   if (model === '') throw new Error('模型不能为空')
@@ -308,12 +297,11 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const profileName = form.profileName.trim() || undefined
   const prompt = form.prompt.trim() || undefined
   const description = form.description.trim() || undefined
-  const apiKey = form.apiKey.trim() || undefined
 
   const common = {
     name,
     description,
-    targetBaseUrl,
+    gatewayId,
     protocol,
     protocolConfig,
     model,
@@ -336,13 +324,9 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   }
 
   return {
-    create: {
-      ...common,
-      ...(apiKey === undefined ? {} : { apiKey }),
-    },
+    create: common,
     update: {
       ...common,
-      ...(apiKey === undefined ? {} : { apiKey }),
       ...(form.mode === 'cron' ? {} : { cron: '' }),
     },
   }
@@ -378,10 +362,20 @@ function composeRequestUrl(baseUrl: string, path: string): string {
 }
 
 export function TaskFormDialog(props: TaskFormDialogProps) {
-  const { open, task, cassettes, profiles, protocols, saving, onOpenChange, onSubmit } = props
+  const {
+    open,
+    task,
+    gateways,
+    cassettes,
+    profiles,
+    protocols,
+    saving,
+    onOpenChange,
+    onSubmit,
+    onManageGateways,
+  } = props
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [step, setStep] = useState(0)
-  const [maxVisitedStep, setMaxVisitedStep] = useState(0)
   const form = useForm<TaskFormValues>({
     defaultValues: EMPTY_TASK,
   })
@@ -393,29 +387,53 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     if (!open) return
     setSubmitError(null)
     setStep(0)
-    setMaxVisitedStep(task === null ? 0 : TASK_STEPS.length - 1)
-    form.reset(task === null ? EMPTY_TASK : toFormValues(task))
-  }, [form, open, task])
+    if (task !== null) {
+      form.reset(toFormValues(task))
+      return
+    }
+    const initialGateway = gateways[0]
+    const initialProtocol = initialGateway?.endpoints[0]?.protocol
+      ?? protocols[0]?.id
+      ?? EMPTY_TASK.protocol
+    const descriptor = protocols.find((item) => item.id === initialProtocol)
+    form.reset({
+      ...EMPTY_TASK,
+      gatewayId: initialGateway?.id ?? '',
+      protocol: initialProtocol,
+      path: protocolDefaultPath(descriptor, EMPTY_TASK.model, EMPTY_TASK.streaming),
+    })
+  }, [form, gateways, open, protocols, task])
 
   const values = form.watch()
   const errors = form.formState.errors
   const editing = task !== null
   const lastStep = TASK_STEPS.length - 1
   const currentStep = TASK_STEPS[step] ?? TASK_STEPS[0]
+  const gatewayId = values.gatewayId
   const cassetteName = values.cassetteName
   const profileName = values.profileName
   const protocol = values.protocol
   const mode = values.mode
   const streaming = values.streaming
   const enabled = values.enabled
+  const selectedGateway = gateways.find((item) => item.id === gatewayId)
   const selectedProtocol = protocols.find((item) => item.id === protocol)
+  const endpointProtocols = selectedGateway?.endpoints.map((endpoint) => endpoint.protocol) ?? []
+  const availableProtocols = selectedGateway === undefined
+    ? []
+    : protocols.filter((item) => endpointProtocols.includes(item.id))
+  const compatibleCassettes = selectedGateway === undefined
+    ? cassettes
+    : cassettes.filter((item) => endpointProtocols.includes(item.protocol))
+  const selectedEndpoint = selectedGateway?.endpoints.find((endpoint) => endpoint.protocol === protocol)
 
+  const missingGateway = gatewayId !== '' && selectedGateway === undefined
   const missingCassette = cassetteName !== ''
-    && !cassettes.some((item) => item.name === cassetteName)
+    && !compatibleCassettes.some((item) => item.name === cassetteName)
   const missingProfile = profileName !== ''
     && !profiles.some((item) => item.name === profileName)
-  const selectedCassette = cassettes.find((item) => item.name === cassetteName)
-  const cassetteGroups = [...cassettes.reduce((groups, item) => {
+  const selectedCassette = compatibleCassettes.find((item) => item.name === cassetteName)
+  const cassetteGroups = [...compatibleCassettes.reduce((groups, item) => {
     const existing = groups.get(item.protocol) ?? []
     existing.push(item)
     groups.set(item.protocol, existing)
@@ -439,6 +457,23 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       shouldValidate: true,
     })
     if (selectedCassette !== undefined && selectedCassette.protocol !== value) {
+      form.setValue('cassetteName', '', { shouldDirty: true, shouldValidate: true })
+    }
+  }
+
+  const changeGateway = (value: string) => {
+    form.setValue('gatewayId', value, { shouldDirty: true, shouldValidate: true })
+    const nextGateway = gateways.find((item) => item.id === value)
+    if (nextGateway === undefined) return
+    const currentProtocol = form.getValues('protocol')
+    const compatible = nextGateway.endpoints.some((endpoint) => endpoint.protocol === currentProtocol)
+    if (!compatible) {
+      const nextProtocol = nextGateway.endpoints[0]?.protocol ?? ''
+      changeProtocol(nextProtocol)
+    } else if (
+      selectedCassette !== undefined
+      && !nextGateway.endpoints.some((endpoint) => endpoint.protocol === selectedCassette.protocol)
+    ) {
       form.setValue('cassetteName', '', { shouldDirty: true, shouldValidate: true })
     }
   }
@@ -491,23 +526,16 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     }, 0)
   }
 
-  function canOpenStep(index: number): boolean {
-    return editing || index <= maxVisitedStep
-  }
-
-  async function changeStep(index: number) {
-    if (index === step || index < 0 || index > lastStep || !canOpenStep(index)) return
-    if (index > step) {
-      const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
-      if (!valid) return
-    }
+  function openStep(index: number) {
+    if (index === step || index < 0 || index > lastStep) return
     setSubmitError(null)
     setStep(index)
-    setMaxVisitedStep((current) => Math.max(current, index))
   }
 
   async function goNext() {
-    await changeStep(step + 1)
+    const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
+    if (!valid) return
+    openStep(step + 1)
   }
 
   function goBack() {
@@ -525,7 +553,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       ))
       if (firstInvalidStep >= 0) {
         setStep(firstInvalidStep)
-        setMaxVisitedStep((current) => Math.max(current, firstInvalidStep))
         window.setTimeout(() => {
           void form.trigger([...STEP_FIELDS[firstInvalidStep]], { shouldFocus: true })
         }, 0)
@@ -550,10 +577,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   }
 
   const formId = 'mimicai-task-form'
-  const requestUrl = composeRequestUrl(values.targetBaseUrl, values.path)
-  const apiKeySummary = values.apiKey.trim() !== ''
-    ? editing && task.apiKeySet ? '将更新' : '已配置'
-    : editing && task.apiKeySet ? '使用已保存的值' : '未配置'
+  const requestUrl = composeRequestUrl(selectedEndpoint?.baseUrl ?? '', values.path)
+  const apiKeySummary = selectedGateway === undefined
+    ? '请选择目标网关'
+    : selectedGateway.apiKeySet
+      ? '网关已加密配置 API Key'
+      : '网关未配置 API Key'
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
@@ -571,20 +600,18 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
             {TASK_STEPS.map((item, index) => {
               const active = index === step
               const complete = index < step
-              const reachable = canOpenStep(index)
               return (
                 <li key={item.key} className="min-w-0">
                   <button
                     type="button"
-                    disabled={!reachable}
                     aria-current={active ? 'step' : undefined}
                     aria-label={`第 ${index + 1} 步：${item.title}`}
                     className={mergeClassNames(
                       'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-(--radius-ui-md) px-1 text-left transition-colors sm:gap-2 sm:px-2',
-                      reachable ? 'cursor-pointer hover:bg-background/70' : 'cursor-default',
+                      'cursor-pointer hover:bg-background/70',
                       active ? 'bg-background shadow-[0_0_0_1px_var(--cf-line-overlay)]' : undefined,
                     )}
-                    onClick={() => { void changeStep(index) }}
+                    onClick={() => openStep(index)}
                   >
                     <span
                       className={mergeClassNames(
@@ -626,6 +653,16 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   <AlertDescription>{submitError}</AlertDescription>
                 </Alert>
               )}
+              {!editing && gateways.length === 0 ? (
+                <Alert variant="muted" className="mb-4">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                    <span>还没有可用的目标网关。请先在网关管理中创建网关及协议入口，再创建测试任务。</span>
+                    <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
+                      前往网关管理
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
 
               <div className="mb-5">
                 <h3 className="text-base font-semibold text-foreground">{currentStep.title}</h3>
@@ -664,37 +701,44 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               </div>
 
               <div className={step === 1 ? 'space-y-4' : 'hidden'}>
-                <Field data-invalid={errors.targetBaseUrl !== undefined}>
+                <Field data-invalid={errors.gatewayId !== undefined}>
                   <Label htmlFor="task-target">目标网关</Label>
-                  <Input
+                  <NativeSelect
                     id="task-target"
-                    autoComplete="off"
-                    placeholder="http://localhost:8451"
-                    aria-invalid={errors.targetBaseUrl !== undefined}
-                    {...form.register('targetBaseUrl', { validate: validateHttpUrl })}
-                  />
-                  <p className="text-ui-2xs text-muted-foreground">测试请求会发送到该网关，不会直接请求模型供应商。</p>
-                  <FieldError errors={[errors.targetBaseUrl]} />
+                    {...form.register('gatewayId', {
+                      validate: (value) => value.trim() !== '' || '请选择已有目标网关',
+                    })}
+                    value={gatewayId}
+                    disabled={gateways.length === 0}
+                    aria-invalid={errors.gatewayId !== undefined}
+                    onChange={(event) => changeGateway(event.target.value)}
+                  >
+                    <NativeSelectOption value="">
+                      {gateways.length === 0 ? '暂无可用网关' : '请选择目标网关'}
+                    </NativeSelectOption>
+                    {missingGateway ? (
+                      <NativeSelectOption value={gatewayId}>{gatewayId}（不可用）</NativeSelectOption>
+                    ) : null}
+                    {gateways.map((item) => (
+                      <NativeSelectOption key={item.id} value={item.id}>
+                        {item.name}{item.builtIn ? ' · 内置' : ''}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-ui-2xs text-muted-foreground">
+                    目标网关集中维护在网关管理中；这里只选择已存在的网关。
+                  </p>
+                  <FieldError errors={[errors.gatewayId]} />
                 </Field>
 
-                <Field data-invalid={errors.apiKey !== undefined}>
-                  <Label htmlFor="task-api-key">API Key</Label>
-                  <Input
-                    id="task-api-key"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={500}
-                    placeholder={editing && task.apiKeySet ? '留空保持原值' : 'sk-...'}
-                    {...form.register('apiKey')}
-                  />
+                <Field>
+                  <Label>网关鉴权</Label>
+                  <div className="flex h-(--control-md) items-center rounded-(--radius-ui-md) border border-border bg-muted/35 px-3 text-ui-sm text-muted-foreground">
+                    {apiKeySummary}
+                  </div>
                   <p className="text-ui-2xs text-muted-foreground">
-                    {!editing
-                      ? '可选，作为 Bearer Token 发送给目标网关。'
-                      : task.apiKeySet
-                        ? '已配置 API Key；留空表示不修改。'
-                        : '当前未配置 API Key，填写后会保存。'}
+                    API Key 只在网关管理中加密保存，不会在任务配置或任何查询接口中回显。
                   </p>
-                  <FieldError errors={[errors.apiKey]} />
                 </Field>
 
                 <Field data-invalid={errors.protocol !== undefined}>
@@ -705,7 +749,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     onChange={(event) => changeProtocol(event.target.value)}
                     aria-label="协议"
                   >
-                    {protocols.map((item) => (
+                    {availableProtocols.length === 0 ? (
+                      <NativeSelectOption value="">
+                        {selectedGateway === undefined ? '请先选择网关' : '该网关未配置可用协议'}
+                      </NativeSelectOption>
+                    ) : null}
+                    {availableProtocols.map((item) => (
                       <NativeSelectOption key={item.id} value={item.id}>
                         {item.title}
                       </NativeSelectOption>

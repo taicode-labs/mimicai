@@ -42,7 +42,7 @@ Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。MimicAI 容器内由 Ngi
 | `http://localhost:8451/v1` | 模拟 AI 上游入口 |
 | `http://localhost:8451/health` | API 健康检查 |
 
-首次启动时，API 会自动执行 `prisma migrate deploy`。PostgreSQL 数据保存在 `mimicai-postgres` volume 中。仓库自带的测试数据是只读素材，需要在控制台「测试数据」页安装后才会写入当前数据库。
+首次启动时，API 会自动执行 `prisma migrate deploy`。PostgreSQL 数据保存在 `mimicai-postgres` volume 中；自动生成的网关密钥保存在 `mimicai-state` volume 中，请保留该卷，否则已加密保存的网关 API Key 将无法解密。仓库自带的测试数据是只读素材，需要在控制台「测试数据」页安装后才会写入当前数据库。
 
 常用维护命令：
 
@@ -111,6 +111,10 @@ MimicAI 镜像不包含数据库，仍然依赖 PostgreSQL。Compose 是最推�
 | `MIMICAI_REQUEST_RETENTION_HOURS` | `72` | 请求观测数据的保留时长 |
 | `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置 `index.json` 与 `protocols/` 目录 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | `https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json` | 官方测试数据索引 URL；显式留空可关闭远端刷新 |
+| `MIMICAI_STATE_DIR` | 本地 `.mimicai`，镜像内 `/var/lib/mimicai` | 持久化自动生成的加密密钥 |
+| `MIMICAI_ENCRYPTION_KEY` | 空 | 可选的 32 字节密钥，支持 64 位十六进制或 base64url；部署多个实例时必须显式配置同一值 |
+
+网关 API Key 使用 AES-256-GCM 加密后写入数据库，接口只返回 `apiKeySet` 状态，不会返回明文或密文。未配置 `MIMICAI_ENCRYPTION_KEY` 时，服务会在 `MIMICAI_STATE_DIR/encryption.key` 自动生成权限为 `0600` 的密钥文件；Compose 已把这个目录挂载到 `mimicai-state` 持久卷。
 
 设置 `MIMICAI_ADMIN_TOKEN` 后，回放数据面 `/v1/*`、`/v1beta/*` 和健康检查仍然公开，其余管理接口需要：
 
@@ -122,24 +126,26 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 
 ## 控制台
 
-控制台包含六个页面：
+控制台包含七个页面：
 
 - **概览** `/overview`：查看最近回放指标、接入流程示意图与资源数量，并按接入说明把目标网关指向 MimicAI。
+- **网关管理** `/gateways`：统一维护被测网关名称、加密保存的 API Key，以及各已注册协议对应的请求入口地址。
 - **请求观测** `/observations`：查看经过 MimicAI 的回放请求、命中的 cassette、延迟、速度、usage、状态和错误。
-- **测试任务** `/tasks`：通过分步表单创建手动、一次性或 cron 任务，配置目标网关、协议、协议参数、模型、测试数据、时延预设、并发、预热、超时和基础延迟探测。
+- **测试任务** `/tasks`：从已有网关中选择目标网关，再通过分步表单创建手动、一次性或 cron 任务，配置协议、协议参数、模型、测试数据、时延预设、并发、预热、超时和基础延迟探测。任务只保存网关引用，不保存网关地址或 API Key。
 - **测试报告** `/reports`：查看实时聚合指标；独立详情页 `/reports/:runId` 每 2 秒静默刷新运行状态与逐请求记录，展示基础探测、延迟校正、生成速度与吞吐速度曲线，并支持导出 Markdown 报告和完整 CSV 原始数据。
 - **测试数据** `/datasets`：按协议筛选、安装内置数据集、上传自定义 cassette，或刷新并安装官方索引中的数据集。
 - **时延预设** `/profiles`：维护可复用的延迟、速度及抖动比例，供回放请求和测试任务引用。
 
 ### 接入自己的网关
 
-1. 在「测试数据」安装一组 cassette，或在「时延预设」创建固定延迟与速度。
-2. 把目标网关的 AI 上游 base URL 指向 MimicAI：
+1. 在「网关管理」创建目标网关，填写名称、可选 API Key，并为需要测试的协议填写目标网关的请求入口地址。
+2. 在「测试数据」安装一组 cassette，或在「时延预设」创建固定延迟与速度。
+3. 把目标网关的 AI 上游 base URL 指向 MimicAI：
    - 网关与 MimicAI 在同一 Compose 网络：`http://mimicai:8451`
    - 网关通过宿主机访问容器：`http://host.docker.internal:8451`
-3. 让网关保留 `x-mimicai-profile`、`x-mimicai-cassette` 和 `x-mimicai-baseline` 等 MimicAI 请求头。
-4. 在「测试任务」把 `targetBaseUrl` 填为目标网关地址，并选择 `protocol`。任务会直接使用所选的正式协议路径，例如 `/v1/chat/completions`、`/v1/responses`、`/v1/messages` 或 Gemini 的 `/v1beta/models/*`；协议专属参数通过 JSON 对象 `protocolConfig` 合并到请求体。
-5. 运行任务后控制台会自动进入对应报告，运行中的状态与已完成的基础探测会自动无感刷新。
+4. 让网关保留 `x-mimicai-profile`、`x-mimicai-cassette` 和 `x-mimicai-baseline` 等 MimicAI 请求头。
+5. 在「测试任务」选择已有网关与协议，协议入口只能从该网关已配置的协议中选择。任务会直接使用所选的正式协议路径，例如 `/v1/chat/completions`、`/v1/responses`、`/v1/messages` 或 Gemini 的 `/v1beta/models/*`；协议专属参数通过 JSON 对象 `protocolConfig` 合并到请求体。
+6. 运行任务后控制台会自动进入对应报告，运行中的状态与已完成的基础探测会自动无感刷新。测试报告同时保存网关名称快照，因此之后修改或删除网关不会改写历史报告。
 
 ## 测试数据
 
@@ -396,13 +402,14 @@ x-mimicai-output-tokens
 
 ## 网关测试
 
-目标网关需要把上游 base URL 指向 MimicAI，例如同一个 Compose 网络中的 `http://mimicai:8451`，或在宿主机上访问 `http://host.docker.internal:8451`。测试任务中的 `targetBaseUrl` 填写目标网关地址，而不是 MimicAI 地址。
+目标网关需要把上游 base URL 指向 MimicAI，例如同一个 Compose 网络中的 `http://mimicai:8451`，或在宿主机上访问 `http://host.docker.internal:8451`。在「网关管理」中填写的是被测目标网关的入口地址，而不是 MimicAI 地址。
 
 测试任务支持：
 
 - 协议 `protocol`、JSON 对象 `protocolConfig`、请求路径、模型、prompt、可选 cassette 和时延预设
 - 并发数、总请求数、预热请求、超时
-- `apiKey`：发送给目标网关的 Bearer token，不是 MimicAI 的管理 token
+- 网关引用：任务必须关联已有网关，且所选协议必须在该网关配置了入口地址
+- 网关 API Key：在网关管理中加密保存，按所选协议转换为对应鉴权请求头；任务配置与查询接口均不可读取
 - 手动、一次性和 cron 调度；cron 由服务端调度器持续检查
 - 发压前的同协议基础延迟探测；探测数、预热请求和正式请求都会按请求逐条持久化
 
@@ -475,6 +482,12 @@ gatewayLatencyP95Ms = P95(gatewayLatencyMs_i)
 /timing/profile/upsert
 /timing/profile/delete
 
+# 网关管理
+/gateway/list
+/gateway/create
+/gateway/update
+/gateway/delete
+
 # 请求观测
 /replay/request/list
 /replay/summary/get
@@ -535,6 +548,7 @@ pnpm --filter mimicai-service run test
 
 服务端按职责拆分为四层：
 
+- `modules/gateway`：统一维护网关名称、协议入口与加密 API Key，并只向执行器提供内部解密连接。
 - `modules/task`：任务配置、调度时间计算和协议/测试数据约束。
 - `modules/runner`：运行快照、同协议基础探测、预热、正式并发执行与逐请求落库。
 - `modules/report`：实时聚合、详情查询、Markdown/CSV 导出。

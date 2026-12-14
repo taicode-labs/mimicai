@@ -1901,6 +1901,730 @@
         }
       }
     },
+    "/gateway/list": {
+      "post": {
+        "operationId": "listGateway",
+        "summary": "目标网关列表",
+        "description": "目标网关列表",
+        "tags": [
+          "网关管理"
+        ],
+        "x-roles": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "builtIn": {
+                                "type": "boolean"
+                              },
+                              "apiKeySet": {
+                                "type": "boolean"
+                              },
+                              "endpoints": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "protocol": {
+                                      "type": "string"
+                                    },
+                                    "baseUrl": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "protocol",
+                                    "baseUrl"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "taskCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "createdTime": {
+                                "type": "string"
+                              },
+                              "updatedTime": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "description",
+                              "builtIn",
+                              "apiKeySet",
+                              "endpoints",
+                              "taskCount",
+                              "createdTime",
+                              "updatedTime"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gateway/create": {
+      "post": {
+        "operationId": "createGateway",
+        "summary": "创建目标网关",
+        "description": "创建目标网关",
+        "tags": [
+          "网关管理"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "apiKey": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "endpoints": {
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "baseUrl"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "endpoints"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "builtIn": {
+                          "type": "boolean"
+                        },
+                        "apiKeySet": {
+                          "type": "boolean"
+                        },
+                        "endpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "baseUrl": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "protocol",
+                              "baseUrl"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "taskCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "updatedTime": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "builtIn",
+                        "apiKeySet",
+                        "endpoints",
+                        "taskCount",
+                        "createdTime",
+                        "updatedTime"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gateway/update": {
+      "post": {
+        "operationId": "updateGateway",
+        "summary": "更新目标网关",
+        "description": "更新目标网关",
+        "tags": [
+          "网关管理"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gatewayId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "description": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "apiKey": {
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "endpoints": {
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "baseUrl": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "required": [
+                        "protocol",
+                        "baseUrl"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "gatewayId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "builtIn": {
+                          "type": "boolean"
+                        },
+                        "apiKeySet": {
+                          "type": "boolean"
+                        },
+                        "endpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "baseUrl": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "protocol",
+                              "baseUrl"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "taskCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "updatedTime": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "builtIn",
+                        "apiKeySet",
+                        "endpoints",
+                        "taskCount",
+                        "createdTime",
+                        "updatedTime"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/gateway/delete": {
+      "post": {
+        "operationId": "deleteGateway",
+        "summary": "删除目标网关",
+        "description": "删除目标网关",
+        "tags": [
+          "网关管理"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "gatewayId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "gatewayId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "deleted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/timing/profile/list": {
       "post": {
         "operationId": "listTimingProfile",
@@ -2967,6 +3691,9 @@
                   "taskId": {
                     "type": "string"
                   },
+                  "gatewayId": {
+                    "type": "string"
+                  },
                   "status": {
                     "type": "string"
                   }
@@ -3008,6 +3735,13 @@
                                 "type": "string"
                               },
                               "taskName": {
+                                "type": "string"
+                              },
+                              "gatewayId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "gatewayName": {
                                 "type": "string"
                               },
                               "trigger": {
@@ -3211,6 +3945,8 @@
                               "id",
                               "taskId",
                               "taskName",
+                              "gatewayId",
+                              "gatewayName",
                               "trigger",
                               "status",
                               "startedTime",
@@ -3358,6 +4094,13 @@
                           "type": "string"
                         },
                         "taskName": {
+                          "type": "string"
+                        },
+                        "gatewayId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "gatewayName": {
                           "type": "string"
                         },
                         "trigger": {
@@ -3721,6 +4464,8 @@
                         "id",
                         "taskId",
                         "taskName",
+                        "gatewayId",
+                        "gatewayName",
                         "trigger",
                         "status",
                         "startedTime",
@@ -3992,10 +4737,13 @@
                                 "nullable": true,
                                 "type": "string"
                               },
-                              "targetBaseUrl": {
+                              "gatewayId": {
                                 "type": "string"
                               },
-                              "apiKeySet": {
+                              "gatewayName": {
+                                "type": "string"
+                              },
+                              "builtIn": {
                                 "type": "boolean"
                               },
                               "protocol": {
@@ -4092,8 +4840,9 @@
                               "id",
                               "name",
                               "description",
-                              "targetBaseUrl",
-                              "apiKeySet",
+                              "gatewayId",
+                              "gatewayName",
+                              "builtIn",
                               "protocol",
                               "protocolConfig",
                               "model",
@@ -4221,13 +4970,9 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "targetBaseUrl": {
+                  "gatewayId": {
                     "type": "string",
-                    "format": "uri"
-                  },
-                  "apiKey": {
-                    "type": "string",
-                    "maxLength": 500
+                    "minLength": 1
                   },
                   "protocol": {
                     "type": "string",
@@ -4323,7 +5068,7 @@
                 },
                 "required": [
                   "name",
-                  "targetBaseUrl",
+                  "gatewayId",
                   "model"
                 ]
               }
@@ -4360,10 +5105,13 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "targetBaseUrl": {
+                        "gatewayId": {
                           "type": "string"
                         },
-                        "apiKeySet": {
+                        "gatewayName": {
+                          "type": "string"
+                        },
+                        "builtIn": {
                           "type": "boolean"
                         },
                         "protocol": {
@@ -4460,8 +5208,9 @@
                         "id",
                         "name",
                         "description",
-                        "targetBaseUrl",
-                        "apiKeySet",
+                        "gatewayId",
+                        "gatewayName",
+                        "builtIn",
                         "protocol",
                         "protocolConfig",
                         "model",
@@ -4582,13 +5331,9 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "targetBaseUrl": {
+                  "gatewayId": {
                     "type": "string",
-                    "format": "uri"
-                  },
-                  "apiKey": {
-                    "type": "string",
-                    "maxLength": 500
+                    "minLength": 1
                   },
                   "protocol": {
                     "type": "string",
@@ -4723,10 +5468,13 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "targetBaseUrl": {
+                        "gatewayId": {
                           "type": "string"
                         },
-                        "apiKeySet": {
+                        "gatewayName": {
+                          "type": "string"
+                        },
+                        "builtIn": {
                           "type": "boolean"
                         },
                         "protocol": {
@@ -4823,8 +5571,9 @@
                         "id",
                         "name",
                         "description",
-                        "targetBaseUrl",
-                        "apiKeySet",
+                        "gatewayId",
+                        "gatewayName",
+                        "builtIn",
                         "protocol",
                         "protocolConfig",
                         "model",
