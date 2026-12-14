@@ -485,4 +485,41 @@ describe('realtime gateway monitors', () => {
     })
     expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledAt.getTime())
   })
+
+  it('purges samples beyond the configured retention period', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        name: '留存清理',
+        gatewayId,
+        model: 'mimicai-demo',
+      },
+    })
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const now = new Date()
+    await testApp.stores.database.monitorSample.createMany({
+      data: [
+        sampleData({
+          monitorId,
+          kind: 'test',
+          sequence: 0,
+          startedTime: new Date(now.getTime() - 91 * 86_400_000),
+        }),
+        sampleData({
+          monitorId,
+          kind: 'test',
+          sequence: 1,
+          startedTime: new Date(now.getTime() - 89 * 86_400_000),
+        }),
+      ],
+    })
+
+    expect(await testApp.services.monitor.cleanupExpired(now)).toBe(1)
+    const remaining = await testApp.stores.database.monitorSample.findMany({
+      where: { monitorId },
+      select: { sequence: true },
+    })
+    expect(remaining.map((sample) => sample.sequence)).toEqual([1])
+  })
 })
