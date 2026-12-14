@@ -22,7 +22,8 @@ import { DatasetUploadDialog } from './widgets/dataset-upload-dialog'
 
 import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
 
-type OriginFilter = 'builtin' | 'official'
+type OriginFilter = 'builtin' | 'official' | 'upload'
+const EMPTY_PROTOCOLS = [] as const
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
@@ -34,6 +35,7 @@ export function DatasetsPage() {
   const { datasets } = useServiceState(mimicaiService)
   const [keyword, setKeyword] = useState('')
   const [origin, setOrigin] = useState<OriginFilter | undefined>()
+  const [protocol, setProtocol] = useState<string | undefined>()
   const [installedOnly, setInstalledOnly] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [busyDatasetId, setBusyDatasetId] = useState<string | null>(null)
@@ -53,6 +55,7 @@ export function DatasetsPage() {
     const needle = keyword.trim().toLocaleLowerCase()
     return rows.filter((dataset) => {
       if (origin !== undefined && dataset.origin !== origin) return false
+      if (protocol !== undefined && dataset.protocol !== protocol) return false
       if (installedOnly && !dataset.installed) return false
       if (needle === '') return true
       return [
@@ -60,13 +63,17 @@ export function DatasetsPage() {
         dataset.name,
         dataset.description ?? '',
         dataset.file,
+        dataset.protocol,
+        dataset.protocolTitle,
+        dataset.version,
+        dataset.installedVersion ?? '',
         ...dataset.tags,
         ...dataset.models,
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [installedOnly, keyword, origin, rows])
+  }, [installedOnly, keyword, origin, protocol, rows])
 
-  const filtering = keyword.trim() !== '' || origin !== undefined || installedOnly
+  const filtering = keyword.trim() !== '' || origin !== undefined || protocol !== undefined || installedOnly
 
   async function refreshOfficial() {
     setRefreshing(true)
@@ -90,7 +97,13 @@ export function DatasetsPage() {
     setBusyDatasetId(dataset.id)
     try {
       await mimicaiService.installDataset(dataset.id, dataset.installed)
-      toaster.success(dataset.installed ? '测试数据已更新' : '测试数据已安装')
+      toaster.success(
+        dataset.updateAvailable
+          ? '测试数据已更新'
+          : dataset.installed
+            ? '测试数据已重新安装'
+            : '测试数据已安装',
+      )
     } catch (cause) {
       toaster.error(errorMessage(cause))
     } finally {
@@ -133,18 +146,32 @@ export function DatasetsPage() {
       options: [
         { value: 'builtin', label: '内置' },
         { value: 'official', label: '官方' },
+        { value: 'upload', label: '上传' },
       ],
       onChange: (value) => setOrigin(value as OriginFilter | undefined),
       allLabel: '全部来源',
       defaultActive: true,
       editorWidth: 220,
     }),
+    createSelectFilterField({
+      key: 'protocol',
+      label: '协议',
+      value: protocol,
+      options: (data?.protocols ?? []).map((item) => ({
+        value: item.id,
+        label: item.title,
+      })),
+      onChange: (value) => setProtocol(value as string | undefined),
+      allLabel: '全部协议',
+      defaultActive: true,
+      editorWidth: 240,
+    }),
     createTextFilterField({
       key: 'keyword',
       label: '关键词',
       value: keyword,
       onChange: setKeyword,
-      inputPlaceholder: '搜索名称、文件、标签或模型',
+      inputPlaceholder: '搜索名称、协议、版本、文件或模型',
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
@@ -178,6 +205,7 @@ export function DatasetsPage() {
               className="text-muted-foreground"
               onClick={() => {
                 setOrigin(undefined)
+                setProtocol(undefined)
                 setKeyword('')
                 setInstalledOnly(false)
               }}
@@ -211,7 +239,7 @@ export function DatasetsPage() {
         <Alert variant="muted">
           <AlertTitle>官方仓库未配置</AlertTitle>
           <AlertDescription>
-            配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 catalog 刷新和安装数据集；仓库内置与手动上传仍可正常使用。
+            配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 index.json 刷新和安装数据集；仓库内置与手动上传仍可正常使用。
           </AlertDescription>
         </Alert>
       ) : null}
@@ -239,6 +267,7 @@ export function DatasetsPage() {
 
       <DatasetTable
         datasets={filtered}
+        protocols={data?.protocols ?? EMPTY_PROTOCOLS}
         totalCount={rows.length}
         loading={datasets.loading}
         busyDatasetId={busyDatasetId}
@@ -250,6 +279,7 @@ export function DatasetsPage() {
         open={uploadOpen}
         saving={uploading}
         onOpenChange={setUploadOpen}
+        protocols={data?.protocols ?? EMPTY_PROTOCOLS}
         onSubmit={upload}
       />
 

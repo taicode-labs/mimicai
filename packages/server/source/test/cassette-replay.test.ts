@@ -51,25 +51,114 @@ describe('cassette import and replay', () => {
     await testApp.app.close()
   })
 
-  it('streams the recorded cassette with fixed TTFT and TPS', async () => {
+  it('streams the recorded cassette with fixed latency and generation speed', async () => {
     const started = Date.now()
-    const response = await fetch(`${baseUrl}/v1/chat/completions?cassette=replay-test&ttft_ms=40&tps=50`, {
+    const response = await fetch(`${baseUrl}/v1/chat/completions?cassette=replay-test&latency_ms=40&generation_speed=50`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       body: JSON.stringify({ model: 'mimicai-test', stream: true, messages: [{ role: 'user', content: 'ping' }] }),
     })
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-ttft-ms')).toBe('40')
+    expect(response.headers.get('x-mimicai-latency-ms')).toBe('40')
+    expect(response.headers.get('x-mimicai-generation-speed')).toBe('50.000')
+    expect(response.headers.get('x-mimicai-protocol')).toBe('openai-chat')
+    expect(response.headers.get('x-mimicai-cassette-version')).toBe('1.0.0')
     const text = await response.text()
     expect(text).toContain('pong')
     expect(Date.now() - started).toBeGreaterThanOrEqual(60)
 
     await testApp.services.observation.flush()
     const summary = await testApp.app.inject({ method: 'POST', url: '/replay/summary/get', payload: { hours: 1 } })
-    const body = summary.json<{ data: { total: number; success: number; avgTps: number | null } }>()
+    const body = summary.json<{
+      data: {
+        total: number
+        success: number
+        latencyAvgMs: number | null
+        generationSpeedAvg: number | null
+        throughputSpeedAvg: number | null
+      }
+    }>()
     expect(body.data.total).toBe(1)
     expect(body.data.success).toBe(1)
-    expect(body.data.avgTps).not.toBeNull()
+    expect(body.data.latencyAvgMs).not.toBeNull()
+    expect(body.data.generationSpeedAvg).not.toBeNull()
+    expect(body.data.throughputSpeedAvg).not.toBeNull()
+  })
+
+  it('enforces an explicit protocol filter during matching', async () => {
+    const started = Date.now()
+    const response = await fetch(`${baseUrl}/v1/chat/completions?cassette=replay-test&protocol=anthropic-messages&latency_ms=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(CASSETTE.entries[0].request.body),
+    })
+    expect(response.status).toBe(404)
+    expect((await response.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
+    expect(Date.now() - started).toBeLessThan(1000)
+
+    await testApp.services.observation.flush()
+    const list = await testApp.app.inject({
+      method: 'POST',
+      url: '/replay/request/list',
+      payload: { protocol: 'anthropic-messages' },
+    })
+    const body = list.json<{ data: { list: Array<{ protocol: string | null; status: string }> } }>()
+    expect(body.data.list[0]).toMatchObject({ protocol: 'anthropic-messages', status: 'miss' })
+  })
+
+  it('serves Google Gemini streaming data on the v1beta route', async () => {
+    const installed = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/install',
+      payload: { id: 'google-gemini-demo', replace: true },
+    })
+    expect(installed.statusCode).toBe(200)
+
+    const response = await fetch(`${baseUrl}/v1beta/models/gemini-mimicai-demo:streamGenerateContent?cassette=google-gemini-demo&latency_ms=20&generation_speed=100`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify({
+        contents: [{
+          role: 'user',
+          parts: [{ text: 'Explain a gateway replay baseline in one sentence.' }],
+        }],
+        generationConfig: { maxOutputTokens: 128 },
+      }),
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-mimicai-protocol')).toBe('google-gemini')
+    const text = await response.text()
+    expect(text).toContain('candidates')
+    expect(text).toContain('usageMetadata')
+  })
+
+  it('matches a Gemini streaming request against a generateContent cassette entry', async () => {
+    const installed = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/install',
+      payload: { id: 'google-gemini-tiny', replace: true },
+    })
+    expect(installed.statusCode).toBe(200)
+
+    const response = await fetch(
+      `${baseUrl}/v1beta/models/gemini-mimicai-demo:streamGenerateContent?cassette=google-gemini-tiny&latency_ms=1&generation_speed=1000`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+        body: JSON.stringify({
+          contents: [{
+            role: 'user',
+            parts: [{ text: 'Summarize the gateway replay requirements for tiny in one short paragraph.' }],
+          }],
+          generationConfig: { maxOutputTokens: 16 },
+        }),
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-mimicai-cassette')).toBe('google-gemini-tiny')
+    const text = await response.text()
+    expect(text).toContain('candidates')
+    expect(text).toContain('usageMetadata')
   })
 })

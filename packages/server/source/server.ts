@@ -6,9 +6,10 @@ import { cassetteRoutes } from './modules/cassette/index'
 import { datasetRoutes } from './modules/dataset/index'
 import { profileRoutes } from './modules/profile/index'
 import { replayRoutes } from './modules/replay/index'
-import { testRoutes } from './modules/test/index'
+import { reportRoutes } from './modules/report/index'
+import { runnerRoutes } from './modules/runner/index'
+import { taskRoutes } from './modules/task/index'
 import { adminAuthPlugin } from './plugins/admin-auth'
-import { nopPlugin } from './plugins/nop'
 import { protocolPlugin } from './plugins/protocol'
 import { services } from './services/index'
 import { stores } from './stores/index'
@@ -29,12 +30,14 @@ export const server = defineServer({
   stores,
   configs,
   services,
-  plugins: [adminAuthPlugin, nopPlugin, protocolPlugin],
+  plugins: [adminAuthPlugin, protocolPlugin],
   routes: [
     ...cassetteRoutes,
     ...datasetRoutes,
     ...profileRoutes,
     ...replayRoutes,
-    ...testRoutes,
+    ...reportRoutes,
+    ...taskRoutes,
+    ...runnerRoutes,
   ],
 })

@@ -14,7 +14,7 @@ import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
 import { Button, Tabs, TabsList, TabsTrigger } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
-import { formatMs, formatNumber, formatPercent } from '@root/format'
+import { formatMs, formatPercent, formatSpeed } from '@root/format'
 import { useServices } from '@root/services/core'
 
 import { ObservationTable } from './widgets/observation-table'
@@ -58,6 +58,7 @@ export function ObservationsPage() {
       return [
         row.requestId,
         row.model ?? '',
+        row.protocol ?? '',
         row.path,
         row.cassetteName ?? '',
         row.matchMode ?? '',
@@ -114,7 +115,7 @@ export function ObservationsPage() {
     <Tabs value={String(hours)} onValueChange={(value) => setHours(Number(value))} className="contents">
       <ManageContent
         title="请求观测"
-        description="查看网关到 MimicAI 的最近回放请求，以及 TTFT、TPS 和匹配结果。"
+        description="查看网关到 MimicAI 的最近回放请求，以及延迟、速度和匹配结果。"
         navigation={(
           <TabsList aria-label="统计区间">
             {HOUR_OPTIONS.map((value) => (
@@ -175,15 +176,15 @@ export function ObservationsPage() {
             icon={CheckCircle2Icon}
           />
           <Stat
-            label="TTFT P50"
-            value={formatMs(observations.summary?.ttftP50 ?? null)}
-            hint={`P95 ${formatMs(observations.summary?.ttftP95 ?? null)}`}
+            label="延迟 P50"
+          value={formatMs(observations.summary?.latencyP50Ms ?? null)}
+          hint={`P95 ${formatMs(observations.summary?.latencyP95Ms ?? null)}`}
             icon={TimerIcon}
           />
           <Stat
-            label="平均 TPS"
-            value={formatNumber(observations.summary?.avgTps ?? null)}
-            hint={`生成阶段 tokens/s · 输出 ${observations.summary?.totalOutputTokens ?? '-'} Tokens`}
+          label="平均生成速度"
+          value={formatSpeed(observations.summary?.generationSpeedAvg ?? null)}
+          hint={`吞吐速度 ${formatSpeed(observations.summary?.throughputSpeedAvg ?? null)}`}
             icon={ZapIcon}
           />
         </StatGroup>

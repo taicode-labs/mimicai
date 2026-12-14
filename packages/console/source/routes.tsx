@@ -5,8 +5,10 @@ import { defineRoute, useNavigate } from '@taicode/common-web/core'
 import { ManageLayout } from '@root/base/layout/manage/layout'
 import { DatasetsPage } from '@root/pages/datasets'
 import { ObservationsPage } from '@root/pages/observations'
+import { OverviewPage } from '@root/pages/overview'
 import { ProfilesPage } from '@root/pages/profiles'
 import { ReportsPage } from '@root/pages/reports'
+import { ReportDetailPage } from '@root/pages/reports/detail'
 import { TasksPage } from '@root/pages/tasks'
 
 import type { ReactNode } from 'react'
@@ -19,7 +21,7 @@ function IndexRedirect() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    navigate({ to: '/observations', replace: true })
+    navigate({ to: '/overview', replace: true })
   }, [navigate])
 
   return null
@@ -33,8 +35,13 @@ export const routes = [
     children: [
       defineRoute({
         path: '',
-        title: '请求观测',
+        title: '概览',
         component: IndexRedirect,
+      }),
+      defineRoute({
+        path: 'overview',
+        title: '概览',
+        component: OverviewPage,
       }),
       defineRoute({
         path: 'observations',
@@ -52,13 +59,18 @@ export const routes = [
         component: ReportsPage,
       }),
       defineRoute({
+        path: 'reports/:runId',
+        title: '测试报告',
+        component: ReportDetailPage,
+      }),
+      defineRoute({
         path: 'datasets',
         title: '测试数据',
         component: DatasetsPage,
       }),
       defineRoute({
         path: 'profiles',
-        title: '时延配置',
+        title: '时延预设',
         component: ProfilesPage,
       }),
     ],

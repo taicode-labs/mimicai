@@ -1,7 +1,9 @@
 import { UserError } from '@errors'
+import { DatasetChecksumSchema, DatasetVersionSchema } from '@helpers/dataset'
 import { parseSseText } from '@helpers/sse'
 import type { EntryTiming, RecordedRequest, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
 import { extractUsage } from '@helpers/usage'
+import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
 export const SseEventSchema = z.object({
@@ -37,7 +39,7 @@ export const CassetteEntryInputSchema = z.object({
   }),
   usage: UsageSchema.optional(),
   timing: z.object({
-    ttftMs: z.number().nonnegative().optional(),
+    latencyMs: z.number().nonnegative().optional(),
     totalMs: z.number().nonnegative().optional(),
   }).optional(),
   tags: z.array(z.string()).optional(),
@@ -45,12 +47,15 @@ export const CassetteEntryInputSchema = z.object({
 
 export type CassetteEntryInput = z.infer<typeof CassetteEntryInputSchema>
 
-export type ParsedEntry = Omit<ReplayEntry, 'id' | 'cassetteId' | 'cassetteName'> & { id?: string }
+export type ParsedEntry = Omit<ReplayEntry, 'id' | 'cassetteId' | 'cassetteName' | 'protocol' | 'cassetteVersion'> & { id?: string }
 
 export const CassetteImportBodySchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
   source: z.string().max(200).optional(),
+  protocol: ProtocolIdSchema.optional(),
+  version: DatasetVersionSchema.optional(),
+  sha256: DatasetChecksumSchema.optional(),
   replace: z.boolean().optional(),
   entries: z.array(z.unknown()).min(1),
 })
@@ -77,6 +82,12 @@ export const CassetteSummarySchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   source: z.string().nullable(),
+  protocol: z.string(),
+  version: z.string(),
+  sha256: z.string().nullable(),
+  requestPath: z.string().nullable(),
+  requestBytes: z.number().int(),
+  responseBytes: z.number().int(),
   entryCount: z.number().int(),
   models: z.array(z.string()),
   createdTime: z.string(),

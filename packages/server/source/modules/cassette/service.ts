@@ -1,9 +1,12 @@
 import { UserError } from '@errors'
+import { DEFAULT_DATASET_VERSION, sha256Json } from '@helpers/dataset'
 import type { IndexedEntry, MatchOptions, MatchRequest, MatchResult } from '@helpers/matcher'
 import { requestModel } from '@helpers/matcher'
 import { findMatch,indexEntry } from '@helpers/matcher'
+import { formatSseEvents } from '@helpers/sse'
 import type { EntryTiming, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
 import type { Prisma } from '@prisma/generated/client'
+import { DEFAULT_PROTOCOL_ID, inferProtocolFromPaths } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -35,7 +38,7 @@ function toReplayEntry(row: {
   usage: Prisma.JsonValue | null
   timing: Prisma.JsonValue | null
   tags: string[]
-  cassette: { name: string }
+  cassette: { name: string; protocol: string; version: string }
 }): ReplayEntry {
   const stream = Array.isArray(row.responseStream) ? row.responseStream as unknown as SseEvent[] : undefined
   const response: RecordedResponse = {
@@ -49,6 +52,8 @@ function toReplayEntry(row: {
     id: row.id,
     cassetteId: row.cassetteId,
     cassetteName: row.cassette.name,
+    protocol: row.cassette.protocol,
+    cassetteVersion: row.cassette.version,
     sequence: row.sequence,
     sessionId: row.sessionId,
     request: {
@@ -69,6 +74,12 @@ function summary(row: {
   name: string
   description: string | null
   source: string | null
+  protocol: string
+  version: string
+  sha256: string | null
+  requestPath: string | null
+  requestBytes: number
+  responseBytes: number
   entryCount: number
   models: string[]
   createdTime: Date
@@ -79,6 +90,12 @@ function summary(row: {
     name: row.name,
     description: row.description,
     source: row.source,
+    protocol: row.protocol,
+    version: row.version,
+    sha256: row.sha256,
+    requestPath: row.requestPath,
+    requestBytes: row.requestBytes,
+    responseBytes: row.responseBytes,
     entryCount: row.entryCount,
     models: row.models,
     createdTime: row.createdTime.toISOString(),
@@ -94,7 +111,7 @@ export function createCassetteService(db: Database) {
     if (reloading !== null) return reloading
     reloading = (async () => {
       const rows = await db.cassetteEntry.findMany({
-        include: { cassette: { select: { name: true } } },
+        include: { cassette: { select: { name: true, protocol: true, version: true } } },
         orderBy: [{ cassetteId: 'asc' }, { sequence: 'asc' }],
       })
       index = rows.map((row) => indexEntry(toReplayEntry(row)))
@@ -162,7 +179,7 @@ export function createCassetteService(db: Database) {
   async function getEntry(entryId: string): Promise<ReplayEntry> {
     const row = await db.cassetteEntry.findUnique({
       where: { id: entryId },
-      include: { cassette: { select: { name: true } } },
+      include: { cassette: { select: { name: true, protocol: true, version: true } } },
     })
     if (row === null) throw new UserError('CASSETTE_ENTRY_NOT_FOUND', { entryId })
     return toReplayEntry(row)
@@ -170,12 +187,39 @@ export function createCassetteService(db: Database) {
 
   async function importCassette(body: CassetteImportBody): Promise<CassetteSummary> {
     const parsed = parseImportEntries(body.entries)
+    const requestPath = parsed[0]?.request.path ?? null
+    const requestBytes = parsed.reduce((largest, entry) => (
+      Math.max(largest, Buffer.byteLength(
+        typeof entry.request.body === 'string' ? entry.request.body : JSON.stringify(entry.request.body ?? null),
+        'utf8',
+      ))
+    ), 0)
+    const responseBytes = parsed.reduce((largest, entry) => {
+      const stream = entry.response.stream
+      const payload = Array.isArray(stream)
+        ? stream.map((event) => formatSseEvents(event)).join('')
+        : typeof entry.response.body === 'string'
+          ? entry.response.body
+          : JSON.stringify(entry.response.body ?? null)
+      return Math.max(largest, Buffer.byteLength(payload, 'utf8'))
+    }, 0)
     const existing = await db.cassette.findUnique({ where: { name: body.name } })
     if (existing !== null && body.replace !== true) {
       throw new UserError('CASSETTE_EXISTS', { name: body.name }, `Cassette「${body.name}」已存在；如需覆盖请传 replace=true`)
     }
 
     const models = [...new Set(parsed.map((entry) => requestModel(entry.request.body)).filter((model): model is string => model !== null))]
+    const protocol = body.protocol
+      ?? inferProtocolFromPaths(parsed.map((entry) => entry.request.path))?.id
+      ?? DEFAULT_PROTOCOL_ID
+    const version = body.version ?? DEFAULT_DATASET_VERSION
+    const sha256 = body.sha256 ?? sha256Json({
+      name: body.name,
+      description: body.description ?? null,
+      protocol,
+      version,
+      entries: parsed,
+    })
 
     const cassette = await db.$transaction(async (tx) => {
       if (existing !== null) await tx.cassette.delete({ where: { id: existing.id } })
@@ -184,6 +228,12 @@ export function createCassetteService(db: Database) {
           name: body.name,
           description: body.description ?? null,
           source: body.source ?? null,
+          protocol,
+          version,
+          sha256,
+          requestPath,
+          requestBytes,
+          responseBytes,
           entryCount: parsed.length,
           models,
           entries: {

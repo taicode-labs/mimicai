@@ -1,3 +1,4 @@
+import { ProtocolDescriptorSchema } from '@root/protocols'
 import { defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
@@ -15,13 +16,15 @@ export const datasetRoutes = [
     path: '/dataset/list',
     operationId: 'listDataset',
     summary: '测试数据列表',
-    description: '合并仓库内置 catalog 与官方远端 catalog，并标记本地是否已安装。',
+    description: '合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
     response: z.object({
       list: z.array(DatasetViewSchema),
+      protocols: z.array(ProtocolDescriptorSchema),
       officialConfigured: z.boolean(),
+      officialUrl: z.string().nullable(),
       remoteError: z.string().nullable(),
       remoteFetchedAt: z.string().nullable(),
     }),
@@ -29,7 +32,9 @@ export const datasetRoutes = [
       const result = await ctx.services.dataset.list()
       return {
         list: result.datasets,
+        protocols: result.protocols,
         officialConfigured: result.officialConfigured,
+        officialUrl: result.officialUrl,
         remoteError: result.remoteError,
         remoteFetchedAt: result.remoteFetchedAt,
       }
@@ -40,7 +45,8 @@ export const datasetRoutes = [
     method: 'POST',
     path: '/dataset/refresh',
     operationId: 'refreshDataset',
-    summary: '从官方仓库刷新 catalog',
+    summary: '从官方仓库刷新索引',
+    description: '重新拉取官方 index.json 并更新可用数据集列表。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,

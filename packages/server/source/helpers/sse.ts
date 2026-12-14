@@ -76,7 +76,21 @@ export function eventWeight(event: SseEvent): number {
   }
 
   if (typeof root.delta === 'string') return Math.max(0.25, root.delta.length / 2)
+  const delta = asRecord(root.delta)
+  if (delta !== null && typeof delta.text === 'string') return Math.max(0.25, delta.text.length / 2)
   if (typeof root.text === 'string') return Math.max(0.25, root.text.length / 2)
+  if (Array.isArray(root.candidates)) {
+    const candidate = asRecord(root.candidates[0])
+    const content = candidate === null ? null : asRecord(candidate.content)
+    const parts = content === null ? null : content.parts
+    if (Array.isArray(parts)) {
+      const length = parts.reduce((sum, part) => {
+        const record = asRecord(part)
+        return sum + (record !== null && typeof record.text === 'string' ? record.text.length : 0)
+      }, 0)
+      if (length > 0) return Math.max(0.25, length / 2)
+    }
+  }
   return 0
 }
 
@@ -120,6 +134,38 @@ export function synthesizeStream(path: string, body: unknown, usage: { outputTok
       { event: 'response.created', data: JSON.stringify({ type: 'response.created', response: { ...root, output: [] } }) },
       ...(text === '' ? [] : [{ event: 'response.output_text.delta', data: JSON.stringify({ type: 'response.output_text.delta', delta: text }) }]),
       { event: 'response.completed', data: JSON.stringify({ type: 'response.completed', response: root }) },
+    ]
+  }
+
+  if (path.includes('/models/') && Array.isArray(root.candidates)) {
+    const candidate = asRecord(root.candidates[0]) ?? {}
+    const content = asRecord(candidate.content)
+    const parts = Array.isArray(content?.parts) ? content.parts : []
+    const text = parts
+      .map((part) => {
+        const record = asRecord(part)
+        return record === null ? '' : asString(record.text) ?? ''
+      })
+      .join('')
+    const modelVersion = asString(root.modelVersion)
+    const base = modelVersion === null ? {} : { modelVersion }
+    return [
+      {
+        data: JSON.stringify({
+          ...base,
+          candidates: [{ content: { role: 'model', parts: [{ text }] } }],
+        }),
+      },
+      {
+        data: JSON.stringify({
+          ...base,
+          candidates: [{
+            content: { role: 'model', parts: [{ text: '' }] },
+            finishReason: asString(candidate.finishReason) ?? 'STOP',
+          }],
+          ...(root.usageMetadata === undefined ? {} : { usageMetadata: root.usageMetadata }),
+        }),
+      },
     ]
   }
 
@@ -191,6 +237,10 @@ export function collapseStream(events: readonly SseEvent[]): unknown {
   let anthropicText = ''
   let responsesText = ''
   let responsesBody: unknown
+  let geminiTemplate: Record<string, unknown> | null = null
+  let geminiText = ''
+  let geminiFinishReason: string | null = null
+  let geminiUsage: unknown
 
   for (const event of events) {
     const payload = jsonOf(event)
@@ -229,6 +279,24 @@ export function collapseStream(events: readonly SseEvent[]): unknown {
       responsesText += payload.delta
       continue
     }
+    if (Array.isArray(payload.candidates)) {
+      const candidate = asRecord(payload.candidates[0])
+      if (candidate !== null) {
+        geminiTemplate = { ...payload }
+        const content = asRecord(candidate.content)
+        const parts = content?.parts
+        if (Array.isArray(parts)) {
+          geminiText += parts
+            .map((part) => {
+              const record = asRecord(part)
+              return record !== null && typeof record.text === 'string' ? record.text : ''
+            })
+            .join('')
+        }
+        if (typeof candidate.finishReason === 'string') geminiFinishReason = candidate.finishReason
+      }
+      if (payload.usageMetadata !== undefined) geminiUsage = payload.usageMetadata
+    }
 
     if (Array.isArray(payload.choices) && payload.choices.length > 0) {
       const choice = asRecord(payload.choices[0])
@@ -251,6 +319,17 @@ export function collapseStream(events: readonly SseEvent[]): unknown {
 
   if (responsesBody !== undefined) return responsesBody
   if (responsesText !== '') return { output_text: responsesText }
+
+  if (geminiTemplate !== null) {
+    return {
+      ...geminiTemplate,
+      candidates: [{
+        content: { role: 'model', parts: [{ text: geminiText }] },
+        ...(geminiFinishReason === null ? {} : { finishReason: geminiFinishReason }),
+      }],
+      ...(geminiUsage === undefined ? {} : { usageMetadata: geminiUsage }),
+    }
+  }
 
   if (content !== '' || finishReason !== null) {
     return {

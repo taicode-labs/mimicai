@@ -10,6 +10,7 @@ import { cassetteService } from '@modules/cassette/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import { runtimeConfig } from '@root/configs'
+import { inferProtocolFromPath } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
 import type { ObservationService } from './observation'
@@ -33,6 +34,8 @@ export interface ReplaySuccess {
   ok: true
   requestId: string
   startedAt: Date
+  path: string
+  protocol: string
   entry: ReplayEntry
   match: MatchResult
   plan: ReplayPlan
@@ -46,6 +49,8 @@ export interface ReplayFailure {
   ok: false
   requestId: string
   startedAt: Date
+  path: string
+  protocol: string | null
   status: number
   headers: Record<string, string>
   body: string
@@ -88,8 +93,8 @@ function errorBody(code: string, message: string): string {
 
 export function createReplayService(
   runtime: {
-    defaultTtftMs: number
-    defaultTps: number
+    defaultLatencyMs: number
+    defaultGenerationSpeed: number
     onMiss: 'error' | 'nearest'
     matchThreshold: number
   },
@@ -106,6 +111,10 @@ export function createReplayService(
     const streaming = requestStream(input.body, input.headers)
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
+    const protocolHint = queryValue(input.query, 'protocol')
+      ?? header(input.headers, 'x-mimicai-protocol')
+      ?? inferProtocolFromPath(input.path)?.id
+      ?? null
     const sessionId = queryValue(input.query, 'session') ?? requestSessionId({ method: input.method, path: input.path, body: input.body, headers: input.headers })
 
     const profileName = queryValue(input.query, 'profile') ?? header(input.headers, 'x-mimicai-profile')
@@ -115,11 +124,13 @@ export function createReplayService(
         ok: false,
         requestId,
         startedAt,
+        path: input.path,
+        protocol: protocolHint,
         status: 404,
         headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: errorBody('TIMING_PROFILE_NOT_FOUND', `Timing profile「${profileName}」不存在`),
+        body: errorBody('TIMING_PROFILE_NOT_FOUND', `时延预设「${profileName}」不存在`),
         code: 'TIMING_PROFILE_NOT_FOUND',
-        message: `Timing profile「${profileName}」不存在`,
+        message: `时延预设「${profileName}」不存在`,
         model,
         streaming,
         clientIp: input.clientIp,
@@ -128,13 +139,17 @@ export function createReplayService(
       }
     }
 
-    const ttftOverride = positiveNumber(queryValue(input.query, 'ttft_ms') ?? header(input.headers, 'x-mimicai-ttft-ms'))
-    const tpsOverride = positiveNumber(queryValue(input.query, 'tps') ?? header(input.headers, 'x-mimicai-tps'))
-    const overrides = ttftOverride === undefined && tpsOverride === undefined
+    const latencyOverride = positiveNumber(
+      queryValue(input.query, 'latency_ms') ?? header(input.headers, 'x-mimicai-latency-ms'),
+    )
+    const generationSpeedOverride = positiveNumber(
+      queryValue(input.query, 'generation_speed') ?? header(input.headers, 'x-mimicai-generation-speed'),
+    )
+    const overrides = latencyOverride === undefined && generationSpeedOverride === undefined
       ? undefined
       : {
-          ...(ttftOverride === undefined ? {} : { ttftMs: ttftOverride }),
-          ...(tpsOverride === undefined ? {} : { tps: tpsOverride }),
+          ...(latencyOverride === undefined ? {} : { latencyMs: latencyOverride }),
+          ...(generationSpeedOverride === undefined ? {} : { generationSpeed: generationSpeedOverride }),
         }
 
     const sessionKey = `${cassetteName ?? '*'}:${sessionId ?? ''}`
@@ -146,6 +161,7 @@ export function createReplayService(
         onMiss: runtime.onMiss,
         ...(cassetteName === undefined ? {} : { cassetteName }),
         ...(entryId === undefined ? {} : { entryId }),
+        ...(protocolHint === null ? {} : { protocol: protocolHint }),
         ...(sessionId === undefined ? {} : { sessionId }),
         ...(cursor === undefined ? {} : { sessionCursor: cursor }),
       },
@@ -157,6 +173,8 @@ export function createReplayService(
         ok: false,
         requestId,
         startedAt,
+        path: input.path,
+        protocol: protocolHint,
         status: 404,
         headers: { 'content-type': 'application/json; charset=utf-8', 'x-mimicai-request-id': requestId },
         body: errorBody('NO_MATCHING_ENTRY', message),
@@ -175,18 +193,18 @@ export function createReplayService(
     const timing = resolveTiming({
       profile: profile === null ? null : {
         name: profile.name,
-        ttftMs: profile.ttftMs,
-        tps: profile.tps,
-        ttftJitter: profile.ttftJitter,
-        tpsJitter: profile.tpsJitter,
+        latencyMs: profile.latencyMs,
+        generationSpeed: profile.generationSpeed,
+        latencyJitter: profile.latencyJitter,
+        generationSpeedJitter: profile.generationSpeedJitter,
       },
       recorded: match.entry.timing,
       overrides,
       defaults: {
-        ttftMs: runtime.defaultTtftMs,
-        tps: runtime.defaultTps,
-        ttftJitter: 0,
-        tpsJitter: 0,
+        latencyMs: runtime.defaultLatencyMs,
+        generationSpeed: runtime.defaultGenerationSpeed,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
       },
       usage: match.entry.usage,
       fallbackText: extractResponseText(match.entry.response.body),
@@ -209,6 +227,8 @@ export function createReplayService(
         ok: false,
         requestId,
         startedAt,
+        path: input.path,
+        protocol: protocolHint,
         status: 409,
         headers: { 'content-type': 'application/json; charset=utf-8', 'x-mimicai-request-id': requestId },
         body: errorBody('STREAM_RECORDING_ONLY', message),
@@ -226,6 +246,8 @@ export function createReplayService(
       ok: true,
       requestId,
       startedAt,
+      path: input.path,
+      protocol: match.entry.protocol,
       entry: match.entry,
       match,
       plan,
@@ -238,19 +260,25 @@ export function createReplayService(
 
   function complete(
     result: ReplaySuccess,
-    metrics: { ttftMs: number | null; totalMs: number; httpStatus: number },
+    metrics: { latencyMs: number | null; totalMs: number; httpStatus: number },
   ): void {
     const outputTokens = result.plan.timing.outputTokens
-    const generationMs = metrics.ttftMs === null ? null : metrics.totalMs - metrics.ttftMs
-    const actualTps = generationMs !== null && generationMs > 0 ? outputTokens / (generationMs / 1000) : null
+    const generationMs = metrics.latencyMs === null ? null : metrics.totalMs - metrics.latencyMs
+    const generationSpeed = generationMs !== null && generationMs > 0
+      ? outputTokens / (generationMs / 1000)
+      : null
+    const throughputSpeed = metrics.totalMs > 0
+      ? outputTokens / (metrics.totalMs / 1000)
+      : null
     const now = new Date()
     observations.record({
       requestId: result.requestId,
       startTime: result.startedAt,
       endTime: now,
       method: 'POST',
-      path: result.entry.request.path,
+      path: result.path,
       model: result.model,
+      protocol: result.protocol,
       streaming: result.streaming,
       cassetteId: result.entry.cassetteId,
       cassetteName: result.entry.cassetteName,
@@ -259,10 +287,11 @@ export function createReplayService(
       matchMode: result.match.mode,
       status: 'success',
       httpStatus: metrics.httpStatus,
-      ttftMs: metrics.ttftMs,
+      latencyMs: metrics.latencyMs,
       totalMs: metrics.totalMs,
       outputTokens,
-      tps: actualTps,
+      generationSpeed,
+      throughputSpeed,
       clientIp: result.clientIp,
       userAgent: result.userAgent,
       errorCode: null,
@@ -276,8 +305,9 @@ export function createReplayService(
       startTime: result.startedAt,
       endTime: now,
       method: 'POST',
-      path: '/v1/*',
+      path: result.path,
       model: result.model,
+      protocol: result.protocol,
       streaming: result.streaming,
       cassetteId: null,
       cassetteName: result.cassetteName,
@@ -286,10 +316,11 @@ export function createReplayService(
       matchMode: null,
       status: errorCode === 'NO_MATCHING_ENTRY' ? 'miss' : 'error',
       httpStatus,
-      ttftMs: null,
+      latencyMs: null,
       totalMs: now.getTime() - result.startedAt.getTime(),
       outputTokens: null,
-      tps: null,
+      generationSpeed: null,
+      throughputSpeed: null,
       clientIp: result.clientIp,
       userAgent: result.userAgent,
       errorCode,

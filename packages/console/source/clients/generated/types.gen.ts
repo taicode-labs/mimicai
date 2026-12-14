@@ -45,6 +45,12 @@ export type ListCassetteResponses = {
                 name: string;
                 description: string | null;
                 source: string | null;
+                protocol: string;
+                version: string;
+                sha256: string | null;
+                requestPath: string | null;
+                requestBytes: number;
+                responseBytes: number;
                 entryCount: number;
                 models: Array<string>;
                 createdTime: string;
@@ -66,6 +72,9 @@ export type ImportCassetteData = {
         name: string;
         description?: string;
         source?: string;
+        protocol?: string;
+        version?: string;
+        sha256?: string;
         replace?: boolean;
         entries: Array<unknown>;
     };
@@ -107,6 +116,12 @@ export type ImportCassetteResponses = {
             name: string;
             description: string | null;
             source: string | null;
+            protocol: string;
+            version: string;
+            sha256: string | null;
+            requestPath: string | null;
+            requestBytes: number;
+            responseBytes: number;
             entryCount: number;
             models: Array<string>;
             createdTime: string;
@@ -159,6 +174,12 @@ export type GetCassetteResponses = {
             name: string;
             description: string | null;
             source: string | null;
+            protocol: string;
+            version: string;
+            sha256: string | null;
+            requestPath: string | null;
+            requestBytes: number;
+            responseBytes: number;
             entryCount: number;
             models: Array<string>;
             createdTime: string;
@@ -362,15 +383,32 @@ export type ListDatasetResponses = {
                 title: string;
                 description: string | null;
                 file: string;
+                protocol: string;
+                protocolTitle: string;
+                version: string;
+                sha256: string;
+                requestPath: string | null;
+                requestBytes: number;
+                responseBytes: number;
                 tags: Array<string>;
                 models: Array<string>;
                 entryCount: number | null;
-                origin: 'builtin' | 'official';
+                origin: 'builtin' | 'official' | 'upload';
                 installed: boolean;
+                installedVersion: string | null;
+                installedSha256: string | null;
+                updateAvailable: boolean;
                 installedEntryCount: number | null;
                 installedUpdatedTime: string | null;
             }>;
+            protocols: Array<{
+                id: string;
+                title: string;
+                description: string;
+                requestPaths: Array<string>;
+            }>;
             officialConfigured: boolean;
+            officialUrl: string | null;
             remoteError: string | null;
             remoteFetchedAt: string | null;
         };
@@ -475,6 +513,8 @@ export type UploadDatasetData = {
     body: {
         name: string;
         description?: string;
+        protocol?: string;
+        version?: string;
         replace?: boolean;
         entries: Array<unknown>;
     };
@@ -604,10 +644,10 @@ export type ListTimingProfileResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                ttftMs: number;
-                tps: number;
-                ttftJitter: number;
-                tpsJitter: number;
+                latencyMs: number;
+                generationSpeed: number;
+                latencyJitter: number;
+                generationSpeedJitter: number;
                 createdTime: string;
                 updatedTime: string;
             }>;
@@ -621,10 +661,10 @@ export type UpsertTimingProfileData = {
     body: {
         name: string;
         description?: string;
-        ttftMs: number;
-        tps: number;
-        ttftJitter?: number;
-        tpsJitter?: number;
+        latencyMs: number;
+        generationSpeed: number;
+        latencyJitter?: number;
+        generationSpeedJitter?: number;
     };
     path?: never;
     query?: never;
@@ -663,10 +703,10 @@ export type UpsertTimingProfileResponses = {
             id: string;
             name: string;
             description: string | null;
-            ttftMs: number;
-            tps: number;
-            ttftJitter: number;
-            tpsJitter: number;
+            latencyMs: number;
+            generationSpeed: number;
+            latencyJitter: number;
+            generationSpeedJitter: number;
             createdTime: string;
             updatedTime: string;
         };
@@ -725,6 +765,7 @@ export type ListReplayRequestData = {
         limit?: number;
         status?: string;
         model?: string;
+        protocol?: string;
         cassetteName?: string;
     };
     path?: never;
@@ -769,6 +810,7 @@ export type ListReplayRequestResponses = {
                 method: string;
                 path: string;
                 model: string | null;
+                protocol: string | null;
                 streaming: boolean;
                 cassetteId: string | null;
                 cassetteName: string | null;
@@ -777,10 +819,11 @@ export type ListReplayRequestResponses = {
                 matchMode: string | null;
                 status: string;
                 httpStatus: number | null;
-                ttftMs: number | null;
+                latencyMs: number | null;
                 totalMs: number | null;
                 outputTokens: number | null;
-                tps: number | null;
+                generationSpeed: number | null;
+                throughputSpeed: number | null;
                 clientIp: string | null;
                 userAgent: string | null;
                 errorCode: string | null;
@@ -836,11 +879,13 @@ export type GetReplaySummaryResponses = {
             error: number;
             matchRate: number | null;
             streaming: number;
-            ttftP50: number | null;
-            ttftP95: number | null;
+            latencyAvgMs: number | null;
+            latencyP50Ms: number | null;
+            latencyP95Ms: number | null;
             totalP50: number | null;
             totalP95: number | null;
-            avgTps: number | null;
+            generationSpeedAvg: number | null;
+            throughputSpeedAvg: number | null;
             totalOutputTokens: number;
         };
     };
@@ -891,6 +936,269 @@ export type ClearReplayRequestsResponses = {
 
 export type ClearReplayRequestsResponse = ClearReplayRequestsResponses[keyof ClearReplayRequestsResponses];
 
+export type ListTestRunData = {
+    body: {
+        limit?: number;
+        taskId?: string;
+        status?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/run/list';
+};
+
+export type ListTestRunErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ListTestRunError = ListTestRunErrors[keyof ListTestRunErrors];
+
+export type ListTestRunResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            list: Array<{
+                id: string;
+                taskId: string | null;
+                taskName: string;
+                trigger: string;
+                status: string;
+                startedTime: string | null;
+                finishedTime: string | null;
+                config: {
+                    [key: string]: unknown;
+                };
+                summary: {
+                    total: number;
+                    success: number;
+                    failed: number;
+                    errorRate: number;
+                    durationMs: number;
+                    requestsPerSecond: number;
+                    outputTokens: number;
+                    expectedLatencyMs: number;
+                    expectedGenerationSpeed: number;
+                    baselineP50Ms: number | null;
+                    baselineP95Ms: number | null;
+                    baselineErrorRate: number | null;
+                    latencyAvgMs: number | null;
+                    latencyP50Ms: number | null;
+                    latencyP90Ms: number | null;
+                    latencyP95Ms: number | null;
+                    latencyP99Ms: number | null;
+                    latencyMaxMs: number | null;
+                    gatewayLatencyAvgMs: number | null;
+                    gatewayLatencyP50Ms: number | null;
+                    gatewayLatencyP95Ms: number | null;
+                    totalP50Ms: number | null;
+                    totalP95Ms: number | null;
+                    totalP99Ms: number | null;
+                    generationSpeedAvg: number | null;
+                    generationSpeedP50: number | null;
+                    throughputSpeedAvg: number | null;
+                    throughputSpeedP50: number | null;
+                };
+                errorMessage: string | null;
+                createdTime: string;
+                requestCount: number;
+                formalRequestCount: number;
+                baselineRequestCount: number;
+                warmupRequestCount: number;
+            }>;
+        };
+    };
+};
+
+export type ListTestRunResponse = ListTestRunResponses[keyof ListTestRunResponses];
+
+export type GetTestRunData = {
+    body: {
+        runId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/run/get';
+};
+
+export type GetTestRunErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetTestRunError = GetTestRunErrors[keyof GetTestRunErrors];
+
+export type GetTestRunResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            taskId: string | null;
+            taskName: string;
+            trigger: string;
+            status: string;
+            startedTime: string | null;
+            finishedTime: string | null;
+            config: {
+                [key: string]: unknown;
+            };
+            summary: {
+                total: number;
+                success: number;
+                failed: number;
+                errorRate: number;
+                durationMs: number;
+                requestsPerSecond: number;
+                outputTokens: number;
+                expectedLatencyMs: number;
+                expectedGenerationSpeed: number;
+                baselineP50Ms: number | null;
+                baselineP95Ms: number | null;
+                baselineErrorRate: number | null;
+                latencyAvgMs: number | null;
+                latencyP50Ms: number | null;
+                latencyP90Ms: number | null;
+                latencyP95Ms: number | null;
+                latencyP99Ms: number | null;
+                latencyMaxMs: number | null;
+                gatewayLatencyAvgMs: number | null;
+                gatewayLatencyP50Ms: number | null;
+                gatewayLatencyP95Ms: number | null;
+                totalP50Ms: number | null;
+                totalP95Ms: number | null;
+                totalP99Ms: number | null;
+                generationSpeedAvg: number | null;
+                generationSpeedP50: number | null;
+                throughputSpeedAvg: number | null;
+                throughputSpeedP50: number | null;
+            };
+            errorMessage: string | null;
+            createdTime: string;
+            requestCount: number;
+            formalRequestCount: number;
+            baselineRequestCount: number;
+            warmupRequestCount: number;
+            requests: Array<{
+                id: string;
+                runId: string;
+                phase: 'baseline' | 'warmup' | 'test';
+                sequence: number;
+                offsetMs: number;
+                startedTime: string;
+                finishedTime: string;
+                method: string;
+                path: string;
+                protocol: string | null;
+                model: string | null;
+                streaming: boolean;
+                requestBytes: number;
+                responseBytes: number;
+                statusCode: number | null;
+                ok: boolean;
+                latencyMs: number | null;
+                expectedLatencyMs: number | null;
+                expectedGenerationSpeed: number | null;
+                baselineLatencyMs: number | null;
+                gatewayLatencyMs: number | null;
+                totalMs: number;
+                outputTokens: number | null;
+                generationSpeed: number | null;
+                throughputSpeed: number | null;
+                errorCode: string | null;
+                details: {
+                    [key: string]: unknown;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type GetTestRunResponse = GetTestRunResponses[keyof GetTestRunResponses];
+
+export type ExportTestRunData = {
+    body: {
+        runId: string;
+        format: 'markdown' | 'csv';
+    };
+    path?: never;
+    query?: never;
+    url: '/test/run/export';
+};
+
+export type ExportTestRunErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ExportTestRunError = ExportTestRunErrors[keyof ExportTestRunErrors];
+
+export type ExportTestRunResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            filename: string;
+            contentType: string;
+            content: string;
+        };
+    };
+};
+
+export type ExportTestRunResponse = ExportTestRunResponses[keyof ExportTestRunResponses];
+
 export type ListTestTaskData = {
     body?: never;
     path?: never;
@@ -933,6 +1241,10 @@ export type ListTestTaskResponses = {
                 description: string | null;
                 targetBaseUrl: string;
                 apiKeySet: boolean;
+                protocol: string;
+                protocolConfig: {
+                    [key: string]: unknown;
+                };
                 model: string;
                 path: string;
                 prompt: string | null;
@@ -943,9 +1255,8 @@ export type ListTestTaskResponses = {
                 totalRequests: number;
                 warmupRequests: number;
                 timeoutMs: number;
-                expectedTtftMs: number;
-                expectedTps: number;
-                nopPath: string;
+                expectedLatencyMs: number;
+                expectedGenerationSpeed: number;
                 baselineRequests: number;
                 mode: string;
                 cron: string | null;
@@ -968,6 +1279,10 @@ export type CreateTestTaskData = {
         description?: string;
         targetBaseUrl: string;
         apiKey?: string;
+        protocol?: string;
+        protocolConfig?: {
+            [key: string]: unknown;
+        };
         model: string;
         path?: string;
         prompt?: string;
@@ -978,9 +1293,8 @@ export type CreateTestTaskData = {
         totalRequests?: number;
         warmupRequests?: number;
         timeoutMs?: number;
-        expectedTtftMs?: number;
-        expectedTps?: number;
-        nopPath?: string;
+        expectedLatencyMs?: number;
+        expectedGenerationSpeed?: number;
         baselineRequests?: number;
         mode?: 'manual' | 'once' | 'cron';
         cron?: string;
@@ -1026,6 +1340,10 @@ export type CreateTestTaskResponses = {
             description: string | null;
             targetBaseUrl: string;
             apiKeySet: boolean;
+            protocol: string;
+            protocolConfig: {
+                [key: string]: unknown;
+            };
             model: string;
             path: string;
             prompt: string | null;
@@ -1036,9 +1354,8 @@ export type CreateTestTaskResponses = {
             totalRequests: number;
             warmupRequests: number;
             timeoutMs: number;
-            expectedTtftMs: number;
-            expectedTps: number;
-            nopPath: string;
+            expectedLatencyMs: number;
+            expectedGenerationSpeed: number;
             baselineRequests: number;
             mode: string;
             cron: string | null;
@@ -1060,6 +1377,10 @@ export type UpdateTestTaskData = {
         description?: string;
         targetBaseUrl?: string;
         apiKey?: string;
+        protocol?: string;
+        protocolConfig?: {
+            [key: string]: unknown;
+        };
         model?: string;
         path?: string;
         prompt?: string;
@@ -1070,9 +1391,8 @@ export type UpdateTestTaskData = {
         totalRequests?: number;
         warmupRequests?: number;
         timeoutMs?: number;
-        expectedTtftMs?: number;
-        expectedTps?: number;
-        nopPath?: string;
+        expectedLatencyMs?: number;
+        expectedGenerationSpeed?: number;
         baselineRequests?: number;
         mode?: 'manual' | 'once' | 'cron';
         cron?: string;
@@ -1119,6 +1439,10 @@ export type UpdateTestTaskResponses = {
             description: string | null;
             targetBaseUrl: string;
             apiKeySet: boolean;
+            protocol: string;
+            protocolConfig: {
+                [key: string]: unknown;
+            };
             model: string;
             path: string;
             prompt: string | null;
@@ -1129,9 +1453,8 @@ export type UpdateTestTaskResponses = {
             totalRequests: number;
             warmupRequests: number;
             timeoutMs: number;
-            expectedTtftMs: number;
-            expectedTps: number;
-            nopPath: string;
+            expectedLatencyMs: number;
+            expectedGenerationSpeed: number;
             baselineRequests: number;
             mode: string;
             cron: string | null;
@@ -1237,195 +1560,6 @@ export type RunTestTaskResponses = {
 };
 
 export type RunTestTaskResponse = RunTestTaskResponses[keyof RunTestTaskResponses];
-
-export type ListTestRunData = {
-    body: {
-        limit?: number;
-        taskId?: string;
-        status?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/test/run/list';
-};
-
-export type ListTestRunErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type ListTestRunError = ListTestRunErrors[keyof ListTestRunErrors];
-
-export type ListTestRunResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: {
-            list: Array<{
-                id: string;
-                taskId: string | null;
-                taskName: string;
-                trigger: string;
-                status: string;
-                startedTime: string | null;
-                finishedTime: string | null;
-                config: {
-                    [key: string]: unknown;
-                };
-                summary: {
-                    total: number;
-                    success: number;
-                    failed: number;
-                    errorRate: number;
-                    durationMs: number;
-                    throughput: number;
-                    expectedTtftMs: number;
-                    expectedTps: number;
-                    baselineP50Ms: number | null;
-                    baselineP95Ms: number | null;
-                    baselineErrorRate: number | null;
-                    ttftAvg: number | null;
-                    ttftP50: number | null;
-                    ttftP90: number | null;
-                    ttftP95: number | null;
-                    ttftP99: number | null;
-                    ttftMax: number | null;
-                    totalP50: number | null;
-                    totalP95: number | null;
-                    totalP99: number | null;
-                    outputTokens: number;
-                    tpsAvg: number | null;
-                    tpsP50: number | null;
-                    overheadP50Ms: number | null;
-                    overheadP95Ms: number | null;
-                    gatewayOverheadP50Ms: number | null;
-                    gatewayOverheadP95Ms: number | null;
-                    ttftRatioP50: number | null;
-                } | null;
-                errorMessage: string | null;
-                createdTime: string;
-                sampleCount: number;
-            }>;
-        };
-    };
-};
-
-export type ListTestRunResponse = ListTestRunResponses[keyof ListTestRunResponses];
-
-export type GetTestRunData = {
-    body: {
-        runId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/test/run/get';
-};
-
-export type GetTestRunErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type GetTestRunError = GetTestRunErrors[keyof GetTestRunErrors];
-
-export type GetTestRunResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: {
-            id: string;
-            taskId: string | null;
-            taskName: string;
-            trigger: string;
-            status: string;
-            startedTime: string | null;
-            finishedTime: string | null;
-            config: {
-                [key: string]: unknown;
-            };
-            summary: {
-                total: number;
-                success: number;
-                failed: number;
-                errorRate: number;
-                durationMs: number;
-                throughput: number;
-                expectedTtftMs: number;
-                expectedTps: number;
-                baselineP50Ms: number | null;
-                baselineP95Ms: number | null;
-                baselineErrorRate: number | null;
-                ttftAvg: number | null;
-                ttftP50: number | null;
-                ttftP90: number | null;
-                ttftP95: number | null;
-                ttftP99: number | null;
-                ttftMax: number | null;
-                totalP50: number | null;
-                totalP95: number | null;
-                totalP99: number | null;
-                outputTokens: number;
-                tpsAvg: number | null;
-                tpsP50: number | null;
-                overheadP50Ms: number | null;
-                overheadP95Ms: number | null;
-                gatewayOverheadP50Ms: number | null;
-                gatewayOverheadP95Ms: number | null;
-                ttftRatioP50: number | null;
-            } | null;
-            errorMessage: string | null;
-            createdTime: string;
-            sampleCount: number;
-            samples: Array<{
-                index: number;
-                offsetMs: number;
-                statusCode: number | null;
-                ok: boolean;
-                ttftMs: number | null;
-                totalMs: number;
-                outputTokens: number;
-                tps: number | null;
-                errorCode: string | null;
-            }>;
-        };
-    };
-};
-
-export type GetTestRunResponse = GetTestRunResponses[keyof GetTestRunResponses];
 
 export type CancelTestRunData = {
     body: {

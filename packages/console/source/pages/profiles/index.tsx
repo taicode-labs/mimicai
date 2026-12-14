@@ -61,7 +61,7 @@ export function ProfilesPage() {
     setSaving(true)
     try {
       await mimicaiService.saveProfile(body)
-      toaster.success('时延配置已保存')
+      toaster.success('时延预设已保存')
       setFormOpen(false)
       setEditing(null)
     } catch (cause) {
@@ -76,7 +76,7 @@ export function ProfilesPage() {
     setDeleteLoading(true)
     try {
       await mimicaiService.deleteProfile(deleting.name)
-      toaster.success('时延配置已删除')
+      toaster.success('时延预设已删除')
       setDeleting(null)
     } catch (cause) {
       toaster.error(errorMessage(cause))
@@ -91,7 +91,7 @@ export function ProfilesPage() {
       label: '名称或描述',
       value: keyword,
       onChange: setKeyword,
-      inputPlaceholder: '搜索时延配置',
+      inputPlaceholder: '搜索时延预设',
       defaultActive: true,
       editorWidth: 300,
       debounceMs: 400,
@@ -100,8 +100,8 @@ export function ProfilesPage() {
 
   return (
     <ManageContent
-      title="时延配置"
-      description="命名 TTFT / TPS 组合；回放时可用请求头指定，也可在测试任务中引用。"
+      title="时延预设"
+      description="保存可复用的延迟与速度组合；回放时可用请求头指定，也可在测试任务中引用。"
       filters={(
         <FilterBar
           fields={fields}
@@ -129,7 +129,7 @@ export function ProfilesPage() {
           <ResponsiveActionButton
             type="button"
             icon={<PlusIcon />}
-            label="新建 Profile"
+            label="新建预设"
             onClick={openCreate}
           />
         </div>
@@ -138,7 +138,7 @@ export function ProfilesPage() {
       {profiles.error === null ? null : (
         <ErrorDetails
           error={profiles.error}
-          title="时延配置加载失败"
+          title="时延预设加载失败"
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadProfiles().catch(() => {}) }}>
               重试
@@ -170,12 +170,12 @@ export function ProfilesPage() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除 Timing profile"
+        title="删除时延预设"
         description={`确认删除「${deleting?.name ?? ''}」？`}
         confirmText="删除"
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>引用它的测试任务需要重新选择时延配置。</span>}
+        impact={<span>引用它的测试任务需要重新选择时延预设。</span>}
         onConfirm={remove}
       />
     </ManageContent>

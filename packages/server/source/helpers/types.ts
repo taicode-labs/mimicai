@@ -12,7 +12,7 @@ export interface Usage {
 }
 
 export interface EntryTiming {
-  ttftMs?: number
+  latencyMs?: number
   totalMs?: number
 }
 
@@ -34,6 +34,8 @@ export interface ReplayEntry {
   id: string
   cassetteId: string
   cassetteName: string
+  protocol: string
+  cassetteVersion: string
   sequence: number
   sessionId: string | null
   request: RecordedRequest
@@ -44,10 +46,10 @@ export interface ReplayEntry {
 }
 
 export interface TimingOptions {
-  ttftMs: number
-  tps: number
-  ttftJitter: number
-  tpsJitter: number
+  latencyMs: number
+  generationSpeed: number
+  latencyJitter: number
+  generationSpeedJitter: number
 }
 
 export interface TimingResolution extends TimingOptions {

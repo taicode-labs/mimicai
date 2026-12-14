@@ -2,12 +2,14 @@ import { cassetteService } from '@modules/cassette/service'
 import { datasetService } from '@modules/dataset/service'
 import { profileService } from '@modules/profile/service'
 import { observationService, replayService } from '@modules/replay'
-import { schedulerService, testService } from '@modules/test'
+import { reportService } from '@modules/report'
+import { runnerService, schedulerService } from '@modules/runner'
+import { taskService } from '@modules/task'
 
 /**
  * 装配顺序即依赖顺序：
- * cassette / profile / observation 是基础服务，replay 组合它们，test 再复用素材与 profile，
- * scheduler 最后只负责按 cron 触发 test。
+ * cassette / dataset / profile / observation 是基础服务；replay 负责数据面，
+ * report 聚合逐请求记录，task 保存任务定义，runner 执行并逐条落库，scheduler 负责触发。
  */
 export const services = [
   cassetteService,
@@ -15,6 +17,8 @@ export const services = [
   profileService,
   observationService,
   replayService,
-  testService,
+  reportService,
+  taskService,
+  runnerService,
   schedulerService,
 ] as const

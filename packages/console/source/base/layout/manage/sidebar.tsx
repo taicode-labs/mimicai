@@ -2,7 +2,6 @@ import type React from 'react'
 import { useEffect } from 'react'
 import { SearchIcon } from 'lucide-react'
 import {
-  ColorThemeSwitcher,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -15,6 +14,7 @@ import { useCommandPalette } from '@taicode/common-web/components/command-palett
 import { ManageSidebarNavigation } from '@taicode/common-web/components/manage-sidebar-navigation'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 
+import { ColorThemeSwitcher } from './color-theme-switcher'
 import { navigationGroups } from './navigation'
 
 export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
@@ -32,7 +32,7 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader className="gap-2 px-3 pb-2 pt-2.5">
         <div className="flex h-(--control-sm) items-center gap-2">
           <RouterNavigationLink
-            to="/observations"
+            to="/overview"
             className="flex items-center gap-2 rounded-(--radius-ui-sm) text-foreground outline-none transition-opacity duration-(--motion-fast) hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="text-ui-md font-bold tracking-[0.08em]">MIMICAI</span>

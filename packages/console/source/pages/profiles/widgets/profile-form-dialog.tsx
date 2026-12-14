@@ -25,19 +25,19 @@ import type { TimingProfile, UpsertTimingProfileInput } from '@root/services/mim
 export interface ProfileFormValues {
   readonly name: string
   readonly description: string
-  readonly ttftMs: string
-  readonly tps: string
-  readonly ttftJitter: string
-  readonly tpsJitter: string
+  readonly latencyMs: string
+  readonly generationSpeed: string
+  readonly latencyJitter: string
+  readonly generationSpeedJitter: string
 }
 
 const EMPTY_PROFILE: ProfileFormValues = {
   name: '',
   description: '',
-  ttftMs: '800',
-  tps: '40',
-  ttftJitter: '0',
-  tpsJitter: '0',
+  latencyMs: '800',
+  generationSpeed: '40',
+  latencyJitter: '0',
+  generationSpeedJitter: '0',
 }
 
 interface ProfileFormDialogProps {
@@ -77,10 +77,10 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
       : {
           name: profile.name,
           description: profile.description ?? '',
-          ttftMs: String(profile.ttftMs),
-          tps: String(profile.tps),
-          ttftJitter: String(profile.ttftJitter),
-          tpsJitter: String(profile.tpsJitter),
+          latencyMs: String(profile.latencyMs),
+          generationSpeed: String(profile.generationSpeed),
+          latencyJitter: String(profile.latencyJitter),
+          generationSpeedJitter: String(profile.generationSpeedJitter),
         })
   }, [form, open, profile])
 
@@ -91,27 +91,27 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
 
   const handleSubmit = form.handleSubmit(async (values) => {
     setSubmitError(null)
-    const ttftMs = Number(values.ttftMs)
-    const tps = Number(values.tps)
-    const ttftJitter = Number(values.ttftJitter)
-    const tpsJitter = Number(values.tpsJitter)
+    const latencyMs = Number(values.latencyMs)
+    const generationSpeed = Number(values.generationSpeed)
+    const latencyJitter = Number(values.latencyJitter)
+    const generationSpeedJitter = Number(values.generationSpeedJitter)
 
-    if (![ttftMs, tps, ttftJitter, tpsJitter].every(Number.isFinite)) {
-      setSubmitError('TTFT、TPS 与抖动必须是有效数字')
+    if (![latencyMs, generationSpeed, latencyJitter, generationSpeedJitter].every(Number.isFinite)) {
+      setSubmitError('延迟、速度与抖动必须是有效数字')
       return
     }
-    if (ttftJitter < 0 || ttftJitter > 1 || tpsJitter < 0 || tpsJitter > 1) {
-      setSubmitError('TTFT 抖动与 TPS 抖动必须在 0 到 1 之间')
+    if (latencyJitter < 0 || latencyJitter > 1 || generationSpeedJitter < 0 || generationSpeedJitter > 1) {
+      setSubmitError('延迟抖动与速度抖动必须在 0 到 1 之间')
       return
     }
 
     await onSubmit({
       name: values.name.trim(),
       description: values.description.trim() || undefined,
-      ttftMs,
-      tps,
-      ttftJitter,
-      tpsJitter,
+      latencyMs,
+      generationSpeed,
+      latencyJitter,
+      generationSpeedJitter,
     })
   })
 
@@ -119,7 +119,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
     <Dialog open={open} onOpenChange={(next) => { if (!next) handleClose() }}>
       <DialogContent className="sm:max-w-(--dialog-width-xl)">
         <DialogHeader>
-          <DialogTitle>{editing ? '编辑 Timing profile' : '新建 Timing profile'}</DialogTitle>
+          <DialogTitle>{editing ? '编辑时延预设' : '新建时延预设'}</DialogTitle>
           <DialogDescription>抖动使用稳定的 seed，范围 0 到 1。</DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
@@ -148,64 +148,69 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
               <FieldError errors={[errors.name]} />
             </Field>
 
-            <Field data-invalid={errors.ttftMs !== undefined}>
-              <Label htmlFor="profile-ttft">TTFT (ms)</Label>
+            <Field data-invalid={errors.latencyMs !== undefined}>
+              <Label htmlFor="profile-latency">延迟 (ms)</Label>
               <Input
-                id="profile-ttft"
+                id="profile-latency"
                 type="number"
                 min={0}
                 step="1"
-                aria-invalid={errors.ttftMs !== undefined}
-                {...form.register('ttftMs', {
-                  validate: (value) => validateNumber(value, 'TTFT'),
+                aria-invalid={errors.latencyMs !== undefined}
+                {...form.register('latencyMs', {
+                  validate: (value) => validateNumber(value, '延迟'),
                 })}
               />
-              <FieldError errors={[errors.ttftMs]} />
+              <FieldError errors={[errors.latencyMs]} />
             </Field>
 
-            <Field data-invalid={errors.tps !== undefined}>
-              <Label htmlFor="profile-tps">TPS</Label>
+            <Field data-invalid={errors.generationSpeed !== undefined}>
+              <Label htmlFor="profile-generation-speed">生成速度 (tok/s)</Label>
               <Input
-                id="profile-tps"
+                id="profile-generation-speed"
                 type="number"
-                min={0}
+                min={0.1}
                 step="0.1"
-                aria-invalid={errors.tps !== undefined}
-                {...form.register('tps', {
-                  validate: (value) => validateNumber(value, 'TPS'),
+                aria-invalid={errors.generationSpeed !== undefined}
+                {...form.register('generationSpeed', {
+                  validate: (value) => {
+                    const parsed = Number(value)
+                    return value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
+                      ? true
+                      : '生成速度必须是大于 0 且不超过 100000 的数字'
+                  },
                 })}
               />
-              <FieldError errors={[errors.tps]} />
+              <FieldError errors={[errors.generationSpeed]} />
             </Field>
 
-            <Field data-invalid={errors.ttftJitter !== undefined}>
-              <Label htmlFor="profile-ttft-jitter">TTFT 抖动</Label>
+            <Field data-invalid={errors.latencyJitter !== undefined}>
+              <Label htmlFor="profile-latency-jitter">延迟抖动</Label>
               <Input
-                id="profile-ttft-jitter"
+                id="profile-latency-jitter"
                 type="number"
                 min={0}
                 max={1}
                 step="0.01"
-                aria-invalid={errors.ttftJitter !== undefined}
-                {...form.register('ttftJitter', { validate: validateJitter })}
+                aria-invalid={errors.latencyJitter !== undefined}
+                {...form.register('latencyJitter', { validate: validateJitter })}
               />
               <p className="text-ui-2xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
-              <FieldError errors={[errors.ttftJitter]} />
+              <FieldError errors={[errors.latencyJitter]} />
             </Field>
 
-            <Field data-invalid={errors.tpsJitter !== undefined}>
-              <Label htmlFor="profile-tps-jitter">TPS 抖动</Label>
+            <Field data-invalid={errors.generationSpeedJitter !== undefined}>
+              <Label htmlFor="profile-generation-speed-jitter">速度抖动</Label>
               <Input
-                id="profile-tps-jitter"
+                id="profile-generation-speed-jitter"
                 type="number"
                 min={0}
                 max={1}
                 step="0.01"
-                aria-invalid={errors.tpsJitter !== undefined}
-                {...form.register('tpsJitter', { validate: validateJitter })}
+                aria-invalid={errors.generationSpeedJitter !== undefined}
+                {...form.register('generationSpeedJitter', { validate: validateJitter })}
               />
               <p className="text-ui-2xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
-              <FieldError errors={[errors.tpsJitter]} />
+              <FieldError errors={[errors.generationSpeedJitter]} />
             </Field>
 
             <Field className="sm:col-span-2" data-invalid={errors.description !== undefined}>

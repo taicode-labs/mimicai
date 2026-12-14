@@ -39,6 +39,47 @@ export function extractUsage(body: unknown): Usage | null {
   }
 }
 
+/**
+ * 流式协议常把 usage 放在 message / response 等包装节点中。
+ * 找到 usage 对象就停止下沉，避免误读正文中的同名字段。
+ */
+export function extractUsageDeep(body: unknown, depth = 0): Usage | null {
+  const direct = extractUsage(body)
+  if (direct !== null) return direct
+  if (depth >= 5 || typeof body !== 'object' || body === null) return null
+
+  if (Array.isArray(body)) {
+    let merged: Usage | null = null
+    for (const item of body) {
+      merged = mergeUsage(merged, extractUsageDeep(item, depth + 1))
+    }
+    return merged
+  }
+
+  let merged: Usage | null = null
+  for (const value of Object.values(body as Record<string, unknown>)) {
+    if (typeof value !== 'object' || value === null) continue
+    merged = mergeUsage(merged, extractUsageDeep(value, depth + 1))
+  }
+  return merged
+}
+
+export function mergeUsage(left: Usage | null, right: Usage | null): Usage | null {
+  if (left === null) return right
+  if (right === null) return left
+  const inputTokens = right.inputTokens ?? left.inputTokens
+  const outputTokens = right.outputTokens ?? left.outputTokens
+  const totalTokens = right.totalTokens ?? left.totalTokens
+    ?? (inputTokens === undefined && outputTokens === undefined
+      ? undefined
+      : (inputTokens ?? 0) + (outputTokens ?? 0))
+  return {
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+    ...(totalTokens === undefined ? {} : { totalTokens }),
+  }
+}
+
 function textOfContent(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''

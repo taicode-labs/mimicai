@@ -32,21 +32,27 @@ export function resolveTiming(input: {
   seed: string
 }): TimingResolution {
   const base = input.profile ?? input.defaults
-  const ttftMs = input.overrides?.ttftMs ?? input.profile?.ttftMs ?? input.recorded?.ttftMs ?? base.ttftMs
-  const tps = input.overrides?.tps ?? input.profile?.tps ?? base.tps
-  const ttftJitter = input.overrides?.ttftJitter ?? base.ttftJitter
-  const tpsJitter = input.overrides?.tpsJitter ?? base.tpsJitter
+  const latencyMs = input.overrides?.latencyMs
+    ?? input.profile?.latencyMs
+    ?? input.recorded?.latencyMs
+    ?? base.latencyMs
+  const generationSpeed = input.overrides?.generationSpeed ?? input.profile?.generationSpeed ?? base.generationSpeed
+  const latencyJitter = input.overrides?.latencyJitter ?? base.latencyJitter
+  const generationSpeedJitter = input.overrides?.generationSpeedJitter ?? base.generationSpeedJitter
 
   const outputTokens = input.usage?.outputTokens ?? estimateTokens(input.fallbackText)
-  const effectiveTtft = applyJitter(ttftMs, ttftJitter, `${input.seed}:ttft`)
-  const effectiveTps = Math.max(0.001, applyJitter(tps, tpsJitter, `${input.seed}:tps`))
-  const generationMs = (outputTokens / effectiveTps) * 1000
+  const effectiveLatency = applyJitter(latencyMs, latencyJitter, `${input.seed}:latency`)
+  const effectiveGenerationSpeed = Math.max(
+    0.001,
+    applyJitter(generationSpeed, generationSpeedJitter, `${input.seed}:generation-speed`),
+  )
+  const generationMs = (outputTokens / effectiveGenerationSpeed) * 1000
 
   return {
-    ttftMs: Math.round(effectiveTtft),
-    tps: effectiveTps,
-    ttftJitter,
-    tpsJitter,
+    latencyMs: Math.round(effectiveLatency),
+    generationSpeed: effectiveGenerationSpeed,
+    latencyJitter,
+    generationSpeedJitter,
     source: input.overrides !== undefined
       ? 'override'
       : input.profile === undefined || input.profile === null
@@ -54,6 +60,6 @@ export function resolveTiming(input: {
         : input.profile.name,
     outputTokens,
     generationMs,
-    totalMs: Math.round(effectiveTtft + generationMs),
+    totalMs: Math.round(effectiveLatency + generationMs),
   }
 }

@@ -65,6 +65,30 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "sha256": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "requestPath": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "requestBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
                               "entryCount": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -88,6 +112,12 @@
                               "name",
                               "description",
                               "source",
+                              "protocol",
+                              "version",
+                              "sha256",
+                              "requestPath",
+                              "requestBytes",
+                              "responseBytes",
                               "entryCount",
                               "models",
                               "createdTime",
@@ -227,6 +257,22 @@
                     "type": "string",
                     "maxLength": 200
                   },
+                  "protocol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                  },
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[a-fA-F0-9]{64}$"
+                  },
                   "replace": {
                     "type": "boolean"
                   },
@@ -278,6 +324,30 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestPath": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "responseBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "entryCount": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -301,6 +371,12 @@
                         "name",
                         "description",
                         "source",
+                        "protocol",
+                        "version",
+                        "sha256",
+                        "requestPath",
+                        "requestBytes",
+                        "responseBytes",
                         "entryCount",
                         "models",
                         "createdTime",
@@ -439,6 +515,30 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestPath": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "responseBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "entryCount": {
                           "type": "integer",
                           "minimum": -9007199254740991,
@@ -462,6 +562,12 @@
                         "name",
                         "description",
                         "source",
+                        "protocol",
+                        "version",
+                        "sha256",
+                        "requestPath",
+                        "requestBytes",
+                        "responseBytes",
                         "entryCount",
                         "models",
                         "createdTime",
@@ -996,7 +1102,7 @@
       "post": {
         "operationId": "listDataset",
         "summary": "测试数据列表",
-        "description": "合并仓库内置 catalog 与官方远端 catalog，并标记本地是否已安装。",
+        "description": "合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。",
         "tags": [
           "测试数据"
         ],
@@ -1043,6 +1149,32 @@
                               "file": {
                                 "type": "string"
                               },
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "protocolTitle": {
+                                "type": "string"
+                              },
+                              "version": {
+                                "type": "string"
+                              },
+                              "sha256": {
+                                "type": "string"
+                              },
+                              "requestPath": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "requestBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
                               "tags": {
                                 "type": "array",
                                 "items": {
@@ -1065,10 +1197,22 @@
                                 "type": "string",
                                 "enum": [
                                   "builtin",
-                                  "official"
+                                  "official",
+                                  "upload"
                                 ]
                               },
                               "installed": {
+                                "type": "boolean"
+                              },
+                              "installedVersion": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "installedSha256": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "updateAvailable": {
                                 "type": "boolean"
                               },
                               "installedEntryCount": {
@@ -1088,19 +1232,73 @@
                               "title",
                               "description",
                               "file",
+                              "protocol",
+                              "protocolTitle",
+                              "version",
+                              "sha256",
+                              "requestPath",
+                              "requestBytes",
+                              "responseBytes",
                               "tags",
                               "models",
                               "entryCount",
                               "origin",
                               "installed",
+                              "installedVersion",
+                              "installedSha256",
+                              "updateAvailable",
                               "installedEntryCount",
                               "installedUpdatedTime"
                             ],
                             "additionalProperties": false
                           }
                         },
+                        "protocols": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "description": {
+                                "default": "",
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              "requestPaths": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "description",
+                              "requestPaths"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
                         "officialConfigured": {
                           "type": "boolean"
+                        },
+                        "officialUrl": {
+                          "nullable": true,
+                          "type": "string"
                         },
                         "remoteError": {
                           "nullable": true,
@@ -1113,7 +1311,9 @@
                       },
                       "required": [
                         "list",
+                        "protocols",
                         "officialConfigured",
+                        "officialUrl",
                         "remoteError",
                         "remoteFetchedAt"
                       ],
@@ -1190,8 +1390,8 @@
     "/dataset/refresh": {
       "post": {
         "operationId": "refreshDataset",
-        "summary": "从官方仓库刷新 catalog",
-        "description": "从官方仓库刷新 catalog",
+        "summary": "从官方仓库刷新索引",
+        "description": "重新拉取官方 index.json 并更新可用数据集列表。",
         "tags": [
           "测试数据"
         ],
@@ -1457,6 +1657,18 @@
                     "type": "string",
                     "maxLength": 500
                   },
+                  "protocol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+                  },
                   "replace": {
                     "type": "boolean"
                   },
@@ -1692,10 +1904,10 @@
     "/timing/profile/list": {
       "post": {
         "operationId": "listTimingProfile",
-        "summary": "Timing profile 列表",
-        "description": "Timing profile 列表",
+        "summary": "时延预设列表",
+        "description": "时延预设列表",
         "tags": [
-          "时延配置"
+          "时延预设"
         ],
         "x-roles": [],
         "security": [],
@@ -1734,18 +1946,18 @@
                                 "nullable": true,
                                 "type": "string"
                               },
-                              "ttftMs": {
+                              "latencyMs": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "tps": {
+                              "generationSpeed": {
                                 "type": "number"
                               },
-                              "ttftJitter": {
+                              "latencyJitter": {
                                 "type": "number"
                               },
-                              "tpsJitter": {
+                              "generationSpeedJitter": {
                                 "type": "number"
                               },
                               "createdTime": {
@@ -1759,10 +1971,10 @@
                               "id",
                               "name",
                               "description",
-                              "ttftMs",
-                              "tps",
-                              "ttftJitter",
-                              "tpsJitter",
+                              "latencyMs",
+                              "generationSpeed",
+                              "latencyJitter",
+                              "generationSpeedJitter",
                               "createdTime",
                               "updatedTime"
                             ],
@@ -1846,10 +2058,10 @@
     "/timing/profile/upsert": {
       "post": {
         "operationId": "upsertTimingProfile",
-        "summary": "创建或更新 Timing profile",
-        "description": "创建或更新 Timing profile",
+        "summary": "创建或更新时延预设",
+        "description": "创建或更新时延预设",
         "tags": [
-          "时延配置"
+          "时延预设"
         ],
         "x-roles": [],
         "security": [],
@@ -1869,23 +2081,23 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "ttftMs": {
+                  "latencyMs": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 600000
                   },
-                  "tps": {
+                  "generationSpeed": {
                     "type": "number",
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 100000
                   },
-                  "ttftJitter": {
+                  "latencyJitter": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
                   },
-                  "tpsJitter": {
+                  "generationSpeedJitter": {
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
@@ -1893,8 +2105,8 @@
                 },
                 "required": [
                   "name",
-                  "ttftMs",
-                  "tps"
+                  "latencyMs",
+                  "generationSpeed"
                 ]
               }
             }
@@ -1930,18 +2142,18 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "ttftMs": {
+                        "latencyMs": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "tps": {
+                        "generationSpeed": {
                           "type": "number"
                         },
-                        "ttftJitter": {
+                        "latencyJitter": {
                           "type": "number"
                         },
-                        "tpsJitter": {
+                        "generationSpeedJitter": {
                           "type": "number"
                         },
                         "createdTime": {
@@ -1955,10 +2167,10 @@
                         "id",
                         "name",
                         "description",
-                        "ttftMs",
-                        "tps",
-                        "ttftJitter",
-                        "tpsJitter",
+                        "latencyMs",
+                        "generationSpeed",
+                        "latencyJitter",
+                        "generationSpeedJitter",
                         "createdTime",
                         "updatedTime"
                       ],
@@ -2035,10 +2247,10 @@
     "/timing/profile/delete": {
       "post": {
         "operationId": "deleteTimingProfile",
-        "summary": "删除 Timing profile",
-        "description": "删除 Timing profile",
+        "summary": "删除时延预设",
+        "description": "删除时延预设",
         "tags": [
-          "时延配置"
+          "时延预设"
         ],
         "x-roles": [],
         "security": [],
@@ -2186,6 +2398,9 @@
                   "model": {
                     "type": "string"
                   },
+                  "protocol": {
+                    "type": "string"
+                  },
                   "cassetteName": {
                     "type": "string"
                   }
@@ -2242,6 +2457,10 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "protocol": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "streaming": {
                                 "type": "boolean"
                               },
@@ -2274,7 +2493,7 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "ttftMs": {
+                              "latencyMs": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -2292,7 +2511,11 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "tps": {
+                              "generationSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "throughputSpeed": {
                                 "nullable": true,
                                 "type": "number"
                               },
@@ -2317,6 +2540,7 @@
                               "method",
                               "path",
                               "model",
+                              "protocol",
                               "streaming",
                               "cassetteId",
                               "cassetteName",
@@ -2325,10 +2549,11 @@
                               "matchMode",
                               "status",
                               "httpStatus",
-                              "ttftMs",
+                              "latencyMs",
                               "totalMs",
                               "outputTokens",
-                              "tps",
+                              "generationSpeed",
+                              "throughputSpeed",
                               "clientIp",
                               "userAgent",
                               "errorCode"
@@ -2489,11 +2714,15 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "ttftP50": {
+                        "latencyAvgMs": {
                           "nullable": true,
                           "type": "number"
                         },
-                        "ttftP95": {
+                        "latencyP50Ms": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "latencyP95Ms": {
                           "nullable": true,
                           "type": "number"
                         },
@@ -2505,7 +2734,11 @@
                           "nullable": true,
                           "type": "number"
                         },
-                        "avgTps": {
+                        "generationSpeedAvg": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "throughputSpeedAvg": {
                           "nullable": true,
                           "type": "number"
                         },
@@ -2521,11 +2754,13 @@
                         "error",
                         "matchRate",
                         "streaming",
-                        "ttftP50",
-                        "ttftP95",
+                        "latencyAvgMs",
+                        "latencyP50Ms",
+                        "latencyP95Ms",
                         "totalP50",
                         "totalP95",
-                        "avgTps",
+                        "generationSpeedAvg",
+                        "throughputSpeedAvg",
                         "totalOutputTokens"
                       ],
                       "additionalProperties": false
@@ -2707,6 +2942,1011 @@
         }
       }
     },
+    "/test/run/list": {
+      "post": {
+        "operationId": "listTestRun",
+        "summary": "压测运行列表",
+        "description": "压测运行列表",
+        "tags": [
+          "测试报告"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200
+                  },
+                  "taskId": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "taskId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "taskName": {
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "startedTime": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "finishedTime": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "config": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              "summary": {
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "success": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "failed": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "errorRate": {
+                                    "type": "number"
+                                  },
+                                  "durationMs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "requestsPerSecond": {
+                                    "type": "number"
+                                  },
+                                  "outputTokens": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "expectedLatencyMs": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "expectedGenerationSpeed": {
+                                    "type": "number"
+                                  },
+                                  "baselineP50Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineP95Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineErrorRate": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyAvgMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyP50Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyP90Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyP95Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyP99Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "latencyMaxMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyAvgMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyP50Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyP95Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "totalP50Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "totalP95Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "totalP99Ms": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedAvg": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedP50": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedAvg": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedP50": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "success",
+                                  "failed",
+                                  "errorRate",
+                                  "durationMs",
+                                  "requestsPerSecond",
+                                  "outputTokens",
+                                  "expectedLatencyMs",
+                                  "expectedGenerationSpeed",
+                                  "baselineP50Ms",
+                                  "baselineP95Ms",
+                                  "baselineErrorRate",
+                                  "latencyAvgMs",
+                                  "latencyP50Ms",
+                                  "latencyP90Ms",
+                                  "latencyP95Ms",
+                                  "latencyP99Ms",
+                                  "latencyMaxMs",
+                                  "gatewayLatencyAvgMs",
+                                  "gatewayLatencyP50Ms",
+                                  "gatewayLatencyP95Ms",
+                                  "totalP50Ms",
+                                  "totalP95Ms",
+                                  "totalP99Ms",
+                                  "generationSpeedAvg",
+                                  "generationSpeedP50",
+                                  "throughputSpeedAvg",
+                                  "throughputSpeedP50"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "errorMessage": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "createdTime": {
+                                "type": "string"
+                              },
+                              "requestCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "formalRequestCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "baselineRequestCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "warmupRequestCount": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "taskId",
+                              "taskName",
+                              "trigger",
+                              "status",
+                              "startedTime",
+                              "finishedTime",
+                              "config",
+                              "summary",
+                              "errorMessage",
+                              "createdTime",
+                              "requestCount",
+                              "formalRequestCount",
+                              "baselineRequestCount",
+                              "warmupRequestCount"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test/run/get": {
+      "post": {
+        "operationId": "getTestRun",
+        "summary": "测试报告详情",
+        "description": "测试报告详情",
+        "tags": [
+          "测试报告"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "runId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "taskId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "taskName": {
+                          "type": "string"
+                        },
+                        "trigger": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "startedTime": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "finishedTime": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "config": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "summary": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "success": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "failed": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "errorRate": {
+                              "type": "number"
+                            },
+                            "durationMs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "requestsPerSecond": {
+                              "type": "number"
+                            },
+                            "outputTokens": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "expectedLatencyMs": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "expectedGenerationSpeed": {
+                              "type": "number"
+                            },
+                            "baselineP50Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "baselineP95Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "baselineErrorRate": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyAvgMs": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyP50Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyP90Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyP95Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyP99Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "latencyMaxMs": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayLatencyAvgMs": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayLatencyP50Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayLatencyP95Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "totalP50Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "totalP95Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "totalP99Ms": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "generationSpeedAvg": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "generationSpeedP50": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "throughputSpeedAvg": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "throughputSpeedP50": {
+                              "nullable": true,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "total",
+                            "success",
+                            "failed",
+                            "errorRate",
+                            "durationMs",
+                            "requestsPerSecond",
+                            "outputTokens",
+                            "expectedLatencyMs",
+                            "expectedGenerationSpeed",
+                            "baselineP50Ms",
+                            "baselineP95Ms",
+                            "baselineErrorRate",
+                            "latencyAvgMs",
+                            "latencyP50Ms",
+                            "latencyP90Ms",
+                            "latencyP95Ms",
+                            "latencyP99Ms",
+                            "latencyMaxMs",
+                            "gatewayLatencyAvgMs",
+                            "gatewayLatencyP50Ms",
+                            "gatewayLatencyP95Ms",
+                            "totalP50Ms",
+                            "totalP95Ms",
+                            "totalP99Ms",
+                            "generationSpeedAvg",
+                            "generationSpeedP50",
+                            "throughputSpeedAvg",
+                            "throughputSpeedP50"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "errorMessage": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "requestCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "formalRequestCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "baselineRequestCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "warmupRequestCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "requests": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "runId": {
+                                "type": "string"
+                              },
+                              "phase": {
+                                "type": "string",
+                                "enum": [
+                                  "baseline",
+                                  "warmup",
+                                  "test"
+                                ]
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "offsetMs": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "startedTime": {
+                                "type": "string"
+                              },
+                              "finishedTime": {
+                                "type": "string"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "protocol": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "model": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "streaming": {
+                                "type": "boolean"
+                              },
+                              "requestBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "statusCode": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "latencyMs": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "expectedLatencyMs": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "expectedGenerationSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "baselineLatencyMs": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "gatewayLatencyMs": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "totalMs": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "outputTokens": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "generationSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "throughputSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "errorCode": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "details": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "runId",
+                              "phase",
+                              "sequence",
+                              "offsetMs",
+                              "startedTime",
+                              "finishedTime",
+                              "method",
+                              "path",
+                              "protocol",
+                              "model",
+                              "streaming",
+                              "requestBytes",
+                              "responseBytes",
+                              "statusCode",
+                              "ok",
+                              "latencyMs",
+                              "expectedLatencyMs",
+                              "expectedGenerationSpeed",
+                              "baselineLatencyMs",
+                              "gatewayLatencyMs",
+                              "totalMs",
+                              "outputTokens",
+                              "generationSpeed",
+                              "throughputSpeed",
+                              "errorCode",
+                              "details"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "taskId",
+                        "taskName",
+                        "trigger",
+                        "status",
+                        "startedTime",
+                        "finishedTime",
+                        "config",
+                        "summary",
+                        "errorMessage",
+                        "createdTime",
+                        "requestCount",
+                        "formalRequestCount",
+                        "baselineRequestCount",
+                        "warmupRequestCount",
+                        "requests"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test/run/export": {
+      "post": {
+        "operationId": "exportTestRun",
+        "summary": "导出测试报告",
+        "description": "导出测试报告",
+        "tags": [
+          "测试报告"
+        ],
+        "x-roles": [],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "markdown",
+                      "csv"
+                    ]
+                  }
+                },
+                "required": [
+                  "runId",
+                  "format"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "filename": {
+                          "type": "string"
+                        },
+                        "contentType": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "filename",
+                        "contentType",
+                        "content"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/test/task/list": {
       "post": {
         "operationId": "listTestTask",
@@ -2758,6 +3998,13 @@
                               "apiKeySet": {
                                 "type": "boolean"
                               },
+                              "protocol": {
+                                "type": "string"
+                              },
+                              "protocolConfig": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
                               "model": {
                                 "type": "string"
                               },
@@ -2799,16 +4046,13 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "expectedTtftMs": {
+                              "expectedLatencyMs": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "expectedTps": {
+                              "expectedGenerationSpeed": {
                                 "type": "number"
-                              },
-                              "nopPath": {
-                                "type": "string"
                               },
                               "baselineRequests": {
                                 "type": "integer",
@@ -2850,6 +4094,8 @@
                               "description",
                               "targetBaseUrl",
                               "apiKeySet",
+                              "protocol",
+                              "protocolConfig",
                               "model",
                               "path",
                               "prompt",
@@ -2860,9 +4106,8 @@
                               "totalRequests",
                               "warmupRequests",
                               "timeoutMs",
-                              "expectedTtftMs",
-                              "expectedTps",
-                              "nopPath",
+                              "expectedLatencyMs",
+                              "expectedGenerationSpeed",
                               "baselineRequests",
                               "mode",
                               "cron",
@@ -2984,6 +4229,16 @@
                     "type": "string",
                     "maxLength": 500
                   },
+                  "protocol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "protocolConfig": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
                   "model": {
                     "type": "string",
                     "minLength": 1,
@@ -3029,21 +4284,16 @@
                     "minimum": 1000,
                     "maximum": 600000
                   },
-                  "expectedTtftMs": {
+                  "expectedLatencyMs": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 600000
                   },
-                  "expectedTps": {
+                  "expectedGenerationSpeed": {
                     "type": "number",
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 100000
-                  },
-                  "nopPath": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 300
                   },
                   "baselineRequests": {
                     "type": "integer",
@@ -3116,6 +4366,13 @@
                         "apiKeySet": {
                           "type": "boolean"
                         },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "protocolConfig": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
                         "model": {
                           "type": "string"
                         },
@@ -3157,16 +4414,13 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "expectedTtftMs": {
+                        "expectedLatencyMs": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "expectedTps": {
+                        "expectedGenerationSpeed": {
                           "type": "number"
-                        },
-                        "nopPath": {
-                          "type": "string"
                         },
                         "baselineRequests": {
                           "type": "integer",
@@ -3208,6 +4462,8 @@
                         "description",
                         "targetBaseUrl",
                         "apiKeySet",
+                        "protocol",
+                        "protocolConfig",
                         "model",
                         "path",
                         "prompt",
@@ -3218,9 +4474,8 @@
                         "totalRequests",
                         "warmupRequests",
                         "timeoutMs",
-                        "expectedTtftMs",
-                        "expectedTps",
-                        "nopPath",
+                        "expectedLatencyMs",
+                        "expectedGenerationSpeed",
                         "baselineRequests",
                         "mode",
                         "cron",
@@ -3335,6 +4590,16 @@
                     "type": "string",
                     "maxLength": 500
                   },
+                  "protocol": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                  },
+                  "protocolConfig": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
                   "model": {
                     "type": "string",
                     "minLength": 1,
@@ -3380,21 +4645,16 @@
                     "minimum": 1000,
                     "maximum": 600000
                   },
-                  "expectedTtftMs": {
+                  "expectedLatencyMs": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 600000
                   },
-                  "expectedTps": {
+                  "expectedGenerationSpeed": {
                     "type": "number",
                     "minimum": 0,
                     "exclusiveMinimum": true,
                     "maximum": 100000
-                  },
-                  "nopPath": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 300
                   },
                   "baselineRequests": {
                     "type": "integer",
@@ -3469,6 +4729,13 @@
                         "apiKeySet": {
                           "type": "boolean"
                         },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "protocolConfig": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
                         "model": {
                           "type": "string"
                         },
@@ -3510,16 +4777,13 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "expectedTtftMs": {
+                        "expectedLatencyMs": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "expectedTps": {
+                        "expectedGenerationSpeed": {
                           "type": "number"
-                        },
-                        "nopPath": {
-                          "type": "string"
                         },
                         "baselineRequests": {
                           "type": "integer",
@@ -3561,6 +4825,8 @@
                         "description",
                         "targetBaseUrl",
                         "apiKeySet",
+                        "protocol",
+                        "protocolConfig",
                         "model",
                         "path",
                         "prompt",
@@ -3571,9 +4837,8 @@
                         "totalRequests",
                         "warmupRequests",
                         "timeoutMs",
-                        "expectedTtftMs",
-                        "expectedTps",
-                        "nopPath",
+                        "expectedLatencyMs",
+                        "expectedGenerationSpeed",
                         "baselineRequests",
                         "mode",
                         "cron",
@@ -3910,743 +5175,11 @@
         }
       }
     },
-    "/test/run/list": {
-      "post": {
-        "operationId": "listTestRun",
-        "summary": "压测运行列表",
-        "description": "压测运行列表",
-        "tags": [
-          "测试报告"
-        ],
-        "x-roles": [],
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 200
-                  },
-                  "taskId": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "SUCCESS"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "list": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "taskId": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "taskName": {
-                                "type": "string"
-                              },
-                              "trigger": {
-                                "type": "string"
-                              },
-                              "status": {
-                                "type": "string"
-                              },
-                              "startedTime": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "finishedTime": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "config": {
-                                "type": "object",
-                                "additionalProperties": {}
-                              },
-                              "summary": {
-                                "nullable": true,
-                                "type": "object",
-                                "properties": {
-                                  "total": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "success": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "failed": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "errorRate": {
-                                    "type": "number"
-                                  },
-                                  "durationMs": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "throughput": {
-                                    "type": "number"
-                                  },
-                                  "expectedTtftMs": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "expectedTps": {
-                                    "type": "number"
-                                  },
-                                  "baselineP50Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "baselineP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "baselineErrorRate": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftAvg": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftP50": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftP90": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftP95": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftP99": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftMax": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP50": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP95": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP99": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "outputTokens": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "tpsAvg": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "tpsP50": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "overheadP50Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "overheadP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayOverheadP50Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayOverheadP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "ttftRatioP50": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  }
-                                },
-                                "required": [
-                                  "total",
-                                  "success",
-                                  "failed",
-                                  "errorRate",
-                                  "durationMs",
-                                  "throughput",
-                                  "expectedTtftMs",
-                                  "expectedTps",
-                                  "baselineP50Ms",
-                                  "baselineP95Ms",
-                                  "baselineErrorRate",
-                                  "ttftAvg",
-                                  "ttftP50",
-                                  "ttftP90",
-                                  "ttftP95",
-                                  "ttftP99",
-                                  "ttftMax",
-                                  "totalP50",
-                                  "totalP95",
-                                  "totalP99",
-                                  "outputTokens",
-                                  "tpsAvg",
-                                  "tpsP50",
-                                  "overheadP50Ms",
-                                  "overheadP95Ms",
-                                  "gatewayOverheadP50Ms",
-                                  "gatewayOverheadP95Ms",
-                                  "ttftRatioP50"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "errorMessage": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "createdTime": {
-                                "type": "string"
-                              },
-                              "sampleCount": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "taskId",
-                              "taskName",
-                              "trigger",
-                              "status",
-                              "startedTime",
-                              "finishedTime",
-                              "config",
-                              "summary",
-                              "errorMessage",
-                              "createdTime",
-                              "sampleCount"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "list"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "nullable": true
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "nullable": true
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/test/run/get": {
-      "post": {
-        "operationId": "getTestRun",
-        "summary": "测试报告详情",
-        "description": "测试报告详情",
-        "tags": [
-          "测试报告"
-        ],
-        "x-roles": [],
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "runId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "runId"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "SUCCESS"
-                      ]
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "type": "object",
-                      "properties": {
-                        "id": {
-                          "type": "string"
-                        },
-                        "taskId": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "taskName": {
-                          "type": "string"
-                        },
-                        "trigger": {
-                          "type": "string"
-                        },
-                        "status": {
-                          "type": "string"
-                        },
-                        "startedTime": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "finishedTime": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "config": {
-                          "type": "object",
-                          "additionalProperties": {}
-                        },
-                        "summary": {
-                          "nullable": true,
-                          "type": "object",
-                          "properties": {
-                            "total": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "success": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "failed": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "errorRate": {
-                              "type": "number"
-                            },
-                            "durationMs": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "throughput": {
-                              "type": "number"
-                            },
-                            "expectedTtftMs": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "expectedTps": {
-                              "type": "number"
-                            },
-                            "baselineP50Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "baselineP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "baselineErrorRate": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftAvg": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftP50": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftP90": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftP95": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftP99": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftMax": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP50": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP95": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP99": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "outputTokens": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "tpsAvg": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "tpsP50": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "overheadP50Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "overheadP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "gatewayOverheadP50Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "gatewayOverheadP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "ttftRatioP50": {
-                              "nullable": true,
-                              "type": "number"
-                            }
-                          },
-                          "required": [
-                            "total",
-                            "success",
-                            "failed",
-                            "errorRate",
-                            "durationMs",
-                            "throughput",
-                            "expectedTtftMs",
-                            "expectedTps",
-                            "baselineP50Ms",
-                            "baselineP95Ms",
-                            "baselineErrorRate",
-                            "ttftAvg",
-                            "ttftP50",
-                            "ttftP90",
-                            "ttftP95",
-                            "ttftP99",
-                            "ttftMax",
-                            "totalP50",
-                            "totalP95",
-                            "totalP99",
-                            "outputTokens",
-                            "tpsAvg",
-                            "tpsP50",
-                            "overheadP50Ms",
-                            "overheadP95Ms",
-                            "gatewayOverheadP50Ms",
-                            "gatewayOverheadP95Ms",
-                            "ttftRatioP50"
-                          ],
-                          "additionalProperties": false
-                        },
-                        "errorMessage": {
-                          "nullable": true,
-                          "type": "string"
-                        },
-                        "createdTime": {
-                          "type": "string"
-                        },
-                        "sampleCount": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "samples": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "index": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "offsetMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "statusCode": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "ok": {
-                                "type": "boolean"
-                              },
-                              "ttftMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "totalMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "outputTokens": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "tps": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "errorCode": {
-                                "nullable": true,
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "index",
-                              "offsetMs",
-                              "statusCode",
-                              "ok",
-                              "ttftMs",
-                              "totalMs",
-                              "outputTokens",
-                              "tps",
-                              "errorCode"
-                            ],
-                            "additionalProperties": false
-                          }
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "taskId",
-                        "taskName",
-                        "trigger",
-                        "status",
-                        "startedTime",
-                        "finishedTime",
-                        "config",
-                        "summary",
-                        "errorMessage",
-                        "createdTime",
-                        "sampleCount",
-                        "samples"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "nullable": true
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "status": {
-                      "type": "string"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "data": {
-                      "nullable": true
-                    }
-                  },
-                  "required": [
-                    "status",
-                    "message",
-                    "data"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/test/run/cancel": {
       "post": {
         "operationId": "cancelTestRun",
-        "summary": "取消压测运行",
-        "description": "取消压测运行",
+        "summary": "取消测试运行",
+        "description": "取消测试运行",
         "tags": [
           "测试报告"
         ],

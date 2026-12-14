@@ -15,7 +15,6 @@ on:
       - 'docker/**'
       - 'data/**'
       - 'packages/**'
-      - 'vendor/**'
   pull_request:
     branches:
       - main
@@ -30,7 +29,6 @@ on:
       - 'docker/**'
       - 'data/**'
       - 'packages/**'
-      - 'vendor/**'
 
 permissions:
   contents: read

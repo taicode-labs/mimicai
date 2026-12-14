@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "name": "anthropic-messages-demo",
+  "title": "Anthropic Messages 样例",
+  "description": "Anthropic Messages API 的基础录制，包含 input/output usage，用于验证网关对 Anthropic 协议的转发。",
+  "protocol": "anthropic-messages",
+  "version": "1.0.0",
+  "tags": [
+    "anthropic",
+    "messages",
+    "demo"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "model": "claude-mimicai",
+          "max_tokens": 256,
+          "stream": true,
+          "messages": [
+            {
+              "role": "user",
+              "content": "Explain what an AI gateway does in one sentence."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_mimic_1",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-mimicai",
+          "content": [
+            {
+              "type": "text",
+              "text": "An AI gateway centralizes routing, authentication, rate limiting and observability for model traffic."
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 22,
+            "output_tokens": 24
+          }
+        }
+      },
+      "timing": {
+        "ttftMs": 500,
+        "totalMs": 1500
+      },
+      "tags": [
+        "demo",
+        "anthropic"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "model": "claude-mimicai",
+          "max_tokens": 256,
+          "stream": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": "Give me two checks for gateway latency."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_mimic_2",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-mimicai",
+          "content": [
+            {
+              "type": "text",
+              "text": "Measure time to first token, then compare total generation time against the expected tokens-per-second rate."
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 16,
+            "output_tokens": 26
+          }
+        }
+      },
+      "timing": {
+        "ttftMs": 480,
+        "totalMs": 1420
+      },
+      "tags": [
+        "demo",
+        "anthropic"
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, XIcon } from 'lucide-react'
 
-import { useCore, useServiceState } from '@taicode/common-web/core'
+import { useCore, useNavigate, useServiceState } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -28,6 +28,7 @@ function errorMessage(cause: unknown): string {
 
 export function TasksPage() {
   const { toaster } = useCore()
+  const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
   const [keyword, setKeyword] = useState('')
@@ -54,6 +55,7 @@ export function TasksPage() {
         task.targetBaseUrl,
         task.path,
         task.model,
+        task.protocol,
         task.cassetteName ?? '',
         task.profileName ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
@@ -95,7 +97,11 @@ export function TasksPage() {
     setRunningTaskId(task.id)
     try {
       const result = await mimicaiService.runTask(task.id)
-      toaster.success(`任务已开始运行（${result.status}），可在测试报告中查看进度`)
+      toaster.success('任务已开始运行，正在打开测试报告')
+      navigate({
+        to: '/reports/:runId',
+        params: { runId: result.runId },
+      })
     } catch (cause) {
       toaster.error(errorMessage(cause))
     } finally {
@@ -147,7 +153,7 @@ export function TasksPage() {
   return (
     <ManageContent
       title="测试任务"
-      description="由 MimicAI 请求目标网关，结合 nop 基线测量网关自身的 TTFT、TPS 与转发增量。"
+      description="由 MimicAI 请求目标网关，结合同协议基础探测测量网关自身的延迟、速度与转发增量。"
       filters={(
         <FilterBar
           fields={fields}
@@ -212,6 +218,7 @@ export function TasksPage() {
         task={editing}
         cassettes={tasks.cassettes}
         profiles={tasks.profiles}
+        protocols={tasks.protocols}
         saving={saving}
         onOpenChange={(open) => {
           setFormOpen(open)

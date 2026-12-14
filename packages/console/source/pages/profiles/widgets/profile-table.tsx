@@ -1,11 +1,11 @@
 import { GaugeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
-import { Empty } from '@taicode/common-web/components'
+import { ProfileReference } from '@root/base/reference'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { Badge } from '@taicode/common-web/ui'
 
-import { formatDate, formatMs, formatNumber, formatPercent } from '@root/format'
+import { formatDate, formatMs, formatPercent, formatSpeed } from '@root/format'
 
 import type { TimingProfile } from '@root/services/mimicai'
 
@@ -25,54 +25,81 @@ export function ProfileTable(props: ProfileTableProps) {
     {
       key: 'name',
       header: '名称',
-      minWidth: 110,
+      minWidth: 160,
       sortValue: (row) => row.name,
-      cell: (row) => <Badge variant="info">{row.name}</Badge>,
+      cell: (row) => (
+        <ProfileReference
+          name={row.name}
+          fields={[
+            { label: '延迟', value: formatMs(row.latencyMs) },
+            { label: '生成速度', value: formatSpeed(row.generationSpeed) },
+          ]}
+        />
+      ),
     },
     {
       key: 'description',
       header: '描述',
-      minWidth: 180,
+      minWidth: 220,
       cell: (row) => (
-        <span className="block max-w-[260px] truncate text-ui-sm text-muted-foreground" title={row.description ?? undefined}>
+        <span
+          className="block max-w-[280px] truncate text-ui-sm text-muted-foreground"
+          title={row.description ?? undefined}
+        >
           {row.description ?? '—'}
         </span>
       ),
     },
     {
-      key: 'ttft',
-      header: 'TTFT',
+      key: 'latency',
+      header: '延迟',
       align: 'right',
-      minWidth: 80,
-      sortValue: (row) => row.ttftMs,
-      cell: (row) => <span className="font-mono">{formatMs(row.ttftMs)}</span>,
+      minWidth: 88,
+      sortValue: (row) => row.latencyMs,
+      cell: (row) => <span className="font-mono">{formatMs(row.latencyMs)}</span>,
     },
     {
-      key: 'tps',
-      header: 'TPS',
+      key: 'speed',
+      header: '生成速度',
       align: 'right',
-      minWidth: 72,
-      sortValue: (row) => row.tps,
-      cell: (row) => <span className="font-mono">{formatNumber(row.tps)}</span>,
+      minWidth: 112,
+      sortValue: (row) => row.generationSpeed,
+      cell: (row) => <span className="font-mono">{formatSpeed(row.generationSpeed)}</span>,
     },
     {
-      key: 'jitter',
-      header: '抖动',
+      key: 'latencyJitter',
+      header: '延迟抖动',
       align: 'right',
-      minWidth: 128,
-      sortValue: (row) => row.ttftJitter + row.tpsJitter,
-      cell: (row) => (
-        <span className="font-mono">
-          {formatPercent(row.ttftJitter)} / {formatPercent(row.tpsJitter)}
-        </span>
-      ),
+      minWidth: 96,
+      sortValue: (row) => row.latencyJitter,
+      cell: (row) => <span className="font-mono">{formatPercent(row.latencyJitter)}</span>,
+    },
+    {
+      key: 'speedJitter',
+      header: '速度抖动',
+      align: 'right',
+      minWidth: 96,
+      sortValue: (row) => row.generationSpeedJitter,
+      cell: (row) => <span className="font-mono">{formatPercent(row.generationSpeedJitter)}</span>,
     },
     {
       key: 'updated',
       header: '更新时间',
       minWidth: 132,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
-      cell: (row) => <span className="font-mono text-ui-xs text-muted-foreground">{formatDate(row.updatedTime)}</span>,
+      cell: (row) => (
+        <span className="font-mono text-ui-xs text-muted-foreground">
+          {formatDate(row.updatedTime)}
+        </span>
+      ),
+    },
+    {
+      key: 'id',
+      header: '预设 ID',
+      minWidth: 150,
+      defaultHidden: true,
+      sortValue: (row) => row.id,
+      cell: (row) => <IdCell value={row.id} />,
     },
     {
       key: 'actions',
@@ -111,9 +138,9 @@ export function ProfileTable(props: ProfileTableProps) {
       empty={(
         <Empty
           icon={<GaugeIcon />}
-          title="还没有时延配置"
-          description="新建一组固定的 TTFT 与 TPS，便于在测试任务中重复使用。"
-          action={{ label: '新建 Profile', onClick: onCreate }}
+          title="还没有时延预设"
+          description="新建一组固定的延迟与速度，便于在测试任务中重复使用。"
+          action={{ label: '新建时延预设', onClick: onCreate }}
         />
       )}
     />

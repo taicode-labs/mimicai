@@ -10,13 +10,11 @@ WORKDIR /app
 
 FROM base AS deps
 
-# vendor/ 里的 common-base / common-server 是 file: 依赖，必须先于 install 复制。
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml turbo.json ./
 COPY packages/server/package.json packages/server/package.json
 COPY packages/console/package.json packages/console/package.json
-COPY vendor ./vendor
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-  pnpm install --frozen-lockfile --store-dir=/pnpm/store
+  pnpm install --frozen-lockfile --store-dir=/pnpm/store --registry=${NPM_REGISTRY}
 
 FROM deps AS build
 COPY . .

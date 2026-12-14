@@ -82,30 +82,30 @@ function usageEvent(events: readonly SseEvent[], usage: Usage): SseEvent | null 
 }
 
 /**
- * 按累计 token 权重把 SSE 事件铺到 [TTFT, TTFT + generation] 上。
+ * 按累计 token 权重把 SSE 事件铺到 [延迟, 延迟 + 生成阶段] 上。
  *
- * 权重只用于分配时间，不会改变最终发送的 usage；固定 TPS 的含义是
- * 「total generation time = output_tokens / tps」，因此每个分片落在其累计占比的位置。
+ * 权重只用于分配时间，不会改变最终发送的 usage；固定生成速度的含义是
+ * 「生成阶段时长 = output_tokens / generation_speed」，每个分片落在其累计占比的位置。
  */
 export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolution): PlannedEvent[] {
   if (events.length === 0) return []
 
   const weights = events.map((event) => eventWeight(event))
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-  // 首帧固定落在 TTFT；它的权重仍要计入累计，否则后续零权重帧
-  //（例如 usage / [DONE]）会全部挤在 TTFT，生成阶段被压缩成 0。
+  // 首帧固定落在延迟点；它的权重仍要计入累计，否则后续零权重帧
+  //（例如 usage / [DONE]）会全部挤在延迟点，生成阶段被压缩成 0。
   let cumulative = weights[0] ?? 0
   let lastAt = 0
 
   return events.map((event, index) => {
     let atMs: number
     if (index === 0) {
-      atMs = timing.ttftMs
+      atMs = timing.latencyMs
     } else if (totalWeight <= 0) {
-      atMs = timing.ttftMs + Math.round(((index + 1) / events.length) * timing.generationMs)
+      atMs = timing.latencyMs + Math.round(((index + 1) / events.length) * timing.generationMs)
     } else {
       cumulative += weights[index] ?? 0
-      atMs = timing.ttftMs + Math.round((cumulative / totalWeight) * timing.generationMs)
+      atMs = timing.latencyMs + Math.round((cumulative / totalWeight) * timing.generationMs)
     }
     atMs = Math.max(lastAt, atMs)
     lastAt = atMs
@@ -129,10 +129,12 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
   const baseHeaders = {
     ...filteredHeaders(entry.response.headers),
     'x-mimicai-cassette': entry.cassetteName,
+    'x-mimicai-cassette-version': entry.cassetteVersion,
+    'x-mimicai-protocol': entry.protocol,
     'x-mimicai-entry': entry.id,
     'x-mimicai-request-id': input.requestId,
-    'x-mimicai-ttft-ms': String(timing.ttftMs),
-    'x-mimicai-tps': timing.tps.toFixed(3),
+    'x-mimicai-latency-ms': String(timing.latencyMs),
+    'x-mimicai-generation-speed': timing.generationSpeed.toFixed(3),
     'x-mimicai-output-tokens': String(timing.outputTokens),
   }
 

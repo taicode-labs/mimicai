@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, ClearReplayRequestsData, ClearReplayRequestsErrors, ClearReplayRequestsResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListReplayRequestData, ListReplayRequestErrors, ListReplayRequestResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, ClearReplayRequestsData, ClearReplayRequestsErrors, ClearReplayRequestsResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListReplayRequestData, ListReplayRequestErrors, ListReplayRequestResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -98,14 +98,14 @@ export const deleteCassette = <ThrowOnError extends boolean = false>(options: Op
 /**
  * 测试数据列表
  *
- * 合并仓库内置 catalog 与官方远端 catalog，并标记本地是否已安装。
+ * 合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。
  */
 export const listDataset = <ThrowOnError extends boolean = false>(options?: Options<ListDatasetData, ThrowOnError>) => (options?.client ?? client).post<ListDatasetResponses, ListDatasetErrors, ThrowOnError>({ url: '/dataset/list', ...options });
 
 /**
- * 从官方仓库刷新 catalog
+ * 从官方仓库刷新索引
  *
- * 从官方仓库刷新 catalog
+ * 重新拉取官方 index.json 并更新可用数据集列表。
  */
 export const refreshDataset = <ThrowOnError extends boolean = false>(options?: Options<RefreshDatasetData, ThrowOnError>) => (options?.client ?? client).post<RefreshDatasetResponses, RefreshDatasetErrors, ThrowOnError>({ url: '/dataset/refresh', ...options });
 
@@ -152,16 +152,16 @@ export const deleteDataset = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Timing profile 列表
+ * 时延预设列表
  *
- * Timing profile 列表
+ * 时延预设列表
  */
 export const listTimingProfile = <ThrowOnError extends boolean = false>(options?: Options<ListTimingProfileData, ThrowOnError>) => (options?.client ?? client).post<ListTimingProfileResponses, ListTimingProfileErrors, ThrowOnError>({ url: '/timing/profile/list', ...options });
 
 /**
- * 创建或更新 Timing profile
+ * 创建或更新时延预设
  *
- * 创建或更新 Timing profile
+ * 创建或更新时延预设
  */
 export const upsertTimingProfile = <ThrowOnError extends boolean = false>(options: Options<UpsertTimingProfileData, ThrowOnError>) => (options.client ?? client).post<UpsertTimingProfileResponses, UpsertTimingProfileErrors, ThrowOnError>({
     url: '/timing/profile/upsert',
@@ -173,9 +173,9 @@ export const upsertTimingProfile = <ThrowOnError extends boolean = false>(option
 });
 
 /**
- * 删除 Timing profile
+ * 删除时延预设
  *
- * 删除 Timing profile
+ * 删除时延预设
  */
 export const deleteTimingProfile = <ThrowOnError extends boolean = false>(options: Options<DeleteTimingProfileData, ThrowOnError>) => (options.client ?? client).post<DeleteTimingProfileResponses, DeleteTimingProfileErrors, ThrowOnError>({
     url: '/timing/profile/delete',
@@ -220,6 +220,48 @@ export const getReplaySummary = <ThrowOnError extends boolean = false>(options: 
  * 清空回放请求
  */
 export const clearReplayRequests = <ThrowOnError extends boolean = false>(options?: Options<ClearReplayRequestsData, ThrowOnError>) => (options?.client ?? client).post<ClearReplayRequestsResponses, ClearReplayRequestsErrors, ThrowOnError>({ url: '/replay/request/clear', ...options });
+
+/**
+ * 压测运行列表
+ *
+ * 压测运行列表
+ */
+export const listTestRun = <ThrowOnError extends boolean = false>(options: Options<ListTestRunData, ThrowOnError>) => (options.client ?? client).post<ListTestRunResponses, ListTestRunErrors, ThrowOnError>({
+    url: '/test/run/list',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 测试报告详情
+ *
+ * 测试报告详情
+ */
+export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({
+    url: '/test/run/get',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 导出测试报告
+ *
+ * 导出测试报告
+ */
+export const exportTestRun = <ThrowOnError extends boolean = false>(options: Options<ExportTestRunData, ThrowOnError>) => (options.client ?? client).post<ExportTestRunResponses, ExportTestRunErrors, ThrowOnError>({
+    url: '/test/run/export',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 
 /**
  * 压测任务列表
@@ -285,37 +327,9 @@ export const runTestTask = <ThrowOnError extends boolean = false>(options: Optio
 });
 
 /**
- * 压测运行列表
+ * 取消测试运行
  *
- * 压测运行列表
- */
-export const listTestRun = <ThrowOnError extends boolean = false>(options: Options<ListTestRunData, ThrowOnError>) => (options.client ?? client).post<ListTestRunResponses, ListTestRunErrors, ThrowOnError>({
-    url: '/test/run/list',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * 测试报告详情
- *
- * 测试报告详情
- */
-export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({
-    url: '/test/run/get',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
- * 取消压测运行
- *
- * 取消压测运行
+ * 取消测试运行
  */
 export const cancelTestRun = <ThrowOnError extends boolean = false>(options: Options<CancelTestRunData, ThrowOnError>) => (options.client ?? client).post<CancelTestRunResponses, CancelTestRunErrors, ThrowOnError>({
     url: '/test/run/cancel',

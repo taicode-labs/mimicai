@@ -7,6 +7,7 @@ import {
   deleteDataset,
   deleteTestTask,
   deleteTimingProfile,
+  exportTestRun,
   getReplaySummary,
   getTestRun,
   installDataset,
@@ -28,6 +29,7 @@ import { mimicaiClient } from '@root/clients'
 import type { MimicaiClient } from '@root/clients'
 import type {
   CreateTestTaskData,
+  ExportTestRunResponse,
   GetReplaySummaryResponse,
   GetTestRunResponse,
   ListCassetteResponse,
@@ -47,11 +49,12 @@ type ApiData<T> = T extends { data: infer Data } ? Data : never
 
 export type CassetteSummary = ApiData<ListCassetteResponse>['list'][number]
 export type DatasetList = ApiData<ListDatasetResponse>
+export type DatasetProtocol = DatasetList['protocols'][number]
 export type DatasetView = DatasetList['list'][number]
 export type ReplayRequestRow = ApiData<ListReplayRequestResponse>['list'][number]
 export type ReplaySummary = ApiData<GetReplaySummaryResponse>
-export type RunSample = TestRunDetail['samples'][number]
-export type RunSummary = NonNullable<TestRunView['summary']>
+export type RunSample = TestRunDetail['requests'][number]
+export type RunSummary = TestRunView['summary']
 export type TestRunDetail = ApiData<GetTestRunResponse>
 export type TestRunView = ApiData<ListTestRunResponse>['list'][number]
 export type TestTaskView = ApiData<ListTestTaskResponse>['list'][number]
@@ -62,6 +65,7 @@ export type UpdateTestTaskInput = Omit<UpdateTestTaskData['body'], 'taskId'>
 export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingProfileInput = UpsertTimingProfileData['body']
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
+export type RunExportResult = ApiData<ExportTestRunResponse>
 
 export interface ObservationsState {
   readonly hours: number
@@ -76,6 +80,7 @@ export interface TasksState {
   readonly tasks: readonly TestTaskView[]
   readonly cassettes: readonly CassetteSummary[]
   readonly profiles: readonly TimingProfile[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -110,6 +115,11 @@ export interface MimicaiState {
   readonly profiles: ProfilesState
 }
 
+export interface LoadOptions {
+  /** 后台轮询时保持已有内容，不切换为加载态。 */
+  readonly silent?: boolean
+}
+
 const INITIAL_STATE: MimicaiState = {
   observations: {
     hours: 24,
@@ -123,6 +133,7 @@ const INITIAL_STATE: MimicaiState = {
     tasks: [],
     cassettes: [],
     profiles: [],
+    protocols: [],
     loading: false,
     loaded: false,
     error: null,
@@ -203,9 +214,16 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     this.emit()
   }
 
-  async loadObservations(hours: number = this.state.observations.hours): Promise<void> {
+  async loadObservations(
+    hours: number = this.state.observations.hours,
+    options: LoadOptions = {},
+  ): Promise<void> {
     const request = ++this.observationsRequest
-    this.updateObservations({ hours, loading: true, error: null })
+    if (options.silent === true) {
+      this.updateObservations({ hours })
+    } else {
+      this.updateObservations({ hours, loading: true, error: null })
+    }
 
     try {
       const [summaryResponse, listResponse] = await Promise.all([
@@ -251,15 +269,18 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return deleted
   }
 
-  async loadTasks(): Promise<void> {
+  async loadTasks(options: LoadOptions = {}): Promise<void> {
     const request = ++this.tasksRequest
-    this.updateTasks({ loading: true, error: null })
+    if (options.silent !== true) {
+      this.updateTasks({ loading: true, error: null })
+    }
 
     try {
-      const [taskResponse, cassetteResponse, profileResponse] = await Promise.all([
+      const [taskResponse, cassetteResponse, profileResponse, datasetResponse] = await Promise.all([
         listTestTask({ client: this.mimicai, throwOnError: true }),
         listCassette({ client: this.mimicai, throwOnError: true }),
         listTimingProfile({ client: this.mimicai, throwOnError: true }),
+        listDataset({ client: this.mimicai, throwOnError: true }),
       ])
 
       if (request !== this.tasksRequest) return
@@ -271,6 +292,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
           tasks: taskResponse.data.data.list,
           cassettes: cassetteResponse.data.data.list,
           profiles,
+          protocols: datasetResponse.data.data.protocols,
           loading: false,
           loaded: true,
           error: null,
@@ -333,9 +355,11 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data
   }
 
-  async loadReports(): Promise<void> {
+  async loadReports(options: LoadOptions = {}): Promise<void> {
     const request = ++this.reportsRequest
-    this.updateReports({ loading: true, error: null })
+    if (options.silent !== true) {
+      this.updateReports({ loading: true, error: null })
+    }
 
     try {
       const response = await listTestRun({
@@ -381,9 +405,20 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data.cancelled
   }
 
-  async loadDatasets(): Promise<void> {
+  async exportRun(runId: string, format: 'markdown' | 'csv'): Promise<RunExportResult> {
+    const response = await exportTestRun({
+      client: this.mimicai,
+      body: { runId, format },
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async loadDatasets(options: LoadOptions = {}): Promise<void> {
     const request = ++this.datasetsRequest
-    this.updateDatasets({ loading: true, error: null })
+    if (options.silent !== true) {
+      this.updateDatasets({ loading: true, error: null })
+    }
 
     try {
       const response = await listDataset({
@@ -441,9 +476,11 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     await this.loadDatasets()
   }
 
-  async loadProfiles(): Promise<void> {
+  async loadProfiles(options: LoadOptions = {}): Promise<void> {
     const request = ++this.profilesRequest
-    this.updateProfiles({ loading: true, error: null })
+    if (options.silent !== true) {
+      this.updateProfiles({ loading: true, error: null })
+    }
 
     try {
       const response = await listTimingProfile({

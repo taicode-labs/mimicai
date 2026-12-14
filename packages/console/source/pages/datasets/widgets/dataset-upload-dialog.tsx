@@ -18,15 +18,19 @@ import {
   FieldError,
   Input,
   Label,
+  NativeSelect,
+  NativeSelectOption,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
 
-import type { UploadDatasetInput } from '@root/services/mimicai'
+import type { DatasetProtocol, UploadDatasetInput } from '@root/services/mimicai'
 
 interface DatasetUploadValues {
   readonly name: string
   readonly description: string
+  readonly protocol: string
+  readonly version: string
   readonly replace: boolean
 }
 
@@ -34,21 +38,28 @@ interface ParsedDatasetFile {
   readonly file: File
   readonly name: string | undefined
   readonly description: string | undefined
+  readonly protocol: string | undefined
+  readonly version: string | undefined
   readonly entries: readonly unknown[]
 }
 
 interface DatasetUploadDialogProps {
   readonly open: boolean
   readonly saving: boolean
+  readonly protocols: readonly DatasetProtocol[]
   readonly onOpenChange: (open: boolean) => void
   readonly onSubmit: (body: UploadDatasetInput) => Promise<void>
 }
 
-const EMPTY_VALUES: DatasetUploadValues = {
+const BASE_VALUES: DatasetUploadValues = {
   name: '',
   description: '',
+  protocol: 'openai-chat',
+  version: '1.0.0',
   replace: false,
 }
+
+const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
@@ -58,18 +69,40 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseDatasetFile(payload: unknown): Pick<ParsedDatasetFile, 'name' | 'description' | 'entries'> {
+function parseDatasetFile(payload: unknown): Pick<ParsedDatasetFile, 'name' | 'description' | 'protocol' | 'version' | 'entries'> {
   if (Array.isArray(payload)) {
-    return { name: undefined, description: undefined, entries: payload }
+    return { name: undefined, description: undefined, protocol: undefined, version: undefined, entries: payload }
   }
   if (isRecord(payload) && Array.isArray(payload.entries)) {
     return {
       name: typeof payload.name === 'string' && payload.name.trim() !== '' ? payload.name.trim() : undefined,
       description: typeof payload.description === 'string' ? payload.description : undefined,
+      protocol: typeof payload.protocol === 'string' && payload.protocol.trim() !== '' ? payload.protocol.trim() : undefined,
+      version: typeof payload.version === 'string' && payload.version.trim() !== '' ? payload.version.trim() : undefined,
       entries: payload.entries,
     }
   }
   throw new Error('数据集文件必须是 cassette 对象（含 entries）或 entry 数组')
+}
+
+function inferProtocol(entries: readonly unknown[], protocols: readonly DatasetProtocol[]): DatasetProtocol | undefined {
+  const paths: string[] = []
+  for (const raw of entries) {
+    if (!isRecord(raw)) continue
+    if (typeof raw.path === 'string') {
+      paths.push(raw.path)
+      continue
+    }
+    if (!isRecord(raw.request) || typeof raw.request.path !== 'string') continue
+    paths.push(raw.request.path)
+  }
+  return protocols.find((protocol) => protocol.requestPaths.some((base) => {
+    const normalized = base.replace(/\/+$/, '')
+    return paths.some((path) => {
+      const candidate = path.split('?')[0].replace(/\/+$/, '')
+      return candidate === normalized || candidate.startsWith(`${normalized}/`)
+    })
+  }))
 }
 
 function fileNameToDatasetName(fileName: string): string {
@@ -77,25 +110,29 @@ function fileNameToDatasetName(fileName: string): string {
 }
 
 export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
-  const { open, saving, onOpenChange, onSubmit } = props
+  const { open, saving, protocols, onOpenChange, onSubmit } = props
   const [parsedFile, setParsedFile] = useState<ParsedDatasetFile | null>(null)
   const [parsing, setParsing] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const form = useForm<DatasetUploadValues>({ defaultValues: EMPTY_VALUES })
+  const form = useForm<DatasetUploadValues>({ defaultValues: BASE_VALUES })
 
   useEffect(() => {
     if (!open) return
-    form.reset(EMPTY_VALUES)
+    form.reset({
+      ...BASE_VALUES,
+      protocol: protocols[0]?.id ?? BASE_VALUES.protocol,
+    })
     setParsedFile(null)
     setSubmitError(null)
-  }, [form, open])
+  }, [form, open, protocols])
 
   const errors = form.formState.errors
   const replace = form.watch('replace')
+  const protocolValue = form.watch('protocol')
 
   async function selectFile(file: File | undefined) {
     setSubmitError(null)
-    form.clearErrors(['name', 'description'])
+    form.clearErrors(['name', 'description', 'protocol', 'version'])
     if (file === undefined) {
       setParsedFile(null)
       return
@@ -110,11 +147,15 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
         file,
         name: parsed.name ?? fileNameToDatasetName(file.name),
         description: parsed.description,
+        protocol: parsed.protocol ?? inferProtocol(parsed.entries, protocols)?.id,
+        version: parsed.version ?? BASE_VALUES.version,
         entries: parsed.entries,
       }
       setParsedFile(next)
       if (next.name !== undefined) form.setValue('name', next.name, { shouldDirty: true, shouldValidate: true })
       if (next.description !== undefined) form.setValue('description', next.description, { shouldDirty: true })
+      if (next.protocol !== undefined) form.setValue('protocol', next.protocol, { shouldDirty: true, shouldValidate: true })
+      if (next.version !== undefined) form.setValue('version', next.version, { shouldDirty: true, shouldValidate: true })
     } catch (cause) {
       setParsedFile(null)
       setSubmitError(`文件解析失败：${errorMessage(cause)}`)
@@ -137,6 +178,8 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
     await onSubmit({
       name: values.name.trim(),
       description: values.description.trim() || undefined,
+      protocol: values.protocol.trim(),
+      version: values.version.trim(),
       replace: values.replace,
       entries: [...parsedFile.entries],
     })
@@ -148,7 +191,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
         <DialogHeader>
           <DialogTitle>上传测试数据</DialogTitle>
           <DialogDescription>
-            导入后即可在测试任务中作为 Cassette 使用，名称与描述会从文件内容自动读取。
+            导入后即可在测试任务中作为 Cassette 使用，协议、版本与描述会优先从文件内容读取。
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-4">
@@ -176,10 +219,52 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
             />
             {parsedFile === null ? null : (
               <p className="text-ui-2xs text-muted-foreground">
-                已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录。
+                已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录
+                {parsedFile.protocol === undefined ? '' : `，协议 ${parsedFile.protocol}`}
+                {parsedFile.version === undefined ? '' : `，版本 v${parsedFile.version}`}。
               </p>
             )}
           </Field>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field data-invalid={errors.protocol !== undefined}>
+              <Label htmlFor="dataset-protocol">协议</Label>
+              <NativeSelect
+                id="dataset-protocol"
+                aria-invalid={errors.protocol !== undefined}
+                {...form.register('protocol', {
+                  validate: (value) => value.trim() !== '' || '请选择协议',
+                })}
+              >
+                {protocols.length === 0 ? (
+                  <NativeSelectOption value="openai-chat">OpenAI Chat Completions</NativeSelectOption>
+                ) : null}
+                {protocolValue !== '' && !protocols.some((item) => item.id === protocolValue) ? (
+                  <NativeSelectOption value={protocolValue}>{protocolValue}（自定义协议）</NativeSelectOption>
+                ) : null}
+                {protocols.map((item) => (
+                  <NativeSelectOption key={item.id} value={item.id}>
+                    {item.title} · {item.id}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <FieldError errors={[errors.protocol]} />
+            </Field>
+
+            <Field data-invalid={errors.version !== undefined}>
+              <Label htmlFor="dataset-version">版本</Label>
+              <Input
+                id="dataset-version"
+                autoComplete="off"
+                placeholder="1.0.0"
+                aria-invalid={errors.version !== undefined}
+                {...form.register('version', {
+                  validate: (value) => SEMVER.test(value.trim()) || '版本号需符合 SemVer，例如 1.0.0',
+                })}
+              />
+              <FieldError errors={[errors.version]} />
+            </Field>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={errors.name !== undefined}>

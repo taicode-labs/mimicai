@@ -12,6 +12,8 @@
     "lint": "turbo run lint",
     "lint:server": "turbo run lint --filter=mimicai-service",
     "lint:web": "turbo run lint --filter=@taicode/mimicai-console",
+    "data:build": "node scripts/dataset-index.mjs --write",
+    "data:check": "node scripts/dataset-index.mjs --check",
     "build": "pnpm run build:server && pnpm run build:web",
     "build:server": "turbo run build --filter=mimicai-service",
     "build:web": "turbo run build --filter=@taicode/mimicai-console"

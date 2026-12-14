@@ -26,8 +26,13 @@ export function normalizePath(path: string): string {
 /** 上游路径可能省略 `/v1`，匹配时同时登记去版本前缀的形态。 */
 export function pathVariants(path: string): string[] {
   const normalized = normalizePath(path)
-  const stripped = normalized.replace(/^\/v\d+(?:beta\d*)?(?=\/)/, '')
-  return stripped === normalized ? [normalized] : [normalized, stripped]
+  // Gemini 用路径动词区分 generateContent / streamGenerateContent。
+  // 同一条 cassette 可同时服务流式与非流式请求，匹配时归一到同一路径。
+  const canonical = normalized.replace(/:(?:streamGenerateContent|generateContent)$/, ':generateContent')
+  const stripped = canonical.replace(/^\/v\d+(?:beta\d*)?(?=\/)/, '')
+  return stripped === canonical
+    ? [...new Set([normalized, canonical])]
+    : [...new Set([normalized, canonical, stripped])]
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -50,6 +55,29 @@ function contentText(content: unknown): string {
     .join('\n')
 }
 
+function partsText(parts: unknown): string {
+  if (!Array.isArray(parts)) return ''
+  return parts
+    .map((part) => {
+      const record = asRecord(part)
+      return record !== null && typeof record.text === 'string' ? record.text : ''
+    })
+    .filter((text) => text !== '')
+    .join('\n')
+}
+
+function geminiContentsText(contents: unknown): string {
+  if (!Array.isArray(contents)) return ''
+  return contents
+    .map((content) => {
+      const record = asRecord(content)
+      if (record === null) return ''
+      const role = typeof record.role === 'string' ? record.role : ''
+      return `${role}:${partsText(record.parts)}`
+    })
+    .join('\n')
+}
+
 /** 提取用户可比较的文本：messages、Responses 的 input、Completions 的 prompt。 */
 export function requestText(body: unknown): string {
   const root = asRecord(body)
@@ -66,6 +94,7 @@ export function requestText(body: unknown): string {
       .join('\n')
   }
 
+  if (Array.isArray(root.contents)) return geminiContentsText(root.contents)
   if (typeof root.input === 'string') return root.input
   if (Array.isArray(root.input)) return contentText(root.input)
   if (typeof root.prompt === 'string') return root.prompt
@@ -81,6 +110,14 @@ export function lastUserText(body: unknown): string {
       const record = asRecord(root.messages[index])
       if (record === null || record.role !== 'user') continue
       return contentText(record.content)
+    }
+  }
+  if (Array.isArray(root.contents)) {
+    for (let index = root.contents.length - 1; index >= 0; index -= 1) {
+      const record = asRecord(root.contents[index])
+      if (record === null || (record.role !== undefined && record.role !== 'user')) continue
+      const text = partsText(record.parts)
+      if (text !== '') return text
     }
   }
   if (typeof root.input === 'string') return root.input
@@ -133,6 +170,7 @@ export interface MatchOptions {
   onMiss: 'error' | 'nearest'
   cassetteName?: string
   entryId?: string
+  protocol?: string
   sessionId?: string
   sessionCursor?: number
 }
@@ -193,6 +231,7 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
     if (candidate.entry.request.method !== method) return false
     if (!candidate.paths.some((path) => variants.includes(path))) return false
     if (options.cassetteName !== undefined && candidate.entry.cassetteName !== options.cassetteName) return false
+    if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
     if (model !== null && candidate.entry.request.body !== null && requestModel(candidate.entry.request.body) !== null) {
       if (requestModel(candidate.entry.request.body) !== model) return false
     }
@@ -202,6 +241,7 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
   if (candidates.length === 0 && options.cassetteName !== undefined) {
     candidates = entries.filter((candidate) => {
       if (candidate.entry.request.method !== method) return false
+      if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
       return candidate.entry.cassetteName === options.cassetteName && candidate.paths.some((path) => variants.includes(path))
     })
   }

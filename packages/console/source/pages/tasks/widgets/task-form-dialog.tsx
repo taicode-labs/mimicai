@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -18,16 +21,20 @@ import {
   Input,
   Label,
   NativeSelect,
+  NativeSelectOptGroup,
   NativeSelectOption,
+  Progress,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
+import { mergeClassNames } from '@taicode/common-web/utils/merge-class-names'
 
-import { formatMs, formatNumber } from '@root/format'
+import { formatBytes, formatMs, formatSpeed } from '@root/format'
 
 import type {
   CassetteSummary,
   CreateTestTaskInput,
+  DatasetProtocol,
   TestTaskView,
   TimingProfile,
   UpdateTestTaskInput,
@@ -40,18 +47,19 @@ export interface TaskFormValues {
   readonly description: string
   readonly targetBaseUrl: string
   readonly apiKey: string
+  readonly protocol: string
+  readonly protocolConfig: string
   readonly model: string
   readonly path: string
   readonly prompt: string
   readonly cassetteName: string
   readonly profileName: string
-  readonly expectedTtftMs: string
-  readonly expectedTps: string
+  readonly expectedLatencyMs: string
+  readonly expectedGenerationSpeed: string
   readonly concurrency: string
   readonly totalRequests: string
   readonly warmupRequests: string
   readonly timeoutMs: string
-  readonly nopPath: string
   readonly baselineRequests: string
   readonly mode: TaskMode
   readonly cron: string
@@ -70,18 +78,19 @@ const EMPTY_TASK: TaskFormValues = {
   description: '',
   targetBaseUrl: 'http://localhost:8451',
   apiKey: '',
+  protocol: 'openai-chat',
+  protocolConfig: '{}',
   model: 'mimicai-demo',
   path: '/v1/chat/completions',
   prompt: '',
   cassetteName: '',
   profileName: '',
-  expectedTtftMs: '800',
-  expectedTps: '40',
+  expectedLatencyMs: '800',
+  expectedGenerationSpeed: '40',
   concurrency: '4',
   totalRequests: '20',
   warmupRequests: '2',
   timeoutMs: '120000',
-  nopPath: '/nop',
   baselineRequests: '5',
   mode: 'manual',
   cron: '*/30 * * * *',
@@ -90,11 +99,53 @@ const EMPTY_TASK: TaskFormValues = {
   enabled: true,
 }
 
+const TASK_STEPS = [
+  {
+    key: 'basic',
+    label: '基础',
+    title: '任务基础信息',
+    description: '为任务命名并补充说明，后续可以在任务列表和测试报告中快速辨认。',
+  },
+  {
+    key: 'gateway',
+    label: '网关',
+    title: '目标网关',
+    description: '配置请求要经过的网关、模型与接口路径。',
+  },
+  {
+    key: 'request',
+    label: '请求',
+    title: '请求内容与时延',
+    description: '选择测试数据或通用 Prompt，并设定期望的延迟与速度。',
+  },
+  {
+    key: 'load',
+    label: '负载',
+    title: '负载与基线',
+    description: '控制请求规模，并设置同协议链路的基础延迟探测次数。',
+  },
+  {
+    key: 'schedule',
+    label: '调度',
+    title: '调度与确认',
+    description: '选择任务触发方式与状态，提交前核对关键配置。',
+  },
+] as const
+
+const STEP_FIELDS: readonly (readonly (keyof TaskFormValues)[])[] = [
+  ['name', 'description'],
+  ['targetBaseUrl', 'apiKey', 'protocol', 'protocolConfig', 'model', 'path', 'streaming'],
+  ['cassetteName', 'prompt', 'profileName', 'expectedLatencyMs', 'expectedGenerationSpeed'],
+  ['concurrency', 'totalRequests', 'warmupRequests', 'timeoutMs', 'baselineRequests'],
+  ['mode', 'cron', 'runAt', 'enabled'],
+]
+
 interface TaskFormDialogProps {
   readonly open: boolean
   readonly task: TestTaskView | null
   readonly cassettes: readonly CassetteSummary[]
   readonly profiles: readonly TimingProfile[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly onSubmit: (payload: TaskSubmitPayload) => Promise<void>
@@ -118,18 +169,19 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     description: task.description ?? '',
     targetBaseUrl: task.targetBaseUrl,
     apiKey: '',
+    protocol: task.protocol,
+    protocolConfig: JSON.stringify(task.protocolConfig ?? {}, null, 2),
     model: task.model,
     path: task.path,
     prompt: task.prompt ?? '',
     cassetteName: task.cassetteName ?? '',
     profileName: task.profileName ?? '',
-    expectedTtftMs: String(task.expectedTtftMs),
-    expectedTps: String(task.expectedTps),
+    expectedLatencyMs: String(task.expectedLatencyMs),
+    expectedGenerationSpeed: String(task.expectedGenerationSpeed),
     concurrency: String(task.concurrency),
     totalRequests: String(task.totalRequests),
     warmupRequests: String(task.warmupRequests),
     timeoutMs: String(task.timeoutMs),
-    nopPath: task.nopPath,
     baselineRequests: String(task.baselineRequests),
     mode: task.mode === 'once' || task.mode === 'cron' ? task.mode : 'manual',
     cron: task.cron ?? '*/30 * * * *',
@@ -162,6 +214,44 @@ function validateHttpUrl(value: string): true | string {
   }
 }
 
+function parseProtocolConfig(value: string): Record<string, unknown> {
+  const text = value.trim()
+  if (text === '') return {}
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text) as unknown
+  } catch {
+    throw new Error('协议参数必须是合法的 JSON 对象')
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('协议参数必须是 JSON 对象')
+  }
+  return parsed as Record<string, unknown>
+}
+
+function validateProtocolConfig(value: string): true | string {
+  try {
+    parseProtocolConfig(value)
+    return true
+  } catch (cause) {
+    return errorMessage(cause)
+  }
+}
+
+function protocolDefaultPath(
+  protocol: DatasetProtocol | undefined,
+  model: string,
+  streaming: boolean,
+): string {
+  const base = protocol?.requestPaths[0] ?? '/v1/chat/completions'
+  if (protocol?.id !== 'google-gemini') return base
+  const normalizedModel = model.trim() || 'mimicai-demo'
+  const action = streaming ? ':streamGenerateContent' : ':generateContent'
+  return base.endsWith('/models')
+    ? `${base}/${encodeURIComponent(normalizedModel)}${action}`
+    : `${base}/${encodeURIComponent(normalizedModel)}${action}`
+}
+
 function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('任务名称不能为空')
@@ -173,11 +263,12 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const model = form.model.trim()
   if (model === '') throw new Error('模型不能为空')
 
+  const protocol = form.protocol.trim()
+  if (protocol === '') throw new Error('协议不能为空')
+  const protocolConfig = parseProtocolConfig(form.protocolConfig)
+
   const path = form.path.trim()
   if (path === '') throw new Error('请求路径不能为空')
-
-  const nopPath = form.nopPath.trim()
-  if (nopPath === '') throw new Error('nop 路径不能为空')
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
     const result = validateInteger(value, label, min, max)
@@ -189,12 +280,16 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const totalRequests = parseInteger(form.totalRequests, '总请求数', 1, 20_000)
   const warmupRequests = parseInteger(form.warmupRequests, '预热请求', 0, 2000)
   const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
-  const expectedTtftMs = parseInteger(form.expectedTtftMs, '期望 TTFT', 0, 600_000)
+  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '期望延迟', 0, 600_000)
   const baselineRequests = parseInteger(form.baselineRequests, '基线探测次数', 0, 200)
 
-  const expectedTps = Number(form.expectedTps)
-  if (!Number.isFinite(expectedTps) || expectedTps <= 0 || expectedTps > 100_000) {
-    throw new Error('期望 TPS 必须是大于 0 且不超过 100000 的数字')
+  const expectedGenerationSpeed = Number(form.expectedGenerationSpeed)
+  if (
+    !Number.isFinite(expectedGenerationSpeed)
+    || expectedGenerationSpeed <= 0
+    || expectedGenerationSpeed > 100_000
+  ) {
+    throw new Error('期望生成速度必须是大于 0 且不超过 100000 的数字')
   }
 
   if (form.mode === 'cron' && form.cron.trim() === '') {
@@ -219,6 +314,8 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
     name,
     description,
     targetBaseUrl,
+    protocol,
+    protocolConfig,
     model,
     path,
     prompt,
@@ -229,9 +326,8 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
     totalRequests,
     warmupRequests,
     timeoutMs,
-    expectedTtftMs,
-    expectedTps,
-    nopPath,
+    expectedLatencyMs,
+    expectedGenerationSpeed,
     baselineRequests,
     mode: form.mode,
     cron: form.mode === 'cron' ? form.cron.trim() : undefined,
@@ -252,145 +348,394 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   }
 }
 
+function modeLabel(mode: TaskMode): string {
+  switch (mode) {
+    case 'manual':
+      return '手动'
+    case 'once':
+      return '单次'
+    case 'cron':
+      return 'Cron 定时'
+  }
+}
+
+function scheduleLabel(values: TaskFormValues): string {
+  if (values.mode === 'once') {
+    return values.runAt === '' ? '单次 · 未设置时间' : `单次 · ${values.runAt.replace('T', ' ')}`
+  }
+  if (values.mode === 'cron') {
+    return `Cron · ${values.cron.trim() || '未填写表达式'}`
+  }
+  return '手动触发'
+}
+
+function composeRequestUrl(baseUrl: string, path: string): string {
+  const normalizedBase = baseUrl.trim().replace(/\/+$/, '')
+  const normalizedPath = path.trim()
+  if (normalizedBase === '' && normalizedPath === '') return '未配置请求地址'
+  if (normalizedPath === '') return normalizedBase
+  return `${normalizedBase}${normalizedPath}`
+}
+
 export function TaskFormDialog(props: TaskFormDialogProps) {
-  const { open, task, cassettes, profiles, saving, onOpenChange, onSubmit } = props
+  const { open, task, cassettes, profiles, protocols, saving, onOpenChange, onSubmit } = props
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [step, setStep] = useState(0)
+  const [maxVisitedStep, setMaxVisitedStep] = useState(0)
   const form = useForm<TaskFormValues>({
     defaultValues: EMPTY_TASK,
+  })
+  const modelField = form.register('model', {
+    validate: (value) => value.trim() !== '' || '模型不能为空',
   })
 
   useEffect(() => {
     if (!open) return
     setSubmitError(null)
+    setStep(0)
+    setMaxVisitedStep(task === null ? 0 : TASK_STEPS.length - 1)
     form.reset(task === null ? EMPTY_TASK : toFormValues(task))
   }, [form, open, task])
 
-  const mode = form.watch('mode')
-  const cassetteName = form.watch('cassetteName')
-  const profileName = form.watch('profileName')
-  const streaming = form.watch('streaming')
-  const enabled = form.watch('enabled')
+  const values = form.watch()
   const errors = form.formState.errors
   const editing = task !== null
+  const lastStep = TASK_STEPS.length - 1
+  const currentStep = TASK_STEPS[step] ?? TASK_STEPS[0]
+  const cassetteName = values.cassetteName
+  const profileName = values.profileName
+  const protocol = values.protocol
+  const mode = values.mode
+  const streaming = values.streaming
+  const enabled = values.enabled
+  const selectedProtocol = protocols.find((item) => item.id === protocol)
 
   const missingCassette = cassetteName !== ''
     && !cassettes.some((item) => item.name === cassetteName)
   const missingProfile = profileName !== ''
     && !profiles.some((item) => item.name === profileName)
+  const selectedCassette = cassettes.find((item) => item.name === cassetteName)
+  const cassetteGroups = [...cassettes.reduce((groups, item) => {
+    const existing = groups.get(item.protocol) ?? []
+    existing.push(item)
+    groups.set(item.protocol, existing)
+    return groups
+  }, new Map<string, CassetteSummary[]>())].sort(([left], [right]) => left.localeCompare(right))
 
   const changeProfile = (value: string) => {
     const selected = profiles.find((item) => item.name === value)
-    form.setValue('profileName', value, { shouldDirty: true })
+    form.setValue('profileName', value, { shouldDirty: true, shouldValidate: true })
     if (selected !== undefined) {
-      form.setValue('expectedTtftMs', String(selected.ttftMs), { shouldDirty: true, shouldValidate: true })
-      form.setValue('expectedTps', String(selected.tps), { shouldDirty: true, shouldValidate: true })
+      form.setValue('expectedLatencyMs', String(selected.latencyMs), { shouldDirty: true, shouldValidate: true })
+      form.setValue('expectedGenerationSpeed', String(selected.generationSpeed), { shouldDirty: true, shouldValidate: true })
     }
   }
 
-  const handleSubmit = form.handleSubmit(async (values) => {
+  const changeProtocol = (value: string) => {
+    const nextProtocol = protocols.find((item) => item.id === value)
+    form.setValue('protocol', value, { shouldDirty: true, shouldValidate: true })
+    form.setValue('path', protocolDefaultPath(nextProtocol, form.getValues('model'), streaming), {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+    if (selectedCassette !== undefined && selectedCassette.protocol !== value) {
+      form.setValue('cassetteName', '', { shouldDirty: true, shouldValidate: true })
+    }
+  }
+
+  const changeModel = (value: string) => {
+    form.setValue('model', value, { shouldDirty: true, shouldValidate: true })
+    if (protocol === 'google-gemini') {
+      form.setValue('path', protocolDefaultPath(selectedProtocol, value, streaming), {
+        shouldDirty: true,
+        shouldValidate: true,
+      })
+    }
+  }
+
+  const changeStreaming = (checked: boolean) => {
+    form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
+    if (protocol === 'google-gemini') {
+      form.setValue('path', protocolDefaultPath(selectedProtocol, form.getValues('model'), checked), {
+        shouldDirty: true,
+        shouldValidate: true,
+      })
+    }
+  }
+
+  const changeCassette = (value: string) => {
+    form.setValue('cassetteName', value, { shouldDirty: true, shouldValidate: true })
+    if (value === '') return
+    const selected = cassettes.find((item) => item.name === value)
+    if (selected === undefined) return
+    form.setValue('protocol', selected.protocol, { shouldDirty: true, shouldValidate: true })
+    const model = selected.models[0]
+    if (model !== undefined) {
+      form.setValue('model', model, { shouldDirty: true, shouldValidate: true })
+    }
+    if (selected.requestPath !== null) {
+      const path = selected.protocol === 'google-gemini'
+        ? selected.requestPath.replace(
+            /:(?:streamGenerateContent|generateContent)(?:\?.*)?$/,
+            streaming ? ':streamGenerateContent' : ':generateContent',
+          )
+        : selected.requestPath
+      form.setValue('path', path, { shouldDirty: true, shouldValidate: true })
+    }
+  }
+
+  const changeMode = (value: TaskMode) => {
+    form.setValue('mode', value, { shouldDirty: true, shouldValidate: true })
+    window.setTimeout(() => {
+      void form.trigger(['cron', 'runAt'])
+    }, 0)
+  }
+
+  function canOpenStep(index: number): boolean {
+    return editing || index <= maxVisitedStep
+  }
+
+  async function changeStep(index: number) {
+    if (index === step || index < 0 || index > lastStep || !canOpenStep(index)) return
+    if (index > step) {
+      const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
+      if (!valid) return
+    }
     setSubmitError(null)
+    setStep(index)
+    setMaxVisitedStep((current) => Math.max(current, index))
+  }
+
+  async function goNext() {
+    await changeStep(step + 1)
+  }
+
+  function goBack() {
+    if (step === 0) return
+    setSubmitError(null)
+    setStep(step - 1)
+  }
+
+  async function submitForm() {
+    setSubmitError(null)
+    const valid = await form.trigger()
+    if (!valid) {
+      const firstInvalidStep = STEP_FIELDS.findIndex((fields) => (
+        fields.some((field) => form.getFieldState(field).invalid)
+      ))
+      if (firstInvalidStep >= 0) {
+        setStep(firstInvalidStep)
+        setMaxVisitedStep((current) => Math.max(current, firstInvalidStep))
+        window.setTimeout(() => {
+          void form.trigger([...STEP_FIELDS[firstInvalidStep]], { shouldFocus: true })
+        }, 0)
+      }
+      return
+    }
+
     try {
-      await onSubmit(buildTaskBody(values))
+      await onSubmit(buildTaskBody(form.getValues()))
     } catch (cause) {
       setSubmitError(errorMessage(cause))
     }
-  })
+  }
+
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (step < lastStep) {
+      void goNext()
+      return
+    }
+    void submitForm()
+  }
 
   const formId = 'mimicai-task-form'
+  const requestUrl = composeRequestUrl(values.targetBaseUrl, values.path)
+  const apiKeySummary = values.apiKey.trim() !== ''
+    ? editing && task.apiKeySet ? '将更新' : '已配置'
+    : editing && task.apiKeySet ? '使用已保存的值' : '未配置'
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
-      <DialogContent className="h-[min(90dvh,60rem)] sm:max-w-(--dialog-width-2xl)">
+      <DialogContent className="h-[min(88dvh,54rem)] sm:max-w-(--dialog-width-2xl)">
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>{editing ? '编辑测试任务' : '新建测试任务'}</DialogTitle>
-          <DialogDescription>MimicAI 会在任务开始时先测 nop 基线，再执行正式请求。</DialogDescription>
+          <DialogDescription>按步骤完成目标网关、请求与调度配置；开始运行时会先测量同协议基础延迟。</DialogDescription>
         </DialogHeader>
+
+        <nav
+          aria-label="任务配置步骤"
+          className="shrink-0 border-b border-border bg-(--cf-surface-recessed)/35 px-4 pt-3.5 pb-3 sm:px-5"
+        >
+          <ol className="grid grid-cols-5 gap-1 sm:gap-2">
+            {TASK_STEPS.map((item, index) => {
+              const active = index === step
+              const complete = index < step
+              const reachable = canOpenStep(index)
+              return (
+                <li key={item.key} className="min-w-0">
+                  <button
+                    type="button"
+                    disabled={!reachable}
+                    aria-current={active ? 'step' : undefined}
+                    aria-label={`第 ${index + 1} 步：${item.title}`}
+                    className={mergeClassNames(
+                      'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-(--radius-ui-md) px-1 text-left transition-colors sm:gap-2 sm:px-2',
+                      reachable ? 'cursor-pointer hover:bg-background/70' : 'cursor-default',
+                      active ? 'bg-background shadow-[0_0_0_1px_var(--cf-line-overlay)]' : undefined,
+                    )}
+                    onClick={() => { void changeStep(index) }}
+                  >
+                    <span
+                      className={mergeClassNames(
+                        'flex size-5 shrink-0 items-center justify-center rounded-full border text-[0.6875rem] font-semibold transition-colors sm:size-6 sm:text-ui-2xs',
+                        active
+                          ? 'border-transparent bg-(--cf-primary-fill) text-primary-foreground'
+                          : complete
+                            ? 'border-transparent bg-muted text-foreground'
+                            : 'border-border bg-transparent text-muted-foreground',
+                      )}
+                    >
+                      {complete ? <CheckIcon className="size-3.5" /> : index + 1}
+                    </span>
+                    <span
+                      className={mergeClassNames(
+                        'min-w-0 truncate text-ui-xs font-medium',
+                        active ? 'text-foreground' : 'text-muted-foreground',
+                      )}
+                    >
+                      {item.label}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ol>
+          <Progress
+            value={((step + 1) / TASK_STEPS.length) * 100}
+            className="mt-3 h-1"
+            aria-label={`已完成第 ${step + 1} 步，共 ${TASK_STEPS.length} 步`}
+          />
+        </nav>
+
         <DialogBody className="flex min-h-0 flex-col overflow-hidden p-0">
-          <form id={formId} className="flex h-full min-h-0 flex-col" onSubmit={handleSubmit}>
-            <div className="min-h-0 flex-1 overflow-y-auto">
+          <form id={formId} className="flex h-full min-h-0 flex-col" onSubmit={handleFormSubmit}>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
               {submitError === null ? null : (
-                <div className="px-5 pt-4">
-                  <Alert variant="destructive">
-                    <AlertDescription>{submitError}</AlertDescription>
-                  </Alert>
-                </div>
+                <Alert variant="destructive" className="mb-4">
+                  <AlertDescription>{submitError}</AlertDescription>
+                </Alert>
               )}
 
-              <section className="border-b border-border bg-(--cf-surface-recessed)/30 px-5 py-4">
-                <h3 className="mb-3 text-ui-sm font-semibold text-foreground">基础信息</h3>
-                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                  <Field data-invalid={errors.name !== undefined}>
-                    <Label htmlFor="task-name">任务名称</Label>
-                    <Input
-                      id="task-name"
-                      autoComplete="off"
-                      className="bg-background"
-                      placeholder="例如：HK 网关基线压测"
-                      aria-invalid={errors.name !== undefined}
-                      {...form.register('name', {
-                        validate: (value) => value.trim() !== '' || '任务名称不能为空',
-                      })}
-                    />
-                    <FieldError errors={[errors.name]} />
-                  </Field>
-                  <Field data-invalid={errors.description !== undefined}>
-                    <Label htmlFor="task-description">描述</Label>
-                    <Input
-                      id="task-description"
-                      autoComplete="off"
-                      className="bg-background"
-                      placeholder="可选"
-                      {...form.register('description')}
-                    />
-                    <FieldError errors={[errors.description]} />
-                  </Field>
-                </div>
-              </section>
+              <div className="mb-5">
+                <h3 className="text-base font-semibold text-foreground">{currentStep.title}</h3>
+                <p className="mt-1 text-ui-sm text-muted-foreground">{currentStep.description}</p>
+              </div>
 
-              <section className="border-b border-border px-5 py-4">
-                <h3 className="mb-3 text-ui-sm font-semibold text-foreground">请求内容</h3>
-                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                  <Field data-invalid={errors.targetBaseUrl !== undefined}>
-                    <Label htmlFor="task-target">目标网关</Label>
-                    <Input
-                      id="task-target"
-                      autoComplete="off"
-                      placeholder="http://localhost:8451"
-                      aria-invalid={errors.targetBaseUrl !== undefined}
-                      {...form.register('targetBaseUrl', { validate: validateHttpUrl })}
-                    />
-                    <FieldError errors={[errors.targetBaseUrl]} />
-                  </Field>
+              <div className={step === 0 ? 'space-y-4' : 'hidden'}>
+                <Field data-invalid={errors.name !== undefined}>
+                  <Label htmlFor="task-name">任务名称</Label>
+                  <Input
+                    id="task-name"
+                    autoComplete="off"
+                    maxLength={120}
+                    placeholder="例如：HK 网关基线压测"
+                    aria-invalid={errors.name !== undefined}
+                    {...form.register('name', {
+                      validate: (value) => value.trim() !== '' || '任务名称不能为空',
+                    })}
+                  />
+                  <FieldError errors={[errors.name]} />
+                </Field>
 
-                  <Field data-invalid={errors.apiKey !== undefined}>
-                    <Label htmlFor="task-api-key">API Key</Label>
-                    <Input
-                      id="task-api-key"
-                      type="password"
-                      autoComplete="new-password"
-                      placeholder={editing && task.apiKeySet ? '留空保持原值' : 'sk-...'}
-                      {...form.register('apiKey')}
-                    />
-                    <p className="text-ui-2xs text-muted-foreground">
-                      {!editing
-                        ? '可选，作为 Bearer Token 发送给目标网关。'
-                        : task.apiKeySet
-                          ? '已配置 API Key；留空表示不修改。'
-                          : '当前未配置 API Key，填写后会保存。'}
+                <Field data-invalid={errors.description !== undefined}>
+                  <Label htmlFor="task-description">描述</Label>
+                  <Textarea
+                    id="task-description"
+                    rows={4}
+                    maxLength={500}
+                    className="min-h-24 resize-none"
+                    placeholder="可选，说明任务用途或测试场景"
+                    {...form.register('description')}
+                  />
+                  <p className="text-ui-2xs text-muted-foreground">最多 500 字，不影响测试执行。</p>
+                  <FieldError errors={[errors.description]} />
+                </Field>
+              </div>
+
+              <div className={step === 1 ? 'space-y-4' : 'hidden'}>
+                <Field data-invalid={errors.targetBaseUrl !== undefined}>
+                  <Label htmlFor="task-target">目标网关</Label>
+                  <Input
+                    id="task-target"
+                    autoComplete="off"
+                    placeholder="http://localhost:8451"
+                    aria-invalid={errors.targetBaseUrl !== undefined}
+                    {...form.register('targetBaseUrl', { validate: validateHttpUrl })}
+                  />
+                  <p className="text-ui-2xs text-muted-foreground">测试请求会发送到该网关，不会直接请求模型供应商。</p>
+                  <FieldError errors={[errors.targetBaseUrl]} />
+                </Field>
+
+                <Field data-invalid={errors.apiKey !== undefined}>
+                  <Label htmlFor="task-api-key">API Key</Label>
+                  <Input
+                    id="task-api-key"
+                    type="password"
+                    autoComplete="new-password"
+                    maxLength={500}
+                    placeholder={editing && task.apiKeySet ? '留空保持原值' : 'sk-...'}
+                    {...form.register('apiKey')}
+                  />
+                  <p className="text-ui-2xs text-muted-foreground">
+                    {!editing
+                      ? '可选，作为 Bearer Token 发送给目标网关。'
+                      : task.apiKeySet
+                        ? '已配置 API Key；留空表示不修改。'
+                        : '当前未配置 API Key，填写后会保存。'}
+                  </p>
+                  <FieldError errors={[errors.apiKey]} />
+                </Field>
+
+                <Field data-invalid={errors.protocol !== undefined}>
+                  <Label htmlFor="task-protocol">协议</Label>
+                  <NativeSelect
+                    id="task-protocol"
+                    value={protocol}
+                    onChange={(event) => changeProtocol(event.target.value)}
+                    aria-label="协议"
+                  >
+                    {protocols.map((item) => (
+                      <NativeSelectOption key={item.id} value={item.id}>
+                        {item.title}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <p className="text-ui-2xs text-muted-foreground">
+                    {selectedProtocol?.description ?? '选择任务使用的 AI 请求协议。'}
+                  </p>
+                  {selectedProtocol === undefined ? null : (
+                    <p className="font-mono text-ui-2xs text-muted-foreground">
+                      入口：{selectedProtocol.requestPaths.join('、') || '由请求路径决定'}
                     </p>
-                    <FieldError errors={[errors.apiKey]} />
-                  </Field>
+                  )}
+                  <FieldError errors={[errors.protocol]} />
+                </Field>
 
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.model !== undefined}>
                     <Label htmlFor="task-model">模型</Label>
                     <Input
                       id="task-model"
                       autoComplete="off"
+                      maxLength={200}
                       placeholder="mimicai-demo"
                       aria-invalid={errors.model !== undefined}
-                      {...form.register('model', {
-                        validate: (value) => value.trim() !== '' || '模型不能为空',
-                      })}
+                      {...modelField}
+                      onChange={(event) => {
+                        void modelField.onChange(event)
+                        changeModel(event.target.value)
+                      }}
                     />
                     <FieldError errors={[errors.model]} />
                   </Field>
@@ -400,6 +745,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     <Input
                       id="task-path"
                       autoComplete="off"
+                      maxLength={300}
                       className="font-mono"
                       placeholder="/v1/chat/completions"
                       aria-invalid={errors.path !== undefined}
@@ -409,37 +755,88 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     />
                     <FieldError errors={[errors.path]} />
                   </Field>
+                </div>
 
+                <Field data-invalid={errors.protocolConfig !== undefined}>
+                  <Label htmlFor="task-protocol-config">协议参数 (JSON)</Label>
+                  <Textarea
+                    id="task-protocol-config"
+                    rows={5}
+                    maxLength={20_000}
+                    className="min-h-28 resize-y font-mono text-ui-xs"
+                    placeholder="{}"
+                    aria-invalid={errors.protocolConfig !== undefined}
+                    {...form.register('protocolConfig', { validate: validateProtocolConfig })}
+                  />
+                  <p className="text-ui-2xs text-muted-foreground">
+                    必须是 JSON 对象，会合并到每次任务请求体中；模型、stream 和录制请求体字段保持优先。
+                  </p>
+                  <FieldError errors={[errors.protocolConfig]} />
+                </Field>
+
+                <Field>
+                  <Label>响应方式</Label>
+                  <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+                    <Switch
+                      checked={streaming}
+                      onCheckedChange={(checked) => changeStreaming(checked === true)}
+                      aria-label="流式响应"
+                    />
+                    <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+                      {streaming ? 'SSE 流式，首个响应片段计入延迟' : 'JSON 非流式'}
+                    </span>
+                  </div>
+                  <p className="text-ui-2xs text-muted-foreground">关闭后不会启用 SSE 首段响应解析。</p>
+                </Field>
+
+                <Alert variant="muted">
+                  <AlertDescription>
+                    <div className="mb-1.5 text-ui-2xs font-medium text-muted-foreground">请求预览</div>
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Badge variant="outline">POST</Badge>
+                      <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">{requestUrl}</code>
+                      <Badge variant={streaming ? 'info' : 'secondary'}>{streaming ? 'SSE' : 'JSON'}</Badge>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              </div>
+
+              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <Label htmlFor="task-cassette">测试数据</Label>
                     <NativeSelect
                       id="task-cassette"
                       value={cassetteName}
-                      onChange={(event) => form.setValue('cassetteName', event.target.value, { shouldDirty: true })}
+                      onChange={(event) => changeCassette(event.target.value)}
                       aria-label="测试数据"
                     >
                       <NativeSelectOption value="">不使用（通用 Prompt）</NativeSelectOption>
                       {missingCassette ? (
                         <NativeSelectOption value={cassetteName}>{cassetteName}（不可用）</NativeSelectOption>
                       ) : null}
-                      {cassettes.map((item) => (
-                        <NativeSelectOption key={item.id} value={item.name}>
-                          {item.name} · {item.entryCount} 条
-                        </NativeSelectOption>
+                      {cassetteGroups.map(([groupProtocol, items]) => (
+                        <NativeSelectOptGroup key={groupProtocol} label={groupProtocol}>
+                          {items.map((item) => (
+                            <NativeSelectOption key={item.id} value={item.name}>
+                              {item.name} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelectOptGroup>
                       ))}
                     </NativeSelect>
                     <p className="text-ui-2xs text-muted-foreground">
-                      {editing ? '留空保持当前选择。' : '不选择时使用 Prompt 或自动生成请求。'}
+                      {editing ? '留空保持当前选择。' : '选择后自动带入模型与协议路径，并循环发送原始请求。'}
                     </p>
                   </Field>
 
                   <Field>
-                    <Label htmlFor="task-profile">Timing Profile</Label>
+                    <Label htmlFor="task-profile">时延预设</Label>
                     <NativeSelect
                       id="task-profile"
                       value={profileName}
                       onChange={(event) => changeProfile(event.target.value)}
-                      aria-label="Timing Profile"
+                      aria-label="时延预设"
                     >
                       <NativeSelectOption value="">自定义</NativeSelectOption>
                       {missingProfile ? (
@@ -447,69 +844,100 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       ) : null}
                       {profiles.map((item) => (
                         <NativeSelectOption key={item.id} value={item.name}>
-                          {item.name} · {formatMs(item.ttftMs)} / {formatNumber(item.tps)} TPS
+                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <p className="text-ui-2xs text-muted-foreground">选择后自动填充期望 TTFT 与 TPS。</p>
+                    <p className="text-ui-2xs text-muted-foreground">选择后自动填充期望延迟与速度。</p>
                   </Field>
+                </div>
 
-                  <Field className="md:col-span-2">
+                {cassetteName === '' ? (
+                  <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="task-prompt">Prompt</Label>
                     <Textarea
                       id="task-prompt"
-                      rows={2}
-                      className="min-h-16 resize-none"
+                      rows={4}
+                      maxLength={20_000}
+                      className="min-h-24 resize-none"
                       placeholder="mimicai benchmark"
                       {...form.register('prompt')}
                     />
                     <p className="text-ui-2xs text-muted-foreground">
-                      不选测试数据时使用；留空则自动生成一条最小 Chat Completions 请求。
+                      留空时按所选协议生成一条默认请求。
                     </p>
+                    <FieldError errors={[errors.prompt]} />
                   </Field>
-                </div>
-              </section>
+                ) : (
+                  <Alert variant="muted">
+                    <AlertDescription>
+                      {selectedCassette === undefined ? (
+                        `当前选择的测试数据「${cassetteName}」不可用，请重新选择。`
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="font-medium text-foreground">
+                            {selectedCassette.name}
+                            <span className="ml-2 font-mono text-ui-2xs text-muted-foreground">
+                              v{selectedCassette.version}
+                            </span>
+                          </div>
+                          {selectedCassette.description === null ? null : (
+                            <div>{selectedCassette.description}</div>
+                          )}
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
+                            <span>协议 {selectedCassette.protocol}</span>
+                            <span>请求 {formatBytes(selectedCassette.requestBytes)}</span>
+                            <span>响应 {formatBytes(selectedCassette.responseBytes)}</span>
+                            <span>{selectedCassette.entryCount} 条请求</span>
+                          </div>
+                        </div>
+                      )}
+                    </AlertDescription>
+                  </Alert>
+                )}
 
-              <section className="border-b border-border bg-(--cf-surface-recessed)/30 px-5 py-4">
-                <h3 className="mb-3 text-ui-sm font-semibold text-foreground">时延与负载</h3>
-                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
-                  <Field data-invalid={errors.expectedTtftMs !== undefined}>
-                    <Label htmlFor="task-expected-ttft">期望 TTFT (ms)</Label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field data-invalid={errors.expectedLatencyMs !== undefined}>
+                    <Label htmlFor="task-expected-latency">期望延迟 (ms)</Label>
                     <Input
-                      id="task-expected-ttft"
+                      id="task-expected-latency"
                       type="number"
                       min={0}
+                      max={600000}
                       step="1"
-                      className="bg-background"
-                      aria-invalid={errors.expectedTtftMs !== undefined}
-                      {...form.register('expectedTtftMs', {
-                        validate: (value) => validateInteger(value, '期望 TTFT', 0, 600_000),
+                      aria-invalid={errors.expectedLatencyMs !== undefined}
+                      {...form.register('expectedLatencyMs', {
+                        validate: (value) => validateInteger(value, '期望延迟', 0, 600_000),
                       })}
                     />
-                    <FieldError errors={[errors.expectedTtftMs]} />
+                    <FieldError errors={[errors.expectedLatencyMs]} />
                   </Field>
 
-                  <Field data-invalid={errors.expectedTps !== undefined}>
-                    <Label htmlFor="task-expected-tps">期望 TPS</Label>
+                  <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
+                    <Label htmlFor="task-expected-generation-speed">期望生成速度 (tok/s)</Label>
                     <Input
-                      id="task-expected-tps"
+                      id="task-expected-generation-speed"
                       type="number"
                       min={0.1}
+                      max={100000}
                       step="0.1"
-                      className="bg-background"
-                      aria-invalid={errors.expectedTps !== undefined}
-                      {...form.register('expectedTps', {
+                      aria-invalid={errors.expectedGenerationSpeed !== undefined}
+                      {...form.register('expectedGenerationSpeed', {
                         validate: (value) => {
                           const parsed = Number(value)
                           return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                             ? true
-                            : '期望 TPS 必须是大于 0 且不超过 100000 的数字'
+                            : '期望生成速度必须是大于 0 且不超过 100000 的数字'
                         },
                       })}
                     />
-                    <FieldError errors={[errors.expectedTps]} />
+                    <FieldError errors={[errors.expectedGenerationSpeed]} />
                   </Field>
+                </div>
+              </div>
 
+              <div className={step === 3 ? 'space-y-5' : 'hidden'}>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.concurrency !== undefined}>
                     <Label htmlFor="task-concurrency">并发</Label>
                     <Input
@@ -518,12 +946,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={1}
                       max={200}
                       step="1"
-                      className="bg-background"
                       aria-invalid={errors.concurrency !== undefined}
                       {...form.register('concurrency', {
                         validate: (value) => validateInteger(value, '并发', 1, 200),
                       })}
                     />
+                    <p className="text-ui-2xs text-muted-foreground">同时执行的请求数，范围 1 到 200。</p>
                     <FieldError errors={[errors.concurrency]} />
                   </Field>
 
@@ -535,12 +963,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={1}
                       max={20000}
                       step="1"
-                      className="bg-background"
                       aria-invalid={errors.totalRequests !== undefined}
                       {...form.register('totalRequests', {
                         validate: (value) => validateInteger(value, '总请求数', 1, 20_000),
                       })}
                     />
+                    <p className="text-ui-2xs text-muted-foreground">参与测试报告统计的正式请求数。</p>
                     <FieldError errors={[errors.totalRequests]} />
                   </Field>
 
@@ -552,12 +980,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={0}
                       max={2000}
                       step="1"
-                      className="bg-background"
                       aria-invalid={errors.warmupRequests !== undefined}
                       {...form.register('warmupRequests', {
                         validate: (value) => validateInteger(value, '预热请求', 0, 2000),
                       })}
                     />
+                    <p className="text-ui-2xs text-muted-foreground">不计入报告的预热请求数。</p>
                     <FieldError errors={[errors.warmupRequests]} />
                   </Field>
 
@@ -569,68 +997,59 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={1000}
                       max={600000}
                       step="1000"
-                      className="bg-background"
                       aria-invalid={errors.timeoutMs !== undefined}
                       {...form.register('timeoutMs', {
                         validate: (value) => validateInteger(value, '超时', 1000, 600_000),
                       })}
                     />
+                    <p className="text-ui-2xs text-muted-foreground">单个请求的连接与响应超时时间。</p>
                     <FieldError errors={[errors.timeoutMs]} />
                   </Field>
+                </div>
 
-                  <Field data-invalid={errors.nopPath !== undefined}>
-                    <Label htmlFor="task-nop-path">nop 路径</Label>
-                    <Input
-                      id="task-nop-path"
-                      autoComplete="off"
-                      className="bg-background font-mono"
-                      placeholder="/nop"
-                      aria-invalid={errors.nopPath !== undefined}
-                      {...form.register('nopPath', {
-                        validate: (value) => value.trim() !== '' || 'nop 路径不能为空',
-                      })}
-                    />
-                    <p className="text-ui-2xs text-muted-foreground">用于测量目标网关的空状态转发延迟。</p>
-                    <FieldError errors={[errors.nopPath]} />
-                  </Field>
-
+                <div className="border-t border-border pt-4">
+                  <div className="mb-3">
+                    <h4 className="text-ui-sm font-semibold text-foreground">基础延迟探测</h4>
+                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                      使用当前协议路径、模型与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
+                    </p>
+                  </div>
                   <Field data-invalid={errors.baselineRequests !== undefined}>
-                    <Label htmlFor="task-baseline">基线探测次数</Label>
+                    <Label htmlFor="task-baseline">基础延迟探测次数</Label>
                     <Input
                       id="task-baseline"
                       type="number"
                       min={0}
                       max={200}
                       step="1"
-                      className="bg-background"
                       aria-invalid={errors.baselineRequests !== undefined}
                       {...form.register('baselineRequests', {
-                        validate: (value) => validateInteger(value, '基线探测次数', 0, 200),
+                        validate: (value) => validateInteger(value, '基础延迟探测次数', 0, 200),
                       })}
                     />
+                    <p className="text-ui-2xs text-muted-foreground">设为 0 时不执行基础延迟探测，也不会从正式请求中扣除基础延迟。</p>
                     <FieldError errors={[errors.baselineRequests]} />
                   </Field>
                 </div>
-              </section>
+              </div>
 
-              <section className="px-5 py-4">
-                <h3 className="mb-3 text-ui-sm font-semibold text-foreground">调度与状态</h3>
-                <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
+              <div className={step === 4 ? 'space-y-5' : 'hidden'}>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <Label htmlFor="task-mode">调度方式</Label>
                     <NativeSelect
                       id="task-mode"
                       aria-label="调度方式"
                       value={mode}
-                      onChange={(event) => {
-                        form.setValue('mode', event.target.value as TaskMode, { shouldDirty: true })
-                        form.clearErrors(['cron', 'runAt'])
-                      }}
+                      onChange={(event) => changeMode(event.target.value as TaskMode)}
                     >
                       <NativeSelectOption value="manual">手动</NativeSelectOption>
                       <NativeSelectOption value="once">单次</NativeSelectOption>
                       <NativeSelectOption value="cron">Cron 定时</NativeSelectOption>
                     </NativeSelect>
+                    <p className="text-ui-2xs text-muted-foreground">
+                      {mode === 'manual' ? '创建后仅手动运行，不自动触发。' : '启用后会按设定时间自动触发。'}
+                    </p>
                   </Field>
 
                   {mode === 'once' ? (
@@ -641,7 +1060,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         type="datetime-local"
                         aria-invalid={errors.runAt !== undefined}
                         {...form.register('runAt', {
-                          validate: (value) => value !== '' || '单次任务必须填写执行时间',
+                          validate: (value) => (
+                            form.getValues('mode') !== 'once'
+                              || value !== ''
+                              || '单次任务必须填写执行时间'
+                          ),
                         })}
                       />
                       <FieldError errors={[errors.runAt]} />
@@ -652,36 +1075,30 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       <Input
                         id="task-cron"
                         autoComplete="off"
+                        maxLength={120}
                         className="font-mono"
                         placeholder="*/30 * * * *"
                         aria-invalid={errors.cron !== undefined}
                         {...form.register('cron', {
-                          validate: (value) => value.trim() !== '' || '定时任务必须填写 cron 表达式',
+                          validate: (value) => (
+                            form.getValues('mode') !== 'cron'
+                              || value.trim() !== ''
+                              || '定时任务必须填写 cron 表达式'
+                          ),
                         })}
                       />
-                      <p className="text-ui-2xs text-muted-foreground">例如：*/30 * * * *</p>
+                      <p className="text-ui-2xs text-muted-foreground">使用 5 段 cron 表达式，例如 */30 * * * *。</p>
                       <FieldError errors={[errors.cron]} />
                     </Field>
-                  ) : <div className="hidden md:block" />}
+                  ) : (
+                    <Alert variant="muted">
+                      <AlertDescription>手动任务创建后不会占用调度器，可随时在任务列表运行。</AlertDescription>
+                    </Alert>
+                  )}
 
-                  <Field>
-                    <Label>流式响应</Label>
-                    <div className="flex h-9 items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
-                      <Switch
-                        checked={streaming}
-                        onCheckedChange={(checked) => form.setValue('streaming', checked === true, { shouldDirty: true })}
-                        aria-label="流式响应"
-                      />
-                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </span>
-                    </div>
-                    <p className="text-ui-2xs text-muted-foreground">开启后按 SSE 解析首 token 时间。</p>
-                  </Field>
-
-                  <Field>
+                  <Field className="sm:col-span-2">
                     <Label>任务状态</Label>
-                    <div className="flex h-9 items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
                       <Switch
                         checked={enabled}
                         onCheckedChange={(checked) => form.setValue('enabled', checked === true, { shouldDirty: true })}
@@ -694,21 +1111,116 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     <p className="text-ui-2xs text-muted-foreground">停用后定时任务不再触发，仍可手动运行。</p>
                   </Field>
                 </div>
-              </section>
+
+                <div className="border-t border-border pt-4">
+                  <h4 className="mb-3 text-ui-sm font-semibold text-foreground">配置核对</h4>
+                  <div className="rounded-(--radius-ui-md) bg-muted/45 px-4 py-3.5">
+                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">任务</dt>
+                        <dd className="mt-0.5 break-words text-ui-xs font-medium text-foreground">
+                          {values.name.trim() || '未填写'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">目标、协议与模型</dt>
+                        <dd className="mt-0.5 break-all font-mono text-ui-xs text-foreground">
+                          {requestUrl}
+                          <span className="mx-1.5 text-muted-foreground">·</span>
+                          {selectedProtocol?.title ?? values.protocol}
+                          <span className="mx-1.5 text-muted-foreground">·</span>
+                          {values.model.trim() || '未填写'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">鉴权与响应</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {apiKeySummary} · {streaming ? 'SSE 流式' : 'JSON 非流式'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {cassetteName === ''
+                            ? '通用 Prompt'
+                            : `测试数据 · ${cassetteName}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">时延预期</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {profileName === '' ? '自定义' : `时延预设 · ${profileName}`}
+                          <span className="mx-1.5 text-muted-foreground">·</span>
+                          {values.expectedLatencyMs.trim() === '' ? '-' : formatMs(Number(values.expectedLatencyMs))}
+                          {' / '}
+                          {values.expectedGenerationSpeed.trim() === ''
+                            ? '-'
+                            : formatSpeed(Number(values.expectedGenerationSpeed))}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">负载与超时</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {values.concurrency || '-'} 并发 · {values.totalRequests || '-'} 次
+                          <span className="mx-1.5 text-muted-foreground">·</span>
+                          预热 {values.warmupRequests || '0'} · {values.timeoutMs || '-'} ms
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">基础延迟探测</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {Number(values.baselineRequests) > 0
+                            ? `${values.baselineRequests} 次 · 同协议请求头标记`
+                            : '不执行基线探测'}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-ui-2xs text-muted-foreground">调度</dt>
+                        <dd className="mt-0.5 text-ui-xs text-foreground">
+                          {modeLabel(mode)} · {scheduleLabel(values)} · {enabled ? '已启用' : '已停用'}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                </div>
+              </div>
             </div>
           </form>
         </DialogBody>
+
         <DialogFooter className="border-t border-border px-5">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-          <LoadingButton
-            as={Button}
-            type="submit"
-            form={formId}
-            loading={saving}
-            loadingText="正在保存…"
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="sm:mr-auto"
+            onClick={() => onOpenChange(false)}
           >
-            {editing ? '保存修改' : '创建任务'}
-          </LoadingButton>
+            取消
+          </Button>
+          {step > 0 ? (
+            <Button type="button" variant="outline" size="sm" onClick={goBack}>
+              <ChevronLeftIcon />
+              上一步
+            </Button>
+          ) : null}
+          {step < lastStep ? (
+            <Button type="button" size="sm" onClick={() => { void goNext() }}>
+              下一步
+              <ChevronRightIcon />
+            </Button>
+          ) : (
+            <LoadingButton
+              as={Button}
+              type="submit"
+              form={formId}
+              size="sm"
+              loading={saving}
+              loadingText="正在保存…"
+            >
+              {editing ? '保存修改' : '创建任务'}
+            </LoadingButton>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

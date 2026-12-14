@@ -1,11 +1,22 @@
 import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
-import { Empty, StatusText } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
+import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Badge } from '@taicode/common-web/ui'
 
-import { formatDate, formatDuration, formatMs, formatNumber, formatPercent, statusTone } from '@root/format'
+import {
+  formatDate,
+  formatDuration,
+  formatMs,
+  formatPercent,
+  formatSpeed,
+  isRunActive,
+  runStatusLabel,
+  runTriggerLabel,
+  statusTone,
+} from '@root/format'
 
 import type { TestRunView } from '@root/services/mimicai'
 
@@ -18,37 +29,6 @@ interface ReportTableProps {
   readonly onCancel: (run: TestRunView) => void
 }
 
-function statusLabel(status: string): string {
-  switch (status.toLowerCase()) {
-    case 'pending':
-      return '等待中'
-    case 'running':
-      return '运行中'
-    case 'success':
-      return '已完成'
-    case 'failed':
-      return '失败'
-    case 'cancelled':
-      return '已取消'
-    default:
-      return status
-  }
-}
-
-function triggerLabel(trigger: string): string {
-  switch (trigger.toLowerCase()) {
-    case 'manual':
-      return '手动'
-    case 'schedule':
-    case 'scheduled':
-      return '定时'
-    case 'once':
-      return '单次'
-    default:
-      return trigger
-  }
-}
-
 export function ReportTable(props: ReportTableProps) {
   const { runs, totalCount, loading, cancellingId, onView, onCancel } = props
 
@@ -56,64 +36,110 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'report',
       header: '报告',
-      minWidth: 200,
+      minWidth: 240,
       sortValue: (row) => row.taskName,
       cell: (row) => (
-        <div className="min-w-0 max-w-[230px]">
-          <div className="truncate font-medium">{row.taskName}</div>
-          <div className="mt-0.5 flex items-center gap-1.5 text-ui-xs text-muted-foreground">
-            <Badge variant="outline">{triggerLabel(row.trigger)}</Badge>
-            <span className="min-w-0 flex-1 truncate font-mono" title={row.id}>{row.id}</span>
-          </div>
+        <div className="flex min-w-0 max-w-[320px] items-center gap-2">
+          <RouterNavigationLink
+            to={`/reports/${encodeURIComponent(row.id)}`}
+            title={row.taskName}
+            className="min-w-0 truncate font-medium text-foreground outline-none transition-colors hover:text-(--cf-primary) hover:underline focus-visible:rounded-(--radius-ui-xs) focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {row.taskName}
+          </RouterNavigationLink>
+          <Badge
+            variant={row.trigger === 'schedule' || row.trigger === 'scheduled' ? 'info' : 'secondary'}
+            className="shrink-0"
+          >
+            {runTriggerLabel(row.trigger)}
+          </Badge>
         </div>
       ),
     },
     {
       key: 'status',
       header: '状态',
-      minWidth: 90,
+      minWidth: 96,
       sortValue: (row) => row.status,
       cell: (row) => (
         <StatusText tone={statusTone(row.status)}>
-          {statusLabel(row.status)}
+          {runStatusLabel(row.status)}
         </StatusText>
       ),
     },
     {
       key: 'samples',
-      header: '请求与成功率',
+      header: '正式请求',
       align: 'right',
-      minWidth: 118,
-      sortValue: (row) => row.sampleCount,
+      minWidth: 80,
+      sortValue: (row) => row.formalRequestCount,
       cell: (row) => (
-        <div className="font-mono text-ui-xs">
-          <div>{row.summary === null ? `${row.sampleCount} 条` : `${row.summary.success} / ${row.summary.total}`}</div>
-          <div className="text-muted-foreground">
-            {row.summary === null ? '等待汇总' : `失败率 ${formatPercent(row.summary.errorRate)}`}
-          </div>
-        </div>
+        <span className="font-mono">{row.formalRequestCount}</span>
+      ),
+    },
+    {
+      key: 'successRate',
+      header: '成功率',
+      align: 'right',
+      minWidth: 88,
+      sortValue: (row) => row.summary.total === 0 ? null : row.summary.success / row.summary.total,
+      cell: (row) => (
+        <span className="font-mono">
+          {row.summary.total === 0
+            ? '-'
+            : formatPercent(row.summary.success / row.summary.total)}
+        </span>
       ),
     },
     {
       key: 'latency',
-      header: 'TTFT / TPS',
+      header: '延迟 P50',
       align: 'right',
-      minWidth: 108,
-      sortValue: (row) => row.summary?.ttftP50 ?? null,
+      minWidth: 96,
+      sortValue: (row) => row.summary.latencyP50Ms,
       cell: (row) => (
-        <div className="font-mono text-ui-xs">
-          <div>{formatMs(row.summary?.ttftP50 ?? null)}</div>
-          <div className="text-muted-foreground">{formatNumber(row.summary?.tpsAvg ?? null)} TPS</div>
-        </div>
+        <span className="font-mono">{formatMs(row.summary.latencyP50Ms)}</span>
+      ),
+    },
+    {
+      key: 'gatewayLatency',
+      header: '网关延迟 P50',
+      align: 'right',
+      minWidth: 112,
+      sortValue: (row) => row.summary.gatewayLatencyP50Ms,
+      cell: (row) => (
+        <span className="font-mono">{formatMs(row.summary.gatewayLatencyP50Ms)}</span>
+      ),
+    },
+    {
+      key: 'speed',
+      header: '生成速度',
+      align: 'right',
+      minWidth: 112,
+      sortValue: (row) => row.summary.generationSpeedAvg,
+      cell: (row) => (
+        <span className="font-mono">{formatSpeed(row.summary.generationSpeedAvg)}</span>
+      ),
+    },
+    {
+      key: 'throughput',
+      header: '吞吐速度',
+      align: 'right',
+      minWidth: 112,
+      sortValue: (row) => row.summary.throughputSpeedAvg,
+      cell: (row) => (
+        <span className="font-mono">{formatSpeed(row.summary.throughputSpeedAvg)}</span>
       ),
     },
     {
       key: 'duration',
       header: '耗时',
       align: 'right',
-      minWidth: 80,
-      sortValue: (row) => row.summary?.durationMs ?? null,
-      cell: (row) => <span className="font-mono">{formatDuration(row.summary?.durationMs ?? null)}</span>,
+      minWidth: 88,
+      sortValue: (row) => row.summary.durationMs,
+      cell: (row) => (
+        <span className="font-mono">{formatDuration(row.summary.durationMs)}</span>
+      ),
     },
     {
       key: 'time',
@@ -127,6 +153,71 @@ export function ReportTable(props: ReportTableProps) {
       ),
     },
     {
+      key: 'id',
+      header: '报告编号',
+      minWidth: 160,
+      defaultHidden: true,
+      sortValue: (row) => row.id,
+      cell: (row) => <IdCell value={row.id} />,
+    },
+    {
+      key: 'failed',
+      header: '失败请求',
+      align: 'right',
+      minWidth: 88,
+      defaultHidden: true,
+      sortValue: (row) => row.summary.failed,
+      cell: (row) => <span className="font-mono">{row.summary.failed}</span>,
+    },
+    {
+      key: 'totalP95',
+      header: '总耗时 P95',
+      align: 'right',
+      minWidth: 104,
+      defaultHidden: true,
+      sortValue: (row) => row.summary.totalP95Ms,
+      cell: (row) => <span className="font-mono">{formatMs(row.summary.totalP95Ms)}</span>,
+    },
+    {
+      key: 'totalRequests',
+      header: '全部请求',
+      align: 'right',
+      minWidth: 88,
+      defaultHidden: true,
+      sortValue: (row) => row.requestCount,
+      cell: (row) => <span className="font-mono">{row.requestCount}</span>,
+    },
+    {
+      key: 'baseline',
+      header: '基础探测',
+      align: 'right',
+      minWidth: 88,
+      defaultHidden: true,
+      sortValue: (row) => row.baselineRequestCount,
+      cell: (row) => <span className="font-mono">{row.baselineRequestCount}</span>,
+    },
+    {
+      key: 'warmup',
+      header: '预热请求',
+      align: 'right',
+      minWidth: 88,
+      defaultHidden: true,
+      sortValue: (row) => row.warmupRequestCount,
+      cell: (row) => <span className="font-mono">{row.warmupRequestCount}</span>,
+    },
+    {
+      key: 'created',
+      header: '创建时间',
+      minWidth: 132,
+      defaultHidden: true,
+      sortValue: (row) => row.createdTime,
+      cell: (row) => (
+        <span className="font-mono text-ui-xs text-muted-foreground">
+          {formatDate(row.createdTime)}
+        </span>
+      ),
+    },
+    {
       key: 'actions',
       header: '操作',
       align: 'right',
@@ -134,7 +225,7 @@ export function ReportTable(props: ReportTableProps) {
       draggable: false,
       pinRight: true,
       cell: (row) => {
-        const cancellable = row.status === 'Pending' || row.status === 'Running'
+        const cancellable = isRunActive(row.status)
         return (
           <ListActions>
             <ListAction
@@ -170,7 +261,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"
-          description="在测试任务中运行一次任务后，这里会生成网关时延与吞吐报告。"
+          description="在测试任务中运行一次任务后，这里会生成网关真实延迟、生成速度和吞吐速度报告。"
         />
       )}
     />

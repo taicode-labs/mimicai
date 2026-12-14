@@ -1,5 +1,7 @@
 import { RouteBreadcrumb } from '@taicode/common-web/components/route-breadcrumb'
-import { ColorThemeSwitcher, SidebarTrigger, ThemeSwitcher } from '@taicode/common-web/ui'
+import { SidebarTrigger, ThemeSwitcher } from '@taicode/common-web/ui'
+
+import { ColorThemeSwitcher } from './color-theme-switcher'
 
 export function SiteHeader() {
   return (

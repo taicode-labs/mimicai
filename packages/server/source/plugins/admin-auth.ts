@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { runtimeConfig } from '@root/configs'
 import { definePlugin } from '@taicode/common-server'
 
-const PUBLIC_PREFIXES = ['/health', '/system/health', '/system/info', '/system/openapi', '/v1', '/nop']
+const PUBLIC_PREFIXES = ['/health', '/system/health', '/system/info', '/system/openapi', '/v1']
 
 function isPublic(url: string): boolean {
   const path = url.split('?')[0]

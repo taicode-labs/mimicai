@@ -4,6 +4,7 @@ import {
   BarChart3,
   Database,
   Gauge,
+  LayoutDashboard,
   ListChecks,
   type LucideIcon,
 } from 'lucide-react'
@@ -14,6 +15,13 @@ import type { CommandPaletteAction } from '@taicode/common-web/components/comman
 import type { NavigationGroup } from '@taicode/common-web/components/manage-sidebar-navigation'
 
 export const navigationGroups: readonly NavigationGroup[] = [
+  {
+    key: 'workspace',
+    title: '工作台',
+    items: [
+      { title: '概览', url: '/overview', icon: LayoutDashboard },
+    ],
+  },
   {
     key: 'observe',
     title: '观测',
@@ -34,7 +42,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     title: '资源',
     items: [
       { title: '测试数据', url: '/datasets', icon: Database },
-      { title: '时延配置', url: '/profiles', icon: Gauge },
+      { title: '时延预设', url: '/profiles', icon: Gauge },
     ],
   },
 ]

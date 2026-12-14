@@ -14,6 +14,7 @@ export interface ReplayObservationInput {
   method: string
   path: string
   model: string | null
+  protocol: string | null
   streaming: boolean
   cassetteId: string | null
   cassetteName: string | null
@@ -22,10 +23,11 @@ export interface ReplayObservationInput {
   matchMode: string | null
   status: 'success' | 'miss' | 'error'
   httpStatus: number
-  ttftMs: number | null
+  latencyMs: number | null
   totalMs: number | null
   outputTokens: number | null
-  tps: number | null
+  generationSpeed: number | null
+  throughputSpeed: number | null
   clientIp: string | null
   userAgent: string | null
   errorCode: string | null
@@ -64,6 +66,7 @@ export function createObservationService(db: Database, retentionHours: number) {
       method: input.method,
       path: input.path,
       model: input.model,
+      protocol: input.protocol,
       streaming: input.streaming,
       cassetteId: input.cassetteId,
       cassetteName: input.cassetteName,
@@ -72,10 +75,11 @@ export function createObservationService(db: Database, retentionHours: number) {
       matchMode: input.matchMode,
       status: input.status,
       httpStatus: input.httpStatus,
-      ttftMs: input.ttftMs,
+      latencyMs: input.latencyMs,
       totalMs: input.totalMs,
       outputTokens: input.outputTokens,
-      tps: input.tps,
+      generationSpeed: input.generationSpeed,
+      throughputSpeed: input.throughputSpeed,
       clientIp: input.clientIp,
       userAgent: input.userAgent,
       errorCode: input.errorCode,
@@ -83,11 +87,12 @@ export function createObservationService(db: Database, retentionHours: number) {
     if (buffer.length >= 100) void flush()
   }
 
-  async function list(options: { limit?: number; status?: string; model?: string; cassetteName?: string } = {}) {
+  async function list(options: { limit?: number; status?: string; model?: string; protocol?: string; cassetteName?: string } = {}) {
     const rows = await db.replayRequest.findMany({
       where: {
         ...(options.status === undefined ? {} : { status: options.status }),
         ...(options.model === undefined ? {} : { model: options.model }),
+        ...(options.protocol === undefined ? {} : { protocol: options.protocol }),
         ...(options.cassetteName === undefined ? {} : { cassetteName: options.cassetteName }),
       },
       orderBy: { startTime: 'desc' },
@@ -108,18 +113,24 @@ export function createObservationService(db: Database, retentionHours: number) {
       take: 5000,
       select: {
         status: true,
-        ttftMs: true,
+        latencyMs: true,
         totalMs: true,
-        tps: true,
+        generationSpeed: true,
+        throughputSpeed: true,
         outputTokens: true,
         streaming: true,
         startTime: true,
       },
     })
 
-    const ttfts = rows.map((row) => row.ttftMs).filter((value): value is number => value !== null)
+    const latencies = rows.map((row) => row.latencyMs).filter((value): value is number => value !== null)
     const totals = rows.map((row) => row.totalMs).filter((value): value is number => value !== null)
-    const tps = rows.map((row) => row.tps).filter((value): value is number => value !== null)
+    const generationSpeeds = rows
+      .map((row) => row.generationSpeed)
+      .filter((value): value is number => value !== null)
+    const throughputSpeeds = rows
+      .map((row) => row.throughputSpeed)
+      .filter((value): value is number => value !== null)
     const success = rows.filter((row) => row.status === 'success').length
     const miss = rows.filter((row) => row.status === 'miss').length
     const error = rows.filter((row) => row.status === 'error').length
@@ -132,11 +143,17 @@ export function createObservationService(db: Database, retentionHours: number) {
       error,
       matchRate: rows.length === 0 ? null : success / rows.length,
       streaming: rows.filter((row) => row.streaming).length,
-      ttftP50: percentile(ttfts, 0.5),
-      ttftP95: percentile(ttfts, 0.95),
+      latencyAvgMs: latencies.length === 0 ? null : latencies.reduce((sum, value) => sum + value, 0) / latencies.length,
+      latencyP50Ms: percentile(latencies, 0.5),
+      latencyP95Ms: percentile(latencies, 0.95),
       totalP50: percentile(totals, 0.5),
       totalP95: percentile(totals, 0.95),
-      avgTps: tps.length === 0 ? null : tps.reduce((sum, value) => sum + value, 0) / tps.length,
+      generationSpeedAvg: generationSpeeds.length === 0
+        ? null
+        : generationSpeeds.reduce((sum, value) => sum + value, 0) / generationSpeeds.length,
+      throughputSpeedAvg: throughputSpeeds.length === 0
+        ? null
+        : throughputSpeeds.reduce((sum, value) => sum + value, 0) / throughputSpeeds.length,
       totalOutputTokens: rows.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0),
     }
   }

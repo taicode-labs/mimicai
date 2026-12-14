@@ -9,9 +9,21 @@ export function formatNumber(value: number | null | undefined, digits = 1): stri
   return value.toFixed(digits)
 }
 
+export function formatSpeed(value: number | null | undefined, digits = 1): string {
+  if (value === null || value === undefined) return '-'
+  return `${value.toFixed(digits)} tok/s`
+}
+
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined) return '-'
   return `${(value * 100).toFixed(1)}%`
+}
+
+export function formatBytes(value: number | null | undefined): string {
+  if (value === null || value === undefined || value <= 0) return '-'
+  if (value < 1024) return `${value} B`
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(value >= 10 * 1024 ? 0 : 1)} KB`
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function formatDate(value: string | null | undefined): string {
@@ -52,5 +64,67 @@ export function statusTone(status: string): 'success' | 'danger' | 'warning' | '
       return 'info'
     default:
       return 'neutral'
+  }
+}
+
+export function runStatusLabel(status: string): string {
+  switch (status.toLowerCase()) {
+    case 'pending':
+      return '等待中'
+    case 'running':
+      return '运行中'
+    case 'success':
+      return '已完成'
+    case 'failed':
+      return '失败'
+    case 'cancelled':
+      return '已取消'
+    default:
+      return status
+  }
+}
+
+export function runTriggerLabel(trigger: string): string {
+  switch (trigger.toLowerCase()) {
+    case 'manual':
+      return '手动'
+    case 'schedule':
+    case 'scheduled':
+      return '定时'
+    case 'once':
+      return '单次'
+    default:
+      return trigger
+  }
+}
+
+export function isRunActive(status: string): boolean {
+  const normalized = status.toLowerCase()
+  return normalized === 'pending' || normalized === 'running'
+}
+
+export function taskModeLabel(mode: string): string {
+  switch (mode.toLowerCase()) {
+    case 'manual':
+      return '手动'
+    case 'once':
+      return '单次'
+    case 'cron':
+      return '定时'
+    default:
+      return mode
+  }
+}
+
+export function observationStatusLabel(status: string): string {
+  switch (status.toLowerCase()) {
+    case 'success':
+      return '成功'
+    case 'miss':
+      return '未命中'
+    case 'error':
+      return '错误'
+    default:
+      return status
   }
 }

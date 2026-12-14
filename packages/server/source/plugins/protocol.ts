@@ -1,4 +1,10 @@
 import { replayService } from '@modules/replay/service'
+import {
+  buildBaselineResponse,
+  inferProtocolFromPath,
+  isBaselineProbe,
+  listBuiltinProtocols,
+} from '@root/protocols'
 import { definePlugin, routerSchema } from '@taicode/common-server'
 
 function sleep(ms: number): Promise<void> {
@@ -50,20 +56,34 @@ export const protocolPlugin = definePlugin({
       roles: [],
     })
 
-    app.route({
-      method: ['POST', 'GET'],
-      url: '/v1/*',
-      bodyLimit: 32 * 1024 * 1024,
-      schema: protocolSchema,
-      config: { accessControls: ['NoLoginRequired', 'IgnorePermission'] },
-      async handler(request, reply) {
+    for (const url of ['/v1/*', '/v1beta/*'] as const) {
+      app.route({
+        method: ['POST', 'GET'],
+        url,
+        bodyLimit: 32 * 1024 * 1024,
+        schema: protocolSchema,
+        config: { accessControls: ['NoLoginRequired', 'IgnorePermission'] },
+        async handler(request, reply) {
         const body = request.body ?? {}
+        const path = request.url.split('?')[0]
+        const headers = request.headers as Record<string, string | string[] | undefined>
+
+        if (isBaselineProbe(headers)) {
+          const baseline = buildBaselineResponse(inferProtocolFromPath(path)?.id ?? null, {
+            path,
+            body,
+            headers,
+          })
+          reply.status(baseline.status).headers(baseline.headers).send(baseline.body)
+          return
+        }
+
         const startedAt = Date.now()
         const result = await ctx.services.replay.begin({
           method: request.method,
-          path: request.url.split('?')[0],
+          path,
           body,
-          headers: request.headers as Record<string, string | string[] | undefined>,
+          headers,
           query: request.query as Record<string, string | undefined>,
           clientIp: request.ip,
           userAgent: typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null,
@@ -83,7 +103,7 @@ export const protocolPlugin = definePlugin({
           const totalMs = Date.now() - startedAt
           reply.status(plan.status).headers(plan.headers).send(plan.body)
           ctx.services.replay.complete(result, {
-            ttftMs: totalMs,
+            latencyMs: totalMs,
             totalMs,
             httpStatus: plan.status,
           })
@@ -118,7 +138,7 @@ export const protocolPlugin = definePlugin({
         }
 
         const totalMs = Date.now() - startedAt
-        const ttftMs = firstAt === null ? null : firstAt - startedAt
+        const latencyMs = firstAt === null ? null : firstAt - startedAt
         if (aborted) {
           ctx.services.replay.fail({
             ...result,
@@ -134,18 +154,33 @@ export const protocolPlugin = definePlugin({
         }
 
         ctx.services.replay.complete(result, {
-          ttftMs,
+          latencyMs,
           totalMs,
           httpStatus: plan.status,
         })
-      },
-    })
+        },
+      })
+    }
 
-    app.get('/v1', {
-      config: { accessControls: ['NoLoginRequired', 'IgnorePermission'] },
-      schema: statusSchema,
-    }, async (_request, reply) => {
-      reply.send({ status: 'SUCCESS', message: 'mimicai upstream ready', data: { paths: ['/v1/chat/completions', '/v1/responses', '/v1/messages'] } })
-    })
+    const protocolPaths = listBuiltinProtocols().flatMap((protocol) => protocol.requestPaths)
+    for (const url of ['/v1', '/v1beta'] as const) {
+      app.get(url, {
+        config: { accessControls: ['NoLoginRequired', 'IgnorePermission'] },
+        schema: statusSchema,
+      }, async (_request, reply) => {
+        reply.send({
+          status: 'SUCCESS',
+          message: 'mimicai upstream ready',
+          data: {
+            paths: protocolPaths,
+            protocols: listBuiltinProtocols().map((protocol) => ({
+              id: protocol.id,
+              title: protocol.title,
+              requestPaths: protocol.requestPaths,
+            })),
+          },
+        })
+      })
+    }
   },
 })

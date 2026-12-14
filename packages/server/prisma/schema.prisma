@@ -13,12 +13,20 @@ model Cassette {
   name        String   @unique
   description String?
   source      String?
+  protocol    String   @default("openai-chat")
+  version     String   @default("1.0.0")
+  sha256      String?
+  requestPath String?
+  requestBytes Int     @default(0)
+  responseBytes Int    @default(0)
   entryCount  Int      @default(0)
   models      String[] @default([])
   createdTime DateTime @default(now())
   updatedTime DateTime @default(now()) @updatedAt
 
   entries CassetteEntry[]
+
+  @@index([protocol])
 }
 
 /// 单次调用：请求、响应、usage 与录制时延
@@ -47,77 +55,87 @@ model CassetteEntry {
   @@index([sessionId])
 }
 
-/// 命名时延配置：TTFT / TPS 及其抖动比例
+/// 命名时延预设：延迟 / 速度及其抖动比例
 model TimingProfile {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  description String?
-  ttftMs      Int
-  tps         Float
-  ttftJitter  Float    @default(0)
-  tpsJitter   Float    @default(0)
-  createdTime DateTime @default(now())
-  updatedTime DateTime @default(now()) @updatedAt
+  id                     String   @id @default(uuid())
+  name                   String   @unique
+  description            String?
+  latencyMs              Int
+  generationSpeed        Float
+  latencyJitter          Float    @default(0)
+  generationSpeedJitter  Float    @default(0)
+  createdTime            DateTime @default(now())
+  updatedTime            DateTime @default(now()) @updatedAt
 }
 
 /// 网关打到 MimicAI 的每一次回放请求（请求观测）
 model ReplayRequest {
-  id          String    @id @default(uuid())
-  requestId   String    @unique
-  startTime   DateTime
-  endTime     DateTime?
-  method      String
-  path        String
-  model       String?
-  streaming   Boolean   @default(false)
-  cassetteId  String?
-  cassetteName String?
-  entryId     String?
-  matchScore  Float?
-  matchMode   String?
-  status      String
-  httpStatus  Int?
-  ttftMs      Int?
-  totalMs     Int?
-  outputTokens Int?
-  tps         Float?
-  clientIp    String?
-  userAgent   String?
-  errorCode   String?
+  id              String    @id @default(uuid())
+  requestId       String    @unique
+  startTime       DateTime
+  endTime         DateTime?
+  method          String
+  path            String
+  model           String?
+  protocol        String?
+  streaming       Boolean   @default(false)
+  cassetteId      String?
+  cassetteName    String?
+  entryId         String?
+  matchScore      Float?
+  matchMode       String?
+  status          String
+  httpStatus      Int?
+  /// 从请求发出到收到第一段有效响应的延迟
+  latencyMs       Int?
+  totalMs         Int?
+  outputTokens    Int?
+  /// 生成阶段速度（output tokens / 生成阶段秒数）
+  generationSpeed Float?
+  /// 端到端吞吐速度（output tokens / 请求总耗时秒数）
+  throughputSpeed Float?
+  clientIp        String?
+  userAgent       String?
+  errorCode       String?
 
   @@index([startTime])
   @@index([status])
   @@index([cassetteId])
+  @@index([protocol])
 }
 
 /// 压测任务：目标网关的上游指向 MimicAI
 model TestTask {
-  id              String    @id @default(uuid())
-  name            String    @unique
-  description     String?
-  targetBaseUrl   String
-  apiKey          String    @default("")
-  model           String
-  path            String    @default("/v1/chat/completions")
-  prompt          String?
-  cassetteName    String?
-  profileName     String?
-  streaming       Boolean   @default(true)
-  concurrency     Int       @default(1)
-  totalRequests   Int       @default(10)
-  warmupRequests  Int       @default(0)
-  timeoutMs       Int       @default(120000)
-  expectedTtftMs  Int
-  expectedTps     Float
-  nopPath         String    @default("/nop")
-  baselineRequests Int      @default(5)
-  mode            String    @default("manual")
-  cron            String?
-  enabled         Boolean   @default(true)
-  nextRunTime     DateTime?
-  lastRunTime     DateTime?
-  createdTime     DateTime  @default(now())
-  updatedTime     DateTime  @default(now()) @updatedAt
+  id                      String    @id @default(uuid())
+  name                    String    @unique
+  description             String?
+  targetBaseUrl           String
+  apiKey                  String    @default("")
+  protocol                String    @default("openai-chat")
+  /// 协议专属请求参数；稳定的网关、模型与负载字段保留强类型列
+  protocolConfig          Json      @default("{}")
+  model                   String
+  path                    String    @default("/v1/chat/completions")
+  prompt                  String?
+  cassetteName            String?
+  profileName             String?
+  streaming               Boolean   @default(true)
+  concurrency             Int       @default(1)
+  totalRequests           Int       @default(10)
+  warmupRequests          Int       @default(0)
+  timeoutMs               Int       @default(120000)
+  expectedLatencyMs       Int
+  expectedGenerationSpeed Float
+  baselineRequests        Int       @default(5)
+  mode                    String    @default("manual")
+  cron                    String?
+  enabled                 Boolean   @default(true)
+  nextRunTime             DateTime?
+  lastRunTime             DateTime?
+  createdTime             DateTime  @default(now())
+  updatedTime             DateTime  @default(now()) @updatedAt
+
+  runs TestRun[]
 
   @@index([enabled, nextRunTime])
 }
@@ -126,18 +144,56 @@ model TestTask {
 model TestRun {
   id           String    @id @default(uuid())
   taskId       String?
+  task         TestTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
   taskName     String
   trigger      String    @default("manual")
   status       String    @default("Pending")
   startedTime  DateTime?
   finishedTime DateTime?
   config       Json
-  summary      Json?
-  samples      Json?
   errorMessage String?
   createdTime  DateTime  @default(now())
+
+  requests TestRunRequest[]
 
   @@index([createdTime])
   @@index([status])
   @@index([taskId])
+}
+
+/// 测试任务执行期间逐条持久化的基础探测、预热与正式请求
+model TestRunRequest {
+  id                      String   @id @default(uuid())
+  runId                   String
+  run                     TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  phase                   String
+  sequence                Int
+  offsetMs                Int
+  startedTime             DateTime
+  finishedTime            DateTime
+  method                  String   @default("POST")
+  path                    String
+  protocol                String?
+  model                   String?
+  streaming               Boolean  @default(false)
+  requestBytes            Int      @default(0)
+  responseBytes           Int      @default(0)
+  statusCode              Int?
+  ok                      Boolean
+  latencyMs               Int?
+  expectedLatencyMs       Int?
+  expectedGenerationSpeed Float?
+  baselineLatencyMs       Int?
+  gatewayLatencyMs        Int?
+  totalMs                 Int
+  outputTokens            Int?
+  generationSpeed         Float?
+  throughputSpeed         Float?
+  errorCode               String?
+  details                 Json?
+
+  @@unique([runId, phase, sequence])
+  @@index([runId, phase, sequence])
+  @@index([runId, startedTime])
+  @@index([runId, ok])
 }

@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
-    "@taicode/common-base": "file:../../vendor/taicode-common-base-4.0.0-beta.138.tgz",
-    "@taicode/common-web": "file:../../vendor/taicode-common-web-4.0.0-beta.138.tgz",
+    "@taicode/common-base": "4.0.0-beta.138",
+    "@taicode/common-web": "4.0.0-beta.138",
     "lucide-react": "^0.577.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

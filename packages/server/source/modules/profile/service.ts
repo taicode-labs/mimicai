@@ -8,10 +8,10 @@ export const TimingProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
-  ttftMs: z.number().int(),
-  tps: z.number(),
-  ttftJitter: z.number(),
-  tpsJitter: z.number(),
+  latencyMs: z.number().int(),
+  generationSpeed: z.number(),
+  latencyJitter: z.number(),
+  generationSpeedJitter: z.number(),
   createdTime: z.string(),
   updatedTime: z.string(),
 })
@@ -21,10 +21,10 @@ export type TimingProfileView = z.infer<typeof TimingProfileSchema>
 export const UpsertTimingProfileBodySchema = z.object({
   name: z.string().min(1).max(80),
   description: z.string().max(500).optional(),
-  ttftMs: z.number().int().min(0).max(600_000),
-  tps: z.number().positive().max(100_000),
-  ttftJitter: z.number().min(0).max(1).optional(),
-  tpsJitter: z.number().min(0).max(1).optional(),
+  latencyMs: z.number().int().min(0).max(600_000),
+  generationSpeed: z.number().positive().max(100_000),
+  latencyJitter: z.number().min(0).max(1).optional(),
+  generationSpeedJitter: z.number().min(0).max(1).optional(),
 })
 
 export type UpsertTimingProfileBody = z.infer<typeof UpsertTimingProfileBodySchema>
@@ -35,10 +35,10 @@ function toView(row: {
   id: string
   name: string
   description: string | null
-  ttftMs: number
-  tps: number
-  ttftJitter: number
-  tpsJitter: number
+  latencyMs: number
+  generationSpeed: number
+  latencyJitter: number
+  generationSpeedJitter: number
   createdTime: Date
   updatedTime: Date
 }): TimingProfileView {
@@ -62,7 +62,7 @@ export function createProfileService(db: Database) {
 
   async function requireByName(name: string): Promise<TimingProfileView> {
     const row = await find(name)
-    if (row === null) throw new UserError('TIMING_PROFILE_NOT_FOUND', { name }, `Timing profile「${name}」不存在`)
+    if (row === null) throw new UserError('TIMING_PROFILE_NOT_FOUND', { name }, `时延预设「${name}」不存在`)
     return row
   }
 
@@ -71,18 +71,18 @@ export function createProfileService(db: Database) {
       where: { name: body.name },
       update: {
         description: body.description ?? null,
-        ttftMs: body.ttftMs,
-        tps: body.tps,
-        ttftJitter: body.ttftJitter ?? 0,
-        tpsJitter: body.tpsJitter ?? 0,
+        latencyMs: body.latencyMs,
+        generationSpeed: body.generationSpeed,
+        latencyJitter: body.latencyJitter ?? 0,
+        generationSpeedJitter: body.generationSpeedJitter ?? 0,
       },
       create: {
         name: body.name,
         description: body.description ?? null,
-        ttftMs: body.ttftMs,
-        tps: body.tps,
-        ttftJitter: body.ttftJitter ?? 0,
-        tpsJitter: body.tpsJitter ?? 0,
+        latencyMs: body.latencyMs,
+        generationSpeed: body.generationSpeed,
+        latencyJitter: body.latencyJitter ?? 0,
+        generationSpeedJitter: body.generationSpeedJitter ?? 0,
       },
     })
     return toView(row)

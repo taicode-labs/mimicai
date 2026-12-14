@@ -5,3 +5,8 @@ allowBuilds:
   "@prisma/engines": true
   esbuild: true
   prisma: true
+
+minimumReleaseAgeExclude:
+  - "@taicode/common-base@4.0.0-beta.138"
+  - "@taicode/common-server@4.0.0-beta.138"
+  - "@taicode/common-web@4.0.0-beta.138"
