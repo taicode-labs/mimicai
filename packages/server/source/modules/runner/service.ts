@@ -4,6 +4,8 @@ import { UserError } from '@errors'
 import { percentile } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
+import type { ExecutedRequest, ExecutionTarget } from '@modules/execution'
+import { executeBaselineRequest, executeFormalRequest } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { TaskRow, TaskService } from '@modules/task/service'
@@ -14,14 +16,16 @@ import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
-import {
-  executeBaselineRequest,
-  type ExecutedRequest,
-  executeFormalRequest,
-  type RunnerTaskSnapshot,
-} from './execution'
-
 export type RunnerService = ReturnType<typeof createRunnerService>
+
+export interface RunnerTaskSnapshot extends ExecutionTarget {
+  readonly id: string
+  readonly name: string
+  readonly concurrency: number
+  readonly totalRequests: number
+  readonly warmupRequests: number
+  readonly baselineRequests: number
+}
 
 function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -99,7 +103,7 @@ export function createRunnerService(
 
   async function persistRequest(
     runId: string,
-    task: RunnerTaskSnapshot,
+    target: RunnerTaskSnapshot,
     phase: 'baseline' | 'warmup' | 'test',
     sequence: number,
     offsetMs: number,
@@ -115,16 +119,16 @@ export function createRunnerService(
         finishedTime: result.finishedTime,
         method: result.method,
         path: result.path,
-        protocol: task.protocol,
-        model: task.model,
-        streaming: task.streaming,
+        protocol: target.protocol,
+        model: target.model,
+        streaming: target.streaming,
         requestBytes: result.requestBytes,
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
         latencyMs: result.latencyMs,
-        expectedLatencyMs: phase === 'test' ? task.expectedLatencyMs : null,
-        expectedGenerationSpeed: phase === 'test' ? task.expectedGenerationSpeed : null,
+        expectedLatencyMs: phase === 'test' ? target.expectedLatencyMs : null,
+        expectedGenerationSpeed: phase === 'test' ? target.expectedGenerationSpeed : null,
         baselineLatencyMs: result.baselineLatencyMs,
         gatewayLatencyMs: result.gatewayLatencyMs,
         totalMs: result.totalMs,
@@ -137,7 +141,7 @@ export function createRunnerService(
     })
   }
 
-  async function executeRun(runId: string, task: RunnerTaskSnapshot): Promise<void> {
+  async function executeRun(runId: string, target: RunnerTaskSnapshot): Promise<void> {
     const run = await db.testRun.findUnique({ where: { id: runId } })
     if (run === null || run.status !== 'Pending') return
 
@@ -152,25 +156,25 @@ export function createRunnerService(
       controllers.delete(runId)
       return
     }
-    await tasks.markRunTime(task.id, startedTime).catch(() => {
+    await tasks.markRunTime(target.id, startedTime).catch(() => {
       // 任务可能在运行期间被删除；运行快照仍可完成并保留报告。
     })
 
-    const entries = task.cassetteName === null ? [] : cassettes.entriesOfCassette(task.cassetteName)
+    const entries = target.cassetteName === null ? [] : cassettes.entriesOfCassette(target.cassetteName)
 
     try {
       const baselineStarted = performance.now()
-      for (let index = 0; index < task.baselineRequests; index += 1) {
+      for (let index = 0; index < target.baselineRequests; index += 1) {
         if (controller.signal.aborted) break
         const offsetMs = Math.max(0, Math.round(performance.now() - baselineStarted))
         const result = await executeBaselineRequest({
-          task,
+          target,
           entries,
-          runId,
+          executionId: runId,
           signal: controller.signal,
           dispatcher,
         })
-        await persistRequest(runId, task, 'baseline', index, offsetMs, result)
+        await persistRequest(runId, target, 'baseline', index, offsetMs, result)
       }
       const baselineRows = await db.testRunRequest.findMany({
         where: { runId, phase: 'baseline', ok: true },
@@ -180,41 +184,41 @@ export function createRunnerService(
       const baselineLatencyMs = baselineP50 === null ? null : Math.round(baselineP50)
 
       const warmupStarted = performance.now()
-      for (let index = 0; index < task.warmupRequests; index += 1) {
+      for (let index = 0; index < target.warmupRequests; index += 1) {
         if (controller.signal.aborted) break
         const offsetMs = Math.max(0, Math.round(performance.now() - warmupStarted))
         const result = await executeFormalRequest({
-          task,
+          target,
           entries,
-          runId,
+          executionId: runId,
           index,
           baselineLatencyMs,
           signal: controller.signal,
           dispatcher,
         })
-        await persistRequest(runId, task, 'warmup', index, offsetMs, result)
+        await persistRequest(runId, target, 'warmup', index, offsetMs, result)
       }
 
       const formalStarted = performance.now()
       let nextIndex = 0
-      const workerCount = Math.min(task.concurrency, Math.max(1, task.totalRequests))
+      const workerCount = Math.min(target.concurrency, Math.max(1, target.totalRequests))
       async function worker(): Promise<void> {
         for (;;) {
           if (controller.signal.aborted) return
           const index = nextIndex
           nextIndex += 1
-          if (index >= task.totalRequests) return
+          if (index >= target.totalRequests) return
           const offsetMs = Math.max(0, Math.round(performance.now() - formalStarted))
           const result = await executeFormalRequest({
-            task,
+            target,
             entries,
-            runId,
+            executionId: runId,
             index,
             baselineLatencyMs,
             signal: controller.signal,
             dispatcher,
           })
-          await persistRequest(runId, task, 'test', index, offsetMs, result)
+          await persistRequest(runId, target, 'test', index, offsetMs, result)
         }
       }
       await Promise.all(Array.from({ length: workerCount }, () => worker()))
@@ -249,8 +253,8 @@ export function createRunnerService(
     }
   }
 
-  function track(runId: string, task: RunnerTaskSnapshot): void {
-    const job = executeRun(runId, task).catch((error: unknown) => {
+  function track(runId: string, target: RunnerTaskSnapshot): void {
+    const job = executeRun(runId, target).catch((error: unknown) => {
       console.error('[runner] run failed', { runId, error })
     })
     jobs.set(runId, job)

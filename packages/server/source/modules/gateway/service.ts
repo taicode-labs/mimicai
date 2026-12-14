@@ -19,7 +19,7 @@ export type GatewayService = ReturnType<typeof createGatewayService>
 
 const gatewayInclude = {
   endpoints: { orderBy: { protocol: 'asc' as const } },
-  _count: { select: { tasks: true } },
+  _count: { select: { tasks: true, monitors: true } },
 } as const
 
 type GatewayRow = Prisma.GatewayGetPayload<{ include: typeof gatewayInclude }>
@@ -67,6 +67,7 @@ function toView(row: GatewayRow): GatewayView {
     apiKeySet: row.apiKeyCiphertext !== null && row.apiKeyCiphertext !== '',
     endpoints: endpointViews(row),
     taskCount: row._count.tasks,
+    monitorCount: row._count.monitors,
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }
@@ -200,11 +201,15 @@ export function createGatewayService(
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可删除')
     }
-    if (existing._count.tasks > 0) {
+    if (existing._count.tasks + existing._count.monitors > 0) {
       throw new UserError(
         'GATEWAY_IN_USE',
-        { gatewayId: existing.id, taskCount: existing._count.tasks },
-        `网关「${existing.name}」仍被 ${existing._count.tasks} 个测试任务引用，请先复制或删除相关任务`,
+        {
+          gatewayId: existing.id,
+          taskCount: existing._count.tasks,
+          monitorCount: existing._count.monitors,
+        },
+        `网关「${existing.name}」仍被 ${existing._count.tasks} 个测试任务和 ${existing._count.monitors} 个实时监控引用，请先复制或删除相关配置`,
       )
     }
     await db.gateway.delete({ where: { id: existing.id } })

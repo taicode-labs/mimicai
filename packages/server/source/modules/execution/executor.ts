@@ -13,49 +13,7 @@ import {
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
 
-export interface RunnerTaskSnapshot {
-  readonly id: string
-  readonly name: string
-  readonly gatewayId: string
-  readonly gatewayName: string
-  readonly gatewayBaseUrl: string
-  readonly apiKey: string
-  readonly protocol: string
-  readonly protocolConfig: Record<string, unknown>
-  readonly model: string
-  readonly path: string
-  readonly prompt: string | null
-  readonly cassetteName: string | null
-  readonly profileName: string | null
-  readonly streaming: boolean
-  readonly concurrency: number
-  readonly totalRequests: number
-  readonly warmupRequests: number
-  readonly timeoutMs: number
-  readonly expectedLatencyMs: number
-  readonly expectedGenerationSpeed: number
-  readonly baselineRequests: number
-}
-
-export interface ExecutedRequest {
-  readonly startedTime: Date
-  readonly finishedTime: Date
-  readonly method: 'POST'
-  readonly path: string
-  readonly requestBytes: number
-  readonly responseBytes: number
-  readonly statusCode: number | null
-  readonly ok: boolean
-  readonly latencyMs: number | null
-  readonly baselineLatencyMs: number | null
-  readonly gatewayLatencyMs: number | null
-  readonly totalMs: number
-  readonly outputTokens: number | null
-  readonly generationSpeed: number | null
-  readonly throughputSpeed: number | null
-  readonly errorCode: string | null
-  readonly details: Record<string, unknown>
-}
+import type { ExecutedRequest, ExecutionTarget } from './types'
 
 interface RequestFailure {
   readonly code: string
@@ -97,40 +55,40 @@ function requestPath(entry: ReplayEntry | undefined, fallback: string): string {
 }
 
 function baseHeaders(
-  task: RunnerTaskSnapshot,
-  runId: string,
+  target: ExecutionTarget,
+  executionId: string,
   accept: string,
 ): Record<string, string> {
   return {
     'content-type': 'application/json',
     accept,
-    'user-agent': 'mimicai-benchmark/0.1',
-    'x-mimicai-test-id': runId,
-    'x-mimicai-protocol': task.protocol,
-    ...(task.profileName === null ? {} : { 'x-mimicai-profile': task.profileName }),
-    ...buildProtocolHeaders(task.protocol, {
-      apiKey: task.apiKey,
-      streaming: task.streaming,
-      protocolConfig: task.protocolConfig,
+    'user-agent': 'mimicai-executor/0.1',
+    'x-mimicai-execution-id': executionId,
+    'x-mimicai-protocol': target.protocol,
+    ...(target.profileName === null ? {} : { 'x-mimicai-profile': target.profileName }),
+    ...buildProtocolHeaders(target.protocol, {
+      apiKey: target.apiKey,
+      streaming: target.streaming,
+      protocolConfig: target.protocolConfig,
     }),
   }
 }
 
-function payloadForTask(
-  task: RunnerTaskSnapshot,
+function payloadForTarget(
+  target: ExecutionTarget,
   entries: readonly ReplayEntry[],
   index: number,
 ): { path: string; body: Record<string, unknown>; entry: ReplayEntry | null } {
   const entry = entries.length === 0 ? null : entries[index % entries.length] ?? null
-  const path = requestPath(entry ?? undefined, task.path)
-  const payload = buildTaskRequest(task.protocol, {
+  const path = requestPath(entry ?? undefined, target.path)
+  const payload = buildTaskRequest(target.protocol, {
     path,
-    model: task.model,
-    streaming: task.streaming,
-    prompt: task.prompt,
+    model: target.model,
+    streaming: target.streaming,
+    prompt: target.prompt,
     index,
     sourceBody: entry === null ? null : bodyRecord(entry.request.body),
-    protocolConfig: task.protocolConfig,
+    protocolConfig: target.protocolConfig,
   })
   return { ...payload, entry }
 }
@@ -175,21 +133,21 @@ export function simulatedLatencyMs(input: {
 }
 
 export async function executeFormalRequest(input: {
-  readonly task: RunnerTaskSnapshot
+  readonly target: ExecutionTarget
   readonly entries: readonly ReplayEntry[]
-  readonly runId: string
+  readonly executionId: string
   readonly index: number
   readonly baselineLatencyMs: number | null
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
 }): Promise<ExecutedRequest> {
-  const { task, entries, runId, index, baselineLatencyMs, signal, dispatcher } = input
-  const payload = payloadForTask(task, entries, index)
+  const { target, entries, executionId, index, baselineLatencyMs, signal, dispatcher } = input
+  const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const url = `${task.gatewayBaseUrl}${payload.path}`
+  const url = `${target.gatewayBaseUrl}${payload.path}`
   const headers = {
-    ...baseHeaders(task, runId, task.streaming ? 'text/event-stream' : 'application/json'),
+    ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
     ...(payload.entry === null ? {} : { 'x-mimicai-cassette': payload.entry.cassetteName }),
   }
   const startedTime = new Date()
@@ -200,8 +158,8 @@ export async function executeFormalRequest(input: {
       method: 'POST',
       headers,
       body: serialized,
-      headersTimeout: task.timeoutMs,
-      bodyTimeout: task.timeoutMs,
+      headersTimeout: target.timeoutMs,
+      bodyTimeout: target.timeoutMs,
       dispatcher,
       signal,
     })
@@ -222,13 +180,13 @@ export async function executeFormalRequest(input: {
     const text = raw.toString('utf8')
     const statusCode = response.statusCode
     const ok = statusCode >= 200 && statusCode < 300
-    const latencyMs = task.streaming ? firstChunkMs ?? totalMs : totalMs
+    const latencyMs = target.streaming ? firstChunkMs ?? totalMs : totalMs
     const { usage, fallbackText } = ok
-      ? usageOfResponse(task.streaming, text)
+      ? usageOfResponse(target.streaming, text)
       : { usage: null, fallbackText: '' }
     const outputTokens = ok ? usage?.outputTokens ?? estimateTokens(fallbackText) : null
-    const generationMs = task.streaming && latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
-    const generationSpeed = task.streaming && ok && outputTokens !== null && generationMs > 0
+    const generationMs = target.streaming && latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
+    const generationSpeed = target.streaming && ok && outputTokens !== null && generationMs > 0
       ? round(outputTokens / (generationMs / 1000), 3)
       : null
     const throughputSpeed = ok && outputTokens !== null && totalMs > 0
@@ -236,12 +194,12 @@ export async function executeFormalRequest(input: {
       : null
     const simulatedLatency = ok
       ? simulatedLatencyMs({
-          streaming: task.streaming,
-          expectedLatencyMs: task.expectedLatencyMs,
-          expectedGenerationSpeed: task.expectedGenerationSpeed,
+          streaming: target.streaming,
+          expectedLatencyMs: target.expectedLatencyMs,
+          expectedGenerationSpeed: target.expectedGenerationSpeed,
           outputTokens,
         })
-      : task.expectedLatencyMs
+      : target.expectedLatencyMs
     const gatewayLatencyMs = ok
       ? Math.max(0, Math.round(latencyMs - simulatedLatency - (baselineLatencyMs ?? 0)))
       : null
@@ -264,10 +222,11 @@ export async function executeFormalRequest(input: {
       throughputSpeed,
       errorCode: ok ? null : `HTTP_${statusCode}`,
       details: {
+        executionId,
         cassetteName: payload.entry?.cassetteName ?? null,
         cassetteEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        latencySource: task.streaming ? 'first_chunk' : 'response_complete',
+        latencySource: target.streaming ? 'first_chunk' : 'response_complete',
         simulatedLatencyMs: Math.round(simulatedLatency),
       },
     }
@@ -292,6 +251,7 @@ export async function executeFormalRequest(input: {
       throughputSpeed: null,
       errorCode: failure.code,
       details: {
+        executionId,
         cassetteName: payload.entry?.cassetteName ?? null,
         cassetteEntryId: payload.entry?.id ?? null,
         errorName: failure.name,
@@ -302,24 +262,24 @@ export async function executeFormalRequest(input: {
 }
 
 export async function executeBaselineRequest(input: {
-  readonly task: RunnerTaskSnapshot
+  readonly target: ExecutionTarget
   readonly entries: readonly ReplayEntry[]
-  readonly runId: string
+  readonly executionId: string
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
 }): Promise<ExecutedRequest> {
-  const { task, entries, runId, signal, dispatcher } = input
-  const formalPath = requestPath(entries[0], task.path)
-  const payload = buildBaselineRequest(task.protocol, {
+  const { target, entries, executionId, signal, dispatcher } = input
+  const formalPath = requestPath(entries[0], target.path)
+  const payload = buildBaselineRequest(target.protocol, {
     path: formalPath,
-    model: task.model,
-    streaming: task.streaming,
+    model: target.model,
+    streaming: target.streaming,
   })
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const url = `${task.gatewayBaseUrl}${payload.path}`
+  const url = `${target.gatewayBaseUrl}${payload.path}`
   const headers = {
-    ...baseHeaders(task, runId, task.streaming ? 'text/event-stream' : 'application/json'),
+    ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
     [BASELINE_HEADER]: '1',
     'user-agent': 'mimicai-baseline/0.1',
   }
@@ -331,8 +291,8 @@ export async function executeBaselineRequest(input: {
       method: 'POST',
       headers,
       body: serialized,
-      headersTimeout: task.timeoutMs,
-      bodyTimeout: task.timeoutMs,
+      headersTimeout: target.timeoutMs,
+      bodyTimeout: target.timeoutMs,
       dispatcher,
       signal,
     })
@@ -359,6 +319,7 @@ export async function executeBaselineRequest(input: {
       throughputSpeed: null,
       errorCode: ok ? null : `HTTP_${response.statusCode}`,
       details: {
+        executionId,
         baselineHeader: BASELINE_HEADER,
         responseContentType: String(response.headers['content-type'] ?? ''),
       },
@@ -383,6 +344,7 @@ export async function executeBaselineRequest(input: {
       throughputSpeed: null,
       errorCode: failure.code,
       details: {
+        executionId,
         baselineHeader: BASELINE_HEADER,
         errorName: failure.name,
         errorMessage: failure.message,

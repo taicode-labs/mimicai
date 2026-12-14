@@ -80,6 +80,7 @@ model Gateway {
 
   endpoints GatewayEndpoint[]
   tasks     TestTask[]
+  monitors  Monitor[]
   runs      TestRun[]
 }
 
@@ -169,6 +170,80 @@ model TestTask {
 
   @@index([enabled, nextRunTime])
   @@index([gatewayId])
+}
+
+/// 持续监控：按固定时间网格向目标网关发送单请求，并保存最近 n 天的样本
+model Monitor {
+  id                      String   @id @default(uuid())
+  name                    String   @unique
+  description             String?
+  gatewayId               String
+  gateway                 Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Restrict)
+  protocol                String   @default("openai-chat")
+  protocolConfig          Json     @default("{}")
+  model                   String
+  path                    String   @default("/v1/chat/completions")
+  prompt                  String?
+  cassetteName            String?
+  profileName             String?
+  streaming               Boolean  @default(true)
+  intervalMs              Int      @default(60000)
+  windowDays              Int      @default(7)
+  timeoutMs               Int      @default(120000)
+  expectedLatencyMs       Int
+  expectedGenerationSpeed Float
+  baselineRequests        Int      @default(3)
+  baselineRefreshSamples  Int      @default(100)
+  baselineLatencyMs       Int?
+  samplesSinceBaseline    Int      @default(0)
+  enabled                 Boolean  @default(false)
+  nextSampleTime          DateTime?
+  lastSampleTime          DateTime?
+  lastStatus              String?
+  lastErrorCode           String?
+  createdTime             DateTime @default(now())
+  updatedTime             DateTime @default(now()) @updatedAt
+
+  samples MonitorSample[]
+
+  @@index([enabled, nextSampleTime])
+  @@index([gatewayId])
+}
+
+/// 实时监控中的基础探测和正式样本
+model MonitorSample {
+  id                      String   @id @default(uuid())
+  monitorId               String
+  monitor                 Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+  kind                    String
+  sequence                Int
+  scheduledTime           DateTime
+  startedTime             DateTime
+  finishedTime            DateTime
+  method                  String   @default("POST")
+  path                    String
+  protocol                String
+  model                   String
+  streaming               Boolean  @default(false)
+  requestBytes            Int      @default(0)
+  responseBytes           Int      @default(0)
+  statusCode              Int?
+  ok                      Boolean
+  latencyMs               Int?
+  expectedLatencyMs       Int?
+  expectedGenerationSpeed Float?
+  baselineLatencyMs       Int?
+  gatewayLatencyMs        Int?
+  totalMs                 Int
+  outputTokens            Int?
+  generationSpeed         Float?
+  throughputSpeed         Float?
+  errorCode               String?
+  details                 Json?
+
+  @@unique([monitorId, sequence])
+  @@index([monitorId, kind, startedTime])
+  @@index([startedTime])
 }
 
 /// 一次压测执行及其报告

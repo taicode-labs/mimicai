@@ -1,17 +1,13 @@
 import { UserError } from '@errors'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
+import { resolveExecutionPath, resolveExecutionProtocol } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import type { Prisma } from '@prisma/generated/client'
-import {
-  DEFAULT_PROTOCOL_ID,
-  getProtocolAdapter,
-  inferProtocolFromPath,
-  normalizeProtocolPath,
-} from '@root/protocols'
+import { getProtocolAdapter } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -151,49 +147,16 @@ export function createTaskService(
     }
   }
 
-  function resolveProtocol(input: {
-    bodyProtocol?: string
-    cassetteProtocol?: string
-    path: string
-    fallback?: string
-  }): string {
-    const protocol = input.bodyProtocol
-      ?? input.cassetteProtocol
-      ?? inferProtocolFromPath(input.path)?.id
-      ?? input.fallback
-      ?? DEFAULT_PROTOCOL_ID
-    if (getProtocolAdapter(protocol) === null) {
-      throw new UserError('UNSUPPORTED_PROTOCOL', { protocol }, `协议「${protocol}」尚未注册执行适配器`)
-    }
-    if (input.bodyProtocol !== undefined && input.cassetteProtocol !== undefined
-      && input.bodyProtocol !== input.cassetteProtocol) {
-      throw new UserError(
-        'PROTOCOL_CASSETTE_MISMATCH',
-        { protocol: input.bodyProtocol, cassetteProtocol: input.cassetteProtocol },
-        '任务协议与测试数据协议不一致',
-      )
-    }
-    return protocol
-  }
-
-  function resolvePath(protocol: string, candidate: string | undefined, streaming: boolean): string {
-    const adapter = getProtocolAdapter(protocol)
-    const path = candidate?.trim()
-      || adapter?.descriptor.requestPaths[0]
-      || '/v1/chat/completions'
-    return normalizeProtocolPath(path, protocol, streaming)
-  }
-
   async function createTask(body: CreateTestTaskBody): Promise<TestTaskView> {
     const cassetteName = body.cassetteName?.trim() || null
     const cassette = await resolveCassette(cassetteName ?? undefined)
     const responseMode = body.streaming ?? true
-    const protocol = resolveProtocol({
+    const protocol = resolveExecutionProtocol({
       bodyProtocol: body.protocol,
       cassetteProtocol: cassette?.protocol,
       path: body.path ?? cassette?.requestPath ?? '',
     })
-    const path = resolvePath(protocol, body.path ?? cassette?.requestPath ?? undefined, responseMode)
+    const path = resolveExecutionPath(protocol, body.path ?? cassette?.requestPath ?? undefined, responseMode)
     const expectations = await resolveExpectations(body)
     const mode = body.mode ?? 'manual'
     const cron = body.cron?.trim() || null
@@ -243,7 +206,7 @@ export function createTaskService(
       : body.cassetteName.trim() || null
     const cassette = await resolveCassette(cassetteName ?? undefined)
     const responseMode = body.streaming ?? existing.streaming
-    const protocol = resolveProtocol({
+    const protocol = resolveExecutionProtocol({
       bodyProtocol: body.protocol,
       cassetteProtocol: cassette?.protocol,
       path: body.path ?? cassette?.requestPath ?? existing.path,
@@ -256,7 +219,7 @@ export function createTaskService(
     const candidatePath = body.path
       ?? (body.cassetteName !== undefined && cassette !== null ? cassette.requestPath ?? fallbackPath : fallbackPath)
       ?? existing.path
-    const path = resolvePath(protocol, candidatePath, responseMode)
+    const path = resolveExecutionPath(protocol, candidatePath, responseMode)
     const mode = body.mode ?? existing.mode
     const cron = body.cron === undefined ? existing.cron : body.cron.trim() || null
     const runAt = body.runAt === undefined ? null : new Date(body.runAt)

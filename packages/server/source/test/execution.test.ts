@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { simulatedLatencyMs } from '../modules/runner/execution'
+import { simulatedLatencyMs } from '../modules/execution'
 
 describe('simulatedLatencyMs', () => {
   it('uses only the expected first-token latency for streaming responses', () => {

@@ -42,6 +42,7 @@ export const GatewayViewSchema = z.object({
   apiKeySet: z.boolean(),
   endpoints: z.array(GatewayEndpointViewSchema),
   taskCount: z.number().int(),
+  monitorCount: z.number().int(),
   createdTime: z.string(),
   updatedTime: z.string(),
 })
