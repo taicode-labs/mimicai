@@ -115,3 +115,18 @@ export function taskModeLabel(mode: string): string {
       return mode
   }
 }
+
+export function monitorStatusLabel(status: string | null, enabled: boolean): string {
+  if (!enabled) return '已停用'
+  if (status === null) return '等待采样'
+  switch (status.toLowerCase()) {
+    case 'success':
+      return '采样正常'
+    case 'failed':
+      return '采样失败'
+    case 'error':
+      return '目标异常'
+    default:
+      return status
+  }
+}

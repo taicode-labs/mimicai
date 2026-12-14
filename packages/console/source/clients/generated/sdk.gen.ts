@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -193,6 +193,83 @@ export const updateGateway = <ThrowOnError extends boolean = false>(options: Opt
  */
 export const deleteGateway = <ThrowOnError extends boolean = false>(options: Options<DeleteGatewayData, ThrowOnError>) => (options.client ?? client).post<DeleteGatewayResponses, DeleteGatewayErrors, ThrowOnError>({
     url: '/gateway/delete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 实时监控列表
+ *
+ * 实时监控列表
+ */
+export const listMonitor = <ThrowOnError extends boolean = false>(options?: Options<ListMonitorData, ThrowOnError>) => (options?.client ?? client).post<ListMonitorResponses, ListMonitorErrors, ThrowOnError>({ url: '/test/monitor/list', ...options });
+
+/**
+ * 实时监控详情
+ *
+ * 实时监控详情
+ */
+export const getMonitor = <ThrowOnError extends boolean = false>(options: Options<GetMonitorData, ThrowOnError>) => (options.client ?? client).post<GetMonitorResponses, GetMonitorErrors, ThrowOnError>({
+    url: '/test/monitor/get',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 创建实时监控
+ *
+ * 创建实时监控
+ */
+export const createMonitor = <ThrowOnError extends boolean = false>(options: Options<CreateMonitorData, ThrowOnError>) => (options.client ?? client).post<CreateMonitorResponses, CreateMonitorErrors, ThrowOnError>({
+    url: '/test/monitor/create',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 更新实时监控
+ *
+ * 更新实时监控
+ */
+export const updateMonitor = <ThrowOnError extends boolean = false>(options: Options<UpdateMonitorData, ThrowOnError>) => (options.client ?? client).post<UpdateMonitorResponses, UpdateMonitorErrors, ThrowOnError>({
+    url: '/test/monitor/update',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 删除实时监控
+ *
+ * 删除实时监控
+ */
+export const deleteMonitor = <ThrowOnError extends boolean = false>(options: Options<DeleteMonitorData, ThrowOnError>) => (options.client ?? client).post<DeleteMonitorResponses, DeleteMonitorErrors, ThrowOnError>({
+    url: '/test/monitor/delete',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 立即执行一次监控采样
+ *
+ * 立即执行一次监控采样
+ */
+export const sampleMonitor = <ThrowOnError extends boolean = false>(options: Options<SampleMonitorData, ThrowOnError>) => (options.client ?? client).post<SampleMonitorResponses, SampleMonitorErrors, ThrowOnError>({
+    url: '/test/monitor/sample',
     ...options,
     headers: {
         'Content-Type': 'application/json',

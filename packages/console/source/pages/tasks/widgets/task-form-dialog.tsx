@@ -29,6 +29,14 @@ import {
 } from '@taicode/common-web/ui'
 import { mergeClassNames } from '@taicode/common-web/utils/merge-class-names'
 
+import {
+  cassetteRequestPath,
+  composeRequestUrl,
+  parseProtocolConfig,
+  protocolDefaultPath,
+  validateInteger,
+  validateProtocolConfig,
+} from '@root/base/execution-form'
 import { formatBytes, formatMs, formatSpeed } from '@root/format'
 
 import type {
@@ -201,57 +209,6 @@ function toCopiedFormValues(template: TestTaskView): TaskFormValues {
   }
 }
 
-function validateInteger(
-  value: string,
-  label: string,
-  min: number,
-  max: number,
-): true | string {
-  const parsed = Number(value)
-  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return `${label}必须是 ${min} 到 ${max} 之间的整数`
-  }
-  return true
-}
-
-function parseProtocolConfig(value: string): Record<string, unknown> {
-  const text = value.trim()
-  if (text === '') return {}
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text) as unknown
-  } catch {
-    throw new Error('协议参数必须是合法的 JSON 对象')
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new Error('协议参数必须是 JSON 对象')
-  }
-  return parsed as Record<string, unknown>
-}
-
-function validateProtocolConfig(value: string): true | string {
-  try {
-    parseProtocolConfig(value)
-    return true
-  } catch (cause) {
-    return errorMessage(cause)
-  }
-}
-
-function protocolDefaultPath(
-  protocol: DatasetProtocol | undefined,
-  model: string,
-  streaming: boolean,
-): string {
-  const base = protocol?.requestPaths[0] ?? '/v1/chat/completions'
-  if (protocol?.id !== 'google-gemini') return base
-  const normalizedModel = model.trim() || 'mimicai-demo'
-  const action = streaming ? ':streamGenerateContent' : ':generateContent'
-  return base.endsWith('/models')
-    ? `${base}/${encodeURIComponent(normalizedModel)}${action}`
-    : `${base}/${encodeURIComponent(normalizedModel)}${action}`
-}
-
 function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('任务名称不能为空')
@@ -361,14 +318,6 @@ function scheduleLabel(values: TaskFormValues): string {
     return `Cron · ${values.cron.trim() || '未填写表达式'}`
   }
   return '手动触发'
-}
-
-function composeRequestUrl(baseUrl: string, path: string): string {
-  const normalizedBase = baseUrl.trim().replace(/\/+$/, '')
-  const normalizedPath = path.trim()
-  if (normalizedBase === '' && normalizedPath === '') return '未配置请求地址'
-  if (normalizedPath === '') return normalizedBase
-  return `${normalizedBase}${normalizedPath}`
 }
 
 export function TaskFormDialog(props: TaskFormDialogProps) {
@@ -525,12 +474,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       form.setValue('model', model, { shouldDirty: true, shouldValidate: true })
     }
     if (selected.requestPath !== null) {
-      const path = selected.protocol === 'google-gemini'
-        ? selected.requestPath.replace(
-            /:(?:streamGenerateContent|generateContent)(?:\?.*)?$/,
-            streaming ? ':streamGenerateContent' : ':generateContent',
-          )
-        : selected.requestPath
+      const path = cassetteRequestPath(selected.requestPath, selected.protocol, streaming)
       form.setValue('path', path, { shouldDirty: true, shouldValidate: true })
     }
   }

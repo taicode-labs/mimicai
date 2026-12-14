@@ -6,6 +6,8 @@ import { ManageLayout } from '@root/base/layout/manage/layout'
 import { AboutPage } from '@root/pages/about'
 import { DatasetsPage } from '@root/pages/datasets'
 import { GatewaysPage } from '@root/pages/gateways'
+import { MonitorDetailPage } from '@root/pages/monitors/detail'
+import { MonitorsPage } from '@root/pages/monitors'
 import { OverviewPage } from '@root/pages/overview'
 import { ProfilesPage } from '@root/pages/profiles'
 import { ReportsPage } from '@root/pages/reports'
@@ -53,6 +55,16 @@ export const routes = [
         path: 'tasks',
         title: '测试任务',
         component: TasksPage,
+      }),
+      defineRoute({
+        path: 'monitors',
+        title: '实时监控',
+        component: MonitorsPage,
+      }),
+      defineRoute({
+        path: 'monitors/:monitorId',
+        title: '实时监控',
+        component: MonitorDetailPage,
       }),
       defineRoute({
         path: 'reports',

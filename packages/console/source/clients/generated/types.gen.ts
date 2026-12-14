@@ -651,6 +651,7 @@ export type ListGatewayResponses = {
                     baseUrl: string;
                 }>;
                 taskCount: number;
+                monitorCount: number;
                 createdTime: string;
                 updatedTime: string;
             }>;
@@ -714,6 +715,7 @@ export type CreateGatewayResponses = {
                 baseUrl: string;
             }>;
             taskCount: number;
+            monitorCount: number;
             createdTime: string;
             updatedTime: string;
         };
@@ -777,6 +779,7 @@ export type UpdateGatewayResponses = {
                 baseUrl: string;
             }>;
             taskCount: number;
+            monitorCount: number;
             createdTime: string;
             updatedTime: string;
         };
@@ -829,6 +832,572 @@ export type DeleteGatewayResponses = {
 };
 
 export type DeleteGatewayResponse = DeleteGatewayResponses[keyof DeleteGatewayResponses];
+
+export type ListMonitorData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/test/monitor/list';
+};
+
+export type ListMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ListMonitorError = ListMonitorErrors[keyof ListMonitorErrors];
+
+export type ListMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            list: Array<{
+                id: string;
+                name: string;
+                description: string | null;
+                gatewayId: string;
+                gatewayName: string;
+                protocol: string;
+                protocolConfig: {
+                    [key: string]: unknown;
+                };
+                model: string;
+                path: string;
+                prompt: string | null;
+                cassetteName: string | null;
+                profileName: string | null;
+                streaming: boolean;
+                intervalMs: number;
+                windowDays: number;
+                timeoutMs: number;
+                expectedLatencyMs: number;
+                expectedGenerationSpeed: number;
+                baselineRequests: number;
+                baselineRefreshSamples: number;
+                baselineLatencyMs: number | null;
+                samplesSinceBaseline: number;
+                enabled: boolean;
+                nextSampleTime: string | null;
+                lastSampleTime: string | null;
+                lastStatus: string | null;
+                lastErrorCode: string | null;
+                createdTime: string;
+                updatedTime: string;
+                summary: {
+                    total: number;
+                    success: number;
+                    failed: number;
+                    successRate: number;
+                    baselineCount: number;
+                    baselineSuccess: number;
+                    baselineP50Ms: number | null;
+                    baselineP95Ms: number | null;
+                    latencyAvgMs: number | null;
+                    latencyP50Ms: number | null;
+                    latencyP95Ms: number | null;
+                    gatewayLatencyAvgMs: number | null;
+                    gatewayLatencyP50Ms: number | null;
+                    gatewayLatencyP95Ms: number | null;
+                    totalAvgMs: number | null;
+                    totalP50Ms: number | null;
+                    totalP95Ms: number | null;
+                    generationSpeedAvg: number | null;
+                    generationSpeedP50: number | null;
+                    throughputSpeedAvg: number | null;
+                    throughputSpeedP50: number | null;
+                    outputTokens: number;
+                    requestBytes: number;
+                    responseBytes: number;
+                };
+            }>;
+        };
+    };
+};
+
+export type ListMonitorResponse = ListMonitorResponses[keyof ListMonitorResponses];
+
+export type GetMonitorData = {
+    body: {
+        monitorId: string;
+        windowDays?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/monitor/get';
+};
+
+export type GetMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetMonitorError = GetMonitorErrors[keyof GetMonitorErrors];
+
+export type GetMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            name: string;
+            description: string | null;
+            gatewayId: string;
+            gatewayName: string;
+            protocol: string;
+            protocolConfig: {
+                [key: string]: unknown;
+            };
+            model: string;
+            path: string;
+            prompt: string | null;
+            cassetteName: string | null;
+            profileName: string | null;
+            streaming: boolean;
+            intervalMs: number;
+            windowDays: number;
+            timeoutMs: number;
+            expectedLatencyMs: number;
+            expectedGenerationSpeed: number;
+            baselineRequests: number;
+            baselineRefreshSamples: number;
+            baselineLatencyMs: number | null;
+            samplesSinceBaseline: number;
+            enabled: boolean;
+            nextSampleTime: string | null;
+            lastSampleTime: string | null;
+            lastStatus: string | null;
+            lastErrorCode: string | null;
+            createdTime: string;
+            updatedTime: string;
+            analysisWindowDays: number;
+            retentionDays: number;
+            summary: {
+                total: number;
+                success: number;
+                failed: number;
+                successRate: number;
+                baselineCount: number;
+                baselineSuccess: number;
+                baselineP50Ms: number | null;
+                baselineP95Ms: number | null;
+                latencyAvgMs: number | null;
+                latencyP50Ms: number | null;
+                latencyP95Ms: number | null;
+                gatewayLatencyAvgMs: number | null;
+                gatewayLatencyP50Ms: number | null;
+                gatewayLatencyP95Ms: number | null;
+                totalAvgMs: number | null;
+                totalP50Ms: number | null;
+                totalP95Ms: number | null;
+                generationSpeedAvg: number | null;
+                generationSpeedP50: number | null;
+                throughputSpeedAvg: number | null;
+                throughputSpeedP50: number | null;
+                outputTokens: number;
+                requestBytes: number;
+                responseBytes: number;
+            };
+            buckets: Array<{
+                startTime: string;
+                endTime: string;
+                total: number;
+                success: number;
+                failed: number;
+                successRate: number;
+                baselineCount: number;
+                baselineP50Ms: number | null;
+                latencyAvgMs: number | null;
+                gatewayLatencyAvgMs: number | null;
+                generationSpeedAvg: number | null;
+                throughputSpeedAvg: number | null;
+            }>;
+            errors: Array<{
+                code: string;
+                count: number;
+            }>;
+            samples: Array<{
+                id: string;
+                monitorId: string;
+                kind: 'baseline' | 'test';
+                sequence: number;
+                scheduledTime: string;
+                startedTime: string;
+                finishedTime: string;
+                method: string;
+                path: string;
+                protocol: string;
+                model: string;
+                streaming: boolean;
+                requestBytes: number;
+                responseBytes: number;
+                statusCode: number | null;
+                ok: boolean;
+                latencyMs: number | null;
+                expectedLatencyMs: number | null;
+                expectedGenerationSpeed: number | null;
+                baselineLatencyMs: number | null;
+                gatewayLatencyMs: number | null;
+                totalMs: number;
+                outputTokens: number | null;
+                generationSpeed: number | null;
+                throughputSpeed: number | null;
+                errorCode: string | null;
+                details: {
+                    [key: string]: unknown;
+                } | null;
+            }>;
+            baselineSamples: Array<{
+                id: string;
+                monitorId: string;
+                kind: 'baseline' | 'test';
+                sequence: number;
+                scheduledTime: string;
+                startedTime: string;
+                finishedTime: string;
+                method: string;
+                path: string;
+                protocol: string;
+                model: string;
+                streaming: boolean;
+                requestBytes: number;
+                responseBytes: number;
+                statusCode: number | null;
+                ok: boolean;
+                latencyMs: number | null;
+                expectedLatencyMs: number | null;
+                expectedGenerationSpeed: number | null;
+                baselineLatencyMs: number | null;
+                gatewayLatencyMs: number | null;
+                totalMs: number;
+                outputTokens: number | null;
+                generationSpeed: number | null;
+                throughputSpeed: number | null;
+                errorCode: string | null;
+                details: {
+                    [key: string]: unknown;
+                } | null;
+            }>;
+        };
+    };
+};
+
+export type GetMonitorResponse = GetMonitorResponses[keyof GetMonitorResponses];
+
+export type CreateMonitorData = {
+    body: {
+        name: string;
+        description?: string;
+        gatewayId: string;
+        protocol?: string;
+        protocolConfig?: {
+            [key: string]: unknown;
+        };
+        model: string;
+        path?: string;
+        prompt?: string;
+        cassetteName?: string;
+        profileName?: string;
+        streaming?: boolean;
+        intervalMs?: number;
+        windowDays?: number;
+        timeoutMs?: number;
+        expectedLatencyMs?: number;
+        expectedGenerationSpeed?: number;
+        baselineRequests?: number;
+        baselineRefreshSamples?: number;
+        enabled?: boolean;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/monitor/create';
+};
+
+export type CreateMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type CreateMonitorError = CreateMonitorErrors[keyof CreateMonitorErrors];
+
+export type CreateMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            name: string;
+            description: string | null;
+            gatewayId: string;
+            gatewayName: string;
+            protocol: string;
+            protocolConfig: {
+                [key: string]: unknown;
+            };
+            model: string;
+            path: string;
+            prompt: string | null;
+            cassetteName: string | null;
+            profileName: string | null;
+            streaming: boolean;
+            intervalMs: number;
+            windowDays: number;
+            timeoutMs: number;
+            expectedLatencyMs: number;
+            expectedGenerationSpeed: number;
+            baselineRequests: number;
+            baselineRefreshSamples: number;
+            baselineLatencyMs: number | null;
+            samplesSinceBaseline: number;
+            enabled: boolean;
+            nextSampleTime: string | null;
+            lastSampleTime: string | null;
+            lastStatus: string | null;
+            lastErrorCode: string | null;
+            createdTime: string;
+            updatedTime: string;
+        };
+    };
+};
+
+export type CreateMonitorResponse = CreateMonitorResponses[keyof CreateMonitorResponses];
+
+export type UpdateMonitorData = {
+    body: {
+        name?: string;
+        description?: string;
+        gatewayId?: string;
+        protocol?: string;
+        protocolConfig?: {
+            [key: string]: unknown;
+        };
+        model?: string;
+        path?: string;
+        prompt?: string;
+        cassetteName?: string;
+        profileName?: string;
+        streaming?: boolean;
+        intervalMs?: number;
+        windowDays?: number;
+        timeoutMs?: number;
+        expectedLatencyMs?: number;
+        expectedGenerationSpeed?: number;
+        baselineRequests?: number;
+        baselineRefreshSamples?: number;
+        enabled?: boolean;
+        monitorId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/monitor/update';
+};
+
+export type UpdateMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type UpdateMonitorError = UpdateMonitorErrors[keyof UpdateMonitorErrors];
+
+export type UpdateMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            name: string;
+            description: string | null;
+            gatewayId: string;
+            gatewayName: string;
+            protocol: string;
+            protocolConfig: {
+                [key: string]: unknown;
+            };
+            model: string;
+            path: string;
+            prompt: string | null;
+            cassetteName: string | null;
+            profileName: string | null;
+            streaming: boolean;
+            intervalMs: number;
+            windowDays: number;
+            timeoutMs: number;
+            expectedLatencyMs: number;
+            expectedGenerationSpeed: number;
+            baselineRequests: number;
+            baselineRefreshSamples: number;
+            baselineLatencyMs: number | null;
+            samplesSinceBaseline: number;
+            enabled: boolean;
+            nextSampleTime: string | null;
+            lastSampleTime: string | null;
+            lastStatus: string | null;
+            lastErrorCode: string | null;
+            createdTime: string;
+            updatedTime: string;
+        };
+    };
+};
+
+export type UpdateMonitorResponse = UpdateMonitorResponses[keyof UpdateMonitorResponses];
+
+export type DeleteMonitorData = {
+    body: {
+        monitorId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/monitor/delete';
+};
+
+export type DeleteMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type DeleteMonitorError = DeleteMonitorErrors[keyof DeleteMonitorErrors];
+
+export type DeleteMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            deleted: boolean;
+        };
+    };
+};
+
+export type DeleteMonitorResponse = DeleteMonitorResponses[keyof DeleteMonitorResponses];
+
+export type SampleMonitorData = {
+    body: {
+        monitorId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/monitor/sample';
+};
+
+export type SampleMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type SampleMonitorError = SampleMonitorErrors[keyof SampleMonitorErrors];
+
+export type SampleMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            started: boolean;
+        };
+    };
+};
+
+export type SampleMonitorResponse = SampleMonitorResponses[keyof SampleMonitorResponses];
 
 export type ListTimingProfileData = {
     body?: never;

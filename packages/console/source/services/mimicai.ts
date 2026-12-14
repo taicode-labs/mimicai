@@ -3,24 +3,29 @@ import { defineService, StatefulService } from '@taicode/common-web/core'
 import {
   cancelTestRun,
   createGateway,
+  createMonitor,
   createTestTask,
   deleteGateway,
   deleteDataset,
+  deleteMonitor,
   deleteTestTask,
   deleteTimingProfile,
   exportTestRun,
-  getReplaySummary,
+  getMonitor,
   getTestRun,
   installDataset,
   listCassette,
   listDataset,
   listGateway,
+  listMonitor,
   listTestRun,
   listTestTask,
   listTimingProfile,
   refreshDataset,
   runTestTask,
+  sampleMonitor,
   updateGateway,
+  updateMonitor,
   updateTestTask,
   uploadDataset,
   upsertTimingProfile,
@@ -31,20 +36,23 @@ import { mimicaiClient } from '@root/clients'
 import type { MimicaiClient } from '@root/clients'
 import type {
   CreateGatewayData,
+  CreateMonitorData,
   CreateTestTaskData,
   DeleteGatewayData,
   ExportTestRunResponse,
-  GetReplaySummaryResponse,
+  GetMonitorResponse,
   GetTestRunResponse,
   ListCassetteResponse,
   ListDatasetResponse,
   ListGatewayResponse,
+  ListMonitorResponse,
   ListTestRunResponse,
   ListTestTaskResponse,
   ListTimingProfileResponse,
   RefreshDatasetResponse,
   UpdateTestTaskData,
   UpdateGatewayData,
+  UpdateMonitorData,
   UploadDatasetData,
   UpsertTimingProfileData,
 } from '@root/clients/generated'
@@ -57,7 +65,10 @@ export type DatasetList = ApiData<ListDatasetResponse>
 export type DatasetProtocol = DatasetList['protocols'][number]
 export type DatasetView = DatasetList['list'][number]
 export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
-export type ReplaySummary = ApiData<GetReplaySummaryResponse>
+export type MonitorDetail = ApiData<GetMonitorResponse>
+export type MonitorList = ApiData<ListMonitorResponse>
+export type MonitorSample = MonitorDetail['samples'][number]
+export type MonitorView = MonitorList['list'][number]
 export type RunSample = TestRunDetail['requests'][number]
 export type RunSummary = TestRunView['summary']
 export type TestRunDetail = ApiData<GetTestRunResponse>
@@ -70,14 +81,15 @@ export type UpdateTestTaskInput = Omit<UpdateTestTaskData['body'], 'taskId'>
 export type CreateGatewayInput = CreateGatewayData['body']
 export type UpdateGatewayInput = Omit<UpdateGatewayData['body'], 'gatewayId'>
 export type DeleteGatewayInput = DeleteGatewayData['body']
+export type CreateMonitorInput = CreateMonitorData['body']
+export type UpdateMonitorInput = Omit<UpdateMonitorData['body'], 'monitorId'>
 export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingProfileInput = UpsertTimingProfileData['body']
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type RunExportResult = ApiData<ExportTestRunResponse>
 
-export interface ReplaySummaryState {
-  readonly hours: number
-  readonly summary: ReplaySummary | null
+export interface MonitorsState {
+  readonly monitors: readonly MonitorView[]
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -123,7 +135,7 @@ export interface ProfilesState {
 }
 
 export interface MimicaiState {
-  readonly replay: ReplaySummaryState
+  readonly monitors: MonitorsState
   readonly gateways: GatewaysState
   readonly tasks: TasksState
   readonly reports: ReportsState
@@ -137,9 +149,8 @@ export interface LoadOptions {
 }
 
 const INITIAL_STATE: MimicaiState = {
-  replay: {
-    hours: 24,
-    summary: null,
+  monitors: {
+    monitors: [],
     loading: false,
     loaded: false,
     error: null,
@@ -182,7 +193,7 @@ const INITIAL_STATE: MimicaiState = {
 
 export class MimicaiService extends StatefulService<MimicaiState> {
   private state: MimicaiState = INITIAL_STATE
-  private replayRequest = 0
+  private monitorsRequest = 0
   private gatewaysRequest = 0
   private tasksRequest = 0
   private reportsRequest = 0
@@ -197,10 +208,10 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return this.state
   }
 
-  private updateReplay(patch: Partial<ReplaySummaryState>): void {
+  private updateMonitors(patch: Partial<MonitorsState>): void {
     this.state = {
       ...this.state,
-      replay: { ...this.state.replay, ...patch },
+      monitors: { ...this.state.monitors, ...patch },
     }
     this.emit()
   }
@@ -245,36 +256,78 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     this.emit()
   }
 
-  async loadReplaySummary(
-    hours: number = this.state.replay.hours,
-    options: LoadOptions = {},
-  ): Promise<void> {
-    const request = ++this.replayRequest
-    if (options.silent === true) {
-      this.updateReplay({ hours })
-    } else {
-      this.updateReplay({ hours, loading: true, error: null })
+  async loadMonitors(options: LoadOptions = {}): Promise<void> {
+    const request = ++this.monitorsRequest
+    if (options.silent !== true) {
+      this.updateMonitors({ loading: true, error: null })
     }
 
     try {
-      const summaryResponse = await getReplaySummary({
+      const response = await listMonitor({
         client: this.mimicai,
-        body: { hours },
         throwOnError: true,
       })
-      if (request !== this.replayRequest) return
-      this.updateReplay({
-        summary: summaryResponse.data.data,
+      if (request !== this.monitorsRequest) return
+      this.updateMonitors({
+        monitors: response.data.data.list,
         loading: false,
         loaded: true,
         error: null,
       })
     } catch (cause) {
-      if (request === this.replayRequest) {
-        this.updateReplay({ loading: false, error: cause })
+      if (request === this.monitorsRequest) {
+        this.updateMonitors({ loading: false, error: cause })
       }
       throw cause
     }
+  }
+
+  async getMonitor(monitorId: string, windowDays?: number): Promise<MonitorDetail> {
+    const response = await getMonitor({
+      client: this.mimicai,
+      body: {
+        monitorId,
+        ...(windowDays === undefined ? {} : { windowDays }),
+      },
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async createMonitor(body: CreateMonitorInput): Promise<void> {
+    await createMonitor({
+      client: this.mimicai,
+      body,
+      throwOnError: true,
+    })
+    await this.loadMonitors()
+  }
+
+  async updateMonitor(monitorId: string, body: UpdateMonitorInput): Promise<void> {
+    await updateMonitor({
+      client: this.mimicai,
+      body: { ...body, monitorId },
+      throwOnError: true,
+    })
+    await this.loadMonitors()
+  }
+
+  async deleteMonitor(monitorId: string): Promise<void> {
+    await deleteMonitor({
+      client: this.mimicai,
+      body: { monitorId },
+      throwOnError: true,
+    })
+    await this.loadMonitors()
+  }
+
+  async sampleMonitor(monitorId: string): Promise<boolean> {
+    const response = await sampleMonitor({
+      client: this.mimicai,
+      body: { monitorId },
+      throwOnError: true,
+    })
+    return response.data.data.started
   }
 
   async loadTasks(options: LoadOptions = {}): Promise<void> {

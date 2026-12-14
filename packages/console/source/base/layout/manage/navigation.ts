@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListChecks,
   Network,
+  RadioTower,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -29,6 +30,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     items: [
       { title: '网关管理', url: '/gateways', icon: Network },
       { title: '测试任务', url: '/tasks', icon: ListChecks },
+      { title: '实时监控', url: '/monitors', icon: RadioTower },
       { title: '测试报告', url: '/reports', icon: BarChart3 },
     ],
   },
