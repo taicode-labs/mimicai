@@ -264,9 +264,5 @@ describe('test task baseline and gateway latency correction', () => {
         === JSON.stringify({ model: 'mimicai-test', stream: true, messages: [{ role: 'user', content: 'ping' }] })
     ))).toBe(true)
     expect(formalRequests).toHaveLength(5)
-
-    await testApp.services.observation.flush()
-    const observations = await testApp.app.inject({ method: 'POST', url: '/replay/summary/get', payload: { hours: 1 } })
-    expect(observations.json<{ data: { total: number } }>().data.total).toBe(0)
   })
 })

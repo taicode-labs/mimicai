@@ -64,26 +64,10 @@ describe('cassette import and replay', () => {
     expect(response.headers.get('x-mimicai-generation-speed')).toBe('50.000')
     expect(response.headers.get('x-mimicai-protocol')).toBe('openai-chat')
     expect(response.headers.get('x-mimicai-cassette-version')).toBe('1.0.0')
+    expect(response.headers.get('x-mimicai-request-id')).not.toBeNull()
     const text = await response.text()
     expect(text).toContain('pong')
     expect(Date.now() - started).toBeGreaterThanOrEqual(60)
-
-    await testApp.services.observation.flush()
-    const summary = await testApp.app.inject({ method: 'POST', url: '/replay/summary/get', payload: { hours: 1 } })
-    const body = summary.json<{
-      data: {
-        total: number
-        success: number
-        latencyAvgMs: number | null
-        generationSpeedAvg: number | null
-        throughputSpeedAvg: number | null
-      }
-    }>()
-    expect(body.data.total).toBe(1)
-    expect(body.data.success).toBe(1)
-    expect(body.data.latencyAvgMs).not.toBeNull()
-    expect(body.data.generationSpeedAvg).not.toBeNull()
-    expect(body.data.throughputSpeedAvg).not.toBeNull()
   })
 
   it('enforces an explicit protocol filter during matching', async () => {
@@ -96,15 +80,15 @@ describe('cassette import and replay', () => {
     expect(response.status).toBe(404)
     expect((await response.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
     expect(Date.now() - started).toBeLessThan(1000)
+  })
 
-    await testApp.services.observation.flush()
-    const summary = await testApp.app.inject({
+  it('retires the legacy replay observation endpoint', async () => {
+    const response = await testApp.app.inject({
       method: 'POST',
       url: '/replay/summary/get',
       payload: { hours: 1 },
     })
-    const body = summary.json<{ data: { total: number; miss: number } }>()
-    expect(body.data).toMatchObject({ total: 1, miss: 1 })
+    expect(response.statusCode).toBe(404)
   })
 
   it('serves Google Gemini streaming data on the v1beta route', async () => {

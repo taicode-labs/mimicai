@@ -9,7 +9,6 @@ const RuntimeConfigSchema = z.object({
   defaultGenerationSpeed: z.number().positive().default(40),
   onMiss: z.enum(['error', 'nearest']).default('error'),
   matchThreshold: z.number().min(0).max(1).default(0.35),
-  requestRetentionHours: z.number().int().positive().default(72),
   monitorRetentionDays: z.number().int().positive().default(90),
   dataDir: z.string().min(1).default('data'),
   officialDatasetUrl: z.string().url().nullable().default(DEFAULT_OFFICIAL_DATASET_URL),
@@ -25,7 +24,6 @@ export interface RuntimeEnv {
   MIMICAI_DEFAULT_GENERATION_SPEED?: string
   MIMICAI_ON_MISS?: string
   MIMICAI_MATCH_THRESHOLD?: string
-  MIMICAI_REQUEST_RETENTION_HOURS?: string
   MIMICAI_MONITOR_RETENTION_DAYS?: string
   MIMICAI_DATA_DIR?: string
   MIMICAI_OFFICIAL_DATASET_URL?: string
@@ -48,7 +46,6 @@ export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeE
       defaultGenerationSpeed: numberOrUndefined(ctx.env.MIMICAI_DEFAULT_GENERATION_SPEED),
       onMiss: ctx.env.MIMICAI_ON_MISS?.trim() || undefined,
       matchThreshold: numberOrUndefined(ctx.env.MIMICAI_MATCH_THRESHOLD),
-      requestRetentionHours: numberOrUndefined(ctx.env.MIMICAI_REQUEST_RETENTION_HOURS),
       monitorRetentionDays: numberOrUndefined(ctx.env.MIMICAI_MONITOR_RETENTION_DAYS),
       dataDir: ctx.env.MIMICAI_DATA_DIR?.trim() || undefined,
       officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,

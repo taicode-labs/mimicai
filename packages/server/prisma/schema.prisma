@@ -98,42 +98,6 @@ model GatewayEndpoint {
   @@index([protocol])
 }
 
-/// 网关打到 MimicAI 的每一次回放请求（请求观测）
-model ReplayRequest {
-  id              String    @id @default(uuid())
-  requestId       String    @unique
-  startTime       DateTime
-  endTime         DateTime?
-  method          String
-  path            String
-  model           String?
-  protocol        String?
-  streaming       Boolean   @default(false)
-  cassetteId      String?
-  cassetteName    String?
-  entryId         String?
-  matchScore      Float?
-  matchMode       String?
-  status          String
-  httpStatus      Int?
-  /// 从请求发出到收到第一段有效响应的延迟
-  latencyMs       Int?
-  totalMs         Int?
-  outputTokens    Int?
-  /// 生成阶段速度（output tokens / 生成阶段秒数）
-  generationSpeed Float?
-  /// 端到端吞吐速度（output tokens / 请求总耗时秒数）
-  throughputSpeed Float?
-  clientIp        String?
-  userAgent       String?
-  errorCode       String?
-
-  @@index([startTime])
-  @@index([status])
-  @@index([cassetteId])
-  @@index([protocol])
-}
-
 /// 压测任务：目标网关的上游指向 MimicAI
 model TestTask {
   id                      String    @id @default(uuid())

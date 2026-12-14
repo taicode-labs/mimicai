@@ -7,7 +7,6 @@ import { datasetRoutes } from './modules/dataset/index'
 import { gatewayRoutes } from './modules/gateway/index'
 import { monitorRoutes } from './modules/monitor/index'
 import { profileRoutes } from './modules/profile/index'
-import { replayRoutes } from './modules/replay/index'
 import { reportRoutes } from './modules/report/index'
 import { runnerRoutes } from './modules/runner/index'
 import { taskRoutes } from './modules/task/index'
@@ -40,7 +39,6 @@ export const server = defineServer({
     ...gatewayRoutes,
     ...monitorRoutes,
     ...profileRoutes,
-    ...replayRoutes,
     ...reportRoutes,
     ...taskRoutes,
     ...runnerRoutes,

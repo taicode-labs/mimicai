@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { MatchResult } from '@helpers/matcher'
 import { requestModel, requestSessionId, requestStream } from '@helpers/matcher'
 import { resolveTiming } from '@helpers/timing'
-import type { ReplayEntry, TimingResolution } from '@helpers/types'
+import type { ReplayEntry } from '@helpers/types'
 import { extractResponseText } from '@helpers/usage'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
@@ -13,8 +13,6 @@ import { runtimeConfig } from '@root/configs'
 import { inferProtocolFromPath } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
-import type { ObservationService } from './observation'
-import { observationService } from './observation'
 import type { ReplayPlan } from './plan'
 import { buildReplayPlan } from './plan'
 
@@ -26,14 +24,11 @@ export interface ReplayBeginInput {
   body: unknown
   headers: Record<string, string | string[] | undefined>
   query: Record<string, string | undefined>
-  clientIp: string | null
-  userAgent: string | null
 }
 
 export interface ReplaySuccess {
   ok: true
   requestId: string
-  startedAt: Date
   path: string
   protocol: string
   entry: ReplayEntry
@@ -41,14 +36,11 @@ export interface ReplaySuccess {
   plan: ReplayPlan
   streaming: boolean
   model: string | null
-  clientIp: string | null
-  userAgent: string | null
 }
 
 export interface ReplayFailure {
   ok: false
   requestId: string
-  startedAt: Date
   path: string
   protocol: string | null
   status: number
@@ -58,9 +50,6 @@ export interface ReplayFailure {
   message: string
   model: string | null
   streaming: boolean
-  clientIp: string | null
-  userAgent: string | null
-  cassetteName: string | null
 }
 
 export type ReplayBeginResult = ReplaySuccess | ReplayFailure
@@ -100,13 +89,11 @@ export function createReplayService(
   },
   cassettes: CassetteService,
   profiles: ProfileService,
-  observations: ObservationService,
 ) {
   const cursors = new Map<string, number>()
 
   async function begin(input: ReplayBeginInput): Promise<ReplayBeginResult> {
     const requestId = randomUUID()
-    const startedAt = new Date()
     const model = requestModel(input.body)
     const streaming = requestStream(input.body, input.headers)
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
@@ -123,7 +110,6 @@ export function createReplayService(
       return {
         ok: false,
         requestId,
-        startedAt,
         path: input.path,
         protocol: protocolHint,
         status: 404,
@@ -133,9 +119,6 @@ export function createReplayService(
         message: `时延预设「${profileName}」不存在`,
         model,
         streaming,
-        clientIp: input.clientIp,
-        userAgent: input.userAgent,
-        cassetteName: cassetteName ?? null,
       }
     }
 
@@ -172,7 +155,6 @@ export function createReplayService(
       return {
         ok: false,
         requestId,
-        startedAt,
         path: input.path,
         protocol: protocolHint,
         status: 404,
@@ -182,9 +164,6 @@ export function createReplayService(
         message,
         model,
         streaming,
-        clientIp: input.clientIp,
-        userAgent: input.userAgent,
-        cassetteName: cassetteName ?? null,
       }
     }
 
@@ -226,7 +205,6 @@ export function createReplayService(
       return {
         ok: false,
         requestId,
-        startedAt,
         path: input.path,
         protocol: protocolHint,
         status: 409,
@@ -236,16 +214,12 @@ export function createReplayService(
         message,
         model,
         streaming,
-        clientIp: input.clientIp,
-        userAgent: input.userAgent,
-        cassetteName: cassetteName ?? null,
       }
     }
 
     return {
       ok: true,
       requestId,
-      startedAt,
       path: input.path,
       protocol: match.entry.protocol,
       entry: match.entry,
@@ -253,100 +227,21 @@ export function createReplayService(
       plan,
       streaming,
       model,
-      clientIp: input.clientIp,
-      userAgent: input.userAgent,
     }
-  }
-
-  function complete(
-    result: ReplaySuccess,
-    metrics: { latencyMs: number | null; totalMs: number; httpStatus: number },
-  ): void {
-    const outputTokens = result.plan.timing.outputTokens
-    const generationMs = metrics.latencyMs === null ? null : metrics.totalMs - metrics.latencyMs
-    const generationSpeed = generationMs !== null && generationMs > 0
-      ? outputTokens / (generationMs / 1000)
-      : null
-    const throughputSpeed = metrics.totalMs > 0
-      ? outputTokens / (metrics.totalMs / 1000)
-      : null
-    const now = new Date()
-    observations.record({
-      requestId: result.requestId,
-      startTime: result.startedAt,
-      endTime: now,
-      method: 'POST',
-      path: result.path,
-      model: result.model,
-      protocol: result.protocol,
-      streaming: result.streaming,
-      cassetteId: result.entry.cassetteId,
-      cassetteName: result.entry.cassetteName,
-      entryId: result.entry.id,
-      matchScore: result.match.score,
-      matchMode: result.match.mode,
-      status: 'success',
-      httpStatus: metrics.httpStatus,
-      latencyMs: metrics.latencyMs,
-      totalMs: metrics.totalMs,
-      outputTokens,
-      generationSpeed,
-      throughputSpeed,
-      clientIp: result.clientIp,
-      userAgent: result.userAgent,
-      errorCode: null,
-    })
-  }
-
-  function fail(result: ReplayFailure, httpStatus = result.status, errorCode = result.code): void {
-    const now = new Date()
-    observations.record({
-      requestId: result.requestId,
-      startTime: result.startedAt,
-      endTime: now,
-      method: 'POST',
-      path: result.path,
-      model: result.model,
-      protocol: result.protocol,
-      streaming: result.streaming,
-      cassetteId: null,
-      cassetteName: result.cassetteName,
-      entryId: null,
-      matchScore: null,
-      matchMode: null,
-      status: errorCode === 'NO_MATCHING_ENTRY' ? 'miss' : 'error',
-      httpStatus,
-      latencyMs: null,
-      totalMs: now.getTime() - result.startedAt.getTime(),
-      outputTokens: null,
-      generationSpeed: null,
-      throughputSpeed: null,
-      clientIp: result.clientIp,
-      userAgent: result.userAgent,
-      errorCode,
-    })
-  }
-
-  function timingEstimate(plan: ReplayPlan): TimingResolution {
-    return plan.timing
   }
 
   return {
     begin,
-    complete,
-    fail,
-    timingEstimate,
     async dispose() {},
   }
 }
 
 export const replayService = defineService({
   name: 'replay',
-  uses: [runtimeConfig, cassetteService, profileService, observationService] as const,
+  uses: [runtimeConfig, cassetteService, profileService] as const,
   create: (ctx) => createReplayService(
     ctx.configs.runtime,
     ctx.services.cassette,
     ctx.services.profile,
-    ctx.services.observation,
   ),
 })

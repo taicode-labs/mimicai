@@ -85,12 +85,9 @@ export const protocolPlugin = definePlugin({
           body,
           headers,
           query: request.query as Record<string, string | undefined>,
-          clientIp: request.ip,
-          userAgent: typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : null,
         })
 
         if (!result.ok) {
-          ctx.services.replay.fail(result)
           reply.status(result.status).headers(result.headers).send(result.body)
           return
         }
@@ -100,13 +97,7 @@ export const protocolPlugin = definePlugin({
         if (plan.mode === 'json') {
           const wait = plan.events[0]?.atMs ?? 0
           if (wait > 0) await sleep(wait)
-          const totalMs = Date.now() - startedAt
           reply.status(plan.status).headers(plan.headers).send(plan.body)
-          ctx.services.replay.complete(result, {
-            latencyMs: totalMs,
-            totalMs,
-            httpStatus: plan.status,
-          })
           return
         }
 
@@ -115,7 +106,6 @@ export const protocolPlugin = definePlugin({
         raw.writeHead(plan.status, plan.headers)
         raw.flushHeaders()
 
-        let firstAt: number | null = null
         let aborted = false
         const onClose = () => {
           if (!raw.writableEnded) aborted = true
@@ -130,34 +120,11 @@ export const protocolPlugin = definePlugin({
             if (aborted || raw.destroyed) break
             const ok = await writeAsync(raw, event.frame)
             if (!ok) break
-            if (firstAt === null) firstAt = Date.now()
           }
         } finally {
           request.raw.off('close', onClose)
           if (!raw.destroyed) raw.end()
         }
-
-        const totalMs = Date.now() - startedAt
-        const latencyMs = firstAt === null ? null : firstAt - startedAt
-        if (aborted) {
-          ctx.services.replay.fail({
-            ...result,
-            ok: false,
-            status: 499,
-            headers: {},
-            body: '',
-            code: 'CLIENT_ABORT',
-            message: '客户端提前断开',
-            cassetteName: result.entry.cassetteName,
-          }, 499, 'CLIENT_ABORT')
-          return
-        }
-
-        ctx.services.replay.complete(result, {
-          latencyMs,
-          totalMs,
-          httpStatus: plan.status,
-        })
         },
       })
     }

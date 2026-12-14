@@ -17,7 +17,7 @@ describe('protocol baseline probe', () => {
     await testApp.app.close()
   })
 
-  it('serves a minimal Chat Completions JSON response without observations', async () => {
+  it('serves a minimal Chat Completions JSON response without matching a cassette', async () => {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/v1/chat/completions',
@@ -38,10 +38,6 @@ describe('protocol baseline probe', () => {
       choices: [{ finish_reason: 'stop', message: { content: 'ok' } }],
       usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
     })
-
-    await testApp.services.observation.flush()
-    const summary = await testApp.app.inject({ method: 'POST', url: '/replay/summary/get', payload: { hours: 1 } })
-    expect(summary.json<{ data: { total: number } }>().data.total).toBe(0)
   })
 
   it('serves minimal SSE for OpenAI Responses and Anthropic Messages', async () => {

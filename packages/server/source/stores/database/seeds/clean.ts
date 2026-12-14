@@ -1,7 +1,6 @@
 import type { Database } from '../types'
 
 export async function cleanDatabase(db: Database): Promise<void> {
-  await db.replayRequest.deleteMany()
   await db.monitorSample.deleteMany()
   await db.monitor.deleteMany()
   await db.testRunRequest.deleteMany()

@@ -1555,65 +1555,6 @@ export type DeleteTimingProfileResponses = {
 
 export type DeleteTimingProfileResponse = DeleteTimingProfileResponses[keyof DeleteTimingProfileResponses];
 
-export type GetReplaySummaryData = {
-    body: {
-        hours?: number;
-    };
-    path?: never;
-    query?: never;
-    url: '/replay/summary/get';
-};
-
-export type GetReplaySummaryErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type GetReplaySummaryError = GetReplaySummaryErrors[keyof GetReplaySummaryErrors];
-
-export type GetReplaySummaryResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: {
-            hours: number;
-            total: number;
-            success: number;
-            miss: number;
-            error: number;
-            matchRate: number | null;
-            streaming: number;
-            latencyAvgMs: number | null;
-            latencyP50Ms: number | null;
-            latencyP95Ms: number | null;
-            totalP50: number | null;
-            totalP95: number | null;
-            generationSpeedAvg: number | null;
-            throughputSpeedAvg: number | null;
-            totalOutputTokens: number;
-        };
-    };
-};
-
-export type GetReplaySummaryResponse = GetReplaySummaryResponses[keyof GetReplaySummaryResponses];
-
 export type ListTestRunData = {
     body: {
         limit?: number;
