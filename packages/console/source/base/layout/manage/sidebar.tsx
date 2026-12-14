@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect } from 'react'
-import { SearchIcon } from 'lucide-react'
+import { InfoIcon, SearchIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -16,6 +16,14 @@ import { RouterNavigationLink } from '@taicode/common-web/components/navigation-
 
 import { ColorThemeSwitcher } from './color-theme-switcher'
 import { navigationGroups } from './navigation'
+
+const FOOTER_NAVIGATION_GROUPS = [
+  {
+    items: [
+      { title: '关于我们', url: '/about', icon: InfoIcon },
+    ],
+  },
+] as const
 
 export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
   const { ...props } = params
@@ -58,17 +66,21 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
           linkComponent={RouterNavigationLink}
         />
       </SidebarContent>
-      {isMobile ? (
-        <SidebarFooter className="border-t border-sidebar-border px-3 py-2.5">
-          <div className="flex items-center justify-between gap-2">
+      <SidebarFooter className="gap-2 border-t border-sidebar-border px-2 py-2.5">
+        <ManageSidebarNavigation
+          groups={FOOTER_NAVIGATION_GROUPS}
+          linkComponent={RouterNavigationLink}
+        />
+        {isMobile ? (
+          <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-ui-xs font-medium text-muted-foreground">外观</span>
             <div className="flex items-center gap-1">
               <ColorThemeSwitcher />
               <ThemeSwitcher />
             </div>
           </div>
-        </SidebarFooter>
-      ) : null}
+        ) : null}
+      </SidebarFooter>
     </Sidebar>
   )
 }

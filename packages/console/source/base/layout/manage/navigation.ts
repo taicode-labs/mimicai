@@ -4,6 +4,7 @@ import {
   BarChart3,
   Database,
   Gauge,
+  Info,
   LayoutDashboard,
   ListChecks,
   Network,
@@ -49,16 +50,25 @@ export const navigationGroups: readonly NavigationGroup[] = [
   },
 ]
 
+const COMMAND_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
+  ...navigationGroups,
+  {
+    items: [
+      { title: '关于我们', url: '/about', icon: Info },
+    ],
+  },
+]
+
 export function useNavigationCommands(): readonly CommandPaletteAction[] {
   const navigate = useNavigate()
 
-  return useMemo(() => navigationGroups.flatMap((group) => (
+  return useMemo(() => COMMAND_NAVIGATION_GROUPS.flatMap((group) => (
     group.items.map((item) => {
       const icon = item.icon as LucideIcon | undefined
       return {
         id: `navigate:${item.url}`,
         title: item.title,
-        description: group.title,
+        description: group.title ?? '其他',
         group: '页面',
         icon,
         keywords: [item.url, '打开', '前往', '导航', 'navigate'],
