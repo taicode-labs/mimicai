@@ -6,7 +6,6 @@ import { ManageLayout } from '@root/base/layout/manage/layout'
 import { AboutPage } from '@root/pages/about'
 import { DatasetsPage } from '@root/pages/datasets'
 import { GatewaysPage } from '@root/pages/gateways'
-import { ObservationsPage } from '@root/pages/observations'
 import { OverviewPage } from '@root/pages/overview'
 import { ProfilesPage } from '@root/pages/profiles'
 import { ReportsPage } from '@root/pages/reports'
@@ -44,11 +43,6 @@ export const routes = [
         path: 'overview',
         title: '概览',
         component: OverviewPage,
-      }),
-      defineRoute({
-        path: 'observations',
-        title: '请求观测',
-        component: ObservationsPage,
       }),
       defineRoute({
         path: 'gateways',

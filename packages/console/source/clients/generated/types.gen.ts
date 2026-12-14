@@ -986,80 +986,6 @@ export type DeleteTimingProfileResponses = {
 
 export type DeleteTimingProfileResponse = DeleteTimingProfileResponses[keyof DeleteTimingProfileResponses];
 
-export type ListReplayRequestData = {
-    body: {
-        limit?: number;
-        status?: string;
-        model?: string;
-        protocol?: string;
-        cassetteName?: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/replay/request/list';
-};
-
-export type ListReplayRequestErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type ListReplayRequestError = ListReplayRequestErrors[keyof ListReplayRequestErrors];
-
-export type ListReplayRequestResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: {
-            list: Array<{
-                id: string;
-                requestId: string;
-                startTime: string;
-                endTime: string | null;
-                method: string;
-                path: string;
-                model: string | null;
-                protocol: string | null;
-                streaming: boolean;
-                cassetteId: string | null;
-                cassetteName: string | null;
-                entryId: string | null;
-                matchScore: number | null;
-                matchMode: string | null;
-                status: string;
-                httpStatus: number | null;
-                latencyMs: number | null;
-                totalMs: number | null;
-                outputTokens: number | null;
-                generationSpeed: number | null;
-                throughputSpeed: number | null;
-                clientIp: string | null;
-                userAgent: string | null;
-                errorCode: string | null;
-            }>;
-        };
-    };
-};
-
-export type ListReplayRequestResponse = ListReplayRequestResponses[keyof ListReplayRequestResponses];
-
 export type GetReplaySummaryData = {
     body: {
         hours?: number;
@@ -1118,49 +1044,6 @@ export type GetReplaySummaryResponses = {
 };
 
 export type GetReplaySummaryResponse = GetReplaySummaryResponses[keyof GetReplaySummaryResponses];
-
-export type ClearReplayRequestsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/replay/request/clear';
-};
-
-export type ClearReplayRequestsErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type ClearReplayRequestsError = ClearReplayRequestsErrors[keyof ClearReplayRequestsErrors];
-
-export type ClearReplayRequestsResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: {
-            deleted: number;
-        };
-    };
-};
-
-export type ClearReplayRequestsResponse = ClearReplayRequestsResponses[keyof ClearReplayRequestsResponses];
 
 export type ListTestRunData = {
     body: {

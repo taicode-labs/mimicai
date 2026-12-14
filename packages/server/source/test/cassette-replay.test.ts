@@ -98,13 +98,13 @@ describe('cassette import and replay', () => {
     expect(Date.now() - started).toBeLessThan(1000)
 
     await testApp.services.observation.flush()
-    const list = await testApp.app.inject({
+    const summary = await testApp.app.inject({
       method: 'POST',
-      url: '/replay/request/list',
-      payload: { protocol: 'anthropic-messages' },
+      url: '/replay/summary/get',
+      payload: { hours: 1 },
     })
-    const body = list.json<{ data: { list: Array<{ protocol: string | null; status: string }> } }>()
-    expect(body.data.list[0]).toMatchObject({ protocol: 'anthropic-messages', status: 'miss' })
+    const body = summary.json<{ data: { total: number; miss: number } }>()
+    expect(body.data).toMatchObject({ total: 1, miss: 1 })
   })
 
   it('serves Google Gemini streaming data on the v1beta route', async () => {

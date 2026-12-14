@@ -110,7 +110,7 @@ MimicAI 镜像不包含数据库，仍然依赖 PostgreSQL。Compose 是最推�
 | `MIMICAI_DEFAULT_GENERATION_SPEED` | `40` | 未指定时延预设时的默认生成速度（tok/s） |
 | `MIMICAI_ON_MISS` | `error` | 未命中 cassette 时返回 `404` 或使用最相似条目 `nearest` |
 | `MIMICAI_MATCH_THRESHOLD` | `0.35` | 内容匹配最低相似度 |
-| `MIMICAI_REQUEST_RETENTION_HOURS` | `72` | 请求观测数据的保留时长 |
+| `MIMICAI_REQUEST_RETENTION_HOURS` | `72` | 回放汇总统计数据的保留时长 |
 | `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置 `index.json` 与 `protocols/` 目录 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | `https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json` | 官方测试数据索引 URL；显式留空可关闭远端刷新 |
 | `MIMICAI_STATE_DIR` | 本地 `.mimicai`，镜像内 `/var/lib/mimicai` | 持久化自动生成的加密密钥 |
@@ -128,15 +128,15 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 
 ## 控制台
 
-控制台包含七个页面：
+控制台包含六个主要业务页面，侧栏底部另提供“关于我们”页面：
 
 - **概览** `/overview`：查看最近回放指标、接入流程示意图与资源数量，并按接入说明把目标网关指向 MimicAI。
 - **网关管理** `/gateways`：统一维护被测网关名称、加密保存的 API Key，以及各已注册协议对应的请求入口地址。
-- **请求观测** `/observations`：查看经过 MimicAI 的回放请求、命中的 cassette、延迟、速度、usage、状态和错误。
 - **测试任务** `/tasks`：从已有网关中选择目标网关，再通过分步表单创建手动、一次性或 cron 任务，配置协议、协议参数、模型、测试数据、时延预设、并发、预热、超时和基础延迟探测。任务只保存网关引用，不保存网关地址或 API Key；任一任务都可以一键复制为独立副本，定时任务的副本默认停用。内置自测任务不可编辑或删除，但可以运行和复制。
 - **测试报告** `/reports`：查看实时聚合指标；独立详情页 `/reports/:runId` 每 2 秒静默刷新运行状态与逐请求记录，展示基础探测、延迟校正、生成速度与吞吐速度曲线，并支持导出 Markdown 报告和完整 CSV 原始数据。
 - **测试数据** `/datasets`：按协议筛选、安装内置数据集、上传自定义 cassette，或刷新并安装官方索引中的数据集。
 - **时延预设** `/profiles`：维护可复用的延迟、速度及抖动比例，供回放请求和测试任务引用。
+- **关于我们** `/about`：查看作者、组织、版本、开源许可、仓库地址与技术栈信息。
 
 ### 接入自己的网关
 
@@ -425,7 +425,7 @@ x-mimicai-output-tokens
 x-mimicai-baseline: 1
 ```
 
-MimicAI 看到该请求头后，会在原协议入口立即返回合法的最小响应，不匹配 cassette、不写请求观测，也不应用延迟或生成速度节奏：
+MimicAI 看到该请求头后，会在原协议入口立即返回合法的最小响应，不匹配 cassette、不计入回放汇总统计，也不应用延迟或生成速度节奏：
 
 - OpenAI Chat：`/v1/chat/completions`，最小 `messages` 请求与 JSON/SSE 响应。
 - OpenAI Responses：`/v1/responses`，最小 `input` 请求与 JSON/SSE 响应。
@@ -490,10 +490,8 @@ gatewayLatencyP95Ms = P95(gatewayLatencyMs_i)
 /gateway/update
 /gateway/delete
 
-# 请求观测
-/replay/request/list
+# 回放统计
 /replay/summary/get
-/replay/request/clear
 
 # 测试任务与报告
 /test/task/list

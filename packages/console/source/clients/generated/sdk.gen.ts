@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, ClearReplayRequestsData, ClearReplayRequestsErrors, ClearReplayRequestsResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListReplayRequestData, ListReplayRequestErrors, ListReplayRequestResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetReplaySummaryData, GetReplaySummaryErrors, GetReplaySummaryResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -236,20 +236,6 @@ export const deleteTimingProfile = <ThrowOnError extends boolean = false>(option
 });
 
 /**
- * 最近的回放请求
- *
- * 最近的回放请求
- */
-export const listReplayRequest = <ThrowOnError extends boolean = false>(options: Options<ListReplayRequestData, ThrowOnError>) => (options.client ?? client).post<ListReplayRequestResponses, ListReplayRequestErrors, ThrowOnError>({
-    url: '/replay/request/list',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-
-/**
  * 回放请求汇总
  *
  * 回放请求汇总
@@ -262,13 +248,6 @@ export const getReplaySummary = <ThrowOnError extends boolean = false>(options: 
         ...options.headers
     }
 });
-
-/**
- * 清空回放请求
- *
- * 清空回放请求
- */
-export const clearReplayRequests = <ThrowOnError extends boolean = false>(options?: Options<ClearReplayRequestsData, ThrowOnError>) => (options?.client ?? client).post<ClearReplayRequestsResponses, ClearReplayRequestsErrors, ThrowOnError>({ url: '/replay/request/clear', ...options });
 
 /**
  * 压测运行列表

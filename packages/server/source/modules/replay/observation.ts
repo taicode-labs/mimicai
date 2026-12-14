@@ -87,24 +87,6 @@ export function createObservationService(db: Database, retentionHours: number) {
     if (buffer.length >= 100) void flush()
   }
 
-  async function list(options: { limit?: number; status?: string; model?: string; protocol?: string; cassetteName?: string } = {}) {
-    const rows = await db.replayRequest.findMany({
-      where: {
-        ...(options.status === undefined ? {} : { status: options.status }),
-        ...(options.model === undefined ? {} : { model: options.model }),
-        ...(options.protocol === undefined ? {} : { protocol: options.protocol }),
-        ...(options.cassetteName === undefined ? {} : { cassetteName: options.cassetteName }),
-      },
-      orderBy: { startTime: 'desc' },
-      take: Math.min(500, Math.max(1, options.limit ?? 100)),
-    })
-    return rows.map((row) => ({
-      ...row,
-      startTime: row.startTime.toISOString(),
-      endTime: row.endTime?.toISOString() ?? null,
-    }))
-  }
-
   async function summary(hours = 24) {
     const since = new Date(Date.now() - hours * 60 * 60 * 1000)
     const rows = await db.replayRequest.findMany({
@@ -164,19 +146,11 @@ export function createObservationService(db: Database, retentionHours: number) {
     return result.count
   }
 
-  async function clear(): Promise<number> {
-    await flush()
-    const result = await db.replayRequest.deleteMany()
-    return result.count
-  }
-
   return {
     record,
     flush,
-    list,
     summary,
     purgeOld,
-    clear,
     async init() {
       timer = setInterval(() => {
         void flush().catch((error: unknown) => console.error('[observation] flush failed', error))

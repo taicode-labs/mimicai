@@ -38,22 +38,22 @@ const UPSTREAM_ADDRESSES = [
 
 const SETUP_STEPS = [
   {
-    title: '安装测试数据',
-    description: '从内置、官方仓库或本地上传的 cassette 中选择并安装一组请求。',
+    title: '创建目标网关',
+    description: '登记网关名称、加密 API Key 与各协议入口，并把网关自己的 AI 上游指向 MimicAI。',
+    to: '/gateways',
+    action: '管理网关',
+  },
+  {
+    title: '准备测试数据',
+    description: '安装内置、官方或上传的 cassette，并按需配置可复用的时延预设。',
     to: '/datasets',
     action: '管理测试数据',
   },
   {
-    title: '配置网关上游',
-    description: '把目标网关的 AI 上游指向 MimicAI，转发时保留 MimicAI 的请求头。',
-    to: '/profiles',
-    action: '配置时延预设',
-  },
-  {
     title: '创建测试任务',
-    description: '填写目标网关地址、模型、测试数据与负载，按需配置 API Key 和基础延迟探测。',
+    description: '从已有网关中选择目标网关，再配置协议、模型、测试数据、负载与基础延迟探测。',
     to: '/tasks',
-    action: '前往测试任务',
+    action: '管理测试任务',
   },
   {
     title: '运行并分析报告',
@@ -94,12 +94,12 @@ const FLOW_STEPS = [
 export function OverviewPage() {
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { observations, tasks, reports, datasets } = useServiceState(mimicaiService)
+  const { replay, tasks, reports, datasets } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     void Promise.allSettled([
-      mimicaiService.loadObservations(24),
+      mimicaiService.loadReplaySummary(24),
       mimicaiService.loadTasks(),
       mimicaiService.loadReports(),
       mimicaiService.loadDatasets(),
@@ -110,7 +110,7 @@ export function OverviewPage() {
     setRefreshing(true)
     try {
       await Promise.allSettled([
-        mimicaiService.loadObservations(observations.hours),
+        mimicaiService.loadReplaySummary(replay.hours),
         mimicaiService.loadTasks(),
         mimicaiService.loadReports(),
         mimicaiService.loadDatasets(),
@@ -120,9 +120,9 @@ export function OverviewPage() {
     }
   }
 
-  const summary = observations.summary
+  const summary = replay.summary
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length
-  const hasPartialError = observations.error !== null
+  const hasPartialError = replay.error !== null
     || tasks.error !== null
     || reports.error !== null
     || datasets.error !== null
@@ -154,7 +154,7 @@ export function OverviewPage() {
       <StatGroup columns={4}>
         <Stat
           label="最近请求"
-          value={observations.loaded ? (summary?.total ?? 0) : '-'}
+          value={replay.loaded ? (summary?.total ?? 0) : '-'}
           hint={summary === null
             ? '最近 24 小时'
             : `最近 24 小时 · 成功 ${summary.success} · 未命中 ${summary.miss}`}

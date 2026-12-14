@@ -2,7 +2,6 @@ import { defineService, StatefulService } from '@taicode/common-web/core'
 
 import {
   cancelTestRun,
-  clearReplayRequests,
   createGateway,
   createTestTask,
   deleteGateway,
@@ -16,7 +15,6 @@ import {
   listCassette,
   listDataset,
   listGateway,
-  listReplayRequest,
   listTestRun,
   listTestTask,
   listTimingProfile,
@@ -41,7 +39,6 @@ import type {
   ListCassetteResponse,
   ListDatasetResponse,
   ListGatewayResponse,
-  ListReplayRequestResponse,
   ListTestRunResponse,
   ListTestTaskResponse,
   ListTimingProfileResponse,
@@ -60,7 +57,6 @@ export type DatasetList = ApiData<ListDatasetResponse>
 export type DatasetProtocol = DatasetList['protocols'][number]
 export type DatasetView = DatasetList['list'][number]
 export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
-export type ReplayRequestRow = ApiData<ListReplayRequestResponse>['list'][number]
 export type ReplaySummary = ApiData<GetReplaySummaryResponse>
 export type RunSample = TestRunDetail['requests'][number]
 export type RunSummary = TestRunView['summary']
@@ -79,10 +75,9 @@ export type UpsertTimingProfileInput = UpsertTimingProfileData['body']
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type RunExportResult = ApiData<ExportTestRunResponse>
 
-export interface ObservationsState {
+export interface ReplaySummaryState {
   readonly hours: number
   readonly summary: ReplaySummary | null
-  readonly rows: readonly ReplayRequestRow[]
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -128,7 +123,7 @@ export interface ProfilesState {
 }
 
 export interface MimicaiState {
-  readonly observations: ObservationsState
+  readonly replay: ReplaySummaryState
   readonly gateways: GatewaysState
   readonly tasks: TasksState
   readonly reports: ReportsState
@@ -142,10 +137,9 @@ export interface LoadOptions {
 }
 
 const INITIAL_STATE: MimicaiState = {
-  observations: {
+  replay: {
     hours: 24,
     summary: null,
-    rows: [],
     loading: false,
     loaded: false,
     error: null,
@@ -188,7 +182,7 @@ const INITIAL_STATE: MimicaiState = {
 
 export class MimicaiService extends StatefulService<MimicaiState> {
   private state: MimicaiState = INITIAL_STATE
-  private observationsRequest = 0
+  private replayRequest = 0
   private gatewaysRequest = 0
   private tasksRequest = 0
   private reportsRequest = 0
@@ -203,10 +197,10 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return this.state
   }
 
-  private updateObservations(patch: Partial<ObservationsState>): void {
+  private updateReplay(patch: Partial<ReplaySummaryState>): void {
     this.state = {
       ...this.state,
-      observations: { ...this.state.observations, ...patch },
+      replay: { ...this.state.replay, ...patch },
     }
     this.emit()
   }
@@ -251,59 +245,36 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     this.emit()
   }
 
-  async loadObservations(
-    hours: number = this.state.observations.hours,
+  async loadReplaySummary(
+    hours: number = this.state.replay.hours,
     options: LoadOptions = {},
   ): Promise<void> {
-    const request = ++this.observationsRequest
+    const request = ++this.replayRequest
     if (options.silent === true) {
-      this.updateObservations({ hours })
+      this.updateReplay({ hours })
     } else {
-      this.updateObservations({ hours, loading: true, error: null })
+      this.updateReplay({ hours, loading: true, error: null })
     }
 
     try {
-      const [summaryResponse, listResponse] = await Promise.all([
-        getReplaySummary({
-          client: this.mimicai,
-          body: { hours },
-          throwOnError: true,
-        }),
-        listReplayRequest({
-          client: this.mimicai,
-          body: { limit: 200 },
-          throwOnError: true,
-        }),
-      ])
-
-      if (request !== this.observationsRequest) return
-      this.updateObservations({
+      const summaryResponse = await getReplaySummary({
+        client: this.mimicai,
+        body: { hours },
+        throwOnError: true,
+      })
+      if (request !== this.replayRequest) return
+      this.updateReplay({
         summary: summaryResponse.data.data,
-        rows: listResponse.data.data.list,
         loading: false,
         loaded: true,
         error: null,
       })
     } catch (cause) {
-      if (request === this.observationsRequest) {
-        this.updateObservations({ loading: false, error: cause })
+      if (request === this.replayRequest) {
+        this.updateReplay({ loading: false, error: cause })
       }
       throw cause
     }
-  }
-
-  async clearReplayRequests(): Promise<number> {
-    const response = await clearReplayRequests({
-      client: this.mimicai,
-      throwOnError: true,
-    })
-    const deleted = response.data.data.deleted
-    try {
-      await this.loadObservations()
-    } catch {
-      // 清空已经成功；刷新失败由 observations.error 呈现，不覆盖成功结果。
-    }
-    return deleted
   }
 
   async loadTasks(options: LoadOptions = {}): Promise<void> {

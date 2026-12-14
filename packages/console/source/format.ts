@@ -115,16 +115,3 @@ export function taskModeLabel(mode: string): string {
       return mode
   }
 }
-
-export function observationStatusLabel(status: string): string {
-  switch (status.toLowerCase()) {
-    case 'success':
-      return '成功'
-    case 'miss':
-      return '未命中'
-    case 'error':
-      return '错误'
-    default:
-      return status
-  }
-}

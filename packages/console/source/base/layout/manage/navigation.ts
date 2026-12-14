@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import {
-  Activity,
   BarChart3,
   Database,
   Gauge,
@@ -22,13 +21,6 @@ export const navigationGroups: readonly NavigationGroup[] = [
     title: '工作台',
     items: [
       { title: '概览', url: '/overview', icon: LayoutDashboard },
-    ],
-  },
-  {
-    key: 'observe',
-    title: '观测',
-    items: [
-      { title: '请求观测', url: '/observations', icon: Activity },
     ],
   },
   {
