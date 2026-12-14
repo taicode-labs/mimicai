@@ -5,13 +5,12 @@ import {
   BarChart3Icon,
   CheckCircle2Icon,
   DatabaseIcon,
-  GaugeIcon,
   ListChecksIcon,
   PlayIcon,
+  RadioTowerIcon,
   RefreshCwIcon,
   ServerIcon,
   TimerIcon,
-  ZapIcon,
 } from 'lucide-react'
 
 import { useNavigate, useServiceState } from '@taicode/common-web/core'
@@ -22,6 +21,8 @@ import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { formatMs, formatPercent, formatSpeed } from '@root/format'
 import { useServices } from '@root/services/core'
+
+import type { MonitorView } from '@root/services/mimicai'
 
 const UPSTREAM_ADDRESSES = [
   {
@@ -40,26 +41,30 @@ const SETUP_STEPS = [
   {
     title: '创建目标网关',
     description: '登记网关名称、加密 API Key 与各协议入口，并把网关自己的 AI 上游指向 MimicAI。',
-    to: '/gateways',
-    action: '管理网关',
+    links: [{ label: '管理网关', to: '/gateways' }],
   },
   {
-    title: '准备测试数据',
-    description: '安装内置、官方或上传的 cassette，并按需配置可复用的时延预设。',
-    to: '/datasets',
-    action: '管理测试数据',
+    title: '准备测试资源',
+    description: '安装内置、官方或上传的 cassette，并按需配置可复用的延迟、生成速度预设。',
+    links: [
+      { label: '测试数据', to: '/datasets' },
+      { label: '时延预设', to: '/profiles' },
+    ],
   },
   {
     title: '创建测试任务',
     description: '从已有网关中选择目标网关，再配置协议、模型、测试数据、负载与基础延迟探测。',
-    to: '/tasks',
-    action: '管理测试任务',
+    links: [{ label: '管理测试任务', to: '/tasks' }],
   },
   {
     title: '运行并分析报告',
     description: '手动运行或等待定时触发，MimicAI 会自动打开报告并持续刷新到任务结束。',
-    to: '/reports',
-    action: '查看测试报告',
+    links: [{ label: '测试报告', to: '/reports' }],
+  },
+  {
+    title: '持续监控网关',
+    description: '按均匀间隔持续采样关键网关，滚动统计最近 n 天的成功率、网关延迟与速度。',
+    links: [{ label: '实时监控', to: '/monitors' }],
   },
 ] as const
 
@@ -91,15 +96,33 @@ const FLOW_STEPS = [
   },
 ] as const
 
+function weightedAverage(
+  monitors: readonly MonitorView[],
+  value: (monitor: MonitorView) => number | null,
+  weight: (monitor: MonitorView) => number,
+): number | null {
+  let sum = 0
+  let totalWeight = 0
+  for (const monitor of monitors) {
+    const current = value(monitor)
+    const currentWeight = weight(monitor)
+    if (current === null || currentWeight <= 0) continue
+    sum += current * currentWeight
+    totalWeight += currentWeight
+  }
+  return totalWeight === 0 ? null : sum / totalWeight
+}
+
 export function OverviewPage() {
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { replay, tasks, reports, datasets } = useServiceState(mimicaiService)
+  const { monitors, gateways, tasks, reports, datasets } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
 
   useEffect(() => {
     void Promise.allSettled([
-      mimicaiService.loadReplaySummary(24),
+      mimicaiService.loadMonitors(),
+      mimicaiService.loadGateways(),
       mimicaiService.loadTasks(),
       mimicaiService.loadReports(),
       mimicaiService.loadDatasets(),
@@ -110,7 +133,8 @@ export function OverviewPage() {
     setRefreshing(true)
     try {
       await Promise.allSettled([
-        mimicaiService.loadReplaySummary(replay.hours),
+        mimicaiService.loadMonitors(),
+        mimicaiService.loadGateways(),
         mimicaiService.loadTasks(),
         mimicaiService.loadReports(),
         mimicaiService.loadDatasets(),
@@ -120,9 +144,24 @@ export function OverviewPage() {
     }
   }
 
-  const summary = replay.summary
+  const enabledMonitors = monitors.monitors.filter((monitor) => monitor.enabled)
+  const sampleTotal = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.total, 0)
+  const sampleSuccess = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.success, 0)
+  const sampleFailed = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.failed, 0)
+  const monitorSuccessRate = sampleTotal === 0 ? null : sampleSuccess / sampleTotal
+  const gatewayLatencyAverage = weightedAverage(
+    monitors.monitors,
+    (monitor) => monitor.summary.gatewayLatencyAvgMs,
+    (monitor) => monitor.summary.success,
+  )
+  const generationSpeedAverage = weightedAverage(
+    monitors.monitors,
+    (monitor) => monitor.summary.generationSpeedAvg,
+    (monitor) => monitor.summary.success,
+  )
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length
-  const hasPartialError = replay.error !== null
+  const hasPartialError = monitors.error !== null
+    || gateways.error !== null
     || tasks.error !== null
     || reports.error !== null
     || datasets.error !== null
@@ -130,7 +169,7 @@ export function OverviewPage() {
   return (
     <ManageContent
       title="概览"
-      description="查看最近回放情况，并快速把目标网关接入 MimicAI 测试链路。"
+      description="查看测试与实时监控状态，并快速把目标网关接入 MimicAI 测试链路。"
       toolbar={(
         <Button
           type="button"
@@ -153,31 +192,39 @@ export function OverviewPage() {
 
       <StatGroup columns={4}>
         <Stat
-          label="最近请求"
-          value={replay.loaded ? (summary?.total ?? 0) : '-'}
-          hint={summary === null
-            ? '最近 24 小时'
-            : `最近 24 小时 · 成功 ${summary.success} · 未命中 ${summary.miss}`}
+          label="启用监控"
+          value={monitors.loaded ? `${enabledMonitors.length}/${monitors.monitors.length}` : '-'}
+          hint={monitors.loaded
+            ? `${enabledMonitors.length} 个按固定间隔持续采样`
+            : '等待加载实时监控'}
+          icon={RadioTowerIcon}
+          onClick={() => navigate({ to: '/monitors' })}
+        />
+        <Stat
+          label="窗口内样本"
+          value={monitors.loaded ? sampleTotal : '-'}
+          hint={monitors.loaded
+            ? `成功 ${sampleSuccess} · 失败 ${sampleFailed}`
+            : '按各监控配置的窗口汇总'}
           icon={ActivityIcon}
+          onClick={() => navigate({ to: '/monitors' })}
         />
         <Stat
-          label="匹配成功率"
-          value={formatPercent(summary?.matchRate ?? null)}
-          hint={summary === null ? '等待回放请求' : `错误 ${summary.error} 条`}
-          tone={summary?.error ? 'warning' : summary === null ? 'default' : 'success'}
+          label="监控成功率"
+          value={formatPercent(monitorSuccessRate)}
+          hint={sampleTotal === 0 ? '等待监控采样' : `最近 ${sampleTotal} 次正式采样`}
+          tone={sampleFailed > 0 ? 'warning' : sampleTotal > 0 ? 'success' : 'default'}
           icon={CheckCircle2Icon}
+          onClick={() => navigate({ to: '/monitors' })}
         />
         <Stat
-          label="延迟 P50"
-          value={formatMs(summary?.latencyP50Ms ?? null)}
-          hint={`P95 ${formatMs(summary?.latencyP95Ms ?? null)}`}
+          label="平均网关延迟"
+          value={formatMs(gatewayLatencyAverage)}
+          hint={sampleSuccess === 0
+            ? '等待成功样本'
+            : `加权生成速度 ${formatSpeed(generationSpeedAverage)}`}
           icon={TimerIcon}
-        />
-        <Stat
-          label="平均生成速度"
-          value={formatSpeed(summary?.generationSpeedAvg ?? null)}
-          hint={`吞吐速度 ${formatSpeed(summary?.throughputSpeedAvg ?? null)}`}
-          icon={ZapIcon}
+          onClick={() => navigate({ to: '/monitors' })}
         />
       </StatGroup>
 
@@ -190,7 +237,7 @@ export function OverviewPage() {
           <div>
             <h3 className="text-ui-sm font-semibold text-foreground">MimicAI 如何完成一次测试</h3>
             <p className="mt-0.5 text-ui-xs text-muted-foreground">
-              请求会完整经过目标网关；MimicAI 记录逐请求数据，并在报告中扣除自身注入的延迟和基础链路耗时。
+              请求会完整经过目标网关；MimicAI 记录逐请求数据，并在报告和监控中扣除自身注入的延迟与基础链路耗时。
             </p>
           </div>
 
@@ -224,6 +271,27 @@ export function OverviewPage() {
             基础延迟探测不增加空接口：MimicAI 在正式协议入口收到{' '}
             <code className="font-mono text-foreground">x-mimicai-baseline: 1</code>{' '}
             后立即返回合法的最小响应，目标网关不需要额外适配路径。
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            <div className="min-w-0 rounded-(--radius-ui-md) bg-muted/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
+                <ListChecksIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                固定测试任务
+              </div>
+              <p className="mt-1 text-ui-2xs leading-4 text-muted-foreground">
+                按并发与固定请求数发起测试，逐请求实时落库，可导出 Markdown 报告与 CSV 原始数据。
+              </p>
+            </div>
+            <div className="min-w-0 rounded-(--radius-ui-md) bg-muted/40 px-3 py-2.5">
+              <div className="flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
+                <RadioTowerIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                实时监控
+              </div>
+              <p className="mt-1 text-ui-2xs leading-4 text-muted-foreground">
+                按均匀时间网格持续发送单请求，滚动统计最近 n 天表现，不补发停机期间的积压请求。
+              </p>
+            </div>
           </div>
         </section>
 
@@ -287,7 +355,9 @@ export function OverviewPage() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <div>
               <h3 className="text-ui-sm font-semibold text-foreground">接入流程</h3>
-              <p className="mt-0.5 text-ui-xs text-muted-foreground">四步完成一次经过目标网关的可重复测试。</p>
+              <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                从接入网关到固定任务或持续监控，按步骤建立可重复的测试链路。
+              </p>
             </div>
             <Button asChild size="sm">
               <RouterNavigationLink to="/tasks">
@@ -297,7 +367,7 @@ export function OverviewPage() {
             </Button>
           </div>
 
-          <ol className="grid gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
+          <ol className="grid gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
             {SETUP_STEPS.map((step, index) => (
               <li key={step.title} className="min-w-0 border-t border-border pt-3">
                 <div className="flex items-center gap-2">
@@ -307,13 +377,18 @@ export function OverviewPage() {
                   <h4 className="min-w-0 truncate text-ui-sm font-medium text-foreground">{step.title}</h4>
                 </div>
                 <p className="mt-1.5 min-h-10 text-ui-xs leading-5 text-muted-foreground">{step.description}</p>
-                <RouterNavigationLink
-                  to={step.to}
-                  className="mt-1 inline-flex items-center gap-1 text-ui-xs font-medium text-(--cf-primary) outline-none transition-colors hover:underline focus-visible:rounded-(--radius-ui-xs) focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {step.action}
-                  <ArrowRightIcon className="size-3" aria-hidden="true" />
-                </RouterNavigationLink>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                  {step.links.map((link) => (
+                    <RouterNavigationLink
+                      key={link.to}
+                      to={link.to}
+                      className="inline-flex items-center gap-1 text-ui-xs font-medium text-(--cf-primary) outline-none transition-colors hover:underline focus-visible:rounded-(--radius-ui-xs) focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {link.label}
+                      <ArrowRightIcon className="size-3" aria-hidden="true" />
+                    </RouterNavigationLink>
+                  ))}
+                </div>
               </li>
             ))}
           </ol>
@@ -326,6 +401,13 @@ export function OverviewPage() {
           <p className="mt-0.5 text-ui-xs text-muted-foreground">点击指标进入对应的管理页面。</p>
         </div>
         <StatGroup columns={4}>
+          <Stat
+            label="目标网关"
+            value={gateways.loaded ? gateways.gateways.length : '-'}
+            hint="统一维护名称、协议入口与加密鉴权"
+            icon={ServerIcon}
+            onClick={() => navigate({ to: '/gateways' })}
+          />
           <Stat
             label="测试任务"
             value={tasks.loaded ? tasks.tasks.length : '-'}
@@ -343,16 +425,11 @@ export function OverviewPage() {
           <Stat
             label="已安装数据"
             value={datasets.loaded ? (installedDatasets ?? 0) : '-'}
-            hint={datasets.data === null ? '等待加载' : `共 ${datasets.data.list.length} 个可用数据集`}
+            hint={datasets.data === null
+              ? '等待加载'
+              : `共 ${datasets.data.list.length} 个可用 · 时延预设 ${tasks.profiles.length} 个`}
             icon={DatabaseIcon}
             onClick={() => navigate({ to: '/datasets' })}
-          />
-          <Stat
-            label="时延预设"
-            value={tasks.loaded ? tasks.profiles.length : '-'}
-            hint="可复用延迟与速度"
-            icon={GaugeIcon}
-            onClick={() => navigate({ to: '/profiles' })}
           />
         </StatGroup>
       </section>
