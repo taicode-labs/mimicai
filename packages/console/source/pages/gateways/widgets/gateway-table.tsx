@@ -25,15 +25,17 @@ export function GatewayTable(props: GatewayTableProps) {
   const columns: readonly DataTableColumn<GatewayView>[] = [
     {
       key: 'name',
-      header: '网关名称',
-      minWidth: 190,
+      header: '网关',
+      minWidth: 210,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[280px] items-center gap-2">
+        <div className="flex min-w-0 max-w-[280px] items-center gap-1.5">
           <GatewayReference
             name={row.name}
+            description={row.description ?? '目标网关引用'}
             fields={[
-              { label: '协议入口', value: row.endpoints.map((item) => item.protocol).join('、') },
+              { label: '网关标识', value: row.id, mono: true },
+              { label: '协议数量', value: `${row.endpoints.length} 个` },
               { label: 'API Key', value: row.apiKeySet ? '已配置（不可读取）' : '未配置' },
               { label: '引用任务', value: `${row.taskCount} 个` },
             ]}
@@ -60,28 +62,26 @@ export function GatewayTable(props: GatewayTableProps) {
       ),
     },
     {
-      key: 'apiKey',
-      header: '鉴权',
-      minWidth: 104,
-      sortValue: (row) => row.apiKeySet ? '1' : '0',
+      key: 'status',
+      header: '接入状态',
+      minWidth: 150,
+      sortValue: (row) => `${row.apiKeySet ? '1' : '0'}:${row.taskCount}`,
       cell: (row) => (
-        <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
-          {row.apiKeySet ? '已配置' : '未配置'}
-        </StatusText>
+        <div className="flex min-w-0 flex-col items-start gap-0.5">
+          <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
+            API Key {row.apiKeySet ? '已配置' : '未配置'}
+          </StatusText>
+          <span className="text-ui-xs text-muted-foreground">
+            {row.taskCount} 个任务引用
+          </span>
+        </div>
       ),
-    },
-    {
-      key: 'tasks',
-      header: '引用任务',
-      align: 'right',
-      minWidth: 88,
-      sortValue: (row) => row.taskCount,
-      cell: (row) => <span className="font-mono">{row.taskCount}</span>,
     },
     {
       key: 'updated',
       header: '更新时间',
       minWidth: 132,
+      defaultHidden: true,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">

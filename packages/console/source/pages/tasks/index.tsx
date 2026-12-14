@@ -222,6 +222,7 @@ export function TasksPage() {
 
       <TaskTable
         tasks={filtered}
+        protocols={tasks.protocols}
         totalCount={tasks.tasks.length}
         loading={tasks.loading}
         runningTaskId={runningTaskId}

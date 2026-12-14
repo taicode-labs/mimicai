@@ -1,7 +1,7 @@
-import { DatabaseIcon, DownloadIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { ArrowRightIcon, DatabaseIcon, DownloadIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
-import { ProtocolReference } from '@root/base/reference'
+import { DatasetReference, ProtocolReference } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
@@ -26,12 +26,6 @@ function originLabel(origin: DatasetView['origin']): string {
   return '内置'
 }
 
-function originVariant(origin: DatasetView['origin']): 'info' | 'warning' | 'secondary' {
-  if (origin === 'official') return 'info'
-  if (origin === 'upload') return 'warning'
-  return 'secondary'
-}
-
 export function DatasetTable(props: DatasetTableProps) {
   const { datasets, protocols, totalCount, loading, busyDatasetId, onInstall, onDelete } = props
   const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
@@ -39,33 +33,36 @@ export function DatasetTable(props: DatasetTableProps) {
   const columns: readonly DataTableColumn<DatasetView>[] = [
     {
       key: 'dataset',
-      header: '数据集',
-      minWidth: 210,
+      header: '测试数据',
+      minWidth: 270,
       sortValue: (row) => row.title,
-      cell: (row) => (
-        <div className="min-w-0 max-w-[240px]">
-          <div className="truncate font-medium" title={row.title}>{row.title}</div>
-          <div className="truncate font-mono text-ui-xs text-muted-foreground" title={row.name}>{row.name}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'description',
-      header: '描述',
-      minWidth: 220,
-      cell: (row) => (
-        <span
-          className="block max-w-[280px] truncate text-ui-sm text-muted-foreground"
-          title={row.description ?? undefined}
-        >
-          {row.description ?? '—'}
-        </span>
-      ),
+      cell: (row) => {
+        const protocol = protocolById.get(row.protocol)
+        return (
+          <DatasetReference
+            name={row.name}
+            label={row.title}
+            description={row.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
+            fields={[
+              { label: '协议', value: row.protocolTitle || protocol?.title || row.protocol },
+              { label: '版本', value: `v${row.version}` },
+              { label: '模型', value: row.models.length === 0 ? '—' : row.models.join('、') },
+              { label: '条目数', value: row.installed ? row.installedEntryCount ?? row.entryCount ?? '—' : row.entryCount ?? '—' },
+              {
+                label: '请求 / 响应',
+                value: `${formatBytes(row.requestBytes)} → ${formatBytes(row.responseBytes)}`,
+                mono: true,
+              },
+              { label: '文件', value: row.file === '' ? '本地上传' : row.file, mono: true },
+            ]}
+          />
+        )
+      },
     },
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 200,
+      minWidth: 178,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -87,71 +84,83 @@ export function DatasetTable(props: DatasetTableProps) {
       },
     },
     {
-      key: 'version',
-      header: '版本',
-      minWidth: 104,
-      sortValue: (row) => row.version,
+      key: 'entries',
+      header: '条目',
+      align: 'right',
+      minWidth: 70,
+      sortValue: (row) => row.installed ? row.installedEntryCount ?? row.entryCount ?? 0 : row.entryCount ?? 0,
       cell: (row) => (
-        <div className="font-mono text-ui-xs">
-          <div>v{row.version}</div>
-          {row.installed && row.installedVersion !== null && row.installedVersion !== row.version ? (
-            <div className="text-muted-foreground">已安装 v{row.installedVersion}</div>
-          ) : null}
-        </div>
+        <span className="font-mono">
+          {(row.installed ? row.installedEntryCount ?? row.entryCount : row.entryCount) ?? '-'}
+        </span>
       ),
     },
     {
       key: 'traffic',
-      header: '请求 / 响应',
-      minWidth: 132,
+      header: '请求 → 响应',
+      minWidth: 138,
       sortValue: (row) => row.requestBytes + row.responseBytes,
       cell: (row) => (
-        <div className="font-mono text-ui-xs leading-5">
-          <div>请求 {formatBytes(row.requestBytes)}</div>
-          <div className="text-muted-foreground">响应 {formatBytes(row.responseBytes)}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'source',
-      header: '来源',
-      minWidth: 88,
-      sortValue: (row) => row.origin,
-      cell: (row) => (
-        <Badge variant={originVariant(row.origin)}>{originLabel(row.origin)}</Badge>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-ui-xs">
+          <span>{formatBytes(row.requestBytes)}</span>
+          <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span>{formatBytes(row.responseBytes)}</span>
+        </span>
       ),
     },
     {
       key: 'status',
       header: '状态',
-      minWidth: 96,
+      minWidth: 160,
       sortValue: (row) => row.installed ? (row.updateAvailable ? '2' : '1') : '0',
-      cell: (row) => (row.installed
-        ? row.updateAvailable
-          ? <StatusText tone="warning">可更新</StatusText>
-          : <StatusText tone="success">已安装</StatusText>
-        : <StatusText tone="neutral">未安装</StatusText>),
-    },
-    {
-      key: 'entries',
-      header: '条目数',
-      align: 'right',
-      minWidth: 84,
-      sortValue: (row) => row.installed ? row.installedEntryCount ?? row.entryCount : row.entryCount,
-      cell: (row) => (
-        <span className="font-mono">
-          {row.installed ? (row.installedEntryCount ?? '-') : (row.entryCount ?? '-')}
-        </span>
-      ),
+      cell: (row) => {
+        const currentVersion = row.installed ? row.installedVersion ?? row.version : row.version
+        const versionLabel = row.installed && row.updateAvailable
+          ? row.installedVersion !== null && row.installedVersion !== row.version
+            ? `v${row.installedVersion} → v${row.version}`
+            : `v${row.version} · 内容更新`
+          : `v${currentVersion}`
+        const meta = `${originLabel(row.origin)} · ${versionLabel}`
+        return (
+          <div className="flex min-w-0 flex-col items-start gap-0.5">
+            {row.installed
+              ? row.updateAvailable
+                ? <StatusText tone="warning">可更新</StatusText>
+                : <StatusText tone="success">已安装</StatusText>
+              : <StatusText tone="neutral">未安装</StatusText>}
+            <span
+              className="block max-w-full truncate text-ui-xs text-muted-foreground"
+              title={meta}
+            >
+              {meta}
+            </span>
+          </div>
+        )
+      },
     },
     {
       key: 'updated',
       header: '安装时间',
       minWidth: 132,
+      defaultHidden: true,
       sortValue: (row) => row.installedUpdatedTime ?? '',
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
           {formatDate(row.installedUpdatedTime)}
+        </span>
+      ),
+    },
+    {
+      key: 'description',
+      header: '描述',
+      minWidth: 220,
+      defaultHidden: true,
+      cell: (row) => (
+        <span
+          className="block max-w-[280px] truncate text-ui-sm text-muted-foreground"
+          title={row.description ?? undefined}
+        >
+          {row.description ?? '—'}
         </span>
       ),
     },

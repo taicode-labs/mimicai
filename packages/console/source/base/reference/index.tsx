@@ -17,11 +17,12 @@ export function protocolLabel(protocol: string): string {
 interface ProtocolReferenceProps {
   readonly protocol: string
   readonly label?: string
+  readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
 export function ProtocolReference(props: ProtocolReferenceProps) {
-  const { protocol, label, fields = [] } = props
+  const { protocol, label, description = 'AI 协议引用', fields = [] } = props
   const display = label ?? protocolLabel(protocol)
 
   return (
@@ -30,7 +31,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
       toneKey={protocol}
       detail={{
         title: display,
-        description: 'AI 协议引用',
+        description,
         fields: [
           { label: '协议标识', value: protocol, mono: true },
           ...fields,
@@ -45,11 +46,12 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
 
 interface CassetteReferenceProps {
   readonly name: string
+  readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
 export function CassetteReference(props: CassetteReferenceProps) {
-  const { name, fields = [] } = props
+  const { name, description = '回放测试数据引用', fields = [] } = props
 
   return (
     <ReferenceTag
@@ -58,7 +60,7 @@ export function CassetteReference(props: CassetteReferenceProps) {
       toneKey={name}
       detail={{
         title: name,
-        description: '回放测试数据引用',
+        description,
         fields: [
           { label: '数据集标识', value: name, mono: true },
           ...fields,
@@ -73,11 +75,12 @@ export function CassetteReference(props: CassetteReferenceProps) {
 
 interface ProfileReferenceProps {
   readonly name: string
+  readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
 export function ProfileReference(props: ProfileReferenceProps) {
-  const { name, fields = [] } = props
+  const { name, description = '时延预设引用', fields = [] } = props
 
   return (
     <ReferenceTag
@@ -86,7 +89,7 @@ export function ProfileReference(props: ProfileReferenceProps) {
       toneKey={name}
       detail={{
         title: name,
-        description: '时延预设引用',
+        description,
         fields: [
           { label: '预设标识', value: name, mono: true },
           ...fields,
@@ -101,11 +104,12 @@ export function ProfileReference(props: ProfileReferenceProps) {
 
 interface GatewayReferenceProps {
   readonly name: string
+  readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
 export function GatewayReference(props: GatewayReferenceProps) {
-  const { name, fields = [] } = props
+  const { name, description = '目标网关引用', fields = [] } = props
 
   return (
     <ReferenceTag
@@ -113,7 +117,7 @@ export function GatewayReference(props: GatewayReferenceProps) {
       toneKey={name}
       detail={{
         title: name,
-        description: '目标网关引用',
+        description,
         fields: [
           { label: '网关名称', value: name },
           ...fields,
@@ -122,6 +126,35 @@ export function GatewayReference(props: GatewayReferenceProps) {
       }}
     >
       {name}
+    </ReferenceTag>
+  )
+}
+
+interface DatasetReferenceProps {
+  readonly name: string
+  readonly label?: string
+  readonly description?: string
+  readonly fields?: readonly ReferenceTagDetailField[]
+}
+
+export function DatasetReference(props: DatasetReferenceProps) {
+  const { name, label, description = '测试数据集引用', fields = [] } = props
+
+  return (
+    <ReferenceTag
+      truncate
+      toneKey={name}
+      detail={{
+        title: label ?? name,
+        description,
+        fields: [
+          { label: '数据集标识', value: name, mono: true },
+          ...fields,
+        ],
+        copyValue: name,
+      }}
+    >
+      {label ?? name}
     </ReferenceTag>
   )
 }

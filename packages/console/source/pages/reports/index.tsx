@@ -29,13 +29,17 @@ export function ReportsPage() {
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { reports } = useServiceState(mimicaiService)
+  const { gateways, reports } = useServiceState(mimicaiService)
   const [keyword, setKeyword] = useState('')
+  const [gatewayId, setGatewayId] = useState<string | undefined>()
   const [status, setStatus] = useState<ReportStatus | undefined>()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   useEffect(() => {
-    void mimicaiService.loadReports().catch(() => {})
+    void Promise.all([
+      mimicaiService.loadReports(),
+      mimicaiService.loadGateways(),
+    ]).catch(() => {})
   }, [mimicaiService])
 
   const hasActiveRun = reports.runs.some((run) => isRunActive(run.status))
@@ -51,14 +55,15 @@ export function ReportsPage() {
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
     return reports.runs.filter((run) => {
+      if (gatewayId !== undefined && run.gatewayId !== gatewayId) return false
       if (status !== undefined && run.status.toLocaleLowerCase() !== status.toLocaleLowerCase()) return false
       if (needle === '') return true
-      return [run.taskName, run.id, run.trigger, run.status]
+      return [run.taskName, run.id, run.trigger, run.status, run.gatewayName]
         .some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [keyword, reports.runs, status])
+  }, [gatewayId, keyword, reports.runs, status])
 
-  const filtering = keyword.trim() !== '' || status !== undefined
+  const filtering = keyword.trim() !== '' || gatewayId !== undefined || status !== undefined
 
   async function cancelRun(run: TestRunView) {
     setCancellingId(run.id)
@@ -73,6 +78,19 @@ export function ReportsPage() {
   }
 
   const fields = [
+    createSelectFilterField({
+      key: 'gateway',
+      label: '目标网关',
+      value: gatewayId,
+      options: gateways.gateways.map((gateway) => ({
+        value: gateway.id,
+        label: gateway.name,
+      })),
+      onChange: (value) => setGatewayId(value as string | undefined),
+      allLabel: '全部网关',
+      defaultActive: true,
+      editorWidth: 240,
+    }),
     createSelectFilterField({
       key: 'status',
       label: '报告状态',
@@ -94,7 +112,7 @@ export function ReportsPage() {
       label: '关键词',
       value: keyword,
       onChange: setKeyword,
-      inputPlaceholder: '搜索任务名称、报告编号或触发方式',
+      inputPlaceholder: '搜索任务、网关、报告编号或触发方式',
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
@@ -115,6 +133,7 @@ export function ReportsPage() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
+                setGatewayId(undefined)
                 setStatus(undefined)
                 setKeyword('')
               }}
@@ -129,7 +148,12 @@ export function ReportsPage() {
         <RefreshButton
           label="刷新"
           loading={reports.loading}
-          onClick={() => { void mimicaiService.loadReports().catch(() => {}) }}
+          onClick={() => {
+            void Promise.all([
+              mimicaiService.loadReports(),
+              mimicaiService.loadGateways(),
+            ]).catch(() => {})
+          }}
         />
       )}
     >

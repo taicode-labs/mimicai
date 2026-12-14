@@ -9,7 +9,7 @@ import {
 
 import { useCore, useNavigate, type WebRouteComponentProps } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
-import { LoadingState, Stat, StatGroup, StatusText, SurfaceCard } from '@taicode/common-web/components'
+import { IdCell, LoadingState, Stat, StatGroup, StatusText, SurfaceCard } from '@taicode/common-web/components'
 import { JsonView } from '@taicode/common-web/components/json-view'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
@@ -289,7 +289,7 @@ export function ReportDetailPage({ params }: WebRouteComponentProps<'reports/:ru
           <Badge variant={detail.trigger === 'schedule' || detail.trigger === 'scheduled' ? 'info' : 'secondary'}>
             {runTriggerLabel(detail.trigger)}
           </Badge>
-          <span className="font-mono text-ui-xs text-muted-foreground">{detail.id}</span>
+          <IdCell value={detail.id} />
         </span>
       )}
       toolbar={(

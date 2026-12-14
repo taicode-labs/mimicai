@@ -21,10 +21,11 @@ import {
   taskModeLabel,
 } from '@root/format'
 
-import type { TestTaskView } from '@root/services/mimicai'
+import type { DatasetProtocol, TestTaskView } from '@root/services/mimicai'
 
 interface TaskTableProps {
   readonly tasks: readonly TestTaskView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
   readonly runningTaskId: string | null
@@ -38,6 +39,7 @@ interface TaskTableProps {
 export function TaskTable(props: TaskTableProps) {
   const {
     tasks,
+    protocols,
     totalCount,
     loading,
     runningTaskId,
@@ -47,67 +49,93 @@ export function TaskTable(props: TaskTableProps) {
     onDelete,
     onCreate,
   } = props
+  const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
   const columns: readonly DataTableColumn<TestTaskView>[] = [
     {
       key: 'name',
-      header: '任务名称',
-      minWidth: 180,
+      header: '任务',
+      minWidth: 200,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[240px] items-center gap-2">
-          <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
-          {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
-          {row.enabled ? null : <Badge variant="secondary" className="shrink-0">已停用</Badge>}
+        <div className="flex min-w-0 max-w-[230px] flex-col items-start gap-1">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
+            <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
+            {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
+            {row.enabled ? null : <Badge variant="secondary" className="shrink-0">已停用</Badge>}
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 text-ui-xs text-muted-foreground">
+            {row.lastRunStatus === null ? (
+              <span>尚未运行</span>
+            ) : (
+              <StatusText tone={statusTone(row.lastRunStatus)}>
+                {runStatusLabel(row.lastRunStatus)}
+              </StatusText>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>{taskModeLabel(row.mode)}</span>
+          </div>
         </div>
       ),
     },
     {
       key: 'target',
       header: '目标网关',
-      minWidth: 190,
+      minWidth: 142,
       sortValue: (row) => row.gatewayName,
       cell: (row) => (
         <GatewayReference
           name={row.gatewayName}
           fields={[
             { label: '网关标识', value: row.gatewayId, mono: true },
-            { label: '当前协议', value: row.protocol, mono: true },
+            ...(row.description ? [{ label: '任务说明', value: row.description }] : []),
           ]}
         />
       ),
     },
     {
-      key: 'model',
-      header: '模型',
-      minWidth: 150,
-      sortValue: (row) => row.model,
-      cell: (row) => (
-        <span className="block max-w-[180px] truncate font-mono text-ui-xs" title={row.model}>
-          {row.model}
-        </span>
-      ),
-    },
-    {
-      key: 'protocol',
-      header: '协议',
-      minWidth: 180,
-      sortValue: (row) => row.protocol,
-      cell: (row) => <ProtocolReference protocol={row.protocol} />,
-    },
-    {
-      key: 'cassette',
-      header: '测试数据',
-      minWidth: 180,
-      sortValue: (row) => row.cassetteName ?? '',
-      cell: (row) => row.cassetteName === null
-        ? <span className="text-ui-xs text-muted-foreground">通用 Prompt</span>
-        : <CassetteReference name={row.cassetteName} />,
+      key: 'request',
+      header: '请求配置',
+      minWidth: 242,
+      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
+      cell: (row) => {
+        const protocol = protocolById.get(row.protocol)
+        return (
+          <div className="flex min-w-0 max-w-[290px] flex-col items-start gap-1">
+            <ProtocolReference
+              protocol={row.protocol}
+              label={protocol?.title}
+              fields={[
+                { label: '模型', value: row.model, mono: true },
+                { label: '请求路径', value: row.path, mono: true },
+                { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
+                { label: '测试数据', value: row.cassetteName ?? '通用 Prompt', mono: row.cassetteName !== null },
+              ]}
+            />
+            <div className="flex min-w-0 max-w-full items-center gap-1.5">
+              <span
+                className="min-w-0 flex-1 truncate font-mono text-ui-xs text-muted-foreground"
+                title={row.model}
+              >
+                {row.model}
+              </span>
+              <span className="h-3 w-px shrink-0 bg-border" aria-hidden="true" />
+              <div className="max-w-[144px] min-w-0 shrink-0">
+                {row.cassetteName === null ? (
+                  <span className="text-ui-xs text-muted-foreground">通用 Prompt</span>
+                ) : (
+                  <CassetteReference name={row.cassetteName} />
+                )}
+              </div>
+            </div>
+          </div>
+        )
+      },
     },
     {
       key: 'profile',
       header: '时延预设',
-      minWidth: 170,
+      minWidth: 132,
       sortValue: (row) => row.profileName ?? '',
       cell: (row) => row.profileName === null
         ? <span className="text-ui-xs text-muted-foreground">自定义</span>
@@ -122,44 +150,19 @@ export function TaskTable(props: TaskTableProps) {
           ),
     },
     {
-      key: 'concurrency',
-      header: '并发',
+      key: 'load',
+      header: '负载',
       align: 'right',
-      minWidth: 72,
-      sortValue: (row) => row.concurrency,
-      cell: (row) => <span className="font-mono">{row.concurrency}</span>,
-    },
-    {
-      key: 'requests',
-      header: '请求数',
-      align: 'right',
-      minWidth: 80,
+      minWidth: 124,
       sortValue: (row) => row.totalRequests,
-      cell: (row) => <span className="font-mono">{row.totalRequests}</span>,
-    },
-    {
-      key: 'schedule',
-      header: '调度方式',
-      minWidth: 104,
-      sortValue: (row) => row.mode,
       cell: (row) => (
-        <Badge variant={row.mode === 'manual' ? 'secondary' : 'info'}>
-          {taskModeLabel(row.mode)}
-        </Badge>
+        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap">
+          <span className="font-mono text-ui-xs">
+            {row.concurrency} 并发 · {row.totalRequests} 次
+          </span>
+          <span className="text-ui-xs text-muted-foreground">预热 {row.warmupRequests}</span>
+        </div>
       ),
-    },
-    {
-      key: 'lastStatus',
-      header: '最近状态',
-      minWidth: 108,
-      sortValue: (row) => row.lastRunStatus ?? '',
-      cell: (row) => row.lastRunStatus === null
-        ? <span className="text-ui-xs text-muted-foreground">尚未运行</span>
-        : (
-            <StatusText tone={statusTone(row.lastRunStatus)}>
-              {runStatusLabel(row.lastRunStatus)}
-            </StatusText>
-          ),
     },
     {
       key: 'id',
@@ -193,14 +196,6 @@ export function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      key: 'gatewayId',
-      header: '网关 ID',
-      minWidth: 180,
-      defaultHidden: true,
-      sortValue: (row) => row.gatewayId,
-      cell: (row) => <IdCell value={row.gatewayId} />,
-    },
-    {
       key: 'streaming',
       header: '响应方式',
       minWidth: 104,
@@ -209,15 +204,6 @@ export function TaskTable(props: TaskTableProps) {
       cell: (row) => (
         <span className="text-ui-xs">{row.streaming ? 'SSE 流式' : 'JSON 非流式'}</span>
       ),
-    },
-    {
-      key: 'warmup',
-      header: '预热',
-      align: 'right',
-      minWidth: 72,
-      defaultHidden: true,
-      sortValue: (row) => row.warmupRequests,
-      cell: (row) => <span className="font-mono">{row.warmupRequests}</span>,
     },
     {
       key: 'expectedLatency',
@@ -294,6 +280,7 @@ export function TaskTable(props: TaskTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
+      minWidth: 232,
       canHide: false,
       draggable: false,
       pinRight: true,

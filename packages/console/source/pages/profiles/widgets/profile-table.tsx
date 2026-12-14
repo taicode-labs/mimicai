@@ -24,68 +24,59 @@ export function ProfileTable(props: ProfileTableProps) {
   const columns: readonly DataTableColumn<TimingProfile>[] = [
     {
       key: 'name',
-      header: '名称',
-      minWidth: 160,
+      header: '时延预设',
+      minWidth: 190,
       sortValue: (row) => row.name,
       cell: (row) => (
         <ProfileReference
           name={row.name}
+          description={row.description ?? '固定延迟与生成速度预设'}
           fields={[
+            ...(row.description ? [{ label: '说明', value: row.description }] : []),
             { label: '延迟', value: formatMs(row.latencyMs) },
             { label: '生成速度', value: formatSpeed(row.generationSpeed) },
+            { label: '延迟抖动', value: formatPercent(row.latencyJitter) },
+            { label: '速度抖动', value: formatPercent(row.generationSpeedJitter) },
+            { label: '更新时间', value: formatDate(row.updatedTime) },
           ]}
         />
-      ),
-    },
-    {
-      key: 'description',
-      header: '描述',
-      minWidth: 220,
-      cell: (row) => (
-        <span
-          className="block max-w-[280px] truncate text-ui-sm text-muted-foreground"
-          title={row.description ?? undefined}
-        >
-          {row.description ?? '—'}
-        </span>
       ),
     },
     {
       key: 'latency',
       header: '延迟',
       align: 'right',
-      minWidth: 88,
+      minWidth: 116,
       sortValue: (row) => row.latencyMs,
-      cell: (row) => <span className="font-mono">{formatMs(row.latencyMs)}</span>,
+      cell: (row) => (
+        <div className="flex flex-col items-end gap-0.5">
+          <span className="font-mono">{formatMs(row.latencyMs)}</span>
+          <span className="text-ui-xs text-muted-foreground">
+            抖动 {formatPercent(row.latencyJitter)}
+          </span>
+        </div>
+      ),
     },
     {
       key: 'speed',
       header: '生成速度',
       align: 'right',
-      minWidth: 112,
+      minWidth: 142,
       sortValue: (row) => row.generationSpeed,
-      cell: (row) => <span className="font-mono">{formatSpeed(row.generationSpeed)}</span>,
-    },
-    {
-      key: 'latencyJitter',
-      header: '延迟抖动',
-      align: 'right',
-      minWidth: 96,
-      sortValue: (row) => row.latencyJitter,
-      cell: (row) => <span className="font-mono">{formatPercent(row.latencyJitter)}</span>,
-    },
-    {
-      key: 'speedJitter',
-      header: '速度抖动',
-      align: 'right',
-      minWidth: 96,
-      sortValue: (row) => row.generationSpeedJitter,
-      cell: (row) => <span className="font-mono">{formatPercent(row.generationSpeedJitter)}</span>,
+      cell: (row) => (
+        <div className="flex flex-col items-end gap-0.5">
+          <span className="font-mono">{formatSpeed(row.generationSpeed)}</span>
+          <span className="text-ui-xs text-muted-foreground">
+            抖动 {formatPercent(row.generationSpeedJitter)}
+          </span>
+        </div>
+      ),
     },
     {
       key: 'updated',
       header: '更新时间',
       minWidth: 132,
+      defaultHidden: true,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
