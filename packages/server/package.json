@@ -1,0 +1,52 @@
+{
+  "name": "mimicai-service",
+  "version": "0.1.0",
+  "description": "",
+  "scripts": {
+    "test": "vitest run",
+    "test:dev": "vitest",
+    "deploy": "prisma migrate deploy",
+    "start": "node ./output/index.js",
+    "dev": "tsx watch ./source/index.ts",
+    "build": "run-s build:prisma build:openapi build:server",
+    "build:server": "vite build --config vite.config.server.ts",
+    "build:openapi": "tsx build/openapi-gen.ts",
+    "build:prisma": "prisma generate",
+    "lint": "eslint && tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@eslint/js": "^9.39.3",
+    "@hey-api/openapi-ts": "^0.94.0",
+    "@types/node": "^24.11.0",
+    "@types/pg": "^8.18.0",
+    "@yinxulai/eslint-plugin-peculiar": "^1.0.6",
+    "eslint": "^9.39.3",
+    "eslint-import-resolver-typescript": "^4.4.4",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-simple-import-sort": "^12.1.1",
+    "globals": "^16.5.0",
+    "npm-run-all": "^4.1.5",
+    "prisma": "^7.4.2",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.56.1",
+    "vite": "^7.3.1",
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^4.0.18"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.4.2",
+    "@prisma/client": "^7.4.2",
+    "@taicode/common-base": "file:../../vendor/taicode-common-base-4.0.0-beta.138.tgz",
+    "@taicode/common-server": "file:../../vendor/taicode-common-server-4.0.0-beta.138.tgz",
+    "cron-parser": "^5.4.0",
+    "fastify": "^5.8.1",
+    "pg": "^8.20.0",
+    "undici": "^7.29.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module"
+}

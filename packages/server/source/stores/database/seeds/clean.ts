@@ -1,0 +1,10 @@
+import type { Database } from '../types'
+
+export async function cleanDatabase(db: Database): Promise<void> {
+  await db.replayRequest.deleteMany()
+  await db.testRun.deleteMany()
+  await db.testTask.deleteMany()
+  await db.cassetteEntry.deleteMany()
+  await db.cassette.deleteMany()
+  await db.timingProfile.deleteMany()
+}

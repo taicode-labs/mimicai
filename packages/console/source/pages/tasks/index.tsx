@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useState } from 'react'
+import { PlusIcon, XIcon } from 'lucide-react'
+
+import { useCore, useServiceState } from '@taicode/common-web/core'
+import { ErrorDetails } from '@taicode/common-web/components/error-details'
+import {
+  FilterBar,
+  createSelectFilterField,
+  createTextFilterField,
+} from '@taicode/common-web/components/filter-bar'
+import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
+import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { Button } from '@taicode/common-web/ui'
+
+import { ManageContent } from '@root/base/layout/manage/layout'
+import { useServices } from '@root/services/core'
+
+import { TaskFormDialog, type TaskSubmitPayload } from './widgets/task-form-dialog'
+import { TaskTable } from './widgets/task-table'
+
+import type { TestTaskView } from '@root/services/mimicai'
+
+type TaskModeFilter = 'manual' | 'once' | 'cron'
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+export function TasksPage() {
+  const { toaster } = useCore()
+  const mimicaiService = useServices().mimicai
+  const { tasks } = useServiceState(mimicaiService)
+  const [keyword, setKeyword] = useState('')
+  const [mode, setMode] = useState<TaskModeFilter | undefined>()
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<TestTaskView | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState<TestTaskView | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [runningTaskId, setRunningTaskId] = useState<string | null>(null)
+
+  useEffect(() => {
+    void mimicaiService.loadTasks().catch(() => {})
+  }, [mimicaiService])
+
+  const filtered = useMemo(() => {
+    const needle = keyword.trim().toLocaleLowerCase()
+    return tasks.tasks.filter((task) => {
+      if (mode !== undefined && task.mode !== mode) return false
+      if (needle === '') return true
+      return [
+        task.name,
+        task.description ?? '',
+        task.targetBaseUrl,
+        task.path,
+        task.model,
+        task.cassetteName ?? '',
+        task.profileName ?? '',
+      ].some((value) => value.toLocaleLowerCase().includes(needle))
+    })
+  }, [keyword, mode, tasks.tasks])
+
+  const filtering = keyword.trim() !== '' || mode !== undefined
+
+  function openCreate() {
+    setEditing(null)
+    setFormOpen(true)
+  }
+
+  function openEdit(task: TestTaskView) {
+    setEditing(task)
+    setFormOpen(true)
+  }
+
+  async function save(payload: TaskSubmitPayload) {
+    setSaving(true)
+    try {
+      if (editing === null) {
+        await mimicaiService.createTask(payload.create)
+        toaster.success('测试任务已创建')
+      } else {
+        await mimicaiService.updateTask(editing.id, payload.update)
+        toaster.success('测试任务已更新')
+      }
+      setFormOpen(false)
+      setEditing(null)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function runNow(task: TestTaskView) {
+    setRunningTaskId(task.id)
+    try {
+      const result = await mimicaiService.runTask(task.id)
+      toaster.success(`任务已开始运行（${result.status}），可在测试报告中查看进度`)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setRunningTaskId(null)
+    }
+  }
+
+  async function removeTask() {
+    if (deleting === null) return
+    setDeleteLoading(true)
+    try {
+      await mimicaiService.deleteTask(deleting.id)
+      toaster.success('测试任务已删除')
+      setDeleting(null)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
+  const fields = [
+    createSelectFilterField({
+      key: 'mode',
+      label: '调度方式',
+      value: mode,
+      options: [
+        { value: 'manual', label: '手动' },
+        { value: 'once', label: '单次' },
+        { value: 'cron', label: 'Cron 定时' },
+      ],
+      onChange: (value) => setMode(value as TaskModeFilter | undefined),
+      allLabel: '全部方式',
+      defaultActive: true,
+      editorWidth: 220,
+    }),
+    createTextFilterField({
+      key: 'keyword',
+      label: '关键词',
+      value: keyword,
+      onChange: setKeyword,
+      inputPlaceholder: '搜索任务、目标网关、模型或配置',
+      defaultActive: true,
+      editorWidth: 320,
+      debounceMs: 400,
+    }),
+  ]
+
+  return (
+    <ManageContent
+      title="测试任务"
+      description="由 MimicAI 请求目标网关，结合 nop 基线测量网关自身的 TTFT、TPS 与转发增量。"
+      filters={(
+        <FilterBar
+          fields={fields}
+          actions={filtering ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                setMode(undefined)
+                setKeyword('')
+              }}
+            >
+              <XIcon />
+              清除筛选
+            </Button>
+          ) : undefined}
+        />
+      )}
+      toolbar={(
+        <div className="flex shrink-0 items-center gap-2">
+          <RefreshButton
+            label="刷新"
+            loading={tasks.loading}
+            onClick={() => { void mimicaiService.loadTasks().catch(() => {}) }}
+          />
+          <ResponsiveActionButton
+            type="button"
+            icon={<PlusIcon />}
+            label="新建任务"
+            onClick={openCreate}
+          />
+        </div>
+      )}
+    >
+      {tasks.error === null ? null : (
+        <ErrorDetails
+          error={tasks.error}
+          title="测试任务加载失败"
+          action={(
+            <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadTasks().catch(() => {}) }}>
+              重试
+            </Button>
+          )}
+        />
+      )}
+
+      <TaskTable
+        tasks={filtered}
+        totalCount={tasks.tasks.length}
+        loading={tasks.loading}
+        runningTaskId={runningTaskId}
+        onRun={(task) => { void runNow(task) }}
+        onEdit={openEdit}
+        onDelete={setDeleting}
+        onCreate={openCreate}
+      />
+
+      <TaskFormDialog
+        open={formOpen}
+        task={editing}
+        cassettes={tasks.cassettes}
+        profiles={tasks.profiles}
+        saving={saving}
+        onOpenChange={(open) => {
+          setFormOpen(open)
+          if (!open) setEditing(null)
+        }}
+        onSubmit={save}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => { if (!open) setDeleting(null) }}
+        title="删除测试任务"
+        description={`确认删除「${deleting?.name ?? ''}」？`}
+        confirmText="删除"
+        variant="destructive"
+        loading={deleteLoading}
+        impact={<span>已生成的历史测试报告会保留，但之后不能再从该任务发起运行。</span>}
+        onConfirm={removeTask}
+      />
+    </ManageContent>
+  )
+}

@@ -1,0 +1,38 @@
+{
+  "name": "mimicai",
+  "version": "0.1.0",
+  "description": "MimicAI Monorepo - AI upstream replay simulator and gateway benchmark console",
+  "private": true,
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "dev:server": "turbo run dev --filter=mimicai-service",
+    "dev:web": "turbo run dev --filter=@taicode/mimicai-console",
+    "test": "turbo run test",
+    "test:server": "turbo run test --filter=mimicai-service",
+    "lint": "turbo run lint",
+    "lint:server": "turbo run lint --filter=mimicai-service",
+    "lint:web": "turbo run lint --filter=@taicode/mimicai-console",
+    "build": "pnpm run build:server && pnpm run build:web",
+    "build:server": "turbo run build --filter=mimicai-service",
+    "build:web": "turbo run build --filter=@taicode/mimicai-console"
+  },
+  "keywords": [
+    "mimicai",
+    "llm",
+    "replay",
+    "gateway",
+    "benchmark",
+    "monorepo"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^24.11.0",
+    "turbo": "^2.5.6"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=12.14.0"
+  },
+  "packageManager": "pnpm@12.14.0"
+}

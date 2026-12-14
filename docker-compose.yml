@@ -1,0 +1,44 @@
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: ${POSTGRES_DB:-mimicai}
+    volumes:
+      - mimicai-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-mimicai}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mimicai:
+    image: ${MIMICAI_IMAGE:-mimicai:local}
+    build:
+      context: .
+      target: production
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    environment:
+      ENV: production
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-mimicai}?schema=mimicai
+      MIMICAI_ADMIN_TOKEN: ${MIMICAI_ADMIN_TOKEN:-}
+      MIMICAI_DEFAULT_TTFT_MS: ${MIMICAI_DEFAULT_TTFT_MS:-800}
+      MIMICAI_DEFAULT_TPS: ${MIMICAI_DEFAULT_TPS:-40}
+      MIMICAI_ON_MISS: ${MIMICAI_ON_MISS:-error}
+      MIMICAI_MATCH_THRESHOLD: ${MIMICAI_MATCH_THRESHOLD:-0.35}
+      MIMICAI_REQUEST_RETENTION_HOURS: ${MIMICAI_REQUEST_RETENTION_HOURS:-72}
+      MIMICAI_DATA_DIR: /app/data
+      MIMICAI_OFFICIAL_DATASET_URL: ${MIMICAI_OFFICIAL_DATASET_URL:-}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-true}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-8451}:8451"
+      - "${WEB_PORT:-8452}:8080"
+
+volumes:
+  mimicai-postgres:

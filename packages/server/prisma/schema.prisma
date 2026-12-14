@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client"
+  output   = "./generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// 一组可回放的请求/响应录制
+model Cassette {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  source      String?
+  entryCount  Int      @default(0)
+  models      String[] @default([])
+  createdTime DateTime @default(now())
+  updatedTime DateTime @default(now()) @updatedAt
+
+  entries CassetteEntry[]
+}
+
+/// 单次调用：请求、响应、usage 与录制时延
+model CassetteEntry {
+  id               String   @id @default(uuid())
+  cassetteId       String
+  cassette         Cassette @relation(fields: [cassetteId], references: [id], onDelete: Cascade)
+  sequence         Int
+  sessionId        String?
+  requestMethod    String   @default("POST")
+  requestPath      String
+  requestModel     String?
+  requestHeaders   Json?
+  requestBody      Json
+  responseStatus   Int      @default(200)
+  responseHeaders  Json?
+  responseBody     Json?
+  responseStream   Json?
+  usage            Json?
+  timing           Json?
+  tags             String[] @default([])
+  createdTime      DateTime @default(now())
+
+  @@unique([cassetteId, sequence])
+  @@index([cassetteId, requestPath, requestModel])
+  @@index([sessionId])
+}
+
+/// 命名时延配置：TTFT / TPS 及其抖动比例
+model TimingProfile {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  ttftMs      Int
+  tps         Float
+  ttftJitter  Float    @default(0)
+  tpsJitter   Float    @default(0)
+  createdTime DateTime @default(now())
+  updatedTime DateTime @default(now()) @updatedAt
+}
+
+/// 网关打到 MimicAI 的每一次回放请求（请求观测）
+model ReplayRequest {
+  id          String    @id @default(uuid())
+  requestId   String    @unique
+  startTime   DateTime
+  endTime     DateTime?
+  method      String
+  path        String
+  model       String?
+  streaming   Boolean   @default(false)
+  cassetteId  String?
+  cassetteName String?
+  entryId     String?
+  matchScore  Float?
+  matchMode   String?
+  status      String
+  httpStatus  Int?
+  ttftMs      Int?
+  totalMs     Int?
+  outputTokens Int?
+  tps         Float?
+  clientIp    String?
+  userAgent   String?
+  errorCode   String?
+
+  @@index([startTime])
+  @@index([status])
+  @@index([cassetteId])
+}
+
+/// 压测任务：目标网关的上游指向 MimicAI
+model TestTask {
+  id              String    @id @default(uuid())
+  name            String    @unique
+  description     String?
+  targetBaseUrl   String
+  apiKey          String    @default("")
+  model           String
+  path            String    @default("/v1/chat/completions")
+  prompt          String?
+  cassetteName    String?
+  profileName     String?
+  streaming       Boolean   @default(true)
+  concurrency     Int       @default(1)
+  totalRequests   Int       @default(10)
+  warmupRequests  Int       @default(0)
+  timeoutMs       Int       @default(120000)
+  expectedTtftMs  Int
+  expectedTps     Float
+  nopPath         String    @default("/nop")
+  baselineRequests Int      @default(5)
+  mode            String    @default("manual")
+  cron            String?
+  enabled         Boolean   @default(true)
+  nextRunTime     DateTime?
+  lastRunTime     DateTime?
+  createdTime     DateTime  @default(now())
+  updatedTime     DateTime  @default(now()) @updatedAt
+
+  @@index([enabled, nextRunTime])
+}
+
+/// 一次压测执行及其报告
+model TestRun {
+  id           String    @id @default(uuid())
+  taskId       String?
+  taskName     String
+  trigger      String    @default("manual")
+  status       String    @default("Pending")
+  startedTime  DateTime?
+  finishedTime DateTime?
+  config       Json
+  summary      Json?
+  samples      Json?
+  errorMessage String?
+  createdTime  DateTime  @default(now())
+
+  @@index([createdTime])
+  @@index([status])
+  @@index([taskId])
+}

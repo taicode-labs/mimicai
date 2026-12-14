@@ -1,0 +1,269 @@
+import { useEffect, useMemo, useState } from 'react'
+import { RefreshCwIcon, UploadIcon, XIcon } from 'lucide-react'
+
+import { useCore, useServiceState } from '@taicode/common-web/core'
+import { ErrorDetails } from '@taicode/common-web/components/error-details'
+import {
+  FilterBar,
+  createSelectFilterField,
+  createSwitchFilterField,
+  createTextFilterField,
+} from '@taicode/common-web/components/filter-bar'
+import { ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
+import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
+
+import { ManageContent } from '@root/base/layout/manage/layout'
+import { formatDate } from '@root/format'
+import { useServices } from '@root/services/core'
+
+import { DatasetTable } from './widgets/dataset-table'
+import { DatasetUploadDialog } from './widgets/dataset-upload-dialog'
+
+import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
+
+type OriginFilter = 'builtin' | 'official'
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+export function DatasetsPage() {
+  const { toaster } = useCore()
+  const mimicaiService = useServices().mimicai
+  const { datasets } = useServiceState(mimicaiService)
+  const [keyword, setKeyword] = useState('')
+  const [origin, setOrigin] = useState<OriginFilter | undefined>()
+  const [installedOnly, setInstalledOnly] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [busyDatasetId, setBusyDatasetId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<DatasetView | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const [uploading, setUploading] = useState(false)
+
+  useEffect(() => {
+    void mimicaiService.loadDatasets().catch(() => {})
+  }, [mimicaiService])
+
+  const data = datasets.data
+  const rows = data?.list ?? []
+
+  const filtered = useMemo(() => {
+    const needle = keyword.trim().toLocaleLowerCase()
+    return rows.filter((dataset) => {
+      if (origin !== undefined && dataset.origin !== origin) return false
+      if (installedOnly && !dataset.installed) return false
+      if (needle === '') return true
+      return [
+        dataset.title,
+        dataset.name,
+        dataset.description ?? '',
+        dataset.file,
+        ...dataset.tags,
+        ...dataset.models,
+      ].some((value) => value.toLocaleLowerCase().includes(needle))
+    })
+  }, [installedOnly, keyword, origin, rows])
+
+  const filtering = keyword.trim() !== '' || origin !== undefined || installedOnly
+
+  async function refreshOfficial() {
+    setRefreshing(true)
+    try {
+      const result = await mimicaiService.refreshOfficialDatasets()
+      if (!result.officialConfigured) {
+        toaster.info('官方数据集仓库未配置，当前继续使用仓库内置数据')
+      } else if (result.error !== null) {
+        toaster.error(`官方仓库刷新失败：${result.error}`)
+      } else {
+        toaster.success(`已刷新官方仓库，共 ${result.count} 个数据集`)
+      }
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  async function install(dataset: DatasetView) {
+    setBusyDatasetId(dataset.id)
+    try {
+      await mimicaiService.installDataset(dataset.id, dataset.installed)
+      toaster.success(dataset.installed ? '测试数据已更新' : '测试数据已安装')
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setBusyDatasetId(null)
+    }
+  }
+
+  async function remove() {
+    if (deleting === null) return
+    setDeleteLoading(true)
+    try {
+      await mimicaiService.deleteInstalledDataset(deleting.name)
+      toaster.success('已删除已安装的测试数据')
+      setDeleting(null)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setDeleteLoading(false)
+    }
+  }
+
+  async function upload(body: UploadDatasetInput) {
+    setUploading(true)
+    try {
+      await mimicaiService.uploadDataset(body)
+      toaster.success('测试数据已上传并安装')
+      setUploadOpen(false)
+    } catch (cause) {
+      toaster.error(errorMessage(cause))
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const fields = [
+    createSelectFilterField({
+      key: 'origin',
+      label: '数据来源',
+      value: origin,
+      options: [
+        { value: 'builtin', label: '内置' },
+        { value: 'official', label: '官方' },
+      ],
+      onChange: (value) => setOrigin(value as OriginFilter | undefined),
+      allLabel: '全部来源',
+      defaultActive: true,
+      editorWidth: 220,
+    }),
+    createTextFilterField({
+      key: 'keyword',
+      label: '关键词',
+      value: keyword,
+      onChange: setKeyword,
+      inputPlaceholder: '搜索名称、文件、标签或模型',
+      defaultActive: true,
+      editorWidth: 320,
+      debounceMs: 400,
+    }),
+    createSwitchFilterField({
+      key: 'installed',
+      label: '安装状态',
+      checked: installedOnly,
+      onChange: setInstalledOnly,
+      summaryOn: '仅已安装',
+      switchLabel: '仅显示已安装的数据',
+    }),
+  ]
+
+  const description = data?.officialConfigured === true
+    ? `管理内置、上传与官方测试数据。官方仓库最近刷新：${formatDate(data.remoteFetchedAt)}。`
+    : '管理内置、上传与官方测试数据。官方仓库未配置，当前使用仓库内置数据。'
+
+  return (
+    <ManageContent
+      title="测试数据"
+      description={description}
+      filters={(
+        <FilterBar
+          fields={fields}
+          actions={filtering ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              onClick={() => {
+                setOrigin(undefined)
+                setKeyword('')
+                setInstalledOnly(false)
+              }}
+            >
+              <XIcon />
+              清除筛选
+            </Button>
+          ) : undefined}
+        />
+      )}
+      toolbar={(
+        <div className="flex shrink-0 items-center gap-2">
+          <ResponsiveActionButton
+            type="button"
+            variant="outline"
+            icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
+            label="刷新官方"
+            disabled={refreshing}
+            onClick={() => { void refreshOfficial() }}
+          />
+          <ResponsiveActionButton
+            type="button"
+            icon={<UploadIcon />}
+            label="上传数据"
+            onClick={() => setUploadOpen(true)}
+          />
+        </div>
+      )}
+    >
+      {data !== null && !data.officialConfigured ? (
+        <Alert variant="muted">
+          <AlertTitle>官方仓库未配置</AlertTitle>
+          <AlertDescription>
+            配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 catalog 刷新和安装数据集；仓库内置与手动上传仍可正常使用。
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {data?.remoteError === null || data?.remoteError === undefined ? null : (
+        <Alert variant="destructive">
+          <AlertTitle>官方仓库刷新失败</AlertTitle>
+          <AlertDescription>
+            {data.remoteError}。当前继续展示已缓存或内置的数据集，可以稍后重试。
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {datasets.error === null ? null : (
+        <ErrorDetails
+          error={datasets.error}
+          title="测试数据加载失败"
+          action={(
+            <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadDatasets().catch(() => {}) }}>
+              重试
+            </Button>
+          )}
+        />
+      )}
+
+      <DatasetTable
+        datasets={filtered}
+        totalCount={rows.length}
+        loading={datasets.loading}
+        busyDatasetId={busyDatasetId}
+        onInstall={(dataset) => { void install(dataset) }}
+        onDelete={setDeleting}
+      />
+
+      <DatasetUploadDialog
+        open={uploadOpen}
+        saving={uploading}
+        onOpenChange={setUploadOpen}
+        onSubmit={upload}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => { if (!open) setDeleting(null) }}
+        title="删除已安装数据集"
+        description={`确认删除「${deleting?.title ?? deleting?.name ?? ''}」的本地安装？`}
+        confirmText="删除"
+        variant="destructive"
+        loading={deleteLoading}
+        impact={<span>删除后，引用该 Cassette 的测试任务需要重新选择数据，之后仍可重新安装。</span>}
+        onConfirm={remove}
+      />
+    </ManageContent>
+  )
+}

@@ -1,0 +1,26 @@
+{
+  "version": "1",
+  "updatedTime": "2026-12-14T00:00:00.000Z",
+  "datasets": [
+    {
+      "id": "openai-chat-demo",
+      "name": "openai-chat-demo",
+      "title": "OpenAI Chat 基础样例",
+      "description": "三条 OpenAI Chat Completions 录制，覆盖短回答、长回答与固定 usage，可直接用于回放与网关压测。",
+      "file": "cassettes/openai-chat-demo.json",
+      "tags": ["openai", "chat", "demo"],
+      "models": ["mimicai-demo"],
+      "entryCount": 3
+    },
+    {
+      "id": "anthropic-messages-demo",
+      "name": "anthropic-messages-demo",
+      "title": "Anthropic Messages 样例",
+      "description": "Anthropic Messages API 的基础录制，包含 input/output usage，用于验证网关对 Anthropic 协议的转发。",
+      "file": "cassettes/anthropic-messages-demo.json",
+      "tags": ["anthropic", "messages", "demo"],
+      "models": ["claude-mimicai"],
+      "entryCount": 2
+    }
+  ]
+}

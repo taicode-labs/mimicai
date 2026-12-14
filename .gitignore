@@ -1,0 +1,29 @@
+# Logs
+logs
+*.log
+*.log.err
+*.log.out
+.tmp/
+
+# Environment overrides
+.env
+.env.local
+.env.*.local
+
+# Dependencies
+node_modules/
+
+# Build output
+output/
+.turbo/
+*.tsbuildinfo
+
+# Prisma generated client
+packages/server/prisma/generated/
+
+# Playwright artifacts
+.playwright-cli/
+
+# OS
+.DS_Store
+Thumbs.db

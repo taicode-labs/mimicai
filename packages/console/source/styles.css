@@ -1,0 +1,14 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@taicode/common-web/styles.css";
+
+@source "../node_modules/@taicode/common-web";
+
+@theme {
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+:root {
+  --layout-header-height: 3.25rem;
+}
