@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "2026.12.14",
-  "updatedTime": "2026-12-14T15:30:38.018Z",
+  "updatedTime": "2026-12-14T23:48:12.863Z",
   "datasets": [
     {
       "id": "anthropic-messages-balanced",
@@ -34,7 +34,7 @@
       "protocol": "anthropic-messages",
       "version": "1.0.0",
       "file": "protocols/anthropic-messages/anthropic-messages-demo/1.0.0/cassette.json",
-      "sha256": "d830c000b4bc86d538a6093224bb987d4054a2a2bef61889db9e551f6678b08b",
+      "sha256": "ad431a6a1bfa3c19a34b6bdbd2b89b5994cb2e95f2a6c344dca2b2008050d9e5",
       "tags": [
         "anthropic",
         "messages",

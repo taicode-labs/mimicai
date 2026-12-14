@@ -49,7 +49,7 @@
         }
       },
       "timing": {
-        "ttftMs": 500,
+        "latencyMs": 500,
         "totalMs": 1500
       },
       "tags": [
@@ -95,7 +95,7 @@
         }
       },
       "timing": {
-        "ttftMs": 480,
+        "latencyMs": 480,
         "totalMs": 1420
       },
       "tags": [
