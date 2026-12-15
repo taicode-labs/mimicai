@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
@@ -288,12 +288,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [step, setStep] = useState(0)
   const form = useForm<MonitorFormValues>({ defaultValues: EMPTY_MONITOR })
+  // 详情轮询会替换 monitor 对象；只在弹窗打开或切换编辑目标时初始化一次。
+  const initializationKey = useRef<string | null>(null)
   const modelField = form.register('model', {
     validate: (value) => value.trim() !== '' || '模型不能为空',
   })
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initializationKey.current = null
+      return
+    }
+    const nextKey = monitor === null
+      ? `create:${gateways.length}:${protocols.length}`
+      : `edit:${monitor.id}`
+    if (initializationKey.current === nextKey) return
+    initializationKey.current = nextKey
     setSubmitError(null)
     setStep(0)
     if (monitor !== null) {
