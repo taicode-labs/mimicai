@@ -20,7 +20,6 @@ import {
   monitorDetailSearch,
   monitorsListSearch,
   profilesListSearch,
-  reportDetailSearch,
   reportsListSearch,
   tasksListSearch,
 } from '@root/base/route-search'
@@ -81,13 +80,13 @@ export const routes = [
         component: MonitorsPage,
       }),
       defineRoute({
-        path: 'monitors/detail',
+        path: 'monitors/:monitorId',
         title: ({ data }) => data?.name || '实时监控详情',
         search: monitorDetailSearch,
         loader: {
           uses: [mimicai],
-          load: ({ search, services }) => (
-            services.mimicai.getMonitor(search.monitorId, search.days)
+          load: ({ params, search, services }) => (
+            services.mimicai.getMonitor(params.monitorId, search.days)
           ),
         },
         component: MonitorDetailPage,
@@ -99,13 +98,12 @@ export const routes = [
         component: ReportsPage,
       }),
       defineRoute({
-        path: 'reports/detail',
+        path: 'reports/:runId',
         title: ({ data }) => data?.taskName || '测试报告详情',
-        search: reportDetailSearch,
         loader: {
           uses: [mimicai],
-          load: ({ search, services }) => (
-            services.mimicai.getRun(search.runId)
+          load: ({ params, services }) => (
+            services.mimicai.getRun(params.runId)
           ),
         },
         component: ReportDetailPage,

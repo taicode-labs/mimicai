@@ -261,8 +261,8 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
         samplingId={samplingId}
         togglingId={togglingId}
         onView={(monitor) => navigate({
-          to: '/monitors/detail',
-          search: { monitorId: monitor.id },
+          to: '/monitors/:monitorId',
+          params: { monitorId: monitor.id },
         })}
         onSample={(monitor) => { void sampleNow(monitor) }}
         onToggle={(monitor, enabled) => { void toggle(monitor, enabled) }}

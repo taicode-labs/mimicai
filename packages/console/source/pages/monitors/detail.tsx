@@ -105,9 +105,9 @@ function ErrorDistribution(props: ErrorDistributionProps) {
   )
 }
 
-export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail', MonitorDetailSearch, MonitorDetail>) {
-  const { data, search, updateSearch } = props
-  const { monitorId } = search
+export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monitorId', MonitorDetailSearch, MonitorDetail>) {
+  const { data, params, search, updateSearch } = props
+  const { monitorId } = params
   const windowDays = search.days
   const { toaster } = useCore()
   const navigate = useNavigate()

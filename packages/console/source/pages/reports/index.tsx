@@ -189,8 +189,8 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
         cancellingId={cancellingId}
         onView={(run) => {
           navigate({
-            to: '/reports/detail',
-            search: { runId: run.id },
+            to: '/reports/:runId',
+            params: { runId: run.id },
           })
         }}
         onCancel={(run) => { void cancelRun(run) }}

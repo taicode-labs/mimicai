@@ -256,8 +256,7 @@ function FlowOutputNode(props: FlowOutputNodeProps) {
           <div className="flex py-1">
             {props.latestReport ? (
               <RouterNavigationLink
-                to="/reports/detail"
-                search={{ runId: props.latestReport.id }}
+                to={`/reports/${encodeURIComponent(props.latestReport.id)}`}
                 className="block min-w-0 max-w-full truncate text-[14px] leading-5 font-medium text-foreground no-underline hover:underline"
               >
                 {props.latestReport.taskName}
@@ -481,8 +480,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
       ) : (
         <>
           <RouterNavigationLink
-            to="/reports/detail"
-            search={{ runId: focusRun.id }}
+            to={`/reports/${encodeURIComponent(focusRun.id)}`}
             className="group block min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <div className="flex min-w-0 items-start justify-between gap-4 px-4 py-4">
@@ -576,8 +574,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
               {otherRuns.map((run) => (
                 <RouterNavigationLink
                   key={run.id}
-                  to="/reports/detail"
-                  search={{ runId: run.id }}
+                  to={`/reports/${encodeURIComponent(run.id)}`}
                   className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <StatusText
@@ -718,8 +715,7 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
               return (
                 <RouterNavigationLink
                   key={monitor.id}
-                  to="/monitors/detail"
-                  search={{ monitorId: monitor.id }}
+                  to={`/monitors/${encodeURIComponent(monitor.id)}`}
                   className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">

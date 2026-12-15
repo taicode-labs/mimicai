@@ -116,8 +116,8 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
       const result = await mimicaiService.runTask(task.id)
       toaster.success('任务已开始运行，正在打开测试报告')
       navigate({
-        to: '/reports/detail',
-        search: { runId: result.runId },
+        to: '/reports/:runId',
+        params: { runId: result.runId },
       })
     } catch (cause) {
       toaster.error(getErrorMessage(cause))

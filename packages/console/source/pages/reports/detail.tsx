@@ -26,6 +26,7 @@ import {
   useCore,
   useNavigate,
   useServiceState,
+  type DefaultSearch,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
@@ -69,7 +70,6 @@ import {
   ProtocolReference,
   protocolLabel,
 } from '@root/base/reference'
-import type { ReportDetailSearch } from '@root/base/route-search'
 import {
   formatSpeed,
   isRunActive,
@@ -815,9 +815,9 @@ function SupplementalData(props: SupplementalDataProps) {
   )
 }
 
-export function ReportDetailPage(props: WebRouteComponentProps<'reports/detail', ReportDetailSearch, TestRunDetail>) {
-  const { search, data } = props
-  const { runId } = search
+export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId', DefaultSearch, TestRunDetail>) {
+  const { data, params } = props
+  const { runId } = params
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai

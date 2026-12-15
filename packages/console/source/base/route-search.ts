@@ -55,7 +55,6 @@ export const profilesListSearch = defineSearch({
 export type ProfilesListSearch = SearchOf<typeof profilesListSearch>
 
 export const monitorDetailSearch = defineSearch({
-  monitorId: searchField.string(),
   days: searchField.number({
     optional: true,
     integer: true,
@@ -65,9 +64,3 @@ export const monitorDetailSearch = defineSearch({
 })
 
 export type MonitorDetailSearch = SearchOf<typeof monitorDetailSearch>
-
-export const reportDetailSearch = defineSearch({
-  runId: searchField.string(),
-})
-
-export type ReportDetailSearch = SearchOf<typeof reportDetailSearch>
