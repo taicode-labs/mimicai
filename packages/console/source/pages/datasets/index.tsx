@@ -236,7 +236,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
           <ResponsiveActionButton
             type="button"
             variant="outline"
-            icon={<RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />}
+            icon={<RefreshCwIcon className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />}
             label="刷新官方"
             disabled={refreshing}
             onClick={() => { void refreshOfficial() }}

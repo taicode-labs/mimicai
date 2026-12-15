@@ -985,7 +985,7 @@ export function OverviewPage() {
           disabled={refreshing}
           onClick={() => { void refresh() }}
         >
-          <RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />
+          <RefreshCwIcon className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
           刷新
         </Button>
       )}
