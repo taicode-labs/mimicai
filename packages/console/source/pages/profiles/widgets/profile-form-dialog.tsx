@@ -97,11 +97,11 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
     const generationSpeedJitter = Number(values.generationSpeedJitter)
 
     if (![latencyMs, generationSpeed, latencyJitter, generationSpeedJitter].every(Number.isFinite)) {
-      setSubmitError('延迟、速度与抖动必须是有效数字')
+      setSubmitError('模拟基准延迟、生成速度与抖动必须是有效数字')
       return
     }
     if (latencyJitter < 0 || latencyJitter > 1 || generationSpeedJitter < 0 || generationSpeedJitter > 1) {
-      setSubmitError('延迟抖动与速度抖动必须在 0 到 1 之间')
+      setSubmitError('模拟基准延迟抖动与生成速度抖动必须在 0 到 1 之间')
       return
     }
 
@@ -149,7 +149,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
             </Field>
 
             <Field data-invalid={errors.latencyMs !== undefined}>
-              <Label htmlFor="profile-latency">延迟 (ms)</Label>
+              <Label htmlFor="profile-latency">模拟基准延迟 (ms)</Label>
               <Input
                 id="profile-latency"
                 type="number"
@@ -157,14 +157,14 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                 step="1"
                 aria-invalid={errors.latencyMs !== undefined}
                 {...form.register('latencyMs', {
-                  validate: (value) => validateNumber(value, '延迟'),
+                  validate: (value) => validateNumber(value, '模拟基准延迟'),
                 })}
               />
               <FieldError errors={[errors.latencyMs]} />
             </Field>
 
             <Field data-invalid={errors.generationSpeed !== undefined}>
-              <Label htmlFor="profile-generation-speed">生成速度（每秒协议计量数）</Label>
+              <Label htmlFor="profile-generation-speed">模拟基准生成速度（每秒协议计量数）</Label>
               <Input
                 id="profile-generation-speed"
                 type="number"
@@ -176,7 +176,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                     const parsed = Number(value)
                     return value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                       ? true
-                      : '生成速度必须是大于 0 且不超过 100000 的数字'
+                      : '模拟基准生成速度必须是大于 0 且不超过 100000 的数字'
                   },
                 })}
               />
@@ -187,7 +187,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
             </Field>
 
             <Field data-invalid={errors.latencyJitter !== undefined}>
-              <Label htmlFor="profile-latency-jitter">延迟抖动</Label>
+              <Label htmlFor="profile-latency-jitter">模拟基准延迟抖动</Label>
               <Input
                 id="profile-latency-jitter"
                 type="number"
@@ -202,7 +202,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
             </Field>
 
             <Field data-invalid={errors.generationSpeedJitter !== undefined}>
-              <Label htmlFor="profile-generation-speed-jitter">速度抖动</Label>
+              <Label htmlFor="profile-generation-speed-jitter">生成速度抖动</Label>
               <Input
                 id="profile-generation-speed-jitter"
                 type="number"

@@ -816,9 +816,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 {selectedProfile === undefined ? null : (
                   <Alert variant="muted">
                     <AlertDescription>
-                      预设「{selectedProfile.name}」：延迟 {formatMs(selectedProfile.latencyMs)}，生成速度{' '}
-                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，延迟抖动{' '}
-                      {formatPercent(selectedProfile.latencyJitter)}，速度抖动{' '}
+                      预设「{selectedProfile.name}」：模拟基准延迟 {formatMs(selectedProfile.latencyMs)}，模拟基准生成速度{' '}
+                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
+                      {formatPercent(selectedProfile.latencyJitter)}，生成速度抖动{' '}
                       {formatPercent(selectedProfile.generationSpeedJitter)}。
                     </AlertDescription>
                   </Alert>

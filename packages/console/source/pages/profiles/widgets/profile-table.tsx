@@ -52,13 +52,13 @@ function ProfileMobileItem(props: ProfileMobileItemProps) {
 
       <MobileMetricGrid>
         <MobileMetric
-          label="延迟"
+          label="模拟基准延迟"
           value={formatMs(profile.latencyMs)}
           detail={`抖动 ${formatPercent(profile.latencyJitter)}`}
           mono
         />
         <MobileMetric
-          label="生成速度"
+          label="模拟基准生成速度"
           value={speed}
           detail={`速度抖动 ${formatPercent(profile.generationSpeedJitter)}`}
           mono
@@ -103,13 +103,13 @@ export function ProfileTable(props: ProfileTableProps) {
       cell: (row) => (
         <ProfileReference
           name={row.name}
-          description={row.description ?? '固定延迟与生成速度预设'}
+          description={row.description ?? '固定模拟基准延迟与生成速度预设'}
           fields={[
             ...(row.description ? [{ label: '说明', value: row.description }] : []),
-            { label: '延迟', value: formatMs(row.latencyMs) },
-            { label: '生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
-            { label: '延迟抖动', value: formatPercent(row.latencyJitter) },
-            { label: '速度抖动', value: formatPercent(row.generationSpeedJitter) },
+            { label: '模拟基准延迟', value: formatMs(row.latencyMs) },
+            { label: '模拟基准生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
+            { label: '模拟基准延迟抖动', value: formatPercent(row.latencyJitter) },
+            { label: '生成速度抖动', value: formatPercent(row.generationSpeedJitter) },
             { label: '更新时间', value: formatDate(row.updatedTime) },
           ]}
         />
@@ -117,9 +117,9 @@ export function ProfileTable(props: ProfileTableProps) {
     },
     {
       key: 'latency',
-      header: '延迟',
+      header: '模拟基准延迟',
       align: 'right',
-      minWidth: 116,
+      minWidth: 148,
       sortValue: (row) => row.latencyMs,
       cell: (row) => (
         <TableMetricCell
@@ -130,9 +130,9 @@ export function ProfileTable(props: ProfileTableProps) {
     },
     {
       key: 'speed',
-      header: '生成速度',
+      header: '模拟基准生成速度',
       align: 'right',
-      minWidth: 126,
+      minWidth: 164,
       sortValue: (row) => row.generationSpeed,
       cell: (row) => (
         <TableMetricCell
@@ -213,7 +213,7 @@ export function ProfileTable(props: ProfileTableProps) {
         <Empty
           icon={<GaugeIcon />}
           title="还没有时延预设"
-          description="新建一组固定的延迟与速度，便于在测试任务中重复使用。"
+          description="新建一组固定的模拟基准延迟与生成速度，便于在测试任务中重复使用。"
           action={{ label: '新建时延预设', onClick: onCreate }}
         />
       )}

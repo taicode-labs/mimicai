@@ -106,7 +106,7 @@ export function ProfilesPage(props: WebRouteComponentProps<'profiles', ProfilesL
   return (
     <ManageContent
       title="时延预设"
-      description="保存可复用的延迟与速度组合；回放时可用请求头指定，也可在测试任务中引用。"
+      description="保存可复用的模拟基准延迟与生成速度组合；回放时可用请求头指定，也可在测试任务中引用。"
       filters={(
         <FilterBar
           fields={fields}
