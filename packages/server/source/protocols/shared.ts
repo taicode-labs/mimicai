@@ -1,10 +1,18 @@
-import { requestModel, requestStream } from '@helpers/matcher'
+import { requestModel, requestStream, requestText } from '@helpers/matcher'
 import { formatSseEvents } from '@helpers/sse'
-import type { SseEvent } from '@helpers/types'
+import type { SseEvent, Usage } from '@helpers/types'
+import { estimateTokens } from '@helpers/usage'
 
 import type { BaselineInput, BaselineResponse } from './types'
 
 export const BASELINE_HEADER = 'x-mimicai-baseline'
+export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
+export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-ms'
+export const MIMICAI_GENERATION_SPEED_HEADER = 'x-mimicai-generation-speed'
+export const MIMICAI_PROFILE_HEADER = 'x-mimicai-profile'
+
+export const SYNTHETIC_OUTPUT_SEGMENTS = ['mimicai ', 'synthetic ', 'output'] as const
+export const SYNTHETIC_OUTPUT_TEXT = SYNTHETIC_OUTPUT_SEGMENTS.join('')
 
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -39,6 +47,21 @@ export function headerValue(
 export function isBaselineProbe(headers: Record<string, string | string[] | undefined>): boolean {
   const value = headerValue(headers, BASELINE_HEADER)?.toLowerCase()
   return value === '1' || value === 'true' || value === 'yes'
+}
+
+export function isSyntheticRequest(headers: Record<string, string | string[] | undefined>): boolean {
+  const value = headerValue(headers, MIMICAI_SYNTHETIC_HEADER)?.toLowerCase()
+  return value === '1' || value === 'true' || value === 'yes'
+}
+
+export function syntheticUsage(input: BaselineInput): Usage {
+  const inputTokens = Math.max(1, estimateTokens(requestText(input.body)))
+  const outputTokens = estimateTokens(SYNTHETIC_OUTPUT_TEXT)
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+  }
 }
 
 export function normalizePathname(path: string): string {

@@ -15,11 +15,26 @@ export interface ReplayPlan {
   events: PlannedEvent[]
   body?: string
   timing: TimingResolution
-  entry: ReplayEntry
+  source: 'cassette' | 'synthetic'
+  entry: ReplayEntry | null
 }
 
+export type ReplayPlanSource =
+  | {
+      readonly kind: 'cassette'
+      readonly entry: ReplayEntry
+    }
+  | {
+      readonly kind: 'synthetic'
+      readonly protocol: string
+      readonly status: number
+      readonly body?: unknown
+      readonly stream?: readonly SseEvent[]
+      readonly usage: Usage
+    }
+
 export interface PlanInput {
-  entry: ReplayEntry
+  source: ReplayPlanSource
   requestPath: string
   requestBody: unknown
   requestId: string
@@ -125,13 +140,23 @@ function withUsageFrame(events: SseEvent[], usage: Usage | null, path: string): 
 }
 
 export function buildReplayPlan(input: PlanInput): ReplayPlan {
-  const { entry, timing } = input
+  const { source, timing } = input
+  const entry = source.kind === 'cassette' ? source.entry : null
+  const protocol = source.kind === 'cassette' ? source.entry.protocol : source.protocol
+  const status = source.kind === 'cassette' ? source.entry.response.status : source.status
+  const responseBody = source.kind === 'cassette' ? source.entry.response.body : source.body
+  const responseStream = source.kind === 'cassette' ? source.entry.response.stream : source.stream
+  const usage = source.kind === 'cassette' ? source.entry.usage : source.usage
   const baseHeaders = {
-    ...filteredHeaders(entry.response.headers),
-    'x-mimicai-cassette': entry.cassetteName,
-    'x-mimicai-cassette-version': entry.cassetteVersion,
-    'x-mimicai-protocol': entry.protocol,
-    'x-mimicai-entry': entry.id,
+    ...filteredHeaders(source.kind === 'cassette' ? source.entry.response.headers : undefined),
+    ...(source.kind === 'cassette'
+      ? {
+          'x-mimicai-cassette': source.entry.cassetteName,
+          'x-mimicai-cassette-version': source.entry.cassetteVersion,
+          'x-mimicai-entry': source.entry.id,
+        }
+      : { 'x-mimicai-source': 'synthetic' }),
+    'x-mimicai-protocol': protocol,
     'x-mimicai-request-id': input.requestId,
     'x-mimicai-latency-ms': String(timing.latencyMs),
     'x-mimicai-generation-speed': timing.generationSpeed.toFixed(3),
@@ -139,29 +164,36 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
   }
 
   if (!input.stream) {
-    const body = entry.response.body ?? (entry.response.stream === undefined ? undefined : collapseStream(entry.response.stream))
+    const body = responseBody
+      ?? (responseStream === undefined ? undefined : collapseStream(responseStream))
     if (body === undefined || body === null) {
-      throw new UserError('STREAM_RECORDING_ONLY', { entryId: entry.id }, '该条目只有流式录制，无法以非流式方式回放')
+      throw new UserError(
+        'STREAM_RECORDING_ONLY',
+        { source: source.kind, entryId: entry?.id ?? null },
+        '该条目只有流式录制，无法以非流式方式回放',
+      )
     }
     return {
       mode: 'json',
-      status: entry.response.status,
+      status,
       headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
       events: [{ atMs: timing.totalMs, frame: '' }],
       body: JSON.stringify(body),
       timing,
+      source: source.kind,
       entry,
     }
   }
 
-  const sourceEvents = entry.response.stream
-    ?? synthesizeStream(input.requestPath, entry.response.body, entry.usage)
-  const events = withUsageFrame(sourceEvents, entry.usage, input.requestPath)
+  const sourceEvents = responseStream === undefined
+    ? synthesizeStream(input.requestPath, responseBody, usage)
+    : [...responseStream]
+  const events = withUsageFrame(sourceEvents, usage, input.requestPath)
   const planned = scheduleEvents(events, timing)
 
   return {
     mode: 'sse',
-    status: entry.response.status,
+    status,
     headers: {
       ...baseHeaders,
       'content-type': 'text/event-stream; charset=utf-8',
@@ -171,6 +203,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
     },
     events: planned,
     timing,
+    source: source.kind,
     entry,
   }
 }

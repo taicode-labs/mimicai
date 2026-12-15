@@ -2,6 +2,7 @@ import { pathVariants } from '@helpers/matcher'
 import {
   buildBaselineRequest,
   buildProtocolHeaders,
+  buildSyntheticResponse,
   buildTaskRequest,
   getBuiltinProtocol,
   inferProtocolFromPath,
@@ -100,5 +101,43 @@ describe('protocol registry', () => {
       'x-api-key': 'secret',
     })
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
+  })
+
+  it('synthesizes a legal response and usage for every built-in protocol', () => {
+    const cases = [
+      {
+        protocol: 'openai-chat',
+        path: '/v1/chat/completions',
+        body: { model: 'demo', stream: true, messages: [{ role: 'user', content: 'ping' }] },
+      },
+      {
+        protocol: 'openai-responses',
+        path: '/v1/responses',
+        body: { model: 'demo', stream: true, input: 'ping' },
+      },
+      {
+        protocol: 'anthropic-messages',
+        path: '/v1/messages',
+        body: { model: 'demo', stream: true, max_tokens: 16, messages: [{ role: 'user', content: 'ping' }] },
+      },
+      {
+        protocol: 'google-gemini',
+        path: '/v1beta/models/demo:streamGenerateContent',
+        body: { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
+      },
+    ] as const
+
+    for (const item of cases) {
+      const response = buildSyntheticResponse(item.protocol, {
+        path: item.path,
+        body: item.body,
+        headers: { accept: 'text/event-stream' },
+      })
+      expect(response).not.toBeNull()
+      expect(response?.status).toBe(200)
+      expect(response?.usage.outputTokens).toBe(8)
+      expect(response?.stream).toBeDefined()
+      expect(response?.stream?.length).toBeGreaterThan(1)
+    }
   })
 })

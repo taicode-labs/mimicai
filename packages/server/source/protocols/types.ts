@@ -1,3 +1,4 @@
+import type { SseEvent, Usage } from '@helpers/types'
 import { z } from 'zod'
 
 export const ProtocolIdSchema = z.string()
@@ -32,6 +33,15 @@ export interface BaselineResponse {
   readonly status: number
   readonly headers: Record<string, string>
   readonly body: string
+}
+
+export type SyntheticResponseInput = BaselineInput
+
+export interface SyntheticResponse {
+  readonly status: number
+  readonly body?: unknown
+  readonly stream?: readonly SseEvent[]
+  readonly usage: Usage
 }
 
 export interface BaselineRequestInput {
@@ -76,5 +86,6 @@ export interface ProtocolAdapter {
   buildTaskRequest(input: TaskRequestInput): TaskRequest
   buildBaselineRequest(input: BaselineRequestInput): BaselineRequest
   buildBaselineResponse(input: BaselineInput): BaselineResponse
+  buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
 }

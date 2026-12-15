@@ -82,6 +82,40 @@ describe('cassette import and replay', () => {
     expect(Date.now() - started).toBeLessThan(1000)
   })
 
+  it('keeps unmatched raw requests as 404 unless synthetic mode is explicit', async () => {
+    const body = {
+      model: 'unmatched-raw-model',
+      stream: true,
+      messages: [{ role: 'user', content: 'unique-unmatched-raw-marker-7f0e5b2a' }],
+    }
+    const unmatched = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(body),
+    })
+    expect(unmatched.status).toBe(404)
+    expect((await unmatched.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
+
+    const synthetic = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        'x-mimicai-synthetic': '1',
+        'x-mimicai-latency-ms': '15',
+        'x-mimicai-generation-speed': '200',
+      },
+      body: JSON.stringify(body),
+    })
+    expect(synthetic.status).toBe(200)
+    expect(synthetic.headers.get('x-mimicai-source')).toBe('synthetic')
+    expect(synthetic.headers.get('x-mimicai-output-tokens')).toBe('8')
+    const stream = await synthetic.text()
+    expect(stream).toContain('mimicai ')
+    expect(stream).toContain('synthetic ')
+    expect(stream).toContain('output')
+  })
+
   it('retires the legacy replay observation endpoint', async () => {
     const response = await testApp.app.inject({
       method: 'POST',

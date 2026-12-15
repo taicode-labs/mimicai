@@ -10,7 +10,14 @@ import { cassetteService } from '@modules/cassette/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import { runtimeConfig } from '@root/configs'
-import { inferProtocolFromPath } from '@root/protocols'
+import {
+  buildSyntheticResponse,
+  inferProtocolFromPath,
+  isSyntheticRequest,
+  MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_LATENCY_HEADER,
+  MIMICAI_PROFILE_HEADER,
+} from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
 import type { ReplayPlan } from './plan'
@@ -31,8 +38,9 @@ export interface ReplaySuccess {
   requestId: string
   path: string
   protocol: string
-  entry: ReplayEntry
-  match: MatchResult
+  source: 'cassette' | 'synthetic'
+  entry: ReplayEntry | null
+  match: MatchResult | null
   plan: ReplayPlan
   streaming: boolean
   model: string | null
@@ -98,13 +106,14 @@ export function createReplayService(
     const streaming = requestStream(input.body, input.headers)
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
+    const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
     const protocolHint = queryValue(input.query, 'protocol')
       ?? header(input.headers, 'x-mimicai-protocol')
       ?? inferProtocolFromPath(input.path)?.id
       ?? null
     const sessionId = queryValue(input.query, 'session') ?? requestSessionId({ method: input.method, path: input.path, body: input.body, headers: input.headers })
 
-    const profileName = queryValue(input.query, 'profile') ?? header(input.headers, 'x-mimicai-profile')
+    const profileName = queryValue(input.query, 'profile') ?? header(input.headers, MIMICAI_PROFILE_HEADER)
     const profile = profileName === undefined ? null : await profiles.find(profileName)
     if (profileName !== undefined && profile === null) {
       return {
@@ -123,10 +132,10 @@ export function createReplayService(
     }
 
     const latencyOverride = positiveNumber(
-      queryValue(input.query, 'latency_ms') ?? header(input.headers, 'x-mimicai-latency-ms'),
+      queryValue(input.query, 'latency_ms') ?? header(input.headers, MIMICAI_LATENCY_HEADER),
     )
     const generationSpeedOverride = positiveNumber(
-      queryValue(input.query, 'generation_speed') ?? header(input.headers, 'x-mimicai-generation-speed'),
+      queryValue(input.query, 'generation_speed') ?? header(input.headers, MIMICAI_GENERATION_SPEED_HEADER),
     )
     const overrides = latencyOverride === undefined && generationSpeedOverride === undefined
       ? undefined
@@ -134,6 +143,98 @@ export function createReplayService(
           ...(latencyOverride === undefined ? {} : { latencyMs: latencyOverride }),
           ...(generationSpeedOverride === undefined ? {} : { generationSpeed: generationSpeedOverride }),
         }
+
+    if (synthetic) {
+      if (protocolHint === null) {
+        const message = '无法从请求路径推断协议，不能合成通用 Prompt 回放'
+        return {
+          ok: false,
+          requestId,
+          path: input.path,
+          protocol: null,
+          status: 400,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'x-mimicai-request-id': requestId,
+          },
+          body: errorBody('PROTOCOL_REQUIRED', message),
+          code: 'PROTOCOL_REQUIRED',
+          message,
+          model,
+          streaming,
+        }
+      }
+      const reply = buildSyntheticResponse(protocolHint, {
+        path: input.path,
+        body: input.body,
+        headers: input.headers,
+      })
+      if (reply === null) {
+        const message = `协议「${protocolHint}」未注册通用回放适配器`
+        return {
+          ok: false,
+          requestId,
+          path: input.path,
+          protocol: protocolHint,
+          status: 400,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'x-mimicai-request-id': requestId,
+          },
+          body: errorBody('UNSUPPORTED_PROTOCOL', message),
+          code: 'UNSUPPORTED_PROTOCOL',
+          message,
+          model,
+          streaming,
+        }
+      }
+      const timing = resolveTiming({
+        profile: profile === null ? null : {
+          name: profile.name,
+          latencyMs: profile.latencyMs,
+          generationSpeed: profile.generationSpeed,
+          latencyJitter: profile.latencyJitter,
+          generationSpeedJitter: profile.generationSpeedJitter,
+        },
+        overrides,
+        defaults: {
+          latencyMs: runtime.defaultLatencyMs,
+          generationSpeed: runtime.defaultGenerationSpeed,
+          latencyJitter: 0,
+          generationSpeedJitter: 0,
+        },
+        usage: reply.usage,
+        fallbackText: extractResponseText(reply.body),
+        seed: `synthetic:${protocolHint}`,
+      })
+      const plan = buildReplayPlan({
+        source: {
+          kind: 'synthetic',
+          protocol: protocolHint,
+          status: reply.status,
+          ...(reply.body === undefined ? {} : { body: reply.body }),
+          ...(reply.stream === undefined ? {} : { stream: reply.stream }),
+          usage: reply.usage,
+        },
+        requestPath: input.path,
+        requestBody: input.body,
+        requestId,
+        stream: streaming,
+        timing,
+      })
+      return {
+        ok: true,
+        requestId,
+        path: input.path,
+        protocol: protocolHint,
+        source: 'synthetic',
+        entry: null,
+        match: null,
+        plan,
+        streaming,
+        model,
+      }
+    }
 
     const sessionKey = `${cassetteName ?? '*'}:${sessionId ?? ''}`
     const cursor = cursors.get(sessionKey)
@@ -193,7 +294,7 @@ export function createReplayService(
     let plan: ReplayPlan
     try {
       plan = buildReplayPlan({
-        entry: match.entry,
+        source: { kind: 'cassette', entry: match.entry },
         requestPath: input.path,
         requestBody: input.body,
         requestId,
@@ -222,6 +323,7 @@ export function createReplayService(
       requestId,
       path: input.path,
       protocol: match.entry.protocol,
+      source: 'cassette',
       entry: match.entry,
       match,
       plan,

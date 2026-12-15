@@ -9,6 +9,10 @@ import {
   buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
+  MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_LATENCY_HEADER,
+  MIMICAI_PROFILE_HEADER,
+  MIMICAI_SYNTHETIC_HEADER,
 } from '@root/protocols'
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
@@ -65,7 +69,7 @@ function baseHeaders(
     'user-agent': 'mimicai-executor/0.1',
     'x-mimicai-execution-id': executionId,
     'x-mimicai-protocol': target.protocol,
-    ...(target.profileName === null ? {} : { 'x-mimicai-profile': target.profileName }),
+    ...(target.profileName === null ? {} : { [MIMICAI_PROFILE_HEADER]: target.profileName }),
     ...buildProtocolHeaders(target.protocol, {
       apiKey: target.apiKey,
       streaming: target.streaming,
@@ -148,7 +152,11 @@ export async function executeFormalRequest(input: {
   const url = `${target.gatewayBaseUrl}${payload.path}`
   const headers = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
-    ...(payload.entry === null ? {} : { 'x-mimicai-cassette': payload.entry.cassetteName }),
+    [MIMICAI_LATENCY_HEADER]: String(target.expectedLatencyMs),
+    [MIMICAI_GENERATION_SPEED_HEADER]: String(target.expectedGenerationSpeed),
+    ...(payload.entry === null
+      ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
+      : { 'x-mimicai-cassette': payload.entry.cassetteName }),
   }
   const startedTime = new Date()
   const started = performance.now()

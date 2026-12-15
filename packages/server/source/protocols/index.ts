@@ -5,7 +5,12 @@ import { openaiResponsesAdapter } from './definitions/openai-responses'
 import {
   BASELINE_HEADER,
   isBaselineProbe,
+  isSyntheticRequest,
   jsonResponse,
+  MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_LATENCY_HEADER,
+  MIMICAI_PROFILE_HEADER,
+  MIMICAI_SYNTHETIC_HEADER,
   normalizePathname,
   requestIsStreaming,
   sseResponse,
@@ -19,6 +24,8 @@ import type {
   ProtocolDescriptor,
   ProtocolHeaderInput,
   ProtocolView,
+  SyntheticResponse,
+  SyntheticResponseInput,
   TaskRequest,
   TaskRequestInput,
 } from './types'
@@ -31,10 +38,17 @@ export {
   type BaselineRequestInput,
   type BaselineResponse,
   isBaselineProbe,
+  isSyntheticRequest,
+  MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_LATENCY_HEADER,
+  MIMICAI_PROFILE_HEADER,
+  MIMICAI_SYNTHETIC_HEADER,
   type ProtocolAdapter,
   type ProtocolDescriptor,
   type ProtocolHeaderInput,
   type ProtocolView,
+  type SyntheticResponse,
+  type SyntheticResponseInput,
   type TaskRequest,
   type TaskRequestInput,
 }
@@ -128,6 +142,14 @@ export function buildBaselineResponse(
     return sseResponse([{ data: JSON.stringify({ ok: true }) }, { data: '[DONE]' }])
   }
   return jsonResponse({ ok: true })
+}
+
+export function buildSyntheticResponse(
+  protocolId: string | null,
+  input: SyntheticResponseInput,
+): SyntheticResponse | null {
+  const adapter = protocolId === null ? null : getProtocolAdapter(protocolId)
+  return adapter === null ? null : adapter.buildSyntheticResponse(input)
 }
 
 export function buildTaskRequest(
