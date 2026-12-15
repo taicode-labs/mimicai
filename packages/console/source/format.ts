@@ -20,6 +20,14 @@ export function formatSpeed(value: number | null | undefined, unit: string, digi
   return `${value.toFixed(digits)} ${unit}`
 }
 
+export function responseModeLabel(streaming: boolean): string {
+  return streaming ? 'SSE 流式' : 'JSON 非流式'
+}
+
+export function experimentSummaryLabel(streaming: boolean, cassetteName: string | null): string {
+  return `${streaming ? 'SSE' : 'JSON'} · ${cassetteName ?? '通用 Prompt'}`
+}
+
 export function statusTone(status: string): 'success' | 'danger' | 'warning' | 'info' | 'neutral' {
   switch (status.toLowerCase()) {
     case 'success':

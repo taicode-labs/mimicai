@@ -229,6 +229,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
 
       <TaskTable
         tasks={filtered}
+        protocols={tasks.protocols}
         totalCount={tasks.tasks.length}
         loading={tasks.loading}
         runningTaskId={runningTaskId}

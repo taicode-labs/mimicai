@@ -241,6 +241,9 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
 
 interface ExperimentReferenceProps {
   readonly ariaLabel: string
+  readonly gatewayName?: string
+  readonly gatewayId?: string | null
+  readonly gatewayBaseUrl?: string | null
   readonly protocol: string
   readonly protocolTitle?: string | null
   readonly model: string
@@ -261,6 +264,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
   const cassetteLabel = props.cassetteName ?? '通用 Prompt'
   const profileLabel = props.profileName ?? '自定义节奏'
+  const hasBrandIcon = PROTOCOL_ICON_PATHS[props.protocol] !== undefined
   const loadLabel = props.turbo === true
     ? `${props.concurrency} 起并发阶梯翻倍 · 每级 ${props.requestsPerStage} 次`
     : `${props.concurrency} 并发 · ${props.requestsPerStage} 次请求`
@@ -277,12 +281,24 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
       truncate
       toneKey={props.protocol}
       aria-label={props.ariaLabel}
+      title={`${protocolDisplay} · ${props.model}`}
       className="max-w-full"
       detail={{
         title: `${protocolDisplay} · ${props.model}`,
-        description: '实验使用的协议、请求内容、测试数据与模拟节奏',
+        description: '实验使用的目标网关、协议、请求内容、测试数据与模拟节奏',
         widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
         fields: [
+          ...(props.gatewayName === undefined
+            ? []
+            : [
+                { label: '目标网关', value: props.gatewayName },
+                ...(props.gatewayId === undefined
+                  ? []
+                  : [{ label: '网关标识', value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
+                ...(props.gatewayBaseUrl === undefined
+                  ? []
+                  : [{ label: '入口地址', value: props.gatewayBaseUrl ?? '—', mono: true }]),
+              ]),
           { label: '协议', value: protocolDisplay },
           { label: '协议标识', value: props.protocol, mono: true },
           { label: '模型', value: props.model, mono: true },
@@ -310,9 +326,10 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
     >
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <ProtocolBrandIcon protocol={props.protocol} />
-        <span className="min-w-0 truncate">
-          {`${protocolDisplay} · ${props.model}`}
-        </span>
+        {hasBrandIcon ? null : (
+          <span className="shrink-0 text-ui-2xs text-muted-foreground">{protocolDisplay}</span>
+        )}
+        <span className="min-w-0 truncate">{props.model}</span>
       </span>
     </ReferenceTag>
   )

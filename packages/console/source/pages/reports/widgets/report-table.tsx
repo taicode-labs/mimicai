@@ -9,9 +9,7 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import {
-  GatewayReference,
-  ProtocolReference,
-  RequestDefinitionReference,
+  ExperimentReference,
 } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
@@ -23,6 +21,7 @@ import {
 } from '@taicode/common-base/format'
 
 import {
+  experimentSummaryLabel,
   formatSpeed,
   isRunActive,
   runStatusLabel,
@@ -59,11 +58,13 @@ function generationSpeedDetail(run: TestRunView, waitingForSamples: boolean): st
   return `模拟基准 ${formatNumber(run.summary.expectedGenerationSpeed, 1)}`
 }
 
-function throughputSpeedDetail(run: TestRunView, speedUnit: string, waitingForSamples: boolean): string {
+function throughputSpeedDetail(run: TestRunView, speedUnit: string, waitingForSamples: boolean, includeUnit = true): string {
   if (run.summary.throughputSpeedAvg === null) {
     return waitingForSamples ? '等待正式样本' : '暂无吞吐速度'
   }
-  return `P50 ${formatSpeed(run.summary.throughputSpeedP50, speedUnit)}`
+  return includeUnit
+    ? `P50 ${formatSpeed(run.summary.throughputSpeedP50, speedUnit)}`
+    : `P50 ${formatNumber(run.summary.throughputSpeedP50, 1)}`
 }
 
 function ReportMobileItem(props: ReportMobileItemProps) {
@@ -76,18 +77,13 @@ function ReportMobileItem(props: ReportMobileItemProps) {
     <article className="min-w-0 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-2">
             <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
               {run.taskName}
             </h3>
             <span className="shrink-0 text-ui-2xs text-muted-foreground">
-              {runTriggerLabel(run.trigger)}
+              {runTriggerLabel(run.trigger)}{run.config.turbo ? ' · Turbo' : ''}
             </span>
-            {run.config.turbo ? (
-              <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">
-                Turbo
-              </span>
-            ) : null}
           </div>
         </div>
         <span className="shrink-0" title={run.errorMessage ?? undefined}>
@@ -97,32 +93,38 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-col items-start gap-1">
-        <GatewayReference
-          name={run.gatewayName}
-          fields={[
-            { label: '网关标识', value: run.gatewayId ?? '—', mono: run.gatewayId !== null },
-            { label: '入口地址', value: run.config.gatewayBaseUrl, mono: true },
-            { label: '报告编号', value: run.id, mono: true },
-          ]}
-        />
-        <ProtocolReference
-          protocol={run.config.protocol}
-          label={protocolTitle}
-          fields={[
-            { label: '请求路径', value: run.config.path, mono: true },
-            { label: '响应方式', value: run.config.streaming ? 'SSE 流式' : 'JSON 非流式' },
-          ]}
-        />
-        <RequestDefinitionReference
-          ariaLabel={`查看 ${run.taskName} 的请求内容`}
-          model={run.config.model}
-          streaming={run.config.streaming}
-          path={run.config.path}
-          cassetteName={run.config.cassetteName}
-          prompt={run.config.prompt}
-        />
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0">
+          <ExperimentReference
+            ariaLabel={`查看 ${run.taskName} 的实验配置`}
+            gatewayName={run.gatewayName}
+            gatewayId={run.gatewayId}
+            gatewayBaseUrl={run.config.gatewayBaseUrl}
+            protocol={run.config.protocol}
+            protocolTitle={protocolTitle}
+            model={run.config.model}
+            path={run.config.path}
+            streaming={run.config.streaming}
+            cassetteName={run.config.cassetteName}
+            prompt={run.config.prompt}
+            profileName={run.config.timingProfileName}
+            concurrency={run.config.concurrency}
+            requestsPerStage={run.config.requestsPerStage}
+            turbo={run.config.turbo}
+            baselineRequests={run.config.baselineRequests}
+            warmupRequests={run.config.warmupRequests}
+          />
+        </div>
+        <span className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground" title={run.gatewayName}>
+          {run.gatewayName}
+        </span>
       </div>
+      <p
+        className="max-w-full truncate text-ui-2xs text-muted-foreground"
+        title={experimentSummaryLabel(run.config.streaming, run.config.cassetteName)}
+      >
+        {experimentSummaryLabel(run.config.streaming, run.config.cassetteName)}
+      </p>
 
       <MobileMetricGrid>
         <MobileMetric
@@ -158,7 +160,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
           <span>{formatDate(run.startedTime ?? run.createdTime)}</span>
-          <span title={run.id}> · {run.id.slice(0, 8)}</span>
+          <span> · {runTriggerLabel(run.trigger)}</span>
         </span>
         <TableRowActions
           menuLabel={`更多报告操作：${run.taskName}`}
@@ -194,75 +196,70 @@ export function ReportTable(props: ReportTableProps) {
       minWidth: 168,
       sortValue: (row) => row.taskName,
       cell: (row) => (
-        <div className="flex w-[152px] min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 max-w-[168px] flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="min-w-0 truncate font-medium" title={row.taskName}>
               {row.taskName}
             </span>
             <span className="shrink-0 text-ui-2xs text-muted-foreground">
-              {runTriggerLabel(row.trigger)}
+              {runTriggerLabel(row.trigger)}{row.config.turbo ? ' · Turbo' : ''}
             </span>
-            {row.config.turbo ? (
-              <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">
-                Turbo
-              </span>
-            ) : null}
           </div>
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span className="shrink-0" title={row.errorMessage ?? undefined}>
-              <StatusText tone={statusTone(row.status)} className="text-ui-2xs">
+              <StatusText tone={statusTone(row.status)} className="text-ui-xs">
                 {runStatusLabel(row.status)}
               </StatusText>
             </span>
-            <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
+            <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground" title={formatDate(row.startedTime ?? row.createdTime)}>
               {formatDate(row.startedTime ?? row.createdTime)}
-              <span title={row.id}> · {row.id.slice(0, 8)}</span>
             </span>
           </div>
         </div>
       ),
     },
     {
-      key: 'target',
-      header: '目标网关',
-      minWidth: 106,
-      sortValue: (row) => row.gatewayName,
+      key: 'experiment',
+      header: '实验与请求',
+      minWidth: 216,
+      sortValue: (row) => `${row.gatewayName}:${row.config.protocol}:${row.config.model}:${row.config.cassetteName ?? ''}`,
       cell: (row) => (
-        <div className="max-w-[92px]">
-          <GatewayReference
-            name={row.gatewayName}
-            fields={[
-              { label: '网关标识', value: row.gatewayId ?? '—', mono: row.gatewayId !== null },
-              { label: '入口地址', value: row.config.gatewayBaseUrl, mono: true },
-              { label: '报告编号', value: row.id, mono: true },
-            ]}
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'request',
-      header: '协议与请求',
-      minWidth: 200,
-      sortValue: (row) => `${row.config.protocol}:${row.config.model}:${row.config.cassetteName ?? ''}`,
-      cell: (row) => (
-        <div className="flex min-w-0 max-w-[172px] flex-col items-start gap-0.5">
-          <ProtocolReference
-            protocol={row.config.protocol}
-            label={protocolById.get(row.config.protocol)?.title}
-            fields={[
-              { label: '请求路径', value: row.config.path, mono: true },
-              { label: '响应方式', value: row.config.streaming ? 'SSE 流式' : 'JSON 非流式' },
-            ]}
-          />
-          <RequestDefinitionReference
-            ariaLabel={`查看 ${row.taskName} 的请求内容`}
-            model={row.config.model}
-            streaming={row.config.streaming}
-            path={row.config.path}
-            cassetteName={row.config.cassetteName}
-            prompt={row.config.prompt}
-          />
+        <div className="flex min-w-0 max-w-[216px] flex-col items-start gap-0.5">
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <div className="min-w-0">
+              <ExperimentReference
+                ariaLabel={`查看 ${row.taskName} 的实验配置`}
+                gatewayName={row.gatewayName}
+                gatewayId={row.gatewayId}
+                gatewayBaseUrl={row.config.gatewayBaseUrl}
+                protocol={row.config.protocol}
+                protocolTitle={protocolById.get(row.config.protocol)?.title}
+                model={row.config.model}
+                path={row.config.path}
+                streaming={row.config.streaming}
+                cassetteName={row.config.cassetteName}
+                prompt={row.config.prompt}
+                profileName={row.config.timingProfileName}
+                concurrency={row.config.concurrency}
+                requestsPerStage={row.config.requestsPerStage}
+                turbo={row.config.turbo}
+                baselineRequests={row.config.baselineRequests}
+                warmupRequests={row.config.warmupRequests}
+              />
+            </div>
+            <span
+              className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground"
+              title={row.gatewayName}
+            >
+              {row.gatewayName}
+            </span>
+          </div>
+          <span
+            className="block max-w-full truncate text-ui-2xs text-muted-foreground"
+            title={experimentSummaryLabel(row.config.streaming, row.config.cassetteName)}
+          >
+            {experimentSummaryLabel(row.config.streaming, row.config.cassetteName)}
+          </span>
         </div>
       ),
     },
@@ -270,8 +267,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'latency',
       header: '网关额外延迟',
       align: 'right',
-      minWidth: 112,
-      className: 'max-w-[116px] overflow-hidden',
+      minWidth: 100,
+      className: 'max-w-[100px]',
       sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => {
         const latency = row.summary.gatewayLatencyP50Ms
@@ -295,8 +292,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'generationSpeed',
       header: '生成速度',
       align: 'right',
-      minWidth: 142,
-      className: 'max-w-[146px] overflow-hidden',
+      minWidth: 116,
+      className: 'max-w-[116px]',
       sortValue: (row) => row.summary.generationSpeedAvg,
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
@@ -315,8 +312,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'throughputSpeed',
       header: '吞吐速度',
       align: 'right',
-      minWidth: 130,
-      className: 'max-w-[134px] overflow-hidden',
+      minWidth: 136,
+      className: 'max-w-[136px]',
       sortValue: (row) => row.summary.throughputSpeedAvg,
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
@@ -324,7 +321,7 @@ export function ReportTable(props: ReportTableProps) {
         return (
           <TableMetricCell
             value={formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}
-            detail={throughputSpeedDetail(row, labels.speedUnit, waitingForSamples)}
+            detail={throughputSpeedDetail(row, labels.speedUnit, waitingForSamples, false)}
             title="正式请求在并发负载下达到的平均吞吐速度"
             detailTitle={`吞吐速度 P50 ${formatSpeed(row.summary.throughputSpeedP50, labels.speedUnit)}`}
           />
@@ -335,8 +332,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'execution',
       header: '失败率',
       align: 'right',
-      minWidth: 86,
-      className: 'max-w-[90px] overflow-hidden',
+      minWidth: 80,
+      className: 'max-w-[80px]',
       sortValue: (row) => row.summary.errorRate,
       cell: (row) => (
         <TableMetricCell
@@ -431,7 +428,7 @@ export function ReportTable(props: ReportTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 76,
+      minWidth: 80,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -459,11 +456,31 @@ export function ReportTable(props: ReportTableProps) {
         )
       },
     },
+    {
+      key: 'target',
+      header: '目标网关',
+      minWidth: 128,
+      defaultHidden: true,
+      sortValue: (row) => row.gatewayName,
+      cell: (row) => (
+        <div className="min-w-0 max-w-[128px]">
+          <span className="block truncate text-ui-xs font-medium" title={row.gatewayName}>
+            {row.gatewayName}
+          </span>
+          <span
+            className="block max-w-full truncate font-mono text-ui-2xs text-muted-foreground"
+            title={row.config.gatewayBaseUrl}
+          >
+            {row.config.gatewayBaseUrl}
+          </span>
+        </div>
+      ),
+    },
   ]
 
   return (
     <DataTable
-      storageKey="test-reports-v3"
+      storageKey="test-reports-v4"
       filterMode="external"
       columns={columns}
       rows={runs}

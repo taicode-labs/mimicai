@@ -8,9 +8,7 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import {
-  GatewayReference,
-  ProtocolReference,
-  RequestDefinitionReference,
+  ExperimentReference,
 } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
@@ -19,16 +17,18 @@ import { formatDuration } from '@taicode/common-base/format'
 
 import {
   formatOptionalDate,
+  experimentSummaryLabel,
   MISSING_VALUE,
   runStatusLabel,
   statusTone,
   taskModeLabel,
 } from '@root/format'
 
-import type { TestTaskView } from '@root/services/mimicai'
+import type { DatasetProtocol, TestTaskView } from '@root/services/mimicai'
 
 interface TaskTableProps {
   readonly tasks: readonly TestTaskView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
   readonly runningTaskId: string | null
@@ -41,6 +41,7 @@ interface TaskTableProps {
 
 interface TaskMobileItemProps {
   readonly task: TestTaskView
+  readonly protocolTitle: string | null
   readonly runningTaskId: string | null
   readonly onRun: (task: TestTaskView) => void
   readonly onCopy: (task: TestTaskView) => void
@@ -65,8 +66,17 @@ function taskLoadDetail(task: TestTaskView): string {
   return `${stageLabel} · 基础 ${task.baselineRequests}${warmupLabel}`
 }
 
+function taskMetaLabel(task: TestTaskView): string {
+  return [
+    taskModeLabel(task.mode),
+    task.timingProfileName ?? '自定义节奏',
+    task.turbo ? 'Turbo' : null,
+    task.builtIn ? '内置' : null,
+  ].filter((value): value is string => value !== null).join(' · ')
+}
+
 function TaskMobileItem(props: TaskMobileItemProps) {
-  const { task, runningTaskId } = props
+  const { task, protocolTitle, runningTaskId } = props
   const timing = taskTimingLabel(task)
 
   return (
@@ -77,15 +87,13 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
               {task.name}
             </h3>
-            {task.builtIn ? (
-              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
-                内置
-              </StatusText>
-            ) : null}
             {task.enabled ? null : (
               <StatusText tone="warning" className="text-ui-xs">已停用</StatusText>
             )}
           </div>
+          <p className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+            {taskMetaLabel(task)}
+          </p>
           {task.description === null || task.description.trim() === '' ? null : (
             <p className="mt-1 line-clamp-2 text-ui-xs leading-5 text-muted-foreground">
               {task.description}
@@ -101,30 +109,37 @@ function TaskMobileItem(props: TaskMobileItemProps) {
         )}
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <GatewayReference
-          name={task.gatewayName}
-          fields={[
-            { label: '网关标识', value: task.gatewayId, mono: true },
-          ]}
-        />
-        <ProtocolReference
-          protocol={task.protocol}
-          fields={[
-            { label: '请求路径', value: task.path, mono: true },
-            { label: '响应方式', value: task.streaming ? 'SSE 流式' : 'JSON 非流式' },
-          ]}
-        />
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0">
+          <ExperimentReference
+            ariaLabel={`查看 ${task.name} 的实验配置`}
+            gatewayName={task.gatewayName}
+            gatewayId={task.gatewayId}
+            protocol={task.protocol}
+            protocolTitle={protocolTitle}
+            model={task.model}
+            path={task.path}
+            streaming={task.streaming}
+            cassetteName={task.cassetteName}
+            prompt={task.prompt}
+            profileName={task.timingProfileName}
+            concurrency={task.concurrency}
+            requestsPerStage={task.requestsPerStage}
+            turbo={task.turbo}
+            baselineRequests={task.baselineRequests}
+            warmupRequests={task.warmupRequests}
+          />
+        </div>
+        <span className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground" title={task.gatewayName}>
+          {task.gatewayName}
+        </span>
       </div>
-
-      <RequestDefinitionReference
-        ariaLabel={`查看 ${task.name} 的请求内容`}
-        model={task.model}
-        streaming={task.streaming}
-        path={task.path}
-        prompt={task.prompt}
-        cassetteName={task.cassetteName}
-      />
+      <p
+        className="max-w-full truncate text-ui-2xs text-muted-foreground"
+        title={experimentSummaryLabel(task.streaming, task.cassetteName)}
+      >
+        {experimentSummaryLabel(task.streaming, task.cassetteName)}
+      </p>
 
       <MobileMetricGrid>
         <MobileMetric
@@ -194,6 +209,7 @@ function TaskMobileItem(props: TaskMobileItemProps) {
 export function TaskTable(props: TaskTableProps) {
   const {
     tasks,
+    protocols,
     totalCount,
     loading,
     runningTaskId,
@@ -203,88 +219,87 @@ export function TaskTable(props: TaskTableProps) {
     onDelete,
     onCreate,
   } = props
+  const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
   const columns: readonly DataTableColumn<TestTaskView>[] = [
     {
       key: 'name',
       header: '任务与调度',
-      minWidth: 190,
+      minWidth: 180,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[174px] flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 max-w-[180px] flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
-            {row.builtIn ? (
-              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
-                内置
-              </StatusText>
-            ) : null}
-            {row.turbo ? (
-              <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">Turbo</span>
-            ) : null}
             {row.enabled ? null : (
               <StatusText tone="warning" className="shrink-0 text-ui-xs">已停用</StatusText>
             )}
           </div>
-          <span className="block max-w-full truncate text-ui-xs text-muted-foreground">
-            {taskModeLabel(row.mode)} · {row.timingProfileName ?? '自定义节奏'}
+          <span
+            className="block max-w-full truncate text-ui-xs text-muted-foreground"
+            title={taskMetaLabel(row)}
+          >
+            {taskMetaLabel(row)}
           </span>
         </div>
       ),
     },
     {
-      key: 'target',
-      header: '目标网关',
-      minWidth: 120,
-      sortValue: (row) => row.gatewayName,
+      key: 'experiment',
+      header: '实验与请求',
+      minWidth: 250,
+      sortValue: (row) => `${row.gatewayName}:${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
       cell: (row) => (
-        <div className="max-w-[104px]">
-          <GatewayReference
-            name={row.gatewayName}
-            fields={[
-              { label: '网关标识', value: row.gatewayId, mono: true },
-            ]}
-          />
-        </div>
-      ),
-    },
-    {
-      key: 'request',
-      header: '协议与请求',
-      minWidth: 220,
-      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
-      cell: (row) => (
-        <div className="flex min-w-0 max-w-[204px] flex-col items-start gap-0.5">
-          <ProtocolReference
-            protocol={row.protocol}
-            fields={[
-              { label: '请求路径', value: row.path, mono: true },
-              { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-            ]}
-          />
-          <RequestDefinitionReference
-            ariaLabel={`查看 ${row.name} 的请求内容`}
-            model={row.model}
-            streaming={row.streaming}
-            path={row.path}
-            prompt={row.prompt}
-            cassetteName={row.cassetteName}
-          />
+        <div className="flex min-w-0 max-w-[250px] flex-col items-start gap-0.5">
+          <div className="flex min-w-0 max-w-full items-center gap-2">
+            <div className="min-w-0">
+              <ExperimentReference
+                ariaLabel={`查看 ${row.name} 的实验配置`}
+                gatewayName={row.gatewayName}
+                gatewayId={row.gatewayId}
+                protocol={row.protocol}
+                protocolTitle={protocolById.get(row.protocol)?.title}
+                model={row.model}
+                path={row.path}
+                streaming={row.streaming}
+                cassetteName={row.cassetteName}
+                prompt={row.prompt}
+                profileName={row.timingProfileName}
+                concurrency={row.concurrency}
+                requestsPerStage={row.requestsPerStage}
+                turbo={row.turbo}
+                baselineRequests={row.baselineRequests}
+                warmupRequests={row.warmupRequests}
+              />
+            </div>
+            <span
+              className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground"
+              title={row.gatewayName}
+            >
+              {row.gatewayName}
+            </span>
+          </div>
+          <span
+            className="block max-w-full truncate text-ui-2xs text-muted-foreground"
+            title={experimentSummaryLabel(row.streaming, row.cassetteName)}
+          >
+            {experimentSummaryLabel(row.streaming, row.cassetteName)}
+          </span>
         </div>
       ),
     },
     {
       key: 'load',
       header: '负载与探测',
-      minWidth: 150,
+      minWidth: 136,
       sortValue: (row) => row.concurrency,
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5 whitespace-nowrap">
+        <div className="flex min-w-0 max-w-[136px] flex-col gap-0.5 whitespace-nowrap">
           <span className="font-mono text-ui-xs font-medium tabular-nums">
             {taskLoadSummary(row)}
           </span>
           <span
-            className="block max-w-[142px] truncate text-ui-2xs text-muted-foreground"
+            className="block max-w-full truncate text-ui-2xs text-muted-foreground"
             title={taskLoadDetail(row)}
           >
             {taskLoadDetail(row)}
@@ -293,36 +308,33 @@ export function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      key: 'lastRun',
-      header: '最近运行',
-      minWidth: 124,
+      key: 'run',
+      header: '最近与下次运行',
+      minWidth: 148,
       sortValue: (row) => row.lastRunTime ?? '',
       cell: (row) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5">
-          {row.lastRunStatus === null ? (
-            <StatusText tone="neutral">尚未运行</StatusText>
-          ) : (
-            <StatusText tone={statusTone(row.lastRunStatus)}>
-              {runStatusLabel(row.lastRunStatus)}
-            </StatusText>
-          )}
-          {row.lastRunTime === null ? null : (
-            <span className="whitespace-nowrap font-mono text-ui-2xs text-muted-foreground">
-              {formatOptionalDate(row.lastRunTime)}
-            </span>
-          )}
+        <div className="flex min-w-0 max-w-[148px] flex-col items-start gap-0.5">
+          <div className="flex min-w-0 max-w-full items-center gap-1.5">
+            {row.lastRunStatus === null ? (
+              <StatusText tone="neutral">尚未运行</StatusText>
+            ) : (
+              <StatusText tone={statusTone(row.lastRunStatus)}>
+                {runStatusLabel(row.lastRunStatus)}
+              </StatusText>
+            )}
+            {row.lastRunTime === null ? null : (
+              <span className="min-w-0 truncate whitespace-nowrap font-mono text-ui-2xs text-muted-foreground">
+                {formatOptionalDate(row.lastRunTime)}
+              </span>
+            )}
+          </div>
+          <span
+            className="block max-w-full truncate whitespace-nowrap font-mono text-ui-2xs text-muted-foreground"
+            title={row.nextRunTime === null ? '未设置下次运行' : formatOptionalDate(row.nextRunTime)}
+          >
+            {row.nextRunTime === null ? '下次 —' : `下次 ${formatOptionalDate(row.nextRunTime)}`}
+          </span>
         </div>
-      ),
-    },
-    {
-      key: 'nextRun',
-      header: '下次运行',
-      minWidth: 116,
-      sortValue: (row) => row.nextRunTime ?? '',
-      cell: (row) => (
-        <span className="whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          {formatOptionalDate(row.nextRunTime)}
-        </span>
       ),
     },
     {
@@ -332,6 +344,23 @@ export function TaskTable(props: TaskTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.id,
       cell: (row) => <IdCell value={row.id} />,
+    },
+    {
+      key: 'target',
+      header: '目标网关',
+      minWidth: 128,
+      defaultHidden: true,
+      sortValue: (row) => row.gatewayName,
+      cell: (row) => (
+        <div className="min-w-0 max-w-[128px]">
+          <span className="block truncate text-ui-xs font-medium" title={row.gatewayName}>
+            {row.gatewayName}
+          </span>
+          <span className="block max-w-full truncate font-mono text-ui-2xs text-muted-foreground" title={row.gatewayId}>
+            {row.gatewayId}
+          </span>
+        </div>
+      ),
     },
     {
       key: 'description',
@@ -389,7 +418,7 @@ export function TaskTable(props: TaskTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 112,
+      minWidth: 108,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -434,7 +463,7 @@ export function TaskTable(props: TaskTableProps) {
 
   return (
     <DataTable
-      storageKey="test-tasks-v2"
+      storageKey="test-tasks-v3"
       filterMode="external"
       columns={columns}
       rows={tasks}
@@ -444,6 +473,7 @@ export function TaskTable(props: TaskTableProps) {
         renderItem: (task) => (
           <TaskMobileItem
             task={task}
+            protocolTitle={protocolById.get(task.protocol)?.title ?? null}
             runningTaskId={runningTaskId}
             onRun={onRun}
             onCopy={onCopy}
