@@ -13,6 +13,8 @@ import type {
   ProtocolAdapter,
   ProtocolHeaderInput,
   ProtocolPathInput,
+  ProtocolPlanCorrelatedRequest,
+  ProtocolPlanCorrelationInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolView,
@@ -31,6 +33,7 @@ export {
   MIMICAI_GENERATION_SPEED_JITTER_HEADER,
   MIMICAI_LATENCY_HEADER,
   MIMICAI_LATENCY_JITTER_HEADER,
+  MIMICAI_PLAN_HEADER,
   MIMICAI_PROFILE_HEADER,
   MIMICAI_SYNTHETIC_HEADER,
   SYNTHETIC_OUTPUT_TEXT,
@@ -44,6 +47,9 @@ export type {
   ProtocolDescriptor,
   ProtocolHeaderInput,
   ProtocolPathInput,
+  ProtocolPlanCorrelatedRequest,
+  ProtocolPlanCorrelation,
+  ProtocolPlanCorrelationInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -173,4 +179,26 @@ export function buildProtocolHeaders(
   input: ProtocolHeaderInput,
 ): Record<string, string> {
   return requireProtocolAdapter(protocolId).buildRequestHeaders(input)
+}
+
+export function correlateProtocolPlanRequest(
+  protocolId: string,
+  input: ProtocolPlanCorrelationInput,
+  planId: string,
+): ProtocolPlanCorrelatedRequest {
+  const normalizedPlanId = planId.trim()
+  if (normalizedPlanId === '') {
+    throw new RangeError('模拟计划 ID 不能为空')
+  }
+  return requireProtocolAdapter(protocolId).planCorrelation.apply(input, normalizedPlanId)
+}
+
+export function extractProtocolPlanId(
+  protocolId: string,
+  input: ProtocolRequestInput,
+): string | null {
+  const planId = requireProtocolAdapter(protocolId).planCorrelation.extract(input)
+  if (planId === null) return null
+  const normalized = planId.trim()
+  return normalized === '' ? null : normalized
 }

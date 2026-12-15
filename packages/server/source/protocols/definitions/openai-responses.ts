@@ -4,6 +4,7 @@ import type { SseEvent } from '@helpers/types'
 import {
   contentText,
   fallbackPrompt,
+  headerPlanCorrelation,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -354,4 +355,6 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     if (input.apiKey !== '') headers.authorization = `Bearer ${input.apiKey}`
     return headers
   },
+
+  planCorrelation: headerPlanCorrelation(),
 }

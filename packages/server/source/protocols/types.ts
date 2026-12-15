@@ -131,6 +131,27 @@ export interface ProtocolHeaderInput {
   readonly streaming: boolean
 }
 
+export interface ProtocolPlanCorrelationInput {
+  readonly path: string
+  readonly body: unknown
+  readonly headers: Record<string, string>
+}
+
+export type ProtocolPlanCorrelatedRequest = ProtocolPlanCorrelationInput
+
+/**
+ * 协议决定不可变模拟计划的关联键如何随合法请求穿过目标网关。
+ * 执行器负责注入，模拟数据面负责提取，业务层不直接依赖某个请求头。
+ */
+export interface ProtocolPlanCorrelation {
+  readonly carrier: string
+  apply(
+    input: ProtocolPlanCorrelationInput,
+    planId: string,
+  ): ProtocolPlanCorrelatedRequest
+  extract(input: ProtocolRequestInput): string | null
+}
+
 /**
  * 一个协议适配器承载某个模型接口协议的全部知识。新增协议只需要实现并登记
  * ProtocolAdapter；数据库中的任务、监控定义不保存协议请求参数或路径。
@@ -149,4 +170,5 @@ export interface ProtocolAdapter {
   buildBaselineResponse(input: BaselineInput): BaselineResponse
   buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
+  readonly planCorrelation: ProtocolPlanCorrelation
 }

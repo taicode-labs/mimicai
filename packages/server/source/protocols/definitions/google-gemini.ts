@@ -3,6 +3,7 @@ import type { SseEvent } from '@helpers/types'
 
 import {
   fallbackPrompt,
+  headerPlanCorrelation,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -373,4 +374,6 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     if (input.apiKey !== '') headers['x-goog-api-key'] = input.apiKey
     return headers
   },
+
+  planCorrelation: headerPlanCorrelation(),
 }

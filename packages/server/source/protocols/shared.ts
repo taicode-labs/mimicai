@@ -2,9 +2,14 @@ import { formatSseEvents } from '@helpers/sse'
 import type { SseEvent, Usage } from '@helpers/types'
 import { estimateUnits, mergeUsage } from '@helpers/usage'
 
-import type { BaselineInput, BaselineResponse } from './types'
+import type {
+  BaselineInput,
+  BaselineResponse,
+  ProtocolPlanCorrelation,
+} from './types'
 
 export const BASELINE_HEADER = 'x-mimicai-baseline'
+export const MIMICAI_PLAN_HEADER = 'x-mimicai-plan-id'
 export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
 export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-ms'
 export const MIMICAI_LATENCY_JITTER_HEADER = 'x-mimicai-latency-jitter'
@@ -103,6 +108,27 @@ export function isBaselineProbe(headers: Record<string, string | string[] | unde
 export function isSyntheticRequest(headers: Record<string, string | string[] | undefined>): boolean {
   const value = headerValue(headers, MIMICAI_SYNTHETIC_HEADER)?.toLowerCase()
   return value === '1' || value === 'true' || value === 'yes'
+}
+
+export function headerPlanCorrelation(
+  headerName = MIMICAI_PLAN_HEADER,
+): ProtocolPlanCorrelation {
+  const normalized = headerName.toLowerCase()
+  return {
+    carrier: `header:${normalized}`,
+    apply(input, planId) {
+      return {
+        ...input,
+        headers: {
+          ...input.headers,
+          [normalized]: planId,
+        },
+      }
+    },
+    extract(input) {
+      return headerValue(input.headers, normalized) ?? null
+    },
+  }
 }
 
 export function normalizePathname(path: string): string {

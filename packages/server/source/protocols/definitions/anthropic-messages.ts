@@ -4,6 +4,7 @@ import type { SseEvent } from '@helpers/types'
 import {
   contentText,
   fallbackPrompt,
+  headerPlanCorrelation,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -499,4 +500,6 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
       ...(input.apiKey === '' ? {} : { 'x-api-key': input.apiKey }),
     }
   },
+
+  planCorrelation: headerPlanCorrelation(),
 }

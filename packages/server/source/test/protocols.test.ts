@@ -3,6 +3,8 @@ import {
   buildProtocolHeaders,
   buildSyntheticResponse,
   buildTaskRequest,
+  correlateProtocolPlanRequest,
+  extractProtocolPlanId,
   getBuiltinProtocol,
   getProtocolAdapter,
   inferProtocolFromPath,
@@ -119,6 +121,37 @@ describe('protocol registry', () => {
       'x-api-key': 'secret',
     })
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
+  })
+
+  it('lets every protocol adapter apply and extract plan correlation', () => {
+    for (const protocol of listBuiltinProtocols()) {
+      const request = {
+        path: protocol.endpointPathTemplate,
+        body: { model: 'demo' },
+        headers: buildProtocolHeaders(protocol.id, { apiKey: 'secret', streaming: true }),
+      }
+      const correlated = correlateProtocolPlanRequest(
+        protocol.id,
+        request,
+        'plan-request-1',
+      )
+
+      expect(correlated).toEqual({
+        ...request,
+        headers: {
+          ...request.headers,
+          'x-mimicai-plan-id': 'plan-request-1',
+        },
+      })
+      expect(extractProtocolPlanId(protocol.id, {
+        ...correlated,
+        headers: {
+          ...correlated.headers,
+          'X-Mimicai-Plan-Id': 'plan-request-1',
+        },
+      })).toBe('plan-request-1')
+      expect(extractProtocolPlanId(protocol.id, request)).toBeNull()
+    }
   })
 
   it('synthesizes a legal response and usage for every built-in protocol', () => {
