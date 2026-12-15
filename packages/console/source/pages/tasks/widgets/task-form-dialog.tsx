@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import {
   ChevronLeftIcon,
@@ -32,6 +32,10 @@ import {
 } from '@taicode/common-web/ui'
 
 import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
+import {
+  ExperimentSummaryGroup,
+  ExperimentSummaryRow,
+} from '@root/base/experiment-summary'
 import {
   EXPERIMENT_STEP_CLASS_NAME,
   useExperimentSteps,
@@ -333,43 +337,6 @@ function scheduleLabel(values: TaskFormValues): string {
     return `Cron · ${values.cron.trim() || '未填写表达式'}`
   }
   return '手动触发'
-}
-
-interface SummaryGroupProps {
-  readonly title: string
-  readonly children: ReactNode
-}
-
-function SummaryGroup(props: SummaryGroupProps) {
-  return (
-    <section className="min-w-0">
-      <h5 className="text-ui-xs font-semibold text-foreground">{props.title}</h5>
-      <dl className="mt-2 space-y-1.5 border-t border-border pt-2.5">
-        {props.children}
-      </dl>
-    </section>
-  )
-}
-
-interface SummaryRowProps {
-  readonly label: string
-  readonly mono?: boolean
-  readonly children: ReactNode
-}
-
-function SummaryRow(props: SummaryRowProps) {
-  return (
-    <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] gap-3">
-      <dt className="text-ui-2xs leading-5 text-muted-foreground">{props.label}</dt>
-      <dd
-        className={props.mono
-          ? 'min-w-0 break-all font-mono text-ui-xs leading-5 text-foreground'
-          : 'min-w-0 break-words text-ui-xs leading-5 text-foreground'}
-      >
-        {props.children}
-      </dd>
-    </div>
-  )
 }
 
 export function TaskFormDialog(props: TaskFormDialogProps) {
@@ -1160,33 +1127,33 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     </p>
                   </div>
                   <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                    <SummaryGroup title="测量对象">
-                      <SummaryRow label="任务">{values.name.trim() || '未填写'}</SummaryRow>
-                      <SummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</SummaryRow>
-                      <SummaryRow label="协议入口" mono>
+                    <ExperimentSummaryGroup title="测量对象">
+                      <ExperimentSummaryRow label="任务">{values.name.trim() || '未填写'}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="协议入口" mono>
                         {selectedEndpoint?.baseUrl ?? '未选择入口'}
-                      </SummaryRow>
-                      <SummaryRow label="协议与模型">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="协议与模型">
                         {selectedProtocol?.title ?? '未选择协议'}
                         <span className="mx-1.5 text-muted-foreground">·</span>
                         <code className="font-mono">{values.model.trim() || '未填写'}</code>
-                      </SummaryRow>
-                      <SummaryRow label="鉴权">{apiKeySummary}</SummaryRow>
-                    </SummaryGroup>
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="鉴权">{apiKeySummary}</ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
 
-                    <SummaryGroup title="模拟内容">
-                      <SummaryRow label="请求内容">
+                    <ExperimentSummaryGroup title="模拟内容">
+                      <ExperimentSummaryRow label="请求内容">
                         {cassetteId === ''
                           ? '通用 Prompt'
                           : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
-                      </SummaryRow>
-                      <SummaryRow label="响应方式">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="响应方式">
                         {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </SummaryRow>
-                      <SummaryRow label="时延预设">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="时延预设">
                         {selectedProfile?.name ?? '自定义'}
-                      </SummaryRow>
-                      <SummaryRow label="基准延迟">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="基准延迟">
                         {values.expectedLatencyMs.trim() === ''
                           ? '-'
                           : formatMs(Number(values.expectedLatencyMs))}
@@ -1194,8 +1161,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         {values.expectedLatencyJitter.trim() === ''
                           ? '-'
                           : formatPercent(Number(values.expectedLatencyJitter))}
-                      </SummaryRow>
-                      <SummaryRow label="生成速度">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="生成速度">
                         {values.expectedGenerationSpeed.trim() === ''
                           ? '-'
                           : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
@@ -1203,36 +1170,36 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         {values.expectedGenerationSpeedJitter.trim() === ''
                           ? '-'
                           : formatPercent(Number(values.expectedGenerationSpeedJitter))}
-                      </SummaryRow>
-                    </SummaryGroup>
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
 
-                    <SummaryGroup title="执行计划">
-                      <SummaryRow label="负载模式">
+                    <ExperimentSummaryGroup title="执行计划">
+                      <ExperimentSummaryRow label="负载模式">
                         {turbo ? 'Turbo 阶梯压测' : '固定并发'}
-                      </SummaryRow>
-                      <SummaryRow label="并发与规模">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="并发与规模">
                         {turbo
                           ? `${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
                           : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`}
-                      </SummaryRow>
-                      <SummaryRow label="预热与超时">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="预热与超时">
                         预热 {values.warmupRequests.trim() === '' ? '-' : values.warmupRequests}
                         {' · '}
                         {values.timeoutMs || '-'} ms
-                      </SummaryRow>
-                      <SummaryRow label="基础探测">
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="基础探测">
                         {Number(values.baselineRequests) > 0
                           ? '批次开始前探测一次'
                           : '不执行基线探测'}
-                      </SummaryRow>
-                    </SummaryGroup>
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
 
-                    <SummaryGroup title="调度">
-                      <SummaryRow label="触发方式">{scheduleLabel(values)}</SummaryRow>
-                      <SummaryRow label="生效状态">
+                    <ExperimentSummaryGroup title="调度">
+                      <ExperimentSummaryRow label="触发方式">{scheduleLabel(values)}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="生效状态">
                         {enabled ? '已启用' : '已停用'}
-                      </SummaryRow>
-                    </SummaryGroup>
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
                   </div>
                 </div>
               </div>

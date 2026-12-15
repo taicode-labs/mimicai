@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { getErrorMessage } from '@taicode/common-base/error'
@@ -28,6 +32,10 @@ import {
 } from '@taicode/common-web/ui'
 
 import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
+import {
+  ExperimentSummaryGroup,
+  ExperimentSummaryRow,
+} from '@root/base/experiment-summary'
 import {
   EXPERIMENT_STEP_CLASS_NAME,
   useExperimentSteps,
@@ -339,6 +347,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const step = steps.current
   const lastStep = steps.last
   const currentStep = steps.currentStep
+  const formScrollRef = useRef<HTMLDivElement>(null)
+  const currentStepErrors = currentStep.fields
+    .map((field) => form.getFieldState(field, form.formState).error?.message)
+    .filter((message): message is string => message !== undefined)
   const gatewayEndpointId = values.gatewayEndpointId
   const cassetteId = values.cassetteId
   const timingProfileId = values.timingProfileId
@@ -366,6 +378,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     && !profiles.some((item) => item.id === timingProfileId)
   const selectedCassette = compatibleCassettes.find((item) => item.id === cassetteId)
   const selectedProfile = profiles.find((item) => item.id === timingProfileId)
+
+  useEffect(() => {
+    if (!open || formScrollRef.current === null) return
+    formScrollRef.current.scrollTop = 0
+  }, [open, step])
 
   const changeProfile = (value: string) => {
     const selected = profiles.find((item) => item.id === value)
@@ -502,10 +519,18 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
         <DialogBody className="flex min-h-0 flex-col overflow-hidden p-0">
           <form id={formId} className="flex h-full min-h-0 flex-col" onSubmit={handleFormSubmit}>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <div ref={formScrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
               {submitError === null ? null : (
                 <Alert variant="destructive" className="mb-4">
                   <AlertDescription>{submitError}</AlertDescription>
+                </Alert>
+              )}
+              {currentStepErrors.length === 0 ? null : (
+                <Alert variant="destructive" className="mb-4">
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    当前步骤有 {currentStepErrors.length} 项需要修正：{currentStepErrors[0]}
+                  </AlertDescription>
                 </Alert>
               )}
               {!editing && gateways.length === 0 ? (
@@ -614,26 +639,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </div>
                   <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
-
-                <Alert variant="muted">
-                  <AlertDescription>
-                    <div className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求预览</div>
-                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="shrink-0 font-mono text-ui-xs font-semibold text-foreground">
-                        POST
-                      </span>
-                      <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">
-                        {selectedEndpoint?.baseUrl ?? '选择网关入口后显示地址'}
-                      </code>
-                      <span className="shrink-0 text-ui-xs text-muted-foreground">
-                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-ui-xs text-muted-foreground">
-                      具体路径、请求体与鉴权头由 {selectedProtocol?.title ?? '当前协议'} 的代码适配器生成。
-                    </p>
-                  </AlertDescription>
-                </Alert>
               </div>
 
               <div className={step === 2 ? 'space-y-4' : 'hidden'}>
@@ -916,86 +921,86 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 </div>
 
                 <div className="border-t border-border pt-4">
-                  <h4 className="mb-3 text-ui-sm font-semibold text-foreground">配置核对</h4>
-                  <div className="rounded-(--radius-ui-md) bg-muted/45 px-4 py-3.5">
-                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">监控</dt>
-                        <dd className="mt-0.5 break-words text-ui-xs font-medium text-foreground">
-                          {values.name.trim() || '未填写'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">网关入口与模型</dt>
-                        <dd className="mt-0.5 break-all font-mono text-ui-xs text-foreground">
-                          {selectedGateway?.name ?? '未选择网关'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {selectedEndpoint?.baseUrl ?? '未选择入口'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {selectedProtocol?.title ?? '未选择协议'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {values.model.trim() || '未填写'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">鉴权与响应</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {apiKeySummary} · {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {cassetteId === ''
-                            ? '通用 Prompt'
-                            : `测试数据 · ${selectedCassette?.name ?? cassetteId}`}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {selectedProfile === undefined ? '自定义' : `时延预设 · ${selectedProfile.name}`}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {values.expectedLatencyMs.trim() === '' ? '-' : formatMs(Number(values.expectedLatencyMs))}
-                          {' ± '}
-                          {values.expectedLatencyJitter.trim() === ''
-                            ? '-'
-                            : formatPercent(Number(values.expectedLatencyJitter))}
-                          {' / '}
-                          {values.expectedGenerationSpeed.trim() === ''
-                            ? '-'
-                            : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
-                          {' ± '}
-                          {values.expectedGenerationSpeedJitter.trim() === ''
-                            ? '-'
-                            : formatPercent(Number(values.expectedGenerationSpeedJitter))}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">节奏与窗口</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          每 {formatInterval(values.intervalMs)} · 最近 {values.windowDays || '-'} 天 · 超时{' '}
-                          {values.timeoutMs || '-'} ms
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">基础延迟探测</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {baselineDisabled
-                            ? '不执行基础探测'
-                            : '批次开始前探测一次'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">当前状态</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {enabled ? '保存后立即启用' : '保存后保持停用'}
-                          {editing && monitor.lastSampleTime !== null
-                            ? ` · 最近采样 ${formatDate(monitor.lastSampleTime)}`
-                            : ''}
-                        </dd>
-                      </div>
-                    </dl>
+                  <div className="mb-4">
+                    <h4 className="text-ui-sm font-semibold text-foreground">配置核对</h4>
+                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                      确认测量对象、模拟内容与采样节奏后提交监控。
+                    </p>
+                  </div>
+                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                    <ExperimentSummaryGroup title="测量对象">
+                      <ExperimentSummaryRow label="监控">{values.name.trim() || '未填写'}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="协议入口" mono>
+                        {selectedEndpoint?.baseUrl ?? '未选择入口'}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="协议与模型">
+                        {selectedProtocol?.title ?? '未选择协议'}
+                        <span className="mx-1.5 text-muted-foreground">·</span>
+                        <code className="font-mono">{values.model.trim() || '未填写'}</code>
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="鉴权">{apiKeySummary}</ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
+
+                    <ExperimentSummaryGroup title="模拟内容">
+                      <ExperimentSummaryRow label="请求内容">
+                        {cassetteId === ''
+                          ? '通用 Prompt'
+                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="响应方式">
+                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="时延预设">
+                        {selectedProfile?.name ?? '自定义'}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="基准延迟">
+                        {values.expectedLatencyMs.trim() === ''
+                          ? '-'
+                          : formatMs(Number(values.expectedLatencyMs))}
+                        {' ± '}
+                        {values.expectedLatencyJitter.trim() === ''
+                          ? '-'
+                          : formatPercent(Number(values.expectedLatencyJitter))}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="生成速度">
+                        {values.expectedGenerationSpeed.trim() === ''
+                          ? '-'
+                          : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
+                        {' ± '}
+                        {values.expectedGenerationSpeedJitter.trim() === ''
+                          ? '-'
+                          : formatPercent(Number(values.expectedGenerationSpeedJitter))}
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
+
+                    <ExperimentSummaryGroup title="采样节奏">
+                      <ExperimentSummaryRow label="采样间隔">
+                        每 {formatInterval(values.intervalMs)}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="统计窗口">
+                        最近 {values.windowDays || '-'} 天
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="单次超时">
+                        {values.timeoutMs || '-'} ms
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="基础探测">
+                        {baselineDisabled
+                          ? '不执行基础探测'
+                          : '批次开始前探测一次'}
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
+
+                    <ExperimentSummaryGroup title="运行状态">
+                      <ExperimentSummaryRow label="生效状态">
+                        {enabled ? '保存后立即启用' : '保存后保持停用'}
+                      </ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="最近采样">
+                        {editing && monitor.lastSampleTime !== null
+                          ? formatDate(monitor.lastSampleTime)
+                          : '尚无采样记录'}
+                      </ExperimentSummaryRow>
+                    </ExperimentSummaryGroup>
                   </div>
                 </div>
               </div>
@@ -1019,7 +1024,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               ) : null}
               {step < lastStep ? (
                 <Button type="button" size="sm" onClick={() => { void goNext() }}>
-                  下一步
+              下一步：{MONITOR_STEPS[step + 1]?.label}
                   <ChevronRightIcon />
                 </Button>
               ) : (
