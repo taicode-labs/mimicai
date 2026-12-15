@@ -4,13 +4,33 @@
 [![Build Docker Image](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml)
 [![Release Image](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml)
 
-MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟器，也是一个持续观测网关表现的开源测试控制台。
+MimicAI 是开源的 AI 网关端到端性能测试平台，同时提供可校准的模拟 AI 上游和完整的测试闭环。
 
-它使用录制的请求、响应与 usage 复现 AI 上游，并通过固定的延迟、生成速度和吞吐速度控制返回节奏。目标网关把上游指向 MimicAI 后，真实请求会经过网关再回到 MimicAI，从而稳定测量网关自身的鉴权、路由、排队、转发与流处理性能。
+它把目标网关的上游指向 MimicAI，再由 MimicAI 主动向目标网关发送真实协议请求。请求经过目标网关到达模拟 AI 上游，并沿原路径返回，从而在可控的上游基准下测量网关自身引入的延迟与速度损失。
 
 完整的项目目的、性能归因模型和端到端测试闭环见 [`docs/positioning.md`](docs/positioning.md)。
 
-核心能力：
+## 项目定位
+
+真实 AI 供应商的排队、冷启动、模型负载和网络抖动不可控。直接调用真实模型做端到端测试时，只能看到总延迟，无法判断其中多少来自模型供应商，多少是网关额外引入的。传统的独立空接口探测又会绕过正式协议的鉴权、路由、解析和流式转发，不能代表网关的真实行为。
+
+MimicAI 把原本无法归因的总耗时问题转化为可重复的差额测量：
+
+```text
+原始观测延迟 ≈ 同协议基础链路延迟 + MimicAI 模拟延迟 + 网关额外引入延迟
+```
+
+MimicAI 同时承担三个角色：
+
+- **稳定的模拟 AI 上游**：按照正式协议响应请求，根据测试数据中的 usage 和时延预设控制延迟、生成速度与吞吐速度，不调用真实 AI 服务。
+- **端到端测试执行器**：通过测试任务或实时监控向目标网关发起请求，让流量真实经过网关后再回到模拟上游。
+- **测量与归因平台**：记录逐请求结果、流式到达和基础探测，实时展示原始数据，并自动扣减模拟延迟与基础延迟，得到网关额外成本和速度损失。
+
+同协议基础探测复用正式接口路径，只通过请求头要求 MimicAI 尽快返回合法的最小响应，因此不会引入网关不一定支持的空接口。测试任务负责有限次数的回归和 Turbo 阶梯压测，实时监控按均匀时间网格持续采样，两者共享同一套协议、执行、测量与归因内核。
+
+MimicAI 不评价模型回答质量，也不代理真实模型流量。它聚焦于 AI 网关的协议转发、延迟、速度、稳定性与容量边界，并通过网关、测试数据、时延预设、测试任务、实时报告和持续监控形成完整闭环。
+
+## 核心能力
 
 - **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应；不选择测试数据时也可通过通用 Prompt 合成该协议的合法响应。
 - **网关性能测试**：通过手动、单次或 Cron 定时任务向已有目标网关发送固定数量的并发请求；支持 Turbo 阶梯并发模式，逐级加压直到吞吐下降或出现失败，以定位网关最大稳定负载；逐请求记录并实时生成报告。
@@ -21,25 +41,38 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
 
 技术架构、数据库演进、任务与监控语义以及需求追踪矩阵见 [`docs/architecture.md`](docs/architecture.md)。
 
-## 工作方式
+## 端到端工作方式
 
 ```text
-测试任务 / 实时监控
+MimicAI 测试执行器
         |
+        | 正式协议请求
         v
 目标 AI 网关
         |
-        +---- 正式协议路径 + x-mimicai-cassette -------> MimicAI 回放 cassette
+        | 上游转发
+        v
+MimicAI 模拟 AI 上游
         |
-        +---- 正式协议路径 + x-mimicai-synthetic: 1 --> MimicAI 协议合成响应
+        | 合法响应与受控节奏
+        v
+目标 AI 网关
         |
-        +---- 同协议路径 + x-mimicai-baseline: 1 -----> MimicAI 最小合法响应
+        | 响应返回
+        v
+MimicAI 测试执行器
         |
         v
-逐请求事实表 / 实时聚合 / 报告 / 滚动监控
+逐请求事实 / 基础探测 / 实时报告 / 滚动监控
 ```
 
-MimicAI 不调用任何真实 AI 服务。目标网关把上游 base URL 指向 MimicAI，测试任务里的「目标网关」则填写被测网关自己的入口地址。
+目标网关把上游 base URL 指向 MimicAI，测试任务里的「目标网关」填写被测网关自己的入口地址。正式请求支持以下三种路径：
+
+```text
+正式协议路径 + x-mimicai-cassette -------> 回放 cassette
+正式协议路径 + x-mimicai-synthetic: 1 --> 协议合成响应
+同协议路径   + x-mimicai-baseline: 1  --> 最小合法响应
+```
 
 基础延迟探测不增加单独的空接口。MimicAI 复用当前协议的标准路径、模型、鉴权方式与流式设置，通过 `x-mimicai-baseline: 1` 识别探测请求并立即返回最小合法响应，使探测经过目标网关的真实协议链路。
 
