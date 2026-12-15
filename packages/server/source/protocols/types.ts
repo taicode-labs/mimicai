@@ -116,7 +116,6 @@ export interface TaskRequestInput {
   readonly model: string
   readonly streaming: boolean
   readonly prompt: string | null
-  readonly index: number
   readonly sourceBody: Record<string, unknown> | null
   readonly recordedPath?: string | null
 }

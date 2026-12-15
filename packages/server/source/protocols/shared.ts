@@ -30,7 +30,6 @@ interface RequestSessionIdInput {
 
 interface FallbackPromptInput {
   readonly prompt: string | null
-  readonly index: number
 }
 
 export const BASELINE_HEADER = 'x-mimicai-baseline'
@@ -288,7 +287,7 @@ export function withGeminiModel(path: string, model: string, streaming: boolean)
 }
 
 export function fallbackPrompt(input: FallbackPromptInput): string {
-  return input.prompt?.trim() || `mimicai benchmark #${input.index + 1}`
+  return input.prompt?.trim() || 'mimicai benchmark'
 }
 
 export function mergeParsedUsage(current: Usage | null, next: Usage | null): Usage | null {

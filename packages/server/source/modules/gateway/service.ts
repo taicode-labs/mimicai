@@ -436,7 +436,6 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       model: body.model,
       streaming: false,
       prompt: 'MimicAI connection check',
-      index: 0,
       sourceBody: null,
     })
     const url = `${normalizeBaseUrl(body.baseUrl)}${payload.path}`

@@ -188,7 +188,6 @@ function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry
     model: target.model,
     streaming: target.streaming,
     prompt: target.prompt,
-    index,
     sourceBody: entry === null ? null : bodyRecord(entry.request.body),
     recordedPath: entry?.request.path ?? null,
   })

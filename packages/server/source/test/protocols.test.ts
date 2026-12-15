@@ -47,7 +47,6 @@ describe('protocol registry', () => {
       model: 'demo',
       streaming: false,
       prompt: null,
-      index: 0,
       sourceBody: null,
     })).toThrow('ProtocolAdapter')
   })
@@ -102,7 +101,6 @@ describe('protocol registry', () => {
       model: 'demo',
       streaming: false,
       prompt: null,
-      index: 0,
       sourceBody: null,
       recordedPath: '/v1beta/models',
     }).path).toBe('/v1beta/models/demo:generateContent')
@@ -110,6 +108,23 @@ describe('protocol registry', () => {
       model: 'demo',
       streaming: true,
     }).path).toBe('/v1beta/models/demo:streamGenerateContent')
+  })
+
+  it('keeps default task requests independent of execution sequence', () => {
+    for (const protocol of listBuiltinProtocols()) {
+      const input = {
+        model: 'demo',
+        streaming: true,
+        prompt: null,
+        sourceBody: null,
+      } as const
+      const first = buildTaskRequest(protocol.id, input)
+      const second = buildTaskRequest(protocol.id, input)
+
+      expect(second).toEqual(first)
+      expect(JSON.stringify(first.body)).toContain('mimicai benchmark')
+      expect(JSON.stringify(first.body)).not.toMatch(/benchmark #\d/)
+    }
   })
 
   it('builds protocol-specific authentication headers from one API key', () => {
