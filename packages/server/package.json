@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "",
   "scripts": {
-    "test": "vitest run",
+    "test": "pnpm run build:prisma && vitest run",
     "test:dev": "vitest",
     "deploy": "prisma migrate deploy",
     "start": "node ./output/index.js",
