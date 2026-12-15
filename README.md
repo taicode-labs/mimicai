@@ -8,6 +8,8 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
 
 它使用录制的请求、响应与 usage 复现 AI 上游，并通过固定的延迟、生成速度和吞吐速度控制返回节奏。目标网关把上游指向 MimicAI 后，真实请求会经过网关再回到 MimicAI，从而稳定测量网关自身的鉴权、路由、排队、转发与流处理性能。
 
+完整的项目目的、性能归因模型和端到端测试闭环见 [`docs/positioning.md`](docs/positioning.md)。
+
 核心能力：
 
 - **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应；不选择测试数据时也可通过通用 Prompt 合成该协议的合法响应。
@@ -17,7 +19,7 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
 - **官方测试数据仓库**：仓库内置索引、SemVer 版本目录、SHA-256 校验与按协议分类的 32 个测试数据集，支持内置安装、官方刷新和用户上传。
 - **Docker 优先交付**：一个统一生产镜像同时提供管理 API、回放数据面与控制台静态文件，配合 PostgreSQL 运行。
 
-完整架构、数据库演进、任务与监控语义以及需求追踪矩阵见 [`docs/architecture.md`](docs/architecture.md)。
+技术架构、数据库演进、任务与监控语义以及需求追踪矩阵见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 工作方式
 
