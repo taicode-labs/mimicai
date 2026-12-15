@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ComponentType,
@@ -37,6 +38,9 @@ import {
   StatGroup,
   StatusText,
   SurfaceCard,
+  SurfaceCardBody,
+  SurfaceCardHeader,
+  SurfaceCardShell,
 } from '@taicode/common-web/components'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
@@ -762,23 +766,37 @@ interface CollapsibleSurfaceProps {
 }
 
 function CollapsibleSurface(props: CollapsibleSurfaceProps) {
+  const [open, setOpen] = useState(false)
+  const contentId = useId()
+
   return (
-    <details className="surface-card group isolate min-w-0 overflow-hidden">
-      <summary className="flex h-11 shrink-0 cursor-pointer list-none items-center justify-between gap-3 bg-(--cf-surface-elevated) px-4 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
-        <span className="flex min-w-0 flex-1 items-center gap-2">
+    <SurfaceCardShell>
+      <SurfaceCardHeader contentInset={open}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={contentId}
+          onClick={() => setOpen((current) => !current)}
+          className="flex h-full w-full min-w-0 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        >
           <span className="shrink-0 text-ui-sm font-medium text-muted-foreground">
             {props.title}
           </span>
-          <span className="hidden min-w-0 truncate text-ui-2xs text-muted-foreground sm:block">
+          <span className="hidden min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground sm:block">
             {props.description}
           </span>
-        </span>
-        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none" />
-      </summary>
-      <div className="relative z-10 -mt-2 min-h-0 flex-1 rounded-t-(--radius-ui-lg) border-t border-(--cf-line) bg-card px-4 pb-4 pt-2 shadow-[0_1px_3px_rgb(0_0_0/0.06)]">
+          <ChevronRightIcon
+            className={`ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${
+              open ? 'rotate-90' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+      </SurfaceCardHeader>
+      <SurfaceCardBody id={contentId} contentInset hidden={!open}>
         {props.children}
-      </div>
-    </details>
+      </SurfaceCardBody>
+    </SurfaceCardShell>
   )
 }
 
