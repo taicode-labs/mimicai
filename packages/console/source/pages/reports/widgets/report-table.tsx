@@ -8,7 +8,11 @@ import {
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
-import { ExperimentReference, GatewayReference } from '@root/base/reference'
+import {
+  GatewayReference,
+  ProtocolReference,
+  RequestDefinitionReference,
+} from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { formatDate } from '@taicode/common-base/datetime'
@@ -25,7 +29,6 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
-import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 
 import type { DatasetProtocol, TestRunView } from '@root/services/mimicai'
@@ -49,12 +52,22 @@ interface ReportMobileItemProps {
   readonly onCancel: (run: TestRunView) => void
 }
 
+function generationSpeedDetail(run: TestRunView, waitingForSamples: boolean): string {
+  if (run.summary.generationSpeedAvg === null) {
+    return waitingForSamples ? '等待正式样本' : '暂无生成速度'
+  }
+  return `模拟基准 ${formatNumber(run.summary.expectedGenerationSpeed, 1)}`
+}
+
+function throughputSpeedDetail(run: TestRunView, speedUnit: string, waitingForSamples: boolean): string {
+  if (run.summary.throughputSpeedAvg === null) {
+    return waitingForSamples ? '等待正式样本' : '暂无吞吐速度'
+  }
+  return `P50 ${formatSpeed(run.summary.throughputSpeedP50, speedUnit)}`
+}
+
 function ReportMobileItem(props: ReportMobileItemProps) {
   const { run, protocolTitle, speedUnit, cancellingId } = props
-  const speedLoss = speedLossRatio(
-    run.summary.generationSpeedAvg,
-    run.summary.expectedGenerationSpeed,
-  )
   const latency = run.summary.gatewayLatencyP50Ms
   const latencyP95 = run.summary.gatewayLatencyP95Ms
   const waitingForSamples = isRunActive(run.status) && run.summary.total === 0
@@ -84,7 +97,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         </span>
       </div>
 
-      <div className="flex min-w-0 flex-col items-start gap-1.5">
+      <div className="flex min-w-0 flex-col items-start gap-1">
         <GatewayReference
           name={run.gatewayName}
           fields={[
@@ -93,27 +106,27 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             { label: '报告编号', value: run.id, mono: true },
           ]}
         />
-        <ExperimentReference
-          ariaLabel={`查看 ${run.taskName} 的报告实验配置`}
+        <ProtocolReference
           protocol={run.config.protocol}
-          protocolTitle={protocolTitle}
+          label={protocolTitle}
+          fields={[
+            { label: '请求路径', value: run.config.path, mono: true },
+            { label: '响应方式', value: run.config.streaming ? 'SSE 流式' : 'JSON 非流式' },
+          ]}
+        />
+        <RequestDefinitionReference
+          ariaLabel={`查看 ${run.taskName} 的请求内容`}
           model={run.config.model}
-          path={run.config.path}
           streaming={run.config.streaming}
+          path={run.config.path}
           cassetteName={run.config.cassetteName}
           prompt={run.config.prompt}
-          profileName={run.config.timingProfileName}
-          concurrency={run.config.concurrency}
-          requestsPerStage={run.config.requestsPerStage}
-          turbo={run.config.turbo}
-          baselineRequests={run.config.baselineRequests}
-          warmupRequests={run.config.warmupRequests}
         />
       </div>
 
       <MobileMetricGrid>
         <MobileMetric
-          label="网关额外延迟 P50"
+          label="网关额外延迟"
           value={latency === null ? '—' : formatMs(latency)}
           detail={latency === null
             ? waitingForSamples ? '等待正式样本' : '暂无有效样本'
@@ -121,25 +134,23 @@ function ReportMobileItem(props: ReportMobileItemProps) {
           mono
         />
         <MobileMetric
-          label="生成速度折损"
-          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
-          detail={speedLoss === null
-            ? waitingForSamples ? '等待正式样本' : '暂无生成速度基准'
-            : `${formatNumber(run.summary.generationSpeedAvg, 1)} / ${formatNumber(run.summary.expectedGenerationSpeed, 1)} ${speedUnit}`}
+          label="生成速度"
+          value={formatSpeed(run.summary.generationSpeedAvg, speedUnit)}
+          detail={generationSpeedDetail(run, waitingForSamples)}
+          mono
+        />
+        <MobileMetric
+          label="吞吐速度"
+          value={formatSpeed(run.summary.throughputSpeedAvg, speedUnit)}
+          detail={throughputSpeedDetail(run, speedUnit, waitingForSamples)}
           mono
         />
         <MobileMetric
           label="失败率"
           value={run.summary.total === 0 ? '—' : formatPercent(run.summary.errorRate)}
           detail={run.summary.total === 0
-            ? '尚未产生正式请求'
-            : `${run.summary.failed} / ${run.summary.total} 次请求`}
-          mono
-        />
-        <MobileMetric
-          label="请求总数"
-          value={run.requestCount}
-          detail={`基础探测 ${run.baselineRequestCount} · 预热 ${run.warmupRequestCount}`}
+            ? waitingForSamples ? '等待正式样本' : '暂无样本'
+            : `${run.summary.failed} / ${run.summary.total} 条样本`}
           mono
         />
       </MobileMetricGrid>
@@ -179,45 +190,45 @@ export function ReportTable(props: ReportTableProps) {
   const columns: readonly DataTableColumn<TestRunView>[] = [
     {
       key: 'report',
-      header: '报告与状态',
-      minWidth: 236,
+      header: '报告与任务',
+      minWidth: 168,
       sortValue: (row) => row.taskName,
       cell: (row) => (
-        <div className="flex w-[212px] min-w-0 max-w-full items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 truncate font-medium" title={row.taskName}>
-                {row.taskName}
+        <div className="flex w-[152px] min-w-0 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate font-medium" title={row.taskName}>
+              {row.taskName}
+            </span>
+            <span className="shrink-0 text-ui-2xs text-muted-foreground">
+              {runTriggerLabel(row.trigger)}
+            </span>
+            {row.config.turbo ? (
+              <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">
+                Turbo
               </span>
-              <span className="shrink-0 text-ui-2xs text-muted-foreground">
-                {runTriggerLabel(row.trigger)}
-              </span>
-              {row.config.turbo ? (
-                <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">
-                  Turbo
-                </span>
-              ) : null}
-            </div>
-            <span className="mt-0.5 block max-w-full truncate font-mono text-ui-2xs text-muted-foreground">
+            ) : null}
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0" title={row.errorMessage ?? undefined}>
+              <StatusText tone={statusTone(row.status)} className="text-ui-2xs">
+                {runStatusLabel(row.status)}
+              </StatusText>
+            </span>
+            <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
               {formatDate(row.startedTime ?? row.createdTime)}
               <span title={row.id}> · {row.id.slice(0, 8)}</span>
             </span>
           </div>
-          <span className="shrink-0" title={row.errorMessage ?? undefined}>
-            <StatusText tone={statusTone(row.status)} className="text-ui-xs">
-              {runStatusLabel(row.status)}
-            </StatusText>
-          </span>
         </div>
       ),
     },
     {
       key: 'target',
-      header: '目标与实验',
-      minWidth: 264,
+      header: '目标网关',
+      minWidth: 106,
       sortValue: (row) => row.gatewayName,
       cell: (row) => (
-        <div className="flex w-[248px] min-w-0 max-w-full flex-col items-start gap-1.5">
+        <div className="max-w-[92px]">
           <GatewayReference
             name={row.gatewayName}
             fields={[
@@ -226,30 +237,41 @@ export function ReportTable(props: ReportTableProps) {
               { label: '报告编号', value: row.id, mono: true },
             ]}
           />
-          <ExperimentReference
-            ariaLabel={`查看 ${row.taskName} 的报告实验配置`}
+        </div>
+      ),
+    },
+    {
+      key: 'request',
+      header: '协议与请求',
+      minWidth: 200,
+      sortValue: (row) => `${row.config.protocol}:${row.config.model}:${row.config.cassetteName ?? ''}`,
+      cell: (row) => (
+        <div className="flex min-w-0 max-w-[172px] flex-col items-start gap-0.5">
+          <ProtocolReference
             protocol={row.config.protocol}
-            protocolTitle={protocolById.get(row.config.protocol)?.title ?? null}
+            label={protocolById.get(row.config.protocol)?.title}
+            fields={[
+              { label: '请求路径', value: row.config.path, mono: true },
+              { label: '响应方式', value: row.config.streaming ? 'SSE 流式' : 'JSON 非流式' },
+            ]}
+          />
+          <RequestDefinitionReference
+            ariaLabel={`查看 ${row.taskName} 的请求内容`}
             model={row.config.model}
-            path={row.config.path}
             streaming={row.config.streaming}
+            path={row.config.path}
             cassetteName={row.config.cassetteName}
             prompt={row.config.prompt}
-            profileName={row.config.timingProfileName}
-            concurrency={row.config.concurrency}
-            requestsPerStage={row.config.requestsPerStage}
-            turbo={row.config.turbo}
-            baselineRequests={row.config.baselineRequests}
-            warmupRequests={row.config.warmupRequests}
           />
         </div>
       ),
     },
     {
       key: 'latency',
-      header: '网关额外延迟 P50',
+      header: '网关额外延迟',
       align: 'right',
-      minWidth: 132,
+      minWidth: 112,
+      className: 'max-w-[116px] overflow-hidden',
       sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => {
         const latency = row.summary.gatewayLatencyP50Ms
@@ -270,29 +292,41 @@ export function ReportTable(props: ReportTableProps) {
       },
     },
     {
-      key: 'speed',
-      header: '生成速度折损',
+      key: 'generationSpeed',
+      header: '生成速度',
       align: 'right',
-      minWidth: 164,
-      sortValue: (row) => speedLossRatio(
-        row.summary.generationSpeedAvg,
-        row.summary.expectedGenerationSpeed,
-      ),
+      minWidth: 142,
+      className: 'max-w-[146px] overflow-hidden',
+      sortValue: (row) => row.summary.generationSpeedAvg,
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
-        const speedLoss = speedLossRatio(
-          row.summary.generationSpeedAvg,
-          row.summary.expectedGenerationSpeed,
-        )
         const waitingForSamples = isRunActive(row.status) && row.summary.total === 0
         return (
           <TableMetricCell
-            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
-            detail={speedLoss === null
-              ? waitingForSamples ? '等待正式样本' : '暂无生成速度基准'
-              : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.summary.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            title="根据模拟基准速度与实测平均生成速度计算"
-            detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.expectedGenerationSpeed, labels.speedUnit)}`}
+            value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
+            detail={generationSpeedDetail(row, waitingForSamples)}
+            title="正式请求的平均生成速度"
+            detailTitle={`平均生成速度 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.expectedGenerationSpeed, labels.speedUnit)}`}
+          />
+        )
+      },
+    },
+    {
+      key: 'throughputSpeed',
+      header: '吞吐速度',
+      align: 'right',
+      minWidth: 130,
+      className: 'max-w-[134px] overflow-hidden',
+      sortValue: (row) => row.summary.throughputSpeedAvg,
+      cell: (row) => {
+        const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
+        const waitingForSamples = isRunActive(row.status) && row.summary.total === 0
+        return (
+          <TableMetricCell
+            value={formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}
+            detail={throughputSpeedDetail(row, labels.speedUnit, waitingForSamples)}
+            title="正式请求在并发负载下达到的平均吞吐速度"
+            detailTitle={`吞吐速度 P50 ${formatSpeed(row.summary.throughputSpeedP50, labels.speedUnit)}`}
           />
         )
       },
@@ -301,7 +335,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'execution',
       header: '失败率',
       align: 'right',
-      minWidth: 108,
+      minWidth: 86,
+      className: 'max-w-[90px] overflow-hidden',
       sortValue: (row) => row.summary.errorRate,
       cell: (row) => (
         <TableMetricCell
@@ -309,8 +344,8 @@ export function ReportTable(props: ReportTableProps) {
             ? '—'
             : formatPercent(row.summary.errorRate)}
           detail={row.summary.total === 0
-            ? isRunActive(row.status) ? '等待正式样本' : '暂无正式样本'
-            : `${row.summary.failed} / ${row.summary.total} 条样本`}
+            ? isRunActive(row.status) ? '等待正式样本' : '暂无样本'
+            : `${row.summary.failed} / ${row.summary.total}`}
           title={`失败请求占比；成功 ${row.summary.success} 条，耗时 ${formatMs(row.summary.durationMs)}`}
         />
       ),
@@ -396,7 +431,7 @@ export function ReportTable(props: ReportTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 72,
+      minWidth: 76,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -428,7 +463,7 @@ export function ReportTable(props: ReportTableProps) {
 
   return (
     <DataTable
-      storageKey="test-reports-v2"
+      storageKey="test-reports-v3"
       filterMode="external"
       columns={columns}
       rows={runs}
@@ -458,7 +493,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"
-          description="在测试任务中运行一次任务后，这里会汇总网关额外延迟、速度折损与失败率。"
+          description="在测试任务中运行一次任务后，这里会汇总网关额外延迟、生成速度、吞吐速度与失败率。"
         />
       )}
     />
