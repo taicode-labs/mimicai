@@ -26,7 +26,7 @@ import { ReportTable } from './widgets/report-table'
 
 import type { TestRunView } from '@root/services/mimicai'
 
-export function ReportsPage(props: WebRouteComponentProps<'', ReportsListSearch>) {
+export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useNavigate()

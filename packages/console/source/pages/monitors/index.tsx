@@ -27,7 +27,7 @@ import { MonitorTable } from './widgets/monitor-table'
 
 import type { MonitorView } from '@root/services/mimicai'
 
-export function MonitorsPage(props: WebRouteComponentProps<'', MonitorsListSearch>) {
+export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useNavigate()

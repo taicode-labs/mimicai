@@ -77,50 +77,38 @@ export const routes = [
       defineRoute({
         path: 'monitors',
         title: '实时监控',
-        children: [
-          defineRoute({
-            path: '',
-            title: '实时监控',
-            search: monitorsListSearch,
-            component: MonitorsPage,
-          }),
-          defineRoute({
-            path: 'detail',
-            title: ({ data }) => data?.name || '实时监控详情',
-            search: monitorDetailSearch,
-            loader: {
-              uses: [mimicai],
-              load: ({ search, services }) => (
-                services.mimicai.getMonitor(search.monitorId, search.days)
-              ),
-            },
-            component: MonitorDetailPage,
-          }),
-        ],
+        search: monitorsListSearch,
+        component: MonitorsPage,
+      }),
+      defineRoute({
+        path: 'monitors/detail',
+        title: ({ data }) => data?.name || '实时监控详情',
+        search: monitorDetailSearch,
+        loader: {
+          uses: [mimicai],
+          load: ({ search, services }) => (
+            services.mimicai.getMonitor(search.monitorId, search.days)
+          ),
+        },
+        component: MonitorDetailPage,
       }),
       defineRoute({
         path: 'reports',
         title: '测试报告',
-        children: [
-          defineRoute({
-            path: '',
-            title: '测试报告',
-            search: reportsListSearch,
-            component: ReportsPage,
-          }),
-          defineRoute({
-            path: 'detail',
-            title: ({ data }) => data?.taskName || '测试报告详情',
-            search: reportDetailSearch,
-            loader: {
-              uses: [mimicai],
-              load: ({ search, services }) => (
-                services.mimicai.getRun(search.runId)
-              ),
-            },
-            component: ReportDetailPage,
-          }),
-        ],
+        search: reportsListSearch,
+        component: ReportsPage,
+      }),
+      defineRoute({
+        path: 'reports/detail',
+        title: ({ data }) => data?.taskName || '测试报告详情',
+        search: reportDetailSearch,
+        loader: {
+          uses: [mimicai],
+          load: ({ search, services }) => (
+            services.mimicai.getRun(search.runId)
+          ),
+        },
+        component: ReportDetailPage,
       }),
       defineRoute({
         path: 'datasets',

@@ -817,7 +817,7 @@ function SupplementalData(props: SupplementalDataProps) {
   )
 }
 
-export function ReportDetailPage(props: WebRouteComponentProps<'detail', ReportDetailSearch, TestRunDetail>) {
+export function ReportDetailPage(props: WebRouteComponentProps<'reports/detail', ReportDetailSearch, TestRunDetail>) {
   const { search, data } = props
   const { runId } = search
   const { toaster } = useCore()
