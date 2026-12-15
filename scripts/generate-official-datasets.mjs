@@ -1021,9 +1021,9 @@ function agentResponseParts(spec, protocolId, includeReasoning = true) {
 
 function agentUsage(spec) {
   return {
-    inputTokens: spec.inputTokens,
-    outputTokens: spec.responseTokens,
-    totalTokens: spec.inputTokens + spec.responseTokens,
+    inputUnits: spec.inputTokens,
+    outputUnits: spec.responseTokens,
+    totalUnits: spec.inputTokens + spec.responseTokens,
   }
 }
 
@@ -1442,9 +1442,9 @@ function buildOpenAiChat(spec) {
     responseBody,
     stream,
     usage: {
-      inputTokens,
-      outputTokens: spec.responseTokens,
-      totalTokens: inputTokens + spec.responseTokens,
+      inputUnits: inputTokens,
+      outputUnits: spec.responseTokens,
+      totalUnits: inputTokens + spec.responseTokens,
     },
   }
 }
@@ -1501,9 +1501,9 @@ function buildOpenAiResponses(spec) {
     responseBody,
     stream,
     usage: {
-      inputTokens,
-      outputTokens: spec.responseTokens,
-      totalTokens: inputTokens + spec.responseTokens,
+      inputUnits: inputTokens,
+      outputUnits: spec.responseTokens,
+      totalUnits: inputTokens + spec.responseTokens,
     },
   }
 }
@@ -1571,9 +1571,9 @@ function buildAnthropicMessages(spec) {
     responseBody,
     stream,
     usage: {
-      inputTokens,
-      outputTokens: spec.responseTokens,
-      totalTokens: inputTokens + spec.responseTokens,
+      inputUnits: inputTokens,
+      outputUnits: spec.responseTokens,
+      totalUnits: inputTokens + spec.responseTokens,
     },
   }
 }
@@ -1619,9 +1619,9 @@ function buildGoogleGemini(spec) {
     responseBody,
     stream,
     usage: {
-      inputTokens,
-      outputTokens: spec.responseTokens,
-      totalTokens: inputTokens + spec.responseTokens,
+      inputUnits: inputTokens,
+      outputUnits: spec.responseTokens,
+      totalUnits: inputTokens + spec.responseTokens,
     },
   }
 }

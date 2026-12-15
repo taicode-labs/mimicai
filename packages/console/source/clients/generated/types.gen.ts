@@ -40,6 +40,13 @@ export type ListCassetteResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -56,16 +63,56 @@ export type ListCassetteResponses = {
                 createdTime: string;
                 updatedTime: string;
             }>;
-            stats: {
-                cassettes: number;
-                entries: number;
-                sessions: number;
-            };
         };
     };
 };
 
 export type ListCassetteResponse = ListCassetteResponses[keyof ListCassetteResponses];
+
+export type GetCassetteStatsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/cassette/stats/get';
+};
+
+export type GetCassetteStatsErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetCassetteStatsError = GetCassetteStatsErrors[keyof GetCassetteStatsErrors];
+
+export type GetCassetteStatsResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            cassettes: number;
+            entries: number;
+            sessions: number;
+        };
+    };
+};
+
+export type GetCassetteStatsResponse = GetCassetteStatsResponses[keyof GetCassetteStatsResponses];
 
 export type ImportCassetteData = {
     body: {
@@ -133,12 +180,12 @@ export type ImportCassetteResponses = {
 export type ImportCassetteResponse = ImportCassetteResponses[keyof ImportCassetteResponses];
 
 export type GetCassetteData = {
-    body: {
-        name: string;
+    body?: never;
+    path: {
+        cassetteName: string;
     };
-    path?: never;
     query?: never;
-    url: '/cassette/get';
+    url: '/cassette/get/{cassetteName}';
 };
 
 export type GetCassetteErrors = {
@@ -190,18 +237,40 @@ export type GetCassetteResponses = {
 
 export type GetCassetteResponse = GetCassetteResponses[keyof GetCassetteResponses];
 
-export type ListCassetteEntryData = {
+export type QueryCassetteEntryData = {
     body: {
-        name: string;
-        limit?: number;
-        offset?: number;
+        /**
+         * 过滤条件
+         */
+        filter: {
+            [key: string]: never;
+        };
+        /**
+         * 分页参数
+         */
+        paging: {
+            /**
+             * 每页数据量，最大100条
+             */
+            size: number;
+            /**
+             * 页面索引，从1开始
+             */
+            index: number;
+        };
+        /**
+         * 排序条件
+         */
+        sort?: unknown;
     };
-    path?: never;
+    path: {
+        cassetteName: string;
+    };
     query?: never;
-    url: '/cassette/entry/list';
+    url: '/cassette/entry/query/{cassetteName}';
 };
 
-export type ListCassetteEntryErrors = {
+export type QueryCassetteEntryErrors = {
     /**
      * Bad Request
      */
@@ -220,9 +289,9 @@ export type ListCassetteEntryErrors = {
     };
 };
 
-export type ListCassetteEntryError = ListCassetteEntryErrors[keyof ListCassetteEntryErrors];
+export type QueryCassetteEntryError = QueryCassetteEntryErrors[keyof QueryCassetteEntryErrors];
 
-export type ListCassetteEntryResponses = {
+export type QueryCassetteEntryResponses = {
     /**
      * OK
      */
@@ -230,7 +299,13 @@ export type ListCassetteEntryResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
             total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 sequence: number;
@@ -240,22 +315,22 @@ export type ListCassetteEntryResponses = {
                 requestModel: string | null;
                 responseStatus: number;
                 streaming: boolean;
-                outputTokens: number | null;
+                outputUnits: number | null;
                 tags: Array<string>;
             }>;
         };
     };
 };
 
-export type ListCassetteEntryResponse = ListCassetteEntryResponses[keyof ListCassetteEntryResponses];
+export type QueryCassetteEntryResponse = QueryCassetteEntryResponses[keyof QueryCassetteEntryResponses];
 
 export type GetCassetteEntryData = {
-    body: {
+    body?: never;
+    path: {
         entryId: string;
     };
-    path?: never;
     query?: never;
-    url: '/cassette/entry/get';
+    url: '/cassette/entry/get/{entryId}';
 };
 
 export type GetCassetteEntryErrors = {
@@ -287,9 +362,44 @@ export type GetCassetteEntryResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            entry: {
-                [key: string]: unknown;
+            id: string;
+            cassetteId: string;
+            cassetteName: string;
+            protocol: string;
+            cassetteVersion: string;
+            sequence: number;
+            sessionId: string | null;
+            request: {
+                method: string;
+                path: string;
+                headers?: {
+                    [key: string]: string;
+                };
+                body: unknown;
             };
+            response: {
+                status: number;
+                headers?: {
+                    [key: string]: string;
+                };
+                body?: unknown;
+                stream?: Array<{
+                    event?: string;
+                    id?: string;
+                    retry?: number;
+                    data: string;
+                }>;
+            };
+            usage: {
+                inputUnits?: number;
+                outputUnits?: number;
+                totalUnits?: number;
+            } | null;
+            timing: {
+                latencyMs?: number;
+                totalMs?: number;
+            } | null;
+            tags: Array<string>;
         };
     };
 };
@@ -297,12 +407,12 @@ export type GetCassetteEntryResponses = {
 export type GetCassetteEntryResponse = GetCassetteEntryResponses[keyof GetCassetteEntryResponses];
 
 export type DeleteCassetteData = {
-    body: {
-        name: string;
+    body?: never;
+    path: {
+        cassetteName: string;
     };
-    path?: never;
     query?: never;
-    url: '/cassette/delete';
+    url: '/cassette/delete/{cassetteName}';
 };
 
 export type DeleteCassetteErrors = {
@@ -333,9 +443,7 @@ export type DeleteCassetteResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
@@ -377,6 +485,13 @@ export type ListDatasetResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -401,13 +516,48 @@ export type ListDatasetResponses = {
                 installedEntryCount: number | null;
                 installedUpdatedTime: string | null;
             }>;
-            protocols: Array<{
-                id: string;
-                title: string;
-                description: string;
-                requestPaths: Array<string>;
-                endpointPathTemplate: string;
-            }>;
+        };
+    };
+};
+
+export type ListDatasetResponse = ListDatasetResponses[keyof ListDatasetResponses];
+
+export type GetDatasetSourceData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/dataset/source/get';
+};
+
+export type GetDatasetSourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetDatasetSourceError = GetDatasetSourceErrors[keyof GetDatasetSourceErrors];
+
+export type GetDatasetSourceResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
             officialConfigured: boolean;
             officialUrl: string | null;
             remoteError: string | null;
@@ -416,7 +566,7 @@ export type ListDatasetResponses = {
     };
 };
 
-export type ListDatasetResponse = ListDatasetResponses[keyof ListDatasetResponses];
+export type GetDatasetSourceResponse = GetDatasetSourceResponses[keyof GetDatasetSourceResponses];
 
 export type RefreshDatasetData = {
     body?: never;
@@ -466,12 +616,13 @@ export type RefreshDatasetResponse = RefreshDatasetResponses[keyof RefreshDatase
 
 export type InstallDatasetData = {
     body: {
-        id: string;
         replace?: boolean;
     };
-    path?: never;
+    path: {
+        datasetId: string;
+    };
     query?: never;
-    url: '/dataset/install';
+    url: '/dataset/install/{datasetId}';
 };
 
 export type InstallDatasetErrors = {
@@ -503,7 +654,20 @@ export type InstallDatasetResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            [key: string]: unknown;
+            id: string;
+            name: string;
+            description: string | null;
+            source: 'builtin' | 'official' | 'upload';
+            protocol: string;
+            version: string;
+            sha256: string | null;
+            requestPath: string | null;
+            requestBytes: number;
+            responseBytes: number;
+            entryCount: number;
+            models: Array<string>;
+            createdTime: string;
+            updatedTime: string;
         };
     };
 };
@@ -553,7 +717,20 @@ export type UploadDatasetResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            [key: string]: unknown;
+            id: string;
+            name: string;
+            description: string | null;
+            source: 'builtin' | 'official' | 'upload';
+            protocol: string;
+            version: string;
+            sha256: string | null;
+            requestPath: string | null;
+            requestBytes: number;
+            responseBytes: number;
+            entryCount: number;
+            models: Array<string>;
+            createdTime: string;
+            updatedTime: string;
         };
     };
 };
@@ -561,12 +738,12 @@ export type UploadDatasetResponses = {
 export type UploadDatasetResponse = UploadDatasetResponses[keyof UploadDatasetResponses];
 
 export type DeleteDatasetData = {
-    body: {
-        name: string;
+    body?: never;
+    path: {
+        datasetName: string;
     };
-    path?: never;
     query?: never;
-    url: '/dataset/delete';
+    url: '/dataset/delete/{datasetName}';
 };
 
 export type DeleteDatasetErrors = {
@@ -597,9 +774,7 @@ export type DeleteDatasetResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
@@ -641,6 +816,13 @@ export type ListGatewayResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -735,7 +917,6 @@ export type CreateGatewayResponse = CreateGatewayResponses[keyof CreateGatewayRe
 
 export type UpdateGatewayData = {
     body: {
-        gatewayId: string;
         name?: string;
         description?: string | null;
         apiKey?: string | null;
@@ -746,9 +927,11 @@ export type UpdateGatewayData = {
             baseUrl: string;
         }>;
     };
-    path?: never;
+    path: {
+        gatewayId: string;
+    };
     query?: never;
-    url: '/gateway/update';
+    url: '/gateway/update/{gatewayId}';
 };
 
 export type UpdateGatewayErrors = {
@@ -803,12 +986,12 @@ export type UpdateGatewayResponses = {
 export type UpdateGatewayResponse = UpdateGatewayResponses[keyof UpdateGatewayResponses];
 
 export type DeleteGatewayData = {
-    body: {
+    body?: never;
+    path: {
         gatewayId: string;
     };
-    path?: never;
     query?: never;
-    url: '/gateway/delete';
+    url: '/gateway/delete/{gatewayId}';
 };
 
 export type DeleteGatewayErrors = {
@@ -839,9 +1022,7 @@ export type DeleteGatewayResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
@@ -946,6 +1127,13 @@ export type ListMonitorResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -970,9 +1158,7 @@ export type ListMonitorResponses = {
                 expectedGenerationSpeed: number;
                 expectedGenerationSpeedJitter: number;
                 baselineRequests: number;
-                baselineRefreshSamples: number;
                 baselineLatencyMs: number | null;
-                samplesSinceBaseline: number;
                 enabled: boolean;
                 nextSampleTime: string | null;
                 lastSampleTime: string | null;
@@ -1002,9 +1188,9 @@ export type ListMonitorResponses = {
                     generationSpeedP50: number | null;
                     throughputSpeedAvg: number | null;
                     throughputSpeedP50: number | null;
-                    inputTokens: number;
-                    outputTokens: number;
-                    totalTokens: number;
+                    inputUnits: number;
+                    outputUnits: number;
+                    totalUnits: number;
                     requestBytes: number;
                     responseBytes: number;
                 };
@@ -1016,13 +1202,14 @@ export type ListMonitorResponses = {
 export type ListMonitorResponse = ListMonitorResponses[keyof ListMonitorResponses];
 
 export type GetMonitorData = {
-    body: {
+    body?: never;
+    path: {
         monitorId: string;
+    };
+    query?: {
         windowDays?: number;
     };
-    path?: never;
-    query?: never;
-    url: '/test/monitor/get';
+    url: '/test/monitor/get/{monitorId}';
 };
 
 export type GetMonitorErrors = {
@@ -1077,9 +1264,7 @@ export type GetMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
-            samplesSinceBaseline: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -1111,9 +1296,9 @@ export type GetMonitorResponses = {
                 generationSpeedP50: number | null;
                 throughputSpeedAvg: number | null;
                 throughputSpeedP50: number | null;
-                inputTokens: number;
-                outputTokens: number;
-                totalTokens: number;
+                inputUnits: number;
+                outputUnits: number;
+                totalUnits: number;
                 requestBytes: number;
                 responseBytes: number;
             };
@@ -1160,8 +1345,8 @@ export type GetMonitorResponses = {
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
-                inputTokens: number | null;
-                outputTokens: number | null;
+                inputUnits: number | null;
+                outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 errorCode: string | null;
@@ -1194,8 +1379,8 @@ export type GetMonitorResponses = {
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
-                inputTokens: number | null;
-                outputTokens: number | null;
+                inputUnits: number | null;
+                outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 errorCode: string | null;
@@ -1227,7 +1412,6 @@ export type CreateMonitorData = {
         expectedGenerationSpeed?: number;
         expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
-        baselineRefreshSamples?: number;
         enabled?: boolean;
     };
     path?: never;
@@ -1287,9 +1471,7 @@ export type CreateMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
-            samplesSinceBaseline: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -1321,13 +1503,13 @@ export type UpdateMonitorData = {
         expectedGenerationSpeed?: number;
         expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
-        baselineRefreshSamples?: number;
         enabled?: boolean;
+    };
+    path: {
         monitorId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/monitor/update';
+    url: '/test/monitor/update/{monitorId}';
 };
 
 export type UpdateMonitorErrors = {
@@ -1382,9 +1564,7 @@ export type UpdateMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
-            samplesSinceBaseline: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -1399,12 +1579,12 @@ export type UpdateMonitorResponses = {
 export type UpdateMonitorResponse = UpdateMonitorResponses[keyof UpdateMonitorResponses];
 
 export type DeleteMonitorData = {
-    body: {
+    body?: never;
+    path: {
         monitorId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/monitor/delete';
+    url: '/test/monitor/delete/{monitorId}';
 };
 
 export type DeleteMonitorErrors = {
@@ -1435,21 +1615,19 @@ export type DeleteMonitorResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
 export type DeleteMonitorResponse = DeleteMonitorResponses[keyof DeleteMonitorResponses];
 
 export type SampleMonitorData = {
-    body: {
+    body?: never;
+    path: {
         monitorId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/monitor/sample';
+    url: '/test/monitor/sample/{monitorId}';
 };
 
 export type SampleMonitorErrors = {
@@ -1524,6 +1702,13 @@ export type ListTimingProfileResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -1543,16 +1728,17 @@ export type ListTimingProfileResponse = ListTimingProfileResponses[keyof ListTim
 
 export type UpsertTimingProfileData = {
     body: {
-        name: string;
         description?: string;
         latencyMs: number;
         generationSpeed: number;
         latencyJitter?: number;
         generationSpeedJitter?: number;
     };
-    path?: never;
+    path: {
+        profileName: string;
+    };
     query?: never;
-    url: '/timing/profile/upsert';
+    url: '/timing/profile/upsert/{profileName}';
 };
 
 export type UpsertTimingProfileErrors = {
@@ -1600,12 +1786,12 @@ export type UpsertTimingProfileResponses = {
 export type UpsertTimingProfileResponse = UpsertTimingProfileResponses[keyof UpsertTimingProfileResponses];
 
 export type DeleteTimingProfileData = {
-    body: {
-        name: string;
+    body?: never;
+    path: {
+        profileName: string;
     };
-    path?: never;
     query?: never;
-    url: '/timing/profile/delete';
+    url: '/timing/profile/delete/{profileName}';
 };
 
 export type DeleteTimingProfileErrors = {
@@ -1636,27 +1822,20 @@ export type DeleteTimingProfileResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
 export type DeleteTimingProfileResponse = DeleteTimingProfileResponses[keyof DeleteTimingProfileResponses];
 
-export type ListTestRunData = {
-    body: {
-        limit?: number;
-        taskId?: string;
-        gatewayId?: string;
-        status?: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
-    };
+export type ListProtocolData = {
+    body?: never;
     path?: never;
     query?: never;
-    url: '/test/run/list';
+    url: '/protocol/list';
 };
 
-export type ListTestRunErrors = {
+export type ListProtocolErrors = {
     /**
      * Bad Request
      */
@@ -1675,9 +1854,9 @@ export type ListTestRunErrors = {
     };
 };
 
-export type ListTestRunError = ListTestRunErrors[keyof ListTestRunErrors];
+export type ListProtocolError = ListProtocolErrors[keyof ListProtocolErrors];
 
-export type ListTestRunResponses = {
+export type ListProtocolResponses = {
     /**
      * OK
      */
@@ -1685,6 +1864,110 @@ export type ListTestRunResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
+            list: Array<{
+                id: string;
+                title: string;
+                description: string;
+                requestPaths: Array<string>;
+                endpointPathTemplate: string;
+                measurement: {
+                    usageUnit: string;
+                    usageLabel: string;
+                    latencyLabel: string;
+                    streamingLatencyLabel: string;
+                };
+            }>;
+        };
+    };
+};
+
+export type ListProtocolResponse = ListProtocolResponses[keyof ListProtocolResponses];
+
+export type QueryTestRunData = {
+    body: {
+        /**
+         * 过滤条件
+         */
+        filter: {
+            taskId?: string;
+            gatewayId?: string;
+            status?: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+        };
+        /**
+         * 分页参数
+         */
+        paging: {
+            /**
+             * 每页数据量，最大100条
+             */
+            size: number;
+            /**
+             * 页面索引，从1开始
+             */
+            index: number;
+        };
+        /**
+         * 排序条件
+         */
+        sort?: Array<{
+            /**
+             * 排序字段
+             */
+            key: 'createdTime' | 'startedTime' | 'finishedTime' | 'status';
+            /**
+             * 排序方向：ASC-升序，DESC-降序
+             */
+            order: 'ASC' | 'DESC';
+        }>;
+    };
+    path?: never;
+    query?: never;
+    url: '/test/run/query';
+};
+
+export type QueryTestRunErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type QueryTestRunError = QueryTestRunErrors[keyof QueryTestRunErrors];
+
+export type QueryTestRunResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 taskId: string | null;
@@ -1728,9 +2011,9 @@ export type ListTestRunResponses = {
                     errorRate: number;
                     durationMs: number;
                     requestsPerSecond: number;
-                    inputTokens: number;
-                    outputTokens: number;
-                    totalTokens: number;
+                    inputUnits: number;
+                    outputUnits: number;
+                    totalUnits: number;
                     expectedLatencyMs: number;
                     expectedGenerationSpeed: number;
                     baselineP50Ms: number | null;
@@ -1781,15 +2064,15 @@ export type ListTestRunResponses = {
     };
 };
 
-export type ListTestRunResponse = ListTestRunResponses[keyof ListTestRunResponses];
+export type QueryTestRunResponse = QueryTestRunResponses[keyof QueryTestRunResponses];
 
 export type GetTestRunData = {
-    body: {
+    body?: never;
+    path: {
         runId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/run/get';
+    url: '/test/run/get/{runId}';
 };
 
 export type GetTestRunErrors = {
@@ -1863,9 +2146,9 @@ export type GetTestRunResponses = {
                 errorRate: number;
                 durationMs: number;
                 requestsPerSecond: number;
-                inputTokens: number;
-                outputTokens: number;
-                totalTokens: number;
+                inputUnits: number;
+                outputUnits: number;
+                totalUnits: number;
                 expectedLatencyMs: number;
                 expectedGenerationSpeed: number;
                 baselineP50Ms: number | null;
@@ -1936,8 +2219,8 @@ export type GetTestRunResponses = {
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
-                inputTokens: number | null;
-                outputTokens: number | null;
+                inputUnits: number | null;
+                outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 concurrency: number | null;
@@ -1954,12 +2237,13 @@ export type GetTestRunResponse = GetTestRunResponses[keyof GetTestRunResponses];
 
 export type ExportTestRunData = {
     body: {
-        runId: string;
         format: 'markdown' | 'csv';
     };
-    path?: never;
+    path: {
+        runId: string;
+    };
     query?: never;
-    url: '/test/run/export';
+    url: '/test/run/export/{runId}';
 };
 
 export type ExportTestRunErrors = {
@@ -2036,6 +2320,13 @@ export type ListTestTaskResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
             list: Array<{
                 id: string;
                 name: string;
@@ -2201,11 +2492,12 @@ export type UpdateTestTaskData = {
         cron?: string;
         runAt?: string;
         enabled?: boolean;
+    };
+    path: {
         taskId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/task/update';
+    url: '/test/task/update/{taskId}';
 };
 
 export type UpdateTestTaskErrors = {
@@ -2278,12 +2570,12 @@ export type UpdateTestTaskResponses = {
 export type UpdateTestTaskResponse = UpdateTestTaskResponses[keyof UpdateTestTaskResponses];
 
 export type DeleteTestTaskData = {
-    body: {
+    body?: never;
+    path: {
         taskId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/task/delete';
+    url: '/test/task/delete/{taskId}';
 };
 
 export type DeleteTestTaskErrors = {
@@ -2314,21 +2606,19 @@ export type DeleteTestTaskResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            deleted: boolean;
-        };
+        data: boolean;
     };
 };
 
 export type DeleteTestTaskResponse = DeleteTestTaskResponses[keyof DeleteTestTaskResponses];
 
 export type RunTestTaskData = {
-    body: {
+    body?: never;
+    path: {
         taskId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/task/run';
+    url: '/test/task/run/{taskId}';
 };
 
 export type RunTestTaskErrors = {
@@ -2361,7 +2651,7 @@ export type RunTestTaskResponses = {
         message: string;
         data: {
             runId: string;
-            status: string;
+            status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
         };
     };
 };
@@ -2369,12 +2659,12 @@ export type RunTestTaskResponses = {
 export type RunTestTaskResponse = RunTestTaskResponses[keyof RunTestTaskResponses];
 
 export type CancelTestRunData = {
-    body: {
+    body?: never;
+    path: {
         runId: string;
     };
-    path?: never;
     query?: never;
-    url: '/test/run/cancel';
+    url: '/test/run/cancel/{runId}';
 };
 
 export type CancelTestRunErrors = {
@@ -2405,9 +2695,7 @@ export type CancelTestRunResponses = {
     200: {
         status: 'SUCCESS';
         message: string;
-        data: {
-            cancelled: boolean;
-        };
+        data: boolean;
     };
 };
 

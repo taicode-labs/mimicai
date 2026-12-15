@@ -10,6 +10,7 @@ import {
 } from '@taicode/common-web/components/filter-bar'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
@@ -21,10 +22,6 @@ import { TaskTable } from './widgets/task-table'
 import type { TestTaskView } from '@root/services/mimicai'
 
 type TaskModeFilter = 'manual' | 'once' | 'cron'
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
 
 export function TasksPage() {
   const { toaster } = useCore()
@@ -100,7 +97,7 @@ export function TasksPage() {
       setEditing(null)
       setTemplate(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setSaving(false)
     }
@@ -112,11 +109,11 @@ export function TasksPage() {
       const result = await mimicaiService.runTask(task.id)
       toaster.success('任务已开始运行，正在打开测试报告')
       navigate({
-        to: '/reports/:runId',
-        params: { runId: result.runId },
+        to: '/reports/detail',
+        search: { runId: result.runId },
       })
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setRunningTaskId(null)
     }
@@ -130,7 +127,7 @@ export function TasksPage() {
       toaster.success('测试任务已删除')
       setDeleting(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setDeleteLoading(false)
     }

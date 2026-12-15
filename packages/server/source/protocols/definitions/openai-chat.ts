@@ -39,6 +39,12 @@ export const openaiChatProtocol: ProtocolDescriptor = {
   description: 'OpenAI Chat Completions API，包含 Chat 请求、SSE 增量与 prompt/completion usage。',
   requestPaths: ['/v1/chat/completions'],
   endpointPathTemplate: '/v1/chat/completions',
+  measurement: {
+    usageUnit: 'token',
+    usageLabel: 'Token',
+    latencyLabel: '响应延迟',
+    streamingLatencyLabel: '首包延迟 (TTFT)',
+  },
 }
 
 function resolveChatPath(input: ProtocolPathInput): string {
@@ -82,9 +88,9 @@ function inspectRequest(input: ProtocolRequestInput) {
 function usageFrom(source: unknown): Usage | null {
   const record = isRecord(source) ? source : null
   return usageFromNumbers({
-    inputTokens: numberField(record, 'prompt_tokens'),
-    outputTokens: numberField(record, 'completion_tokens'),
-    totalTokens: numberField(record, 'total_tokens'),
+    inputUnits: numberField(record, 'prompt_tokens'),
+    outputUnits: numberField(record, 'completion_tokens'),
+    totalUnits: numberField(record, 'total_tokens'),
   })
 }
 
@@ -108,9 +114,9 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
       finish_reason: 'stop',
     }],
     usage: {
-      prompt_tokens: usage.inputTokens ?? 0,
-      completion_tokens: usage.outputTokens ?? 0,
-      total_tokens: usage.totalTokens ?? 0,
+      prompt_tokens: usage.inputUnits ?? 0,
+      completion_tokens: usage.outputUnits ?? 0,
+      total_tokens: usage.totalUnits ?? 0,
     },
   }
 }
@@ -153,15 +159,15 @@ function isDoneEvent(event: SseEvent): boolean {
 function usagePayload(usage: Usage | null): Record<string, number> | null {
   if (usage === null) return null
   return {
-    prompt_tokens: usage.inputTokens ?? 0,
-    completion_tokens: usage.outputTokens ?? 0,
-    total_tokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+    prompt_tokens: usage.inputUnits ?? 0,
+    completion_tokens: usage.outputUnits ?? 0,
+    total_tokens: usage.totalUnits ?? (usage.inputUnits ?? 0) + (usage.outputUnits ?? 0),
   }
 }
 
 function appendUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
   const nextEvents = [...events]
-  if (usage?.outputTokens === undefined) return nextEvents
+  if (usage?.outputUnits === undefined) return nextEvents
   if (nextEvents.some((event) => (
     sseEventRecord(event)?.usage !== undefined
     && sseEventRecord(event)?.usage !== null
@@ -245,7 +251,7 @@ function bodyToSse(body: unknown, usage: Usage | null): SseEvent[] {
       choices: [{ index: 0, delta: {}, finish_reason: finish }],
     }),
   })
-  if (usage?.outputTokens !== undefined && usagePayload(usage) !== null) {
+  if (usage?.outputUnits !== undefined && usagePayload(usage) !== null) {
     chunks.push({
       data: JSON.stringify({
         ...base,
@@ -389,7 +395,7 @@ export const openaiChatAdapter: ProtocolAdapter = {
 
   buildBaselineResponse(input) {
     const model = responseModel(input)
-    const body = responseBody(model, 'ok', { inputTokens: 1, outputTokens: 1, totalTokens: 2 })
+    const body = responseBody(model, 'ok', { inputUnits: 1, outputUnits: 1, totalUnits: 2 })
     if (!streamIsRequested(input)) return jsonResponse(body)
     return sseResponse([
       {

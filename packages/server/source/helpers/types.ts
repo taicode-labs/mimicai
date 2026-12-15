@@ -6,9 +6,9 @@ export interface SseEvent {
 }
 
 export interface Usage {
-  inputTokens?: number
-  outputTokens?: number
-  totalTokens?: number
+  inputUnits?: number
+  outputUnits?: number
+  totalUnits?: number
 }
 
 export interface EntryTiming {
@@ -54,7 +54,7 @@ export interface TimingOptions {
 
 export interface TimingResolution extends TimingOptions {
   source: string
-  outputTokens: number
+  outputUnits: number
   generationMs: number
   totalMs: number
 }

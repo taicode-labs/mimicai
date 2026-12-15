@@ -72,14 +72,19 @@ function queryValue(query: ReplayBeginInput['query'], name: string): string | un
   return value === undefined || value.trim() === '' ? undefined : value.trim()
 }
 
-function positiveNumber(value: string | undefined): number | undefined {
+function nonNegativeNumber(value: string | undefined): number | undefined {
   if (value === undefined) return undefined
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
+function positiveNumber(value: string | undefined): number | undefined {
+  const parsed = nonNegativeNumber(value)
+  return parsed === undefined || parsed === 0 ? undefined : parsed
+}
+
 function fractionNumber(value: string | undefined): number | undefined {
-  const parsed = positiveNumber(value)
+  const parsed = nonNegativeNumber(value)
   return parsed === undefined ? undefined : Math.min(1, parsed)
 }
 
@@ -174,7 +179,7 @@ export function createReplayService(
       }
     }
 
-    const latencyOverride = positiveNumber(
+    const latencyOverride = nonNegativeNumber(
       queryValue(input.query, 'latency_ms') ?? header(input.headers, MIMICAI_LATENCY_HEADER),
     )
     const generationSpeedOverride = positiveNumber(

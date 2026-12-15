@@ -211,7 +211,7 @@ export function createGatewayService(
     return toView(row)
   }
 
-  async function update(body: UpdateGatewayBody): Promise<GatewayView> {
+  async function update(body: UpdateGatewayBody & { gatewayId: string }): Promise<GatewayView> {
     const existing = await requireGateway(body.gatewayId)
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可修改')

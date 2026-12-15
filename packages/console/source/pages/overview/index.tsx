@@ -12,18 +12,21 @@ import {
 } from 'lucide-react'
 
 import { useServiceState } from '@taicode/common-web/core'
-import { SurfaceCard } from '@taicode/common-web/components'
+import { StatusText, SurfaceCard } from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Alert, AlertDescription, AlertTitle, Badge, Button } from '@taicode/common-web/ui'
-
-import { ManageContent } from '@root/base/layout/manage/layout'
-import { StatusText } from '@root/base/status-text'
 import {
-  formatDate,
+  formatRelativeTime as formatRelativeTimeLabel,
+} from '@taicode/common-base/datetime'
+import {
   formatDuration,
   formatMs,
   formatNumber,
   formatPercent,
+} from '@taicode/common-base/format'
+
+import { ManageContent } from '@root/base/layout/manage/layout'
+import {
   formatSpeed,
   isRunActive,
   monitorStatusLabel,
@@ -31,9 +34,10 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
-import type { MonitorView, TestRunView } from '@root/services/mimicai'
+import type { DatasetProtocol, MonitorView, TestRunView } from '@root/services/mimicai'
 
 const FLOW_NODE_CLASS = [
   'group relative flex h-10 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-lg',
@@ -247,7 +251,8 @@ function FlowOutputNode(props: {
           <div className="flex py-1">
             {props.latestReport ? (
               <RouterNavigationLink
-                to={`/reports/${props.latestReport.id}`}
+                to="/reports/detail"
+                search={{ runId: props.latestReport.id }}
                 className="block min-w-0 max-w-full truncate text-[14px] leading-5 font-medium text-foreground no-underline hover:underline"
               >
                 {props.latestReport.taskName}
@@ -274,15 +279,7 @@ function FlowCompactArrow() {
 
 function formatRelativeTime(value: string | null | undefined): string {
   if (!value) return '尚未运行'
-  const timestamp = new Date(value).getTime()
-  if (Number.isNaN(timestamp)) return '-'
-
-  const elapsed = Date.now() - timestamp
-  if (elapsed < 0) return formatDate(value)
-  if (elapsed < 60_000) return '刚刚'
-  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)} 分钟前`
-  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)} 小时前`
-  return formatDate(value)
+  return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
 }
 
 function SectionLink(props: {
@@ -341,8 +338,14 @@ function OverviewMetric(props: {
 
 function RecentRunsCard(props: {
   readonly runs: readonly TestRunView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly loaded: boolean
 }) {
+  const protocolById = new Map(props.protocols.map((protocol) => [protocol.id, protocol]))
+  const labelsOf = (run: TestRunView) => measurementLabels(
+    protocolById.get(run.config.protocol),
+    run.config.streaming,
+  )
   const sortedRuns = [...props.runs].sort((left, right) => {
     const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
     const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
@@ -352,6 +355,9 @@ function RecentRunsCard(props: {
   const otherRuns = focusRun === null
     ? []
     : sortedRuns.filter((run) => run.id !== focusRun.id).slice(0, 2)
+  const labels = focusRun === null
+    ? measurementLabels(undefined, true)
+    : labelsOf(focusRun)
 
   return (
     <SurfaceCard
@@ -382,7 +388,8 @@ function RecentRunsCard(props: {
       ) : (
         <>
           <RouterNavigationLink
-            to={`/reports/${focusRun.id}`}
+            to="/reports/detail"
+            search={{ runId: focusRun.id }}
             className="group block min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <div className="flex min-w-0 items-start justify-between gap-4 px-4 py-4">
@@ -429,7 +436,7 @@ function RecentRunsCard(props: {
               />
               <OverviewMetric
                 label="平均吞吐速度"
-                value={formatSpeed(focusRun.summary.throughputSpeedAvg)}
+                value={formatSpeed(focusRun.summary.throughputSpeedAvg, labels.speedUnit)}
                 detail={`请求吞吐 ${formatNumber(focusRun.summary.requestsPerSecond, 2)} req/s`}
               />
               <OverviewMetric
@@ -439,7 +446,7 @@ function RecentRunsCard(props: {
               />
               <OverviewMetric
                 label="平均生成速度"
-                value={formatSpeed(focusRun.summary.generationSpeedAvg)}
+                value={formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}
                 detail="模型生成阶段速度"
               />
             </dl>
@@ -458,7 +465,7 @@ function RecentRunsCard(props: {
                   峰值吞吐
                   {' '}
                   <strong className="font-medium text-foreground tabular-nums">
-                    {formatSpeed(focusRun.summary.turbo.peakThroughputSpeed)}
+                    {formatSpeed(focusRun.summary.turbo.peakThroughputSpeed, labels.speedUnit)}
                   </strong>
                 </span>
               </div>
@@ -470,7 +477,8 @@ function RecentRunsCard(props: {
               {otherRuns.map((run) => (
                 <RouterNavigationLink
                   key={run.id}
-                  to={`/reports/${run.id}`}
+                  to="/reports/detail"
+                  search={{ runId: run.id }}
                   className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <StatusText
@@ -491,7 +499,7 @@ function RecentRunsCard(props: {
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-ui-xs font-medium text-foreground tabular-nums">
-                    {formatSpeed(run.summary.throughputSpeedAvg)}
+                    {formatSpeed(run.summary.throughputSpeedAvg, labelsOf(run).speedUnit)}
                   </span>
                   <ArrowUpRightIcon
                     className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
@@ -610,7 +618,8 @@ function MonitorHealthCard(props: {
               return (
                 <RouterNavigationLink
                   key={monitor.id}
-                  to={`/monitors/${monitor.id}`}
+                  to="/monitors/detail"
+                  search={{ monitorId: monitor.id }}
                   className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <span className="min-w-0 flex-1">
@@ -825,11 +834,14 @@ export function OverviewPage() {
       const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
       return rightTime - leftTime
     })[0] ?? null
-  const hasPartialError = monitors.error !== null
-    || gateways.error !== null
-    || tasks.error !== null
-    || reports.error !== null
-    || datasets.error !== null
+  const failedSections = [
+    monitors.error === null ? null : '实时监控',
+    gateways.error === null ? null : '网关',
+    tasks.error === null ? null : '测试任务',
+    reports.error === null ? null : '测试报告',
+    datasets.error === null ? null : '测试数据',
+  ].filter((section): section is string => section !== null)
+  const hasPartialError = failedSections.length > 0
   const gatewayReady = gateways.loaded && gatewayCount > 0 && endpointCount > 0
   const flowDescription = !gateways.loaded
     ? '正在读取网关设置。'
@@ -862,8 +874,14 @@ export function OverviewPage() {
     >
       {hasPartialError ? (
         <Alert variant="destructive">
-          <AlertTitle>部分概览指标加载失败</AlertTitle>
-          <AlertDescription>其余模块仍可正常使用，点击刷新可重试失败的请求。</AlertDescription>
+          <AlertTitle>
+            {failedSections.length === 1
+              ? `${failedSections[0]}加载失败`
+              : '部分概览数据加载失败'}
+          </AlertTitle>
+          <AlertDescription>
+            未能加载：{failedSections.join('、')}。请点击右上角「刷新」重试。
+          </AlertDescription>
         </Alert>
       ) : null}
 
@@ -885,7 +903,7 @@ export function OverviewPage() {
           className="h-full"
         >
           <div
-            className="group isolate min-w-0 px-4 py-4 min-[1440px]:min-h-[360px] min-[1440px]:py-12"
+            className="group isolate min-w-0 px-4 py-4 min-[1280px]:min-h-[360px] min-[1280px]:py-12"
             style={{
               backgroundImage:
                 'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 46%, transparent) 1px, transparent 1.25px)',
@@ -895,7 +913,7 @@ export function OverviewPage() {
           >
             <div
               ref={flowCanvasRef}
-              className="mx-auto hidden w-full max-w-[958px] min-[1440px]:block"
+              className="mx-auto hidden w-full max-w-[958px] min-[1280px]:block"
             >
               <div
                 className="relative mx-auto"
@@ -999,7 +1017,7 @@ export function OverviewPage() {
               </div>
             </div>
 
-            <div className="mx-auto grid w-full max-w-[360px] min-[1440px]:hidden">
+            <div className="mx-auto grid w-full max-w-[520px] min-[1280px]:hidden">
               <div className="grid gap-2">
                 <FlowInputNode
                   to="/tasks"
@@ -1045,7 +1063,7 @@ export function OverviewPage() {
       </div>
 
       <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-        <RecentRunsCard runs={reports.runs} loaded={reports.loaded} />
+        <RecentRunsCard runs={reports.runs} protocols={tasks.protocols} loaded={reports.loaded} />
         <MonitorHealthCard
           monitors={monitors.monitors}
           loaded={monitors.loaded}

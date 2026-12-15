@@ -10,7 +10,7 @@ import {
   deleteMonitor,
   deleteTestTask,
   deleteTimingProfile,
-  exportTestRun,
+  getDatasetSource,
   getMonitor,
   getTestRun,
   installDataset,
@@ -18,17 +18,19 @@ import {
   listDataset,
   listGateway,
   listMonitor,
-  listTestRun,
+  listProtocol,
   listTestTask,
   listTimingProfile,
+  queryTestRun,
   refreshDataset,
   runTestTask,
   sampleMonitor,
   testGateway,
+  exportTestRun,
+  uploadDataset,
   updateGateway,
   updateMonitor,
   updateTestTask,
-  uploadDataset,
   upsertTimingProfile,
 } from '@root/clients/generated'
 
@@ -41,22 +43,24 @@ import type {
   CreateTestTaskData,
   DeleteGatewayData,
   ExportTestRunResponse,
+  GetDatasetSourceResponse,
   GetMonitorResponse,
   GetTestRunResponse,
   ListCassetteResponse,
   ListDatasetResponse,
   ListGatewayResponse,
   ListMonitorResponse,
-  ListTestRunResponse,
+  ListProtocolResponse,
   ListTestTaskResponse,
   ListTimingProfileResponse,
+  QueryTestRunResponse,
   RefreshDatasetResponse,
+  UploadDatasetData,
   UpdateTestTaskData,
   UpdateGatewayData,
   UpdateMonitorData,
   TestGatewayData,
   TestGatewayResponse,
-  UploadDatasetData,
   UpsertTimingProfileData,
 } from '@root/clients/generated'
 import type { ConsoleEnv } from '@root/env'
@@ -64,9 +68,17 @@ import type { ConsoleEnv } from '@root/env'
 type ApiData<T> = T extends { data: infer Data } ? Data : never
 
 export type CassetteSummary = ApiData<ListCassetteResponse>['list'][number]
-export type DatasetList = ApiData<ListDatasetResponse>
-export type DatasetProtocol = DatasetList['protocols'][number]
-export type DatasetView = DatasetList['list'][number]
+export type DatasetProtocol = ApiData<ListProtocolResponse>['list'][number]
+export type DatasetView = ApiData<ListDatasetResponse>['list'][number]
+export type DatasetSource = ApiData<GetDatasetSourceResponse>
+export interface DatasetsView {
+  readonly list: readonly DatasetView[]
+  readonly protocols: readonly DatasetProtocol[]
+  readonly officialConfigured: boolean
+  readonly officialUrl: string | null
+  readonly remoteError: string | null
+  readonly remoteFetchedAt: string | null
+}
 export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
 export type MonitorDetail = ApiData<GetMonitorResponse>
 export type MonitorList = ApiData<ListMonitorResponse>
@@ -75,7 +87,7 @@ export type MonitorView = MonitorList['list'][number]
 export type RunSample = TestRunDetail['requests'][number]
 export type RunSummary = TestRunView['summary']
 export type TestRunDetail = ApiData<GetTestRunResponse>
-export type TestRunView = ApiData<ListTestRunResponse>['list'][number]
+export type TestRunView = ApiData<QueryTestRunResponse>['list'][number]
 export type TestTaskView = ApiData<ListTestTaskResponse>['list'][number]
 export type TimingProfile = ApiData<ListTimingProfileResponse>['list'][number]
 
@@ -89,7 +101,7 @@ export type GatewayConnectionTestResult = ApiData<TestGatewayResponse>
 export type CreateMonitorInput = CreateMonitorData['body']
 export type UpdateMonitorInput = Omit<UpdateMonitorData['body'], 'monitorId'>
 export type UploadDatasetInput = UploadDatasetData['body']
-export type UpsertTimingProfileInput = UpsertTimingProfileData['body']
+export type UpsertTimingProfileInput = UpsertTimingProfileData['body'] & { name: string }
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type RunExportResult = ApiData<ExportTestRunResponse>
 
@@ -126,7 +138,7 @@ export interface GatewaysState {
 }
 
 export interface DatasetsState {
-  readonly data: DatasetList | null
+  readonly data: DatasetsView | null
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -290,10 +302,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async getMonitor(monitorId: string, windowDays?: number): Promise<MonitorDetail> {
     const response = await getMonitor({
       client: this.mimicai,
-      body: {
-        monitorId,
-        ...(windowDays === undefined ? {} : { windowDays }),
-      },
+      path: { monitorId },
+      ...(windowDays === undefined ? {} : { query: { windowDays } }),
       throwOnError: true,
     })
     return response.data.data
@@ -311,7 +321,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async updateMonitor(monitorId: string, body: UpdateMonitorInput): Promise<void> {
     await updateMonitor({
       client: this.mimicai,
-      body: { ...body, monitorId },
+      path: { monitorId },
+      body,
       throwOnError: true,
     })
     await this.loadMonitors()
@@ -320,7 +331,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async deleteMonitor(monitorId: string): Promise<void> {
     await deleteMonitor({
       client: this.mimicai,
-      body: { monitorId },
+      path: { monitorId },
       throwOnError: true,
     })
     await this.loadMonitors()
@@ -329,7 +340,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async sampleMonitor(monitorId: string): Promise<boolean> {
     const response = await sampleMonitor({
       client: this.mimicai,
-      body: { monitorId },
+      path: { monitorId },
       throwOnError: true,
     })
     return response.data.data.started
@@ -341,43 +352,53 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       this.updateTasks({ loading: true, error: null })
     }
 
-    try {
-      const [taskResponse, cassetteResponse, profileResponse, datasetResponse] = await Promise.all([
-        listTestTask({ client: this.mimicai, throwOnError: true }),
-        listCassette({ client: this.mimicai, throwOnError: true }),
-        listTimingProfile({ client: this.mimicai, throwOnError: true }),
-        listDataset({ client: this.mimicai, throwOnError: true }),
-      ])
+    const [taskResult, cassetteResult, profileResult, protocolResult] = await Promise.allSettled([
+      listTestTask({ client: this.mimicai, throwOnError: true }),
+      listCassette({ client: this.mimicai, throwOnError: true }),
+      listTimingProfile({ client: this.mimicai, throwOnError: true }),
+      listProtocol({ client: this.mimicai, throwOnError: true }),
+    ])
+    if (request !== this.tasksRequest) return
 
-      if (request !== this.tasksRequest) return
-      const profiles = profileResponse.data.data.list
-      this.state = {
-        ...this.state,
-        tasks: {
-          ...this.state.tasks,
-          tasks: taskResponse.data.data.list,
-          cassettes: cassetteResponse.data.data.list,
-          profiles,
-          protocols: datasetResponse.data.data.protocols,
-          loading: false,
-          loaded: true,
-          error: null,
-        },
-        profiles: {
-          ...this.state.profiles,
-          profiles,
-          loading: false,
-          loaded: true,
-          error: null,
-        },
-      }
-      this.emit()
-    } catch (cause) {
-      if (request === this.tasksRequest) {
-        this.updateTasks({ loading: false, error: cause })
-      }
-      throw cause
+    const tasks = taskResult.status === 'fulfilled'
+      ? taskResult.value.data.data.list
+      : undefined
+    const cassettes = cassetteResult.status === 'fulfilled'
+      ? cassetteResult.value.data.data.list
+      : undefined
+    const profiles = profileResult.status === 'fulfilled'
+      ? profileResult.value.data.data.list
+      : undefined
+    const protocols = protocolResult.status === 'fulfilled'
+      ? protocolResult.value.data.data.list
+      : undefined
+    const failed = [taskResult, cassetteResult, profileResult, protocolResult]
+      .find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    const error = failed?.reason ?? null
+
+    this.state = {
+      ...this.state,
+      tasks: {
+        ...this.state.tasks,
+        ...(tasks === undefined ? {} : { tasks }),
+        ...(cassettes === undefined ? {} : { cassettes }),
+        ...(profiles === undefined ? {} : { profiles }),
+        ...(protocols === undefined ? {} : { protocols }),
+        loading: false,
+        loaded: tasks === undefined ? this.state.tasks.loaded : true,
+        error,
+      },
+      profiles: profiles === undefined
+        ? this.state.profiles
+        : {
+            ...this.state.profiles,
+            profiles,
+            loading: false,
+            loaded: true,
+            error: null,
+          },
     }
+    this.emit()
   }
 
   async loadGateways(options: LoadOptions = {}): Promise<void> {
@@ -386,25 +407,28 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       this.updateGateways({ loading: true, error: null })
     }
 
-    try {
-      const [gatewayResponse, datasetResponse] = await Promise.all([
-        listGateway({ client: this.mimicai, throwOnError: true }),
-        listDataset({ client: this.mimicai, throwOnError: true }),
-      ])
-      if (request !== this.gatewaysRequest) return
-      this.updateGateways({
-        gateways: gatewayResponse.data.data.list,
-        protocols: datasetResponse.data.data.protocols,
-        loading: false,
-        loaded: true,
-        error: null,
-      })
-    } catch (cause) {
-      if (request === this.gatewaysRequest) {
-        this.updateGateways({ loading: false, error: cause })
-      }
-      throw cause
-    }
+    const [gatewayResult, protocolResult] = await Promise.allSettled([
+      listGateway({ client: this.mimicai, throwOnError: true }),
+      listProtocol({ client: this.mimicai, throwOnError: true }),
+    ])
+    if (request !== this.gatewaysRequest) return
+
+    const gateways = gatewayResult.status === 'fulfilled'
+      ? gatewayResult.value.data.data.list
+      : undefined
+    const protocols = protocolResult.status === 'fulfilled'
+      ? protocolResult.value.data.data.list
+      : undefined
+    const failed = [gatewayResult, protocolResult]
+      .find((result): result is PromiseRejectedResult => result.status === 'rejected')
+
+    this.updateGateways({
+      ...(gateways === undefined ? {} : { gateways }),
+      ...(protocols === undefined ? {} : { protocols }),
+      loading: false,
+      loaded: gateways === undefined ? this.state.gateways.loaded : true,
+      error: failed?.reason ?? null,
+    })
   }
 
   async createGateway(body: CreateGatewayInput): Promise<void> {
@@ -419,7 +443,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async updateGateway(gatewayId: string, body: UpdateGatewayInput): Promise<void> {
     await updateGateway({
       client: this.mimicai,
-      body: { ...body, gatewayId },
+      path: { gatewayId },
+      body,
       throwOnError: true,
     })
     await this.loadGateways()
@@ -428,7 +453,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async deleteGateway(gatewayId: string): Promise<void> {
     await deleteGateway({
       client: this.mimicai,
-      body: { gatewayId },
+      path: { gatewayId },
       throwOnError: true,
     })
     await this.loadGateways()
@@ -455,7 +480,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async updateTask(taskId: string, body: UpdateTestTaskInput): Promise<void> {
     await updateTestTask({
       client: this.mimicai,
-      body: { ...body, taskId },
+      path: { taskId },
+      body,
       throwOnError: true,
     })
     await this.loadTasks()
@@ -464,7 +490,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async deleteTask(taskId: string): Promise<void> {
     await deleteTestTask({
       client: this.mimicai,
-      body: { taskId },
+      path: { taskId },
       throwOnError: true,
     })
     await this.loadTasks()
@@ -473,7 +499,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async runTask(taskId: string): Promise<{ readonly runId: string; readonly status: string }> {
     const response = await runTestTask({
       client: this.mimicai,
-      body: { taskId },
+      path: { taskId },
       throwOnError: true,
     })
     try {
@@ -491,9 +517,13 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
 
     try {
-      const response = await listTestRun({
+      const response = await queryTestRun({
         client: this.mimicai,
-        body: { limit: 100 },
+        body: {
+          filter: {},
+          paging: { index: 1, size: 100 },
+          sort: [{ key: 'createdTime', order: 'DESC' }],
+        },
         throwOnError: true,
       })
       if (request !== this.reportsRequest) return
@@ -514,7 +544,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async getRun(runId: string): Promise<TestRunDetail> {
     const response = await getTestRun({
       client: this.mimicai,
-      body: { runId },
+      path: { runId },
       throwOnError: true,
     })
     return response.data.data
@@ -523,7 +553,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async cancelRun(runId: string): Promise<boolean> {
     const response = await cancelTestRun({
       client: this.mimicai,
-      body: { runId },
+      path: { runId },
       throwOnError: true,
     })
     try {
@@ -531,13 +561,14 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     } catch {
       // 取消请求已受理；列表刷新失败由 reports.error 呈现。
     }
-    return response.data.data.cancelled
+    return response.data.data
   }
 
   async exportRun(runId: string, format: 'markdown' | 'csv'): Promise<RunExportResult> {
     const response = await exportTestRun({
       client: this.mimicai,
-      body: { runId, format },
+      path: { runId },
+      body: { format },
       throwOnError: true,
     })
     return response.data.data
@@ -550,13 +581,22 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
 
     try {
-      const response = await listDataset({
-        client: this.mimicai,
-        throwOnError: true,
-      })
+      const [datasetResponse, protocolResponse, sourceResponse] = await Promise.all([
+        listDataset({ client: this.mimicai, throwOnError: true }),
+        listProtocol({ client: this.mimicai, throwOnError: true }),
+        getDatasetSource({ client: this.mimicai, throwOnError: true }),
+      ])
       if (request !== this.datasetsRequest) return
+      const source = sourceResponse.data.data
       this.updateDatasets({
-        data: response.data.data,
+        data: {
+          list: datasetResponse.data.data.list,
+          protocols: protocolResponse.data.data.list,
+          officialConfigured: source.officialConfigured,
+          officialUrl: source.officialUrl,
+          remoteError: source.remoteError,
+          remoteFetchedAt: source.remoteFetchedAt,
+        },
         loading: false,
         loaded: true,
         error: null,
@@ -581,7 +621,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async installDataset(id: string, replace: boolean): Promise<void> {
     await installDataset({
       client: this.mimicai,
-      body: { id, replace },
+      path: { datasetId: id },
+      body: { replace },
       throwOnError: true,
     })
     await this.loadDatasets()
@@ -599,7 +640,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async deleteInstalledDataset(name: string): Promise<void> {
     await deleteDataset({
       client: this.mimicai,
-      body: { name },
+      path: { datasetName: name },
       throwOnError: true,
     })
     await this.loadDatasets()
@@ -632,9 +673,11 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   }
 
   async saveProfile(body: UpsertTimingProfileInput): Promise<void> {
+    const { name, ...payload } = body
     await upsertTimingProfile({
       client: this.mimicai,
-      body,
+      path: { profileName: name },
+      body: payload,
       throwOnError: true,
     })
     await this.loadProfiles()
@@ -643,7 +686,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
   async deleteProfile(name: string): Promise<void> {
     await deleteTimingProfile({
       client: this.mimicai,
-      body: { name },
+      path: { profileName: name },
       throwOnError: true,
     })
     await this.loadProfiles()

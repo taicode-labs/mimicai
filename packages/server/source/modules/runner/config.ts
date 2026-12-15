@@ -3,7 +3,20 @@ import { SystemError } from '@errors'
 import { type RunConfig,RunConfigSchema } from './schema'
 
 export function parseRunConfig(value: unknown): RunConfig {
-  const parsed = RunConfigSchema.safeParse(value)
+  // 迁移会删除旧版 protocolConfig；部署尚未完成时，历史报告仍可能携带该字段。
+  const normalized = (
+    typeof value === 'object'
+    && value !== null
+    && !Array.isArray(value)
+    && Object.hasOwn(value, 'protocolConfig')
+  )
+    ? (() => {
+        const config = { ...value as Record<string, unknown> }
+        delete config.protocolConfig
+        return config
+      })()
+    : value
+  const parsed = RunConfigSchema.safeParse(normalized)
   if (!parsed.success) {
     throw new SystemError(
       'UNKNOWN_ERROR',

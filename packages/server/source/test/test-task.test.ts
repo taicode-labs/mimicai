@@ -57,8 +57,8 @@ interface TestRunDetailResponse {
       baselineLatencyMs: number | null
       gatewayLatencyMs: number | null
       totalMs: number
-      inputTokens: number | null
-      outputTokens: number | null
+      inputUnits: number | null
+      outputUnits: number | null
       generationSpeed: number | null
       throughputSpeed: number | null
       concurrency: number | null
@@ -219,6 +219,81 @@ describe('test task baseline and gateway latency correction', () => {
     }
   })
 
+  it('rejects blank names, invalid cron expressions, and duplicate task names', async () => {
+    const blankName = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: '   ',
+        gatewayEndpointId,
+        model: 'mimicai-test',
+      },
+    })
+    expect(blankName.statusCode).toBe(400)
+
+    const invalidCron = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'invalid-cron',
+        gatewayEndpointId,
+        model: 'mimicai-test',
+        mode: 'cron',
+        cron: 'not cron',
+        enabled: false,
+      },
+    })
+    expect(invalidCron.statusCode).toBe(400)
+    expect(invalidCron.body).toContain('INVALID_CRON')
+
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: '  unique-task  ',
+        gatewayEndpointId,
+        model: '  mimicai-test  ',
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const first = created.json<{ data: { id: string; name: string; model: string } }>().data
+    expect(first).toMatchObject({ name: 'unique-task', model: 'mimicai-test' })
+
+    const duplicate = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'unique-task',
+        gatewayEndpointId,
+        model: 'mimicai-test',
+      },
+    })
+    expect(duplicate.statusCode).toBe(400)
+    expect(duplicate.body).toContain('TEST_TASK_NAME_EXISTS')
+
+    const second = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'second-task',
+        gatewayEndpointId,
+        model: 'mimicai-test',
+      },
+    })
+    expect(second.statusCode).toBe(200)
+    const secondId = second.json<{ data: { id: string } }>().data.id
+
+    const duplicateUpdate = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/task/update/${secondId}`,
+      payload: {
+        name: 'unique-task',
+      },
+    })
+    expect(duplicateUpdate.statusCode).toBe(400)
+    expect(duplicateUpdate.body).toContain('TEST_TASK_NAME_EXISTS')
+  })
+
   it('persists every phase, exposes live progress, and corrects gateway latency', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
@@ -235,20 +310,20 @@ describe('test task baseline and gateway latency correction', () => {
         concurrency: 1,
         requestsPerStage: 4,
         warmupRequests: 1,
-        baselineRequests: 2,
+        baselineRequests: 1,
       },
     })
     expect(created.statusCode).toBe(200)
     const task = created.json<{ data: { id: string; baselineRequests: number } }>().data
-    expect(task.baselineRequests).toBe(2)
+    expect(task.baselineRequests).toBe(1)
 
-    const run = await testApp.app.inject({ method: 'POST', url: '/test/task/run', payload: { taskId: task.id } })
+    const run = await testApp.app.inject({ method: 'POST', url: `/test/task/run/${task.id}` })
     const runId = run.json<{ data: { runId: string } }>().data.runId
 
     let detail: TestRunDetailResponse | null = null
     let sawLiveFormalProgress = false
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const response = await testApp.app.inject({ method: 'POST', url: '/test/run/get', payload: { runId } })
+      const response = await testApp.app.inject({ method: 'POST', url: `/test/run/get/${runId}` })
       const current = response.json<TestRunDetailResponse>()
       detail = current
       if (
@@ -308,15 +383,15 @@ describe('test task baseline and gateway latency correction', () => {
       && request.expectedLatencyJitter === 0.1
       && request.expectedGenerationSpeed === 40
       && request.expectedGenerationSpeedJitter === 0.2
-      && request.inputTokens === 2
-      && request.outputTokens === 4
+      && request.inputUnits === 2
+      && request.outputUnits === 4
       && request.concurrency === 1
     ))).toBe(true)
     for (const request of formal) {
       const generationMs = request.totalMs - (request.latencyMs ?? 0)
       expect(generationMs).toBeGreaterThan(0)
       expect(request.throughputSpeed).toBe(
-        Math.round(((request.inputTokens ?? 0) + (request.outputTokens ?? 0)) / (generationMs / 1000) * 1000) / 1000,
+        Math.round(((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / (generationMs / 1000) * 1000) / 1000,
       )
     }
 
@@ -324,9 +399,10 @@ describe('test task baseline and gateway latency correction', () => {
     expect(detail.data.summary?.baselineErrorRate).toBe(0)
     expect(detail.data.summary?.gatewayLatencyP50Ms).not.toBeNull()
 
-    const baselineP50 = detail.data.summary?.baselineP50Ms ?? 0
+    const formalBaselineLatencyMs = Math.round(baseline.at(-1)?.totalMs ?? 0)
+    expect(warmup[0]?.baselineLatencyMs).toBe(Math.round(baseline[0]?.totalMs ?? 0))
     for (const request of formal) {
-      expect(request.baselineLatencyMs).toBe(Math.round(baselineP50))
+      expect(request.baselineLatencyMs).toBe(formalBaselineLatencyMs)
       expect(request.gatewayLatencyMs).toBe(
         Math.max(0, Math.round((request.latencyMs ?? 0) - 40 - (request.baselineLatencyMs ?? 0))),
       )
@@ -361,7 +437,7 @@ describe('test task baseline and gateway latency correction', () => {
         turbo: true,
         requestsPerStage: 8,
         warmupRequests: 0,
-        baselineRequests: 0,
+        baselineRequests: 1,
       },
     })
     expect(created.statusCode).toBe(200)
@@ -370,8 +446,7 @@ describe('test task baseline and gateway latency correction', () => {
 
     const run = await testApp.app.inject({
       method: 'POST',
-      url: '/test/task/run',
-      payload: { taskId: task.id },
+      url: `/test/task/run/${task.id}`,
     })
     const runId = run.json<{ data: { runId: string } }>().data.runId
 
@@ -379,8 +454,7 @@ describe('test task baseline and gateway latency correction', () => {
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: '/test/run/get',
-        payload: { runId },
+        url: `/test/run/get/${runId}`,
       })
       detail = response.json<TestRunDetailResponse>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
@@ -403,5 +477,6 @@ describe('test task baseline and gateway latency correction', () => {
     expect(turbo.maxStableConcurrency).toBe(4)
     expect(turbo.stopReason).toBe('throughput_drop')
     expect(detail?.data.formalRequestCount).toBe(24)
+    expect(detail?.data.baselineRequestCount).toBe(3)
   })
 })

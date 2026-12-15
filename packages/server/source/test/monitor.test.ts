@@ -11,7 +11,6 @@ interface MonitorDetailResponse {
     id: string
     enabled: boolean
     baselineLatencyMs: number | null
-    samplesSinceBaseline: number
     nextSampleTime: string | null
     analysisWindowDays: number
     summary: {
@@ -39,7 +38,7 @@ interface MonitorDetailResponse {
       gatewayLatencyMs: number | null
       expectedLatencyMs: number | null
       expectedGenerationSpeed: number | null
-      outputTokens: number | null
+      outputUnits: number | null
       details: Record<string, unknown> | null
     }>
     baselineSamples: Array<{ kind: 'baseline'; sequence: number }>
@@ -115,9 +114,8 @@ function startTargetServer(upstreamUrl: string): Promise<{
   })
 }
 
-function sampleData(input: {
+interface SampleInput {
   monitorId: string
-  kind: 'baseline' | 'test'
   sequence: number
   startedTime: Date
   ok?: boolean
@@ -125,12 +123,13 @@ function sampleData(input: {
   baselineLatencyMs?: number | null
   gatewayLatencyMs?: number | null
   errorCode?: string | null
-}): Prisma.MonitorSampleCreateManyInput {
+}
+
+function commonSampleData(input: SampleInput) {
   const ok = input.ok ?? true
   const finishedTime = new Date(input.startedTime.getTime() + (input.latencyMs ?? 100))
   return {
     monitorId: input.monitorId,
-    kind: input.kind,
     sequence: input.sequence,
     scheduledTime: input.startedTime,
     startedTime: input.startedTime,
@@ -145,16 +144,31 @@ function sampleData(input: {
     statusCode: ok ? 200 : 500,
     ok,
     latencyMs: input.latencyMs ?? 100,
-    expectedLatencyMs: input.kind === 'test' ? 25 : null,
-    expectedGenerationSpeed: input.kind === 'test' ? 20 : null,
-    baselineLatencyMs: input.baselineLatencyMs ?? null,
-    gatewayLatencyMs: input.gatewayLatencyMs ?? null,
     totalMs: input.latencyMs ?? 100,
-    outputTokens: input.kind === 'test' && ok ? 10 : null,
-    generationSpeed: input.kind === 'test' && ok ? 15 : null,
-    throughputSpeed: input.kind === 'test' && ok ? 12 : null,
     errorCode: input.errorCode ?? (ok ? null : 'HTTP_500'),
     details: {},
+  }
+}
+
+function baselineSampleData(
+  input: SampleInput,
+): Prisma.MonitorBaselineSampleCreateManyInput {
+  return commonSampleData(input)
+}
+
+function testSampleData(
+  input: SampleInput,
+): Prisma.MonitorTestSampleCreateManyInput {
+  const sample = commonSampleData(input)
+  return {
+    ...sample,
+    expectedLatencyMs: 25,
+    expectedGenerationSpeed: 20,
+    baselineLatencyMs: input.baselineLatencyMs ?? null,
+    gatewayLatencyMs: input.gatewayLatencyMs ?? null,
+    outputUnits: sample.ok ? 10 : null,
+    generationSpeed: sample.ok ? 15 : null,
+    throughputSpeed: sample.ok ? 12 : null,
   }
 }
 
@@ -233,8 +247,7 @@ describe('realtime gateway monitors', () => {
         timingProfileId: profile.id,
         intervalMs: 60_000,
         windowDays: 7,
-        baselineRequests: 2,
-        baselineRefreshSamples: 10,
+        baselineRequests: 1,
       },
     })
     expect(created.statusCode).toBe(200)
@@ -294,19 +307,17 @@ describe('realtime gateway monitors', () => {
 
     const blocked = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/delete',
-      payload: { gatewayId },
+      url: `/gateway/delete/${gatewayId}`,
     })
     expect(blocked.statusCode).toBe(400)
     expect(blocked.body).toContain('GATEWAY_IN_USE')
 
     const removed = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/delete',
-      payload: { monitorId: monitor.id },
+      url: `/test/monitor/delete/${monitor.id}`,
     })
     expect(removed.statusCode).toBe(200)
-    expect(removed.json<{ data: { deleted: boolean } }>().data.deleted).toBe(true)
+    expect(removed.json<{ data: boolean }>().data).toBe(true)
   })
 
   it('rejects removed protocol configuration fields instead of silently ignoring them', async () => {
@@ -342,49 +353,48 @@ describe('realtime gateway monitors', () => {
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = Date.now()
-    await testApp.stores.database.monitorSample.createMany({
-      data: [
-        sampleData({
+    await Promise.all([
+      testApp.stores.database.monitorBaselineSample.create({
+        data: baselineSampleData({
           monitorId,
-          kind: 'baseline',
           sequence: 0,
           startedTime: new Date(now - 40_000),
           latencyMs: 12,
         }),
-        sampleData({
-          monitorId,
-          kind: 'test',
-          sequence: 1,
-          startedTime: new Date(now - 30_000),
-          latencyMs: 125,
-          baselineLatencyMs: 12,
-          gatewayLatencyMs: 88,
-        }),
-        sampleData({
-          monitorId,
-          kind: 'test',
-          sequence: 2,
-          startedTime: new Date(now - 20_000),
-          ok: false,
-          latencyMs: 90,
-          errorCode: 'HTTP_502',
-        }),
-        sampleData({
-          monitorId,
-          kind: 'test',
-          sequence: 3,
-          startedTime: new Date(now - 10 * 86_400_000),
-          latencyMs: 999,
-          baselineLatencyMs: 10,
-          gatewayLatencyMs: 900,
-        }),
-      ],
-    })
+      }),
+      testApp.stores.database.monitorTestSample.createMany({
+        data: [
+          testSampleData({
+            monitorId,
+            sequence: 1,
+            startedTime: new Date(now - 30_000),
+            latencyMs: 125,
+            baselineLatencyMs: 12,
+            gatewayLatencyMs: 88,
+          }),
+          testSampleData({
+            monitorId,
+            sequence: 2,
+            startedTime: new Date(now - 20_000),
+            ok: false,
+            latencyMs: 90,
+            errorCode: 'HTTP_502',
+          }),
+          testSampleData({
+            monitorId,
+            sequence: 3,
+            startedTime: new Date(now - 10 * 86_400_000),
+            latencyMs: 999,
+            baselineLatencyMs: 10,
+            gatewayLatencyMs: 900,
+          }),
+        ],
+      }),
+    ])
 
     const response = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/get',
-      payload: { monitorId, windowDays: 3 },
+      url: `/test/monitor/get/${monitorId}?windowDays=3`,
     })
     expect(response.statusCode).toBe(200)
     const detail = response.json<MonitorDetailResponse>().data
@@ -404,7 +414,7 @@ describe('realtime gateway monitors', () => {
     expect(detail.buckets.every((bucket) => bucket.total <= 2)).toBe(true)
   })
 
-  it('runs baseline probes, refreshes them, and subtracts simulated plus baseline latency', async () => {
+  it('probes before every sample and subtracts simulated plus baseline latency', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -415,8 +425,7 @@ describe('realtime gateway monitors', () => {
         expectedLatencyMs: 25,
         expectedGenerationSpeed: 20,
         intervalMs: 1000,
-        baselineRequests: 2,
-        baselineRefreshSamples: 2,
+        baselineRequests: 1,
         enabled: false,
       },
     })
@@ -426,8 +435,7 @@ describe('realtime gateway monitors', () => {
     for (let run = 0; run < 3; run += 1) {
       const sampled = await testApp.app.inject({
         method: 'POST',
-        url: '/test/monitor/sample',
-        payload: { monitorId },
+        url: `/test/monitor/sample/${monitorId}`,
       })
       expect(sampled.json<{ data: { started: boolean } }>().data.started).toBe(true)
       await testApp.services.monitor.flush()
@@ -435,17 +443,17 @@ describe('realtime gateway monitors', () => {
 
     const response = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/get',
-      payload: { monitorId },
+      url: `/test/monitor/get/${monitorId}`,
     })
     const detail = response.json<MonitorDetailResponse>().data
     expect(detail.summary.total).toBe(3)
     expect(detail.summary.success).toBe(3)
-    expect(detail.summary.baselineCount).toBe(4)
-    expect(detail.summary.baselineSuccess).toBe(4)
+    expect(detail.summary.baselineCount).toBe(3)
+    expect(detail.summary.baselineSuccess).toBe(3)
     expect(detail.summary.baselineP50Ms).not.toBeNull()
-    expect(detail.baselineSamples.map((sample) => sample.sequence)).toEqual([0, 1, 2, 3])
-    expect(detail.samplesSinceBaseline).toBe(1)
+    expect(detail.baselineSamples).toHaveLength(3)
+    expect(detail.baselineSamples[0]?.sequence).toBe(0)
+    expect(detail.baselineSamples.at(-1)?.sequence).toBe(2)
     expect(detail.baselineLatencyMs).not.toBeNull()
 
     const formal = detail.samples.filter((sample) => sample.kind === 'test')
@@ -454,7 +462,7 @@ describe('realtime gateway monitors', () => {
       sample.ok
       && sample.expectedLatencyMs === 25
       && sample.expectedGenerationSpeed === 20
-      && sample.outputTokens === 6
+      && sample.outputUnits === 6
       && sample.baselineLatencyMs !== null
       && sample.gatewayLatencyMs !== null
     ))).toBe(true)
@@ -467,12 +475,12 @@ describe('realtime gateway monitors', () => {
       )
       expect(sample.details).toMatchObject({
         simulatedLatencyMs: 25,
-        baselineState: sample.sequence === 0 || sample.sequence === 2 ? 'refreshed' : 'reused',
+        baselineState: 'refreshed',
       })
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)
-    expect(baselineRequests).toHaveLength(4)
+    expect(baselineRequests).toHaveLength(3)
     expect(baselineRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
   })
 
@@ -522,6 +530,36 @@ describe('realtime gateway monitors', () => {
     expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledAt.getTime())
   })
 
+  it('resets enabled baselines and schedules an immediate batch on service startup', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        name: '启动基线重置',
+        gatewayEndpointId: openaiEndpointId,
+        model: 'mimicai-demo',
+        baselineRequests: 1,
+        enabled: true,
+      },
+    })
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: {
+        baselineLatencyMs: 12,
+        nextSampleTime: new Date(Date.now() + 60_000),
+      },
+    })
+    const startedAt = new Date()
+
+    expect(await testApp.services.monitor.resetEnabledBaselines(startedAt)).toBe(1)
+    const reset = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+    })
+    expect(reset.baselineLatencyMs).toBeNull()
+    expect(reset.nextSampleTime?.getTime()).toBe(startedAt.getTime())
+  })
+
   it('keeps referenced protocol endpoints immutable at the database boundary', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
@@ -554,17 +592,15 @@ describe('realtime gateway monitors', () => {
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = new Date()
-    await testApp.stores.database.monitorSample.createMany({
+    await testApp.stores.database.monitorTestSample.createMany({
       data: [
-        sampleData({
+        testSampleData({
           monitorId,
-          kind: 'test',
           sequence: 0,
           startedTime: new Date(now.getTime() - 91 * 86_400_000),
         }),
-        sampleData({
+        testSampleData({
           monitorId,
-          kind: 'test',
           sequence: 1,
           startedTime: new Date(now.getTime() - 89 * 86_400_000),
         }),
@@ -572,7 +608,7 @@ describe('realtime gateway monitors', () => {
     })
 
     expect(await testApp.services.monitor.cleanupExpired(now)).toBe(1)
-    const remaining = await testApp.stores.database.monitorSample.findMany({
+    const remaining = await testApp.stores.database.monitorTestSample.findMany({
       where: { monitorId },
       select: { sequence: true },
     })

@@ -12,20 +12,19 @@ export const TimingProfileSchema = z.object({
   generationSpeed: z.number(),
   latencyJitter: z.number(),
   generationSpeedJitter: z.number(),
-  createdTime: z.string(),
-  updatedTime: z.string(),
+  createdTime: z.iso.datetime(),
+  updatedTime: z.iso.datetime(),
 })
 
 export type TimingProfileView = z.infer<typeof TimingProfileSchema>
 
 export const UpsertTimingProfileBodySchema = z.object({
-  name: z.string().min(1).max(80),
-  description: z.string().max(500).optional(),
+  description: z.string().trim().max(500).optional(),
   latencyMs: z.number().int().min(0).max(600_000),
   generationSpeed: z.number().positive().max(100_000),
   latencyJitter: z.number().min(0).max(1).optional(),
   generationSpeedJitter: z.number().min(0).max(1).optional(),
-})
+}).strict()
 
 export type UpsertTimingProfileBody = z.infer<typeof UpsertTimingProfileBodySchema>
 
@@ -77,7 +76,7 @@ export function createProfileService(db: Database) {
     return row
   }
 
-  async function upsert(body: UpsertTimingProfileBody): Promise<TimingProfileView> {
+  async function upsert(body: UpsertTimingProfileBody & { name: string }): Promise<TimingProfileView> {
     const row = await db.timingProfile.upsert({
       where: { name: body.name },
       update: {

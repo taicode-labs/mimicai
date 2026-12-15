@@ -39,6 +39,12 @@ export const anthropicMessagesProtocol: ProtocolDescriptor = {
   description: 'Anthropic Messages API，包含流式 SSE 与 input/output usage。',
   requestPaths: ['/v1/messages'],
   endpointPathTemplate: '/v1/messages',
+  measurement: {
+    usageUnit: 'token',
+    usageLabel: 'Token',
+    latencyLabel: '响应延迟',
+    streamingLatencyLabel: '首包延迟 (TTFT)',
+  },
 }
 
 function resolveMessagesPath(input: ProtocolPathInput): string {
@@ -91,9 +97,9 @@ function usageFrom(source: unknown): Usage | null {
   const cacheCreation = numberField(record, 'cache_creation_input_tokens') ?? 0
   const cacheRead = numberField(record, 'cache_read_input_tokens') ?? 0
   return usageFromNumbers({
-    inputTokens: uncached === undefined ? undefined : uncached + cacheCreation + cacheRead,
-    outputTokens: numberField(record, 'output_tokens'),
-    totalTokens: numberField(record, 'total_tokens'),
+    inputUnits: uncached === undefined ? undefined : uncached + cacheCreation + cacheRead,
+    outputUnits: numberField(record, 'output_tokens'),
+    totalUnits: numberField(record, 'total_tokens'),
   })
 }
 
@@ -111,8 +117,8 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
     stop_reason: 'end_turn',
     stop_sequence: null,
     usage: {
-      input_tokens: usage.inputTokens ?? 0,
-      output_tokens: usage.outputTokens ?? 0,
+      input_tokens: usage.inputUnits ?? 0,
+      output_tokens: usage.outputUnits ?? 0,
     },
   }
 }
@@ -149,7 +155,7 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
 
 function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
   const nextEvents = [...events]
-  if (usage?.outputTokens === undefined) return nextEvents
+  if (usage?.outputUnits === undefined) return nextEvents
 
   let hasOutputUsage = false
   for (const event of nextEvents) {
@@ -168,7 +174,7 @@ function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): Ss
   const updated = nextEvents.map((event) => {
     const payload = sseEventRecord(event)
     if (payload?.type === 'message_start' && isRecord(payload.message)) {
-      if (usage.inputTokens === undefined || isRecord(payload.message.usage) && payload.message.usage.input_tokens !== undefined) {
+      if (usage.inputUnits === undefined || isRecord(payload.message.usage) && payload.message.usage.input_tokens !== undefined) {
         return event
       }
       return {
@@ -179,7 +185,7 @@ function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): Ss
             ...payload.message,
             usage: {
               ...(isRecord(payload.message.usage) ? payload.message.usage : {}),
-              input_tokens: usage.inputTokens,
+              input_tokens: usage.inputUnits,
             },
           },
         }),
@@ -193,7 +199,7 @@ function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): Ss
         ...payload,
         usage: {
           ...(isRecord(payload.usage) ? payload.usage : {}),
-          output_tokens: usage.outputTokens,
+          output_tokens: usage.outputUnits,
         },
       }),
     }
@@ -206,7 +212,7 @@ function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): Ss
     data: JSON.stringify({
       type: 'message_delta',
       delta: { stop_reason: 'end_turn', stop_sequence: null },
-      usage: { output_tokens: usage.outputTokens },
+      usage: { output_tokens: usage.outputUnits },
     }),
   }
   if (stopIndex < 0) return [...updated, frame]
@@ -223,13 +229,13 @@ function bodyToSse(body: unknown, usage: Usage | null): SseEvent[] {
   const rawUsage = isRecord(root.usage) ? root.usage : null
   const messageUsage = rawUsage === null && usage !== null
     ? {
-        ...(usage.inputTokens === undefined ? {} : { input_tokens: usage.inputTokens }),
-        ...(usage.outputTokens === undefined ? {} : { output_tokens: 0 }),
+        ...(usage.inputUnits === undefined ? {} : { input_tokens: usage.inputUnits }),
+        ...(usage.outputUnits === undefined ? {} : { output_tokens: 0 }),
       }
     : rawUsage
   const deltaUsage = {
     ...(rawUsage ?? {}),
-    output_tokens: usage?.outputTokens
+    output_tokens: usage?.outputUnits
       ?? (rawUsage !== null && typeof rawUsage.output_tokens === 'number'
         ? rawUsage.output_tokens
         : 0),
@@ -395,7 +401,7 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
 
   buildBaselineResponse(input) {
     const model = responseModel(input)
-    const body = responseBody(model, 'ok', { inputTokens: 1, outputTokens: 1, totalTokens: 2 })
+    const body = responseBody(model, 'ok', { inputUnits: 1, outputUnits: 1, totalUnits: 2 })
     if (!streamIsRequested(input)) return jsonResponse(body)
     return sseResponse([
       {
@@ -479,7 +485,7 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
           data: JSON.stringify({
             type: 'message_delta',
             delta: { stop_reason: 'end_turn', stop_sequence: null },
-            usage: { output_tokens: usage.outputTokens ?? 0 },
+            usage: { output_tokens: usage.outputUnits ?? 0 },
           }),
         },
         { event: 'message_stop', data: JSON.stringify({ type: 'message_stop' }) },

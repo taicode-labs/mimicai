@@ -1,35 +1,27 @@
-import { defineRouter } from '@taicode/common-server'
+import { defineRouter, listResultSchema, queryParamsSchema, queryResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
-import { CassetteEntryPreviewSchema, CassetteImportBodySchema, CassetteSummarySchema } from './schema'
+import {
+  CassetteEntryDetailSchema,
+  CassetteEntryPreviewSchema,
+  CassetteImportBodySchema,
+  CassetteStatsSchema,
+  CassetteSummarySchema,
+} from './schema'
 import { cassetteService } from './service'
 
-const CassetteListResponseSchema = z.object({
-  list: z.array(CassetteSummarySchema),
-  stats: z.object({
-    cassettes: z.number().int(),
-    entries: z.number().int(),
-    sessions: z.number().int(),
-  }),
+const CassetteNameParamsSchema = z.object({
+  cassetteName: z.string().trim().min(1),
 })
 
-const CassetteNameBodySchema = z.object({
-  name: z.string().min(1),
+const CassetteEntriesParamsSchema = z.object({
+  cassetteName: z.string().trim().min(1),
 })
 
-const CassetteEntriesBodySchema = z.object({
-  name: z.string().min(1),
-  limit: z.number().int().min(1).max(500).optional(),
-  offset: z.number().int().min(0).optional(),
-})
+const CassetteEntriesQueryBodySchema = queryParamsSchema(z.object({}).strict()).strict()
 
-const CassetteEntriesResponseSchema = z.object({
-  total: z.number().int(),
-  list: z.array(CassetteEntryPreviewSchema),
-})
-
-const CassetteEntryResponseSchema = z.object({
-  entry: z.record(z.string(), z.unknown()),
+const CassetteEntryParamsSchema = z.object({
+  entryId: z.string().trim().min(1),
 })
 
 export const cassetteRoutes = [
@@ -41,10 +33,25 @@ export const cassetteRoutes = [
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
-    response: CassetteListResponseSchema,
+    response: listResultSchema(CassetteSummarySchema),
     async handler(_request, ctx) {
       const list = await ctx.services.cassette.list()
-      return { list, stats: ctx.services.cassette.stats() }
+      return { total: list.length, list }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/cassette/stats/get',
+    operationId: 'getCassetteStats',
+    summary: 'Cassette 统计',
+    description: '返回已保存的 Cassette、条目和会话数量快照。',
+    tags: ['录制素材'],
+    access: 'public',
+    uses: [cassetteService] as const,
+    response: CassetteStatsSchema,
+    handler(_request, ctx) {
+      return ctx.services.cassette.stats()
     },
   }),
 
@@ -53,7 +60,7 @@ export const cassetteRoutes = [
     path: '/cassette/import',
     operationId: 'importCassette',
     summary: '导入 Cassette',
-    description: '接受完整 entry 数组，也接受 request/response 原始事件数组（按 requestId 合并）。',
+    description: '导入完整 Cassette 聚合。目标名称已存在时必须显式传 replace=true；条目既可以是完整 entry，也可以是按 requestId 合并的 request/response 原始事件。',
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
@@ -66,61 +73,69 @@ export const cassetteRoutes = [
 
   defineRouter({
     method: 'POST',
-    path: '/cassette/get',
+    path: '/cassette/get/:cassetteName',
     operationId: 'getCassette',
     summary: 'Cassette 详情',
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
-    request: { body: CassetteNameBodySchema },
+    request: { params: CassetteNameParamsSchema },
     response: CassetteSummarySchema,
     handler(request, ctx) {
-      return ctx.services.cassette.get(request.body.name)
+      return ctx.services.cassette.get(request.params.cassetteName)
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/cassette/entry/list',
-    operationId: 'listCassetteEntry',
-    summary: 'Cassette 条目列表',
+    path: '/cassette/entry/query/:cassetteName',
+    operationId: 'queryCassetteEntry',
+    summary: 'Cassette 条目分页查询',
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
-    request: { body: CassetteEntriesBodySchema },
-    response: CassetteEntriesResponseSchema,
+    request: {
+      params: CassetteEntriesParamsSchema,
+      body: CassetteEntriesQueryBodySchema,
+    },
+    response: queryResultSchema(CassetteEntryPreviewSchema),
     handler(request, ctx) {
-      return ctx.services.cassette.listEntries(request.body.name, request.body.limit, request.body.offset)
+      const { index, size } = request.body.paging
+      return ctx.services.cassette.listEntries(
+        request.params.cassetteName,
+        size,
+        (index - 1) * size,
+      )
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/cassette/entry/get',
+    path: '/cassette/entry/get/:entryId',
     operationId: 'getCassetteEntry',
     summary: 'Cassette 条目详情',
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
-    request: { body: z.object({ entryId: z.string().min(1) }) },
-    response: CassetteEntryResponseSchema,
-    async handler(request, ctx) {
-      return { entry: await ctx.services.cassette.getEntry(request.body.entryId) as unknown as Record<string, unknown> }
+    request: { params: CassetteEntryParamsSchema },
+    response: CassetteEntryDetailSchema,
+    handler(request, ctx) {
+      return ctx.services.cassette.getEntry(request.params.entryId)
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/cassette/delete',
+    path: '/cassette/delete/:cassetteName',
     operationId: 'deleteCassette',
     summary: '删除 Cassette',
     tags: ['录制素材'],
     access: 'public',
     uses: [cassetteService] as const,
-    request: { body: CassetteNameBodySchema },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.cassette.remove(request.body.name) }
+    request: { params: CassetteNameParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.cassette.remove(request.params.cassetteName)
     },
   }),
 ] as const

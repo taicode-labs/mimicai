@@ -13,6 +13,16 @@ export const ProtocolDescriptorSchema = z.object({
   description: z.string().max(500).default(''),
   requestPaths: z.array(z.string().min(1).max(300)).default([]),
   endpointPathTemplate: z.string().min(1).max(300),
+  measurement: z.object({
+    /// 数据层中立的计量单位标识，供导出与机器消费。
+    usageUnit: z.string().min(1).max(40),
+    /// 面向用户的计量单位名称，例如 Token。
+    usageLabel: z.string().min(1).max(40),
+    /// 非流式请求的延迟语义。
+    latencyLabel: z.string().min(1).max(40),
+    /// 流式请求的延迟语义。
+    streamingLatencyLabel: z.string().min(1).max(40),
+  }),
 })
 
 export interface ProtocolDescriptor {
@@ -22,6 +32,13 @@ export interface ProtocolDescriptor {
   readonly requestPaths: readonly string[]
   /** 单个请求的规范路径模板；动态协议可使用 `{model}` 占位符。 */
   readonly endpointPathTemplate: string
+  /** 该协议的计量单位与延迟语义；数据库只保存中立数值。 */
+  readonly measurement: {
+    readonly usageUnit: string
+    readonly usageLabel: string
+    readonly latencyLabel: string
+    readonly streamingLatencyLabel: string
+  }
 }
 
 export type ProtocolView = z.infer<typeof ProtocolDescriptorSchema>

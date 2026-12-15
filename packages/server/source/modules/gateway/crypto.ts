@@ -2,6 +2,8 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { SystemError } from '@errors'
+
 const ALGORITHM = 'aes-256-gcm'
 const VERSION = 'v1'
 const IV_BYTES = 12
@@ -14,7 +16,11 @@ function decodeKey(value: string): Buffer {
     ? Buffer.from(normalized, 'hex')
     : Buffer.from(normalized, 'base64url')
   if (key.byteLength !== 32) {
-    throw new Error('MIMICAI_ENCRYPTION_KEY 必须是 32 字节密钥（64 位十六进制或 base64url）')
+    throw new SystemError(
+      'CONFIGURATION_ERROR',
+      { configKey: 'MIMICAI_ENCRYPTION_KEY', reason: '密钥长度不是 32 字节' },
+      'MIMICAI_ENCRYPTION_KEY 必须是 32 字节密钥（64 位十六进制或 base64url）',
+    )
   }
   return key
 }
@@ -71,12 +77,12 @@ export function createSecretBox(configuredKey: string | null, stateDir: string) 
     async open(payload: string): Promise<string> {
       const [version, ivText, tagText, ciphertextText] = payload.split('.')
       if (version !== VERSION || ivText === undefined || tagText === undefined || ciphertextText === undefined) {
-        throw new Error('不支持的网关密钥密文格式')
+        throw new SystemError('UNKNOWN_ERROR', { module: 'gateway', operation: 'openSecret' }, '不支持的网关密钥密文格式')
       }
       const iv = Buffer.from(ivText, 'base64url')
       const tag = Buffer.from(tagText, 'base64url')
       if (iv.byteLength !== IV_BYTES || tag.byteLength !== TAG_BYTES) {
-        throw new Error('网关密钥密文长度不正确')
+        throw new SystemError('UNKNOWN_ERROR', { module: 'gateway', operation: 'openSecret' }, '网关密钥密文长度不正确')
       }
       const decipher = createDecipheriv(ALGORITHM, await key(), iv, { authTagLength: TAG_BYTES })
       decipher.setAAD(AAD)

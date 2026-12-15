@@ -3,7 +3,6 @@ import {
   ActivityIcon,
   ArrowLeftIcon,
   DatabaseIcon,
-  PencilIcon,
   PlayIcon,
   RadioTowerIcon,
   TimerIcon,
@@ -11,55 +10,67 @@ import {
 } from 'lucide-react'
 
 import {
+  defineSearch,
+  searchField,
   useCore,
   useNavigate,
   useServiceState,
+  type SearchOf,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
 import {
+  DateRangePresetSelect,
   IdCell,
   LoadingState,
   Stat,
   StatGroup,
+  StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
+import { getErrorMessage } from '@taicode/common-base/error'
+import { formatDate } from '@taicode/common-base/datetime'
+import {
+  formatDuration,
+  formatMs,
+  formatPercent,
+} from '@taicode/common-base/format'
 import {
   Alert,
   AlertDescription,
   Button,
   Progress,
-  ToggleGroup,
-  ToggleGroupItem,
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
 import {
-  formatDate,
-  formatDuration,
-  formatMs,
-  formatPercent,
   formatSpeed,
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
 import { MonitorCharts } from './widgets/monitor-charts'
-import { MonitorFormDialog, type MonitorSubmitPayload } from './widgets/monitor-form-dialog'
 import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
 
-const POLL_INTERVAL_MS = 2_000
-const WINDOW_OPTIONS = [1, 3, 7, 14, 30] as const
+export const monitorDetailSearch = defineSearch({
+  monitorId: searchField.string(),
+})
 
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
+export type MonitorDetailSearch = SearchOf<typeof monitorDetailSearch>
+
+const POLL_INTERVAL_MS = 2_000
+const WINDOW_OPTIONS = [
+  { value: 1, label: '当天' },
+  { value: 7, label: '7 天' },
+  { value: 30, label: '30 天' },
+  { value: 90, label: '90 天' },
+] as const
 
 function ErrorDistribution(props: { readonly detail: MonitorDetail }) {
   const { errors } = props.detail
@@ -99,21 +110,20 @@ function ErrorDistribution(props: { readonly detail: MonitorDetail }) {
 }
 
 export function MonitorDetailPage({
-  params,
-}: WebRouteComponentProps<'monitors/:monitorId'>) {
-  const { monitorId } = params
+  search,
+  data,
+}: WebRouteComponentProps<'detail', MonitorDetailSearch, MonitorDetail>) {
+  const { monitorId } = search
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { gateways, tasks } = useServiceState(mimicaiService)
-  const [detail, setDetail] = useState<MonitorDetail | null>(null)
+  const { tasks } = useServiceState(mimicaiService)
+  const [detail, setDetail] = useState<MonitorDetail | null>(data)
   const [windowDays, setWindowDays] = useState<number | undefined>(undefined)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [sampling, setSampling] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const [formOpen, setFormOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
   const requestId = useRef(0)
 
   async function refresh(initial: boolean, requestedWindowDays = windowDays) {
@@ -140,19 +150,15 @@ export function MonitorDetailPage({
   }
 
   useEffect(() => {
-    setDetail(null)
+    setDetail(data)
     setWindowDays(undefined)
-    void refresh(true, undefined)
-    void Promise.allSettled([
-      mimicaiService.loadGateways(),
-      mimicaiService.loadTasks(),
-    ])
+    setLoading(false)
+    setError(null)
+    void mimicaiService.loadTasks()
     return () => {
       requestId.current += 1
     }
-    // monitorId 变化时重置页面，异步结果由 requestId 隔离。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mimicaiService, monitorId])
+  }, [data, mimicaiService, monitorId])
 
   const pollingEnabled = detail?.enabled === true
 
@@ -205,32 +211,26 @@ export function MonitorDetailPage({
         toaster.info('已有采样正在执行，请稍后刷新')
       }
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setSampling(false)
     }
   }
 
-  async function save(payload: MonitorSubmitPayload) {
-    if (detail === null) return
-    setSaving(true)
-    try {
-      await mimicaiService.updateMonitor(detail.id, payload.update)
-      toaster.success('实时监控已更新')
-      setFormOpen(false)
-      await refresh(false)
-    } catch (cause) {
-      toaster.error(errorMessage(cause))
-    } finally {
-      setSaving(false)
-    }
-  }
-
   const selectedProtocol = tasks.protocols.find((item) => item.id === detail?.protocol)
+  const labels = measurementLabels(selectedProtocol, detail?.streaming ?? true)
   const configuredWindow = detail?.analysisWindowDays ?? windowDays ?? 7
-  const availableWindowOptions = WINDOW_OPTIONS.filter((days) => (
-    detail === null || days <= detail.retentionDays
+  const availableWindowOptions = WINDOW_OPTIONS.filter((option) => (
+    detail === null || option.value <= detail.retentionDays
   ))
+  const windowOptions = detail === null || availableWindowOptions.some((option) => (
+    option.value === configuredWindow
+  ))
+    ? availableWindowOptions
+    : [
+        ...availableWindowOptions,
+        { value: configuredWindow, label: `${configuredWindow} 天` },
+      ].sort((left, right) => left.value - right.value)
 
   return (
     <ManageContent
@@ -278,12 +278,11 @@ export function MonitorDetailPage({
             />
           )}
           {detail === null ? null : (
-            <ResponsiveActionButton
-              type="button"
-              variant="outline"
-              icon={<PencilIcon />}
-              label="编辑"
-              onClick={() => setFormOpen(true)}
+            <DateRangePresetSelect
+              value={configuredWindow}
+              options={windowOptions}
+              onChange={(value) => { void changeWindow(String(value)) }}
+              ariaLabel="统计窗口"
             />
           )}
           <RefreshButton
@@ -314,7 +313,7 @@ export function MonitorDetailPage({
           {error === null ? null : (
             <Alert variant="destructive">
               <AlertDescription>
-                状态刷新失败：{errorMessage(error)}
+                状态刷新失败：{getErrorMessage(error)}
                 {detail.enabled ? '。页面会继续自动重试。' : '。'}
               </AlertDescription>
             </Alert>
@@ -328,8 +327,7 @@ export function MonitorDetailPage({
             </Alert>
           )}
 
-          <section className="space-y-3">
-            <h3 className="text-ui-sm font-semibold text-foreground">最近 {configuredWindow} 天概览</h3>
+          <section aria-label="监控概览">
             <StatGroup columns={4}>
               <Stat
                 label="采样状态"
@@ -356,19 +354,18 @@ export function MonitorDetailPage({
                 icon={TimerIcon}
               />
               <Stat
-                label="累计 Tokens"
-                value={detail.summary.totalTokens}
-                hint={`输入 ${detail.summary.inputTokens} · 输出 ${detail.summary.outputTokens}`}
+                label={`累计 ${labels.usageLabel}`}
+                value={detail.summary.totalUnits}
+                hint={`${labels.inputLabel} ${detail.summary.inputUnits} · ${labels.outputLabel} ${detail.summary.outputUnits}`}
                 icon={DatabaseIcon}
               />
             </StatGroup>
           </section>
 
-          <section className="space-y-3">
-            <h3 className="text-ui-sm font-semibold text-foreground">延迟、速度与基础探测</h3>
+          <section aria-label="延迟、速度与基础探测" className="space-y-3">
             <StatGroup columns={4}>
               <Stat
-                label="原始延迟 P50"
+                label={`${labels.latencyLabel} P50`}
                 value={formatMs(detail.summary.latencyP50Ms)}
                 hint={`平均 ${formatMs(detail.summary.latencyAvgMs)} · P95 ${formatMs(detail.summary.latencyP95Ms)}`}
               />
@@ -379,14 +376,14 @@ export function MonitorDetailPage({
               />
               <Stat
                 label="生成速度 P50"
-                value={formatSpeed(detail.summary.generationSpeedP50)}
-                hint={`平均 ${formatSpeed(detail.summary.generationSpeedAvg)}`}
+                value={formatSpeed(detail.summary.generationSpeedP50, labels.speedUnit)}
+                hint={`平均 ${formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)} · ${labels.outputLabel}/生成耗时`}
                 icon={ZapIcon}
               />
               <Stat
                 label="吞吐速度 P50"
-                value={formatSpeed(detail.summary.throughputSpeedP50)}
-                hint={`平均 ${formatSpeed(detail.summary.throughputSpeedAvg)}`}
+                value={formatSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}
+                hint={`平均 ${formatSpeed(detail.summary.throughputSpeedAvg, labels.speedUnit)} · 输入 + 输出/生成耗时`}
               />
             </StatGroup>
             <StatGroup columns={3}>
@@ -409,40 +406,16 @@ export function MonitorDetailPage({
                 value={formatMs(detail.baselineLatencyMs)}
                 hint={detail.baselineRequests === 0
                   ? '未配置基础探测'
-                  : `每 ${detail.baselineRequests} 次探测 · 每 ${detail.baselineRefreshSamples} 个样本刷新`}
+                  : '每批请求前探测一次'}
               />
             </StatGroup>
           </section>
 
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-ui-sm font-semibold text-foreground">滚动趋势</h2>
-                <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                  样本留存 {detail.retentionDays} 天；窗口按当前时间向前滚动，基础探测与正式样本分开统计。
-                </p>
-              </div>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                value={String(configuredWindow)}
-                onValueChange={(value) => { void changeWindow(value) }}
-                aria-label="统计窗口"
-              >
-                {availableWindowOptions.map((days) => (
-                  <ToggleGroupItem key={days} value={String(days)}>
-                    最近 {days} 天
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
-            <MonitorCharts detail={detail} />
-          </section>
+          <MonitorCharts detail={detail} labels={labels} />
 
           <ErrorDistribution detail={detail} />
 
-          <MonitorSampleTable detail={detail} refreshing={loading || refreshing} />
+          <MonitorSampleTable detail={detail} labels={labels} refreshing={loading || refreshing} />
 
           <SurfaceCard
             title="采样配置"
@@ -467,7 +440,7 @@ export function MonitorDetailPage({
                 <dd className="mt-1 text-ui-xs text-foreground">
                   {detail.timingProfileName ?? '自定义'} · {formatMs(detail.expectedLatencyMs)} ±{' '}
                   {formatPercent(detail.expectedLatencyJitter)} /{' '}
-                  {formatSpeed(detail.expectedGenerationSpeed)} ±{' '}
+                  {formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)} ±{' '}
                   {formatPercent(detail.expectedGenerationSpeedJitter)}
                 </dd>
               </div>
@@ -494,23 +467,6 @@ export function MonitorDetailPage({
         </div>
       )}
 
-      <MonitorFormDialog
-        open={formOpen && detail !== null}
-        monitor={detail}
-        gateways={gateways.gateways}
-        cassettes={tasks.cassettes}
-        profiles={tasks.profiles}
-        protocols={tasks.protocols}
-        saving={saving}
-        onOpenChange={(open) => {
-          setFormOpen(open)
-        }}
-        onSubmit={save}
-        onManageGateways={() => {
-          setFormOpen(false)
-          navigate({ to: '/gateways' })
-        }}
-      />
     </ManageContent>
   )
 }

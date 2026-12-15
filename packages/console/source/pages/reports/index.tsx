@@ -9,6 +9,7 @@ import {
   createTextFilterField,
 } from '@taicode/common-web/components/filter-bar'
 import { RefreshButton } from '@taicode/common-web/components/list-actions'
+import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
@@ -21,15 +22,11 @@ import type { TestRunView } from '@root/services/mimicai'
 
 type ReportStatus = 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'
 
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
-
 export function ReportsPage() {
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
-  const { gateways, reports } = useServiceState(mimicaiService)
+  const { gateways, reports, tasks } = useServiceState(mimicaiService)
   const [keyword, setKeyword] = useState('')
   const [gatewayId, setGatewayId] = useState<string | undefined>()
   const [status, setStatus] = useState<ReportStatus | undefined>()
@@ -39,6 +36,7 @@ export function ReportsPage() {
     void Promise.all([
       mimicaiService.loadReports(),
       mimicaiService.loadGateways(),
+      mimicaiService.loadTasks(),
     ]).catch(() => {})
   }, [mimicaiService])
 
@@ -71,7 +69,7 @@ export function ReportsPage() {
       const cancelled = await mimicaiService.cancelRun(run.id)
       toaster.success(cancelled ? '已取消测试运行' : '任务已结束，无需取消')
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setCancellingId(null)
     }
@@ -152,6 +150,7 @@ export function ReportsPage() {
             void Promise.all([
               mimicaiService.loadReports(),
               mimicaiService.loadGateways(),
+              mimicaiService.loadTasks(),
             ]).catch(() => {})
           }}
         />
@@ -171,13 +170,14 @@ export function ReportsPage() {
 
       <ReportTable
         runs={filtered}
+        protocols={tasks.protocols}
         totalCount={reports.runs.length}
         loading={reports.loading}
         cancellingId={cancellingId}
         onView={(run) => {
           navigate({
-            to: '/reports/:runId',
-            params: { runId: run.id },
+            to: '/reports/detail',
+            search: { runId: run.id },
           })
         }}
         onCancel={(run) => { void cancelRun(run) }}

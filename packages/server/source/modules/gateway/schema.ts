@@ -10,7 +10,7 @@ export type GatewayEndpointInput = z.infer<typeof GatewayEndpointInputSchema>
 
 export const GatewayEndpointViewSchema = z.object({
   id: z.string(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   baseUrl: z.string(),
 })
 
@@ -28,14 +28,13 @@ export const CreateGatewayBodySchema = z.object({
 export type CreateGatewayBody = z.infer<typeof CreateGatewayBodySchema>
 
 export const UpdateGatewayBodySchema = z.object({
-  gatewayId: z.string().min(1),
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().max(500).nullable().optional(),
   apiKey: z.string().max(500).nullable().optional(),
   mimicaiBaseUrl: z.string().trim().url().max(500).nullable().optional(),
   defaultModel: z.string().trim().min(1).max(200).nullable().optional(),
   endpoints: z.array(GatewayEndpointInputSchema).min(1).max(32).optional(),
-})
+}).strict()
 
 export type UpdateGatewayBody = z.infer<typeof UpdateGatewayBodySchema>
 
@@ -50,8 +49,8 @@ export const GatewayViewSchema = z.object({
   endpoints: z.array(GatewayEndpointViewSchema),
   taskCount: z.number().int(),
   monitorCount: z.number().int(),
-  createdTime: z.string(),
-  updatedTime: z.string(),
+  createdTime: z.iso.datetime(),
+  updatedTime: z.iso.datetime(),
 })
 
 export type GatewayView = z.infer<typeof GatewayViewSchema>

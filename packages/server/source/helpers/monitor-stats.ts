@@ -6,8 +6,8 @@ export interface MonitorSampleMetricRow {
   readonly latencyMs: number | null
   readonly gatewayLatencyMs: number | null
   readonly totalMs: number
-  readonly inputTokens: number | null
-  readonly outputTokens: number | null
+  readonly inputUnits: number | null
+  readonly outputUnits: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly requestBytes: number
@@ -39,9 +39,9 @@ export interface MonitorSummaryMetrics {
   generationSpeedP50: number | null
   throughputSpeedAvg: number | null
   throughputSpeedP50: number | null
-  inputTokens: number
-  outputTokens: number
-  totalTokens: number
+  inputUnits: number
+  outputUnits: number
+  totalUnits: number
   requestBytes: number
   responseBytes: number
 }
@@ -94,8 +94,8 @@ export function summarizeMonitorSamples(
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
   const failed = formal.length - successful.length
-  const inputTokens = successful.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0)
-  const outputTokens = successful.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0)
+  const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
+  const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
 
   return {
     total: formal.length,
@@ -119,9 +119,9 @@ export function summarizeMonitorSamples(
     generationSpeedP50: round(percentile(generationSpeeds, 0.5), 3),
     throughputSpeedAvg: round(average(throughputSpeeds), 3),
     throughputSpeedP50: round(percentile(throughputSpeeds, 0.5), 3),
-    inputTokens,
-    outputTokens,
-    totalTokens: inputTokens + outputTokens,
+    inputUnits,
+    outputUnits,
+    totalUnits: inputUnits + outputUnits,
     requestBytes: formal.reduce((sum, row) => sum + row.requestBytes, 0),
     responseBytes: formal.reduce((sum, row) => sum + row.responseBytes, 0),
   }

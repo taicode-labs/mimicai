@@ -2,12 +2,11 @@ import { ArrowRightIcon, DatabaseIcon, DownloadIcon, RefreshCwIcon, Trash2Icon }
 
 import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { DatasetReference, ProtocolReference } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
-
-import { formatBytes, formatDate } from '@root/format'
+import { formatDate } from '@taicode/common-base/datetime'
+import { formatBytes } from '@taicode/common-base/format'
 
 import type { DatasetProtocol, DatasetView } from '@root/services/mimicai'
 
@@ -73,7 +72,7 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 178,
+      minWidth: 68,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -81,6 +80,7 @@ export function DatasetTable(props: DatasetTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={row.protocolTitle || protocol?.title}
+            iconOnly
             fields={[
               { label: '名称', value: protocol?.title ?? row.protocolTitle },
               {

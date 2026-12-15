@@ -1,3 +1,5 @@
+import { performance } from 'node:perf_hooks'
+
 import { replayService } from '@modules/replay/service'
 import {
   buildBaselineResponse,
@@ -7,8 +9,12 @@ import {
 } from '@root/protocols'
 import { definePlugin, routerSchema } from '@taicode/common-server'
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+async function waitUntil(deadline: number): Promise<void> {
+  for (;;) {
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) return
+    await new Promise((resolve) => setTimeout(resolve, remaining))
+  }
 }
 
 function writeAsync(stream: NodeJS.WritableStream, chunk: string): Promise<boolean> {
@@ -88,7 +94,7 @@ export const protocolPlugin = definePlugin({
           return
         }
 
-        const startedAt = Date.now()
+        const startedAt = performance.now()
         const result = await ctx.services.replay.begin({
           method: request.method,
           path,
@@ -106,7 +112,7 @@ export const protocolPlugin = definePlugin({
 
         if (plan.mode === 'json') {
           const wait = plan.events[0]?.atMs ?? 0
-          if (wait > 0) await sleep(wait)
+          if (wait > 0) await waitUntil(startedAt + wait)
           reply.status(plan.status).headers(plan.headers).send(plan.body)
           return
         }
@@ -123,12 +129,20 @@ export const protocolPlugin = definePlugin({
         request.raw.on('close', onClose)
 
         try {
-          for (const event of plan.events) {
-            const target = startedAt + event.atMs
-            const wait = target - Date.now()
-            if (wait > 0) await sleep(wait)
+          for (let index = 0; index < plan.events.length;) {
+            const event = plan.events[index]
+            if (event === undefined) break
+            await waitUntil(startedAt + event.atMs)
             if (aborted || raw.destroyed) break
-            const ok = await writeAsync(raw, event.frame)
+
+            let frames = event.frame
+            index += 1
+            while (index < plan.events.length && plan.events[index]?.atMs === event.atMs) {
+              frames += plan.events[index]?.frame ?? ''
+              index += 1
+            }
+
+            const ok = await writeAsync(raw, frames)
             if (!ok) break
           }
         } finally {

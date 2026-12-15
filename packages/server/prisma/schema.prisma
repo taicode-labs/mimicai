@@ -32,17 +32,6 @@ enum RunStatus {
   Cancelled
 }
 
-enum RunRequestPhase {
-  baseline
-  warmup
-  test
-}
-
-enum MonitorSampleKind {
-  baseline
-  test
-}
-
 enum MonitorStatus {
   Success
   Failed
@@ -175,7 +164,7 @@ model TestTask {
   expectedLatencyJitter         Float           @default(0)
   expectedGenerationSpeed       Float
   expectedGenerationSpeedJitter Float           @default(0)
-  baselineRequests              Int             @default(5)
+  baselineRequests              Int             @default(1)
   mode                          TaskMode        @default(manual)
   cron                          String?
   enabled                       Boolean         @default(true)
@@ -214,10 +203,8 @@ model Monitor {
   expectedLatencyJitter         Float           @default(0)
   expectedGenerationSpeed       Float
   expectedGenerationSpeedJitter Float           @default(0)
-  baselineRequests              Int             @default(3)
-  baselineRefreshSamples        Int             @default(100)
+  baselineRequests              Int             @default(1)
   baselineLatencyMs             Int?
-  samplesSinceBaseline          Int             @default(0)
   enabled                       Boolean         @default(false)
   nextSampleTime                DateTime?       @db.Timestamptz(3)
   lastSampleTime                DateTime?       @db.Timestamptz(3)
@@ -226,7 +213,8 @@ model Monitor {
   createdTime                   DateTime        @default(now()) @db.Timestamptz(3)
   updatedTime                   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
 
-  samples MonitorSample[]
+  baselineSamples MonitorBaselineSample[]
+  testSamples     MonitorTestSample[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([gatewayEndpointId], name: "monitorGatewayEndpointIndex")
@@ -234,24 +222,50 @@ model Monitor {
   @@index([timingProfileId], name: "monitorTimingProfileIndex")
 }
 
-/// 实时监控中的基础探测和正式样本
-model MonitorSample {
-  id                            String            @id @default(uuid())
+/// 实时监控的基础探测：只描述链路往返，不承载生成阶段指标
+model MonitorBaselineSample {
+  id            String   @id @default(uuid())
+  monitorId     String
+  monitor       Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  sequence      Int
+  scheduledTime DateTime @db.Timestamptz(3)
+  startedTime   DateTime @db.Timestamptz(3)
+  finishedTime  DateTime @db.Timestamptz(3)
+  method        String   @default("POST")
+  path          String
+  protocol      String
+  model         String
+  streaming     Boolean  @default(false)
+  requestBytes  Int      @default(0)
+  responseBytes Int      @default(0)
+  statusCode    Int?
+  ok            Boolean
+  latencyMs     Int?
+  totalMs       Int
+  errorCode     String?
+  details       Json?
+
+  @@unique([monitorId, sequence], name: "monitorBaselineSampleSequenceKey")
+  @@index([monitorId, startedTime], name: "monitorBaselineSampleStartedIndex")
+  @@index([startedTime], name: "monitorBaselineSampleGlobalStartedIndex")
+}
+
+/// 实时监控的正式样本：承载生成速度、吞吐和期望节奏
+model MonitorTestSample {
+  id                            String   @id @default(uuid())
   monitorId                     String
-  monitor                       Monitor           @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  kind                          MonitorSampleKind
+  monitor                       Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   sequence                      Int
-  scheduledTime                 DateTime          @db.Timestamptz(3)
-  startedTime                   DateTime          @db.Timestamptz(3)
-  finishedTime                  DateTime          @db.Timestamptz(3)
-  method                        String            @default("POST")
+  scheduledTime                 DateTime @db.Timestamptz(3)
+  startedTime                   DateTime @db.Timestamptz(3)
+  finishedTime                  DateTime @db.Timestamptz(3)
+  method                        String   @default("POST")
   path                          String
   protocol                      String
   model                         String
-  streaming                     Boolean           @default(false)
-  inputTokens                   Int?
-  requestBytes                  Int               @default(0)
-  responseBytes                 Int               @default(0)
+  streaming                     Boolean  @default(false)
+  requestBytes                  Int      @default(0)
+  responseBytes                 Int      @default(0)
   statusCode                    Int?
   ok                            Boolean
   latencyMs                     Int?
@@ -262,16 +276,16 @@ model MonitorSample {
   baselineLatencyMs             Int?
   gatewayLatencyMs              Int?
   totalMs                       Int
-  outputTokens                  Int?
+  inputUnits                   Int?
+  outputUnits                  Int?
   generationSpeed               Float?
   throughputSpeed               Float?
   errorCode                     String?
   details                       Json?
 
-  @@unique([monitorId, kind, sequence], name: "monitorSampleKindSequenceKey")
-  @@index([monitorId, kind, startedTime], name: "monitorSampleKindStartedIndex")
-  @@index([monitorId, startedTime], name: "monitorSampleStartedIndex")
-  @@index([startedTime], name: "monitorSampleGlobalStartedIndex")
+  @@unique([monitorId, sequence], name: "monitorTestSampleSequenceKey")
+  @@index([monitorId, startedTime], name: "monitorTestSampleStartedIndex")
+  @@index([startedTime], name: "monitorTestSampleGlobalStartedIndex")
 }
 
 /// 一次压测执行及其报告
@@ -291,7 +305,9 @@ model TestRun {
   errorMessage String?
   createdTime  DateTime   @default(now()) @db.Timestamptz(3)
 
-  requests TestRunRequest[]
+  baselineRequests TestRunBaselineRequest[]
+  warmupRequests   TestRunWarmupRequest[]
+  testRequests     TestRunTestRequest[]
 
   @@index([createdTime], name: "testRunCreatedTimeIndex")
   @@index([status], name: "testRunStatusIndex")
@@ -299,24 +315,85 @@ model TestRun {
   @@index([gatewayId], name: "testRunGatewayIndex")
 }
 
-/// 测试任务执行期间逐条持久化的基础探测、预热与正式请求
-model TestRunRequest {
-  id                            String          @id @default(uuid())
+/// 测试运行的基础探测：只用于计算链路基线
+model TestRunBaselineRequest {
+  id            String   @id @default(uuid())
+  runId         String
+  run           TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  sequence      Int
+  offsetMs      Int
+  startedTime   DateTime @db.Timestamptz(3)
+  finishedTime  DateTime @db.Timestamptz(3)
+  method        String   @default("POST")
+  path          String
+  protocol      String?
+  model         String?
+  streaming     Boolean  @default(false)
+  requestBytes  Int      @default(0)
+  responseBytes Int      @default(0)
+  statusCode    Int?
+  ok            Boolean
+  latencyMs     Int?
+  totalMs       Int
+  errorCode     String?
+  details       Json?
+
+  @@unique([runId, sequence], name: "testRunBaselineRequestSequenceKey")
+  @@index([runId, startedTime], name: "testRunBaselineRequestStartedTimeIndex")
+  @@index([runId, ok], name: "testRunBaselineRequestOkIndex")
+}
+
+/// 测试运行的预热请求：不进入正式统计，但保留请求级观测
+model TestRunWarmupRequest {
+  id                String   @id @default(uuid())
+  runId             String
+  run               TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  sequence          Int
+  offsetMs          Int
+  startedTime       DateTime @db.Timestamptz(3)
+  finishedTime      DateTime @db.Timestamptz(3)
+  method            String   @default("POST")
+  path              String
+  protocol          String?
+  model             String?
+  streaming         Boolean  @default(false)
+  requestBytes      Int      @default(0)
+  responseBytes     Int      @default(0)
+  statusCode        Int?
+  ok                Boolean
+  latencyMs         Int?
+  baselineLatencyMs Int?
+  gatewayLatencyMs  Int?
+  totalMs           Int
+  inputUnits        Int?
+  outputUnits       Int?
+  generationSpeed   Float?
+  throughputSpeed   Float?
+  errorCode         String?
+  details           Json?
+
+  @@unique([runId, sequence], name: "testRunWarmupRequestSequenceKey")
+  @@index([runId, startedTime], name: "testRunWarmupRequestStartedTimeIndex")
+  @@index([runId, ok], name: "testRunWarmupRequestOkIndex")
+}
+
+/// 测试运行的正式压测请求：承载并发级别、期望节奏和结果指标
+model TestRunTestRequest {
+  id                            String   @id @default(uuid())
   runId                         String
-  run                           TestRun         @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  phase                         RunRequestPhase
+  run                           TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   sequence                      Int
   offsetMs                      Int
-  startedTime                   DateTime        @db.Timestamptz(3)
-  finishedTime                  DateTime        @db.Timestamptz(3)
-  method                        String          @default("POST")
+  startedTime                   DateTime @db.Timestamptz(3)
+  finishedTime                  DateTime @db.Timestamptz(3)
+  method                        String   @default("POST")
   path                          String
   protocol                      String?
   model                         String?
-  streaming                     Boolean         @default(false)
+  streaming                     Boolean  @default(false)
   concurrency                   Int?
-  requestBytes                  Int             @default(0)
-  responseBytes                 Int             @default(0)
+  requestBytes                  Int      @default(0)
+  responseBytes                 Int      @default(0)
   statusCode                    Int?
   ok                            Boolean
   latencyMs                     Int?
@@ -327,14 +404,14 @@ model TestRunRequest {
   baselineLatencyMs             Int?
   gatewayLatencyMs              Int?
   totalMs                       Int
-  inputTokens                   Int?
-  outputTokens                  Int?
+  inputUnits                    Int?
+  outputUnits                   Int?
   generationSpeed               Float?
   throughputSpeed               Float?
   errorCode                     String?
   details                       Json?
 
-  @@unique([runId, phase, sequence], name: "testRunRequestSequenceKey")
-  @@index([runId, startedTime], name: "testRunRequestStartedTimeIndex")
-  @@index([runId, ok], name: "testRunRequestOkIndex")
+  @@unique([runId, sequence], name: "testRunTestRequestSequenceKey")
+  @@index([runId, startedTime], name: "testRunTestRequestStartedTimeIndex")
+  @@index([runId, ok], name: "testRunTestRequestOkIndex")
 }

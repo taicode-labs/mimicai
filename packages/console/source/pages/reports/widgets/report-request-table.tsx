@@ -2,16 +2,13 @@ import { ListTreeIcon } from 'lucide-react'
 
 import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
-import { Empty, JsonValueTag } from '@taicode/common-web/components'
+import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { Badge } from '@taicode/common-web/ui'
+import { formatDate } from '@taicode/common-base/datetime'
+import { formatBytes, formatMs } from '@taicode/common-base/format'
 
-import {
-  formatBytes,
-  formatDate,
-  formatMs,
-  formatSpeed,
-} from '@root/format'
+import { formatSpeed } from '@root/format'
+import type { MeasurementLabels } from '@root/measurement'
 
 import type { RunSample } from '@root/services/mimicai'
 
@@ -19,6 +16,7 @@ interface ReportRequestTableProps {
   readonly requests: readonly RunSample[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly labels: MeasurementLabels
 }
 
 function phaseLabel(phase: RunSample['phase']): string {
@@ -40,24 +38,32 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     {
       key: 'request',
       header: '请求',
-      minWidth: 152,
+      minWidth: 128,
       sortValue: (row) => row.offsetMs,
       filterValue: (row) => `${phaseLabel(row.phase)} #${row.sequence + 1} ${row.method} ${row.path}`,
       cell: (row) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5">
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <Badge variant={phaseVariant(row.phase)}>{phaseLabel(row.phase)}</Badge>
-            <span className="font-mono text-ui-xs text-muted-foreground">
-              #{row.sequence + 1}
-            </span>
-          </div>
-          {row.concurrency === null ? null : (
-            <span className="font-mono text-ui-xs tabular-nums text-muted-foreground">
-              {row.concurrency} 并发
-            </span>
-          )}
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <span className="w-6 shrink-0 text-right font-mono text-ui-xs tabular-nums text-muted-foreground">
+            #{row.sequence + 1}
+          </span>
+          <Badge variant={phaseVariant(row.phase)}>{phaseLabel(row.phase)}</Badge>
         </div>
       ),
+    },
+    {
+      key: 'concurrency',
+      header: '并发',
+      align: 'right',
+      minWidth: 64,
+      sortValue: (row) => row.concurrency ?? -1,
+      filterValue: (row) => row.concurrency?.toString() ?? '',
+      cell: (row) => row.concurrency === null
+        ? <span className="text-muted-foreground">—</span>
+        : (
+            <span className="font-mono text-ui-sm tabular-nums text-foreground">
+              {row.concurrency}
+            </span>
+          ),
     },
     {
       key: 'model',
@@ -74,7 +80,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 186,
+      minWidth: 68,
       sortValue: (row) => row.protocol ?? '',
       filterValue: (row) => row.protocol ?? '',
       cell: (row) => row.protocol === null
@@ -82,6 +88,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         : (
             <ProtocolReference
               protocol={row.protocol}
+              iconOnly
               fields={[
                 { label: '请求路径', value: row.path, mono: true },
                 { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -120,9 +127,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       cell: (row) => (
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
-          detail={`原始 ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
-          title="网关延迟 = 原始延迟 - 模拟耗时 - 基础延迟"
-          detailTitle="原始延迟 / 基础延迟"
+          detail={`${props.labels.latencyLabel} ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
+          title={`网关延迟 = ${props.labels.latencyLabel} - 模拟耗时 - 基础延迟`}
+          detailTitle={`${props.labels.latencyLabel} / 基础延迟`}
         />
       ),
     },
@@ -133,15 +140,15 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       minWidth: 160,
       sortValue: (row) => row.generationSpeed,
       filterValue: (row) => [
-        formatSpeed(row.generationSpeed),
-        formatSpeed(row.throughputSpeed),
+        formatSpeed(row.generationSpeed, props.labels.speedUnit),
+        formatSpeed(row.throughputSpeed, props.labels.speedUnit),
       ].join(' '),
       cell: (row) => (
         <TableMetricCell
-          value={formatSpeed(row.generationSpeed)}
-          detail={`吞吐 ${formatSpeed(row.throughputSpeed)}`}
-          title="生成速度按输出 Tokens 计算"
-          detailTitle="吞吐速度按输入 + 输出 Tokens 与生成阶段耗时计算"
+          value={formatSpeed(row.generationSpeed, props.labels.speedUnit)}
+          detail={`吞吐 ${formatSpeed(row.throughputSpeed, props.labels.speedUnit)}`}
+          title={`生成速度 = 输出 ${props.labels.usageLabel} / 生成耗时`}
+          detailTitle={`吞吐速度 =（输入 + 输出 ${props.labels.usageLabel}）/ 生成耗时`}
         />
       ),
     },
@@ -200,22 +207,22 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       ),
     },
     {
-      key: 'inputTokens',
-      header: '输入 Tokens',
+      key: 'inputUnits',
+      header: props.labels.inputLabel,
       align: 'right',
       minWidth: 104,
       defaultHidden: true,
-      sortValue: (row) => row.inputTokens,
-      cell: (row) => <span className="font-mono">{row.inputTokens ?? '-'}</span>,
+      sortValue: (row) => row.inputUnits,
+      cell: (row) => <span className="font-mono">{row.inputUnits ?? '-'}</span>,
     },
     {
-      key: 'outputTokens',
-      header: '输出 Tokens',
+      key: 'outputUnits',
+      header: props.labels.outputLabel,
       align: 'right',
       minWidth: 104,
       defaultHidden: true,
-      sortValue: (row) => row.outputTokens,
-      cell: (row) => <span className="font-mono">{row.outputTokens ?? '-'}</span>,
+      sortValue: (row) => row.outputUnits,
+      cell: (row) => <span className="font-mono">{row.outputUnits ?? '-'}</span>,
     },
     {
       key: 'expected',
@@ -227,7 +234,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       cell: (row) => (
         <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
           <span>{formatMs(row.expectedLatencyMs)}</span>
-          <span>{formatSpeed(row.expectedGenerationSpeed)}</span>
+          <span>{formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}</span>
         </div>
       ),
     },

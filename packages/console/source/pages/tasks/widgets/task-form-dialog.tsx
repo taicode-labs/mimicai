@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
+import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
@@ -22,6 +23,7 @@ import {
   Label,
   NativeSelect,
   NativeSelectOption,
+  Step,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
@@ -31,8 +33,14 @@ import {
   defaultGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
-import { FormStepNavigation } from '@root/base/form-step-navigation'
-import { formatBytes, formatMs, formatPercent, formatSpeed } from '@root/format'
+import {
+  formatBytes,
+  formatMs,
+  formatPercent,
+} from '@taicode/common-base/format'
+
+import { formatSpeed } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 
 import type {
   CassetteSummary,
@@ -95,7 +103,7 @@ const EMPTY_TASK: TaskFormValues = {
   requestsPerStage: '20',
   warmupRequests: '2',
   timeoutMs: '120000',
-  baselineRequests: '5',
+  baselineRequests: '1',
   mode: 'manual',
   cron: '*/30 * * * *',
   runAt: '',
@@ -126,7 +134,7 @@ const TASK_STEPS = [
     key: 'load',
     label: '负载',
     title: '负载与基线',
-    description: '控制请求规模，并设置同协议链路的基础延迟探测次数。',
+    description: '控制请求规模，并设置每个请求批次前的基础延迟探测。',
   },
   {
     key: 'schedule',
@@ -166,10 +174,6 @@ interface TaskFormDialogProps {
   readonly onManageGateways: () => void
 }
 
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
-
 function toDateTimeLocal(value: string | null): string {
   if (value === null) return ''
   const date = new Date(value)
@@ -197,7 +201,7 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     requestsPerStage: String(task.requestsPerStage),
     warmupRequests: String(task.warmupRequests),
     timeoutMs: String(task.timeoutMs),
-    baselineRequests: String(task.baselineRequests),
+    baselineRequests: task.baselineRequests > 0 ? '1' : '0',
     mode: task.mode === 'once' || task.mode === 'cron' ? task.mode : 'manual',
     cron: task.cron ?? '*/30 * * * *',
     runAt: task.mode === 'once' ? toDateTimeLocal(task.nextRunTime) : '',
@@ -236,7 +240,7 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const warmupRequests = parseInteger(form.warmupRequests, '预热请求', 0, 2000)
   const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
   const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '期望延迟', 0, 600_000)
-  const baselineRequests = parseInteger(form.baselineRequests, '基线探测次数', 0, 200)
+  const baselineRequests = Number(form.baselineRequests) > 0 ? 1 : 0
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
@@ -424,6 +428,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const selectedProtocol = selectedEndpoint === undefined
     ? undefined
     : protocolById.get(selectedEndpoint.protocol)
+  const labels = measurementLabels(selectedProtocol, streaming)
 
   const compatibleCassettes = selectedEndpoint === undefined
     ? []
@@ -556,7 +561,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     try {
       await onSubmit(buildTaskBody(form.getValues()))
     } catch (cause) {
-      setSubmitError(errorMessage(cause))
+      setSubmitError(getErrorMessage(cause))
     }
   }
 
@@ -590,8 +595,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <FormStepNavigation
-          ariaLabel="任务配置步骤"
+        <Step
+          aria-label="任务配置步骤"
           steps={TASK_STEPS}
           current={step}
           completed={completedSteps}
@@ -707,10 +712,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       aria-label="流式响应"
                     />
                     <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                      {streaming ? 'SSE 流式，首个响应片段计入延迟' : 'JSON 非流式'}
+                      {streaming ? 'SSE 流式，首个内容单元计入 TTFT' : 'JSON 非流式，总耗时包含生成阶段'}
                     </span>
                   </div>
-                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首段响应解析。</p>
+                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
 
                 <Alert variant="muted">
@@ -771,7 +776,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       ) : null}
                       {profiles.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed)}
+                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -863,7 +868,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
 
                   <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
-                    <Label htmlFor="task-expected-generation-speed">期望生成速度 (tok/s)</Label>
+                    <Label htmlFor="task-expected-generation-speed">期望生成速度 ({labels.speedUnit})</Label>
                     <Input
                       id="task-expected-generation-speed"
                       type="number"
@@ -910,7 +915,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   <Alert variant="muted">
                     <AlertDescription>
                       预设「{selectedProfile.name}」：延迟 {formatMs(selectedProfile.latencyMs)}，生成速度{' '}
-                      {formatSpeed(selectedProfile.generationSpeed)}，延迟抖动{' '}
+                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，延迟抖动{' '}
                       {formatPercent(selectedProfile.latencyJitter)}，速度抖动{' '}
                       {formatPercent(selectedProfile.generationSpeedJitter)}。
                     </AlertDescription>
@@ -1026,21 +1031,27 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       使用当前协议路径、模型与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
                     </p>
                   </div>
-                  <Field data-invalid={errors.baselineRequests !== undefined}>
-                    <Label htmlFor="task-baseline">基础延迟探测次数</Label>
-                    <Input
-                      id="task-baseline"
-                      type="number"
-                      min={0}
-                      max={200}
-                      step="1"
-                      aria-invalid={errors.baselineRequests !== undefined}
-                      {...form.register('baselineRequests', {
-                        validate: (value) => validateInteger(value, '基础延迟探测次数', 0, 200),
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">设为 0 时不执行基础延迟探测，也不会从正式请求中扣除基础延迟。</p>
-                    <FieldError errors={[errors.baselineRequests]} />
+                  <Field>
+                    <Label>每批请求前探测</Label>
+                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+                      <Switch
+                        checked={Number(values.baselineRequests) > 0}
+                        onCheckedChange={(checked) => form.setValue(
+                          'baselineRequests',
+                          checked === true ? '1' : '0',
+                          { shouldDirty: true },
+                        )}
+                        aria-label="每批请求前执行基础探测"
+                      />
+                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+                        {Number(values.baselineRequests) > 0
+                          ? '每批请求前探测一次'
+                          : '不执行基础探测'}
+                      </span>
+                    </div>
+                    <p className="text-ui-xs text-muted-foreground">
+                      每个预热或正式批次开始前发送一次最小探测，并用本次 RTT 校正该批请求。
+                    </p>
                   </Field>
                 </div>
               </div>
@@ -1173,7 +1184,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                           {' / '}
                           {values.expectedGenerationSpeed.trim() === ''
                             ? '-'
-                            : formatSpeed(Number(values.expectedGenerationSpeed))}
+                            : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
                           {' ± '}
                           {values.expectedGenerationSpeedJitter.trim() === ''
                             ? '-'
@@ -1194,7 +1205,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         <dt className="text-ui-2xs text-muted-foreground">基础延迟探测</dt>
                         <dd className="mt-0.5 text-ui-xs text-foreground">
                           {Number(values.baselineRequests) > 0
-                            ? `${values.baselineRequests} 次 · 同协议请求头标记`
+                            ? '每批请求前探测一次'
                             : '不执行基线探测'}
                         </dd>
                       </div>

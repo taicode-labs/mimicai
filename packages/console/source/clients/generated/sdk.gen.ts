@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteEntryData, ListCassetteEntryErrors, ListCassetteEntryResponses, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListTestRunData, ListTestRunErrors, ListTestRunResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetCassetteStatsData, GetCassetteStatsErrors, GetCassetteStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, QueryCassetteEntryData, QueryCassetteEntryErrors, QueryCassetteEntryResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -26,9 +26,16 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const listCassette = <ThrowOnError extends boolean = false>(options?: Options<ListCassetteData, ThrowOnError>) => (options?.client ?? client).post<ListCassetteResponses, ListCassetteErrors, ThrowOnError>({ url: '/cassette/list', ...options });
 
 /**
+ * Cassette 统计
+ *
+ * 返回已保存的 Cassette、条目和会话数量快照。
+ */
+export const getCassetteStats = <ThrowOnError extends boolean = false>(options?: Options<GetCassetteStatsData, ThrowOnError>) => (options?.client ?? client).post<GetCassetteStatsResponses, GetCassetteStatsErrors, ThrowOnError>({ url: '/cassette/stats/get', ...options });
+
+/**
  * 导入 Cassette
  *
- * 接受完整 entry 数组，也接受 request/response 原始事件数组（按 requestId 合并）。
+ * 导入完整 Cassette 聚合。目标名称已存在时必须显式传 replace=true；条目既可以是完整 entry，也可以是按 requestId 合并的 request/response 原始事件。
  */
 export const importCassette = <ThrowOnError extends boolean = false>(options: Options<ImportCassetteData, ThrowOnError>) => (options.client ?? client).post<ImportCassetteResponses, ImportCassetteErrors, ThrowOnError>({
     url: '/cassette/import',
@@ -44,22 +51,15 @@ export const importCassette = <ThrowOnError extends boolean = false>(options: Op
  *
  * Cassette 详情
  */
-export const getCassette = <ThrowOnError extends boolean = false>(options: Options<GetCassetteData, ThrowOnError>) => (options.client ?? client).post<GetCassetteResponses, GetCassetteErrors, ThrowOnError>({
-    url: '/cassette/get',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const getCassette = <ThrowOnError extends boolean = false>(options: Options<GetCassetteData, ThrowOnError>) => (options.client ?? client).post<GetCassetteResponses, GetCassetteErrors, ThrowOnError>({ url: '/cassette/get/{cassetteName}', ...options });
 
 /**
- * Cassette 条目列表
+ * Cassette 条目分页查询
  *
- * Cassette 条目列表
+ * Cassette 条目分页查询
  */
-export const listCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<ListCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<ListCassetteEntryResponses, ListCassetteEntryErrors, ThrowOnError>({
-    url: '/cassette/entry/list',
+export const queryCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<QueryCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<QueryCassetteEntryResponses, QueryCassetteEntryErrors, ThrowOnError>({
+    url: '/cassette/entry/query/{cassetteName}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -72,38 +72,31 @@ export const listCassetteEntry = <ThrowOnError extends boolean = false>(options:
  *
  * Cassette 条目详情
  */
-export const getCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<GetCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<GetCassetteEntryResponses, GetCassetteEntryErrors, ThrowOnError>({
-    url: '/cassette/entry/get',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const getCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<GetCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<GetCassetteEntryResponses, GetCassetteEntryErrors, ThrowOnError>({ url: '/cassette/entry/get/{entryId}', ...options });
 
 /**
  * 删除 Cassette
  *
  * 删除 Cassette
  */
-export const deleteCassette = <ThrowOnError extends boolean = false>(options: Options<DeleteCassetteData, ThrowOnError>) => (options.client ?? client).post<DeleteCassetteResponses, DeleteCassetteErrors, ThrowOnError>({
-    url: '/cassette/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteCassette = <ThrowOnError extends boolean = false>(options: Options<DeleteCassetteData, ThrowOnError>) => (options.client ?? client).post<DeleteCassetteResponses, DeleteCassetteErrors, ThrowOnError>({ url: '/cassette/delete/{cassetteName}', ...options });
 
 /**
  * 测试数据列表
  *
- * 合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。
+ * 合并仓库内置索引与官方远端索引，返回带本地安装状态的测试数据列表。
  */
 export const listDataset = <ThrowOnError extends boolean = false>(options?: Options<ListDatasetData, ThrowOnError>) => (options?.client ?? client).post<ListDatasetResponses, ListDatasetErrors, ThrowOnError>({ url: '/dataset/list', ...options });
 
 /**
- * 从官方仓库刷新索引
+ * 官方数据集源状态
+ *
+ * 返回官方数据集仓库的配置地址、最近刷新时间和最近一次错误。
+ */
+export const getDatasetSource = <ThrowOnError extends boolean = false>(options?: Options<GetDatasetSourceData, ThrowOnError>) => (options?.client ?? client).post<GetDatasetSourceResponses, GetDatasetSourceErrors, ThrowOnError>({ url: '/dataset/source/get', ...options });
+
+/**
+ * 刷新官方数据集索引
  *
  * 重新拉取官方 index.json 并更新可用数据集列表。
  */
@@ -112,10 +105,10 @@ export const refreshDataset = <ThrowOnError extends boolean = false>(options?: O
 /**
  * 安装内置或官方数据集
  *
- * 安装内置或官方数据集
+ * 按目录中的稳定 datasetId 幂等安装内置或官方数据集，覆盖已安装版本时必须显式传 replace=true。
  */
 export const installDataset = <ThrowOnError extends boolean = false>(options: Options<InstallDatasetData, ThrowOnError>) => (options.client ?? client).post<InstallDatasetResponses, InstallDatasetErrors, ThrowOnError>({
-    url: '/dataset/install',
+    url: '/dataset/install/{datasetId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -124,9 +117,9 @@ export const installDataset = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * 上传自定义 cassette
+ * 上传自定义数据集
  *
- * 上传自定义 cassette
+ * 上传完整自定义数据集；名称已存在时必须显式传 replace=true。
  */
 export const uploadDataset = <ThrowOnError extends boolean = false>(options: Options<UploadDatasetData, ThrowOnError>) => (options.client ?? client).post<UploadDatasetResponses, UploadDatasetErrors, ThrowOnError>({
     url: '/dataset/upload',
@@ -142,14 +135,7 @@ export const uploadDataset = <ThrowOnError extends boolean = false>(options: Opt
  *
  * 删除已安装数据集
  */
-export const deleteDataset = <ThrowOnError extends boolean = false>(options: Options<DeleteDatasetData, ThrowOnError>) => (options.client ?? client).post<DeleteDatasetResponses, DeleteDatasetErrors, ThrowOnError>({
-    url: '/dataset/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteDataset = <ThrowOnError extends boolean = false>(options: Options<DeleteDatasetData, ThrowOnError>) => (options.client ?? client).post<DeleteDatasetResponses, DeleteDatasetErrors, ThrowOnError>({ url: '/dataset/delete/{datasetName}', ...options });
 
 /**
  * 目标网关列表
@@ -178,7 +164,7 @@ export const createGateway = <ThrowOnError extends boolean = false>(options: Opt
  * 更新目标网关
  */
 export const updateGateway = <ThrowOnError extends boolean = false>(options: Options<UpdateGatewayData, ThrowOnError>) => (options.client ?? client).post<UpdateGatewayResponses, UpdateGatewayErrors, ThrowOnError>({
-    url: '/gateway/update',
+    url: '/gateway/update/{gatewayId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -191,14 +177,7 @@ export const updateGateway = <ThrowOnError extends boolean = false>(options: Opt
  *
  * 删除目标网关
  */
-export const deleteGateway = <ThrowOnError extends boolean = false>(options: Options<DeleteGatewayData, ThrowOnError>) => (options.client ?? client).post<DeleteGatewayResponses, DeleteGatewayErrors, ThrowOnError>({
-    url: '/gateway/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteGateway = <ThrowOnError extends boolean = false>(options: Options<DeleteGatewayData, ThrowOnError>) => (options.client ?? client).post<DeleteGatewayResponses, DeleteGatewayErrors, ThrowOnError>({ url: '/gateway/delete/{gatewayId}', ...options });
 
 /**
  * 测试目标网关与 MimicAI 连接
@@ -226,14 +205,7 @@ export const listMonitor = <ThrowOnError extends boolean = false>(options?: Opti
  *
  * 实时监控详情
  */
-export const getMonitor = <ThrowOnError extends boolean = false>(options: Options<GetMonitorData, ThrowOnError>) => (options.client ?? client).post<GetMonitorResponses, GetMonitorErrors, ThrowOnError>({
-    url: '/test/monitor/get',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const getMonitor = <ThrowOnError extends boolean = false>(options: Options<GetMonitorData, ThrowOnError>) => (options.client ?? client).post<GetMonitorResponses, GetMonitorErrors, ThrowOnError>({ url: '/test/monitor/get/{monitorId}', ...options });
 
 /**
  * 创建实时监控
@@ -255,7 +227,7 @@ export const createMonitor = <ThrowOnError extends boolean = false>(options: Opt
  * 更新实时监控
  */
 export const updateMonitor = <ThrowOnError extends boolean = false>(options: Options<UpdateMonitorData, ThrowOnError>) => (options.client ?? client).post<UpdateMonitorResponses, UpdateMonitorErrors, ThrowOnError>({
-    url: '/test/monitor/update',
+    url: '/test/monitor/update/{monitorId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -268,28 +240,14 @@ export const updateMonitor = <ThrowOnError extends boolean = false>(options: Opt
  *
  * 删除实时监控
  */
-export const deleteMonitor = <ThrowOnError extends boolean = false>(options: Options<DeleteMonitorData, ThrowOnError>) => (options.client ?? client).post<DeleteMonitorResponses, DeleteMonitorErrors, ThrowOnError>({
-    url: '/test/monitor/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteMonitor = <ThrowOnError extends boolean = false>(options: Options<DeleteMonitorData, ThrowOnError>) => (options.client ?? client).post<DeleteMonitorResponses, DeleteMonitorErrors, ThrowOnError>({ url: '/test/monitor/delete/{monitorId}', ...options });
 
 /**
  * 立即执行一次监控采样
  *
- * 立即执行一次监控采样
+ * 立即为该监控安排一次正式采样，并返回任务是否已成功启动。
  */
-export const sampleMonitor = <ThrowOnError extends boolean = false>(options: Options<SampleMonitorData, ThrowOnError>) => (options.client ?? client).post<SampleMonitorResponses, SampleMonitorErrors, ThrowOnError>({
-    url: '/test/monitor/sample',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const sampleMonitor = <ThrowOnError extends boolean = false>(options: Options<SampleMonitorData, ThrowOnError>) => (options.client ?? client).post<SampleMonitorResponses, SampleMonitorErrors, ThrowOnError>({ url: '/test/monitor/sample/{monitorId}', ...options });
 
 /**
  * 时延预设列表
@@ -304,7 +262,7 @@ export const listTimingProfile = <ThrowOnError extends boolean = false>(options?
  * 创建或更新时延预设
  */
 export const upsertTimingProfile = <ThrowOnError extends boolean = false>(options: Options<UpsertTimingProfileData, ThrowOnError>) => (options.client ?? client).post<UpsertTimingProfileResponses, UpsertTimingProfileErrors, ThrowOnError>({
-    url: '/timing/profile/upsert',
+    url: '/timing/profile/upsert/{profileName}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -317,22 +275,22 @@ export const upsertTimingProfile = <ThrowOnError extends boolean = false>(option
  *
  * 删除时延预设
  */
-export const deleteTimingProfile = <ThrowOnError extends boolean = false>(options: Options<DeleteTimingProfileData, ThrowOnError>) => (options.client ?? client).post<DeleteTimingProfileResponses, DeleteTimingProfileErrors, ThrowOnError>({
-    url: '/timing/profile/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteTimingProfile = <ThrowOnError extends boolean = false>(options: Options<DeleteTimingProfileData, ThrowOnError>) => (options.client ?? client).post<DeleteTimingProfileResponses, DeleteTimingProfileErrors, ThrowOnError>({ url: '/timing/profile/delete/{profileName}', ...options });
 
 /**
- * 压测运行列表
+ * 支持的协议列表
  *
- * 压测运行列表
+ * 返回代码注册表中已启用的 AI 协议、展示名称和请求路径。
  */
-export const listTestRun = <ThrowOnError extends boolean = false>(options: Options<ListTestRunData, ThrowOnError>) => (options.client ?? client).post<ListTestRunResponses, ListTestRunErrors, ThrowOnError>({
-    url: '/test/run/list',
+export const listProtocol = <ThrowOnError extends boolean = false>(options?: Options<ListProtocolData, ThrowOnError>) => (options?.client ?? client).post<ListProtocolResponses, ListProtocolErrors, ThrowOnError>({ url: '/protocol/list', ...options });
+
+/**
+ * 压测运行分页查询
+ *
+ * 压测运行分页查询
+ */
+export const queryTestRun = <ThrowOnError extends boolean = false>(options: Options<QueryTestRunData, ThrowOnError>) => (options.client ?? client).post<QueryTestRunResponses, QueryTestRunErrors, ThrowOnError>({
+    url: '/test/run/query',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -345,22 +303,15 @@ export const listTestRun = <ThrowOnError extends boolean = false>(options: Optio
  *
  * 测试报告详情
  */
-export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({
-    url: '/test/run/get',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({ url: '/test/run/get/{runId}', ...options });
 
 /**
  * 导出测试报告
  *
- * 导出测试报告
+ * 将指定测试运行导出为 Markdown 摘要或 CSV 原始数据；不修改运行记录。
  */
 export const exportTestRun = <ThrowOnError extends boolean = false>(options: Options<ExportTestRunData, ThrowOnError>) => (options.client ?? client).post<ExportTestRunResponses, ExportTestRunErrors, ThrowOnError>({
-    url: '/test/run/export',
+    url: '/test/run/export/{runId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -395,7 +346,7 @@ export const createTestTask = <ThrowOnError extends boolean = false>(options: Op
  * 更新压测任务
  */
 export const updateTestTask = <ThrowOnError extends boolean = false>(options: Options<UpdateTestTaskData, ThrowOnError>) => (options.client ?? client).post<UpdateTestTaskResponses, UpdateTestTaskErrors, ThrowOnError>({
-    url: '/test/task/update',
+    url: '/test/task/update/{taskId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -408,42 +359,21 @@ export const updateTestTask = <ThrowOnError extends boolean = false>(options: Op
  *
  * 删除压测任务
  */
-export const deleteTestTask = <ThrowOnError extends boolean = false>(options: Options<DeleteTestTaskData, ThrowOnError>) => (options.client ?? client).post<DeleteTestTaskResponses, DeleteTestTaskErrors, ThrowOnError>({
-    url: '/test/task/delete',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const deleteTestTask = <ThrowOnError extends boolean = false>(options: Options<DeleteTestTaskData, ThrowOnError>) => (options.client ?? client).post<DeleteTestTaskResponses, DeleteTestTaskErrors, ThrowOnError>({ url: '/test/task/delete/{taskId}', ...options });
 
 /**
- * 立即执行压测任务
+ * 触发一次压测任务
  *
- * 立即执行压测任务
+ * 为指定任务创建一个新的手动测试运行；任务已有运行中的运行时拒绝创建。
  */
-export const runTestTask = <ThrowOnError extends boolean = false>(options: Options<RunTestTaskData, ThrowOnError>) => (options.client ?? client).post<RunTestTaskResponses, RunTestTaskErrors, ThrowOnError>({
-    url: '/test/task/run',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const runTestTask = <ThrowOnError extends boolean = false>(options: Options<RunTestTaskData, ThrowOnError>) => (options.client ?? client).post<RunTestTaskResponses, RunTestTaskErrors, ThrowOnError>({ url: '/test/task/run/{taskId}', ...options });
 
 /**
  * 取消测试运行
  *
- * 取消测试运行
+ * 取消尚未结束的测试运行；已经结束的运行保持不变。
  */
-export const cancelTestRun = <ThrowOnError extends boolean = false>(options: Options<CancelTestRunData, ThrowOnError>) => (options.client ?? client).post<CancelTestRunResponses, CancelTestRunErrors, ThrowOnError>({
-    url: '/test/run/cancel',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
+export const cancelTestRun = <ThrowOnError extends boolean = false>(options: Options<CancelTestRunData, ThrowOnError>) => (options.client ?? client).post<CancelTestRunResponses, CancelTestRunErrors, ThrowOnError>({ url: '/test/run/cancel/{runId}', ...options });
 
 /**
  * 根路由

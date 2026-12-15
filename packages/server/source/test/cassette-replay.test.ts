@@ -22,7 +22,7 @@ const CASSETTE = {
         { data: '[DONE]' },
       ],
     },
-    usage: { inputTokens: 2, outputTokens: 4, totalTokens: 6 },
+    usage: { inputUnits: 2, outputUnits: 4, totalUnits: 6 },
   }],
 }
 
@@ -109,7 +109,7 @@ describe('cassette import and replay', () => {
     })
     expect(synthetic.status).toBe(200)
     expect(synthetic.headers.get('x-mimicai-source')).toBe('synthetic')
-    expect(synthetic.headers.get('x-mimicai-output-tokens')).toBe('8')
+    expect(synthetic.headers.get('x-mimicai-output-units')).toBe('8')
     const stream = await synthetic.text()
     expect(stream).toContain('mimicai ')
     expect(stream).toContain('synthetic ')
@@ -128,8 +128,8 @@ describe('cassette import and replay', () => {
   it('serves Google Gemini streaming data on the v1beta route', async () => {
     const installed = await testApp.app.inject({
       method: 'POST',
-      url: '/dataset/install',
-      payload: { id: 'google-gemini-demo', replace: true },
+      url: '/dataset/install/google-gemini-demo',
+      payload: { replace: true },
     })
     expect(installed.statusCode).toBe(200)
 
@@ -154,8 +154,8 @@ describe('cassette import and replay', () => {
   it('matches a Gemini streaming request against a generateContent cassette entry', async () => {
     const installed = await testApp.app.inject({
       method: 'POST',
-      url: '/dataset/install',
-      payload: { id: 'google-gemini-tiny', replace: true },
+      url: '/dataset/install/google-gemini-tiny',
+      payload: { replace: true },
     })
     expect(installed.statusCode).toBe(200)
 

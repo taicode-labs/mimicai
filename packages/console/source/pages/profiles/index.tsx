@@ -9,6 +9,7 @@ import {
 } from '@taicode/common-web/components/filter-bar'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
@@ -18,10 +19,6 @@ import { ProfileFormDialog } from './widgets/profile-form-dialog'
 import { ProfileTable } from './widgets/profile-table'
 
 import type { TimingProfile, UpsertTimingProfileInput } from '@root/services/mimicai'
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
 
 export function ProfilesPage() {
   const { toaster } = useCore()
@@ -65,7 +62,7 @@ export function ProfilesPage() {
       setFormOpen(false)
       setEditing(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setSaving(false)
     }
@@ -79,7 +76,7 @@ export function ProfilesPage() {
       toaster.success('时延预设已删除')
       setDeleting(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setDeleteLoading(false)
     }

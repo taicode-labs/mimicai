@@ -42,7 +42,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
       expectedLatencyJitter: profile.latencyJitter,
       expectedGenerationSpeed: profile.generationSpeed,
       expectedGenerationSpeedJitter: profile.generationSpeedJitter,
-      baselineRequests: 2,
+      baselineRequests: 1,
       mode: 'manual' as const,
       cron: null,
       enabled: true,

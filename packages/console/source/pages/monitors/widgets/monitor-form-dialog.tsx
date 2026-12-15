@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
+import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
@@ -22,6 +23,7 @@ import {
   Label,
   NativeSelect,
   NativeSelectOption,
+  Step,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
@@ -31,15 +33,16 @@ import {
   defaultGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
-import { FormStepNavigation } from '@root/base/form-step-navigation'
 import {
   formatBytes,
-  formatDate,
   formatDuration,
   formatMs,
   formatPercent,
-  formatSpeed,
-} from '@root/format'
+} from '@taicode/common-base/format'
+import { formatDate } from '@taicode/common-base/datetime'
+
+import { formatSpeed } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 
 import type {
   CassetteSummary,
@@ -68,7 +71,6 @@ export interface MonitorFormValues {
   readonly windowDays: string
   readonly timeoutMs: string
   readonly baselineRequests: string
-  readonly baselineRefreshSamples: string
   readonly streaming: boolean
   readonly enabled: boolean
 }
@@ -94,8 +96,7 @@ const EMPTY_MONITOR: MonitorFormValues = {
   intervalMs: '60000',
   windowDays: '7',
   timeoutMs: '120000',
-  baselineRequests: '3',
-  baselineRefreshSamples: '100',
+  baselineRequests: '1',
   streaming: true,
   enabled: true,
 }
@@ -123,7 +124,7 @@ const MONITOR_STEPS = [
     key: 'cadence',
     label: '节奏',
     title: '采样节奏与基线',
-    description: '设置均匀采样间隔、滚动统计窗口和基础延迟刷新策略。',
+    description: '设置均匀采样间隔、滚动统计窗口和逐批基础探测策略。',
   },
 ] as const
 
@@ -144,7 +145,6 @@ const STEP_FIELDS: readonly (readonly (keyof MonitorFormValues)[])[] = [
     'windowDays',
     'timeoutMs',
     'baselineRequests',
-    'baselineRefreshSamples',
     'enabled',
   ],
 ]
@@ -160,10 +160,6 @@ interface MonitorFormDialogProps {
   readonly onOpenChange: (open: boolean) => void
   readonly onSubmit: (payload: MonitorSubmitPayload) => Promise<void>
   readonly onManageGateways: () => void
-}
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
 }
 
 function toFormValues(monitor: MonitorView): MonitorFormValues {
@@ -183,8 +179,7 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     intervalMs: String(monitor.intervalMs),
     windowDays: String(monitor.windowDays),
     timeoutMs: String(monitor.timeoutMs),
-    baselineRequests: String(monitor.baselineRequests),
-    baselineRefreshSamples: String(monitor.baselineRefreshSamples),
+    baselineRequests: monitor.baselineRequests > 0 ? '1' : '0',
     streaming: monitor.streaming,
     enabled: monitor.enabled,
   }
@@ -211,13 +206,7 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
   const intervalMs = parseInteger(form.intervalMs, '采样间隔', 1000, 86_400_000)
   const windowDays = parseInteger(form.windowDays, '统计窗口', 1, 365)
   const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
-  const baselineRequests = parseInteger(form.baselineRequests, '基线探测次数', 0, 100)
-  const baselineRefreshSamples = parseInteger(
-    form.baselineRefreshSamples,
-    '基线刷新样本数',
-    1,
-    10_000,
-  )
+  const baselineRequests = Number(form.baselineRequests) > 0 ? 1 : 0
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
     '速度抖动',
@@ -250,7 +239,6 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
     windowDays,
     timeoutMs,
     baselineRequests,
-    baselineRefreshSamples,
     enabled: form.enabled,
   }
 
@@ -381,6 +369,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const selectedProtocol = selectedEndpoint === undefined
     ? undefined
     : protocolById.get(selectedEndpoint.protocol)
+  const labels = measurementLabels(selectedProtocol, streaming)
   const compatibleCassettes = selectedEndpoint === undefined
     ? []
     : cassettes.filter((item) => item.protocol === selectedEndpoint.protocol)
@@ -505,7 +494,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     try {
       await onSubmit(buildMonitorBody(form.getValues()))
     } catch (cause) {
-      setSubmitError(errorMessage(cause))
+      setSubmitError(getErrorMessage(cause))
     }
   }
 
@@ -536,8 +525,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <FormStepNavigation
-          ariaLabel="实时监控配置步骤"
+        <Step
+          aria-label="实时监控配置步骤"
           steps={MONITOR_STEPS}
           current={step}
           completed={completedSteps}
@@ -653,10 +642,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       aria-label="流式响应"
                     />
                     <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                      {streaming ? 'SSE 流式，首个响应片段计入延迟' : 'JSON 非流式'}
+                      {streaming ? 'SSE 流式，首个内容单元计入 TTFT' : 'JSON 非流式，总耗时包含生成阶段'}
                     </span>
                   </div>
-                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首段响应解析。</p>
+                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
 
                 <Alert variant="muted">
@@ -715,7 +704,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       ) : null}
                       {profiles.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed)}
+                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -807,7 +796,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
 
                   <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
-                    <Label htmlFor="monitor-expected-generation-speed">期望生成速度 (tok/s)</Label>
+                    <Label htmlFor="monitor-expected-generation-speed">期望生成速度 ({labels.speedUnit})</Label>
                     <Input
                       id="monitor-expected-generation-speed"
                       type="number"
@@ -854,7 +843,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   <Alert variant="muted">
                     <AlertDescription>
                       预设「{selectedProfile.name}」：延迟 {formatMs(selectedProfile.latencyMs)}，生成速度{' '}
-                      {formatSpeed(selectedProfile.generationSpeed)}，延迟抖动{' '}
+                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，延迟抖动{' '}
                       {formatPercent(selectedProfile.latencyJitter)}，速度抖动{' '}
                       {formatPercent(selectedProfile.generationSpeedJitter)}。
                     </AlertDescription>
@@ -916,49 +905,29 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     <FieldError errors={[errors.timeoutMs]} />
                   </Field>
 
-                  <Field data-invalid={errors.baselineRequests !== undefined}>
-                    <Label htmlFor="monitor-baseline">基础延迟探测次数</Label>
-                    <Input
-                      id="monitor-baseline"
-                      type="number"
-                      min={0}
-                      max={100}
-                      step="1"
-                      aria-invalid={errors.baselineRequests !== undefined}
-                      {...form.register('baselineRequests', {
-                        validate: (value) => validateInteger(value, '基础延迟探测次数', 0, 100),
-                      })}
-                    />
+                  <Field>
+                    <Label>基础延迟探测</Label>
+                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+                      <Switch
+                        checked={values.baselineRequests !== '0'}
+                        onCheckedChange={(checked) => form.setValue(
+                          'baselineRequests',
+                          checked === true ? '1' : '0',
+                          { shouldDirty: true },
+                        )}
+                        aria-label="每批请求前执行基础探测"
+                      />
+                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+                        {values.baselineRequests !== '0' ? '每批请求前探测一次' : '不执行基础探测'}
+                      </span>
+                    </div>
                     <p className="text-ui-xs text-muted-foreground">
-                      启用监控时先执行一批同协议探测，以本批成功样本 P50 作为基础延迟。
+                      每个采样批次开始前发送一次同协议探测，并以本次 RTT 校正该批请求。
                     </p>
-                    <FieldError errors={[errors.baselineRequests]} />
                   </Field>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.baselineRefreshSamples !== undefined}>
-                    <Label htmlFor="monitor-baseline-refresh">基线刷新样本数</Label>
-                    <Input
-                      id="monitor-baseline-refresh"
-                      type="number"
-                      min={1}
-                      max={10000}
-                      step="1"
-                      disabled={baselineDisabled}
-                      aria-invalid={errors.baselineRefreshSamples !== undefined}
-                      {...form.register('baselineRefreshSamples', {
-                        validate: (value) => validateInteger(value, '基线刷新样本数', 1, 10_000),
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">
-                      {baselineDisabled
-                        ? '未配置基础探测时不会刷新基线。'
-                        : `每累计 ${values.baselineRefreshSamples || '-'} 个正式样本刷新一次基础探测批次。`}
-                    </p>
-                    <FieldError errors={[errors.baselineRefreshSamples]} />
-                  </Field>
-
                   <Field>
                     <Label>监控状态</Label>
                     <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
@@ -1024,7 +993,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                           {' / '}
                           {values.expectedGenerationSpeed.trim() === ''
                             ? '-'
-                            : formatSpeed(Number(values.expectedGenerationSpeed))}
+                            : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
                           {' ± '}
                           {values.expectedGenerationSpeedJitter.trim() === ''
                             ? '-'
@@ -1043,7 +1012,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         <dd className="mt-0.5 text-ui-xs text-foreground">
                           {baselineDisabled
                             ? '不执行基础探测'
-                            : `${values.baselineRequests} 次 · 每 ${values.baselineRefreshSamples} 个正式样本刷新`}
+                            : '每批请求前探测一次'}
                         </dd>
                       </div>
                       <div className="min-w-0">

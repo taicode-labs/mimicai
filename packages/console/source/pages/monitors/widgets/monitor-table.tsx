@@ -12,21 +12,23 @@ import {
   ProfileReference,
   ProtocolReference,
 } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
 import { Switch } from '@taicode/common-web/ui'
-
+import { formatDate } from '@taicode/common-base/datetime'
 import {
-  formatDate,
   formatDuration,
   formatMs,
   formatPercent,
+} from '@taicode/common-base/format'
+
+import {
   formatSpeed,
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 
 import type { DatasetProtocol, MonitorView } from '@root/services/mimicai'
 
@@ -99,7 +101,7 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 186,
+      minWidth: 68,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -107,6 +109,7 @@ export function MonitorTable(props: MonitorTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={protocol?.title}
+            iconOnly
             fields={[
               { label: '请求路径', value: row.path, mono: true },
               { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -167,19 +170,23 @@ export function MonitorTable(props: MonitorTableProps) {
       header: '时延预设',
       minWidth: 132,
       sortValue: (row) => row.timingProfileName ?? '',
-      cell: (row) => row.timingProfileName === null
-        ? <span className="text-ui-xs text-muted-foreground">自定义</span>
-        : (
-            <ProfileReference
-              name={row.timingProfileName}
-              fields={[
-                { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
-                { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
-                { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed) },
-                { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
-              ]}
-            />
-          ),
+      cell: (row) => {
+        if (row.timingProfileName === null) {
+          return <span className="text-ui-xs text-muted-foreground">自定义</span>
+        }
+        const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
+        return (
+          <ProfileReference
+            name={row.timingProfileName}
+            fields={[
+              { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
+              { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
+              { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed, labels.speedUnit) },
+              { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
+            ]}
+          />
+        )
+      },
     },
     {
       key: 'status',
@@ -249,14 +256,17 @@ export function MonitorTable(props: MonitorTableProps) {
       align: 'right',
       minWidth: 160,
       sortValue: (row) => row.summary.generationSpeedAvg,
-      cell: (row) => (
-        <TableMetricCell
-          value={formatSpeed(row.summary.generationSpeedAvg)}
-          detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg)}`}
-          title="平均生成速度"
-          detailTitle="平均吞吐速度"
-        />
-      ),
+      cell: (row) => {
+        const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
+        return (
+          <TableMetricCell
+            value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
+            detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
+            title={`平均生成速度 · 输出 ${labels.usageLabel}/生成耗时`}
+            detailTitle={`平均吞吐速度 · 输入 + 输出 ${labels.usageLabel}/生成耗时`}
+          />
+        )
+      },
     },
     {
       key: 'lastSample',
@@ -289,7 +299,7 @@ export function MonitorTable(props: MonitorTableProps) {
           value={formatMs(row.baselineLatencyMs)}
           detail={row.baselineRequests === 0
             ? '未配置探测'
-            : `已复用 ${row.samplesSinceBaseline}/${row.baselineRefreshSamples}`}
+            : '每批请求前探测'}
         />
       ),
     },

@@ -1,7 +1,39 @@
+import { normalizeUsage } from '@helpers/usage'
+import { UsageSchema } from '@modules/cassette/schema'
 import { requireProtocolAdapter } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
 describe('protocol response usage', () => {
+  it('normalizes legacy cassette usage without exposing token fields', () => {
+    expect(UsageSchema.parse({
+      inputTokens: 2,
+      outputTokens: 3,
+      totalTokens: 5,
+    })).toEqual({
+      inputUnits: 2,
+      outputUnits: 3,
+      totalUnits: 5,
+    })
+
+    expect(normalizeUsage({
+      inputTokens: 4,
+      outputTokens: 6,
+    })).toEqual({
+      inputUnits: 4,
+      outputUnits: 6,
+      totalUnits: 10,
+    })
+
+    expect(UsageSchema.parse({
+      inputUnits: 7,
+      outputUnits: 8,
+    })).toEqual({
+      inputUnits: 7,
+      outputUnits: 8,
+      totalUnits: 15,
+    })
+  })
+
   it('counts Anthropic cache creation and cache reads as input tokens', () => {
     const parsed = requireProtocolAdapter('anthropic-messages').parseResponse({
       streaming: false,
@@ -15,8 +47,8 @@ describe('protocol response usage', () => {
       },
     })
     expect(parsed.usage).toMatchObject({
-      inputTokens: 93216,
-      outputTokens: 312,
+      inputUnits: 93216,
+      outputUnits: 312,
     })
   })
 
@@ -33,9 +65,9 @@ describe('protocol response usage', () => {
         },
       },
     }).usage).toEqual({
-      inputTokens: 93216,
-      outputTokens: 312,
-      totalTokens: 93528,
+      inputUnits: 93216,
+      outputUnits: 312,
+      totalUnits: 93528,
     })
 
     expect(requireProtocolAdapter('google-gemini').parseResponse({
@@ -50,9 +82,9 @@ describe('protocol response usage', () => {
         },
       },
     }).usage).toEqual({
-      inputTokens: 93216,
-      outputTokens: 312,
-      totalTokens: 93528,
+      inputUnits: 93216,
+      outputUnits: 312,
+      totalUnits: 93528,
     })
   })
 })

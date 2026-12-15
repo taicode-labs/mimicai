@@ -39,6 +39,12 @@ export const openaiResponsesProtocol: ProtocolDescriptor = {
   description: 'OpenAI Responses API，包含 input、response 事件流与 input/output usage。',
   requestPaths: ['/v1/responses'],
   endpointPathTemplate: '/v1/responses',
+  measurement: {
+    usageUnit: 'token',
+    usageLabel: 'Token',
+    latencyLabel: '响应延迟',
+    streamingLatencyLabel: '首包延迟 (TTFT)',
+  },
 }
 
 function resolveResponsesPath(input: ProtocolPathInput): string {
@@ -78,9 +84,9 @@ function inspectRequest(input: ProtocolRequestInput) {
 function usageFrom(source: unknown): Usage | null {
   const record = isRecord(source) ? source : null
   return usageFromNumbers({
-    inputTokens: numberField(record, 'input_tokens'),
-    outputTokens: numberField(record, 'output_tokens'),
-    totalTokens: numberField(record, 'total_tokens'),
+    inputUnits: numberField(record, 'input_tokens'),
+    outputUnits: numberField(record, 'output_tokens'),
+    totalUnits: numberField(record, 'total_tokens'),
   })
 }
 
@@ -109,11 +115,11 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
       content: [{ type: 'output_text', text, annotations: [] }],
     }],
     usage: {
-      input_tokens: usage.inputTokens ?? 0,
+      input_tokens: usage.inputUnits ?? 0,
       input_tokens_details: { cached_tokens: 0 },
-      output_tokens: usage.outputTokens ?? 0,
+      output_tokens: usage.outputUnits ?? 0,
       output_tokens_details: { reasoning_tokens: 0 },
-      total_tokens: usage.totalTokens ?? 0,
+      total_tokens: usage.totalUnits ?? 0,
     },
   }
 }
@@ -151,15 +157,15 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
 function responseUsagePayload(usage: Usage | null): Record<string, number> | null {
   if (usage === null) return null
   return {
-    input_tokens: usage.inputTokens ?? 0,
-    output_tokens: usage.outputTokens ?? 0,
-    total_tokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+    input_tokens: usage.inputUnits ?? 0,
+    output_tokens: usage.outputUnits ?? 0,
+    total_tokens: usage.totalUnits ?? (usage.inputUnits ?? 0) + (usage.outputUnits ?? 0),
   }
 }
 
 function withResponseUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
   const nextEvents = [...events]
-  if (usage?.outputTokens === undefined) return nextEvents
+  if (usage?.outputUnits === undefined) return nextEvents
   if (nextEvents.some((event) => {
     const payload = sseEventRecord(event)
     const response = payload !== null && isRecord(payload.response) ? payload.response : null
@@ -293,7 +299,7 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
 
   buildBaselineResponse(input) {
     const model = responseModel(input)
-    const body = responseBody(model, 'ok', { inputTokens: 1, outputTokens: 1, totalTokens: 2 })
+    const body = responseBody(model, 'ok', { inputUnits: 1, outputUnits: 1, totalUnits: 2 })
     if (!streamIsRequested(input)) return jsonResponse(body)
     return sseResponse([
       {

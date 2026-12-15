@@ -46,6 +46,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -71,7 +75,10 @@
                                 ]
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "version": {
                                 "type": "string"
@@ -129,38 +136,134 @@
                               "updatedTime"
                             ],
                             "additionalProperties": false
-                          }
-                        },
-                        "stats": {
-                          "type": "object",
-                          "properties": {
-                            "cassettes": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "entries": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "sessions": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            }
                           },
-                          "required": [
-                            "cassettes",
-                            "entries",
-                            "sessions"
-                          ],
-                          "additionalProperties": false
+                          "description": "数据列表"
                         }
                       },
                       "required": [
-                        "list",
-                        "stats"
+                        "total",
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/cassette/stats/get": {
+      "post": {
+        "operationId": "getCassetteStats",
+        "summary": "Cassette 统计",
+        "description": "返回已保存的 Cassette、条目和会话数量快照。",
+        "tags": [
+          "录制素材"
+        ],
+        "x-roles": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "cassettes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "entries": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sessions": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "cassettes",
+                        "entries",
+                        "sessions"
                       ],
                       "additionalProperties": false
                     }
@@ -236,7 +339,7 @@
       "post": {
         "operationId": "importCassette",
         "summary": "导入 Cassette",
-        "description": "接受完整 entry 数组，也接受 request/response 原始事件数组（按 requestId 合并）。",
+        "description": "导入完整 Cassette 聚合。目标名称已存在时必须显式传 replace=true；条目既可以是完整 entry，也可以是按 requestId 合并的 request/response 原始事件。",
         "tags": [
           "录制素材"
         ],
@@ -339,7 +442,10 @@
                           ]
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "version": {
                           "type": "string"
@@ -466,7 +572,7 @@
         }
       }
     },
-    "/cassette/get": {
+    "/cassette/get/{cassetteName}": {
       "post": {
         "operationId": "getCassette",
         "summary": "Cassette 详情",
@@ -476,25 +582,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "name"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cassetteName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -535,7 +633,10 @@
                           ]
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "version": {
                           "type": "string"
@@ -662,16 +763,27 @@
         }
       }
     },
-    "/cassette/entry/list": {
+    "/cassette/entry/query/{cassetteName}": {
       "post": {
-        "operationId": "listCassetteEntry",
-        "summary": "Cassette 条目列表",
-        "description": "Cassette 条目列表",
+        "operationId": "queryCassetteEntry",
+        "summary": "Cassette 条目分页查询",
+        "description": "Cassette 条目分页查询",
         "tags": [
           "录制素材"
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cassetteName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -679,24 +791,42 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
+                  "filter": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": false,
+                    "description": "过滤条件"
                   },
-                  "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 500
+                  "paging": {
+                    "type": "object",
+                    "properties": {
+                      "size": {
+                        "type": "number",
+                        "maximum": 100,
+                        "description": "每页数据量，最大100条"
+                      },
+                      "index": {
+                        "type": "number",
+                        "minimum": 1,
+                        "description": "页面索引，从1开始"
+                      }
+                    },
+                    "required": [
+                      "size",
+                      "index"
+                    ],
+                    "description": "分页参数"
                   },
-                  "offset": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
+                  "sort": {
+                    "description": "排序条件",
+                    "not": {}
                   }
                 },
                 "required": [
-                  "name"
-                ]
+                  "filter",
+                  "paging"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -722,9 +852,8 @@
                       "type": "object",
                       "properties": {
                         "total": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number",
+                          "description": "数据总数"
                         },
                         "list": {
                           "type": "array",
@@ -761,7 +890,7 @@
                               "streaming": {
                                 "type": "boolean"
                               },
-                              "outputTokens": {
+                              "outputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -783,11 +912,12 @@
                               "requestModel",
                               "responseStatus",
                               "streaming",
-                              "outputTokens",
+                              "outputUnits",
                               "tags"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
@@ -864,7 +994,7 @@
         }
       }
     },
-    "/cassette/entry/get": {
+    "/cassette/entry/get/{entryId}": {
       "post": {
         "operationId": "getCassetteEntry",
         "summary": "Cassette 条目详情",
@@ -874,25 +1004,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "entryId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "entryId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entryId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -913,13 +1035,158 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "entry": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "cassetteId": {
+                          "type": "string"
+                        },
+                        "cassetteName": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "cassetteVersion": {
+                          "type": "string"
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sessionId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "request": {
                           "type": "object",
-                          "additionalProperties": {}
+                          "properties": {
+                            "method": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "headers": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "body": {}
+                          },
+                          "required": [
+                            "method",
+                            "path",
+                            "body"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "response": {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "headers": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "body": {},
+                            "stream": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "event": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "retry": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "data": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "data"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "usage": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "inputUnits": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "outputUnits": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "totalUnits": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "timing": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "latencyMs": {
+                              "type": "number",
+                              "minimum": 0
+                            },
+                            "totalMs": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
                         }
                       },
                       "required": [
-                        "entry"
+                        "id",
+                        "cassetteId",
+                        "cassetteName",
+                        "protocol",
+                        "cassetteVersion",
+                        "sequence",
+                        "sessionId",
+                        "request",
+                        "response",
+                        "usage",
+                        "timing",
+                        "tags"
                       ],
                       "additionalProperties": false
                     }
@@ -991,7 +1258,7 @@
         }
       }
     },
-    "/cassette/delete": {
+    "/cassette/delete/{cassetteName}": {
       "post": {
         "operationId": "deleteCassette",
         "summary": "删除 Cassette",
@@ -1001,25 +1268,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "name"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cassetteName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1038,16 +1297,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "deleted": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "deleted"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1121,7 +1371,7 @@
       "post": {
         "operationId": "listDataset",
         "summary": "测试数据列表",
-        "description": "合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。",
+        "description": "合并仓库内置索引与官方远端索引，返回带本地安装状态的测试数据列表。",
         "tags": [
           "测试数据"
         ],
@@ -1147,6 +1397,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -1169,7 +1423,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "protocolTitle": {
                                 "type": "string"
@@ -1242,7 +1499,9 @@
                               },
                               "installedUpdatedTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               }
                             },
                             "required": [
@@ -1270,60 +1529,121 @@
                               "installedUpdatedTime"
                             ],
                             "additionalProperties": false
-                          }
-                        },
-                        "protocols": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "title": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 120
-                              },
-                              "description": {
-                                "default": "",
-                                "type": "string",
-                                "maxLength": 500
-                              },
-                              "requestPaths": {
-                                "default": [],
-                                "type": "array",
-                                "items": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 300
-                                }
-                              },
-                              "endpointPathTemplate": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 300
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "title",
-                              "description",
-                              "requestPaths",
-                              "endpointPathTemplate"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
+                          },
+                          "description": "数据列表"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dataset/source/get": {
+      "post": {
+        "operationId": "getDatasetSource",
+        "summary": "官方数据集源状态",
+        "description": "返回官方数据集仓库的配置地址、最近刷新时间和最近一次错误。",
+        "tags": [
+          "测试数据"
+        ],
+        "x-roles": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
                         "officialConfigured": {
                           "type": "boolean"
                         },
                         "officialUrl": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "uri"
                         },
                         "remoteError": {
                           "nullable": true,
@@ -1331,12 +1651,12 @@
                         },
                         "remoteFetchedAt": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
-                        "list",
-                        "protocols",
                         "officialConfigured",
                         "officialUrl",
                         "remoteError",
@@ -1415,7 +1735,7 @@
     "/dataset/refresh": {
       "post": {
         "operationId": "refreshDataset",
-        "summary": "从官方仓库刷新索引",
+        "summary": "刷新官方数据集索引",
         "description": "重新拉取官方 index.json 并更新可用数据集列表。",
         "tags": [
           "测试数据"
@@ -1452,7 +1772,9 @@
                         },
                         "fetchedAt": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "error": {
                           "nullable": true,
@@ -1535,16 +1857,27 @@
         }
       }
     },
-    "/dataset/install": {
+    "/dataset/install/{datasetId}": {
       "post": {
         "operationId": "installDataset",
         "summary": "安装内置或官方数据集",
-        "description": "安装内置或官方数据集",
+        "description": "按目录中的稳定 datasetId 幂等安装内置或官方数据集，覆盖已安装版本时必须显式传 replace=true。",
         "tags": [
           "测试数据"
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "datasetId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1552,17 +1885,11 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
                   "replace": {
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "id"
-                ]
+                "additionalProperties": false
               }
             }
           }
@@ -1586,7 +1913,88 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": {}
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "source": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "builtin",
+                            "official",
+                            "upload"
+                          ]
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestPath": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "responseBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "entryCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "updatedTime": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "source",
+                        "protocol",
+                        "version",
+                        "sha256",
+                        "requestPath",
+                        "requestBytes",
+                        "responseBytes",
+                        "entryCount",
+                        "models",
+                        "createdTime",
+                        "updatedTime"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1659,8 +2067,8 @@
     "/dataset/upload": {
       "post": {
         "operationId": "uploadDataset",
-        "summary": "上传自定义 cassette",
-        "description": "上传自定义 cassette",
+        "summary": "上传自定义数据集",
+        "description": "上传完整自定义数据集；名称已存在时必须显式传 replace=true。",
         "tags": [
           "测试数据"
         ],
@@ -1730,7 +2138,88 @@
                     },
                     "data": {
                       "type": "object",
-                      "additionalProperties": {}
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "source": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "builtin",
+                            "official",
+                            "upload"
+                          ]
+                        },
+                        "protocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestPath": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "responseBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "entryCount": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "models": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "updatedTime": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "source",
+                        "protocol",
+                        "version",
+                        "sha256",
+                        "requestPath",
+                        "requestBytes",
+                        "responseBytes",
+                        "entryCount",
+                        "models",
+                        "createdTime",
+                        "updatedTime"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -1800,7 +2289,7 @@
         }
       }
     },
-    "/dataset/delete": {
+    "/dataset/delete/{datasetName}": {
       "post": {
         "operationId": "deleteDataset",
         "summary": "删除已安装数据集",
@@ -1810,25 +2299,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "name"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "datasetName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -1847,16 +2328,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "deleted": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "deleted"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1956,6 +2428,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -1994,7 +2470,10 @@
                                       "type": "string"
                                     },
                                     "protocol": {
-                                      "type": "string"
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 80,
+                                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                     },
                                     "baseUrl": {
                                       "type": "string"
@@ -2019,10 +2498,14 @@
                                 "maximum": 9007199254740991
                               },
                               "createdTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "updatedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               }
                             },
                             "required": [
@@ -2040,10 +2523,12 @@
                               "updatedTime"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
+                        "total",
                         "list"
                       ],
                       "additionalProperties": false
@@ -2243,7 +2728,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "baseUrl": {
                                 "type": "string"
@@ -2268,10 +2756,14 @@
                           "maximum": 9007199254740991
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -2358,7 +2850,7 @@
         }
       }
     },
-    "/gateway/update": {
+    "/gateway/update/{gatewayId}": {
       "post": {
         "operationId": "updateGateway",
         "summary": "更新目标网关",
@@ -2368,6 +2860,17 @@
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "gatewayId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -2375,10 +2878,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "gatewayId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
                   "name": {
                     "type": "string",
                     "minLength": 1,
@@ -2431,9 +2930,7 @@
                     }
                   }
                 },
-                "required": [
-                  "gatewayId"
-                ]
+                "additionalProperties": false
               }
             }
           }
@@ -2491,7 +2988,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "baseUrl": {
                                 "type": "string"
@@ -2516,10 +3016,14 @@
                           "maximum": 9007199254740991
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -2606,7 +3110,7 @@
         }
       }
     },
-    "/gateway/delete": {
+    "/gateway/delete/{gatewayId}": {
       "post": {
         "operationId": "deleteGateway",
         "summary": "删除目标网关",
@@ -2616,25 +3120,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "gatewayId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "gatewayId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "gatewayId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -2653,16 +3149,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "deleted": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "deleted"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -2981,6 +3468,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -3006,7 +3497,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "model": {
                                 "type": "string"
@@ -3071,18 +3565,8 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "baselineRefreshSamples": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
                               "baselineLatencyMs": {
                                 "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "samplesSinceBaseline": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
@@ -3092,11 +3576,15 @@
                               },
                               "nextSampleTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "lastSampleTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "lastStatus": {
                                 "nullable": true,
@@ -3112,10 +3600,14 @@
                                 "type": "string"
                               },
                               "createdTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "updatedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "summary": {
                                 "type": "object",
@@ -3208,17 +3700,17 @@
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "inputTokens": {
+                                  "inputUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "outputTokens": {
+                                  "outputUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "totalTokens": {
+                                  "totalUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
@@ -3256,9 +3748,9 @@
                                   "generationSpeedP50",
                                   "throughputSpeedAvg",
                                   "throughputSpeedP50",
-                                  "inputTokens",
-                                  "outputTokens",
-                                  "totalTokens",
+                                  "inputUnits",
+                                  "outputUnits",
+                                  "totalUnits",
                                   "requestBytes",
                                   "responseBytes"
                                 ],
@@ -3289,9 +3781,7 @@
                               "expectedGenerationSpeed",
                               "expectedGenerationSpeedJitter",
                               "baselineRequests",
-                              "baselineRefreshSamples",
                               "baselineLatencyMs",
-                              "samplesSinceBaseline",
                               "enabled",
                               "nextSampleTime",
                               "lastSampleTime",
@@ -3302,10 +3792,12 @@
                               "summary"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
+                        "total",
                         "list"
                       ],
                       "additionalProperties": false
@@ -3378,7 +3870,7 @@
         }
       }
     },
-    "/test/monitor/get": {
+    "/test/monitor/get/{monitorId}": {
       "post": {
         "operationId": "getMonitor",
         "summary": "实时监控详情",
@@ -3388,30 +3880,26 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "monitorId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "windowDays": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 365
-                  }
-                },
-                "required": [
-                  "monitorId"
-                ]
-              }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "monitorId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "windowDays",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
             }
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -3452,7 +3940,10 @@
                           "type": "string"
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "model": {
                           "type": "string"
@@ -3517,18 +4008,8 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineRefreshSamples": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "baselineLatencyMs": {
                           "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "samplesSinceBaseline": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
@@ -3538,11 +4019,15 @@
                         },
                         "nextSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastStatus": {
                           "nullable": true,
@@ -3558,10 +4043,14 @@
                           "type": "string"
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "analysisWindowDays": {
                           "type": "integer",
@@ -3664,17 +4153,17 @@
                               "nullable": true,
                               "type": "number"
                             },
-                            "inputTokens": {
+                            "inputUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "outputTokens": {
+                            "outputUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "totalTokens": {
+                            "totalUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
@@ -3712,9 +4201,9 @@
                             "generationSpeedP50",
                             "throughputSpeedAvg",
                             "throughputSpeedP50",
-                            "inputTokens",
-                            "outputTokens",
-                            "totalTokens",
+                            "inputUnits",
+                            "outputUnits",
+                            "totalUnits",
                             "requestBytes",
                             "responseBytes"
                           ],
@@ -3726,10 +4215,14 @@
                             "type": "object",
                             "properties": {
                               "startTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "endTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "total": {
                                 "type": "integer",
@@ -3837,13 +4330,19 @@
                                 "maximum": 9007199254740991
                               },
                               "scheduledTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "startedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "finishedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "method": {
                                 "type": "string"
@@ -3852,7 +4351,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "model": {
                                 "type": "string"
@@ -3920,13 +4422,13 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "inputTokens": {
+                              "inputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "outputTokens": {
+                              "outputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -3975,8 +4477,8 @@
                               "baselineLatencyMs",
                               "gatewayLatencyMs",
                               "totalMs",
-                              "inputTokens",
-                              "outputTokens",
+                              "inputUnits",
+                              "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "errorCode",
@@ -4009,13 +4511,19 @@
                                 "maximum": 9007199254740991
                               },
                               "scheduledTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "startedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "finishedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "method": {
                                 "type": "string"
@@ -4024,7 +4532,10 @@
                                 "type": "string"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "model": {
                                 "type": "string"
@@ -4092,13 +4603,13 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "inputTokens": {
+                              "inputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "outputTokens": {
+                              "outputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -4147,8 +4658,8 @@
                               "baselineLatencyMs",
                               "gatewayLatencyMs",
                               "totalMs",
-                              "inputTokens",
-                              "outputTokens",
+                              "inputUnits",
+                              "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "errorCode",
@@ -4182,9 +4693,7 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineRefreshSamples",
                         "baselineLatencyMs",
-                        "samplesSinceBaseline",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -4361,12 +4870,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 100
-                  },
-                  "baselineRefreshSamples": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "maximum": 1
                   },
                   "enabled": {
                     "type": "boolean"
@@ -4422,7 +4926,10 @@
                           "type": "string"
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "model": {
                           "type": "string"
@@ -4487,18 +4994,8 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineRefreshSamples": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "baselineLatencyMs": {
                           "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "samplesSinceBaseline": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
@@ -4508,11 +5005,15 @@
                         },
                         "nextSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastStatus": {
                           "nullable": true,
@@ -4528,10 +5029,14 @@
                           "type": "string"
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -4558,9 +5063,7 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineRefreshSamples",
                         "baselineLatencyMs",
-                        "samplesSinceBaseline",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -4639,7 +5142,7 @@
         }
       }
     },
-    "/test/monitor/update": {
+    "/test/monitor/update/{monitorId}": {
       "post": {
         "operationId": "updateMonitor",
         "summary": "更新实时监控",
@@ -4649,6 +5152,17 @@
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "monitorId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -4730,24 +5244,12 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 100
-                  },
-                  "baselineRefreshSamples": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10000
+                    "maximum": 1
                   },
                   "enabled": {
                     "type": "boolean"
-                  },
-                  "monitorId": {
-                    "type": "string",
-                    "minLength": 1
                   }
                 },
-                "required": [
-                  "monitorId"
-                ],
                 "additionalProperties": false
               }
             }
@@ -4793,7 +5295,10 @@
                           "type": "string"
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "model": {
                           "type": "string"
@@ -4858,18 +5363,8 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineRefreshSamples": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "baselineLatencyMs": {
                           "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
-                        "samplesSinceBaseline": {
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
@@ -4879,11 +5374,15 @@
                         },
                         "nextSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastSampleTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastStatus": {
                           "nullable": true,
@@ -4899,10 +5398,14 @@
                           "type": "string"
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -4929,9 +5432,7 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineRefreshSamples",
                         "baselineLatencyMs",
-                        "samplesSinceBaseline",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -5010,7 +5511,7 @@
         }
       }
     },
-    "/test/monitor/delete": {
+    "/test/monitor/delete/{monitorId}": {
       "post": {
         "operationId": "deleteMonitor",
         "summary": "删除实时监控",
@@ -5020,25 +5521,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "monitorId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "monitorId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "monitorId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5057,16 +5550,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "deleted": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "deleted"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -5136,35 +5620,27 @@
         }
       }
     },
-    "/test/monitor/sample": {
+    "/test/monitor/sample/{monitorId}": {
       "post": {
         "operationId": "sampleMonitor",
         "summary": "立即执行一次监控采样",
-        "description": "立即执行一次监控采样",
+        "description": "立即为该监控安排一次正式采样，并返回任务是否已成功启动。",
         "tags": [
           "实时监控"
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "monitorId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "monitorId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "monitorId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -5292,6 +5768,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -5322,10 +5802,14 @@
                                 "type": "number"
                               },
                               "createdTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "updatedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               }
                             },
                             "required": [
@@ -5340,10 +5824,12 @@
                               "updatedTime"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
+                        "total",
                         "list"
                       ],
                       "additionalProperties": false
@@ -5416,7 +5902,7 @@
         }
       }
     },
-    "/timing/profile/upsert": {
+    "/timing/profile/upsert/{profileName}": {
       "post": {
         "operationId": "upsertTimingProfile",
         "summary": "创建或更新时延预设",
@@ -5426,6 +5912,17 @@
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profileName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -5433,11 +5930,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 80
-                  },
                   "description": {
                     "type": "string",
                     "maxLength": 500
@@ -5465,10 +5957,10 @@
                   }
                 },
                 "required": [
-                  "name",
                   "latencyMs",
                   "generationSpeed"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -5518,10 +6010,14 @@
                           "type": "number"
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -5605,7 +6101,7 @@
         }
       }
     },
-    "/timing/profile/delete": {
+    "/timing/profile/delete/{profileName}": {
       "post": {
         "operationId": "deleteTimingProfile",
         "summary": "删除时延预设",
@@ -5615,25 +6111,115 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "name": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "name"
-                ]
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profileName",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
               }
             }
           }
-        },
+        }
+      }
+    },
+    "/protocol/list": {
+      "post": {
+        "operationId": "listProtocol",
+        "summary": "支持的协议列表",
+        "description": "返回代码注册表中已启用的 AI 协议、展示名称和请求路径。",
+        "tags": [
+          "协议目录"
+        ],
+        "x-roles": [],
+        "security": [],
         "responses": {
           "200": {
             "description": "OK",
@@ -5654,12 +6240,94 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "deleted": {
-                          "type": "boolean"
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "description": {
+                                "default": "",
+                                "type": "string",
+                                "maxLength": 500
+                              },
+                              "requestPaths": {
+                                "default": [],
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
+                                }
+                              },
+                              "endpointPathTemplate": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              },
+                              "measurement": {
+                                "type": "object",
+                                "properties": {
+                                  "usageUnit": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  "usageLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  "latencyLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  },
+                                  "streamingLatencyLabel": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 40
+                                  }
+                                },
+                                "required": [
+                                  "usageUnit",
+                                  "usageLabel",
+                                  "latencyLabel",
+                                  "streamingLatencyLabel"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title",
+                              "description",
+                              "requestPaths",
+                              "endpointPathTemplate",
+                              "measurement"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
-                        "deleted"
+                        "total",
+                        "list"
                       ],
                       "additionalProperties": false
                     }
@@ -5731,11 +6399,11 @@
         }
       }
     },
-    "/test/run/list": {
+    "/test/run/query": {
       "post": {
-        "operationId": "listTestRun",
-        "summary": "压测运行列表",
-        "description": "压测运行列表",
+        "operationId": "queryTestRun",
+        "summary": "压测运行分页查询",
+        "description": "压测运行分页查询",
         "tags": [
           "测试报告"
         ],
@@ -5748,28 +6416,88 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 200
+                  "filter": {
+                    "type": "object",
+                    "properties": {
+                      "taskId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "gatewayId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "Pending",
+                          "Running",
+                          "Success",
+                          "Failed",
+                          "Cancelled"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "过滤条件"
                   },
-                  "taskId": {
-                    "type": "string"
+                  "paging": {
+                    "type": "object",
+                    "properties": {
+                      "size": {
+                        "type": "number",
+                        "maximum": 100,
+                        "description": "每页数据量，最大100条"
+                      },
+                      "index": {
+                        "type": "number",
+                        "minimum": 1,
+                        "description": "页面索引，从1开始"
+                      }
+                    },
+                    "required": [
+                      "size",
+                      "index"
+                    ],
+                    "description": "分页参数"
                   },
-                  "gatewayId": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "Pending",
-                      "Running",
-                      "Success",
-                      "Failed",
-                      "Cancelled"
-                    ]
+                  "sort": {
+                    "description": "排序条件",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "enum": [
+                            "createdTime",
+                            "startedTime",
+                            "finishedTime",
+                            "status"
+                          ],
+                          "description": "排序字段"
+                        },
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "ASC",
+                            "DESC"
+                          ],
+                          "description": "排序方向：ASC-升序，DESC-降序"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "order"
+                      ]
+                    }
                   }
-                }
+                },
+                "required": [
+                  "filter",
+                  "paging"
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -5794,6 +6522,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -5835,11 +6567,15 @@
                               },
                               "startedTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "finishedTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "config": {
                                 "type": "object",
@@ -6010,17 +6746,17 @@
                                   "requestsPerSecond": {
                                     "type": "number"
                                   },
-                                  "inputTokens": {
+                                  "inputUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "outputTokens": {
+                                  "outputUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "totalTokens": {
+                                  "totalUnits": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
@@ -6212,9 +6948,9 @@
                                   "errorRate",
                                   "durationMs",
                                   "requestsPerSecond",
-                                  "inputTokens",
-                                  "outputTokens",
-                                  "totalTokens",
+                                  "inputUnits",
+                                  "outputUnits",
+                                  "totalUnits",
                                   "expectedLatencyMs",
                                   "expectedGenerationSpeed",
                                   "baselineP50Ms",
@@ -6245,7 +6981,9 @@
                                 "type": "string"
                               },
                               "createdTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "requestCount": {
                                 "type": "integer",
@@ -6288,10 +7026,12 @@
                               "warmupRequestCount"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
+                        "total",
                         "list"
                       ],
                       "additionalProperties": false
@@ -6364,7 +7104,7 @@
         }
       }
     },
-    "/test/run/get": {
+    "/test/run/get/{runId}": {
       "post": {
         "operationId": "getTestRun",
         "summary": "测试报告详情",
@@ -6374,25 +7114,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "runId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "runId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -6449,11 +7181,15 @@
                         },
                         "startedTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "finishedTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "config": {
                           "type": "object",
@@ -6624,17 +7360,17 @@
                             "requestsPerSecond": {
                               "type": "number"
                             },
-                            "inputTokens": {
+                            "inputUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "outputTokens": {
+                            "outputUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "totalTokens": {
+                            "totalUnits": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
@@ -6826,9 +7562,9 @@
                             "errorRate",
                             "durationMs",
                             "requestsPerSecond",
-                            "inputTokens",
-                            "outputTokens",
-                            "totalTokens",
+                            "inputUnits",
+                            "outputUnits",
+                            "totalUnits",
                             "expectedLatencyMs",
                             "expectedGenerationSpeed",
                             "baselineP50Ms",
@@ -6859,7 +7595,9 @@
                           "type": "string"
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "requestCount": {
                           "type": "integer",
@@ -6911,10 +7649,14 @@
                                 "maximum": 9007199254740991
                               },
                               "startedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "finishedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "method": {
                                 "type": "string"
@@ -6924,7 +7666,10 @@
                               },
                               "protocol": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "model": {
                                 "nullable": true,
@@ -6993,13 +7738,13 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "inputTokens": {
+                              "inputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "outputTokens": {
+                              "outputUnits": {
                                 "nullable": true,
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -7054,8 +7799,8 @@
                               "baselineLatencyMs",
                               "gatewayLatencyMs",
                               "totalMs",
-                              "inputTokens",
-                              "outputTokens",
+                              "inputUnits",
+                              "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "concurrency",
@@ -7156,16 +7901,27 @@
         }
       }
     },
-    "/test/run/export": {
+    "/test/run/export/{runId}": {
       "post": {
         "operationId": "exportTestRun",
         "summary": "导出测试报告",
-        "description": "导出测试报告",
+        "description": "将指定测试运行导出为 Markdown 摘要或 CSV 原始数据；不修改运行记录。",
         "tags": [
           "测试报告"
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -7173,10 +7929,6 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "runId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
                   "format": {
                     "type": "string",
                     "enum": [
@@ -7186,9 +7938,9 @@
                   }
                 },
                 "required": [
-                  "runId",
                   "format"
-                ]
+                ],
+                "additionalProperties": false
               }
             }
           }
@@ -7328,6 +8080,10 @@
                     "data": {
                       "type": "object",
                       "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
                         "list": {
                           "type": "array",
                           "items": {
@@ -7356,7 +8112,10 @@
                                 "type": "boolean"
                               },
                               "protocol": {
-                                "type": "string"
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                               },
                               "model": {
                                 "type": "string"
@@ -7446,11 +8205,15 @@
                               },
                               "nextRunTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "lastRunTime": {
                                 "nullable": true,
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "lastRunStatus": {
                                 "nullable": true,
@@ -7464,10 +8227,14 @@
                                 ]
                               },
                               "createdTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
                               "updatedTime": {
-                                "type": "string"
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               }
                             },
                             "required": [
@@ -7507,10 +8274,12 @@
                               "updatedTime"
                             ],
                             "additionalProperties": false
-                          }
+                          },
+                          "description": "数据列表"
                         }
                       },
                       "required": [
+                        "total",
                         "list"
                       ],
                       "additionalProperties": false
@@ -7682,7 +8451,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 200
+                    "maximum": 1
                   },
                   "mode": {
                     "type": "string",
@@ -7758,7 +8527,10 @@
                           "type": "boolean"
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "model": {
                           "type": "string"
@@ -7848,11 +8620,15 @@
                         },
                         "nextRunTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastRunTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastRunStatus": {
                           "nullable": true,
@@ -7866,10 +8642,14 @@
                           ]
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -7978,7 +8758,7 @@
         }
       }
     },
-    "/test/task/update": {
+    "/test/task/update/{taskId}": {
       "post": {
         "operationId": "updateTestTask",
         "summary": "更新压测任务",
@@ -7988,6 +8768,17 @@
         ],
         "x-roles": [],
         "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -8077,7 +8868,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 200
+                    "maximum": 1
                   },
                   "mode": {
                     "type": "string",
@@ -8098,15 +8889,8 @@
                   },
                   "enabled": {
                     "type": "boolean"
-                  },
-                  "taskId": {
-                    "type": "string",
-                    "minLength": 1
                   }
                 },
-                "required": [
-                  "taskId"
-                ],
                 "additionalProperties": false
               }
             }
@@ -8155,7 +8939,10 @@
                           "type": "boolean"
                         },
                         "protocol": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                         },
                         "model": {
                           "type": "string"
@@ -8245,11 +9032,15 @@
                         },
                         "nextRunTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastRunTime": {
                           "nullable": true,
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "lastRunStatus": {
                           "nullable": true,
@@ -8263,10 +9054,14 @@
                           ]
                         },
                         "createdTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
                         "updatedTime": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         }
                       },
                       "required": [
@@ -8375,7 +9170,7 @@
         }
       }
     },
-    "/test/task/delete": {
+    "/test/task/delete/{taskId}": {
       "post": {
         "operationId": "deleteTestTask",
         "summary": "删除压测任务",
@@ -8385,25 +9180,17 @@
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "taskId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "taskId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -8422,16 +9209,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "deleted": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "deleted"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -8501,35 +9279,27 @@
         }
       }
     },
-    "/test/task/run": {
+    "/test/task/run/{taskId}": {
       "post": {
         "operationId": "runTestTask",
-        "summary": "立即执行压测任务",
-        "description": "立即执行压测任务",
+        "summary": "触发一次压测任务",
+        "description": "为指定任务创建一个新的手动测试运行；任务已有运行中的运行时拒绝创建。",
         "tags": [
           "压测任务"
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "taskId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "taskId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -8551,10 +9321,18 @@
                       "type": "object",
                       "properties": {
                         "runId": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         },
                         "status": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "Pending",
+                            "Running",
+                            "Success",
+                            "Failed",
+                            "Cancelled"
+                          ]
                         }
                       },
                       "required": [
@@ -8631,35 +9409,27 @@
         }
       }
     },
-    "/test/run/cancel": {
+    "/test/run/cancel/{runId}": {
       "post": {
         "operationId": "cancelTestRun",
         "summary": "取消测试运行",
-        "description": "取消测试运行",
+        "description": "取消尚未结束的测试运行；已经结束的运行保持不变。",
         "tags": [
           "测试报告"
         ],
         "x-roles": [],
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "runId": {
-                    "type": "string",
-                    "minLength": 1
-                  }
-                },
-                "required": [
-                  "runId"
-                ]
-              }
-            }
+        "parameters": [
+          {
+            "in": "path",
+            "name": "runId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -8678,16 +9448,7 @@
                       "type": "string"
                     },
                     "data": {
-                      "type": "object",
-                      "properties": {
-                        "cancelled": {
-                          "type": "boolean"
-                        }
-                      },
-                      "required": [
-                        "cancelled"
-                      ],
-                      "additionalProperties": false
+                      "type": "boolean"
                     }
                   },
                   "required": [

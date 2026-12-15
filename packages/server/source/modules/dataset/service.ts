@@ -1,14 +1,13 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { UserError } from '@errors'
+import { SystemError, UserError } from '@errors'
 import { resolveDataDirectory } from '@helpers/data-directory'
 import { DEFAULT_DATASET_VERSION, sha256Buffer } from '@helpers/dataset'
 import type { CassetteSummary } from '@modules/cassette/schema'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import { runtimeConfig } from '@root/configs'
-import type { ProtocolView } from '@root/protocols'
 import { getBuiltinProtocol, listBuiltinProtocols } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
@@ -16,6 +15,7 @@ import type {
   DatasetCassetteFile,
   DatasetCatalogFile,
   DatasetInstallBody,
+  DatasetSource,
   DatasetUploadBody,
   DatasetView,
 } from './schema'
@@ -136,11 +136,19 @@ function requireHttpUrl(value: string, base?: string): URL {
   let url: URL
   try {
     url = base === undefined ? new URL(value) : new URL(value, base)
-  } catch {
-    throw new Error(`无效 URL：${value}`)
+  } catch (cause) {
+    throw new SystemError(
+      'CONFIGURATION_ERROR',
+      { configKey: base === undefined ? 'MIMICAI_OFFICIAL_DATASET_URL' : 'dataset.file', reason: `无效 URL：${value}`, cause },
+      `无效 URL：${value}`,
+    )
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(`仅支持 HTTP(S) 地址：${url}`)
+    throw new SystemError(
+      'CONFIGURATION_ERROR',
+      { configKey: base === undefined ? 'MIMICAI_OFFICIAL_DATASET_URL' : 'dataset.file', reason: `仅支持 HTTP(S) 地址：${url}` },
+      `仅支持 HTTP(S) 地址：${url}`,
+    )
   }
   return url
 }
@@ -150,8 +158,21 @@ async function fetchBytes(url: URL): Promise<Buffer> {
   const timer = setTimeout(() => controller.abort(), 15_000)
   try {
     const response = await fetch(url, { signal: controller.signal, headers: { accept: 'application/json' } })
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.ok) {
+      throw new SystemError(
+        'EXTERNAL_SERVICE_ERROR',
+        { service: 'dataset', operation: 'fetch', url: url.toString(), statusCode: response.status },
+        `HTTP ${response.status}`,
+      )
+    }
     return Buffer.from(await response.arrayBuffer())
+  } catch (error) {
+    if (SystemError.is(error)) throw error
+    throw new SystemError(
+      'EXTERNAL_SERVICE_ERROR',
+      { service: 'dataset', operation: 'fetch', url: url.toString(), cause: error },
+      error instanceof Error ? error.message : String(error),
+    )
   } finally {
     clearTimeout(timer)
   }
@@ -169,6 +190,7 @@ export function createDatasetService(
 ) {
   let resolvedDir: Promise<string> | null = null
   let remote: RemoteState = { entries: [], fetchedAt: null, error: null }
+  let refreshInFlight: Promise<RemoteState> | null = null
 
   function directory(): Promise<string> {
     if (resolvedDir === null) resolvedDir = resolveDataDirectory(dataDir)
@@ -189,7 +211,7 @@ export function createDatasetService(
     return parseCatalog(payload, 'builtin', indexPath)
   }
 
-  async function refresh(): Promise<RemoteState> {
+  async function performRefresh(): Promise<RemoteState> {
     if (officialDatasetUrl === null) {
       remote = { entries: [], fetchedAt: null, error: null }
       return remote
@@ -211,12 +233,23 @@ export function createDatasetService(
     return remote
   }
 
-  async function catalogState(): Promise<CatalogState> {
-    const builtin = await loadBuiltinCatalog()
+  function refresh(): Promise<RemoteState> {
+    if (refreshInFlight !== null) return refreshInFlight
+    refreshInFlight = performRefresh().finally(() => {
+      refreshInFlight = null
+    })
+    return refreshInFlight
+  }
+
+  async function ensureRemoteLoaded(): Promise<void> {
     if (officialDatasetUrl !== null && remote.fetchedAt === null && remote.error === null) {
       await refresh()
     }
+  }
 
+  async function catalogState(): Promise<CatalogState> {
+    const builtin = await loadBuiltinCatalog()
+    await ensureRemoteLoaded()
     const byId = new Map(builtin.entries.map((entry) => [entry.id, entry]))
     for (const candidate of remote.entries) {
       const existing = byId.get(candidate.id)
@@ -247,14 +280,7 @@ export function createDatasetService(
       && installed.sha256.toLowerCase() !== entry.sha256.toLowerCase()
   }
 
-  async function list(): Promise<{
-    datasets: DatasetView[]
-    protocols: ProtocolView[]
-    officialConfigured: boolean
-    officialUrl: string | null
-    remoteError: string | null
-    remoteFetchedAt: string | null
-  }> {
+  async function list(): Promise<DatasetView[]> {
     const [catalog, installed] = await Promise.all([catalogState(), installedMap()])
     const protocols = listBuiltinProtocols()
     const protocolMap = new Map(protocols.map((protocol) => [protocol.id, protocol]))
@@ -329,9 +355,12 @@ export function createDatasetService(
       })
     }
 
+    return datasets
+  }
+
+  async function source(): Promise<DatasetSource> {
+    await ensureRemoteLoaded()
     return {
-      datasets,
-      protocols,
       officialConfigured: officialDatasetUrl !== null,
       officialUrl: officialDatasetUrl,
       remoteError: remote.error,
@@ -348,7 +377,16 @@ export function createDatasetService(
       bytes = await fetchBytes(requireHttpUrl(entry.file, officialDatasetUrl))
     } else {
       const dir = await directory()
-      bytes = await readFile(join(dir, entry.file))
+      const path = join(dir, entry.file)
+      try {
+        bytes = await readFile(path)
+      } catch (cause) {
+        throw new SystemError(
+          'UNKNOWN_ERROR',
+          { module: 'dataset', operation: 'readFile', cause },
+          `无法读取数据集文件：${path}`,
+        )
+      }
     }
 
     const checksum = sha256Buffer(bytes)
@@ -386,10 +424,10 @@ export function createDatasetService(
     return parsed.data
   }
 
-  async function install(body: DatasetInstallBody): Promise<CassetteSummary> {
+  async function install(datasetId: string, body: DatasetInstallBody): Promise<CassetteSummary> {
     const catalog = await catalogState()
-    const entry = catalog.entries.find((candidate) => candidate.id === body.id || candidate.name === body.id)
-    if (entry === undefined) throw new UserError('DATASET_NOT_FOUND', { id: body.id })
+    const entry = catalog.entries.find((candidate) => candidate.id === datasetId || candidate.name === datasetId)
+    if (entry === undefined) throw new UserError('DATASET_NOT_FOUND', { id: datasetId })
 
     const file = await readCassetteFile(entry)
     if (getBuiltinProtocol(entry.protocol) === null) {
@@ -430,6 +468,7 @@ export function createDatasetService(
 
   return {
     list,
+    source,
     refresh: async () => {
       const state = await refresh()
       return {

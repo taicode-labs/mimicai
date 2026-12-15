@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks'
 
 import { UserError } from '@errors'
-import { average, percentile, round } from '@helpers/stats'
+import { average, round } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type { ExecutedRequest, ExecutionTarget } from '@modules/execution'
@@ -124,19 +124,85 @@ export function createRunnerService(
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
-  async function persistRequest(
+  async function persistBaselineRequest(
     runId: string,
     target: RunnerTaskSnapshot,
-    phase: 'baseline' | 'warmup' | 'test',
     sequence: number,
     offsetMs: number,
     result: ExecutedRequest,
-    concurrency: number | null = null,
   ): Promise<void> {
-    await db.testRunRequest.create({
+    await db.testRunBaselineRequest.create({
       data: {
         runId,
-        phase,
+        sequence,
+        offsetMs,
+        startedTime: result.startedTime,
+        finishedTime: result.finishedTime,
+        method: result.method,
+        path: result.path,
+        protocol: target.protocol,
+        model: target.model,
+        streaming: target.streaming,
+        requestBytes: result.requestBytes,
+        responseBytes: result.responseBytes,
+        statusCode: result.statusCode,
+        ok: result.ok,
+        latencyMs: result.latencyMs,
+        totalMs: result.totalMs,
+        errorCode: result.errorCode,
+        details: result.details as Prisma.InputJsonValue,
+      },
+    })
+  }
+
+  async function persistWarmupRequest(
+    runId: string,
+    target: RunnerTaskSnapshot,
+    sequence: number,
+    offsetMs: number,
+    result: ExecutedRequest,
+  ): Promise<void> {
+    await db.testRunWarmupRequest.create({
+      data: {
+        runId,
+        sequence,
+        offsetMs,
+        startedTime: result.startedTime,
+        finishedTime: result.finishedTime,
+        method: result.method,
+        path: result.path,
+        protocol: target.protocol,
+        model: target.model,
+        streaming: target.streaming,
+        requestBytes: result.requestBytes,
+        responseBytes: result.responseBytes,
+        statusCode: result.statusCode,
+        ok: result.ok,
+        latencyMs: result.latencyMs,
+        baselineLatencyMs: result.baselineLatencyMs,
+        gatewayLatencyMs: result.gatewayLatencyMs,
+        totalMs: result.totalMs,
+        inputUnits: result.inputUnits,
+        outputUnits: result.outputUnits,
+        generationSpeed: result.generationSpeed,
+        throughputSpeed: result.throughputSpeed,
+        errorCode: result.errorCode,
+        details: result.details as Prisma.InputJsonValue,
+      },
+    })
+  }
+
+  async function persistTestRequest(
+    runId: string,
+    target: RunnerTaskSnapshot,
+    sequence: number,
+    offsetMs: number,
+    result: ExecutedRequest,
+    concurrency: number,
+  ): Promise<void> {
+    await db.testRunTestRequest.create({
+      data: {
+        runId,
         sequence,
         offsetMs,
         startedTime: result.startedTime,
@@ -152,15 +218,15 @@ export function createRunnerService(
         statusCode: result.statusCode,
         ok: result.ok,
         latencyMs: result.latencyMs,
-        expectedLatencyMs: phase === 'test' ? target.expectedLatencyMs : null,
-        expectedLatencyJitter: phase === 'test' ? target.expectedLatencyJitter : null,
-        expectedGenerationSpeed: phase === 'test' ? target.expectedGenerationSpeed : null,
-        expectedGenerationSpeedJitter: phase === 'test' ? target.expectedGenerationSpeedJitter : null,
+        expectedLatencyMs: target.expectedLatencyMs,
+        expectedLatencyJitter: target.expectedLatencyJitter,
+        expectedGenerationSpeed: target.expectedGenerationSpeed,
+        expectedGenerationSpeedJitter: target.expectedGenerationSpeedJitter,
         baselineLatencyMs: result.baselineLatencyMs,
         gatewayLatencyMs: result.gatewayLatencyMs,
         totalMs: result.totalMs,
-        inputTokens: result.inputTokens,
-        outputTokens: result.outputTokens,
+        inputUnits: result.inputUnits,
+        outputUnits: result.outputUnits,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
         errorCode: result.errorCode,
@@ -189,28 +255,30 @@ export function createRunnerService(
     })
 
     const entries = target.cassetteId === null ? [] : cassettes.entriesOfCassetteId(target.cassetteId)
+    const baselineEnabled = target.baselineRequests > 0
+    const runStarted = performance.now()
+    let baselineSequence = 0
+    let currentBaselineLatencyMs: number | null = null
+
+    async function probeBaseline(): Promise<void> {
+      if (!baselineEnabled || controller.signal.aborted) return
+      const offsetMs = Math.max(0, Math.round(performance.now() - runStarted))
+      const result = await executeBaselineRequest({
+        target,
+        entries,
+        executionId: runId,
+        signal: controller.signal,
+        dispatcher,
+      })
+      await persistBaselineRequest(runId, target, baselineSequence, offsetMs, result)
+      baselineSequence += 1
+      if (result.ok) {
+        currentBaselineLatencyMs = Math.round(result.totalMs)
+      }
+    }
 
     try {
-      const baselineStarted = performance.now()
-      for (let index = 0; index < target.baselineRequests; index += 1) {
-        if (controller.signal.aborted) break
-        const offsetMs = Math.max(0, Math.round(performance.now() - baselineStarted))
-        const result = await executeBaselineRequest({
-          target,
-          entries,
-          executionId: runId,
-          signal: controller.signal,
-          dispatcher,
-        })
-        await persistRequest(runId, target, 'baseline', index, offsetMs, result)
-      }
-      const baselineRows = await db.testRunRequest.findMany({
-        where: { runId, phase: 'baseline', ok: true },
-        select: { totalMs: true },
-      })
-      const baselineP50 = percentile(baselineRows.map((row) => row.totalMs), 0.5)
-      const baselineLatencyMs = baselineP50 === null ? null : Math.round(baselineP50)
-
+      if (target.warmupRequests > 0) await probeBaseline()
       const warmupStarted = performance.now()
       for (let index = 0; index < target.warmupRequests; index += 1) {
         if (controller.signal.aborted) break
@@ -220,11 +288,11 @@ export function createRunnerService(
           entries,
           executionId: runId,
           index,
-          baselineLatencyMs,
+          baselineLatencyMs: currentBaselineLatencyMs,
           signal: controller.signal,
           dispatcher,
         })
-        await persistRequest(runId, target, 'warmup', index, offsetMs, result)
+        await persistWarmupRequest(runId, target, index, offsetMs, result)
       }
 
       const formalStarted = performance.now()
@@ -251,12 +319,12 @@ export function createRunnerService(
               entries,
               executionId: runId,
               index: sequence,
-              baselineLatencyMs,
+              baselineLatencyMs: currentBaselineLatencyMs,
               signal: controller.signal,
               dispatcher,
             })
             results.push(result)
-            await persistRequest(runId, target, 'test', sequence, offsetMs, result, concurrency)
+            await persistTestRequest(runId, target, sequence, offsetMs, result, concurrency)
           }
         }
 
@@ -269,6 +337,7 @@ export function createRunnerService(
         let previousScore: number | null = null
         for (;;) {
           if (controller.signal.aborted) break
+          await probeBaseline()
           const stageStarted = performance.now()
           const results = await runFormalBatch(target.requestsPerStage, concurrency)
           const stageDurationMs = Math.max(1, Math.round(performance.now() - stageStarted))
@@ -291,11 +360,12 @@ export function createRunnerService(
           concurrency = nextConcurrency
         }
       } else {
+        await probeBaseline()
         await runFormalBatch(target.requestsPerStage, target.concurrency)
       }
 
-      const formalSuccess = await db.testRunRequest.count({
-        where: { runId, phase: 'test', ok: true },
+      const formalSuccess = await db.testRunTestRequest.count({
+        where: { runId, ok: true },
       })
       const status = controller.signal.aborted
         ? 'Cancelled'

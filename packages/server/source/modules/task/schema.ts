@@ -1,13 +1,14 @@
 import { RunStatusSchema } from '@modules/runner/schema'
+import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
 export const TaskModeSchema = z.enum(['manual', 'once', 'cron'])
 
 export const CreateTestTaskBodySchema = z.object({
-  name: z.string().min(1).max(120),
-  description: z.string().max(500).optional(),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional(),
   gatewayEndpointId: z.string().min(1),
-  model: z.string().min(1).max(200),
+  model: z.string().trim().min(1).max(200),
   prompt: z.string().max(20_000).optional(),
   cassetteId: z.string().min(1).nullable().optional(),
   timingProfileId: z.string().min(1).nullable().optional(),
@@ -21,7 +22,8 @@ export const CreateTestTaskBodySchema = z.object({
   expectedLatencyJitter: z.number().min(0).max(1).optional(),
   expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
   expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
-  baselineRequests: z.number().int().min(0).max(200).optional(),
+  /// 0 关闭；1 表示每个请求批次前探测一次
+  baselineRequests: z.number().int().min(0).max(1).optional(),
   mode: TaskModeSchema.optional(),
   cron: z.string().max(120).optional(),
   runAt: z.string().datetime().optional(),
@@ -30,9 +32,7 @@ export const CreateTestTaskBodySchema = z.object({
 
 export type CreateTestTaskBody = z.infer<typeof CreateTestTaskBodySchema>
 
-export const UpdateTestTaskBodySchema = CreateTestTaskBodySchema.partial().extend({
-  taskId: z.string().min(1),
-}).strict()
+export const UpdateTestTaskBodySchema = CreateTestTaskBodySchema.partial().strict()
 
 export type UpdateTestTaskBody = z.infer<typeof UpdateTestTaskBodySchema>
 
@@ -44,7 +44,7 @@ export const TestTaskViewSchema = z.object({
   gatewayId: z.string(),
   gatewayName: z.string(),
   builtIn: z.boolean(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   model: z.string(),
   /// 由当前代码适配器解析出的展示值，不落任务定义表。
   path: z.string(),
@@ -67,11 +67,11 @@ export const TestTaskViewSchema = z.object({
   mode: TaskModeSchema,
   cron: z.string().nullable(),
   enabled: z.boolean(),
-  nextRunTime: z.string().nullable(),
-  lastRunTime: z.string().nullable(),
+  nextRunTime: z.iso.datetime().nullable(),
+  lastRunTime: z.iso.datetime().nullable(),
   lastRunStatus: RunStatusSchema.nullable(),
-  createdTime: z.string(),
-  updatedTime: z.string(),
+  createdTime: z.iso.datetime(),
+  updatedTime: z.iso.datetime(),
 })
 
 export type TestTaskView = z.infer<typeof TestTaskViewSchema>

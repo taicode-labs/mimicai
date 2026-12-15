@@ -2,27 +2,30 @@ import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 
 import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { GatewayReference } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
-
+import { formatDate } from '@taicode/common-base/datetime'
 import {
-  formatDate,
   formatDuration,
   formatMs,
   formatPercent,
+} from '@taicode/common-base/format'
+
+import {
   formatSpeed,
   isRunActive,
   runStatusLabel,
   runTriggerLabel,
   statusTone,
 } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 
-import type { TestRunView } from '@root/services/mimicai'
+import type { DatasetProtocol, TestRunView } from '@root/services/mimicai'
 
 interface ReportTableProps {
   readonly runs: readonly TestRunView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
   readonly cancellingId: string | null
@@ -31,7 +34,8 @@ interface ReportTableProps {
 }
 
 export function ReportTable(props: ReportTableProps) {
-  const { runs, totalCount, loading, cancellingId, onView, onCancel } = props
+  const { runs, protocols, totalCount, loading, cancellingId, onView, onCancel } = props
+  const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
   const columns: readonly DataTableColumn<TestRunView>[] = [
     {
@@ -110,14 +114,17 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 160,
       sortValue: (row) => row.summary.generationSpeedAvg,
-      cell: (row) => (
-        <TableMetricCell
-          value={formatSpeed(row.summary.generationSpeedAvg)}
-          detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg)}`}
-          title="平均生成速度"
-          detailTitle="平均吞吐速度"
-        />
-      ),
+      cell: (row) => {
+        const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
+        return (
+          <TableMetricCell
+            value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
+            detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
+            title={`平均生成速度 · 输出 ${labels.usageLabel}/生成耗时`}
+            detailTitle={`平均吞吐速度 · 输入 + 输出 ${labels.usageLabel}/生成耗时`}
+          />
+        )
+      },
     },
     {
       key: 'execution',

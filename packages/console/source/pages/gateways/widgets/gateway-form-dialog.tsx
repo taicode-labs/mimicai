@@ -10,9 +10,9 @@ import {
   ServerIcon,
 } from 'lucide-react'
 
-import { FormStepNavigation } from '@root/base/form-step-navigation'
 import { FormDialog } from '@taicode/common-web/components/form-dialog'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
+import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
@@ -22,6 +22,7 @@ import {
   FieldError,
   Input,
   Label,
+  Step,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
@@ -92,10 +93,6 @@ interface GatewayFormDialogProps {
   readonly onTestConnection: (
     input: GatewayConnectionTestInput,
   ) => Promise<GatewayConnectionTestResult>
-}
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
 }
 
 function isHttpUrl(value: string): boolean {
@@ -376,7 +373,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       const result = await onTestConnection(input)
       setTestResults((current) => ({ ...current, [protocol]: result }))
     } catch (cause) {
-      setTestErrors((current) => ({ ...current, [protocol]: errorMessage(cause) }))
+      setTestErrors((current) => ({ ...current, [protocol]: getErrorMessage(cause) }))
     } finally {
       setTestingProtocol(null)
     }
@@ -407,7 +404,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     try {
       await onSubmit({ create, update })
     } catch (cause) {
-      setSubmitError(errorMessage(cause))
+      setSubmitError(getErrorMessage(cause))
     }
   }
 
@@ -475,8 +472,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
         </>
       )}
     >
-      <FormStepNavigation
-        ariaLabel="网关配置步骤"
+      <Step
+        aria-label="网关配置步骤"
         steps={STEPS}
         current={step}
         completed={completedSteps}

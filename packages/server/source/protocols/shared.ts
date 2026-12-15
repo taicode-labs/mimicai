@@ -1,6 +1,6 @@
 import { formatSseEvents } from '@helpers/sse'
 import type { SseEvent, Usage } from '@helpers/types'
-import { estimateTokens, mergeUsage } from '@helpers/usage'
+import { estimateUnits, mergeUsage } from '@helpers/usage'
 
 import type { BaselineInput, BaselineResponse } from './types'
 
@@ -49,30 +49,30 @@ export function numberField(source: Record<string, unknown> | null, ...keys: str
 }
 
 export function usageFromNumbers(input: {
-  readonly inputTokens?: number
-  readonly outputTokens?: number
-  readonly totalTokens?: number
+  readonly inputUnits?: number
+  readonly outputUnits?: number
+  readonly totalUnits?: number
 }): Usage | null {
   if (
-    input.inputTokens === undefined
-    && input.outputTokens === undefined
-    && input.totalTokens === undefined
+    input.inputUnits === undefined
+    && input.outputUnits === undefined
+    && input.totalUnits === undefined
   ) return null
   return {
-    ...(input.inputTokens === undefined ? {} : { inputTokens: input.inputTokens }),
-    ...(input.outputTokens === undefined ? {} : { outputTokens: input.outputTokens }),
-    totalTokens: input.totalTokens
-      ?? (input.inputTokens ?? 0) + (input.outputTokens ?? 0),
+    ...(input.inputUnits === undefined ? {} : { inputUnits: input.inputUnits }),
+    ...(input.outputUnits === undefined ? {} : { outputUnits: input.outputUnits }),
+    totalUnits: input.totalUnits
+      ?? (input.inputUnits ?? 0) + (input.outputUnits ?? 0),
   }
 }
 
 export function syntheticUsage(requestText: string): Usage {
-  const inputTokens = Math.max(1, estimateTokens(requestText))
-  const outputTokens = estimateTokens(SYNTHETIC_OUTPUT_TEXT)
+  const inputUnits = Math.max(1, estimateUnits(requestText))
+  const outputUnits = estimateUnits(SYNTHETIC_OUTPUT_TEXT)
   return {
-    inputTokens,
-    outputTokens,
-    totalTokens: inputTokens + outputTokens,
+    inputUnits,
+    outputUnits,
+    totalUnits: inputUnits + outputUnits,
   }
 }
 

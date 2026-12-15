@@ -48,7 +48,15 @@ function nextCronTime(expression: string, from = new Date()): Date {
 }
 
 function validCron(expression: string): void {
-  CronExpressionParser.parse(expression, { currentDate: new Date() })
+  try {
+    CronExpressionParser.parse(expression, { currentDate: new Date() })
+  } catch {
+    throw new UserError(
+      'INVALID_CRON',
+      { cron: expression },
+      `Cron 表达式「${expression}」格式不正确`,
+    )
+  }
 }
 
 function taskView(
@@ -104,14 +112,16 @@ function computeNextRun(
   runAt: Date | null,
   enabled: boolean,
 ): Date | null {
-  if (!enabled) return null
   if (mode === 'manual') return null
-  if (mode === 'once') return runAt ?? new Date()
-  if (cron === null || cron.trim() === '') {
-    throw new UserError('INVALID_CRON', { cron: '' }, 'cron 模式必须提供 cron 表达式')
+  if (mode === 'cron') {
+    if (cron === null || cron.trim() === '') {
+      throw new UserError('INVALID_CRON', { cron: '' }, 'cron 模式必须提供 cron 表达式')
+    }
+    validCron(cron)
+    return enabled ? nextCronTime(cron) : null
   }
-  validCron(cron)
-  return nextCronTime(cron)
+  if (!enabled) return null
+  return runAt ?? new Date()
 }
 
 export function createTaskService(
@@ -144,6 +154,19 @@ export function createTaskService(
     const task = await findTask(taskId)
     if (task === null) throw new UserError('TEST_TASK_NOT_FOUND', { taskId })
     return task
+  }
+
+  async function ensureNameAvailable(name: string, exceptId?: string): Promise<void> {
+    const duplicate = await db.testTask.findFirst({
+      where: {
+        name,
+        ...(exceptId === undefined ? {} : { id: { not: exceptId } }),
+      },
+      select: { id: true },
+    })
+    if (duplicate !== null) {
+      throw new UserError('TEST_TASK_NAME_EXISTS', { name }, `任务名称「${name}」已存在`)
+    }
   }
 
   async function resolveCassette(cassetteId: string | null | undefined) {
@@ -196,6 +219,7 @@ export function createTaskService(
   }
 
   async function createTask(body: CreateTestTaskBody): Promise<TestTaskView> {
+    await ensureNameAvailable(body.name)
     const endpoint = await gateways.requireEndpointById(body.gatewayEndpointId)
     const cassetteId = body.cassetteId ?? null
     const cassette = await resolveCassette(cassetteId)
@@ -240,7 +264,7 @@ export function createTaskService(
         expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        baselineRequests: body.baselineRequests ?? 5,
+        baselineRequests: body.baselineRequests ?? 1,
         mode,
         cron,
         enabled,
@@ -251,10 +275,13 @@ export function createTaskService(
     return taskView(task, null)
   }
 
-  async function updateTask(body: UpdateTestTaskBody): Promise<TestTaskView> {
+  async function updateTask(body: UpdateTestTaskBody & { taskId: string }): Promise<TestTaskView> {
     const existing = await requireTask(body.taskId)
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_TASK_READ_ONLY', { taskId: existing.id }, '内置自测任务不可修改')
+    }
+    if (body.name !== undefined) {
+      await ensureNameAvailable(body.name, existing.id)
     }
 
     const endpoint = await gateways.requireEndpointById(
@@ -314,7 +341,9 @@ export function createTaskService(
         expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        ...(body.baselineRequests === undefined ? {} : { baselineRequests: body.baselineRequests }),
+        ...(body.baselineRequests === undefined
+          ? {}
+          : { baselineRequests: body.baselineRequests }),
         mode,
         cron,
         enabled,

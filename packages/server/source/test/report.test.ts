@@ -17,9 +17,9 @@ interface ReportResponse {
       gatewayLatencyAvgMs: number | null
       gatewayLatencyP50Ms: number | null
       latencyP50Ms: number | null
-      inputTokens: number
-      outputTokens: number
-      totalTokens: number
+      inputUnits: number
+      outputUnits: number
+      totalUnits: number
       generationSpeedAvg: number | null
       throughputSpeedAvg: number | null
     }
@@ -120,43 +120,44 @@ describe('realtime report and export', () => {
         },
       },
     })
-    await testApp.stores.database.testRunRequest.createMany({
-      data: [
-        {
+    await Promise.all([
+      testApp.stores.database.testRunBaselineRequest.createMany({
+        data: [
+          {
+            runId: run.id,
+            sequence: 0,
+            offsetMs: 0,
+            startedTime: new Date(startedAt.getTime()),
+            finishedTime: new Date(startedAt.getTime() + 20),
+            path: '/v1/chat/completions',
+            protocol: 'openai-chat',
+            model: 'mimicai-demo',
+            streaming: true,
+            ok: true,
+            statusCode: 200,
+            latencyMs: 20,
+            totalMs: 20,
+          },
+          {
+            runId: run.id,
+            sequence: 1,
+            offsetMs: 30,
+            startedTime: new Date(startedAt.getTime() + 30),
+            finishedTime: new Date(startedAt.getTime() + 60),
+            path: '/v1/chat/completions',
+            protocol: 'openai-chat',
+            model: 'mimicai-demo',
+            streaming: true,
+            ok: true,
+            statusCode: 200,
+            latencyMs: 30,
+            totalMs: 30,
+          },
+        ],
+      }),
+      testApp.stores.database.testRunWarmupRequest.createMany({
+        data: [{
           runId: run.id,
-          phase: 'baseline',
-          sequence: 0,
-          offsetMs: 0,
-          startedTime: new Date(startedAt.getTime()),
-          finishedTime: new Date(startedAt.getTime() + 20),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: 20,
-          totalMs: 20,
-        },
-        {
-          runId: run.id,
-          phase: 'baseline',
-          sequence: 1,
-          offsetMs: 30,
-          startedTime: new Date(startedAt.getTime() + 30),
-          finishedTime: new Date(startedAt.getTime() + 60),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: 30,
-          totalMs: 30,
-        },
-        {
-          runId: run.id,
-          phase: 'warmup',
           sequence: 0,
           offsetMs: 0,
           startedTime: new Date(startedAt.getTime() + 100),
@@ -171,84 +172,85 @@ describe('realtime report and export', () => {
           baselineLatencyMs: 25,
           gatewayLatencyMs: 85,
           totalMs: 400,
-        },
-        {
-          runId: run.id,
-          phase: 'test',
-          sequence: 0,
-          offsetMs: 0,
-          startedTime: new Date(startedAt.getTime() + 600),
-          finishedTime: new Date(startedAt.getTime() + 1_000),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: 140,
-          expectedLatencyMs: 40,
-          expectedGenerationSpeed: 12.5,
-          baselineLatencyMs: 25,
-          gatewayLatencyMs: 75,
-          totalMs: 400,
-          inputTokens: 4,
-          outputTokens: 8,
-          generationSpeed: 30.77,
-          throughputSpeed: 20,
-          details: {
-            note: 'first, "quoted"\nnext line',
+        }],
+      }),
+      testApp.stores.database.testRunTestRequest.createMany({
+        data: [
+          {
+            runId: run.id,
+            sequence: 0,
+            offsetMs: 0,
+            startedTime: new Date(startedAt.getTime() + 600),
+            finishedTime: new Date(startedAt.getTime() + 1_000),
+            path: '/v1/chat/completions',
+            protocol: 'openai-chat',
+            model: 'mimicai-demo',
+            streaming: true,
+            ok: true,
+            statusCode: 200,
+            latencyMs: 140,
+            expectedLatencyMs: 40,
+            expectedGenerationSpeed: 12.5,
+            baselineLatencyMs: 25,
+            gatewayLatencyMs: 75,
+            totalMs: 400,
+            inputUnits: 4,
+            outputUnits: 8,
+            generationSpeed: 30.77,
+            throughputSpeed: 20,
+            details: {
+              note: 'first, "quoted"\nnext line',
+            },
           },
-        },
-        {
-          runId: run.id,
-          phase: 'test',
-          sequence: 1,
-          offsetMs: 100,
-          startedTime: new Date(startedAt.getTime() + 700),
-          finishedTime: new Date(startedAt.getTime() + 900),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: false,
-          statusCode: 502,
-          latencyMs: null,
-          expectedLatencyMs: 40,
-          expectedGenerationSpeed: 12.5,
-          baselineLatencyMs: 25,
-          gatewayLatencyMs: null,
-          totalMs: 200,
-          outputTokens: null,
-          generationSpeed: null,
-          throughputSpeed: null,
-          errorCode: 'HTTP_502',
-        },
-        {
-          runId: run.id,
-          phase: 'test',
-          sequence: 2,
-          offsetMs: 200,
-          startedTime: new Date(startedAt.getTime() + 800),
-          finishedTime: new Date(startedAt.getTime() + 1_400),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: 240,
-          expectedLatencyMs: 40,
-          expectedGenerationSpeed: 12.5,
-          baselineLatencyMs: 25,
-          gatewayLatencyMs: 175,
-          totalMs: 600,
-          inputTokens: 10,
-          outputTokens: 16,
-          generationSpeed: 40,
-          throughputSpeed: 26.67,
-        },
-      ],
-    })
+          {
+            runId: run.id,
+            sequence: 1,
+            offsetMs: 100,
+            startedTime: new Date(startedAt.getTime() + 700),
+            finishedTime: new Date(startedAt.getTime() + 900),
+            path: '/v1/chat/completions',
+            protocol: 'openai-chat',
+            model: 'mimicai-demo',
+            streaming: true,
+            ok: false,
+            statusCode: 502,
+            latencyMs: null,
+            expectedLatencyMs: 40,
+            expectedGenerationSpeed: 12.5,
+            baselineLatencyMs: 25,
+            gatewayLatencyMs: null,
+            totalMs: 200,
+            outputUnits: null,
+            generationSpeed: null,
+            throughputSpeed: null,
+            errorCode: 'HTTP_502',
+          },
+          {
+            runId: run.id,
+            sequence: 2,
+            offsetMs: 200,
+            startedTime: new Date(startedAt.getTime() + 800),
+            finishedTime: new Date(startedAt.getTime() + 1_400),
+            path: '/v1/chat/completions',
+            protocol: 'openai-chat',
+            model: 'mimicai-demo',
+            streaming: true,
+            ok: true,
+            statusCode: 200,
+            latencyMs: 240,
+            expectedLatencyMs: 40,
+            expectedGenerationSpeed: 12.5,
+            baselineLatencyMs: 25,
+            gatewayLatencyMs: 175,
+            totalMs: 600,
+            inputUnits: 10,
+            outputUnits: 16,
+            generationSpeed: 40,
+            throughputSpeed: 26.67,
+          },
+        ],
+      }),
+    ])
     return run.id
   }
 
@@ -256,8 +258,7 @@ describe('realtime report and export', () => {
     const runId = await seedReport()
     const response = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/get',
-      payload: { runId },
+      url: `/test/run/get/${runId}`,
     })
     expect(response.statusCode).toBe(200)
 
@@ -283,9 +284,9 @@ describe('realtime report and export', () => {
       latencyP50Ms: 140,
       gatewayLatencyAvgMs: 125,
       gatewayLatencyP50Ms: 75,
-      inputTokens: 14,
-      outputTokens: 24,
-      totalTokens: 38,
+      inputUnits: 14,
+      outputUnits: 24,
+      totalUnits: 38,
       generationSpeedAvg: 35.385,
       throughputSpeedAvg: 23.335,
     })
@@ -296,8 +297,8 @@ describe('realtime report and export', () => {
 
     const markdown = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/export',
-      payload: { runId, format: 'markdown' },
+      url: `/test/run/export/${runId}`,
+      payload: { format: 'markdown' },
     })
     expect(markdown.statusCode).toBe(200)
     const markdownData = markdown.json<{
@@ -315,19 +316,22 @@ describe('realtime report and export', () => {
       'gatewayLatencyMs = max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)',
     )
     expect(markdownData.content).toContain(
-      'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputTokens / expectedGenerationSpeed * 1000',
+      'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputUnits / expectedGenerationSpeed * 1000',
     )
     expect(markdownData.content).toContain(
-      'throughputSpeed = (inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000)',
+      'throughputSpeed = (inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000)',
     )
     expect(markdownData.content).toContain('基础探测 | 2')
     expect(markdownData.content).toContain('预热请求 | 1')
     expect(markdownData.content).toContain('正式请求 | 3')
+    expect(markdownData.content).toContain('### 首包延迟 (TTFT)')
+    expect(markdownData.content).toContain('Token/s')
+    expect(markdownData.content).toContain('输入 Token |')
 
     const csv = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/export',
-      payload: { runId, format: 'csv' },
+      url: `/test/run/export/${runId}`,
+      payload: { format: 'csv' },
     })
     expect(csv.statusCode).toBe(200)
     const csvData = csv.json<{
@@ -343,9 +347,10 @@ describe('realtime report and export', () => {
       'phase',
       'latencyMs',
       'gatewayLatencyMs',
-      'inputTokens',
+      'inputUnits',
       'generationSpeed',
       'throughputSpeed',
+      'usageUnit',
     ]))
     expect(rows.slice(1).map((row) => row[0])).toEqual([
       'baseline',
@@ -355,6 +360,8 @@ describe('realtime report and export', () => {
       'test',
       'test',
     ])
+    const usageUnitIndex = rows[0]?.indexOf('usageUnit') ?? -1
+    expect(rows[1]?.[usageUnitIndex]).toBe('token')
     const detailsIndex = rows[0]?.indexOf('details') ?? -1
     expect(rows[4]?.[detailsIndex]).toContain('\\"quoted\\"')
     expect(rows[4]?.[detailsIndex]).toContain('\\nnext line')

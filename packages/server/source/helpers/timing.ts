@@ -1,5 +1,5 @@
 import type { EntryTiming, TimingOptions, TimingResolution, Usage } from './types'
-import { estimateTokens } from './usage'
+import { estimateUnits } from './usage'
 
 function hashSeed(seed: string): number {
   let hash = 2166136261
@@ -40,13 +40,13 @@ export function resolveTiming(input: {
   const latencyJitter = input.overrides?.latencyJitter ?? base.latencyJitter
   const generationSpeedJitter = input.overrides?.generationSpeedJitter ?? base.generationSpeedJitter
 
-  const outputTokens = input.usage?.outputTokens ?? estimateTokens(input.fallbackText)
+  const outputUnits = input.usage?.outputUnits ?? estimateUnits(input.fallbackText)
   const effectiveLatency = applyJitter(latencyMs, latencyJitter, `${input.seed}:latency`)
   const effectiveGenerationSpeed = Math.max(
     0.001,
     applyJitter(generationSpeed, generationSpeedJitter, `${input.seed}:generation-speed`),
   )
-  const generationMs = (outputTokens / effectiveGenerationSpeed) * 1000
+  const generationMs = (outputUnits / effectiveGenerationSpeed) * 1000
 
   return {
     latencyMs: Math.round(effectiveLatency),
@@ -58,7 +58,7 @@ export function resolveTiming(input: {
       : input.profile === undefined || input.profile === null
         ? 'defaults'
         : input.profile.name,
-    outputTokens,
+    outputUnits,
     generationMs,
     totalMs: Math.round(effectiveLatency + generationMs),
   }

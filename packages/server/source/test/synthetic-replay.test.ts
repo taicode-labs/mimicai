@@ -18,7 +18,7 @@ interface TaskRunDetail {
     latencyMs: number | null
     baselineLatencyMs: number | null
     gatewayLatencyMs: number | null
-    outputTokens: number | null
+    outputUnits: number | null
     generationSpeed: number | null
   }>
 }
@@ -35,7 +35,7 @@ interface MonitorDetail {
     kind: 'baseline' | 'test'
     ok: boolean
     statusCode: number | null
-    outputTokens: number | null
+    outputUnits: number | null
     generationSpeed: number | null
   }>
 }
@@ -176,8 +176,7 @@ describe('generic prompt synthetic replay', () => {
 
       const run = await testApp.app.inject({
         method: 'POST',
-        url: '/test/task/run',
-        payload: { taskId: taskId.id },
+        url: `/test/task/run/${taskId.id}`,
       })
       expect(run.statusCode).toBe(200)
       const runId = run.json<{ data: { runId: string } }>().data.runId
@@ -186,8 +185,7 @@ describe('generic prompt synthetic replay', () => {
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const response = await testApp.app.inject({
           method: 'POST',
-          url: '/test/run/get',
-          payload: { runId },
+          url: `/test/run/get/${runId}`,
         })
         detail = response.json<{ data: TaskRunDetail }>().data
         if (detail.status !== 'Pending' && detail.status !== 'Running') break
@@ -206,7 +204,7 @@ describe('generic prompt synthetic replay', () => {
           path: item.path,
           ok: true,
           statusCode: 200,
-          outputTokens: 8,
+          outputUnits: 8,
         })
         expect(request.latencyMs).not.toBeNull()
         expect(request.latencyMs!).toBeGreaterThanOrEqual(20)
@@ -234,7 +232,6 @@ describe('generic prompt synthetic replay', () => {
           streaming: true,
           intervalMs: 60_000,
           baselineRequests: 1,
-          baselineRefreshSamples: 100,
           enabled: false,
         },
       })
@@ -244,8 +241,7 @@ describe('generic prompt synthetic replay', () => {
 
       const sampled = await testApp.app.inject({
         method: 'POST',
-        url: '/test/monitor/sample',
-        payload: { monitorId: monitorId.id },
+        url: `/test/monitor/sample/${monitorId.id}`,
       })
       expect(sampled.statusCode).toBe(200)
       expect(sampled.json<{ data: { started: boolean } }>().data.started).toBe(true)
@@ -253,8 +249,7 @@ describe('generic prompt synthetic replay', () => {
 
       const response = await testApp.app.inject({
         method: 'POST',
-        url: '/test/monitor/get',
-        payload: { monitorId: monitorId.id },
+        url: `/test/monitor/get/${monitorId.id}`,
       })
       expect(response.statusCode).toBe(200)
       const detail = response.json<{ data: MonitorDetail }>().data
@@ -269,7 +264,7 @@ describe('generic prompt synthetic replay', () => {
       expect(sample).toMatchObject({
         ok: true,
         statusCode: 200,
-        outputTokens: 8,
+        outputUnits: 8,
       })
       expect(sample?.generationSpeed).not.toBeNull()
       expect(sample!.generationSpeed!).toBeGreaterThan(65)

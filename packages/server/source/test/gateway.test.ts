@@ -70,9 +70,8 @@ describe('encrypted gateway management', () => {
 
     const updated = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/update',
+      url: `/gateway/update/${String(view.id)}`,
       payload: {
-        gatewayId: view.id,
         description: '更新描述',
         mimicaiBaseUrl: 'http://host.docker.internal:8451/',
         defaultModel: 'mimicai-regression',
@@ -93,8 +92,8 @@ describe('encrypted gateway management', () => {
 
     const cleared = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/update',
-      payload: { gatewayId: view.id, apiKey: null },
+      url: `/gateway/update/${String(view.id)}`,
+      payload: { apiKey: null },
     })
     expect(cleared.statusCode).toBe(200)
     expect(cleared.json<{ data: { apiKeySet: boolean } }>().data.apiKeySet).toBe(false)
@@ -160,9 +159,8 @@ describe('encrypted gateway management', () => {
 
     const removeEndpoint = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/update',
+      url: `/gateway/update/${gatewayId}`,
       payload: {
-        gatewayId,
         endpoints: [{ protocol: 'anthropic-messages', baseUrl: 'http://gateway.test' }],
       },
     })
@@ -171,8 +169,7 @@ describe('encrypted gateway management', () => {
 
     const blocked = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/delete',
-      payload: { gatewayId },
+      url: `/gateway/delete/${gatewayId}`,
     })
     expect(blocked.statusCode).toBe(400)
     expect(blocked.body).toContain('GATEWAY_IN_USE')

@@ -1,4 +1,4 @@
-import { defineRouter } from '@taicode/common-server'
+import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -10,7 +10,13 @@ import {
 } from './schema'
 import { monitorService } from './service'
 
-const MonitorIdBodySchema = z.object({ monitorId: z.string().min(1) })
+const MonitorIdParamsSchema = z.object({
+  monitorId: z.string().trim().min(1),
+})
+
+const MonitorGetQuerySchema = z.object({
+  windowDays: z.coerce.number().int().min(1).max(365).optional(),
+}).strict()
 
 export const monitorRoutes = [
   defineRouter({
@@ -21,28 +27,28 @@ export const monitorRoutes = [
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    response: z.object({ list: z.array(MonitorListItemSchema) }),
+    response: listResultSchema(MonitorListItemSchema),
     async handler(_request, ctx) {
-      return { list: await ctx.services.monitor.listMonitors() }
+      const list = await ctx.services.monitor.listMonitors()
+      return { total: list.length, list }
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/test/monitor/get',
+    path: '/test/monitor/get/:monitorId',
     operationId: 'getMonitor',
     summary: '实时监控详情',
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
     request: {
-      body: MonitorIdBodySchema.extend({
-        windowDays: z.number().int().min(1).max(365).optional(),
-      }),
+      params: MonitorIdParamsSchema,
+      query: MonitorGetQuerySchema,
     },
     response: MonitorDetailSchema,
     handler(request, ctx) {
-      return ctx.services.monitor.getMonitor(request.body.monitorId, request.body.windowDays)
+      return ctx.services.monitor.getMonitor(request.params.monitorId, request.query.windowDays)
     },
   }),
 
@@ -63,46 +69,53 @@ export const monitorRoutes = [
 
   defineRouter({
     method: 'POST',
-    path: '/test/monitor/update',
+    path: '/test/monitor/update/:monitorId',
     operationId: 'updateMonitor',
     summary: '更新实时监控',
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    request: { body: UpdateMonitorBodySchema },
+    request: {
+      params: MonitorIdParamsSchema,
+      body: UpdateMonitorBodySchema,
+    },
     response: MonitorViewSchema,
     handler(request, ctx) {
-      return ctx.services.monitor.updateMonitor(request.body)
+      return ctx.services.monitor.updateMonitor({
+        ...request.body,
+        monitorId: request.params.monitorId,
+      })
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/test/monitor/delete',
+    path: '/test/monitor/delete/:monitorId',
     operationId: 'deleteMonitor',
     summary: '删除实时监控',
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    request: { body: MonitorIdBodySchema },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.monitor.removeMonitor(request.body.monitorId) }
+    request: { params: MonitorIdParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.monitor.removeMonitor(request.params.monitorId)
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/test/monitor/sample',
+    path: '/test/monitor/sample/:monitorId',
     operationId: 'sampleMonitor',
     summary: '立即执行一次监控采样',
+    description: '立即为该监控安排一次正式采样，并返回任务是否已成功启动。',
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    request: { body: MonitorIdBodySchema },
+    request: { params: MonitorIdParamsSchema },
     response: z.object({ started: z.boolean() }),
     handler(request, ctx) {
-      return ctx.services.monitor.sampleNow(request.body.monitorId)
+      return ctx.services.monitor.sampleNow(request.params.monitorId)
     },
   }),
 ] as const

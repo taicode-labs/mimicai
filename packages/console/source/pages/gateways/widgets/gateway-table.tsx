@@ -1,12 +1,14 @@
 import { NetworkIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
-import { GatewayReference, ProtocolReference } from '@root/base/reference'
+import {
+  GatewayProtocolsReference,
+  GatewayReference,
+} from '@root/base/reference'
 import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
-
-import { formatDate } from '@root/format'
+import { formatDate } from '@taicode/common-base/datetime'
 
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
 
@@ -51,23 +53,16 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'endpoints',
       header: '支持的协议',
-      minWidth: 340,
+      minWidth: 150,
       sortValue: (row) => row.endpoints.map((item) => item.protocol).join(','),
       cell: (row) => (
-        <div className="flex max-w-[430px] flex-col items-start gap-1.5">
-          {[...row.endpoints]
+        <GatewayProtocolsReference
+          endpoints={[...row.endpoints]
             .sort((left, right) => (
               (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
               - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
-            ))
-            .map((endpoint) => (
-              <ProtocolReference
-                key={endpoint.protocol}
-                protocol={endpoint.protocol}
-                fields={[{ label: '请求地址', value: endpoint.baseUrl, mono: true }]}
-              />
             ))}
-        </div>
+        />
       ),
     },
     {

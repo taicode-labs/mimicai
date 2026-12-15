@@ -1,8 +1,12 @@
-import { defineRouter } from '@taicode/common-server'
+import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import { profileService } from './service'
 import { TimingProfileSchema, UpsertTimingProfileBodySchema } from './service'
+
+const TimingProfileNameParamsSchema = z.object({
+  profileName: z.string().trim().min(1),
+})
 
 export const profileRoutes = [
   defineRouter({
@@ -13,39 +17,46 @@ export const profileRoutes = [
     tags: ['时延预设'],
     access: 'public',
     uses: [profileService] as const,
-    response: z.object({ list: z.array(TimingProfileSchema) }),
+    response: listResultSchema(TimingProfileSchema),
     async handler(_request, ctx) {
-      return { list: await ctx.services.profile.list() }
+      const list = await ctx.services.profile.list()
+      return { total: list.length, list }
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/timing/profile/upsert',
+    path: '/timing/profile/upsert/:profileName',
     operationId: 'upsertTimingProfile',
     summary: '创建或更新时延预设',
     tags: ['时延预设'],
     access: 'public',
     uses: [profileService] as const,
-    request: { body: UpsertTimingProfileBodySchema },
+    request: {
+      params: TimingProfileNameParamsSchema,
+      body: UpsertTimingProfileBodySchema,
+    },
     response: TimingProfileSchema,
     handler(request, ctx) {
-      return ctx.services.profile.upsert(request.body)
+      return ctx.services.profile.upsert({
+        ...request.body,
+        name: request.params.profileName,
+      })
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/timing/profile/delete',
+    path: '/timing/profile/delete/:profileName',
     operationId: 'deleteTimingProfile',
     summary: '删除时延预设',
     tags: ['时延预设'],
     access: 'public',
     uses: [profileService] as const,
-    request: { body: z.object({ name: z.string().min(1) }) },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.profile.remove(request.body.name) }
+    request: { params: TimingProfileNameParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.profile.remove(request.params.profileName)
     },
   }),
 ] as const

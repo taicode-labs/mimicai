@@ -29,6 +29,17 @@ describe('protocol registry', () => {
     expect(getBuiltinProtocol('acme-completion')).toBeNull()
   })
 
+  it('declares neutral measurement semantics on every protocol', () => {
+    for (const protocol of listBuiltinProtocols()) {
+      expect(protocol.measurement).toEqual({
+        usageUnit: 'token',
+        usageLabel: 'Token',
+        latencyLabel: '响应延迟',
+        streamingLatencyLabel: '首包延迟 (TTFT)',
+      })
+    }
+  })
+
   it('fails fast when execution asks for an unregistered protocol', () => {
     expect(() => buildTaskRequest('acme-completion', {
       model: 'demo',
@@ -141,17 +152,18 @@ describe('protocol registry', () => {
         headers: { accept: 'text/event-stream' },
       })
       expect(response.status).toBe(200)
-      expect(response.usage.outputTokens).toBe(8)
+      expect(response.usage.outputUnits).toBe(8)
       expect(response.stream).toBeDefined()
       expect(response.stream?.length).toBeGreaterThan(1)
     }
   })
 
   it('keeps SSE conversion, collapsing, and timing weights inside each adapter', () => {
-    const usage = { inputTokens: 2, outputTokens: 1, totalTokens: 3 }
+    const usage = { inputUnits: 2, outputUnits: 1, totalUnits: 3 }
     const cases = [
       {
         protocol: 'openai-chat',
+        nativeUsageKey: 'prompt_tokens',
         body: {
           id: 'chatcmpl-test',
           object: 'chat.completion',
@@ -167,6 +179,7 @@ describe('protocol registry', () => {
       },
       {
         protocol: 'openai-responses',
+        nativeUsageKey: 'input_tokens',
         body: {
           id: 'resp_test',
           object: 'response',
@@ -179,6 +192,7 @@ describe('protocol registry', () => {
       },
       {
         protocol: 'anthropic-messages',
+        nativeUsageKey: 'input_tokens',
         body: {
           id: 'msg_test',
           type: 'message',
@@ -191,6 +205,7 @@ describe('protocol registry', () => {
       },
       {
         protocol: 'google-gemini',
+        nativeUsageKey: 'promptTokenCount',
         body: {
           modelVersion: 'demo',
           candidates: [{
@@ -215,6 +230,7 @@ describe('protocol registry', () => {
       expect(stream.length).toBeGreaterThan(1)
       expect(stream.some((event) => adapter.sseEventWeight(event) > 0)).toBe(true)
       expect(JSON.stringify(stream)).toContain('hello')
+      expect(JSON.stringify(stream)).toContain(item.nativeUsageKey)
       expect(JSON.stringify(adapter.collapseStream(stream))).toContain('hello')
     }
   })

@@ -1,4 +1,4 @@
-import { defineRouter } from '@taicode/common-server'
+import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -10,6 +10,10 @@ import {
 } from './schema'
 import { gatewayService } from './service'
 
+const GatewayIdParamsSchema = z.object({
+  gatewayId: z.string().trim().min(1),
+})
+
 export const gatewayRoutes = [
   defineRouter({
     method: 'POST',
@@ -19,9 +23,10 @@ export const gatewayRoutes = [
     tags: ['网关管理'],
     access: 'public',
     uses: [gatewayService] as const,
-    response: z.object({ list: z.array(GatewayViewSchema) }),
+    response: listResultSchema(GatewayViewSchema),
     async handler(_request, ctx) {
-      return { list: await ctx.services.gateway.list() }
+      const list = await ctx.services.gateway.list()
+      return { total: list.length, list }
     },
   }),
 
@@ -42,31 +47,37 @@ export const gatewayRoutes = [
 
   defineRouter({
     method: 'POST',
-    path: '/gateway/update',
+    path: '/gateway/update/:gatewayId',
     operationId: 'updateGateway',
     summary: '更新目标网关',
     tags: ['网关管理'],
     access: 'public',
     uses: [gatewayService] as const,
-    request: { body: UpdateGatewayBodySchema },
+    request: {
+      params: GatewayIdParamsSchema,
+      body: UpdateGatewayBodySchema,
+    },
     response: GatewayViewSchema,
     handler(request, ctx) {
-      return ctx.services.gateway.update(request.body)
+      return ctx.services.gateway.update({
+        ...request.body,
+        gatewayId: request.params.gatewayId,
+      })
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/gateway/delete',
+    path: '/gateway/delete/:gatewayId',
     operationId: 'deleteGateway',
     summary: '删除目标网关',
     tags: ['网关管理'],
     access: 'public',
     uses: [gatewayService] as const,
-    request: { body: z.object({ gatewayId: z.string().min(1) }) },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.gateway.remove(request.body.gatewayId) }
+    request: { params: GatewayIdParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.gateway.remove(request.params.gatewayId)
     },
   }),
 

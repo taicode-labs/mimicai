@@ -28,8 +28,8 @@ export interface ExecutedRequest {
   readonly baselineLatencyMs: number | null
   readonly gatewayLatencyMs: number | null
   readonly totalMs: number
-  readonly inputTokens: number | null
-  readonly outputTokens: number | null
+  readonly inputUnits: number | null
+  readonly outputUnits: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly errorCode: string | null

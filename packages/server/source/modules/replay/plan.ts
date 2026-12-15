@@ -63,10 +63,11 @@ function filteredHeaders(headers: Record<string, string> | undefined): Record<st
 }
 
 /**
- * 按累计 token 权重把 SSE 事件铺到 [延迟, 延迟 + 生成阶段] 上。
+ * 按内容单元权重把 SSE 事件铺到 [延迟, 延迟 + 生成阶段] 上。
  *
  * 权重只用于分配时间，不会改变最终发送的 usage；固定生成速度的含义是
- * 「生成阶段时长 = output_tokens / generation_speed」，每个分片落在其累计占比的位置。
+ * 「生成阶段时长 = outputUnits / generationSpeed」。首个内容单元落在延迟点，
+ * 其后的分片按剩余权重铺开，收尾帧落在生成阶段结束点。
  */
 export function scheduleEvents(
   events: readonly SseEvent[],
@@ -77,20 +78,38 @@ export function scheduleEvents(
 
   const weights = events.map(weightOf)
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
-  // 首帧固定落在延迟点；它的权重仍要计入累计，否则后续零权重帧
-  //（例如 usage / [DONE]）会全部挤在延迟点，生成阶段被压缩成 0。
-  let cumulative = weights[0] ?? 0
-  let lastAt = 0
+  const firstUnitIndex = weights.findIndex((weight) => weight > 0)
+
+  // 没有可识别内容单元的流只能按事件顺序平均铺开，首帧仍落在延迟点。
+  if (firstUnitIndex < 0) {
+    return events.map((event, index) => ({
+      atMs: index === 0
+        ? timing.latencyMs
+        : timing.latencyMs + Math.round((index / (events.length - 1)) * timing.generationMs),
+      frame: formatSseEvents(event),
+    }))
+  }
+
+  // TTFT 的定义是首个内容单元到达时间。定义之前的元数据帧（例如
+  // response.created / message_start）与首个内容单元一起落在延迟点，避免
+  // “首包准点、首个内容单元迟到”。
+  const firstUnitWeight = weights[firstUnitIndex] ?? 0
+  const remainingWeight = Math.max(0, totalWeight - firstUnitWeight)
+  let cumulative = 0
+  let lastAt = timing.latencyMs
 
   return events.map((event, index) => {
+    cumulative += weights[index] ?? 0
     let atMs: number
-    if (index === 0) {
+    if (index <= firstUnitIndex) {
       atMs = timing.latencyMs
-    } else if (totalWeight <= 0) {
-      atMs = timing.latencyMs + Math.round(((index + 1) / events.length) * timing.generationMs)
+    } else if (remainingWeight <= 0) {
+      // 只有一个内容帧时，后续收尾帧仍撑满配置的生成阶段，
+      // 保证客户端测得的总生成速度与设置一致。
+      atMs = timing.latencyMs + Math.round(timing.generationMs)
     } else {
-      cumulative += weights[index] ?? 0
-      atMs = timing.latencyMs + Math.round((cumulative / totalWeight) * timing.generationMs)
+      const ratio = Math.min(1, Math.max(0, (cumulative - firstUnitWeight) / remainingWeight))
+      atMs = timing.latencyMs + Math.round(ratio * timing.generationMs)
     }
     atMs = Math.max(lastAt, atMs)
     lastAt = atMs
@@ -120,7 +139,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
     'x-mimicai-request-id': input.requestId,
     'x-mimicai-latency-ms': String(timing.latencyMs),
     'x-mimicai-generation-speed': timing.generationSpeed.toFixed(3),
-    'x-mimicai-output-tokens': String(timing.outputTokens),
+    'x-mimicai-output-units': String(timing.outputUnits),
   }
 
   if (!input.stream) {

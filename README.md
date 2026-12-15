@@ -327,7 +327,7 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 }
 ```
 
-响应中的 usage 会从 OpenAI、Responses、Anthropic 或 Gemini 格式中提取，也可显式提供 `inputTokens`、`outputTokens`、`totalTokens`。响应正文支持非流式 JSON，也可按协议合成为 SSE。
+响应中的 usage 会从 OpenAI、Responses、Anthropic 或 Gemini 格式中提取，也可显式提供 `inputUnits`、`outputUnits`、`totalUnits`。响应正文支持非流式 JSON，也可按协议合成为 SSE。
 
 ### 匹配与节奏
 
@@ -341,12 +341,12 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 | 指定时延预设 | `x-mimicai-profile` | `profile` |
 | 本次延迟，毫秒 | `x-mimicai-latency-ms` | `latency_ms` |
 | 延迟抖动比例 | `x-mimicai-latency-jitter` | `latency_jitter` |
-| 本次生成速度，tok/s | `x-mimicai-generation-speed` | `generation_speed` |
+| 本次生成速度，计量单位/s | `x-mimicai-generation-speed` | `generation_speed` |
 | 速度抖动比例 | `x-mimicai-generation-speed-jitter` | `generation_speed_jitter` |
 | 会话顺序回放 | `x-mimicai-session` | `session` |
 | 通用 Prompt 合成响应 | `x-mimicai-synthetic` | - |
 
-生成阶段时长按 `outputTokens / generationSpeed` 计算；缺少 usage 时根据响应内容估算输出 token。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
+TTFT 以首个内容单元到达时刻为准，协议元数据帧与首个内容单元同时返回；生成阶段时长按 `outputUnits / generationSpeed` 计算，后续内容帧按权重铺开，结束帧撑满整个生成阶段。缺少 usage 时根据响应内容估算输出计量。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
 
 任务与监控执行器会把配置的 `expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed` 与 `expectedGenerationSpeedJitter` 显式写入上述请求头；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
 
@@ -369,24 +369,25 @@ curl -N "http://localhost:8451/v1/chat/completions?cassette=openai-chat-demo&lat
 - `/v1/messages`
 - `/v1beta/models/*`（Gemini `generateContent` / `streamGenerateContent`）
 
-响应头会返回数据来源、协议、请求 ID、延迟、生成速度与输出 token 等诊断信息；cassette 回放额外返回 cassette、version 与 entry，合成回放则返回 `x-mimicai-source: synthetic`。
+响应头会返回数据来源、协议、请求 ID、延迟、生成速度与输出计量等诊断信息；cassette 回放额外返回 cassette、version 与 entry，合成回放则返回 `x-mimicai-source: synthetic`。
 
 ## 网关测试与报告
 
 测试任务按以下顺序执行：
 
-1. 同协议基础延迟探测，写入 `phase=baseline`；
-2. 预热请求，写入 `phase=warmup`；
-3. 按并发执行的正式请求，写入 `phase=test`。
+1. 预热批次存在时，先执行一次同协议基础探测，再执行预热请求；
+2. 每个正式批次开始前执行一次同协议基础探测；
+3. turbo 每一级并发就是一个批次，因此每一级开始前都会重新探测；
+4. 基础探测、预热与正式请求分别写入三张事实表。
 
 任务运行前创建不可变 `TestRun` 快照。网关名称、网关地址、协议、模型、请求内容、负载与期望节奏会写入 `config`，但 API Key 不进入快照。后续修改或删除任务及网关不会改写已有报告。
 
 ### 基础延迟校正
 
-任务开始前执行 `baselineRequests` 次同协议探测，本批成功样本的 `totalMs` P50 作为基础延迟。每个正式请求记录自己的 `baselineLatencyMs`，报告中同时保留原始值、模拟值与校正值：
+`baselineRequests > 0` 时，每个非空预热或正式批次开始前执行一次同协议探测。该次成功探测的 `totalMs` 作为本批次基础延迟；探测失败时沿用上一个有效值。每个正式请求记录本批次使用的 `baselineLatencyMs`：
 
 ```text
-baselineP50Ms = P50(成功基础探测的 totalMs)
+batchBaselineLatencyMs = 本批次前最后一次成功探测的 totalMs
 
 streaming:
   simulatedLatencyMs = expectedLatencyMs
@@ -394,21 +395,23 @@ streaming:
 nonStreaming:
   simulatedLatencyMs =
     expectedLatencyMs
-    + outputTokens / expectedGenerationSpeed * 1000
+    + outputUnits / expectedGenerationSpeed * 1000
 
 gatewayLatencyMs =
-  max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)
+  max(0, latencyMs - simulatedLatencyMs - batchBaselineLatencyMs)
 
 generationSpeed =
-  outputTokens / ((totalMs - latencyMs) / 1000)
+  outputUnits / ((totalMs - latencyMs) / 1000)
 
 throughputSpeed =
-  (inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000)
+  (inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000)
 ```
+
+报告中的 `baselineP50Ms` 仍用于汇总一次运行内全部基础探测的历史分布，不参与单批请求的实时校正。
 
 `latencyMs` 对 SSE 请求表示从发出到收到第一段有效数据的耗时，对非流式请求表示完整响应到达耗时。基础探测缺失或失败时按 `0` 扣除并在详情中标记。
 
-吞吐速度使用输入与输出 token 总量，并只除以首段响应之后的生成阶段耗时；非流式请求没有独立的生成阶段，因此吞吐速度为空。
+吞吐速度使用输入与输出计量总量，并只除以首段响应之后的生成阶段耗时；非流式请求没有独立的生成阶段，因此吞吐速度为空。
 
 ### Turbo 阶梯压测
 
@@ -418,13 +421,13 @@ throughputSpeed =
 2. 若出现失败，或吞吐速度低于上一级，则停止加压；
 3. 报告汇总各级结果，并给出最大稳定并发、峰值吞吐速度与停止原因。
 
-Turbo 仅改变测试任务的加压方式，不改变基础延迟探测、预热、请求明细与报告导出流程。
+Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该批次的基础探测，请求明细与报告导出流程保持一致。
 
 预热与基础探测保留在逐请求明细中，但不参与正式请求的成功率、延迟与速度汇总。
 
 ### 实时报告与导出
 
-- 每次请求完成后立即写入 `TestRunRequest`，报告直接按需聚合，不等待任务结束。
+- 每次请求完成后按基础探测、预热、正式压测分别写入对应事实表，报告直接按需聚合，不等待任务结束。
 - 运行中详情页每 2 秒静默刷新状态与逐请求数据。
 - 从任务列表运行后自动进入对应报告页。
 - 报告详情提供「导出报告」下拉菜单：Markdown 摘要或完整 CSV 原始数据。
@@ -439,7 +442,7 @@ Turbo 仅改变测试任务的加压方式，不改变基础延迟探测、预�
 | 流量形态 | 固定并发或 Turbo 阶梯并发负载 | 固定间隔均匀单请求 |
 | 生命周期 | 一次运行生成报告 | 启用后持续采样，可随时停用 |
 | 统计范围 | 单个运行 | 最近 `n` 天滚动窗口 |
-| 基线策略 | 每次运行前测量 | 启用或目标变化时测量，并按正式样本数刷新 |
+| 基线策略 | 每个预热或正式批次前探测一次 | 每个采样批次前探测一次 |
 
 调度规则：
 
@@ -455,7 +458,7 @@ Turbo 仅改变测试任务的加压方式，不改变基础延迟探测、预�
 
 - 正式样本成功率与错误分布；
 - 原始延迟、网关延迟、基础延迟曲线；
-- 生成速度、吞吐速度、流量与输出 token；
+- 生成速度、吞吐速度、流量与输出计量；
 - 最近正式样本与基础探测样本。
 
 样本保留期由 `MIMICAI_MONITOR_RETENTION_DAYS` 控制，默认 90 天。删除监控定义时会同时删除其拥有的样本，控制台在确认框中明确提示。
@@ -571,7 +574,7 @@ MimicAI 的服务端按职责拆分：
 - `protocols`：协议描述与唯一注册表 `BUILTIN_ADAPTERS`；
 - `stores`：Prisma 数据库客户端、种子与数据访问边界。
 
-数据库以 `Gateway`、`GatewayEndpoint`、`Cassette`、`CassetteEntry`、`TimingProfile` 表示稳定配置，以 `TestTask`、`TestRun`、`TestRunRequest` 表示单次执行，以 `Monitor`、`MonitorSample` 表示持续监控。任务与监控通过 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 建立外键关系，名称只用于视图展示和运行快照；有限状态使用数据库枚举，时间统一为 `TIMESTAMPTZ(3)`。协议由入口 ID 指向代码中登记的 `ProtocolAdapter`，任务与监控不保存协议参数或自由路径；跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
+数据库以 `Gateway`、`GatewayEndpoint`、`Cassette`、`CassetteEntry`、`TimingProfile` 表示稳定配置，以 `TestTask`、`TestRun` 及基础探测、预热、正式压测三张事实表表示单次执行，以 `Monitor` 及基础、正式两类样本表表示持续监控。不同业务用途的数据分表保存，服务层合并后保持统一 API 视图。任务与监控通过 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 建立外键关系，名称只用于视图展示和运行快照；有限状态使用数据库枚举，时间统一为 `TIMESTAMPTZ(3)`。协议由入口 ID 指向代码中登记的 `ProtocolAdapter`，任务与监控不保存协议参数或自由路径；跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
 
 更完整的领域边界、调度语义、数据库演进规则与逐项需求矩阵见 [`docs/architecture.md`](docs/architecture.md)。
 

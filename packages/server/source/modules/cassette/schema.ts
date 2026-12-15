@@ -2,6 +2,7 @@ import { UserError } from '@errors'
 import { DatasetChecksumSchema, DatasetVersionSchema } from '@helpers/dataset'
 import { parseSseText } from '@helpers/sse'
 import type { EntryTiming, RecordedRequest, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
+import { normalizeUsage } from '@helpers/usage'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
@@ -12,11 +13,32 @@ export const SseEventSchema = z.object({
   data: z.string(),
 })
 
-export const UsageSchema = z.object({
-  inputTokens: z.number().nonnegative().optional(),
-  outputTokens: z.number().nonnegative().optional(),
-  totalTokens: z.number().nonnegative().optional(),
+const UsageFieldsSchema = z.object({
+  inputUnits: z.number().nonnegative().optional(),
+  outputUnits: z.number().nonnegative().optional(),
+  totalUnits: z.number().nonnegative().optional(),
 })
+
+function canonicalUsageInput(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  return {
+    ...record,
+    ...(record.inputUnits === undefined && record.inputTokens !== undefined
+      ? { inputUnits: record.inputTokens }
+      : {}),
+    ...(record.outputUnits === undefined && record.outputTokens !== undefined
+      ? { outputUnits: record.outputTokens }
+      : {}),
+    ...(record.totalUnits === undefined && record.totalTokens !== undefined
+      ? { totalUnits: record.totalTokens }
+      : {}),
+  }
+}
+
+export const UsageSchema = z
+  .preprocess(canonicalUsageInput, UsageFieldsSchema)
+  .transform((usage): Usage => normalizeUsage(usage) ?? {})
 
 const HeaderMapSchema = z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
 
@@ -51,8 +73,8 @@ export type ParsedEntry = Omit<ReplayEntry, 'id' | 'cassetteId' | 'cassetteName'
 export const CassetteSourceSchema = z.enum(['builtin', 'official', 'upload'])
 
 export const CassetteImportBodySchema = z.object({
-  name: z.string().min(1).max(120),
-  description: z.string().max(500).optional(),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional(),
   source: CassetteSourceSchema.optional(),
   protocol: ProtocolIdSchema.optional(),
   version: DatasetVersionSchema.optional(),
@@ -72,7 +94,7 @@ export const CassetteEntryPreviewSchema = z.object({
   requestModel: z.string().nullable(),
   responseStatus: z.number().int(),
   streaming: z.boolean(),
-  outputTokens: z.number().int().nullable(),
+  outputUnits: z.number().int().nullable(),
   tags: z.array(z.string()),
 })
 
@@ -83,7 +105,7 @@ export const CassetteSummarySchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   source: CassetteSourceSchema.nullable(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   version: z.string(),
   sha256: z.string().nullable(),
   requestPath: z.string().nullable(),
@@ -97,9 +119,56 @@ export const CassetteSummarySchema = z.object({
 
 export type CassetteSummary = z.infer<typeof CassetteSummarySchema>
 
+export const CassetteStatsSchema = z.object({
+  cassettes: z.number().int(),
+  entries: z.number().int(),
+  sessions: z.number().int(),
+})
+
+export type CassetteStats = z.infer<typeof CassetteStatsSchema>
+
+const CassetteEntryUsageSchema = z.object({
+  inputUnits: z.number().nonnegative().optional(),
+  outputUnits: z.number().nonnegative().optional(),
+  totalUnits: z.number().nonnegative().optional(),
+})
+
+const CassetteEntryTimingSchema = z.object({
+  latencyMs: z.number().nonnegative().optional(),
+  totalMs: z.number().nonnegative().optional(),
+})
+
+export const CassetteEntryDetailSchema = z.object({
+  id: z.string(),
+  cassetteId: z.string(),
+  cassetteName: z.string(),
+  protocol: ProtocolIdSchema,
+  cassetteVersion: z.string(),
+  sequence: z.number().int(),
+  sessionId: z.string().nullable(),
+  request: z.object({
+    method: z.string(),
+    path: z.string(),
+    headers: z.record(z.string(), z.string()).optional(),
+    body: z.unknown(),
+  }),
+  response: z.object({
+    status: z.number().int(),
+    headers: z.record(z.string(), z.string()).optional(),
+    body: z.unknown().optional(),
+    stream: z.array(SseEventSchema).optional(),
+  }),
+  usage: CassetteEntryUsageSchema.nullable(),
+  timing: CassetteEntryTimingSchema.nullable(),
+  tags: z.array(z.string()),
+})
+
+export type CassetteEntryDetail = z.infer<typeof CassetteEntryDetailSchema>
+
 interface RawRequestEvent {
   type: 'request'
   requestId: string
+  index: number
   sequence?: number
   sessionId?: string
   method?: string
@@ -180,6 +249,20 @@ function toEntry(input: CassetteEntryInput, index: number): ParsedEntry {
   }
 }
 
+function parseEntry(input: unknown, index: number): CassetteEntryInput {
+  const parsed = CassetteEntryInputSchema.safeParse(input)
+  if (parsed.success) return parsed.data
+
+  const issues = parsed.error.issues
+    .slice(0, 3)
+    .map((issue) => issue.path.length === 0 ? issue.message : `${issue.path.join('.')}: ${issue.message}`)
+  throw new UserError(
+    'INVALID_CASSETTE_ENTRY',
+    { index: String(index), issues },
+    `第 ${index + 1} 条字段格式不正确：${issues.join('；')}`,
+  )
+}
+
 /**
  * 支持两种输入：
  * - 一条 cassette entry（`{ request, response }`）
@@ -204,6 +287,7 @@ export function parseImportEntries(rawEntries: readonly unknown[]): ParsedEntry[
       requests.set(requestId, {
         type: 'request',
         requestId,
+        index,
         sequence: typeof raw.sequence === 'number' ? raw.sequence : undefined,
         sessionId: typeof raw.sessionId === 'string' ? raw.sessionId : undefined,
         method: typeof raw.method === 'string' ? raw.method : undefined,
@@ -224,14 +308,14 @@ export function parseImportEntries(rawEntries: readonly unknown[]): ParsedEntry[
         headers: normalizeHeaders(raw.headers),
         body: raw.body,
         stream: Array.isArray(raw.stream) || typeof raw.stream === 'string' ? raw.stream as SseEvent[] | string : undefined,
-        usage: isRecord(raw.usage) ? raw.usage as Usage : undefined,
+        usage: raw.usage === undefined ? undefined : normalizeUsage(raw.usage) ?? undefined,
         timing: isRecord(raw.timing) ? raw.timing as EntryTiming : undefined,
       })
       return
     }
 
     if ('request' in raw && 'response' in raw) {
-      paired.push(CassetteEntryInputSchema.parse(raw))
+      paired.push(parseEntry(raw, index))
       return
     }
 
@@ -247,7 +331,7 @@ export function parseImportEntries(rawEntries: readonly unknown[]): ParsedEntry[
     if (request.path === '') {
       throw new UserError('INVALID_CASSETTE_ENTRY', { requestId }, `requestId=${requestId} 缺少请求路径`)
     }
-    paired.push(CassetteEntryInputSchema.parse({
+    paired.push(parseEntry({
       sequence: request.sequence,
       sessionId: request.sessionId,
       request: {
@@ -264,7 +348,7 @@ export function parseImportEntries(rawEntries: readonly unknown[]): ParsedEntry[
       },
       usage: response?.usage,
       timing: response?.timing,
-    }))
+    }, request.index))
   }
 
   return paired.map(toEntry)

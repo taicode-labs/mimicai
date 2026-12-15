@@ -1,30 +1,22 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
+import { Line, LineChart, XAxis, YAxis } from 'recharts'
 
 import { ChartCard } from '@taicode/common-web/components'
 import {
+  ChartEmpty,
+  ChartGrid,
   ChartContainer,
+  ChartLegendContent,
+  ChartProvider,
   ChartTooltip,
   ChartTooltipContent,
+  chartAxisTick,
+  useChartSeriesVisibility,
   type ChartConfig,
-} from '@taicode/common-web/ui'
-import {
-  InteractiveChartLegend,
   type ChartLegendSeries,
-} from '@root/base/interactive-chart-legend'
+} from '@taicode/common-web/ui'
 
+import type { MeasurementLabels } from '@root/measurement'
 import type { MonitorDetail } from '@root/services/mimicai'
-
-const AXIS_TICK = { fontSize: 10.5, fill: 'var(--cf-ink-muted)' } as const
-const GRID_STROKE = 'var(--cf-line)'
-
-function ChartEmpty(props: { readonly label: string }) {
-  return (
-    <div className="flex h-[248px] items-center justify-center text-ui-sm text-muted-foreground">
-      {props.label}
-    </div>
-  )
-}
 
 function formatBucketLabel(value: string, windowDays: number): string {
   const date = new Date(value)
@@ -57,32 +49,27 @@ function formatBucketTooltip(value: string, windowDays: number): string {
   })
 }
 
-function toggleSeries(
+function sparsePointDot(
+  data: ReadonlyArray<Record<string, unknown>>,
   key: string,
-  update: Dispatch<SetStateAction<ReadonlySet<string>>>,
-) {
-  update((current) => {
-    const next = new Set(current)
-    if (next.has(key)) {
-      next.delete(key)
-    } else {
-      next.add(key)
-    }
-    return next
-  })
+  color: string,
+): { readonly r: number; readonly fill: string; readonly strokeWidth: number } | false {
+  const points = data.reduce((count, item) => (
+    item[key] === null || item[key] === undefined ? count : count + 1
+  ), 0)
+  return points > 0 && points <= 1
+    ? { r: 3, fill: color, strokeWidth: 0 }
+    : false
 }
 
-export function MonitorCharts(props: { readonly detail: MonitorDetail }) {
-  const { detail } = props
-  const [hiddenLatencySeries, setHiddenLatencySeries] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
-  const [hiddenSpeedSeries, setHiddenSpeedSeries] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
-  const [hiddenSuccessSeries, setHiddenSuccessSeries] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
+export function MonitorCharts(props: {
+  readonly detail: MonitorDetail
+  readonly labels: MeasurementLabels
+}) {
+  const { detail, labels } = props
+  const latencyVisibility = useChartSeriesVisibility()
+  const speedVisibility = useChartSeriesVisibility()
+  const successVisibility = useChartSeriesVisibility()
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
@@ -104,28 +91,58 @@ export function MonitorCharts(props: { readonly detail: MonitorDetail }) {
   const hasSuccess = data.some((item) => item.successRate !== null)
 
   const latencyConfig: ChartConfig = {
-    baselineLatencyMs: { label: '基础延迟 P50', color: 'var(--chart-cat-4)' },
-    latencyMs: { label: '原始延迟均值', color: 'var(--chart-cat-1)' },
-    gatewayLatencyMs: { label: '网关真实延迟均值', color: 'var(--chart-cat-2)' },
+    baselineLatencyMs: {
+      label: '基础延迟 P50',
+      color: 'var(--chart-cat-4)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
+    latencyMs: {
+      label: `${labels.latencyLabel}均值`,
+      color: 'var(--chart-cat-1)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
+    gatewayLatencyMs: {
+      label: '网关真实延迟均值',
+      color: 'var(--chart-cat-2)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
   }
   const speedConfig: ChartConfig = {
-    generationSpeed: { label: '生成速度均值', color: 'var(--chart-cat-3)' },
-    throughputSpeed: { label: '吞吐速度均值', color: 'var(--chart-cat-5)' },
+    generationSpeed: {
+      label: '生成速度均值',
+      color: 'var(--chart-cat-3)',
+      unit: labels.speedUnit,
+      fractionDigits: 1,
+    },
+    throughputSpeed: {
+      label: '吞吐速度均值',
+      color: 'var(--chart-cat-5)',
+      unit: labels.speedUnit,
+      fractionDigits: 1,
+    },
   }
   const successConfig: ChartConfig = {
-    successRate: { label: '成功率', color: 'var(--chart-cat-2)' },
+    successRate: {
+      label: '采样成功率',
+      color: 'var(--chart-cat-2)',
+      unit: '%',
+      fractionDigits: 1,
+    },
   }
   const latencySeries: readonly ChartLegendSeries[] = [
-    { key: 'baselineLatencyMs', label: '基础延迟 P50', color: 'var(--chart-cat-4)' },
-    { key: 'latencyMs', label: '原始延迟均值', color: 'var(--chart-cat-1)' },
-    { key: 'gatewayLatencyMs', label: '网关真实延迟均值', color: 'var(--chart-cat-2)' },
+    { key: 'baselineLatencyMs' },
+    { key: 'latencyMs' },
+    { key: 'gatewayLatencyMs' },
   ]
   const speedSeries: readonly ChartLegendSeries[] = [
-    { key: 'generationSpeed', label: '生成速度均值', color: 'var(--chart-cat-3)' },
-    { key: 'throughputSpeed', label: '吞吐速度均值', color: 'var(--chart-cat-5)' },
+    { key: 'generationSpeed' },
+    { key: 'throughputSpeed' },
   ]
   const successSeries: readonly ChartLegendSeries[] = [
-    { key: 'successRate', label: '成功率', color: 'var(--chart-cat-2)' },
+    { key: 'successRate' },
   ]
   const tooltipLabel = (value: unknown): string => {
     const index = data.findIndex((item) => item.label === String(value))
@@ -136,124 +153,124 @@ export function MonitorCharts(props: { readonly detail: MonitorDetail }) {
     <div className="grid gap-4 xl:grid-cols-2">
       <ChartCard
         title="延迟"
-        description={`最近 ${detail.analysisWindowDays} 天 · 网关真实延迟 = max(0, 原始延迟 - 模拟耗时 - 基础延迟 P50)`}
+        description={`最近 ${detail.analysisWindowDays} 天 · 网关真实延迟 = max(0, ${labels.latencyLabel} - 模拟耗时 - 基础延迟)`}
         bodyClassName="p-4"
         className="xl:col-span-2"
       >
         {hasLatency ? (
-          <>
-            <InteractiveChartLegend
+          <ChartProvider config={latencyConfig}>
+            <ChartLegendContent
+              verticalAlign="top"
               series={latencySeries}
-              hidden={hiddenLatencySeries}
-              onToggle={(key) => toggleSeries(key, setHiddenLatencySeries)}
+              hiddenKeys={latencyVisibility.hiddenKeys}
+              onToggle={latencyVisibility.toggle}
             />
             <ChartContainer config={latencyConfig} className="aspect-auto h-[248px] w-full">
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} strokeDasharray="2 6" />
-                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
-                <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={44} />
+                <ChartGrid />
+                <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} width={44} />
                 <ChartTooltip
                   cursor={false}
                   content={(
                     <ChartTooltipContent
                       indicator="line"
                       labelFormatter={tooltipLabel}
-                      formatter={(value) => `${Number(value).toFixed(1)} ms`}
                     />
                   )}
                 />
-                {hiddenLatencySeries.has('baselineLatencyMs') ? null : (
+                {latencyVisibility.isVisible('baselineLatencyMs') ? (
                   <Line
                     type="monotone"
                     dataKey="baselineLatencyMs"
                     stroke="var(--color-baselineLatencyMs)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={false}
+                    dot={sparsePointDot(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
-                {hiddenLatencySeries.has('latencyMs') ? null : (
+                ) : null}
+                {latencyVisibility.isVisible('latencyMs') ? (
                   <Line
                     type="monotone"
                     dataKey="latencyMs"
                     stroke="var(--color-latencyMs)"
                     strokeWidth={1.75}
-                    dot={false}
+                    dot={sparsePointDot(data, 'latencyMs', 'var(--color-latencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
-                {hiddenLatencySeries.has('gatewayLatencyMs') ? null : (
+                ) : null}
+                {latencyVisibility.isVisible('gatewayLatencyMs') ? (
                   <Line
                     type="monotone"
                     dataKey="gatewayLatencyMs"
                     stroke="var(--color-gatewayLatencyMs)"
                     strokeWidth={1.75}
-                    dot={false}
+                    dot={sparsePointDot(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
+                ) : null}
               </LineChart>
             </ChartContainer>
-          </>
+          </ChartProvider>
         ) : <ChartEmpty label="当前窗口暂无延迟样本" />}
       </ChartCard>
 
       <ChartCard
         title="生成速度与吞吐速度"
-        description="生成速度按输出 Tokens 计算；吞吐速度按输入 + 输出 Tokens 与生成阶段耗时计算"
+        description={`生成速度 = 输出 ${labels.usageLabel} / 生成耗时；吞吐速度 =（输入 + 输出 ${labels.usageLabel}）/ 生成耗时`}
         bodyClassName="p-4"
       >
         {hasSpeed ? (
-          <>
-            <InteractiveChartLegend
+          <ChartProvider config={speedConfig}>
+            <ChartLegendContent
+              verticalAlign="top"
               series={speedSeries}
-              hidden={hiddenSpeedSeries}
-              onToggle={(key) => toggleSeries(key, setHiddenSpeedSeries)}
+              hiddenKeys={speedVisibility.hiddenKeys}
+              onToggle={speedVisibility.toggle}
             />
             <ChartContainer config={speedConfig} className="aspect-auto h-[248px] w-full">
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} strokeDasharray="2 6" />
-                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
-                <YAxis tick={AXIS_TICK} tickLine={false} axisLine={false} width={52} />
+                <ChartGrid />
+                <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} width={52} />
                 <ChartTooltip
                   cursor={false}
                   content={(
                     <ChartTooltipContent
                       indicator="line"
                       labelFormatter={tooltipLabel}
-                      formatter={(value) => `${Number(value).toFixed(1)} tok/s`}
                     />
                   )}
                 />
-                {hiddenSpeedSeries.has('generationSpeed') ? null : (
+                {speedVisibility.isVisible('generationSpeed') ? (
                   <Line
                     type="monotone"
                     dataKey="generationSpeed"
                     stroke="var(--color-generationSpeed)"
                     strokeWidth={1.75}
-                    dot={false}
+                    dot={sparsePointDot(data, 'generationSpeed', 'var(--color-generationSpeed)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
-                {hiddenSpeedSeries.has('throughputSpeed') ? null : (
+                ) : null}
+                {speedVisibility.isVisible('throughputSpeed') ? (
                   <Line
                     type="monotone"
                     dataKey="throughputSpeed"
                     stroke="var(--color-throughputSpeed)"
                     strokeWidth={1.75}
-                    dot={false}
+                    dot={sparsePointDot(data, 'throughputSpeed', 'var(--color-throughputSpeed)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
+                ) : null}
               </LineChart>
             </ChartContainer>
-          </>
+          </ChartProvider>
         ) : <ChartEmpty label="当前窗口暂无速度样本" />}
       </ChartCard>
 
@@ -263,19 +280,20 @@ export function MonitorCharts(props: { readonly detail: MonitorDetail }) {
         bodyClassName="p-4"
       >
         {hasSuccess ? (
-          <>
-            <InteractiveChartLegend
+          <ChartProvider config={successConfig}>
+            <ChartLegendContent
+              verticalAlign="top"
               series={successSeries}
-              hidden={hiddenSuccessSeries}
-              onToggle={(key) => toggleSeries(key, setHiddenSuccessSeries)}
+              hiddenKeys={successVisibility.hiddenKeys}
+              onToggle={successVisibility.toggle}
             />
             <ChartContainer config={successConfig} className="aspect-auto h-[248px] w-full">
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke={GRID_STROKE} strokeDasharray="2 6" />
-                <XAxis dataKey="label" tick={AXIS_TICK} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                <ChartGrid />
+                <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
                 <YAxis
                   domain={[0, 100]}
-                  tick={AXIS_TICK}
+                  tick={chartAxisTick}
                   tickLine={false}
                   axisLine={false}
                   width={44}
@@ -287,24 +305,23 @@ export function MonitorCharts(props: { readonly detail: MonitorDetail }) {
                     <ChartTooltipContent
                       indicator="line"
                       labelFormatter={tooltipLabel}
-                      formatter={(value) => `${Number(value).toFixed(1)}%`}
                     />
                   )}
                 />
-                {hiddenSuccessSeries.has('successRate') ? null : (
+                {successVisibility.isVisible('successRate') ? (
                   <Line
                     type="monotone"
                     dataKey="successRate"
                     stroke="var(--color-successRate)"
                     strokeWidth={1.75}
-                    dot={false}
+                    dot={sparsePointDot(data, 'successRate', 'var(--color-successRate)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
-                )}
+                ) : null}
               </LineChart>
             </ChartContainer>
-          </>
+          </ChartProvider>
         ) : <ChartEmpty label="当前窗口暂无正式样本" />}
       </ChartCard>
     </div>

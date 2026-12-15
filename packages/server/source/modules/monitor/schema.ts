@@ -1,3 +1,4 @@
+import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
 const MonitorEditableShape = {
@@ -16,8 +17,8 @@ const MonitorEditableShape = {
   expectedLatencyJitter: z.number().min(0).max(1).optional(),
   expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
   expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
-  baselineRequests: z.number().int().min(0).max(100).optional(),
-  baselineRefreshSamples: z.number().int().min(1).max(10_000).optional(),
+  /// 0 关闭；1 表示每个请求批次前探测一次
+  baselineRequests: z.number().int().min(0).max(1).optional(),
   enabled: z.boolean().optional(),
 }
 
@@ -26,7 +27,6 @@ export type CreateMonitorBody = z.infer<typeof CreateMonitorBodySchema>
 
 export const UpdateMonitorBodySchema = z.object(MonitorEditableShape)
   .partial()
-  .extend({ monitorId: z.string().min(1) })
   .strict()
 export type UpdateMonitorBody = z.infer<typeof UpdateMonitorBodySchema>
 
@@ -37,7 +37,7 @@ export const MonitorViewSchema = z.object({
   gatewayEndpointId: z.string(),
   gatewayId: z.string(),
   gatewayName: z.string(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   model: z.string(),
   /// 由当前代码适配器解析出的展示值，不落监控定义表。
   path: z.string(),
@@ -55,16 +55,14 @@ export const MonitorViewSchema = z.object({
   expectedGenerationSpeed: z.number(),
   expectedGenerationSpeedJitter: z.number(),
   baselineRequests: z.number().int(),
-  baselineRefreshSamples: z.number().int(),
   baselineLatencyMs: z.number().int().nullable(),
-  samplesSinceBaseline: z.number().int(),
   enabled: z.boolean(),
-  nextSampleTime: z.string().nullable(),
-  lastSampleTime: z.string().nullable(),
+  nextSampleTime: z.iso.datetime().nullable(),
+  lastSampleTime: z.iso.datetime().nullable(),
   lastStatus: z.enum(['Success', 'Failed', 'Error']).nullable(),
   lastErrorCode: z.string().nullable(),
-  createdTime: z.string(),
-  updatedTime: z.string(),
+  createdTime: z.iso.datetime(),
+  updatedTime: z.iso.datetime(),
 })
 export type MonitorView = z.infer<typeof MonitorViewSchema>
 
@@ -90,9 +88,9 @@ export const MonitorWindowSummarySchema = z.object({
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAvg: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
-  inputTokens: z.number().int(),
-  outputTokens: z.number().int(),
-  totalTokens: z.number().int(),
+  inputUnits: z.number().int(),
+  outputUnits: z.number().int(),
+  totalUnits: z.number().int(),
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
 })
@@ -103,8 +101,8 @@ export const MonitorListItemSchema = MonitorViewSchema.extend({
 export type MonitorListItem = z.infer<typeof MonitorListItemSchema>
 
 export const MonitorBucketSchema = z.object({
-  startTime: z.string(),
-  endTime: z.string(),
+  startTime: z.iso.datetime(),
+  endTime: z.iso.datetime(),
   total: z.number().int(),
   success: z.number().int(),
   failed: z.number().int(),
@@ -127,12 +125,12 @@ export const MonitorSampleViewSchema = z.object({
   monitorId: z.string(),
   kind: z.enum(['baseline', 'test']),
   sequence: z.number().int(),
-  scheduledTime: z.string(),
-  startedTime: z.string(),
-  finishedTime: z.string(),
+  scheduledTime: z.iso.datetime(),
+  startedTime: z.iso.datetime(),
+  finishedTime: z.iso.datetime(),
   method: z.string(),
   path: z.string(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   model: z.string(),
   streaming: z.boolean(),
   requestBytes: z.number().int(),
@@ -147,8 +145,8 @@ export const MonitorSampleViewSchema = z.object({
   baselineLatencyMs: z.number().int().nullable(),
   gatewayLatencyMs: z.number().int().nullable(),
   totalMs: z.number().int(),
-  inputTokens: z.number().int().nullable(),
-  outputTokens: z.number().int().nullable(),
+  inputUnits: z.number().int().nullable(),
+  outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
   errorCode: z.string().nullable(),

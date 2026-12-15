@@ -1,4 +1,5 @@
 import {
+  getReferenceTagToneClassName,
   ReferenceTag,
   type ReferenceTagDetailField,
 } from '@taicode/common-web/components/reference-tag'
@@ -36,34 +37,126 @@ function ProtocolBrandIcon(props: { readonly protocol: string }) {
   )
 }
 
+function ProtocolIconBadge(props: {
+  readonly protocol: string
+  readonly className: string
+}) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center justify-center rounded-full ${getReferenceTagToneClassName(props.protocol)} ${props.className}`}
+    >
+      <ProtocolBrandIcon protocol={props.protocol} />
+    </span>
+  )
+}
+
 interface ProtocolReferenceProps {
   readonly protocol: string
   readonly label?: string
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
+  readonly iconOnly?: boolean
 }
 
 export function ProtocolReference(props: ProtocolReferenceProps) {
-  const { protocol, label, description = 'AI 协议引用', fields = [] } = props
+  const {
+    protocol,
+    label,
+    description = 'AI 协议引用',
+    fields = [],
+    iconOnly = false,
+  } = props
   const display = label ?? protocolLabel(protocol)
+  const detail = {
+    title: display,
+    description,
+    fields: [
+      { label: '协议标识', value: protocol, mono: true },
+      ...fields,
+    ],
+    copyValue: protocol,
+  }
+
+  if (iconOnly) {
+    return (
+      <ReferenceTag
+        neutral
+        aria-label={`查看协议：${display}`}
+        title={display}
+        className="h-7 gap-0.5 px-1.5"
+        detail={detail}
+      >
+        <ProtocolIconBadge protocol={protocol} className="size-5" />
+      </ReferenceTag>
+    )
+  }
 
   return (
     <ReferenceTag
       truncate
       toneKey={protocol}
-      detail={{
-        title: display,
-        description,
-        fields: [
-          { label: '协议标识', value: protocol, mono: true },
-          ...fields,
-        ],
-        copyValue: protocol,
-      }}
+      detail={detail}
     >
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <ProtocolBrandIcon protocol={protocol} />
         <span className="min-w-0 truncate">{display}</span>
+      </span>
+    </ReferenceTag>
+  )
+}
+
+interface GatewayProtocolsReferenceProps {
+  readonly endpoints: readonly {
+    readonly protocol: string
+    readonly baseUrl: string
+  }[]
+}
+
+export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps) {
+  const { endpoints } = props
+  const names = endpoints.map((endpoint) => protocolLabel(endpoint.protocol))
+
+  return (
+    <ReferenceTag
+      neutral
+      detail={{
+        title: '支持的协议',
+        description: `${endpoints.length} 个协议的网关入口配置`,
+        widthClassName: 'w-[25rem]',
+        content: (
+          <div className="space-y-1.5">
+            {endpoints.map((endpoint) => (
+              <div
+                key={endpoint.protocol}
+                className="flex items-center gap-2.5 rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) px-2.5 py-2"
+              >
+                <ProtocolIconBadge protocol={endpoint.protocol} className="size-7" />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-ui-xs font-medium text-foreground">
+                    {protocolLabel(endpoint.protocol)}
+                  </div>
+                  <div
+                    className="truncate font-mono text-ui-2xs text-muted-foreground"
+                    title={endpoint.baseUrl}
+                  >
+                    {endpoint.baseUrl}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ),
+      }}
+    >
+      <span className="inline-flex items-center gap-1">
+        <span className="sr-only">支持的协议：{names.join('、')}</span>
+        {endpoints.map((endpoint) => (
+          <ProtocolIconBadge
+            key={endpoint.protocol}
+            protocol={endpoint.protocol}
+            className="size-5"
+          />
+        ))}
       </span>
     </ReferenceTag>
   )

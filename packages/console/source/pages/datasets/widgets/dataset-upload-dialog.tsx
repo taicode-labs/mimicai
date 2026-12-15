@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { FileJsonIcon } from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
+import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
@@ -60,10 +61,6 @@ const BASE_VALUES: DatasetUploadValues = {
 }
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -163,7 +160,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       if (next.version !== undefined) form.setValue('version', next.version, { shouldDirty: true, shouldValidate: true })
     } catch (cause) {
       setParsedFile(null)
-      setSubmitError(`文件解析失败：${errorMessage(cause)}`)
+      setSubmitError(`文件解析失败：${getErrorMessage(cause)}`)
     } finally {
       setParsing(false)
     }

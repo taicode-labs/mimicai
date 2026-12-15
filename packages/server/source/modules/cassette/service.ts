@@ -3,7 +3,8 @@ import { DEFAULT_DATASET_VERSION, sha256Json } from '@helpers/dataset'
 import type { IndexedEntry, MatchOptions, MatchRequest, MatchResult } from '@helpers/matcher'
 import { findMatch, indexEntry } from '@helpers/matcher'
 import { formatSseEvents } from '@helpers/sse'
-import type { EntryTiming, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
+import type { EntryTiming, RecordedResponse, ReplayEntry, SseEvent } from '@helpers/types'
+import { normalizeUsage } from '@helpers/usage'
 import type { Prisma } from '@prisma/generated/client'
 import {
   getProtocolAdapter,
@@ -89,7 +90,7 @@ function toReplayEntry(row: {
       body: row.requestBody,
     },
     response,
-    usage: row.usage === null ? null : row.usage as unknown as Usage,
+    usage: normalizeUsage(row.usage),
     timing: row.timing === null ? null : row.timing as unknown as EntryTiming,
     tags: row.tags,
   }
@@ -224,7 +225,7 @@ export function createCassetteService(db: Database) {
         requestModel: row.requestModel,
         responseStatus: row.responseStatus,
         streaming: row.responseStream !== null,
-        outputTokens: (row.usage as { outputTokens?: number } | null)?.outputTokens ?? null,
+        outputUnits: normalizeUsage(row.usage)?.outputUnits ?? null,
         tags: row.tags,
       })),
     }

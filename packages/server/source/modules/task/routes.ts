@@ -1,4 +1,4 @@
-import { defineRouter } from '@taicode/common-server'
+import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -8,7 +8,9 @@ import {
 } from './schema'
 import { taskService } from './service'
 
-const TaskIdBodySchema = z.object({ taskId: z.string().min(1) })
+const TaskIdParamsSchema = z.object({
+  taskId: z.string().trim().min(1),
+})
 
 export const taskRoutes = [
   defineRouter({
@@ -19,9 +21,10 @@ export const taskRoutes = [
     tags: ['压测任务'],
     access: 'public',
     uses: [taskService] as const,
-    response: z.object({ list: z.array(TestTaskViewSchema) }),
+    response: listResultSchema(TestTaskViewSchema),
     async handler(_request, ctx) {
-      return { list: await ctx.services.task.listTasks() }
+      const list = await ctx.services.task.listTasks()
+      return { total: list.length, list }
     },
   }),
 
@@ -42,31 +45,37 @@ export const taskRoutes = [
 
   defineRouter({
     method: 'POST',
-    path: '/test/task/update',
+    path: '/test/task/update/:taskId',
     operationId: 'updateTestTask',
     summary: '更新压测任务',
     tags: ['压测任务'],
     access: 'public',
     uses: [taskService] as const,
-    request: { body: UpdateTestTaskBodySchema },
+    request: {
+      params: TaskIdParamsSchema,
+      body: UpdateTestTaskBodySchema,
+    },
     response: TestTaskViewSchema,
     handler(request, ctx) {
-      return ctx.services.task.updateTask(request.body)
+      return ctx.services.task.updateTask({
+        ...request.body,
+        taskId: request.params.taskId,
+      })
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/test/task/delete',
+    path: '/test/task/delete/:taskId',
     operationId: 'deleteTestTask',
     summary: '删除压测任务',
     tags: ['压测任务'],
     access: 'public',
     uses: [taskService] as const,
-    request: { body: TaskIdBodySchema },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.task.removeTask(request.body.taskId) }
+    request: { params: TaskIdParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.task.removeTask(request.params.taskId)
     },
   }),
 ] as const

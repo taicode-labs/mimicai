@@ -6,22 +6,24 @@ import {
   ProfileReference,
   ProtocolReference,
 } from '@root/base/reference'
-import { StatusText } from '@root/base/status-text'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
 import { Badge } from '@taicode/common-web/ui'
-
+import { formatDate } from '@taicode/common-base/datetime'
 import {
-  formatDate,
   formatDuration,
   formatMs,
   formatPercent,
+} from '@taicode/common-base/format'
+
+import {
   formatSpeed,
   runStatusLabel,
   statusTone,
   taskModeLabel,
 } from '@root/format'
+import { measurementLabels } from '@root/measurement'
 
 import type { DatasetProtocol, TestTaskView } from '@root/services/mimicai'
 
@@ -110,7 +112,7 @@ export function TaskTable(props: TaskTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 186,
+      minWidth: 68,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -118,6 +120,11 @@ export function TaskTable(props: TaskTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={protocol?.title}
+            iconOnly
+            fields={[
+              { label: '请求路径', value: row.path, mono: true },
+              { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
+            ]}
           />
         )
       },
@@ -169,19 +176,23 @@ export function TaskTable(props: TaskTableProps) {
       header: '时延预设',
       minWidth: 132,
       sortValue: (row) => row.timingProfileName ?? '',
-      cell: (row) => row.timingProfileName === null
-        ? <span className="text-ui-xs text-muted-foreground">自定义</span>
-        : (
-            <ProfileReference
-              name={row.timingProfileName}
-              fields={[
-                { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
-                { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
-                { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed) },
-                { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
-              ]}
-            />
-          ),
+      cell: (row) => {
+        if (row.timingProfileName === null) {
+          return <span className="text-ui-xs text-muted-foreground">自定义</span>
+        }
+        const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
+        return (
+          <ProfileReference
+            name={row.timingProfileName}
+            fields={[
+              { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
+              { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
+              { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed, labels.speedUnit) },
+              { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
+            ]}
+          />
+        )
+      },
     },
     {
       key: 'load',
@@ -265,7 +276,10 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 112,
       defaultHidden: true,
       sortValue: (row) => row.expectedGenerationSpeed,
-      cell: (row) => <span className="font-mono">{formatSpeed(row.expectedGenerationSpeed)}</span>,
+      cell: (row) => {
+        const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
+        return <span className="font-mono">{formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}</span>
+      },
     },
     {
       key: 'timeout',
@@ -315,8 +329,8 @@ export function TaskTable(props: TaskTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.baselineRequests,
       cell: (row) => (
-        <span className="block max-w-[180px] truncate text-ui-xs" title={`同协议请求头标记 · ${row.baselineRequests} 次`}>
-          {row.baselineRequests} 次 · 同协议请求头
+        <span className="block max-w-[180px] truncate text-ui-xs" title="每批请求前发送一次同协议探测">
+          {row.baselineRequests > 0 ? '每批请求前探测' : '未启用探测'}
         </span>
       ),
     },

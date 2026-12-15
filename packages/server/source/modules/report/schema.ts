@@ -3,6 +3,8 @@ import {
   RunStatusSchema,
   RunTriggerSchema,
 } from '@modules/runner/schema'
+import { ProtocolIdSchema } from '@root/protocols'
+import { queryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 export const RunPhaseSchema = z.enum(['baseline', 'warmup', 'test'])
@@ -13,11 +15,11 @@ export const TestRunRequestViewSchema = z.object({
   phase: RunPhaseSchema,
   sequence: z.number().int(),
   offsetMs: z.number().int(),
-  startedTime: z.string(),
-  finishedTime: z.string(),
+  startedTime: z.iso.datetime(),
+  finishedTime: z.iso.datetime(),
   method: z.string(),
   path: z.string(),
-  protocol: z.string().nullable(),
+  protocol: ProtocolIdSchema.nullable(),
   model: z.string().nullable(),
   streaming: z.boolean(),
   requestBytes: z.number().int(),
@@ -32,8 +34,8 @@ export const TestRunRequestViewSchema = z.object({
   baselineLatencyMs: z.number().int().nullable(),
   gatewayLatencyMs: z.number().int().nullable(),
   totalMs: z.number().int(),
-  inputTokens: z.number().int().nullable(),
-  outputTokens: z.number().int().nullable(),
+  inputUnits: z.number().int().nullable(),
+  outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
   concurrency: z.number().int().nullable(),
@@ -70,9 +72,9 @@ export const RunSummarySchema = z.object({
   errorRate: z.number(),
   durationMs: z.number().int(),
   requestsPerSecond: z.number(),
-  inputTokens: z.number().int(),
-  outputTokens: z.number().int(),
-  totalTokens: z.number().int(),
+  inputUnits: z.number().int(),
+  outputUnits: z.number().int(),
+  totalUnits: z.number().int(),
   expectedLatencyMs: z.number().int(),
   expectedGenerationSpeed: z.number(),
   baselineP50Ms: z.number().nullable(),
@@ -107,12 +109,12 @@ export const TestRunViewSchema = z.object({
   gatewayName: z.string(),
   trigger: RunTriggerSchema,
   status: RunStatusSchema,
-  startedTime: z.string().nullable(),
-  finishedTime: z.string().nullable(),
+  startedTime: z.iso.datetime().nullable(),
+  finishedTime: z.iso.datetime().nullable(),
   config: RunConfigSchema,
   summary: RunSummarySchema,
   errorMessage: z.string().nullable(),
-  createdTime: z.string(),
+  createdTime: z.iso.datetime(),
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
   baselineRequestCount: z.number().int(),
@@ -127,10 +129,30 @@ export const TestRunDetailSchema = TestRunViewSchema.extend({
 
 export type TestRunDetail = z.infer<typeof TestRunDetailSchema>
 
+export const TestRunFilterSchema = z.object({
+  taskId: z.string().trim().min(1).optional(),
+  gatewayId: z.string().trim().min(1).optional(),
+  status: RunStatusSchema.optional(),
+}).strict()
+
+export const TestRunSortKeySchema = z.enum([
+  'createdTime',
+  'startedTime',
+  'finishedTime',
+  'status',
+])
+
+export const QueryTestRunBodySchema = queryParamsSchema(
+  TestRunFilterSchema,
+  TestRunSortKeySchema,
+  { sort: 'optional' },
+).strict()
+
+export type QueryTestRunBody = z.infer<typeof QueryTestRunBodySchema>
+
 export const RunExportBodySchema = z.object({
-  runId: z.string().min(1),
   format: z.enum(['markdown', 'csv']),
-})
+}).strict()
 
 export type RunExportBody = z.infer<typeof RunExportBodySchema>
 

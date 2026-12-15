@@ -10,7 +10,7 @@ export const DatasetViewSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   file: z.string(),
-  protocol: z.string(),
+  protocol: ProtocolIdSchema,
   protocolTitle: z.string(),
   version: z.string(),
   sha256: z.string(),
@@ -26,10 +26,19 @@ export const DatasetViewSchema = z.object({
   installedSha256: z.string().nullable(),
   updateAvailable: z.boolean(),
   installedEntryCount: z.number().int().nullable(),
-  installedUpdatedTime: z.string().nullable(),
+  installedUpdatedTime: z.iso.datetime().nullable(),
 })
 
 export type DatasetView = z.infer<typeof DatasetViewSchema>
+
+export const DatasetSourceSchema = z.object({
+  officialConfigured: z.boolean(),
+  officialUrl: z.string().url().nullable(),
+  remoteError: z.string().nullable(),
+  remoteFetchedAt: z.iso.datetime().nullable(),
+})
+
+export type DatasetSource = z.infer<typeof DatasetSourceSchema>
 
 export const DatasetCatalogFileSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -69,15 +78,14 @@ export const DatasetCassetteFileSchema = z.object({
 export type DatasetCassetteFile = z.infer<typeof DatasetCassetteFileSchema>
 
 export const DatasetInstallBodySchema = z.object({
-  id: z.string().min(1),
   replace: z.boolean().optional(),
-})
+}).strict()
 
 export type DatasetInstallBody = z.infer<typeof DatasetInstallBodySchema>
 
 export const DatasetUploadBodySchema = z.object({
-  name: z.string().min(1).max(120),
-  description: z.string().max(500).optional(),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(500).optional(),
   protocol: ProtocolIdSchema.optional(),
   version: DatasetVersionSchema.optional(),
   replace: z.boolean().optional(),
@@ -89,6 +97,6 @@ export type DatasetUploadBody = z.infer<typeof DatasetUploadBodySchema>
 export const DatasetRefreshResponseSchema = z.object({
   officialConfigured: z.boolean(),
   count: z.number().int(),
-  fetchedAt: z.string().nullable(),
+  fetchedAt: z.iso.datetime().nullable(),
   error: z.string().nullable(),
 })

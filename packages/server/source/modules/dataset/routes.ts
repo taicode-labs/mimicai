@@ -1,14 +1,23 @@
-import { ProtocolDescriptorSchema } from '@root/protocols'
-import { defineRouter } from '@taicode/common-server'
+import { CassetteSummarySchema } from '@modules/cassette/schema'
+import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
   DatasetInstallBodySchema,
   DatasetRefreshResponseSchema,
+  DatasetSourceSchema,
   DatasetUploadBodySchema,
   DatasetViewSchema,
 } from './schema'
 import { datasetService } from './service'
+
+const DatasetInstallParamsSchema = z.object({
+  datasetId: z.string().trim().min(1),
+})
+
+const DatasetNameParamsSchema = z.object({
+  datasetName: z.string().trim().min(1),
+})
 
 export const datasetRoutes = [
   defineRouter({
@@ -16,28 +25,29 @@ export const datasetRoutes = [
     path: '/dataset/list',
     operationId: 'listDataset',
     summary: '测试数据列表',
-    description: '合并仓库内置索引与官方远端索引，并返回协议目录与本地安装状态。',
+    description: '合并仓库内置索引与官方远端索引，返回带本地安装状态的测试数据列表。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
-    response: z.object({
-      list: z.array(DatasetViewSchema),
-      protocols: z.array(ProtocolDescriptorSchema),
-      officialConfigured: z.boolean(),
-      officialUrl: z.string().nullable(),
-      remoteError: z.string().nullable(),
-      remoteFetchedAt: z.string().nullable(),
-    }),
+    response: listResultSchema(DatasetViewSchema),
     async handler(_request, ctx) {
-      const result = await ctx.services.dataset.list()
-      return {
-        list: result.datasets,
-        protocols: result.protocols,
-        officialConfigured: result.officialConfigured,
-        officialUrl: result.officialUrl,
-        remoteError: result.remoteError,
-        remoteFetchedAt: result.remoteFetchedAt,
-      }
+      const list = await ctx.services.dataset.list()
+      return { total: list.length, list }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/dataset/source/get',
+    operationId: 'getDatasetSource',
+    summary: '官方数据集源状态',
+    description: '返回官方数据集仓库的配置地址、最近刷新时间和最近一次错误。',
+    tags: ['测试数据'],
+    access: 'public',
+    uses: [datasetService] as const,
+    response: DatasetSourceSchema,
+    handler(_request, ctx) {
+      return ctx.services.dataset.source()
     },
   }),
 
@@ -45,7 +55,7 @@ export const datasetRoutes = [
     method: 'POST',
     path: '/dataset/refresh',
     operationId: 'refreshDataset',
-    summary: '从官方仓库刷新索引',
+    summary: '刷新官方数据集索引',
     description: '重新拉取官方 index.json 并更新可用数据集列表。',
     tags: ['测试数据'],
     access: 'public',
@@ -58,16 +68,20 @@ export const datasetRoutes = [
 
   defineRouter({
     method: 'POST',
-    path: '/dataset/install',
+    path: '/dataset/install/:datasetId',
     operationId: 'installDataset',
     summary: '安装内置或官方数据集',
+    description: '按目录中的稳定 datasetId 幂等安装内置或官方数据集，覆盖已安装版本时必须显式传 replace=true。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
-    request: { body: DatasetInstallBodySchema },
-    response: z.record(z.string(), z.unknown()),
+    request: {
+      params: DatasetInstallParamsSchema,
+      body: DatasetInstallBodySchema,
+    },
+    response: CassetteSummarySchema,
     async handler(request, ctx) {
-      return await ctx.services.dataset.install(request.body) as unknown as Record<string, unknown>
+      return ctx.services.dataset.install(request.params.datasetId, request.body)
     },
   }),
 
@@ -75,29 +89,30 @@ export const datasetRoutes = [
     method: 'POST',
     path: '/dataset/upload',
     operationId: 'uploadDataset',
-    summary: '上传自定义 cassette',
+    summary: '上传自定义数据集',
+    description: '上传完整自定义数据集；名称已存在时必须显式传 replace=true。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
     request: { body: DatasetUploadBodySchema },
-    response: z.record(z.string(), z.unknown()),
+    response: CassetteSummarySchema,
     async handler(request, ctx) {
-      return await ctx.services.dataset.upload(request.body) as unknown as Record<string, unknown>
+      return ctx.services.dataset.upload(request.body)
     },
   }),
 
   defineRouter({
     method: 'POST',
-    path: '/dataset/delete',
+    path: '/dataset/delete/:datasetName',
     operationId: 'deleteDataset',
     summary: '删除已安装数据集',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
-    request: { body: z.object({ name: z.string().min(1) }) },
-    response: z.object({ deleted: z.boolean() }),
-    async handler(request, ctx) {
-      return { deleted: await ctx.services.dataset.remove(request.body.name) }
+    request: { params: DatasetNameParamsSchema },
+    response: z.boolean(),
+    handler(request, ctx) {
+      return ctx.services.dataset.remove(request.params.datasetName)
     },
   }),
 ] as const

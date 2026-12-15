@@ -10,6 +10,7 @@ import {
 } from '@taicode/common-web/components/filter-bar'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
+import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
@@ -21,10 +22,6 @@ import { MonitorTable } from './widgets/monitor-table'
 import type { MonitorView } from '@root/services/mimicai'
 
 type MonitorStatusFilter = 'enabled' | 'disabled'
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
 
 export function MonitorsPage() {
   const { toaster } = useCore()
@@ -103,7 +100,7 @@ export function MonitorsPage() {
       setFormOpen(false)
       setEditing(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setSaving(false)
     }
@@ -119,7 +116,7 @@ export function MonitorsPage() {
         toaster.info('该监控已有采样正在执行，请稍后刷新')
       }
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setSamplingId(null)
     }
@@ -131,7 +128,7 @@ export function MonitorsPage() {
       await mimicaiService.updateMonitor(monitor.id, { enabled })
       toaster.success(enabled ? '实时监控已启用' : '实时监控已停用')
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setTogglingId(null)
     }
@@ -145,7 +142,7 @@ export function MonitorsPage() {
       toaster.success('实时监控已删除')
       setDeleting(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setDeleteLoading(false)
     }
@@ -250,7 +247,10 @@ export function MonitorsPage() {
         loading={monitors.loading}
         samplingId={samplingId}
         togglingId={togglingId}
-        onView={(monitor) => navigate({ to: '/monitors/:monitorId', params: { monitorId: monitor.id } })}
+        onView={(monitor) => navigate({
+          to: '/monitors/detail',
+          search: { monitorId: monitor.id },
+        })}
         onSample={(monitor) => { void sampleNow(monitor) }}
         onToggle={(monitor, enabled) => { void toggle(monitor, enabled) }}
         onEdit={openEdit}

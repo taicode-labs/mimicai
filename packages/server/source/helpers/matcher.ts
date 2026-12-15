@@ -1,3 +1,4 @@
+import { SystemError } from '@errors'
 import {
   getProtocolAdapter,
   inferProtocolAdapterFromPath,
@@ -51,7 +52,11 @@ export interface IndexedEntry {
 export function indexEntry(entry: ReplayEntry): IndexedEntry {
   const adapter = getProtocolAdapter(entry.protocol)
   if (adapter === null) {
-    throw new Error(`Cassette entry uses unregistered protocol: ${entry.protocol}`)
+    throw new SystemError(
+      'UNKNOWN_ERROR',
+      { module: 'cassette', operation: 'indexEntry' },
+      `Cassette entry uses unregistered protocol: ${entry.protocol}`,
+    )
   }
   const observation = adapter.inspectRequest({
     path: entry.request.path,

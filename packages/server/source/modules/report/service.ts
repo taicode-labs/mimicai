@@ -3,11 +3,13 @@ import { type RunRequestMetricRow, type RunSummaryMetrics,summarizeRunRequests }
 import { parseRunConfig } from '@modules/runner/config'
 import type { RunConfig, RunStatus, RunTrigger } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
+import { getBuiltinProtocol } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
 import type {
+  QueryTestRunBody,
   RunExportBody,
   TestRunDetail,
   TestRunRequestView,
@@ -44,7 +46,6 @@ function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | n
 function requestView(row: {
   id: string
   runId: string
-  phase: string
   sequence: number
   offsetMs: number
   startedTime: Date
@@ -59,24 +60,35 @@ function requestView(row: {
   statusCode: number | null
   ok: boolean
   latencyMs: number | null
-  expectedLatencyMs: number | null
-  expectedLatencyJitter: number | null
-  expectedGenerationSpeed: number | null
-  expectedGenerationSpeedJitter: number | null
-  baselineLatencyMs: number | null
-  gatewayLatencyMs: number | null
+  expectedLatencyMs?: number | null
+  expectedLatencyJitter?: number | null
+  expectedGenerationSpeed?: number | null
+  expectedGenerationSpeedJitter?: number | null
+  baselineLatencyMs?: number | null
+  gatewayLatencyMs?: number | null
   totalMs: number
-  inputTokens: number | null
-  outputTokens: number | null
-  generationSpeed: number | null
-  throughputSpeed: number | null
-  concurrency: number | null
+  inputUnits?: number | null
+  outputUnits?: number | null
+  generationSpeed?: number | null
+  throughputSpeed?: number | null
+  concurrency?: number | null
   errorCode: string | null
   details: Prisma.JsonValue | null
-}): TestRunRequestView {
+}, phase: 'baseline' | 'warmup' | 'test'): TestRunRequestView {
   return {
     ...row,
-    phase: row.phase === 'baseline' || row.phase === 'warmup' ? row.phase : 'test',
+    phase,
+    expectedLatencyMs: row.expectedLatencyMs ?? null,
+    expectedLatencyJitter: row.expectedLatencyJitter ?? null,
+    expectedGenerationSpeed: row.expectedGenerationSpeed ?? null,
+    expectedGenerationSpeedJitter: row.expectedGenerationSpeedJitter ?? null,
+    baselineLatencyMs: row.baselineLatencyMs ?? null,
+    gatewayLatencyMs: row.gatewayLatencyMs ?? null,
+    inputUnits: row.inputUnits ?? null,
+    outputUnits: row.outputUnits ?? null,
+    generationSpeed: row.generationSpeed ?? null,
+    throughputSpeed: row.throughputSpeed ?? null,
+    concurrency: row.concurrency ?? null,
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
     details: jsonRecord(row.details),
@@ -151,9 +163,22 @@ function runTriggerLabel(trigger: RunTrigger): string {
   }
 }
 
+function measurementOf(protocolId: string) {
+  return getBuiltinProtocol(protocolId)?.measurement ?? {
+    usageUnit: 'unit',
+    usageLabel: '计量',
+    latencyLabel: '响应延迟',
+    streamingLatencyLabel: '响应延迟',
+  }
+}
+
 function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
   const config = run.config
   const gateway = `${config.gatewayName} (${config.gatewayBaseUrl})`
+  const measurement = measurementOf(config.protocol)
+  const latencyLabel = config.streaming
+    ? measurement.streamingLatencyLabel
+    : measurement.latencyLabel
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
     '',
@@ -181,7 +206,8 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     markdownRow('测试数据', config.cassetteName ?? '通用 Prompt'),
     markdownRow('时延预设', config.timingProfileName ?? '自定义'),
     markdownRow('期望延迟', metric(summary.expectedLatencyMs, ' ms')),
-    markdownRow('期望生成速度', metric(summary.expectedGenerationSpeed, ' tok/s')),
+    markdownRow('期望生成速度', metric(summary.expectedGenerationSpeed, ` ${measurement.usageLabel}/s`)),
+    markdownRow('计量单位', `${measurement.usageLabel} (${measurement.usageUnit})`),
     markdownRow('负载模式', config.turbo === true ? 'Turbo 阶梯压测' : '固定并发'),
     markdownRow(config.turbo ? '起始并发' : '并发', config.concurrency),
     ...(config.turbo ? [markdownRow('每级请求数', config.requestsPerStage)] : []),
@@ -198,9 +224,9 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     markdownRow('失败率', `${(summary.errorRate * 100).toFixed(2)}%`),
     markdownRow('执行耗时', metric(summary.durationMs, ' ms')),
     markdownRow('请求吞吐', metric(summary.requestsPerSecond, ' req/s')),
-    markdownRow('输入 Tokens', summary.inputTokens),
-    markdownRow('输出 Tokens', summary.outputTokens),
-    markdownRow('总 Tokens', summary.totalTokens),
+    markdownRow(`输入 ${measurement.usageLabel}`, summary.inputUnits),
+    markdownRow(`输出 ${measurement.usageLabel}`, summary.outputUnits),
+    markdownRow(`总 ${measurement.usageLabel}`, summary.totalUnits),
     '',
     '### 网关真实延迟',
     '',
@@ -208,7 +234,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '| --- | --- |',
     markdownRow('网关真实延迟平均 / P50 / P95', `${metric(summary.gatewayLatencyAvgMs)} / ${metric(summary.gatewayLatencyP50Ms)} / ${metric(summary.gatewayLatencyP95Ms)} ms`),
     '',
-    '### 原始延迟',
+    `### ${latencyLabel}`,
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
@@ -231,15 +257,15 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('生成速度平均 / P50', `${metric(summary.generationSpeedAvg)} / ${metric(summary.generationSpeedP50)} tok/s`),
-    markdownRow('吞吐速度平均 / P50', `${metric(summary.throughputSpeedAvg)} / ${metric(summary.throughputSpeedP50)} tok/s`),
+    markdownRow('生成速度平均 / P50', `${metric(summary.generationSpeedAvg)} / ${metric(summary.generationSpeedP50)} ${measurement.usageLabel}/s`),
+    markdownRow('吞吐速度平均 / P50', `${metric(summary.throughputSpeedAvg)} / ${metric(summary.throughputSpeedP50)} ${measurement.usageLabel}/s`),
   ]
   if (summary.turbo !== null && summary.turbo.enabled) {
     lines.push(
       '## Turbo 阶梯压测',
       '',
       `- 最大稳定并发：${metric(summary.turbo.maxStableConcurrency)}`,
-      `- 峰值吞吐速度：${metric(summary.turbo.peakThroughputSpeed, ' tok/s')}`,
+      `- 峰值吞吐速度：${metric(summary.turbo.peakThroughputSpeed, ` ${measurement.usageLabel}/s`)}`,
       `- 停止原因：${turboStopReasonLabel(summary.turbo.stopReason)}`,
       '',
       '| 并发 | 成功 / 总数 | 吞吐速度均值 | 请求吞吐 | 状态 |',
@@ -250,7 +276,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
           : stage.failed > 0
             ? '有失败'
             : '正常'
-        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedAvg, ' tok/s')} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
+        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedAvg, ` ${measurement.usageLabel}/s`)} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
       }),
       '',
     )
@@ -260,10 +286,10 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '```text',
     'streaming: simulatedLatencyMs = expectedLatencyMs',
-    'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputTokens / expectedGenerationSpeed * 1000',
+    'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputUnits / expectedGenerationSpeed * 1000',
     'gatewayLatencyMs = max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)',
-    'generationSpeed = outputTokens / ((totalMs - latencyMs) / 1000)',
-    'throughputSpeed = (inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000)',
+    'generationSpeed = outputUnits / ((totalMs - latencyMs) / 1000)',
+    'throughputSpeed = (inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000)',
     '```',
     '',
     '基础探测复用正式协议接口，通过 `x-mimicai-baseline: 1` 请求头立即返回最小合法响应。',
@@ -273,7 +299,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
   return lines.join('\n')
 }
 
-function createCsv(rows: readonly TestRunRequestView[]): string {
+function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): string {
   const headers = [
     'phase',
     'sequence',
@@ -298,16 +324,19 @@ function createCsv(rows: readonly TestRunRequestView[]): string {
     'baselineLatencyMs',
     'gatewayLatencyMs',
     'totalMs',
-    'inputTokens',
-    'outputTokens',
+    'inputUnits',
+    'outputUnits',
     'generationSpeed',
     'throughputSpeed',
     'errorCode',
     'details',
+    'usageUnit',
   ] as const
   const lines = [
     headers.join(','),
-    ...rows.map((row) => headers.map((key) => csvCell(row[key])).join(',')),
+    ...rows.map((row) => headers.map((key) => (
+      key === 'usageUnit' ? csvCell(usageUnit) : csvCell(row[key])
+    )).join(',')),
   ]
   return `${lines.join('\n')}\n`
 }
@@ -315,24 +344,70 @@ function createCsv(rows: readonly TestRunRequestView[]): string {
 export function createReportService(db: Database) {
   async function metricRows(runIds: string[]): Promise<Map<string, RunRequestMetricRow[]>> {
     if (runIds.length === 0) return new Map()
-    const rows = await db.testRunRequest.findMany({
-      where: { runId: { in: runIds } },
-      select: {
-        runId: true,
-        phase: true,
-        ok: true,
-        latencyMs: true,
-        gatewayLatencyMs: true,
-        totalMs: true,
-        inputTokens: true,
-        outputTokens: true,
-        generationSpeed: true,
-        throughputSpeed: true,
-        concurrency: true,
-        startedTime: true,
-        finishedTime: true,
-      },
-    })
+    const [baseline, warmup, test] = await Promise.all([
+      db.testRunBaselineRequest.findMany({
+        where: { runId: { in: runIds } },
+        select: {
+          runId: true,
+          ok: true,
+          latencyMs: true,
+          totalMs: true,
+          startedTime: true,
+          finishedTime: true,
+        },
+      }),
+      db.testRunWarmupRequest.findMany({
+        where: { runId: { in: runIds } },
+        select: {
+          runId: true,
+          ok: true,
+          latencyMs: true,
+          gatewayLatencyMs: true,
+          totalMs: true,
+          inputUnits: true,
+          outputUnits: true,
+          generationSpeed: true,
+          throughputSpeed: true,
+          startedTime: true,
+          finishedTime: true,
+        },
+      }),
+      db.testRunTestRequest.findMany({
+        where: { runId: { in: runIds } },
+        select: {
+          runId: true,
+          ok: true,
+          latencyMs: true,
+          gatewayLatencyMs: true,
+          totalMs: true,
+          inputUnits: true,
+          outputUnits: true,
+          generationSpeed: true,
+          throughputSpeed: true,
+          concurrency: true,
+          startedTime: true,
+          finishedTime: true,
+        },
+      }),
+    ])
+    const rows: Array<RunRequestMetricRow & { readonly runId: string }> = [
+      ...baseline.map((row) => ({
+        ...row,
+        phase: 'baseline' as const,
+        gatewayLatencyMs: null,
+        inputUnits: null,
+        outputUnits: null,
+        generationSpeed: null,
+        throughputSpeed: null,
+        concurrency: null,
+      })),
+      ...warmup.map((row) => ({
+        ...row,
+        phase: 'warmup' as const,
+        concurrency: null,
+      })),
+      ...test.map((row) => ({ ...row, phase: 'test' as const })),
+    ]
     const grouped = new Map<string, RunRequestMetricRow[]>()
     for (const row of rows) {
       const list = grouped.get(row.runId) ?? []
@@ -349,18 +424,33 @@ export function createReportService(db: Database) {
     warmupRequestCount: number
   }>> {
     if (runIds.length === 0) return new Map()
-    const groups = await db.testRunRequest.groupBy({
-      by: ['runId', 'phase'],
-      where: { runId: { in: runIds } },
-      _count: { _all: true },
-    })
+    const [baseline, warmup, test] = await Promise.all([
+      db.testRunBaselineRequest.groupBy({
+        by: ['runId'],
+        where: { runId: { in: runIds } },
+        _count: { _all: true },
+      }),
+      db.testRunWarmupRequest.groupBy({
+        by: ['runId'],
+        where: { runId: { in: runIds } },
+        _count: { _all: true },
+      }),
+      db.testRunTestRequest.groupBy({
+        by: ['runId'],
+        where: { runId: { in: runIds } },
+        _count: { _all: true },
+      }),
+    ])
     const result = new Map<string, {
       requestCount: number
       formalRequestCount: number
       baselineRequestCount: number
       warmupRequestCount: number
     }>()
-    for (const group of groups) {
+    const apply = (
+      group: { runId: string; _count: { _all: number } },
+      field: 'baselineRequestCount' | 'warmupRequestCount' | 'formalRequestCount',
+    ) => {
       const counts = result.get(group.runId) ?? {
         requestCount: 0,
         formalRequestCount: 0,
@@ -369,11 +459,12 @@ export function createReportService(db: Database) {
       }
       const count = group._count._all
       counts.requestCount += count
-      if (group.phase === 'baseline') counts.baselineRequestCount = count
-      if (group.phase === 'warmup') counts.warmupRequestCount = count
-      if (group.phase === 'test') counts.formalRequestCount = count
+      counts[field] = count
       result.set(group.runId, counts)
     }
+    for (const group of baseline) apply(group, 'baselineRequestCount')
+    for (const group of warmup) apply(group, 'warmupRequestCount')
+    for (const group of test) apply(group, 'formalRequestCount')
     return result
   }
 
@@ -418,20 +509,27 @@ export function createReportService(db: Database) {
     }
   }
 
-  async function listRuns(options: {
-    limit?: number
-    taskId?: string
-    gatewayId?: string
-    status?: RunStatus
-  } = {}): Promise<TestRunView[]> {
-    const runs = await db.testRun.findMany({
-      where: {
-        ...(options.taskId === undefined ? {} : { taskId: options.taskId }),
-        ...(options.gatewayId === undefined ? {} : { gatewayId: options.gatewayId }),
-        ...(options.status === undefined ? {} : { status: options.status }),
-      },
-      orderBy: { createdTime: 'desc' },
-      take: Math.min(200, Math.max(1, options.limit ?? 50)),
+  async function listRuns(options: QueryTestRunBody): Promise<{ total: number; list: TestRunView[] }> {
+    const where = {
+      ...(options.filter.taskId === undefined ? {} : { taskId: options.filter.taskId }),
+      ...(options.filter.gatewayId === undefined ? {} : { gatewayId: options.filter.gatewayId }),
+      ...(options.filter.status === undefined ? {} : { status: options.filter.status }),
+    }
+    const requestedOrder = (options.sort ?? [{ key: 'createdTime' as const, order: 'DESC' as const }])
+      .map(({ key, order }) => ({ [key]: order.toLowerCase() as 'asc' | 'desc' }))
+    const tieBreakerOrder = (options.sort?.at(-1)?.order ?? 'DESC').toLowerCase() as 'asc' | 'desc'
+    const orderBy = [
+      ...requestedOrder,
+      { id: tieBreakerOrder },
+    ] as Prisma.TestRunOrderByWithRelationInput[]
+    const skip = (options.paging.index - 1) * options.paging.size
+    const [total, runs] = await Promise.all([
+      db.testRun.count({ where }),
+      db.testRun.findMany({
+        where,
+        orderBy,
+        skip,
+        take: options.paging.size,
       select: {
         id: true,
         taskId: true,
@@ -446,10 +544,11 @@ export function createReportService(db: Database) {
         errorMessage: true,
         createdTime: true,
       },
-    })
+      }),
+    ])
     const ids = runs.map((run) => run.id)
     const [counts, groupedRows] = await Promise.all([requestCounts(ids), metricRows(ids)])
-    return runs.map((run) => {
+    const list = runs.map((run) => {
       const config = parseRunConfig(run.config)
       const rows = groupedRows.get(run.id) ?? []
       return viewOf(run, summarizeRunRequests(rows, expectedOf(config)), counts.get(run.id) ?? {
@@ -459,6 +558,7 @@ export function createReportService(db: Database) {
         warmupRequestCount: 0,
       })
     })
+    return { total, list }
   }
 
   async function requireRun(runId: string) {
@@ -470,77 +570,62 @@ export function createReportService(db: Database) {
   async function getRun(runId: string): Promise<TestRunDetail> {
     const run = await requireRun(runId)
     const config = parseRunConfig(run.config)
-    const [metrics, baseline, warmup, test, counts] = await Promise.all([
-      db.testRunRequest.findMany({
+    const [groupedMetrics, countsByRun, baseline, warmup, test] = await Promise.all([
+      metricRows([runId]),
+      requestCounts([runId]),
+      db.testRunBaselineRequest.findMany({
         where: { runId },
-        select: {
-          phase: true,
-          ok: true,
-          latencyMs: true,
-          gatewayLatencyMs: true,
-          totalMs: true,
-          inputTokens: true,
-          outputTokens: true,
-          generationSpeed: true,
-          throughputSpeed: true,
-          concurrency: true,
-          startedTime: true,
-          finishedTime: true,
-        },
-      }),
-      db.testRunRequest.findMany({
-        where: { runId, phase: 'baseline' },
         orderBy: { sequence: 'asc' },
         take: BASELINE_PREVIEW_LIMIT,
       }),
-      db.testRunRequest.findMany({
-        where: { runId, phase: 'warmup' },
+      db.testRunWarmupRequest.findMany({
+        where: { runId },
         orderBy: { sequence: 'desc' },
         take: WARMUP_PREVIEW_LIMIT,
       }),
-      db.testRunRequest.findMany({
-        where: { runId, phase: 'test' },
+      db.testRunTestRequest.findMany({
+        where: { runId },
         orderBy: { sequence: 'desc' },
         take: PREVIEW_LIMIT,
       }),
-      db.testRunRequest.groupBy({
-        by: ['phase'],
-        where: { runId },
-        _count: { _all: true },
-      }),
     ])
-    const previewRows = [...baseline, ...warmup, ...test]
-      .map(requestView)
+    const metrics = groupedMetrics.get(runId) ?? []
+    const counts = countsByRun.get(runId) ?? {
+      requestCount: 0,
+      formalRequestCount: 0,
+      baselineRequestCount: 0,
+      warmupRequestCount: 0,
+    }
+    const previewRows = [
+      ...baseline.map((row) => requestView(row, 'baseline')),
+      ...warmup.map((row) => requestView(row, 'warmup')),
+      ...test.map((row) => requestView(row, 'test')),
+    ]
       .sort((left, right) => (
         new Date(left.startedTime).getTime() - new Date(right.startedTime).getTime()
         || PHASE_ORDER[left.phase] - PHASE_ORDER[right.phase]
         || left.sequence - right.sequence
       ))
-    const countMap = new Map(counts.map((group) => [group.phase, group._count._all]))
-    const baselineRequestCount = countMap.get('baseline') ?? 0
-    const warmupRequestCount = countMap.get('warmup') ?? 0
-    const formalRequestCount = countMap.get('test') ?? 0
     return {
-      ...viewOf(run, summarizeRunRequests(metrics, expectedOf(config)), {
-        requestCount: baselineRequestCount + warmupRequestCount + formalRequestCount,
-        formalRequestCount,
-        baselineRequestCount,
-        warmupRequestCount,
-      }),
+      ...viewOf(run, summarizeRunRequests(metrics, expectedOf(config)), counts),
       requests: previewRows,
     }
   }
 
   async function allRequests(runId: string): Promise<TestRunRequestView[]> {
     const [baseline, warmup, test] = await Promise.all([
-      db.testRunRequest.findMany({ where: { runId, phase: 'baseline' }, orderBy: { sequence: 'asc' } }),
-      db.testRunRequest.findMany({ where: { runId, phase: 'warmup' }, orderBy: { sequence: 'asc' } }),
-      db.testRunRequest.findMany({ where: { runId, phase: 'test' }, orderBy: { sequence: 'asc' } }),
+      db.testRunBaselineRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
+      db.testRunWarmupRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
+      db.testRunTestRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
     ])
-    return [...baseline, ...warmup, ...test].map(requestView)
+    return [
+      ...baseline.map((row) => requestView(row, 'baseline')),
+      ...warmup.map((row) => requestView(row, 'warmup')),
+      ...test.map((row) => requestView(row, 'test')),
+    ]
   }
 
-  async function exportRun(body: RunExportBody): Promise<{
+  async function exportRun(body: RunExportBody & { runId: string }): Promise<{
     filename: string
     contentType: string
     content: string
@@ -554,8 +639,8 @@ export function createReportService(db: Database) {
       latencyMs: row.latencyMs,
       gatewayLatencyMs: row.gatewayLatencyMs,
       totalMs: row.totalMs,
-      inputTokens: row.inputTokens,
-      outputTokens: row.outputTokens,
+      inputUnits: row.inputUnits,
+      outputUnits: row.outputUnits,
       generationSpeed: row.generationSpeed,
       throughputSpeed: row.throughputSpeed,
       concurrency: row.concurrency,
@@ -569,7 +654,7 @@ export function createReportService(db: Database) {
       return {
         filename: `mimicai-report-${suffix}.csv`,
         contentType: 'text/csv; charset=utf-8',
-        content: createCsv(rows),
+        content: createCsv(rows, measurementOf(config.protocol).usageUnit),
       }
     }
     return {

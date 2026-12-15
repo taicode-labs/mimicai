@@ -3,6 +3,7 @@ import { datasetService } from '@modules/dataset/service'
 import { gatewayService } from '@modules/gateway/service'
 import { monitorService } from '@modules/monitor/service'
 import { profileService } from '@modules/profile/service'
+import { protocolService } from '@modules/protocol/service'
 import { replayService } from '@modules/replay'
 import { reportService } from '@modules/report'
 import { runnerService, schedulerService } from '@modules/runner'
@@ -18,6 +19,7 @@ export const services = [
   cassetteService,
   datasetService,
   profileService,
+  protocolService,
   gatewayService,
   replayService,
   reportService,

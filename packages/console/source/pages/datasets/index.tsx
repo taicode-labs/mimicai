@@ -12,9 +12,10 @@ import {
 import { ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { ConfirmDialog } from '@taicode/common-web/features/confirm-dialog'
 import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
+import { formatDate } from '@taicode/common-base/datetime'
+import { getErrorMessage } from '@taicode/common-base/error'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
-import { formatDate } from '@root/format'
 import { useServices } from '@root/services/core'
 
 import { DatasetTable } from './widgets/dataset-table'
@@ -24,10 +25,6 @@ import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
 
 type OriginFilter = 'builtin' | 'official' | 'upload'
 const EMPTY_PROTOCOLS = [] as const
-
-function errorMessage(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
 
 export function DatasetsPage() {
   const { toaster } = useCore()
@@ -87,7 +84,7 @@ export function DatasetsPage() {
         toaster.success(`已刷新官方仓库，共 ${result.count} 个数据集`)
       }
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setRefreshing(false)
     }
@@ -105,7 +102,7 @@ export function DatasetsPage() {
             : '测试数据已安装',
       )
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setBusyDatasetId(null)
     }
@@ -119,7 +116,7 @@ export function DatasetsPage() {
       toaster.success('已删除已安装的测试数据')
       setDeleting(null)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setDeleteLoading(false)
     }
@@ -132,7 +129,7 @@ export function DatasetsPage() {
       toaster.success('测试数据已上传并安装')
       setUploadOpen(false)
     } catch (cause) {
-      toaster.error(errorMessage(cause))
+      toaster.error(getErrorMessage(cause))
     } finally {
       setUploading(false)
     }

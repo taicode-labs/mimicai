@@ -6,8 +6,8 @@ export interface RunRequestMetricRow {
   readonly latencyMs: number | null
   readonly gatewayLatencyMs: number | null
   readonly totalMs: number
-  readonly inputTokens: number | null
-  readonly outputTokens: number | null
+  readonly inputUnits: number | null
+  readonly outputUnits: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly concurrency: number | null
@@ -42,9 +42,9 @@ export interface RunSummaryMetrics {
   errorRate: number
   durationMs: number
   requestsPerSecond: number
-  inputTokens: number
-  outputTokens: number
-  totalTokens: number
+  inputUnits: number
+  outputUnits: number
+  totalUnits: number
   expectedLatencyMs: number
   expectedGenerationSpeed: number
   baselineP50Ms: number | null
@@ -189,8 +189,8 @@ export function summarizeRunRequests(
       ))
   const failed = formal.length - successful.length
   const baselineFailed = baseline.length - successfulBaseline.length
-  const inputTokens = successful.reduce((sum, row) => sum + (row.inputTokens ?? 0), 0)
-  const outputTokens = successful.reduce((sum, row) => sum + (row.outputTokens ?? 0), 0)
+  const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
+  const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
 
   return {
     total: formal.length,
@@ -199,9 +199,9 @@ export function summarizeRunRequests(
     errorRate: formal.length === 0 ? 0 : failed / formal.length,
     durationMs,
     requestsPerSecond: durationMs <= 0 ? 0 : round(formal.length / (durationMs / 1000), 2) ?? 0,
-    inputTokens,
-    outputTokens,
-    totalTokens: inputTokens + outputTokens,
+    inputUnits,
+    outputUnits,
+    totalUnits: inputUnits + outputUnits,
     expectedLatencyMs: expected.latencyMs,
     expectedGenerationSpeed: expected.generationSpeed,
     baselineP50Ms: percentile(baselineDurations, 0.5),

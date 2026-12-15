@@ -1,28 +1,27 @@
 import type React from 'react'
 import { useEffect } from 'react'
-import { GithubIcon, SearchIcon } from 'lucide-react'
+import { GithubIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  ColorThemeSwitcher,
   ThemeSwitcher,
   useSidebar,
 } from '@taicode/common-web/ui'
 import { useRoutePath } from '@taicode/common-web/core'
-import { useCommandPalette } from '@taicode/common-web/components/command-palette'
+import { CommandPaletteTrigger } from '@taicode/common-web/components/command-palette'
 import { ManageSidebarNavigation } from '@taicode/common-web/components/manage-sidebar-navigation'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 
 import { PROJECT_INFO } from '@root/project-info'
 
-import { ColorThemeSwitcher } from './color-theme-switcher'
 import { navigationGroups } from './navigation'
 
 export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
   const { ...props } = params
   const pathname = useRoutePath()
-  const commandPalette = useCommandPalette()
   const { isMobile, setOpenMobile } = useSidebar()
 
   useEffect(() => {
@@ -42,17 +41,7 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
         </div>
       </SidebarHeader>
       <div className="px-3 pb-2">
-        <button
-          type="button"
-          onClick={commandPalette.open}
-          className="flex h-(--control-sm) w-full items-center gap-2 rounded-(--radius-ui-md) bg-card px-2.5 text-left text-ui-sm text-muted-foreground shadow-[0_0_0_1px_var(--cf-line-overlay),0_1px_2px_rgb(0_0_0/0.05)] outline-none transition-colors duration-(--motion-fast) hover:bg-(--cf-surface-recessed) focus-visible:ring-2 focus-visible:ring-ring"
-          aria-haspopup="dialog"
-          aria-expanded={commandPalette.isOpen}
-        >
-          <SearchIcon className="size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate">快速搜索...</span>
-          <kbd className="shrink-0 rounded-(--radius-ui-xs) border border-border bg-muted px-1.5 py-0.5 text-ui-2xs text-muted-foreground">⌘K</kbd>
-        </button>
+        <CommandPaletteTrigger />
       </div>
       <SidebarContent>
         <ManageSidebarNavigation

@@ -1,14 +1,15 @@
 import { performance } from 'node:perf_hooks'
 
-import { parseSseText } from '@helpers/sse'
+import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
 import { round } from '@helpers/stats'
 import type { ReplayEntry } from '@helpers/types'
-import { estimateTokens } from '@helpers/usage'
+import { estimateUnits } from '@helpers/usage'
 import {
   BASELINE_HEADER,
   buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
+  getProtocolAdapter,
   inspectProtocolRequest,
   MIMICAI_GENERATION_SPEED_HEADER,
   MIMICAI_GENERATION_SPEED_JITTER_HEADER,
@@ -26,6 +27,11 @@ interface RequestFailure {
   readonly code: string
   readonly name: string
   readonly message: string
+}
+
+interface BaselineValidation {
+  readonly errorCode: string | null
+  readonly issues: readonly string[]
 }
 
 function errorInfo(error: unknown, aborted: boolean): RequestFailure {
@@ -54,6 +60,55 @@ function bodyRecord(value: unknown): Record<string, unknown> | null {
 
 function serializeBody(body: unknown): string {
   return JSON.stringify(body)
+}
+
+function responseHeader(
+  headers: Record<string, string | string[] | undefined>,
+  name: string,
+): string {
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== name.toLowerCase()) continue
+    return Array.isArray(value) ? value.join(', ') : value ?? ''
+  }
+  return ''
+}
+
+function validateBaselineResponse(input: {
+  readonly protocol: string
+  readonly streaming: boolean
+  readonly headers: Record<string, string | string[] | undefined>
+  readonly text: string
+}): BaselineValidation {
+  const issues: string[] = []
+  const expectedContentType = input.streaming ? 'text/event-stream' : 'application/json'
+  const contentType = responseHeader(input.headers, 'content-type').toLowerCase()
+
+  if (responseHeader(input.headers, BASELINE_HEADER).trim() !== '1') {
+    issues.push('BASELINE_HEADER_INVALID')
+  }
+  if (!contentType.includes(expectedContentType)) {
+    issues.push('BASELINE_CONTENT_TYPE_INVALID')
+  }
+
+  try {
+    const observation = input.streaming
+      ? parseProtocolResponse(input.protocol, {
+          streaming: true,
+          stream: parseSseText(input.text.trim()),
+        })
+      : parseProtocolResponse(input.protocol, {
+          streaming: false,
+          body: JSON.parse(input.text) as unknown,
+        })
+    if (observation.text.trim() !== 'ok') issues.push('BASELINE_BODY_INVALID')
+  } catch {
+    issues.push('BASELINE_BODY_INVALID')
+  }
+
+  return {
+    errorCode: issues[0] ?? null,
+    issues,
+  }
 }
 
 function baseHeaders(
@@ -119,11 +174,11 @@ export function simulatedLatencyMs(input: {
   readonly streaming: boolean
   readonly expectedLatencyMs: number
   readonly expectedGenerationSpeed: number
-  readonly outputTokens: number | null
+  readonly outputUnits: number | null
 }): number {
-  if (input.streaming || input.outputTokens === null) return input.expectedLatencyMs
+  if (input.streaming || input.outputUnits === null) return input.expectedLatencyMs
   return input.expectedLatencyMs
-    + (input.outputTokens / Math.max(0.001, input.expectedGenerationSpeed)) * 1000
+    + (input.outputUnits / Math.max(0.001, input.expectedGenerationSpeed)) * 1000
 }
 
 export async function executeFormalRequest(input: {
@@ -136,6 +191,7 @@ export async function executeFormalRequest(input: {
   readonly dispatcher: Dispatcher
 }): Promise<ExecutedRequest> {
   const { target, entries, executionId, index, baselineLatencyMs, signal, dispatcher } = input
+  const streamingAdapter = target.streaming ? getProtocolAdapter(target.protocol) : null
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
@@ -165,22 +221,59 @@ export async function executeFormalRequest(input: {
     })
 
     let firstChunkMs: number | null = null
+    let firstUnitMs: number | null = null
+    let lastChunkMs: number | null = null
+    let sseRemainder = ''
+    const sseDecoder = target.streaming ? new TextDecoder() : null
     const chunks: Buffer[] = []
     for await (const chunk of response.body) {
       const buffer = Buffer.from(chunk)
-      if (firstChunkMs === null && buffer.byteLength > 0) {
-        firstChunkMs = Math.max(0, Math.round(performance.now() - started))
+      if (buffer.byteLength > 0) {
+        const arrivedMs = Math.max(0, Math.round(performance.now() - started))
+        firstChunkMs ??= arrivedMs
+        lastChunkMs = arrivedMs
+
+        if (sseDecoder !== null) {
+          const decoded = sseDecoder.decode(buffer, { stream: true })
+          const drained = drainCompleteSseEvents(sseRemainder + decoded)
+          sseRemainder = drained.remainder
+          if (
+            firstUnitMs === null
+            && streamingAdapter !== null
+            && drained.events.some((event) => streamingAdapter.sseEventWeight(event) > 0)
+          ) {
+            firstUnitMs = arrivedMs
+          }
+        }
       }
       chunks.push(buffer)
     }
     const finishedTime = new Date()
     const totalMs = Math.max(0, Math.round(performance.now() - started))
+    if (sseDecoder !== null) {
+      const pending = sseRemainder + sseDecoder.decode()
+      if (
+        firstUnitMs === null
+        && pending.trim() !== ''
+        && streamingAdapter !== null
+        && parseSseText(pending).some((event) => streamingAdapter.sseEventWeight(event) > 0)
+      ) {
+        firstUnitMs = lastChunkMs ?? totalMs
+      }
+    }
     const raw = Buffer.concat(chunks)
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
     const statusCode = response.statusCode
     const ok = statusCode >= 200 && statusCode < 300
-    const latencyMs = target.streaming ? firstChunkMs ?? totalMs : totalMs
+    const latencyMs = target.streaming ? firstUnitMs ?? firstChunkMs ?? totalMs : totalMs
+    const latencySource = !target.streaming
+      ? 'response_complete'
+      : firstUnitMs !== null
+        ? 'first_unit'
+        : firstChunkMs !== null
+          ? 'first_chunk'
+          : 'response_complete'
     const { usage, fallbackText } = ok
       ? usageOfResponse(target.protocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
@@ -188,21 +281,21 @@ export async function executeFormalRequest(input: {
       path: payload.path,
       body: payload.body,
     }).text
-    const inputTokens = ok ? usage?.inputTokens ?? estimateTokens(requestText) : null
-    const outputTokens = ok ? usage?.outputTokens ?? estimateTokens(fallbackText) : null
+    const inputUnits = ok ? usage?.inputUnits ?? estimateUnits(requestText) : null
+    const outputUnits = ok ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
     const generationMs = latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
-    const generationSpeed = target.streaming && ok && outputTokens !== null && generationMs > 0
-      ? round(outputTokens / (generationMs / 1000), 3)
+    const generationSpeed = target.streaming && ok && outputUnits !== null && generationMs > 0
+      ? round(outputUnits / (generationMs / 1000), 3)
       : null
-    const throughputSpeed = ok && inputTokens !== null && outputTokens !== null && generationMs > 0
-      ? round((inputTokens + outputTokens) / (generationMs / 1000), 3)
+    const throughputSpeed = ok && inputUnits !== null && outputUnits !== null && generationMs > 0
+      ? round((inputUnits + outputUnits) / (generationMs / 1000), 3)
       : null
     const simulatedLatency = ok
       ? simulatedLatencyMs({
           streaming: target.streaming,
           expectedLatencyMs: target.expectedLatencyMs,
           expectedGenerationSpeed: target.expectedGenerationSpeed,
-          outputTokens,
+          outputUnits,
         })
       : target.expectedLatencyMs
     const gatewayLatencyMs = ok
@@ -222,8 +315,8 @@ export async function executeFormalRequest(input: {
       baselineLatencyMs,
       gatewayLatencyMs,
       totalMs,
-      inputTokens,
-      outputTokens,
+      inputUnits,
+      outputUnits,
       generationSpeed,
       throughputSpeed,
       errorCode: ok ? null : `HTTP_${statusCode}`,
@@ -232,7 +325,7 @@ export async function executeFormalRequest(input: {
         cassetteName: payload.entry?.cassetteName ?? null,
         cassetteEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        latencySource: target.streaming ? 'first_chunk' : 'response_complete',
+        latencySource,
         simulatedLatencyMs: Math.round(simulatedLatency),
       },
     }
@@ -252,8 +345,8 @@ export async function executeFormalRequest(input: {
       baselineLatencyMs,
       gatewayLatencyMs: null,
       totalMs: Math.max(0, Math.round(performance.now() - started)),
-      inputTokens: null,
-      outputTokens: null,
+      inputUnits: null,
+      outputUnits: null,
       generationSpeed: null,
       throughputSpeed: null,
       errorCode: failure.code,
@@ -302,11 +395,23 @@ export async function executeBaselineRequest(input: {
       dispatcher,
       signal,
     })
-    let responseBytes = 0
-    for await (const chunk of response.body) responseBytes += Buffer.byteLength(chunk)
+    const chunks: Buffer[] = []
+    for await (const chunk of response.body) chunks.push(Buffer.from(chunk))
     const finishedTime = new Date()
     const durationMs = Math.max(0, Math.round(performance.now() - started))
-    const ok = response.statusCode >= 200 && response.statusCode < 300
+    const raw = Buffer.concat(chunks)
+    const responseBytes = raw.byteLength
+    const text = raw.toString('utf8')
+    const statusOk = response.statusCode >= 200 && response.statusCode < 300
+    const validation = statusOk
+      ? validateBaselineResponse({
+          protocol: target.protocol,
+          streaming: target.streaming,
+          headers: response.headers,
+          text,
+        })
+      : { errorCode: null, issues: [] }
+    const ok = statusOk && validation.errorCode === null
     return {
       startedTime,
       finishedTime,
@@ -320,15 +425,18 @@ export async function executeBaselineRequest(input: {
       baselineLatencyMs: null,
       gatewayLatencyMs: null,
       totalMs: durationMs,
-      inputTokens: null,
-      outputTokens: null,
+      inputUnits: null,
+      outputUnits: null,
       generationSpeed: null,
       throughputSpeed: null,
-      errorCode: ok ? null : `HTTP_${response.statusCode}`,
+      errorCode: statusOk ? validation.errorCode : `HTTP_${response.statusCode}`,
       details: {
         executionId,
         baselineHeader: BASELINE_HEADER,
         responseContentType: String(response.headers['content-type'] ?? ''),
+        baselineResponseHeader: responseHeader(response.headers, BASELINE_HEADER),
+        baselineValidationIssues: validation.issues,
+        baselineResponsePreview: text.slice(0, 200),
       },
     }
   } catch (error) {
@@ -346,8 +454,8 @@ export async function executeBaselineRequest(input: {
       baselineLatencyMs: null,
       gatewayLatencyMs: null,
       totalMs: Math.max(0, Math.round(performance.now() - started)),
-      inputTokens: null,
-      outputTokens: null,
+      inputUnits: null,
+      outputUnits: null,
       generationSpeed: null,
       throughputSpeed: null,
       errorCode: failure.code,

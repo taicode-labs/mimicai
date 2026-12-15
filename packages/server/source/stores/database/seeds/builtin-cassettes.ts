@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { SystemError } from '@errors'
 import { resolveDataDirectory } from '@helpers/data-directory'
 import { sha256Buffer } from '@helpers/dataset'
 import { formatSseEvents } from '@helpers/sse'
@@ -40,13 +41,21 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
     }
     const catalogEntry = index.datasets?.find((item) => item.id === BUILTIN_SELF_TEST_CASSETTE_ID)
     if (catalogEntry === undefined) {
-      throw new Error(`内置数据索引缺少 ${BUILTIN_SELF_TEST_CASSETTE_ID}`)
+      throw new SystemError(
+        'UNKNOWN_ERROR',
+        { module: 'seed', operation: 'builtinCassettes' },
+        `内置数据索引缺少 ${BUILTIN_SELF_TEST_CASSETTE_ID}`,
+      )
     }
 
     const bytes = await readFile(join(dataDir, catalogEntry.file))
     const checksum = sha256Buffer(bytes)
     if (checksum !== catalogEntry.sha256.toLowerCase()) {
-      throw new Error(`内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 校验失败`)
+      throw new SystemError(
+        'UNKNOWN_ERROR',
+        { module: 'seed', operation: 'builtinCassettes' },
+        `内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 校验失败`,
+      )
     }
 
     const file = JSON.parse(bytes.toString('utf8')) as {
@@ -61,7 +70,11 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
       || file.protocol !== catalogEntry.protocol
       || file.version !== catalogEntry.version
     ) {
-      throw new Error(`内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 的元数据与索引不一致`)
+      throw new SystemError(
+        'UNKNOWN_ERROR',
+        { module: 'seed', operation: 'builtinCassettes' },
+        `内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 的元数据与索引不一致`,
+      )
     }
 
     const parsed = parseImportEntries(file.entries)

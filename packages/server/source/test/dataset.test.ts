@@ -23,7 +23,7 @@ describe('dataset management', () => {
 
     const body = response.json<{
       data: {
-        protocols: Array<{ id: string }>
+        total: number
         list: Array<{
           name: string
           origin: string
@@ -37,6 +37,7 @@ describe('dataset management', () => {
         }>
       }
     }>()
+    expect(body.data.total).toBe(body.data.list.length)
     expect(body.data.list).toHaveLength(32)
     expect(body.data.list.map((item) => item.name)).toContain('openai-chat-demo')
     expect(body.data.list.map((item) => item.name)).toEqual(expect.arrayContaining([
@@ -60,12 +61,22 @@ describe('dataset management', () => {
       'google-gemini-agent-cache',
       'google-gemini-agent-heavy',
     ]))
-    expect(body.data.protocols.map((item) => item.id)).toEqual([
+    const protocols = await testApp.app.inject({ method: 'POST', url: '/protocol/list', payload: {} })
+    expect(protocols.statusCode).toBe(200)
+    expect(protocols.json<{ data: { total: number; list: Array<{ id: string }> } }>().data).toMatchObject({
+      total: 4,
+    })
+    expect(protocols.json<{ data: { list: Array<{ id: string }> } }>().data.list.map((item) => item.id)).toEqual([
       'openai-chat',
       'openai-responses',
       'anthropic-messages',
       'google-gemini',
     ])
+
+    const source = await testApp.app.inject({ method: 'POST', url: '/dataset/source/get', payload: {} })
+    expect(source.statusCode).toBe(200)
+    expect(source.json<{ data: { officialConfigured: boolean } }>().data.officialConfigured).toBe(false)
+
     expect(body.data.list.every((item) => item.origin === 'builtin')).toBe(true)
     expect(body.data.list.every((item) => item.protocol !== '' && item.version === '1.0.0')).toBe(true)
     expect(body.data.list.every((item) => /^[a-f0-9]{64}$/.test(item.sha256))).toBe(true)
@@ -97,8 +108,8 @@ describe('dataset management', () => {
     for (const id of ['openai-chat-demo', 'openai-responses-demo', 'anthropic-messages-demo', 'google-gemini-demo']) {
       const install = await testApp.app.inject({
         method: 'POST',
-        url: '/dataset/install',
-        payload: { id, replace: true },
+        url: `/dataset/install/${id}`,
+        payload: { replace: true },
       })
       expect(install.statusCode).toBe(200)
     }
@@ -127,7 +138,7 @@ describe('dataset management', () => {
       method: 'POST',
       url: '/dataset/upload',
       payload: {
-        name: 'custom-responses',
+        name: '  custom-responses  ',
         description: '自定义 Responses 数据',
         protocol: 'openai-responses',
         version: '2.1.0',
@@ -145,6 +156,10 @@ describe('dataset management', () => {
       },
     })
     expect(upload.statusCode).toBe(200)
+    expect(upload.json<{ data: { name: string; entryCount: number } }>().data).toMatchObject({
+      name: 'custom-responses',
+      entryCount: 1,
+    })
 
     const list = await testApp.app.inject({ method: 'POST', url: '/dataset/list', payload: {} })
     const body = list.json<{
@@ -247,5 +262,117 @@ describe('dataset management', () => {
     })
     expect(importUnsupported.statusCode).toBe(400)
     expect(importUnsupported.json<{ status: string }>().status).toBe('UNSUPPORTED_PROTOCOL')
+  })
+
+  it('returns client errors for malformed nested cassette entries', async () => {
+    const invalidEntries = [
+      [{
+        request: {
+          method: 'POST',
+          path: '/v1/chat/completions',
+        },
+        response: { status: 200, body: {} },
+      }],
+      [{
+        request: {
+          method: 'POST',
+          path: '/v1/chat/completions',
+          body: { model: 'mimicai-test' },
+        },
+        response: {
+          status: 200,
+          stream: [{ data: 123 }],
+        },
+      }],
+    ]
+
+    for (const [index, entries] of invalidEntries.entries()) {
+      for (const [url, prefix] of [
+        ['/dataset/upload', `invalid-dataset-${index}`],
+        ['/cassette/import', `invalid-cassette-${index}`],
+      ] as const) {
+        const response = await testApp.app.inject({
+          method: 'POST',
+          url,
+          payload: {
+            name: prefix,
+            protocol: 'openai-chat',
+            entries,
+          },
+        })
+        expect(response.statusCode).toBe(400)
+        expect(response.json<{ status: string }>().status).toBe('INVALID_CASSETTE_ENTRY')
+      }
+    }
+
+    const blankName = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/upload',
+      payload: {
+        name: '   ',
+        entries: [{
+          request: { method: 'POST', path: '/v1/chat/completions', body: {} },
+          response: { status: 200, body: {} },
+        }],
+      },
+    })
+    expect(blankName.statusCode).toBe(400)
+  })
+
+  it('exposes cassette stats and entry detail as independent get resources', async () => {
+    const statsBefore = await testApp.app.inject({ method: 'POST', url: '/cassette/stats/get', payload: {} })
+    expect(statsBefore.statusCode).toBe(200)
+    const before = statsBefore.json<{ data: { cassettes: number; entries: number; sessions: number } }>().data
+
+    const save = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: {
+        name: 'entry-detail-api',
+        protocol: 'openai-chat',
+        replace: true,
+        entries: [{
+          request: {
+            method: 'POST',
+            path: '/v1/chat/completions',
+            body: { model: 'entry-detail-model', messages: [{ role: 'user', content: 'ping' }] },
+          },
+          response: { status: 200, body: { id: 'chatcmpl-entry-detail' } },
+          usage: { inputUnits: 3, outputUnits: 5 },
+        }],
+      },
+    })
+    expect(save.statusCode).toBe(200)
+
+    const stats = await testApp.app.inject({ method: 'POST', url: '/cassette/stats/get', payload: {} })
+    expect(stats.statusCode).toBe(200)
+    const after = stats.json<{ data: { cassettes: number; entries: number; sessions: number } }>().data
+    expect(after.cassettes).toBe(before.cassettes + 1)
+    expect(after.entries).toBe(before.entries + 1)
+    expect(after.sessions).toBe(before.sessions + 1)
+
+    const entries = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/entry/query/entry-detail-api',
+      payload: { filter: {}, paging: { index: 1, size: 10 } },
+    })
+    expect(entries.statusCode).toBe(200)
+    const entryId = entries.json<{ data: { list: Array<{ id: string }> } }>().data.list[0]?.id
+    expect(entryId).toBeTypeOf('string')
+
+    const detail = await testApp.app.inject({
+      method: 'POST',
+      url: `/cassette/entry/get/${String(entryId)}`,
+      payload: {},
+    })
+    expect(detail.statusCode).toBe(200)
+    const data = detail.json<{ data: Record<string, unknown> }>().data
+    expect(data).toMatchObject({
+      id: entryId,
+      cassetteName: 'entry-detail-api',
+      protocol: 'openai-chat',
+      usage: { inputUnits: 3, outputUnits: 5, totalUnits: 8 },
+    })
+    expect(data.entry).toBeUndefined()
   })
 })

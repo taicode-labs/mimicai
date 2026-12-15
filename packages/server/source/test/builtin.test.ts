@@ -103,32 +103,30 @@ describe('built-in self-test', () => {
 
     const updateTask = await testApp.app.inject({
       method: 'POST',
-      url: '/test/task/update',
-      payload: { taskId: 'self-test', name: 'changed' },
+      url: '/test/task/update/self-test',
+      payload: { name: 'changed' },
     })
     expect(updateTask.statusCode).toBe(400)
     expect(updateTask.body).toContain('BUILT_IN_TASK_READ_ONLY')
 
     const deleteTask = await testApp.app.inject({
       method: 'POST',
-      url: '/test/task/delete',
-      payload: { taskId: 'self-test' },
+      url: '/test/task/delete/self-test',
     })
     expect(deleteTask.statusCode).toBe(400)
     expect(deleteTask.body).toContain('BUILT_IN_TASK_READ_ONLY')
 
     const updateGateway = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/update',
-      payload: { gatewayId: 'system-mimicai', description: 'changed' },
+      url: '/gateway/update/system-mimicai',
+      payload: { description: 'changed' },
     })
     expect(updateGateway.statusCode).toBe(400)
     expect(updateGateway.body).toContain('BUILT_IN_GATEWAY_READ_ONLY')
 
     const deleteGateway = await testApp.app.inject({
       method: 'POST',
-      url: '/gateway/delete',
-      payload: { gatewayId: 'system-mimicai' },
+      url: '/gateway/delete/system-mimicai',
     })
     expect(deleteGateway.statusCode).toBe(400)
     expect(deleteGateway.body).toContain('BUILT_IN_GATEWAY_READ_ONLY')
@@ -137,8 +135,7 @@ describe('built-in self-test', () => {
   it('runs the built-in self-test through the regular protocol path for at least 20 seconds', async () => {
     const run = await testApp.app.inject({
       method: 'POST',
-      url: '/test/task/run',
-      payload: { taskId: 'self-test' },
+      url: '/test/task/run/self-test',
     })
     expect(run.statusCode).toBe(200)
     const runId = run.json<{ data: { runId: string } }>().data.runId
@@ -147,8 +144,7 @@ describe('built-in self-test', () => {
     for (let attempt = 0; attempt < 180; attempt += 1) {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: '/test/run/get',
-        payload: { runId },
+        url: `/test/run/get/${runId}`,
       })
       detail = response.json<TestRunDetail>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break

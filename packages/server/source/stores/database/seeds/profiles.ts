@@ -5,19 +5,19 @@ import type { Database } from '../types'
 const PROFILES = [
   {
     name: 'fast',
-    description: '延迟 300ms，生成速度 80 tokens/s，适合观察网关在高吞吐下的转发开销',
+    description: '低延迟、高速生成，适合观察网关在高吞吐下的转发开销',
     latencyMs: 300,
     generationSpeed: 80,
   },
   {
     name: 'balanced',
-    description: '延迟 800ms，生成速度 40 tokens/s，默认的通用模拟节奏',
+    description: '均衡的延迟与生成节奏，适合作为通用基准',
     latencyMs: 800,
     generationSpeed: 40,
   },
   {
     name: 'slow',
-    description: '延迟 1500ms，生成速度 15 tokens/s，适合观察长尾与超时行为',
+    description: '较长延迟与较慢生成，适合观察长尾与超时行为',
     latencyMs: 1500,
     generationSpeed: 15,
   },

@@ -25,21 +25,42 @@ MimicAI 是一个部署在 AI 网关上游位置的录制回放模拟器，也�
 
 指标名称在 Prisma schema、服务端 API、OpenAPI 客户端、导出和界面中保持一致，使用模型供应商中立的语义，不绑定某类模型专有术语。
 
+`TestRunBaselineRequest`、`TestRunWarmupRequest`、`TestRunTestRequest`、
+`MonitorBaselineSample`、`MonitorTestSample` 与 MimicAI 自己的 `CassetteEntry.usage` 只保存
+`inputUnits` / `outputUnits` / `totalUnits`。OpenAI 的 `prompt_tokens`、Anthropic 的
+`input_tokens`、Gemini 的 `promptTokenCount` 等字段只存在于协议适配器的原始响应边界，
+由适配器映射为统一计量后再进入数据库和指标。
+
+协议描述额外声明展示语义：
+
+```ts
+measurement: {
+  usageUnit: 'token',          // 机器可读的中立单位标识
+  usageLabel: 'Token',         // 用户可见的计量单位
+  latencyLabel: '响应延迟',
+  streamingLatencyLabel: '首包延迟 (TTFT)',
+}
+```
+
+数据库和事实表仍只保存 `inputUnits` / `outputUnits` / `totalUnits` 与毫秒数值。Web、报告和导出
+通过协议描述解释单位，因此支持 Token 的协议显示 `Token/s`，未来使用字符、图片或其他计量的协议
+只需在自己的适配器中声明语义，不需要修改数据库字段或前端条件分支。
+
 | 概念 | 字段 | 定义 |
 | --- | --- | --- |
-| 延迟 | `latencyMs` | 流式请求从发出到收到第一段非空响应的耗时；非流式请求为完整响应到达的耗时。 |
+| 延迟 | `latencyMs` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入 TTFT；非流式请求为完整响应到达的耗时。 |
 | 总耗时 | `totalMs` | 请求从发出到响应完全读取的耗时。 |
-| 生成速度 | `generationSpeed` | 流式成功请求的 `outputTokens / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
-| 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputTokens + outputTokens) / 生成阶段秒数`，用于衡量排除首段延迟后的 token 处理速度。 |
+| 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
+| 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / 生成阶段秒数`，用于衡量排除首段延迟后的内容处理速度。 |
 | 模拟延迟 | `simulatedLatencyMs` | MimicAI 按任务或监控配置主动注入的延迟，保存在请求 `details`。 |
-| 基础延迟 | `baselineLatencyMs` | 同协议最小合法探测经过目标网关的往返耗时；默认取当前探测批次的 P50。 |
+| 基础延迟 | `baselineLatencyMs` | 同协议最小合法探测经过目标网关的往返耗时；取本批次前最后一次成功探测。 |
 | 网关延迟 | `gatewayLatencyMs` | 扣除 MimicAI 模拟延迟和基础延迟后的目标网关校正延迟。 |
 | 请求吞吐 | `requestsPerSecond` | 测试运行正式请求数除以运行有效耗时，仅用于报告汇总。 |
 
 ### 计算公式
 
 ```text
-baselineP50Ms = P50(成功基础探测的 totalMs)
+batchBaselineLatencyMs = 本批次前最后一次成功探测的 totalMs
 
 streaming:
   simulatedLatencyMs = expectedLatencyMs
@@ -47,25 +68,25 @@ streaming:
 nonStreaming:
   simulatedLatencyMs =
     expectedLatencyMs
-    + outputTokens / expectedGenerationSpeed * 1000
+    + outputUnits / expectedGenerationSpeed * 1000
 
 gatewayLatencyMs =
-  max(0, round(latencyMs - simulatedLatencyMs - baselineP50Ms))
+  max(0, round(latencyMs - simulatedLatencyMs - batchBaselineLatencyMs))
 
 generationSpeed =
-  streaming && outputTokens != null && totalMs > latencyMs
-    ? round(outputTokens / ((totalMs - latencyMs) / 1000), 3)
+  streaming && outputUnits != null && totalMs > latencyMs
+    ? round(outputUnits / ((totalMs - latencyMs) / 1000), 3)
     : null
 
 throughputSpeed =
-  inputTokens != null && outputTokens != null && totalMs > latencyMs
-    ? round((inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000), 3)
+  inputUnits != null && outputUnits != null && totalMs > latencyMs
+    ? round((inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000), 3)
     : null
 ```
 
-- 缺少 `baselineP50Ms` 时按 `0` 校正，并在详情中标注基础探测缺失。
+- 缺少本批次有效探测时沿用上一个有效值；从未取得有效基线时按 `0` 校正并标记。
 - 非流式请求的 `latencyMs` 等于 `totalMs`，没有独立的生成阶段，因此生成速度与吞吐速度均为空。
-- `inputTokens` 与 `outputTokens` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
+- `inputUnits` 与 `outputUnits` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
 - 失败请求不计算网关延迟与速度，保留错误码、请求/响应大小、总耗时和诊断 `details`。
 - 原始延迟与校正后网关延迟始终同时保存，便于审计校正过程。
 
@@ -164,7 +185,7 @@ interface ExecutionTarget {
 - 时间：`startedTime`、`finishedTime`；
 - 请求：`method`、`path`、`requestBytes`；
 - 响应：`statusCode`、`responseBytes`、`ok`、`errorCode`；
-- 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`inputTokens`、`outputTokens`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
+- 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
 - 扩展诊断：`details`。
 
 ### 回放来源与协议合成
@@ -180,12 +201,11 @@ interface ExecutionTarget {
 
 1. 创建 `TestRun` 时固化任务、网关、协议、模型、期望节奏和负载配置快照，状态为 `Pending`。
 2. 后台执行器将运行转为 `Running` 并记录开始时间。
-3. 执行 `baselineRequests` 次同协议基础探测，逐条写入 `TestRunRequest(phase=baseline)`。
-4. 以成功基础探测 P50 作为本运行 `baselineLatencyMs`。
-5. 顺序执行 `warmupRequests` 条预热，写入 `phase=warmup`。
-6. 固定并发模式使用 `concurrency` 个 worker 执行 `requestsPerStage` 条正式请求；Turbo 模式从 `concurrency` 开始，每级并发翻倍（不超过 `requestsPerStage` 且最高 200），每级执行 `requestsPerStage` 条请求，当任一级出现失败或平均吞吐速度低于上一级时停止。
-7. 每个请求完成后立即落库，报告按需聚合，不等待最终汇总结果。
-8. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
+3. `baselineRequests > 0` 时，在非空预热批次前执行一次基础探测，再顺序执行预热，分别写入 `TestRunBaselineRequest` 与 `TestRunWarmupRequest`。
+4. 每个正式批次前执行一次基础探测，使用该次成功探测的 `totalMs` 作为本批 `baselineLatencyMs`。
+5. 固定并发模式只有一个正式批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，每一级前重新探测，当任一级出现失败或平均吞吐速度低于上一级时停止。
+6. 每个请求完成后立即落库，报告按需聚合，不等待最终汇总结果。
+7. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
 服务启动时，遗留的 `Pending`、`Running` 运行会被标记为 `Failed` 并注明服务重启中断，避免幽灵运行永久占用任务。
 
@@ -208,7 +228,7 @@ x-mimicai-baseline: 1
 
 因此 `baselineLatencyMs` 反映测试目标与 MimicAI 之间的最小协议链路成本，而不是单独旁路接口的延迟。
 
-网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将任务的 `baselineRequests` 设为 `0` 可关闭探测，此时不扣除基础延迟。
+网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将任务或监控的 `baselineRequests` 设为 `0` 可关闭逐批探测，此时不扣除基础延迟。
 
 ## 6. 协议扩展
 
@@ -293,10 +313,10 @@ interface ProtocolAdapter {
 - 请求：`prompt`、`cassetteId`、`timingProfileId`、`streaming`；
 - 节奏：`intervalMs`、`windowDays`、`timeoutMs`；
 - 期望信息：`expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed`、`expectedGenerationSpeedJitter`；
-- 基础探测：`baselineRequests`、`baselineRefreshSamples`、`baselineLatencyMs`、`samplesSinceBaseline`；
+- 基础探测：`baselineRequests` 作为开关；`baselineLatencyMs` 保存最近一次有效探测；
 - 调度状态：`enabled`、`nextSampleTime`、`lastSampleTime`、`lastStatus`、`lastErrorCode`。
 
-`MonitorSample` 保存每个基础探测和正式样本，包括类型、各自独立的顺序号、计划/开始/结束时间、协议、模型、路径、字节数、状态码、`latencyMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`totalMs`、usage、速度、错误码和 `details`。基础探测与正式样本分别从 `0` 编号，既保持界面可读，也避免基础探测数影响 cassette 轮转位置。
+监控事实按用途拆为 `MonitorBaselineSample` 与 `MonitorTestSample`。基础探测表只保存探测请求需要的耗时、响应和错误字段；正式样本表额外保存期望节奏、基础延迟校正、计量与速度字段。两表分别从 `0` 编号，既保持界面可读，也避免基础探测数影响 cassette 轮转位置。详情 API 读取两表后继续以统一的 `kind=baseline|test` 视图返回，前端契约不随物理拆表改变。
 
 ### 固定网格调度
 
@@ -316,22 +336,21 @@ next = previousGrid + interval
 3. 服务启动时，把已启用但错过游标的监控对齐到当前时间，不补发停机期间样本。
 4. 手动“立即采样”只执行一次即时作业，不移动已启用的自动网格。
 5. 停用后不再自动采样，重新启用会把下一次采样对齐到当前时间并重置基线。
-6. 修改目标入口、模型、cassette、流式方式或基础探测次数时，重置旧基线；已有历史样本不改写。
+6. 修改目标入口、模型、cassette、流式方式或基础探测开关时，重置旧基线；已有历史样本不改写。
 7. 监控与任务一样支持通用 Prompt；未选择 cassette 时按当前协议合成合法响应并应用监控配置的期望节奏。
 
 ### 监控基础探测
 
-1. 首次采样或基线刷新时，执行 `baselineRequests` 次同协议探测并写入 `kind=baseline` 样本。
-2. 取本批成功基础探测的 P50 作为后续正式样本的 `baselineLatencyMs`。
-3. 每完成 `baselineRefreshSamples` 个正式样本刷新一批基础探测。
-4. 基础探测失败时保留此前有效基线，并在详情中标明；尚无有效基线时按 `0` 校正。
-5. 基础探测与正式样本分别保存，成功率、延迟和速度统计只包含 `kind=test`。
+1. `baselineRequests > 0` 时，每个采样批次（含定时采样与立即采样）开始前执行一次同协议探测，写入 `MonitorBaselineSample`。
+2. 使用该次成功探测的 `totalMs` 作为本批正式样本的 `baselineLatencyMs`。
+3. 基础探测失败时保留此前有效基线，并在详情中标明；尚无有效基线时按 `0` 校正。
+4. 基础探测与正式样本分别保存在两张表，成功率、延迟和速度统计只读取 `MonitorTestSample`。
 
 ### 监控失败语义
 
 必须区分两类失败：
 
-| 失败类型 | 是否创建 `MonitorSample` | 状态变化 |
+| 失败类型 | 是否创建正式样本 | 状态变化 |
 | --- | --- | --- |
 | 目标解析失败：缺少网关、缺少协议入口、API Key 无法解密等 | 否 | 更新 `lastStatus=Error`、`lastErrorCode`、`lastSampleTime`，并推进下一次网格 |
 | 已构造请求后的失败：非 2xx、连接错误、超时、取消 | 是 | 创建正式失败样本，更新 `lastStatus=Failed` 与错误码 |
@@ -340,29 +359,29 @@ next = previousGrid + interval
 
 ### 滚动窗口统计
 
-查询监控详情时可指定最近 `windowDays` 天，服务端实时从 `MonitorSample` 聚合：
+查询监控详情时可指定最近 `windowDays` 天，服务端实时合并 `MonitorBaselineSample` 与 `MonitorTestSample` 后聚合：
 
 - 正式样本总数、成功数、失败数、成功率；
 - 基础探测量、基础成功率与基础延迟 P50/P95；
 - 原始延迟、网关延迟的均值/P50/P95；
 - 平均生成速度、平均吞吐速度、端到端总耗时；
-- 输出 token 与请求/响应流量；
+- 输出计量与请求/响应流量；
 - 错误码计数；
 - 自适应时间桶趋势，桶宽在 1 小时到 7 天之间选择，最多 60 个桶；
 - 最近样本预览与基础探测样本。
 
-不维护需要双写的实时汇总表。窗口查询由 `(monitorId, kind, startedTime)` 索引支持；未来数据量达到需要预聚合时，应通过独立异步流程与新 migration 引入。
+不维护需要双写的实时汇总表。窗口查询分别由两张样本表的 `(monitorId, startedTime)` 索引支持；未来数据量达到需要预聚合时，应通过独立异步流程与新 migration 引入。
 
 ### 留存与删除
 
 - `MIMICAI_MONITOR_RETENTION_DAYS` 默认 `90`，同时限制监控可查询窗口上限。
 - 调度器每小时清理早于留存期的样本。
-- 删除监控定义会级联删除该监控拥有的 `MonitorSample`，控制台确认框明确提示。
+- 删除监控定义会级联删除该监控拥有的两张样本表数据，控制台确认框明确提示。
 - 修改监控配置不修改已有样本；已记录样本在留存期内保持事实不变。
 
 ## 8. 报告与导出
 
-报告的数据源是 `TestRunRequest` 逐请求事实。
+报告的数据源是 `TestRunBaselineRequest`、`TestRunWarmupRequest` 与 `TestRunTestRequest` 三张按执行阶段拆分的逐请求事实表。服务层合并后继续以统一 `phase=baseline|warmup|test` 契约返回。
 
 运行中查看：
 
@@ -452,9 +471,12 @@ data/
 | `GatewayEndpoint` | 某网关在某协议下的入口 | `(gatewayId, protocol)` 唯一；随网关删除级联 |
 | `TestTask` | 测试任务定义 | `gatewayEndpointId`、`cassetteId` 使用 `Restrict`，`timingProfileId` 使用 `SetNull`；`mode` 与 `turbo` 分离调度和加压语义 |
 | `TestRun` | 单次运行快照与生命周期 | `config` 固化目标、请求和负载；`taskId`、`gatewayId` 仅作历史筛选且删除后置空 |
-| `TestRunRequest` | 运行内逐请求事实 | `(runId, phase, sequence)` 唯一，保存阶段与校正前后指标 |
+| `TestRunBaselineRequest` | 基础探测请求事实 | `(runId, sequence)` 唯一，只保存探测耗时与响应结果 |
+| `TestRunWarmupRequest` | 预热请求事实 | `(runId, sequence)` 唯一，保存预热计量、校正与速度指标 |
+| `TestRunTestRequest` | 正式压测请求事实 | `(runId, sequence)` 唯一，额外保存并发级别与正式期望指标 |
 | `Monitor` | 持续监控定义与游标 | 与 `TestTask` 使用同一套入口/数据/预设外键策略；`enabled/nextSampleTime` 用于调度 |
-| `MonitorSample` | 监控基础探测与正式样本 | `(monitorId, kind, sequence)` 唯一；随监控定义删除级联 |
+| `MonitorBaselineSample` | 监控基础探测事实 | `(monitorId, sequence)` 唯一；随监控定义删除级联 |
+| `MonitorTestSample` | 监控正式样本事实 | `(monitorId, sequence)` 唯一；保存校正、计量与速度指标；随监控定义删除级联 |
 
 有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`。任务与监控只通过 ID 引用可复用配置；接口解析名称用于展示，运行快照再固化当时的名称与参数。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
 
@@ -465,21 +487,21 @@ data/
 - `TestTask(enabled, nextRunTime)`、`Monitor(enabled, nextSampleTime)`：到期调度查询。
 - `TestTask` / `Monitor` 的 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 索引：外键校验与引用计数。
 - `TestRun(createdTime)`、`TestRun(status)`、`TestRun(taskId, createdTime)`、`TestRun(gatewayId)`：报告列表、过滤与按任务分页。
-- `TestRunRequest(runId, phase, sequence)` 唯一键：分阶段明细顺序与幂等落库。
-- `TestRunRequest(runId, startedTime)`、`TestRunRequest(runId, ok)`：报告时间线与成功统计。
-- `MonitorSample(monitorId, kind, sequence)` 唯一键：各类型样本顺序与幂等落库。
-- `MonitorSample(monitorId, kind, startedTime)`、`MonitorSample(monitorId, startedTime)`：滚动窗口、趋势、基线与详情查询。
-- `MonitorSample(startedTime)`：留存期批量清理。
+- 三张运行请求表的 `(runId, sequence)` 唯一键：各阶段明细顺序与幂等落库。
+- 三张运行请求表的 `(runId, startedTime)`、`(runId, ok)`：报告时间线与成功统计。
+- 两张监控样本表的 `(monitorId, sequence)` 唯一键：各业务样本顺序与幂等落库。
+- 两张监控样本表的 `(monitorId, startedTime)`：滚动窗口、趋势、基线与详情查询。
+- 两张监控样本表的 `(startedTime)`：留存期批量清理。
 
 ### 扩展规则
 
 1. **协议不新增表**：新协议只新增并登记 `ProtocolAdapter`；数据库只保存协议 ID、中性执行定义与逐请求事实，不保存协议参数或自由路径。
-2. **跨协议指标保持中性**：新增模型能力时，优先复用 `latencyMs`、`generationSpeed`、`throughputSpeed`、`outputTokens` 与 `details`，不为供应商新增同义列。
+2. **跨协议指标保持中性**：新增模型能力时，优先复用 `latencyMs`、`generationSpeed`、`throughputSpeed`、`outputUnits` 与 `details`，不为供应商新增同义列。
 3. **任务与监控分域**：新增周期/调度语义时先判断是否属于现有领域；若语义不同，新建领域模型，不向 `TestTask` 堆叠模式字符串。
 4. **事实先落明细**：请求和样本逐条持久化，报告与监控按索引查询；不先引入需要双写一致性的汇总表。
 5. **迁移只前进**：已经推送或发布的 Prisma migration 不改写；数据库结构变化通过新 migration 完成。
 6. **运行时无旧兼容层**：当前代码、接口、导出和界面只暴露最终语义字段；不为已移除页面、旧路由或旧字段保留静默别名。
-7. **配置与事实分离**：配置修改只影响后续执行；历史 `TestRun`、`TestRunRequest` 与 `MonitorSample` 不因任务或网关改名而重写。
+7. **配置与事实分离**：配置修改只影响后续执行；历史运行请求、监控样本与 `TestRun` 不因任务或网关改名而重写。
 8. **显式删除拥有关系**：删除监控定义会同时删除其样本；这是明确的用户操作，不通过“保留历史”口径掩盖。
 9. **时间统一**：所有时间使用带时区语义的 `DateTime`，API 输出 ISO 8601 字符串。
 
@@ -597,9 +619,9 @@ data/
 | 25 | 概览展示指标、流程示意图和接入说明 | 控制台 | `/overview`、`OverviewPage`、接入步骤与上游地址复制 |
 | 26 | 删除多余的请求观测页 | 最终信息架构 | 路由、导航与 `/replay/summary/get` 均已移除，测试覆盖 404 |
 | 27 | 基础延迟不使用单独空接口 | 基础探测 | 正式协议路径 + `x-mimicai-baseline: 1` + `ProtocolAdapter` |
-| 28 | 报告展示基础探测曲线并自动扣除 | 报告与指标 | `TestRunRequest`、`benchmark` 汇总、报告图表 |
-| 29 | 任务前测 nop 空状态延迟用于校准 | 基础探测 | 同协议最小合法探测批次与 P50 校正 |
-| 30 | 逐请求记录详细信息并支持运行中实时查看 | 报告架构 | `TestRunRequest` 即时写入、按需聚合、详情页轮询 |
+| 28 | 报告展示基础探测曲线并自动扣除 | 报告与指标 | `TestRunBaselineRequest`、`benchmark` 汇总、报告图表 |
+| 29 | 每个非空请求批次前探测一次用于实时校准 | 基础探测 | 预热/正式批次与 turbo 每一级前执行同协议探测 |
+| 30 | 逐请求记录详细信息并支持运行中实时查看 | 报告架构 | 按阶段拆分的事实表即时写入、按需聚合、详情页轮询 |
 | 31 | 报告使用独立页面，运行中也可查看 | 控制台 | `/reports/:runId`、`ReportDetailPage` |
 | 32 | 运行任务后自动跳转到对应报告 | 任务交互 | `/tasks` 调用 `/test/task/run` 后导航到 `/reports/:runId` |
 | 33 | 处理中的报告自动无感刷新 | 实时报告 | 列表/详情轮询与请求序号隔离，不闪屏重载 |
@@ -616,7 +638,7 @@ data/
 | 44 | 主题名不使用第三方品牌词 | 主题设置 | 主题显示为 `Neutral`、`Blue` |
 | 45 | 主题弹窗过宽、恢复默认位置尴尬 | 主题设置 | 紧凑宽度、仅在非默认主题时显示底部操作 |
 | 46 | 项目说明不单独占页面，侧栏直达开源仓库 | 控制台 | 侧栏「开源仓库」外链、`project-info.ts` |
-| 47 | 新增实时监控，均匀采样并统计最近 `n` 天 | 实时监控 | `Monitor`、`MonitorSample`、固定网格调度、滚动窗口 API |
+| 47 | 新增实时监控，均匀采样并统计最近 `n` 天 | 实时监控 | `Monitor`、两类监控样本表、固定网格调度、滚动窗口 API |
 | 48 | 实时监控应有独立列表与趋势详情 | 控制台 | `/monitors`、`/monitors/:monitorId`、监控图表与样本表 |
 | 49 | 实时监控支持启停、编辑、立即采样与删除 | 监控管理 | `/test/monitor/*`、监控控制器与确认弹窗 |
 | 50 | 服务停机或超时不补发积压请求 | 固定网格调度 | `nextGridTime()`、`reconcileSchedules()`、监控测试 |
@@ -627,13 +649,14 @@ data/
 | 55 | 任务和监控配置的期望节奏必须真实作用于模拟数据面 | 统一请求执行 | 执行器显式发送 `x-mimicai-latency-ms`、`x-mimicai-generation-speed`；合成回放端到端测试校验延迟与生成速度 |
 | 56 | 新建任务和监控应优先生成可直接使用的协议默认值 | 控制台分步表单 | `defaultGatewayEndpoint()`：优先包含 `openai-chat` 的第一个网关，否则第一个可用入口 |
 | 57 | 后台轮询不得重置已打开的编辑表单或打断用户输入 | 控制台异步刷新 | 监控弹窗仅按打开状态与编辑目标初始化，详情轮询保留当前步骤与字段 |
-| 58 | 吞吐速度应包含输入与输出 token，并扣除首段延迟 | 指标语义 | `inputTokens`、`throughputSpeed`、报告与监控统计 |
+| 58 | 吞吐速度应包含输入与输出计量，并扣除首段延迟 | 指标语义 | `inputUnits`、`throughputSpeed`、报告与监控统计 |
 | 59 | 测试任务支持 Turbo 阶梯压测以找出最大负载能力 | 压测执行 | `TestTask.turbo`、阶梯并发执行、停止判定与 Turbo 报告汇总 |
 | 60 | 任务、监控通过稳定 ID 引用可复用配置，不保存脆弱名称关系 | 数据库设计 | `gatewayEndpointId`、`cassetteId`、`timingProfileId` 外键；名称仅作为视图或运行快照 |
 | 61 | 任务与监控表格拆分协议、请求参数和状态 | 控制台表格 | 协议独立列、请求配置 `{...}` 展开、完成状态独立列 |
 | 62 | 报告与监控图表合并同类指标并允许点击图例切换系列 | 控制台图表 | `InteractiveChartLegend`、合并延迟/速度图表、成功率图表 |
-| 63 | 基础探测与正式样本的顺序号互不干扰 | 监控事实模型 | `MonitorSample(monitorId, kind, sequence)` 唯一，按类型独立编号 |
+| 63 | 基础探测与正式样本的顺序号互不干扰 | 监控事实模型 | 两张样本表各自使用 `(monitorId, sequence)` 唯一键并独立编号 |
 | 64 | 网关、任务和监控分步表单复用同一套步骤导航和完成态语义 | 控制台表单 | 共享 `FormStepNavigation`，仅真实校验通过的步骤显示完成 |
+| 65 | 不同业务用途的数据分表保存，避免多态事实堆进一张宽表 | 数据库设计 | 运行请求按基础、预热、正式拆分三表；监控样本按基础、正式拆分两表；API 合并保持统一视图 |
 
 ## 14. 交付验证基线
 

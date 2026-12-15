@@ -1,23 +1,36 @@
 import { ListTreeIcon } from 'lucide-react'
 
 import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
-import { StatusText } from '@root/base/status-text'
-import { Empty, JsonValueTag } from '@taicode/common-web/components'
+import { ProtocolReference } from '@root/base/reference'
+import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@taicode/common-web/ui'
+import { formatDateTime } from '@taicode/common-base/datetime'
+import { formatMs } from '@taicode/common-base/format'
 
-import {
-  formatDate,
-  formatMs,
-  formatSpeed,
-} from '@root/format'
+import { formatSpeed } from '@root/format'
+import type { MeasurementLabels } from '@root/measurement'
 
 import type { MonitorDetail, MonitorSample } from '@root/services/mimicai'
+
+const SAMPLE_PREVIEW_LIMIT = 20
 
 function kindLabel(kind: MonitorSample['kind']): string {
   return kind === 'baseline' ? '基础探测' : '正式样本'
 }
 
-function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorSample>[] {
+function latestSamples(samples: readonly MonitorSample[]): readonly MonitorSample[] {
+  return [...samples]
+    .sort((left, right) => (
+      right.startedTime.localeCompare(left.startedTime)
+      || right.sequence - left.sequence
+    ))
+    .slice(0, SAMPLE_PREVIEW_LIMIT)
+}
+
+function sampleColumns(
+  baselineMode: boolean,
+  labels: MeasurementLabels,
+): readonly DataTableColumn<MonitorSample>[] {
   return [
     {
       key: 'sample',
@@ -38,7 +51,7 @@ function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorS
       sortValue: (row) => row.startedTime,
       cell: (row) => (
         <span className="whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          {formatDate(row.startedTime)}
+          {formatDateTime(row.startedTime)}
         </span>
       ),
     },
@@ -92,9 +105,9 @@ function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorS
       ) : (
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
-          detail={`原始 ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
-          title="网关延迟 = 原始延迟 - 模拟耗时 - 基础延迟"
-          detailTitle="原始延迟 / 基础延迟"
+          detail={`${labels.latencyLabel} ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
+          title={`网关延迟 = ${labels.latencyLabel} - 模拟耗时 - 基础延迟`}
+          detailTitle={`${labels.latencyLabel} / 基础延迟`}
         />
       ),
     },
@@ -105,17 +118,17 @@ function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorS
       minWidth: 160,
       sortValue: (row) => row.generationSpeed,
       filterValue: (row) => [
-        formatSpeed(row.generationSpeed),
-        formatSpeed(row.throughputSpeed),
+        formatSpeed(row.generationSpeed, labels.speedUnit),
+        formatSpeed(row.throughputSpeed, labels.speedUnit),
       ].join(' '),
       cell: (row) => row.kind === 'baseline' ? (
         <span className="text-ui-xs text-muted-foreground">—</span>
       ) : (
         <TableMetricCell
-          value={formatSpeed(row.generationSpeed)}
-          detail={`吞吐 ${formatSpeed(row.throughputSpeed)}`}
-          title="生成速度按输出 Tokens 计算"
-          detailTitle="吞吐速度按输入 + 输出 Tokens 与生成阶段耗时计算"
+          value={formatSpeed(row.generationSpeed, labels.speedUnit)}
+          detail={`吞吐 ${formatSpeed(row.throughputSpeed, labels.speedUnit)}`}
+          title={`生成速度 = 输出 ${labels.usageLabel} / 生成耗时`}
+          detailTitle={`吞吐速度 =（输入 + 输出 ${labels.usageLabel}）/ 生成耗时`}
         />
       ),
     },
@@ -174,33 +187,38 @@ function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorS
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 152,
+      minWidth: 68,
       defaultHidden: true,
       sortValue: (row) => row.protocol,
       filterValue: (row) => row.protocol,
       cell: (row) => (
-        <span className="block max-w-[200px] truncate font-mono text-ui-xs" title={row.protocol}>
-          {row.protocol}
-        </span>
+        <ProtocolReference
+          protocol={row.protocol}
+          iconOnly
+          fields={[
+            { label: '请求路径', value: row.path, mono: true },
+            { label: '模型', value: row.model, mono: true },
+          ]}
+        />
       ),
     },
     {
-      key: 'inputTokens',
-      header: '输入 Tokens',
+      key: 'inputUnits',
+      header: labels.inputLabel,
       align: 'right',
       minWidth: 104,
       defaultHidden: true,
-      sortValue: (row) => row.inputTokens,
-      cell: (row) => <span className="font-mono">{row.inputTokens ?? '-'}</span>,
+      sortValue: (row) => row.inputUnits,
+      cell: (row) => <span className="font-mono">{row.inputUnits ?? '-'}</span>,
     },
     {
-      key: 'outputTokens',
-      header: '输出 Tokens',
+      key: 'outputUnits',
+      header: labels.outputLabel,
       align: 'right',
       minWidth: 104,
       defaultHidden: true,
-      sortValue: (row) => row.outputTokens,
-      cell: (row) => <span className="font-mono">{row.outputTokens ?? '-'}</span>,
+      sortValue: (row) => row.outputUnits,
+      cell: (row) => <span className="font-mono">{row.outputUnits ?? '-'}</span>,
     },
     {
       key: 'expected',
@@ -212,7 +230,7 @@ function sampleColumns(baselineMode: boolean): readonly DataTableColumn<MonitorS
       cell: (row) => (
         <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
           <span>{formatMs(row.expectedLatencyMs)}</span>
-          <span>{formatSpeed(row.expectedGenerationSpeed)}</span>
+          <span>{formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}</span>
         </div>
       ),
     },
@@ -226,8 +244,9 @@ function SampleTable(props: {
   readonly loading: boolean
   readonly baselineMode: boolean
   readonly emptyDescription: string
+  readonly labels: MeasurementLabels
 }) {
-  const columns = sampleColumns(props.baselineMode)
+  const columns = sampleColumns(props.baselineMode, props.labels)
   return (
     <DataTable
       storageKey={props.storageKey}
@@ -249,11 +268,12 @@ function SampleTable(props: {
 
 export function MonitorSampleTable(props: {
   readonly detail: MonitorDetail
+  readonly labels: MeasurementLabels
   readonly refreshing: boolean
 }) {
-  const { detail, refreshing } = props
-  const formal = detail.samples.filter((sample) => sample.kind === 'test')
-  const baseline = [...detail.baselineSamples].reverse()
+  const { detail, labels, refreshing } = props
+  const formal = latestSamples(detail.samples.filter((sample) => sample.kind === 'test'))
+  const baseline = latestSamples(detail.baselineSamples)
 
   return (
     <Tabs defaultValue="test" className="gap-3">
@@ -261,7 +281,7 @@ export function MonitorSampleTable(props: {
         <div>
           <h3 className="text-ui-sm font-semibold text-foreground">样本明细</h3>
           <p className="mt-0.5 text-ui-xs text-muted-foreground">
-            预览最近 200 条样本；启用的监控每 2 秒自动刷新最新记录。
+            预览最近 20 条样本；启用的监控每 2 秒自动刷新最新记录。
           </p>
         </div>
         <TabsList>
@@ -282,6 +302,7 @@ export function MonitorSampleTable(props: {
           storageKey="monitor-samples-test"
           loading={refreshing}
           baselineMode={false}
+          labels={labels}
           emptyDescription="监控启用后会按固定间隔写入正式样本，网关延迟会自动扣除基础延迟。"
         />
       </TabsContent>
@@ -292,7 +313,8 @@ export function MonitorSampleTable(props: {
           storageKey="monitor-samples-baseline"
           loading={refreshing}
           baselineMode
-          emptyDescription="启用监控后先执行同协议基础探测，并按照刷新样本数周期性重新测量。"
+          labels={labels}
+          emptyDescription="启用监控后，每个采样批次开始前都会执行一次同协议基础探测。"
         />
       </TabsContent>
     </Tabs>

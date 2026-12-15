@@ -38,6 +38,12 @@ export const googleGeminiProtocol: ProtocolDescriptor = {
   description: 'Gemini generateContent / streamGenerateContent 协议。',
   requestPaths: ['/v1beta/models'],
   endpointPathTemplate: '/v1beta/models/{model}:streamGenerateContent',
+  measurement: {
+    usageUnit: 'token',
+    usageLabel: 'Token',
+    latencyLabel: '响应延迟',
+    streamingLatencyLabel: '首包延迟 (TTFT)',
+  },
 }
 
 function resolveGeminiPath(input: ProtocolPathInput): string {
@@ -100,9 +106,9 @@ function inspectRequest(input: ProtocolRequestInput) {
 function usageFrom(source: unknown): Usage | null {
   const record = isRecord(source) ? source : null
   return usageFromNumbers({
-    inputTokens: numberField(record, 'promptTokenCount'),
-    outputTokens: numberField(record, 'candidatesTokenCount'),
-    totalTokens: numberField(record, 'totalTokenCount'),
+    inputUnits: numberField(record, 'promptTokenCount'),
+    outputUnits: numberField(record, 'candidatesTokenCount'),
+    totalUnits: numberField(record, 'totalTokenCount'),
   })
 }
 
@@ -124,9 +130,9 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
       finishReason: 'STOP',
     }],
     usageMetadata: {
-      promptTokenCount: usage.inputTokens ?? 0,
-      candidatesTokenCount: usage.outputTokens ?? 0,
-      totalTokenCount: usage.totalTokens ?? 0,
+      promptTokenCount: usage.inputUnits ?? 0,
+      candidatesTokenCount: usage.outputUnits ?? 0,
+      totalTokenCount: usage.totalUnits ?? 0,
     },
   }
 }
@@ -154,15 +160,15 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
 function usageMetadata(usage: Usage | null): Record<string, number> | null {
   if (usage === null) return null
   return {
-    promptTokenCount: usage.inputTokens ?? 0,
-    candidatesTokenCount: usage.outputTokens ?? 0,
-    totalTokenCount: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+    promptTokenCount: usage.inputUnits ?? 0,
+    candidatesTokenCount: usage.outputUnits ?? 0,
+    totalTokenCount: usage.totalUnits ?? (usage.inputUnits ?? 0) + (usage.outputUnits ?? 0),
   }
 }
 
 function withGeminiUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
   const nextEvents = [...events]
-  if (usage?.outputTokens === undefined) return nextEvents
+  if (usage?.outputUnits === undefined) return nextEvents
   if (nextEvents.some((event) => sseEventRecord(event)?.usageMetadata != null)) return nextEvents
 
   let candidateIndex = -1
@@ -324,7 +330,7 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     const body = responseBody(
       responseModelFor(input),
       'ok',
-      { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+      { inputUnits: 1, outputUnits: 1, totalUnits: 2 },
     )
     if (!inspectRequest(input).streaming) return jsonResponse(body)
     return sseResponse([{ data: JSON.stringify(body) }])
