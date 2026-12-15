@@ -50,47 +50,40 @@ measurement: {
 
 | 概念 | 字段 | 定义 |
 | --- | --- | --- |
-| 延迟 | `latencyMs` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入 TTFT；非流式请求为完整响应到达的耗时。 |
-| 总耗时 | `totalMs` | 请求从发出到响应完全读取的耗时。 |
+| 延迟 | `latencyMs` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入首内容延迟；非流式请求为完整响应到达的耗时。 |
+| 总耗时 | `totalDurationMs` | 请求从发出到响应完全读取的耗时。 |
 | 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
 | 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / 生成阶段秒数`，用于衡量排除首段延迟后的内容处理速度。 |
-| 模拟延迟 | `simulatedLatencyMs` | MimicAI 按任务或监控配置主动注入的延迟，保存在请求 `details`。 |
-| 基础延迟 | `baselineLatencyMs` | 同协议最小合法探测经过目标网关的往返耗时；取本批次前最后一次成功探测。 |
-| 网关延迟 | `gatewayLatencyMs` | 扣除 MimicAI 模拟延迟和基础延迟后的目标网关校正延迟。 |
+| 实际计划延迟 | `plannedLatencyMs` | 实际执行的不可变 `SimulationPlan` 中经过抖动采样后的延迟；流式取首内容计划时间，非流式取模拟总时长。 |
+| 匹配基础均值 | `baselineMeanMs` | 与正式请求处于同一实验单元的可用基础探测 `totalDurationMs` 均值。 |
+| 网关延迟估计 | `gatewayLatencyMs` | `observedLatencyMs - plannedLatencyMs - baselineMeanMs` 的带符号估计，不截断为 0。 |
+| 生成速度损失 | `generationSpeedLoss` | `1 - observedGenerationSpeed / plannedGenerationSpeed` 的带符号比例。 |
+| 吞吐速度损失 | `throughputSpeedLoss` | `1 - observedThroughputSpeed / plannedThroughputSpeed` 的带符号比例。 |
+| 置信区间 | `lowerMs` / `upperMs` 等 | 基于正式样本与基础样本方差计算的 95% 置信区间。 |
+| 有效性 | `validity` / `validityReasons` | `valid`、`degraded` 或 `invalid`，并给出计划关联、样本量、上下文等判定原因。 |
 | 请求吞吐 | `requestsPerSecond` | 测试运行正式请求数除以运行有效耗时，仅用于报告汇总。 |
 
 ### 计算公式
 
 ```text
-batchBaselineLatencyMs = 本批次前最后一次成功探测的 totalMs
+baselineMeanMs = mean(同一实验单元内可用基础探测的 totalDurationMs)
+plannedLatencyMs = streaming
+  ? plan.timing.latencyMs
+  : plan.timing.totalDurationMs
 
-streaming:
-  simulatedLatencyMs = expectedLatencyMs
-
-nonStreaming:
-  simulatedLatencyMs =
-    expectedLatencyMs
-    + outputUnits / expectedGenerationSpeed * 1000
-
-gatewayLatencyMs =
-  max(0, round(latencyMs - simulatedLatencyMs - batchBaselineLatencyMs))
-
-generationSpeed =
-  streaming && outputUnits != null && totalMs > latencyMs
-    ? round(outputUnits / ((totalMs - latencyMs) / 1000), 3)
-    : null
-
-throughputSpeed =
-  inputUnits != null && outputUnits != null && totalMs > latencyMs
-    ? round((inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000), 3)
-    : null
+gatewayLatencyMs = observedLatencyMs - plannedLatencyMs - baselineMeanMs
+generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed
+throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
 
-- 缺少本批次有效探测时沿用上一个有效值；从未取得有效基线时按 `0` 校正并标记。
-- 非流式请求的 `latencyMs` 等于 `totalMs`，没有独立的生成阶段，因此生成速度与吞吐速度均为空。
+- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与请求形状摘要分组；批次 ID 不参与分组，不同上下文禁止混用基线。
+- 归因使用不可变 `SimulationPlan` 中实际执行的节奏，不读取任务或监控配置中的期望值。请求头只影响模拟数据面的输入，不是报告扣减来源。
+- 网关延迟与速度损失保留正负号，并同时输出 95% 置信区间、样本量、基础离散度、`methodologyVersion`、`validity` 与原因。
+- 至少需要 3 条可用正式样本和 3 条匹配基础样本。样本不足、基础失败、计划关联无效或上下文不匹配时标记为无效，不伪造 0 基线。
+- 非流式请求的 `latencyMs` 等于 `totalDurationMs`，没有独立的生成阶段，因此生成速度与吞吐速度为空。
 - `inputUnits` 与 `outputUnits` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
 - 失败请求不计算网关延迟与速度，保留错误码、请求/响应大小、总耗时和诊断 `details`。
-- 原始延迟与校正后网关延迟始终同时保存，便于审计校正过程。
+- 原始观测事实不保存由当前算法推导出的网关延迟或速度损失；报告、监控与导出共享同一次 `analyzeObservations` 结果。
 
 ## 3. 系统架构
 
@@ -131,6 +124,8 @@ packages/server/source/
     profile/    延迟与生成速度预设
     replay/     请求匹配、cassette 与合成回放计划、数据面即时基础响应
     execution/  ExecutionTarget、HTTP 执行、基础探测、指标计算
+    measurement/ 单调时钟、样本统计、置信区间与带符号归因
+    simulation/ 不可变 SimulationPlan、完整性校验与计划注册表
     task/       测试任务定义、Cron 时间计算、引用校验
     runner/     运行快照、并发执行、逐请求落库、统一调度器
     monitor/    持续监控定义、固定网格采样、滚动窗口统计、留存清理
@@ -173,21 +168,20 @@ interface ExecutionTarget {
   cassetteId: string | null
   streaming: boolean
   timeoutMs: number
-  expectedLatencyMs: number
-  expectedLatencyJitter: number
-  expectedGenerationSpeed: number
-  expectedGenerationSpeedJitter: number
+  timing: TimingOptions
 }
 ```
 
-`ExecutionTarget` 是单次请求的中性快照。配置关联使用稳定 ID，名称只用于界面展示与历史快照。协议由 `gatewayEndpointId` 对应的入口解析，路径与请求体由该协议的代码适配器生成；任务和监控定义都不保存自由路径。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。期望延迟、生成速度及其抖动比例是本次执行的节奏来源；执行器会在每条正式请求上通过对应 `x-mimicai-*` 请求头显式发送它们，确保自定义值或修改后的时延预设同时作用于模拟上游和报告扣减，而不是数据面继续使用默认节奏。
+`ExecutionTarget` 是单次请求的中性快照。配置关联使用稳定 ID，名称只用于界面展示与历史快照。协议由 `gatewayEndpointId` 对应的入口解析，路径与请求体由该协议的代码适配器生成；任务和监控定义都不保存自由路径。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。执行器先向模拟数据面申请不可变 `SimulationPlan`，取得包含实际抖动结果、生成时长、输出单位与完整性摘要的计划，再通过协议适配器的关联策略传递计划 ID。
 
 统一执行结果 `ExecutedRequest` 包含：
 
 - 时间：`startedTime`、`finishedTime`；
 - 请求：`method`、`path`、`requestBytes`；
 - 响应：`statusCode`、`responseBytes`、`ok`、`errorCode`；
-- 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
+- 原始指标：`latencyMs`、`totalDurationMs`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
+- 观测上下文：阶段、批次、并发、连接模式、协议、路径、流式方式、请求形状摘要与完整请求摘要；
+- 执行计划：计划 ID、协议、来源、流式方式、实际节奏、过期时间与关联是否有效；
 - 扩展诊断：`details`。
 
 ### 回放来源与协议合成
@@ -201,12 +195,12 @@ interface ExecutionTarget {
 
 ### 测试任务执行流水
 
-1. 创建 `TestRun` 时固化任务、网关、协议、模型、期望节奏和负载配置快照，状态为 `Pending`。
+1. 创建 `TestRun` 时固化任务、网关、协议、模型、节奏配置和负载配置快照，状态为 `Pending`。
 2. 后台执行器将运行转为 `Running` 并记录开始时间。
-3. `baselineRequests > 0` 时，在非空预热批次前执行一次基础探测，再顺序执行预热，分别写入 `TestRunBaselineRequest` 与 `TestRunWarmupRequest`。
-4. 每个正式批次前执行一次基础探测，使用该次成功探测的 `totalMs` 作为本批 `baselineLatencyMs`。
+3. `baselineRequests > 0` 时，在非空预热批次前执行配置数量的匹配基础探测，再顺序执行预热，分别写入 `TestRunBaselineRequest` 与 `TestRunWarmupRequest`。
+4. 每个正式批次前执行配置数量的匹配基础探测；每条正式请求先申请不可变 `SimulationPlan`，并把实际计划与观测上下文写入原始事实。
 5. 固定并发模式只有一个正式批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，每一级前重新探测，当任一级出现失败或平均吞吐速度低于上一级时停止。
-6. 每个请求完成后立即落库，报告按需聚合，不等待最终汇总结果。
+6. 每个请求完成后立即落库；报告读取原始事实与不可变计划，按实验单元实时归因，不等待最终汇总结果。
 7. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
 服务启动时，遗留的 `Pending`、`Running` 运行会被标记为 `Failed` 并注明服务重启中断，避免幽灵运行永久占用任务。
@@ -228,7 +222,9 @@ x-mimicai-baseline: 1
 3. MimicAI 同协议入口；
 4. 原路返回。
 
-因此 `baselineLatencyMs` 反映测试目标与 MimicAI 之间的最小协议链路成本，而不是单独旁路接口的延迟。
+因此基础探测反映测试目标与 MimicAI 之间的最小协议链路成本，而不是单独旁路接口的延迟。
+
+`baselineRequests` 表示实际采样次数。归因按阶段、并发、连接方式、协议、方法、路径、流式方式和请求形状摘要匹配基础样本与正式请求；不同上下文的样本不会混合。样本不足或任一必需样本失败时，对应实验单元标记为不可归因。
 
 网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将任务或监控的 `baselineRequests` 设为 `0` 可关闭逐批探测，此时不扣除基础延迟。
 
@@ -315,7 +311,7 @@ interface ProtocolAdapter {
 - 请求：`prompt`、`cassetteId`、`timingProfileId`、`streaming`；
 - 节奏：`intervalMs`、`windowDays`、`timeoutMs`；
 - 期望信息：`expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed`、`expectedGenerationSpeedJitter`；
-- 基础探测：`baselineRequests` 作为开关；`baselineLatencyMs` 保存最近一次有效探测；
+- 基础探测：`baselineRequests` 表示每个采样批次前的真实探测次数；
 - 调度状态：`enabled`、`nextSampleTime`、`lastSampleTime`、`lastStatus`、`lastErrorCode`。
 
 监控事实按用途拆为 `MonitorBaselineSample` 与 `MonitorTestSample`。基础探测表只保存探测请求需要的耗时、响应和错误字段；正式样本表额外保存期望节奏、基础延迟校正、计量与速度字段。两表分别从 `0` 编号，既保持界面可读，也避免基础探测数影响 cassette 轮转位置。详情 API 读取两表后继续以统一的 `kind=baseline|test` 视图返回，前端契约不随物理拆表改变。
@@ -343,10 +339,10 @@ next = previousGrid + interval
 
 ### 监控基础探测
 
-1. `baselineRequests > 0` 时，每个采样批次（含定时采样与立即采样）开始前执行一次同协议探测，写入 `MonitorBaselineSample`。
-2. 使用该次成功探测的 `totalMs` 作为本批正式样本的 `baselineLatencyMs`。
-3. 基础探测失败时保留此前有效基线，并在详情中标明；尚无有效基线时按 `0` 校正。
-4. 基础探测与正式样本分别保存在两张表，成功率、延迟和速度统计只读取 `MonitorTestSample`。
+1. `baselineRequests > 0` 时，每个采样批次（含定时采样与立即采样）开始前执行 `baselineRequests` 次同协议探测，写入 `MonitorBaselineSample`。
+2. 每条正式样本先申请不可变 `SimulationPlan`，并以实际计划、观测上下文与请求形状摘要落库。
+3. 监控查询按同一实验单元聚合基础探测与正式样本，计算匹配基础均值、带符号网关延迟、速度损失、95% 置信区间与有效性。
+4. 基础探测失败、样本不足或上下文不匹配时，对应单元标记为无效并给出原因，不使用历史值或 0 代替。
 
 ### 监控失败语义
 
@@ -361,12 +357,13 @@ next = previousGrid + interval
 
 ### 滚动窗口统计
 
-查询监控详情时可指定最近 `windowDays` 天，服务端实时合并 `MonitorBaselineSample` 与 `MonitorTestSample` 后聚合：
+查询监控详情时可指定最近 `windowDays` 天，服务端实时合并 `MonitorBaselineSample` 与 `MonitorTestSample`，并调用统一归因核心后聚合：
 
 - 正式样本总数、成功数、失败数、成功率；
 - 基础探测量、基础成功率与基础延迟 P50/P95；
-- 原始延迟、网关延迟的均值/P50/P95；
-- 平均生成速度、平均吞吐速度、端到端总耗时；
+- 原始延迟、带符号网关延迟与 95% 置信区间的均值/P50/P95；
+- 平均生成速度、平均吞吐速度、速度损失与端到端总耗时；
+- 各实验单元的有效性与原因；
 - 输出计量与请求/响应流量；
 - 错误码计数；
 - 自适应时间桶趋势，桶宽在 1 小时到 7 天之间选择，最多 60 个桶；
@@ -405,7 +402,9 @@ next = previousGrid + interval
 导出格式：
 
 - **Markdown**：任务与运行摘要、关键指标、配置和校正公式；
-- **CSV**：全部请求的阶段、顺序、时间、协议、路径、大小、状态、原始/校正指标、期望值、usage、错误码与 `details`。
+- **CSV**：全部请求的阶段、顺序、时间、协议、路径、大小、状态、原始指标、实际计划值、匹配基础均值、带符号网关延迟、速度损失、有效性、方法版本、usage、错误码与 `details`。
+
+报告详情、汇总、Markdown 与 CSV 共享同一次 `analyzeObservations` 结果，不在展示层重复实现归因公式。
 
 从任务列表运行后，控制台自动导航到对应 `/reports/:runId`。任务快照和运行报告独立于任务当前配置，后续修改或删除任务不会改写历史运行。
 
@@ -596,7 +595,7 @@ data/
 | --- | --- | --- | --- |
 | 1 | 项目名 `mimicai` | 产品定位 | 根 `package.json`、镜像名、控制台标题 |
 | 2 | 按录制请求、响应和 usage 模拟 AI 上游 | 产品定位、回放数据面 | `modules/replay`、`modules/cassette`、`helpers/usage` |
-| 3 | 用固定延迟、生成速度和吞吐速度控制节奏 | 指标语义 | `TimingProfile`、`expectedLatencyMs`、`expectedGenerationSpeed`、`helpers/timing` |
+| 3 | 用固定延迟、生成速度和吞吐速度控制节奏 | 指标语义 | `TimingProfile`、不可变 `SimulationPlan`、`helpers/timing` |
 | 4 | 主要使用方式为 Docker | 安全与部署 | `Dockerfile`、`docker-compose.yml`、`docker/*` |
 | 5 | 与 account/notice 相同的 common 架构，无登录 | 控制台与服务端架构 | `@taicode/common-server`、`@taicode/common-web`、public 路由、`ManageLayout` |
 | 6 | 开源仓库，不使用自建 Actions | CI 与发布 | `.github/workflows` 全部使用官方托管 runner |
@@ -621,8 +620,8 @@ data/
 | 25 | 概览展示指标、流程示意图和接入说明 | 控制台 | `/overview`、`OverviewPage`、接入步骤与上游地址复制 |
 | 26 | 删除多余的请求观测页 | 最终信息架构 | 路由、导航与 `/replay/summary/get` 均已移除，测试覆盖 404 |
 | 27 | 基础延迟不使用单独空接口 | 基础探测 | 正式协议路径 + `x-mimicai-baseline: 1` + `ProtocolAdapter` |
-| 28 | 报告展示基础探测曲线并自动扣除 | 报告与指标 | `TestRunBaselineRequest`、`benchmark` 汇总、报告图表 |
-| 29 | 每个非空请求批次前探测一次用于实时校准 | 基础探测 | 预热/正式批次与 turbo 每一级前执行同协议探测 |
+| 28 | 报告展示基础探测曲线并自动扣除 | 报告与指标 | 同单元基础均值、带符号归因、95% 置信区间、报告图表 |
+| 29 | 每个非空请求批次前采集匹配基线 | 基础探测 | 预热/正式批次与 turbo 每一级前按 `baselineRequests` 执行同协议探测 |
 | 30 | 逐请求记录详细信息并支持运行中实时查看 | 报告架构 | 按阶段拆分的事实表即时写入、按需聚合、详情页轮询 |
 | 31 | 报告使用独立页面，运行中也可查看 | 控制台 | `/reports/:runId`、`ReportDetailPage` |
 | 32 | 运行任务后自动跳转到对应报告 | 任务交互 | `/tasks` 调用 `/test/task/run` 后导航到 `/reports/:runId` |

@@ -1,3 +1,7 @@
+import {
+  AttributedObservationSchema,
+  AttributionSummarySchema,
+} from '@modules/measurement'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
@@ -55,7 +59,6 @@ export const MonitorViewSchema = z.object({
   expectedGenerationSpeed: z.number(),
   expectedGenerationSpeedJitter: z.number(),
   baselineRequests: z.number().int(),
-  baselineLatencyMs: z.number().int().nullable(),
   enabled: z.boolean(),
   nextSampleTime: z.iso.datetime().nullable(),
   lastSampleTime: z.iso.datetime().nullable(),
@@ -78,12 +81,9 @@ export const MonitorWindowSummarySchema = z.object({
   latencyAvgMs: z.number().nullable(),
   latencyP50Ms: z.number().nullable(),
   latencyP95Ms: z.number().nullable(),
-  gatewayLatencyAvgMs: z.number().nullable(),
-  gatewayLatencyP50Ms: z.number().nullable(),
-  gatewayLatencyP95Ms: z.number().nullable(),
-  totalAvgMs: z.number().nullable(),
-  totalP50Ms: z.number().nullable(),
-  totalP95Ms: z.number().nullable(),
+  totalDurationAvgMs: z.number().nullable(),
+  totalDurationP50Ms: z.number().nullable(),
+  totalDurationP95Ms: z.number().nullable(),
   generationSpeedAvg: z.number().nullable(),
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAvg: z.number().nullable(),
@@ -93,6 +93,7 @@ export const MonitorWindowSummarySchema = z.object({
   totalUnits: z.number().int(),
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
+  attribution: AttributionSummarySchema,
 })
 
 export const MonitorListItemSchema = MonitorViewSchema.extend({
@@ -110,9 +111,9 @@ export const MonitorBucketSchema = z.object({
   baselineCount: z.number().int(),
   baselineP50Ms: z.number().nullable(),
   latencyAvgMs: z.number().nullable(),
-  gatewayLatencyAvgMs: z.number().nullable(),
   generationSpeedAvg: z.number().nullable(),
   throughputSpeedAvg: z.number().nullable(),
+  attribution: AttributionSummarySchema,
 })
 
 export const MonitorErrorCountSchema = z.object({
@@ -138,18 +139,13 @@ export const MonitorSampleViewSchema = z.object({
   statusCode: z.number().int().nullable(),
   ok: z.boolean(),
   latencyMs: z.number().int().nullable(),
-  expectedLatencyMs: z.number().int().nullable(),
-  expectedLatencyJitter: z.number().nullable(),
-  expectedGenerationSpeed: z.number().nullable(),
-  expectedGenerationSpeedJitter: z.number().nullable(),
-  baselineLatencyMs: z.number().int().nullable(),
-  gatewayLatencyMs: z.number().int().nullable(),
-  totalMs: z.number().int(),
+  totalDurationMs: z.number().int(),
   inputUnits: z.number().int().nullable(),
   outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
   errorCode: z.string().nullable(),
+  attribution: AttributedObservationSchema.nullable(),
   details: z.record(z.string(), z.unknown()).nullable(),
 })
 export type MonitorSampleView = z.infer<typeof MonitorSampleViewSchema>

@@ -35,7 +35,7 @@ export const RatioEstimateSchema = z.object({
 
 export const AttributionResultSchema = z.object({
   validity: z.enum(['valid', 'degraded', 'invalid']),
-  validityReasons: z.array(ValidityReasonSchema),
+  validityReasons: z.array(ValidityReasonSchema).readonly(),
   methodologyVersion: z.string(),
   computedAt: z.iso.datetime(),
   counts: z.object({
@@ -73,6 +73,21 @@ export const ObservationAttributionUnitSchema = z.object({
   result: AttributionResultSchema,
 })
 
+export const AttributedObservationSchema = z.object({
+  unitKey: z.string(),
+  plannedLatencyMs: z.number().nullable(),
+  plannedGenerationSpeed: z.number().nullable(),
+  plannedThroughputSpeed: z.number().nullable(),
+  baselineMeanMs: z.number().nullable(),
+  gatewayLatencyMs: z.number().nullable(),
+  generationSpeedLoss: z.number().nullable(),
+  throughputSpeedLoss: z.number().nullable(),
+  planAssociationValid: z.boolean(),
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  validityReasons: z.array(ValidityReasonSchema).readonly(),
+  methodologyVersion: z.string(),
+})
+
 export const AttributionSummarySchema = z.object({
-  units: z.array(ObservationAttributionUnitSchema),
+  units: z.array(ObservationAttributionUnitSchema).readonly(),
 })

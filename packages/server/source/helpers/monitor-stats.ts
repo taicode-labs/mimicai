@@ -1,11 +1,21 @@
+import {
+  analyzeObservations,
+  type ObservationAnalysis,
+  type ObservationAnalysisRow,
+  type ObservationAttributionUnit,
+} from '@modules/measurement'
+
 import { average, percentile, round } from './stats'
 
 export interface MonitorSampleMetricRow {
-  readonly kind: string
+  readonly id: string
+  readonly kind: 'baseline' | 'test'
+  readonly protocol: string
+  readonly streaming: boolean
+  readonly details: unknown
   readonly ok: boolean
   readonly latencyMs: number | null
-  readonly gatewayLatencyMs: number | null
-  readonly totalMs: number
+  readonly totalDurationMs: number
   readonly inputUnits: number | null
   readonly outputUnits: number | null
   readonly generationSpeed: number | null
@@ -29,12 +39,9 @@ export interface MonitorSummaryMetrics {
   latencyAvgMs: number | null
   latencyP50Ms: number | null
   latencyP95Ms: number | null
-  gatewayLatencyAvgMs: number | null
-  gatewayLatencyP50Ms: number | null
-  gatewayLatencyP95Ms: number | null
-  totalAvgMs: number | null
-  totalP50Ms: number | null
-  totalP95Ms: number | null
+  totalDurationAvgMs: number | null
+  totalDurationP50Ms: number | null
+  totalDurationP95Ms: number | null
   generationSpeedAvg: number | null
   generationSpeedP50: number | null
   throughputSpeedAvg: number | null
@@ -44,6 +51,9 @@ export interface MonitorSummaryMetrics {
   totalUnits: number
   requestBytes: number
   responseBytes: number
+  attribution: {
+    readonly units: readonly ObservationAttributionUnit[]
+  }
 }
 
 export interface MonitorBucketMetrics {
@@ -56,9 +66,11 @@ export interface MonitorBucketMetrics {
   baselineCount: number
   baselineP50Ms: number | null
   latencyAvgMs: number | null
-  gatewayLatencyAvgMs: number | null
   generationSpeedAvg: number | null
   throughputSpeedAvg: number | null
+  attribution: {
+    readonly units: readonly ObservationAttributionUnit[]
+  }
 }
 
 const HOUR_MS = 3_600_000
@@ -77,22 +89,38 @@ function numericValues(rows: readonly MonitorSampleMetricRow[], pick: (row: Moni
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
-export function summarizeMonitorSamples(
-  rows: readonly MonitorSampleMetricRow[],
-): MonitorSummaryMetrics {
+function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
+  const observations: ObservationAnalysisRow[] = rows.map((row) => ({
+    id: row.id,
+    kind: row.kind === 'baseline' ? 'baseline' : 'formal',
+    ok: row.ok,
+    protocol: row.protocol,
+    streaming: row.streaming,
+    latencyMs: row.latencyMs,
+    totalDurationMs: row.totalDurationMs,
+    generationSpeed: row.generationSpeed,
+    throughputSpeed: row.throughputSpeed,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    details: row.details,
+  }))
+  return analyzeObservations(observations)
+}
+
+export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[], analysis?: ObservationAnalysis): MonitorSummaryMetrics {
   const formal = rows.filter((row) => row.kind === 'test')
   const baseline = rows.filter((row) => row.kind === 'baseline')
   const successful = formal.filter((row) => row.ok)
   const successfulBaseline = baseline.filter((row) => row.ok)
   const latencies = numericValues(successful, (row) => row.latencyMs)
-  const gatewayLatencies = numericValues(successful, (row) => row.gatewayLatencyMs)
-  const totals = successful.map((row) => row.totalMs)
-  const baselineDurations = successfulBaseline.map((row) => row.totalMs)
+  const totals = successful.map((row) => row.totalDurationMs)
+  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMs)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
   const failed = formal.length - successful.length
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
   const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
+  const resolvedAnalysis = analysis ?? analysisOf(rows)
 
   return {
     total: formal.length,
@@ -106,12 +134,9 @@ export function summarizeMonitorSamples(
     latencyAvgMs: round(average(latencies)),
     latencyP50Ms: percentile(latencies, 0.5),
     latencyP95Ms: percentile(latencies, 0.95),
-    gatewayLatencyAvgMs: round(average(gatewayLatencies)),
-    gatewayLatencyP50Ms: percentile(gatewayLatencies, 0.5),
-    gatewayLatencyP95Ms: percentile(gatewayLatencies, 0.95),
-    totalAvgMs: round(average(totals)),
-    totalP50Ms: percentile(totals, 0.5),
-    totalP95Ms: percentile(totals, 0.95),
+    totalDurationAvgMs: round(average(totals)),
+    totalDurationP50Ms: percentile(totals, 0.5),
+    totalDurationP95Ms: percentile(totals, 0.95),
     generationSpeedAvg: round(average(generationSpeeds), 3),
     generationSpeedP50: round(percentile(generationSpeeds, 0.5), 3),
     throughputSpeedAvg: round(average(throughputSpeeds), 3),
@@ -121,6 +146,9 @@ export function summarizeMonitorSamples(
     totalUnits: inputUnits + outputUnits,
     requestBytes: formal.reduce((sum, row) => sum + row.requestBytes, 0),
     responseBytes: formal.reduce((sum, row) => sum + row.responseBytes, 0),
+    attribution: {
+      units: resolvedAnalysis.units,
+    },
   }
 }
 
@@ -153,9 +181,9 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
       baselineCount: summary.baselineCount,
       baselineP50Ms: summary.baselineP50Ms,
       latencyAvgMs: summary.latencyAvgMs,
-      gatewayLatencyAvgMs: summary.gatewayLatencyAvgMs,
       generationSpeedAvg: summary.generationSpeedAvg,
       throughputSpeedAvg: summary.throughputSpeedAvg,
+      attribution: summary.attribution,
     })
     cursor += bucketMs
   }

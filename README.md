@@ -17,16 +17,22 @@ MimicAI 是开源的 AI 网关端到端性能测试平台，同时提供可校�
 MimicAI 把原本无法归因的总耗时问题转化为可重复的差额测量：
 
 ```text
-原始观测延迟 ≈ 同协议基础链路延迟 + MimicAI 模拟延迟 + 网关额外引入延迟
+客户端观测延迟 ≈ 实际模拟计划延迟 + 匹配基础链路延迟 + 网关额外延迟 + 测量噪声
+
+gatewayLatencyMs = observedLatencyMs - plannedLatencyMs - baselineMeanMs
+generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed
+throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
 
 MimicAI 同时承担三个角色：
 
 - **稳定的模拟 AI 上游**：按照正式协议响应请求，根据测试数据中的 usage 和时延预设控制延迟、生成速度与吞吐速度，不调用真实 AI 服务。
 - **端到端测试执行器**：通过测试任务或实时监控向目标网关发起请求，让流量真实经过网关后再回到模拟上游。
-- **测量与归因平台**：记录逐请求结果、流式到达和基础探测，实时展示原始数据，并自动扣减模拟延迟与基础延迟，得到网关额外成本和速度损失。
+- **测量与归因平台**：记录逐请求结果、流式到达和基础探测，实时展示原始数据，并使用实际执行的不可变模拟计划与匹配基线计算带符号的网关延迟和速度损失、95% 置信区间与有效性。
 
 同协议基础探测复用正式接口路径，只通过请求头要求 MimicAI 尽快返回合法的最小响应，因此不会引入网关不一定支持的空接口。测试任务负责有限次数的回归和 Turbo 阶梯压测，实时监控按均匀时间网格持续采样，两者共享同一套协议、执行、测量与归因内核。
+
+归因不会用 `max(0, ...)` 截断测量噪声。负延迟或负速度损失会原样保留；样本不足、计划关联失败或实验上下文不匹配时，结果标记为无效，并给出明确原因。
 
 MimicAI 不评价模型回答质量，也不代理真实模型流量。它聚焦于 AI 网关的协议转发、延迟、速度、稳定性与容量边界，并通过网关、测试数据、时延预设、测试任务、实时报告和持续监控形成完整闭环。
 
@@ -34,7 +40,7 @@ MimicAI 不评价模型回答质量，也不代理真实模型流量。它聚焦
 
 - **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应；不选择测试数据时也可通过通用 Prompt 合成该协议的合法响应。
 - **网关性能测试**：通过手动、单次或 Cron 定时任务向已有目标网关发送固定数量的并发请求；支持 Turbo 阶梯并发模式，逐级加压直到吞吐下降或出现失败，以定位网关最大稳定负载；逐请求记录并实时生成报告。
-- **实时监控**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、原始延迟、网关延迟与速度。
+- **实时监控**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、原始延迟、带符号网关延迟、速度损失、置信区间与有效性。
 - **可扩展的协议架构**：协议行为集中在 `ProtocolAdapter` 代码注册表中，新协议通过代码注册横向扩展，不通过无代码配置新增。
 - **官方测试数据仓库**：仓库内置索引、SemVer 版本目录、SHA-256 校验与按协议分类的 32 个测试数据集，支持内置安装、官方刷新和用户上传。
 - **Docker 优先交付**：一个统一生产镜像同时提供管理 API、回放数据面与控制台静态文件，配合 PostgreSQL 运行。
@@ -221,7 +227,7 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 - 可选填写 API Key，由 MimicAI 加密保存；
 - 为已注册协议填写目标网关自己的请求入口地址，例如 `http://gateway.example.com`。
 
-任务与实时监控通过协议入口 ID 引用已有网关配置，不能临时填写任意目标地址或读取 API Key。运行时会固化当时的目标、请求参数与期望节奏快照，后续修改网关、测试数据或时延预设不会改写历史报告。
+任务与实时监控通过协议入口 ID 引用已有网关配置，不能临时填写任意目标地址或读取 API Key。每次执行前都会为请求准备不可变 `SimulationPlan`，并经协议适配器关联后交给模拟数据面执行；归因只读取实际执行计划，不读取任务配置中的期望值。后续修改网关、测试数据或时延预设不会改写历史报告。
 
 ### 3. 创建任务或实时监控
 
@@ -230,9 +236,9 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 - **测试任务**适合固定总数的并发负载、基线校正与单次报告；
 - **实时监控**适合长期均匀探针与最近 `n` 天滚动统计。
 
-基础延迟探测复用正式协议路径与请求头，不在目标网关上引入额外空接口。报告和监控会同时保留原始延迟、模拟延迟、基础延迟与校正后的网关延迟。
+基础延迟探测复用正式协议路径与请求头，不在目标网关上引入额外空接口。报告和监控会保留原始观测、每条实际模拟计划与基础探测样本，并在同一实验单元内计算带符号网关延迟、速度损失、置信区间与有效性。
 
-未选择测试数据时，任务和监控会按当前协议构造通用 Prompt 请求，并在正式协议路径发送 `x-mimicai-synthetic: 1`。MimicAI 数据面调用协议适配器返回合法的 JSON/SSE 合成响应；任务或监控中配置的期望延迟与生成速度会通过 `x-mimicai-latency-ms` 和 `x-mimicai-generation-speed` 显式传入，确保实际模拟节奏与报告扣减一致。新建任务或监控时，默认优先选择网关支持的 `openai-chat`，否则选择第一个已配置的协议入口。
+未选择测试数据时，任务和监控会按当前协议构造通用 Prompt 请求，并在正式协议路径发送 `x-mimicai-synthetic: 1`。MimicAI 数据面调用协议适配器返回合法的 JSON/SSE 合成响应；任务或监控中的节奏配置会先固化为每次请求的模拟计划，计划包含抖动采样后的实际延迟、生成时长与输出单位。新建任务或监控时，默认优先选择网关支持的 `openai-chat`，否则选择第一个已配置的协议入口。
 
 ## 测试数据
 
@@ -381,9 +387,11 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 | 会话顺序回放 | `x-mimicai-session` | `session` |
 | 通用 Prompt 合成响应 | `x-mimicai-synthetic` | - |
 
-TTFT 以首个内容单元到达时刻为准，协议元数据帧与首个内容单元同时返回；生成阶段时长按 `outputUnits / generationSpeed` 计算，后续内容帧按权重铺开，结束帧撑满整个生成阶段。缺少 usage 时根据响应内容估算输出计量。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
+流式响应的首内容延迟以首个内容单元到达时刻为准，协议元数据帧与首个内容单元同时返回；生成阶段时长按 `outputUnits / generationSpeed` 计算，后续内容帧按权重铺开，结束帧撑满整个生成阶段。缺少 usage 时根据响应内容估算输出计量。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
 
-任务与监控执行器会把配置的 `expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed` 与 `expectedGenerationSpeedJitter` 显式写入上述请求头；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
+任务与监控执行器会把本次选择与抖动采样固化为不可变 `SimulationPlan`，再通过协议适配器的合法关联载体把计划 ID 传给模拟数据面。模拟数据面按该计划执行，不再重新抽样；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。`x-mimicai-latency-ms`、`x-mimicai-generation-speed` 等请求头仍可用于直接调用回放数据面，但不会作为测试报告归因的事实来源。
+
+合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
 
 示例：
 
@@ -419,34 +427,37 @@ curl -N "http://localhost:8451/v1/chat/completions?cassette=openai-chat-demo&lat
 
 ### 基础延迟校正
 
-`baselineRequests > 0` 时，每个非空预热或正式批次开始前执行一次同协议探测。该次成功探测的 `totalMs` 作为本批次基础延迟；探测失败时沿用上一个有效值。每个正式请求记录本批次使用的 `baselineLatencyMs`：
+`baselineRequests > 0` 时，每个非空预热或正式批次开始前执行 `baselineRequests` 次同协议探测。探测复用正式请求的路径、模型、鉴权、流式方式和请求形状，通过 `x-mimicai-baseline: 1` 要求模拟上游尽快返回合法最小响应。
+
+归因器先按阶段、并发、连接模式、协议、方法、路径、流式方式与请求形状摘要划分实验单元，再只使用同一单元内的基础探测与正式请求计算：
 
 ```text
-batchBaselineLatencyMs = 本批次前最后一次成功探测的 totalMs
+baselineMeanMs = mean(同一实验单元内可用基础探测的 totalDurationMs)
 
 streaming:
-  simulatedLatencyMs = expectedLatencyMs
+  plannedLatencyMs = plan.timing.latencyMs
 
 nonStreaming:
-  simulatedLatencyMs =
-    expectedLatencyMs
-    + outputUnits / expectedGenerationSpeed * 1000
+  plannedLatencyMs = plan.timing.totalDurationMs
 
 gatewayLatencyMs =
-  max(0, latencyMs - simulatedLatencyMs - batchBaselineLatencyMs)
+  observedLatencyMs - plannedLatencyMs - baselineMeanMs
 
-generationSpeed =
-  outputUnits / ((totalMs - latencyMs) / 1000)
+generationSpeedLoss =
+  1 - observedGenerationSpeed / plannedGenerationSpeed
 
-throughputSpeed =
-  (inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000)
+throughputSpeedLoss =
+  1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
 
-报告中的 `baselineP50Ms` 仍用于汇总一次运行内全部基础探测的历史分布，不参与单批请求的实时校正。
-
-`latencyMs` 对 SSE 请求表示从发出到收到第一段有效数据的耗时，对非流式请求表示完整响应到达耗时。基础探测缺失或失败时按 `0` 扣除并在详情中标记。
-
-吞吐速度使用输入与输出计量总量，并只除以首段响应之后的生成阶段耗时；非流式请求没有独立的生成阶段，因此吞吐速度为空。
+- `SimulationPlan` 记录抖动采样后的实际延迟、生成速度、生成时长、总耗时与计量；归因不使用任务配置中的期望值。
+- 网关延迟和速度损失保留正负号。正延迟表示网关增加耗时，负延迟表示实测快于“实际模拟计划 + 匹配基础均值”的组合，不截断为零。
+- 网关延迟与速度损失同时输出 95% 置信区间、样本量、基础离散度、`methodologyVersion` 与 `validity`。
+- 至少需要 3 条可用正式样本和 3 条匹配基础样本。样本不足、基础失败、计划关联无效或上下文不匹配时，结果标记为无效并列出原因。
+- `latencyMs` 对 SSE 请求表示首内容延迟，对非流式请求表示完整响应到达耗时；`totalDurationMs` 表示从发出到完整读取的总耗时。
+- 非流式请求没有独立的生成阶段，因此生成速度与吞吐速度为空。
+- 吞吐速度使用输入与输出计量总量，并只除以首内容之后的生成阶段耗时。
+- 预热请求逐条保存，但不参与正式请求统计与归因。
 
 ### Turbo 阶梯压测
 
@@ -462,11 +473,11 @@ Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该�
 
 ### 实时报告与导出
 
-- 每次请求完成后按基础探测、预热、正式压测分别写入对应事实表，报告直接按需聚合，不等待任务结束。
+- 每次请求完成后按基础探测、预热、正式压测分别写入原始事实，报告使用同一套 `analyzeObservations` 结果按需聚合，不等待任务结束。
 - 运行中详情页每 2 秒静默刷新状态与逐请求数据。
 - 从任务列表运行后自动进入对应报告页。
 - 报告详情提供「导出报告」下拉菜单：Markdown 摘要或完整 CSV 原始数据。
-- CSV 包含全部阶段、逐请求指标、协议、路径、大小、期望值、usage、错误码与详情。
+- 报告详情、汇总、Markdown 与 CSV 使用同一次归因结果；CSV 包含全部阶段、原始指标、实际计划值、基础均值、带符号网关延迟、速度损失、置信区间信息、有效性与原因。
 
 ## 实时监控
 
@@ -477,7 +488,7 @@ Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该�
 | 流量形态 | 固定并发或 Turbo 阶梯并发负载 | 固定间隔均匀单请求 |
 | 生命周期 | 一次运行生成报告 | 启用后持续采样，可随时停用 |
 | 统计范围 | 单个运行 | 最近 `n` 天滚动窗口 |
-| 基线策略 | 每个预热或正式批次前探测一次 | 每个采样批次前探测一次 |
+| 基线策略 | 每个预热或正式批次前执行 `baselineRequests` 次匹配探测 | 每个采样批次前执行 `baselineRequests` 次匹配探测 |
 
 调度规则：
 
@@ -492,8 +503,8 @@ Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该�
 详情页支持 1、3、7、14、30 天窗口切换，并展示：
 
 - 正式样本成功率与错误分布；
-- 原始延迟、网关延迟、基础延迟曲线；
-- 生成速度、吞吐速度、流量与输出计量；
+- 原始延迟、匹配基础延迟与带符号网关延迟曲线；
+- 生成速度、吞吐速度、速度损失、置信区间、有效性与原因；
 - 最近正式样本与基础探测样本。
 
 样本保留期由 `MIMICAI_MONITOR_RETENTION_DAYS` 控制，默认 90 天。删除监控定义时会同时删除其拥有的样本，控制台在确认框中明确提示。
@@ -602,7 +613,9 @@ MimicAI 的服务端按职责拆分：
 - `modules/gateway`：网关名称、协议入口、加密 API Key 与内部连接解析；
 - `modules/cassette`、`modules/dataset`、`modules/profile`：回放素材、官方数据索引与可复用节奏预设；
 - `modules/replay`：模拟上游数据面与 `x-mimicai-baseline` 即时响应；
-- `modules/execution`：统一 `ExecutionTarget`、任务请求执行、基础探测与指标计算；
+- `modules/execution`：统一 `ExecutionTarget`、不可变模拟计划请求、任务请求执行、基础探测与原始指标采集；
+- `modules/measurement`：单调时钟、样本统计、置信区间与带符号归因核心；
+- `modules/simulation`：不可变 `SimulationPlan`、完整性校验与一次性计划注册表；
 - `modules/task`、`modules/runner`：任务定义、Cron 调度、运行快照、并发执行与逐请求落库；
 - `modules/monitor`：持续监控定义、固定网格调度、滚动窗口统计与留存清理；
 - `modules/report`：实时聚合、报告详情、Markdown 与 CSV 导出；

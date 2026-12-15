@@ -3565,12 +3565,6 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "baselineLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
                               "enabled": {
                                 "type": "boolean"
                               },
@@ -3660,27 +3654,15 @@
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyAvgMs": {
+                                  "totalDurationAvgMs": {
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyP50Ms": {
+                                  "totalDurationP50Ms": {
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalAvgMs": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP50Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP95Ms": {
+                                  "totalDurationP95Ms": {
                                     "nullable": true,
                                     "type": "number"
                                   },
@@ -3724,6 +3706,365 @@
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
+                                  },
+                                  "attribution": {
+                                    "type": "object",
+                                    "properties": {
+                                      "units": {
+                                        "readOnly": true,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "context": {
+                                              "nullable": true,
+                                              "type": "object",
+                                              "properties": {
+                                                "phase": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "warmup",
+                                                    "formal",
+                                                    "monitor"
+                                                  ]
+                                                },
+                                                "stage": {
+                                                  "type": "string"
+                                                },
+                                                "concurrency": {
+                                                  "nullable": true,
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "connectionMode": {
+                                                  "type": "string"
+                                                },
+                                                "protocol": {
+                                                  "type": "string"
+                                                },
+                                                "method": {
+                                                  "type": "string"
+                                                },
+                                                "path": {
+                                                  "type": "string"
+                                                },
+                                                "streaming": {
+                                                  "type": "boolean"
+                                                },
+                                                "requestShapeDigest": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "phase",
+                                                "stage",
+                                                "concurrency",
+                                                "connectionMode",
+                                                "protocol",
+                                                "method",
+                                                "path",
+                                                "streaming",
+                                                "requestShapeDigest"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "result": {
+                                              "type": "object",
+                                              "properties": {
+                                                "validity": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "valid",
+                                                    "degraded",
+                                                    "invalid"
+                                                  ]
+                                                },
+                                                "validityReasons": {
+                                                  "readOnly": true,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "code": {
+                                                        "type": "string"
+                                                      },
+                                                      "severity": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "warning",
+                                                          "error"
+                                                        ]
+                                                      },
+                                                      "message": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "code",
+                                                      "severity",
+                                                      "message"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "methodologyVersion": {
+                                                  "type": "string"
+                                                },
+                                                "computedAt": {
+                                                  "type": "string",
+                                                  "format": "date-time",
+                                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                },
+                                                "counts": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "formalTotal": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalSuccessful": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalFailed": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalUsable": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineTotal": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineSuccessful": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineFailed": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineUsable": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "formalTotal",
+                                                    "formalSuccessful",
+                                                    "formalFailed",
+                                                    "formalUsable",
+                                                    "baselineTotal",
+                                                    "baselineSuccessful",
+                                                    "baselineFailed",
+                                                    "baselineUsable"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "gatewayLatency": {
+                                                  "nullable": true,
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "estimateMs": {
+                                                      "type": "number"
+                                                    },
+                                                    "lowerMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "upperMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "standardErrorMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "confidenceLevel": {
+                                                      "type": "number",
+                                                      "enum": [
+                                                        0.95
+                                                      ]
+                                                    },
+                                                    "sampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineSampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineMeanMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "baselineDispersionMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "degreesOfFreedom": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "estimateMs",
+                                                    "lowerMs",
+                                                    "upperMs",
+                                                    "standardErrorMs",
+                                                    "confidenceLevel",
+                                                    "sampleSize",
+                                                    "baselineSampleSize",
+                                                    "baselineMeanMs",
+                                                    "baselineDispersionMs",
+                                                    "degreesOfFreedom"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "speedLoss": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "generation": {
+                                                      "nullable": true,
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "estimate": {
+                                                          "type": "number"
+                                                        },
+                                                        "lower": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "upper": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "standardError": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "confidenceLevel": {
+                                                          "type": "number",
+                                                          "enum": [
+                                                            0.95
+                                                          ]
+                                                        },
+                                                        "sampleSize": {
+                                                          "type": "integer",
+                                                          "minimum": -9007199254740991,
+                                                          "maximum": 9007199254740991
+                                                        },
+                                                        "degreesOfFreedom": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "estimate",
+                                                        "lower",
+                                                        "upper",
+                                                        "standardError",
+                                                        "confidenceLevel",
+                                                        "sampleSize",
+                                                        "degreesOfFreedom"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    },
+                                                    "throughput": {
+                                                      "nullable": true,
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "estimate": {
+                                                          "type": "number"
+                                                        },
+                                                        "lower": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "upper": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "standardError": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "confidenceLevel": {
+                                                          "type": "number",
+                                                          "enum": [
+                                                            0.95
+                                                          ]
+                                                        },
+                                                        "sampleSize": {
+                                                          "type": "integer",
+                                                          "minimum": -9007199254740991,
+                                                          "maximum": 9007199254740991
+                                                        },
+                                                        "degreesOfFreedom": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "estimate",
+                                                        "lower",
+                                                        "upper",
+                                                        "standardError",
+                                                        "confidenceLevel",
+                                                        "sampleSize",
+                                                        "degreesOfFreedom"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "generation",
+                                                    "throughput"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "validity",
+                                                "validityReasons",
+                                                "methodologyVersion",
+                                                "computedAt",
+                                                "counts",
+                                                "gatewayLatency",
+                                                "speedLoss"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "key",
+                                            "context",
+                                            "result"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "units"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -3738,12 +4079,9 @@
                                   "latencyAvgMs",
                                   "latencyP50Ms",
                                   "latencyP95Ms",
-                                  "gatewayLatencyAvgMs",
-                                  "gatewayLatencyP50Ms",
-                                  "gatewayLatencyP95Ms",
-                                  "totalAvgMs",
-                                  "totalP50Ms",
-                                  "totalP95Ms",
+                                  "totalDurationAvgMs",
+                                  "totalDurationP50Ms",
+                                  "totalDurationP95Ms",
                                   "generationSpeedAvg",
                                   "generationSpeedP50",
                                   "throughputSpeedAvg",
@@ -3752,7 +4090,8 @@
                                   "outputUnits",
                                   "totalUnits",
                                   "requestBytes",
-                                  "responseBytes"
+                                  "responseBytes",
+                                  "attribution"
                                 ],
                                 "additionalProperties": false
                               }
@@ -3781,7 +4120,6 @@
                               "expectedGenerationSpeed",
                               "expectedGenerationSpeedJitter",
                               "baselineRequests",
-                              "baselineLatencyMs",
                               "enabled",
                               "nextSampleTime",
                               "lastSampleTime",
@@ -4008,12 +4346,6 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineLatencyMs": {
-                          "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "enabled": {
                           "type": "boolean"
                         },
@@ -4113,27 +4445,15 @@
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyAvgMs": {
+                            "totalDurationAvgMs": {
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyP50Ms": {
+                            "totalDurationP50Ms": {
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalAvgMs": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP50Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP95Ms": {
+                            "totalDurationP95Ms": {
                               "nullable": true,
                               "type": "number"
                             },
@@ -4177,6 +4497,365 @@
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
+                            },
+                            "attribution": {
+                              "type": "object",
+                              "properties": {
+                                "units": {
+                                  "readOnly": true,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "context": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "phase": {
+                                            "type": "string",
+                                            "enum": [
+                                              "warmup",
+                                              "formal",
+                                              "monitor"
+                                            ]
+                                          },
+                                          "stage": {
+                                            "type": "string"
+                                          },
+                                          "concurrency": {
+                                            "nullable": true,
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "connectionMode": {
+                                            "type": "string"
+                                          },
+                                          "protocol": {
+                                            "type": "string"
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          },
+                                          "streaming": {
+                                            "type": "boolean"
+                                          },
+                                          "requestShapeDigest": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "phase",
+                                          "stage",
+                                          "concurrency",
+                                          "connectionMode",
+                                          "protocol",
+                                          "method",
+                                          "path",
+                                          "streaming",
+                                          "requestShapeDigest"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "result": {
+                                        "type": "object",
+                                        "properties": {
+                                          "validity": {
+                                            "type": "string",
+                                            "enum": [
+                                              "valid",
+                                              "degraded",
+                                              "invalid"
+                                            ]
+                                          },
+                                          "validityReasons": {
+                                            "readOnly": true,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "code": {
+                                                  "type": "string"
+                                                },
+                                                "severity": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "warning",
+                                                    "error"
+                                                  ]
+                                                },
+                                                "message": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "code",
+                                                "severity",
+                                                "message"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "methodologyVersion": {
+                                            "type": "string"
+                                          },
+                                          "computedAt": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "counts": {
+                                            "type": "object",
+                                            "properties": {
+                                              "formalTotal": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalSuccessful": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalFailed": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalUsable": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineTotal": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineSuccessful": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineFailed": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineUsable": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "formalTotal",
+                                              "formalSuccessful",
+                                              "formalFailed",
+                                              "formalUsable",
+                                              "baselineTotal",
+                                              "baselineSuccessful",
+                                              "baselineFailed",
+                                              "baselineUsable"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "gatewayLatency": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMs": {
+                                                "type": "number"
+                                              },
+                                              "lowerMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineSampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineMeanMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "baselineDispersionMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMs",
+                                              "lowerMs",
+                                              "upperMs",
+                                              "standardErrorMs",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "baselineSampleSize",
+                                              "baselineMeanMs",
+                                              "baselineDispersionMs",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "speedLoss": {
+                                            "type": "object",
+                                            "properties": {
+                                              "generation": {
+                                                "nullable": true,
+                                                "type": "object",
+                                                "properties": {
+                                                  "estimate": {
+                                                    "type": "number"
+                                                  },
+                                                  "lower": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "upper": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "standardError": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "confidenceLevel": {
+                                                    "type": "number",
+                                                    "enum": [
+                                                      0.95
+                                                    ]
+                                                  },
+                                                  "sampleSize": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "degreesOfFreedom": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "estimate",
+                                                  "lower",
+                                                  "upper",
+                                                  "standardError",
+                                                  "confidenceLevel",
+                                                  "sampleSize",
+                                                  "degreesOfFreedom"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "throughput": {
+                                                "nullable": true,
+                                                "type": "object",
+                                                "properties": {
+                                                  "estimate": {
+                                                    "type": "number"
+                                                  },
+                                                  "lower": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "upper": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "standardError": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "confidenceLevel": {
+                                                    "type": "number",
+                                                    "enum": [
+                                                      0.95
+                                                    ]
+                                                  },
+                                                  "sampleSize": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "degreesOfFreedom": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "estimate",
+                                                  "lower",
+                                                  "upper",
+                                                  "standardError",
+                                                  "confidenceLevel",
+                                                  "sampleSize",
+                                                  "degreesOfFreedom"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "required": [
+                                              "generation",
+                                              "throughput"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "validity",
+                                          "validityReasons",
+                                          "methodologyVersion",
+                                          "computedAt",
+                                          "counts",
+                                          "gatewayLatency",
+                                          "speedLoss"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "context",
+                                      "result"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "units"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -4191,12 +4870,9 @@
                             "latencyAvgMs",
                             "latencyP50Ms",
                             "latencyP95Ms",
-                            "gatewayLatencyAvgMs",
-                            "gatewayLatencyP50Ms",
-                            "gatewayLatencyP95Ms",
-                            "totalAvgMs",
-                            "totalP50Ms",
-                            "totalP95Ms",
+                            "totalDurationAvgMs",
+                            "totalDurationP50Ms",
+                            "totalDurationP95Ms",
                             "generationSpeedAvg",
                             "generationSpeedP50",
                             "throughputSpeedAvg",
@@ -4205,7 +4881,8 @@
                             "outputUnits",
                             "totalUnits",
                             "requestBytes",
-                            "responseBytes"
+                            "responseBytes",
+                            "attribution"
                           ],
                           "additionalProperties": false
                         },
@@ -4255,10 +4932,6 @@
                                 "nullable": true,
                                 "type": "number"
                               },
-                              "gatewayLatencyAvgMs": {
-                                "nullable": true,
-                                "type": "number"
-                              },
                               "generationSpeedAvg": {
                                 "nullable": true,
                                 "type": "number"
@@ -4266,6 +4939,365 @@
                               "throughputSpeedAvg": {
                                 "nullable": true,
                                 "type": "number"
+                              },
+                              "attribution": {
+                                "type": "object",
+                                "properties": {
+                                  "units": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "key": {
+                                          "type": "string"
+                                        },
+                                        "context": {
+                                          "nullable": true,
+                                          "type": "object",
+                                          "properties": {
+                                            "phase": {
+                                              "type": "string",
+                                              "enum": [
+                                                "warmup",
+                                                "formal",
+                                                "monitor"
+                                              ]
+                                            },
+                                            "stage": {
+                                              "type": "string"
+                                            },
+                                            "concurrency": {
+                                              "nullable": true,
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "connectionMode": {
+                                              "type": "string"
+                                            },
+                                            "protocol": {
+                                              "type": "string"
+                                            },
+                                            "method": {
+                                              "type": "string"
+                                            },
+                                            "path": {
+                                              "type": "string"
+                                            },
+                                            "streaming": {
+                                              "type": "boolean"
+                                            },
+                                            "requestShapeDigest": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "phase",
+                                            "stage",
+                                            "concurrency",
+                                            "connectionMode",
+                                            "protocol",
+                                            "method",
+                                            "path",
+                                            "streaming",
+                                            "requestShapeDigest"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        "result": {
+                                          "type": "object",
+                                          "properties": {
+                                            "validity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "valid",
+                                                "degraded",
+                                                "invalid"
+                                              ]
+                                            },
+                                            "validityReasons": {
+                                              "readOnly": true,
+                                              "type": "array",
+                                              "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "code": {
+                                                    "type": "string"
+                                                  },
+                                                  "severity": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "warning",
+                                                      "error"
+                                                    ]
+                                                  },
+                                                  "message": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "code",
+                                                  "severity",
+                                                  "message"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "methodologyVersion": {
+                                              "type": "string"
+                                            },
+                                            "computedAt": {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            "counts": {
+                                              "type": "object",
+                                              "properties": {
+                                                "formalTotal": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "formalSuccessful": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "formalFailed": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "formalUsable": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineTotal": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineSuccessful": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineFailed": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineUsable": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                }
+                                              },
+                                              "required": [
+                                                "formalTotal",
+                                                "formalSuccessful",
+                                                "formalFailed",
+                                                "formalUsable",
+                                                "baselineTotal",
+                                                "baselineSuccessful",
+                                                "baselineFailed",
+                                                "baselineUsable"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "gatewayLatency": {
+                                              "nullable": true,
+                                              "type": "object",
+                                              "properties": {
+                                                "estimateMs": {
+                                                  "type": "number"
+                                                },
+                                                "lowerMs": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "upperMs": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "standardErrorMs": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "confidenceLevel": {
+                                                  "type": "number",
+                                                  "enum": [
+                                                    0.95
+                                                  ]
+                                                },
+                                                "sampleSize": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineSampleSize": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "baselineMeanMs": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "baselineDispersionMs": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "degreesOfFreedom": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                }
+                                              },
+                                              "required": [
+                                                "estimateMs",
+                                                "lowerMs",
+                                                "upperMs",
+                                                "standardErrorMs",
+                                                "confidenceLevel",
+                                                "sampleSize",
+                                                "baselineSampleSize",
+                                                "baselineMeanMs",
+                                                "baselineDispersionMs",
+                                                "degreesOfFreedom"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "speedLoss": {
+                                              "type": "object",
+                                              "properties": {
+                                                "generation": {
+                                                  "nullable": true,
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "estimate": {
+                                                      "type": "number"
+                                                    },
+                                                    "lower": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "upper": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "standardError": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "confidenceLevel": {
+                                                      "type": "number",
+                                                      "enum": [
+                                                        0.95
+                                                      ]
+                                                    },
+                                                    "sampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "degreesOfFreedom": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "estimate",
+                                                    "lower",
+                                                    "upper",
+                                                    "standardError",
+                                                    "confidenceLevel",
+                                                    "sampleSize",
+                                                    "degreesOfFreedom"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "throughput": {
+                                                  "nullable": true,
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "estimate": {
+                                                      "type": "number"
+                                                    },
+                                                    "lower": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "upper": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "standardError": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "confidenceLevel": {
+                                                      "type": "number",
+                                                      "enum": [
+                                                        0.95
+                                                      ]
+                                                    },
+                                                    "sampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "degreesOfFreedom": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "estimate",
+                                                    "lower",
+                                                    "upper",
+                                                    "standardError",
+                                                    "confidenceLevel",
+                                                    "sampleSize",
+                                                    "degreesOfFreedom"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "generation",
+                                                "throughput"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "validity",
+                                            "validityReasons",
+                                            "methodologyVersion",
+                                            "computedAt",
+                                            "counts",
+                                            "gatewayLatency",
+                                            "speedLoss"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "required": [
+                                        "key",
+                                        "context",
+                                        "result"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "units"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -4278,9 +5310,9 @@
                               "baselineCount",
                               "baselineP50Ms",
                               "latencyAvgMs",
-                              "gatewayLatencyAvgMs",
                               "generationSpeedAvg",
-                              "throughputSpeedAvg"
+                              "throughputSpeedAvg",
+                              "attribution"
                             ],
                             "additionalProperties": false
                           }
@@ -4387,37 +5419,7 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "expectedLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "expectedLatencyJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeedJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "baselineLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "gatewayLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "totalMs": {
+                              "totalDurationMs": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
@@ -4446,6 +5448,100 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "unitKey": {
+                                    "type": "string"
+                                  },
+                                  "plannedLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedGenerationSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedThroughputSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineMeanMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "planAssociationValid": {
+                                    "type": "boolean"
+                                  },
+                                  "validity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "valid",
+                                      "degraded",
+                                      "invalid"
+                                    ]
+                                  },
+                                  "validityReasons": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string",
+                                          "enum": [
+                                            "warning",
+                                            "error"
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "severity",
+                                        "message"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "methodologyVersion": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "unitKey",
+                                  "plannedLatencyMs",
+                                  "plannedGenerationSpeed",
+                                  "plannedThroughputSpeed",
+                                  "baselineMeanMs",
+                                  "gatewayLatencyMs",
+                                  "generationSpeedLoss",
+                                  "throughputSpeedLoss",
+                                  "planAssociationValid",
+                                  "validity",
+                                  "validityReasons",
+                                  "methodologyVersion"
+                                ],
+                                "additionalProperties": false
+                              },
                               "details": {
                                 "nullable": true,
                                 "type": "object",
@@ -4470,18 +5566,13 @@
                               "statusCode",
                               "ok",
                               "latencyMs",
-                              "expectedLatencyMs",
-                              "expectedLatencyJitter",
-                              "expectedGenerationSpeed",
-                              "expectedGenerationSpeedJitter",
-                              "baselineLatencyMs",
-                              "gatewayLatencyMs",
-                              "totalMs",
+                              "totalDurationMs",
                               "inputUnits",
                               "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "errorCode",
+                              "attribution",
                               "details"
                             ],
                             "additionalProperties": false
@@ -4568,37 +5659,7 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "expectedLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "expectedLatencyJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeedJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "baselineLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "gatewayLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "totalMs": {
+                              "totalDurationMs": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
@@ -4627,6 +5688,100 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "unitKey": {
+                                    "type": "string"
+                                  },
+                                  "plannedLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedGenerationSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedThroughputSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineMeanMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "planAssociationValid": {
+                                    "type": "boolean"
+                                  },
+                                  "validity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "valid",
+                                      "degraded",
+                                      "invalid"
+                                    ]
+                                  },
+                                  "validityReasons": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string",
+                                          "enum": [
+                                            "warning",
+                                            "error"
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "severity",
+                                        "message"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "methodologyVersion": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "unitKey",
+                                  "plannedLatencyMs",
+                                  "plannedGenerationSpeed",
+                                  "plannedThroughputSpeed",
+                                  "baselineMeanMs",
+                                  "gatewayLatencyMs",
+                                  "generationSpeedLoss",
+                                  "throughputSpeedLoss",
+                                  "planAssociationValid",
+                                  "validity",
+                                  "validityReasons",
+                                  "methodologyVersion"
+                                ],
+                                "additionalProperties": false
+                              },
                               "details": {
                                 "nullable": true,
                                 "type": "object",
@@ -4651,18 +5806,13 @@
                               "statusCode",
                               "ok",
                               "latencyMs",
-                              "expectedLatencyMs",
-                              "expectedLatencyJitter",
-                              "expectedGenerationSpeed",
-                              "expectedGenerationSpeedJitter",
-                              "baselineLatencyMs",
-                              "gatewayLatencyMs",
-                              "totalMs",
+                              "totalDurationMs",
                               "inputUnits",
                               "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "errorCode",
+                              "attribution",
                               "details"
                             ],
                             "additionalProperties": false
@@ -4693,7 +5843,6 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineLatencyMs",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -4870,7 +6019,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 1
+                    "maximum": 200
                   },
                   "enabled": {
                     "type": "boolean"
@@ -4994,12 +6143,6 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineLatencyMs": {
-                          "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "enabled": {
                           "type": "boolean"
                         },
@@ -5063,7 +6206,6 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineLatencyMs",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -5244,7 +6386,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 1
+                    "maximum": 200
                   },
                   "enabled": {
                     "type": "boolean"
@@ -5363,12 +6505,6 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "baselineLatencyMs": {
-                          "nullable": true,
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "enabled": {
                           "type": "boolean"
                         },
@@ -5432,7 +6568,6 @@
                         "expectedGenerationSpeed",
                         "expectedGenerationSpeedJitter",
                         "baselineRequests",
-                        "baselineLatencyMs",
                         "enabled",
                         "nextSampleTime",
                         "lastSampleTime",
@@ -6761,14 +7896,6 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "expectedLatencyMs": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "expectedGenerationSpeed": {
-                                    "type": "number"
-                                  },
                                   "baselineP50Ms": {
                                     "nullable": true,
                                     "type": "number"
@@ -6805,27 +7932,15 @@
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyAvgMs": {
+                                  "totalDurationP50Ms": {
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyP50Ms": {
+                                  "totalDurationP95Ms": {
                                     "nullable": true,
                                     "type": "number"
                                   },
-                                  "gatewayLatencyP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP50Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP95Ms": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "totalP99Ms": {
+                                  "totalDurationP99Ms": {
                                     "nullable": true,
                                     "type": "number"
                                   },
@@ -6844,6 +7959,365 @@
                                   "throughputSpeedP50": {
                                     "nullable": true,
                                     "type": "number"
+                                  },
+                                  "attribution": {
+                                    "type": "object",
+                                    "properties": {
+                                      "units": {
+                                        "readOnly": true,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "key": {
+                                              "type": "string"
+                                            },
+                                            "context": {
+                                              "nullable": true,
+                                              "type": "object",
+                                              "properties": {
+                                                "phase": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "warmup",
+                                                    "formal",
+                                                    "monitor"
+                                                  ]
+                                                },
+                                                "stage": {
+                                                  "type": "string"
+                                                },
+                                                "concurrency": {
+                                                  "nullable": true,
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "connectionMode": {
+                                                  "type": "string"
+                                                },
+                                                "protocol": {
+                                                  "type": "string"
+                                                },
+                                                "method": {
+                                                  "type": "string"
+                                                },
+                                                "path": {
+                                                  "type": "string"
+                                                },
+                                                "streaming": {
+                                                  "type": "boolean"
+                                                },
+                                                "requestShapeDigest": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "phase",
+                                                "stage",
+                                                "concurrency",
+                                                "connectionMode",
+                                                "protocol",
+                                                "method",
+                                                "path",
+                                                "streaming",
+                                                "requestShapeDigest"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            "result": {
+                                              "type": "object",
+                                              "properties": {
+                                                "validity": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "valid",
+                                                    "degraded",
+                                                    "invalid"
+                                                  ]
+                                                },
+                                                "validityReasons": {
+                                                  "readOnly": true,
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "code": {
+                                                        "type": "string"
+                                                      },
+                                                      "severity": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                          "warning",
+                                                          "error"
+                                                        ]
+                                                      },
+                                                      "message": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "code",
+                                                      "severity",
+                                                      "message"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  }
+                                                },
+                                                "methodologyVersion": {
+                                                  "type": "string"
+                                                },
+                                                "computedAt": {
+                                                  "type": "string",
+                                                  "format": "date-time",
+                                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                },
+                                                "counts": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "formalTotal": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalSuccessful": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalFailed": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "formalUsable": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineTotal": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineSuccessful": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineFailed": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineUsable": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "formalTotal",
+                                                    "formalSuccessful",
+                                                    "formalFailed",
+                                                    "formalUsable",
+                                                    "baselineTotal",
+                                                    "baselineSuccessful",
+                                                    "baselineFailed",
+                                                    "baselineUsable"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "gatewayLatency": {
+                                                  "nullable": true,
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "estimateMs": {
+                                                      "type": "number"
+                                                    },
+                                                    "lowerMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "upperMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "standardErrorMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "confidenceLevel": {
+                                                      "type": "number",
+                                                      "enum": [
+                                                        0.95
+                                                      ]
+                                                    },
+                                                    "sampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineSampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "baselineMeanMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "baselineDispersionMs": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "degreesOfFreedom": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "estimateMs",
+                                                    "lowerMs",
+                                                    "upperMs",
+                                                    "standardErrorMs",
+                                                    "confidenceLevel",
+                                                    "sampleSize",
+                                                    "baselineSampleSize",
+                                                    "baselineMeanMs",
+                                                    "baselineDispersionMs",
+                                                    "degreesOfFreedom"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "speedLoss": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "generation": {
+                                                      "nullable": true,
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "estimate": {
+                                                          "type": "number"
+                                                        },
+                                                        "lower": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "upper": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "standardError": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "confidenceLevel": {
+                                                          "type": "number",
+                                                          "enum": [
+                                                            0.95
+                                                          ]
+                                                        },
+                                                        "sampleSize": {
+                                                          "type": "integer",
+                                                          "minimum": -9007199254740991,
+                                                          "maximum": 9007199254740991
+                                                        },
+                                                        "degreesOfFreedom": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "estimate",
+                                                        "lower",
+                                                        "upper",
+                                                        "standardError",
+                                                        "confidenceLevel",
+                                                        "sampleSize",
+                                                        "degreesOfFreedom"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    },
+                                                    "throughput": {
+                                                      "nullable": true,
+                                                      "type": "object",
+                                                      "properties": {
+                                                        "estimate": {
+                                                          "type": "number"
+                                                        },
+                                                        "lower": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "upper": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "standardError": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        },
+                                                        "confidenceLevel": {
+                                                          "type": "number",
+                                                          "enum": [
+                                                            0.95
+                                                          ]
+                                                        },
+                                                        "sampleSize": {
+                                                          "type": "integer",
+                                                          "minimum": -9007199254740991,
+                                                          "maximum": 9007199254740991
+                                                        },
+                                                        "degreesOfFreedom": {
+                                                          "nullable": true,
+                                                          "type": "number"
+                                                        }
+                                                      },
+                                                      "required": [
+                                                        "estimate",
+                                                        "lower",
+                                                        "upper",
+                                                        "standardError",
+                                                        "confidenceLevel",
+                                                        "sampleSize",
+                                                        "degreesOfFreedom"
+                                                      ],
+                                                      "additionalProperties": false
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "generation",
+                                                    "throughput"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "validity",
+                                                "validityReasons",
+                                                "methodologyVersion",
+                                                "computedAt",
+                                                "counts",
+                                                "gatewayLatency",
+                                                "speedLoss"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "required": [
+                                            "key",
+                                            "context",
+                                            "result"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "units"
+                                    ],
+                                    "additionalProperties": false
                                   },
                                   "turbo": {
                                     "nullable": true,
@@ -6951,8 +8425,6 @@
                                   "inputUnits",
                                   "outputUnits",
                                   "totalUnits",
-                                  "expectedLatencyMs",
-                                  "expectedGenerationSpeed",
                                   "baselineP50Ms",
                                   "baselineP95Ms",
                                   "baselineErrorRate",
@@ -6962,16 +8434,14 @@
                                   "latencyP95Ms",
                                   "latencyP99Ms",
                                   "latencyMaxMs",
-                                  "gatewayLatencyAvgMs",
-                                  "gatewayLatencyP50Ms",
-                                  "gatewayLatencyP95Ms",
-                                  "totalP50Ms",
-                                  "totalP95Ms",
-                                  "totalP99Ms",
+                                  "totalDurationP50Ms",
+                                  "totalDurationP95Ms",
+                                  "totalDurationP99Ms",
                                   "generationSpeedAvg",
                                   "generationSpeedP50",
                                   "throughputSpeedAvg",
                                   "throughputSpeedP50",
+                                  "attribution",
                                   "turbo"
                                 ],
                                 "additionalProperties": false
@@ -7375,14 +8845,6 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "expectedLatencyMs": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "expectedGenerationSpeed": {
-                              "type": "number"
-                            },
                             "baselineP50Ms": {
                               "nullable": true,
                               "type": "number"
@@ -7419,27 +8881,15 @@
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyAvgMs": {
+                            "totalDurationP50Ms": {
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyP50Ms": {
+                            "totalDurationP95Ms": {
                               "nullable": true,
                               "type": "number"
                             },
-                            "gatewayLatencyP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP50Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP95Ms": {
-                              "nullable": true,
-                              "type": "number"
-                            },
-                            "totalP99Ms": {
+                            "totalDurationP99Ms": {
                               "nullable": true,
                               "type": "number"
                             },
@@ -7458,6 +8908,365 @@
                             "throughputSpeedP50": {
                               "nullable": true,
                               "type": "number"
+                            },
+                            "attribution": {
+                              "type": "object",
+                              "properties": {
+                                "units": {
+                                  "readOnly": true,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string"
+                                      },
+                                      "context": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "phase": {
+                                            "type": "string",
+                                            "enum": [
+                                              "warmup",
+                                              "formal",
+                                              "monitor"
+                                            ]
+                                          },
+                                          "stage": {
+                                            "type": "string"
+                                          },
+                                          "concurrency": {
+                                            "nullable": true,
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "connectionMode": {
+                                            "type": "string"
+                                          },
+                                          "protocol": {
+                                            "type": "string"
+                                          },
+                                          "method": {
+                                            "type": "string"
+                                          },
+                                          "path": {
+                                            "type": "string"
+                                          },
+                                          "streaming": {
+                                            "type": "boolean"
+                                          },
+                                          "requestShapeDigest": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "phase",
+                                          "stage",
+                                          "concurrency",
+                                          "connectionMode",
+                                          "protocol",
+                                          "method",
+                                          "path",
+                                          "streaming",
+                                          "requestShapeDigest"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "result": {
+                                        "type": "object",
+                                        "properties": {
+                                          "validity": {
+                                            "type": "string",
+                                            "enum": [
+                                              "valid",
+                                              "degraded",
+                                              "invalid"
+                                            ]
+                                          },
+                                          "validityReasons": {
+                                            "readOnly": true,
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "code": {
+                                                  "type": "string"
+                                                },
+                                                "severity": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "warning",
+                                                    "error"
+                                                  ]
+                                                },
+                                                "message": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "code",
+                                                "severity",
+                                                "message"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "methodologyVersion": {
+                                            "type": "string"
+                                          },
+                                          "computedAt": {
+                                            "type": "string",
+                                            "format": "date-time",
+                                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                          },
+                                          "counts": {
+                                            "type": "object",
+                                            "properties": {
+                                              "formalTotal": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalSuccessful": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalFailed": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "formalUsable": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineTotal": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineSuccessful": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineFailed": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineUsable": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              }
+                                            },
+                                            "required": [
+                                              "formalTotal",
+                                              "formalSuccessful",
+                                              "formalFailed",
+                                              "formalUsable",
+                                              "baselineTotal",
+                                              "baselineSuccessful",
+                                              "baselineFailed",
+                                              "baselineUsable"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "gatewayLatency": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMs": {
+                                                "type": "number"
+                                              },
+                                              "lowerMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineSampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "baselineMeanMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "baselineDispersionMs": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMs",
+                                              "lowerMs",
+                                              "upperMs",
+                                              "standardErrorMs",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "baselineSampleSize",
+                                              "baselineMeanMs",
+                                              "baselineDispersionMs",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          "speedLoss": {
+                                            "type": "object",
+                                            "properties": {
+                                              "generation": {
+                                                "nullable": true,
+                                                "type": "object",
+                                                "properties": {
+                                                  "estimate": {
+                                                    "type": "number"
+                                                  },
+                                                  "lower": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "upper": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "standardError": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "confidenceLevel": {
+                                                    "type": "number",
+                                                    "enum": [
+                                                      0.95
+                                                    ]
+                                                  },
+                                                  "sampleSize": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "degreesOfFreedom": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "estimate",
+                                                  "lower",
+                                                  "upper",
+                                                  "standardError",
+                                                  "confidenceLevel",
+                                                  "sampleSize",
+                                                  "degreesOfFreedom"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              "throughput": {
+                                                "nullable": true,
+                                                "type": "object",
+                                                "properties": {
+                                                  "estimate": {
+                                                    "type": "number"
+                                                  },
+                                                  "lower": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "upper": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "standardError": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "confidenceLevel": {
+                                                    "type": "number",
+                                                    "enum": [
+                                                      0.95
+                                                    ]
+                                                  },
+                                                  "sampleSize": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "degreesOfFreedom": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "estimate",
+                                                  "lower",
+                                                  "upper",
+                                                  "standardError",
+                                                  "confidenceLevel",
+                                                  "sampleSize",
+                                                  "degreesOfFreedom"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "required": [
+                                              "generation",
+                                              "throughput"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "required": [
+                                          "validity",
+                                          "validityReasons",
+                                          "methodologyVersion",
+                                          "computedAt",
+                                          "counts",
+                                          "gatewayLatency",
+                                          "speedLoss"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "context",
+                                      "result"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "units"
+                              ],
+                              "additionalProperties": false
                             },
                             "turbo": {
                               "nullable": true,
@@ -7565,8 +9374,6 @@
                             "inputUnits",
                             "outputUnits",
                             "totalUnits",
-                            "expectedLatencyMs",
-                            "expectedGenerationSpeed",
                             "baselineP50Ms",
                             "baselineP95Ms",
                             "baselineErrorRate",
@@ -7576,16 +9383,14 @@
                             "latencyP95Ms",
                             "latencyP99Ms",
                             "latencyMaxMs",
-                            "gatewayLatencyAvgMs",
-                            "gatewayLatencyP50Ms",
-                            "gatewayLatencyP95Ms",
-                            "totalP50Ms",
-                            "totalP95Ms",
-                            "totalP99Ms",
+                            "totalDurationP50Ms",
+                            "totalDurationP95Ms",
+                            "totalDurationP99Ms",
                             "generationSpeedAvg",
                             "generationSpeedP50",
                             "throughputSpeedAvg",
                             "throughputSpeedP50",
+                            "attribution",
                             "turbo"
                           ],
                           "additionalProperties": false
@@ -7703,37 +9508,7 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "expectedLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "expectedLatencyJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "expectedGenerationSpeedJitter": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "baselineLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "gatewayLatencyMs": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "totalMs": {
+                              "totalDurationMs": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
@@ -7768,6 +9543,100 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "unitKey": {
+                                    "type": "string"
+                                  },
+                                  "plannedLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedGenerationSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedThroughputSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineMeanMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyMs": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "planAssociationValid": {
+                                    "type": "boolean"
+                                  },
+                                  "validity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "valid",
+                                      "degraded",
+                                      "invalid"
+                                    ]
+                                  },
+                                  "validityReasons": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string",
+                                          "enum": [
+                                            "warning",
+                                            "error"
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "severity",
+                                        "message"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "methodologyVersion": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "unitKey",
+                                  "plannedLatencyMs",
+                                  "plannedGenerationSpeed",
+                                  "plannedThroughputSpeed",
+                                  "baselineMeanMs",
+                                  "gatewayLatencyMs",
+                                  "generationSpeedLoss",
+                                  "throughputSpeedLoss",
+                                  "planAssociationValid",
+                                  "validity",
+                                  "validityReasons",
+                                  "methodologyVersion"
+                                ],
+                                "additionalProperties": false
+                              },
                               "details": {
                                 "nullable": true,
                                 "type": "object",
@@ -7792,19 +9661,14 @@
                               "statusCode",
                               "ok",
                               "latencyMs",
-                              "expectedLatencyMs",
-                              "expectedLatencyJitter",
-                              "expectedGenerationSpeed",
-                              "expectedGenerationSpeedJitter",
-                              "baselineLatencyMs",
-                              "gatewayLatencyMs",
-                              "totalMs",
+                              "totalDurationMs",
                               "inputUnits",
                               "outputUnits",
                               "generationSpeed",
                               "throughputSpeed",
                               "concurrency",
                               "errorCode",
+                              "attribution",
                               "details"
                             ],
                             "additionalProperties": false
@@ -8451,7 +10315,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 1
+                    "maximum": 200
                   },
                   "mode": {
                     "type": "string",
@@ -8868,7 +10732,7 @@
                   "baselineRequests": {
                     "type": "integer",
                     "minimum": 0,
-                    "maximum": 1
+                    "maximum": 200
                   },
                   "mode": {
                     "type": "string",

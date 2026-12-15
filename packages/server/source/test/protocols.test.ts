@@ -37,7 +37,7 @@ describe('protocol registry', () => {
         usageUnit: 'token',
         usageLabel: 'Token',
         latencyLabel: '响应延迟',
-        streamingLatencyLabel: '首包延迟 (TTFT)',
+        streamingLatencyLabel: '首内容延迟',
       })
     }
   })

@@ -21,7 +21,18 @@ interface TestRunDetailResponse {
       success: number
       baselineP50Ms: number | null
       baselineErrorRate: number | null
-      gatewayLatencyP50Ms: number | null
+      attribution: {
+        units: Array<{
+          result: {
+            validity: 'valid' | 'degraded' | 'invalid'
+            counts: {
+              formalTotal: number
+              formalUsable: number
+              baselineUsable: number
+            }
+          }
+        }>
+      }
       turbo: {
         enabled: boolean
         maxStableConcurrency: number | null
@@ -50,13 +61,11 @@ interface TestRunDetailResponse {
       model: string | null
       streaming: boolean
       latencyMs: number | null
-      expectedLatencyMs: number | null
-      expectedLatencyJitter: number | null
-      expectedGenerationSpeed: number | null
-      expectedGenerationSpeedJitter: number | null
-      baselineLatencyMs: number | null
-      gatewayLatencyMs: number | null
-      totalMs: number
+      totalDurationMs: number
+      attribution: {
+        gatewayLatencyMs: number | null
+        validity: 'valid' | 'degraded' | 'invalid'
+      } | null
       inputUnits: number | null
       outputUnits: number | null
       generationSpeed: number | null
@@ -368,8 +377,7 @@ describe('test task baseline and gateway latency correction', () => {
       && request.protocol === 'openai-chat'
       && request.model === 'mimicai-test'
       && request.streaming
-      && request.expectedLatencyMs === null
-      && request.expectedGenerationSpeed === null
+      && request.totalDurationMs > 0
     ))).toBe(true)
     expect(warmup[0]).toMatchObject({
       sequence: 0,
@@ -377,18 +385,16 @@ describe('test task baseline and gateway latency correction', () => {
       protocol: 'openai-chat',
       model: 'mimicai-test',
       streaming: true,
-      expectedLatencyMs: null,
-      expectedGenerationSpeed: null,
+      attribution: null,
     })
     expect(formal.every((request) => (
       request.ok
       && request.protocol === 'openai-chat'
       && request.model === 'mimicai-test'
       && request.streaming
-      && request.expectedLatencyMs === 40
-      && request.expectedLatencyJitter === 0.1
-      && request.expectedGenerationSpeed === 40
-      && request.expectedGenerationSpeedJitter === 0.2
+      && request.attribution !== null
+      && request.attribution.validity === 'valid'
+      && request.attribution.gatewayLatencyMs !== null
       && request.inputUnits === 2
       && request.outputUnits === 8
       && request.concurrency === 1
@@ -400,7 +406,7 @@ describe('test task baseline and gateway latency correction', () => {
       expect(request.throughputSpeed).toBe(
         ((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / ((generationDurationMs as number) / 1000),
       )
-      expect(request.totalMs).toBe(Math.round(request.details?.totalDurationMs as number))
+      expect(request.totalDurationMs).toBe(Math.round(request.details?.totalDurationMs as number))
       expect(request.details).toMatchObject({
         latencySource: 'first_content',
         planAssociationValid: true,
@@ -416,7 +422,15 @@ describe('test task baseline and gateway latency correction', () => {
 
     expect(detail.data.summary?.baselineP50Ms).not.toBeNull()
     expect(detail.data.summary?.baselineErrorRate).toBe(0)
-    expect(detail.data.summary?.gatewayLatencyP50Ms).toBeNull()
+    expect(detail.data.summary?.attribution.units).toHaveLength(1)
+    expect(detail.data.summary?.attribution.units[0]?.result).toMatchObject({
+      validity: 'valid',
+      counts: {
+        formalTotal: 4,
+        formalUsable: 4,
+        baselineUsable: 3,
+      },
+    })
     const formalContextDigests = new Set(formal.map((request) => request.details?.contextDigest))
     expect(baseline.some((request) => formalContextDigests.has(request.details?.contextDigest))).toBe(true)
     expect(baseline.every((request) => (
@@ -424,11 +438,12 @@ describe('test task baseline and gateway latency correction', () => {
       && typeof request.details?.baselineSampleIndex === 'number'
       && typeof request.details?.contextDigest === 'string'
     ))).toBe(true)
-    expect(warmup[0]?.baselineLatencyMs).toBeNull()
-    expect(warmup[0]?.gatewayLatencyMs).toBeNull()
+    expect(warmup[0]?.attribution).toBeNull()
     for (const request of formal) {
-      expect(request.baselineLatencyMs).toBeNull()
-      expect(request.gatewayLatencyMs).toBeNull()
+      expect(request.attribution).toMatchObject({
+        validity: 'valid',
+      })
+      expect(request.attribution?.gatewayLatencyMs).not.toBeNull()
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)

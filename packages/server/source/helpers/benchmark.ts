@@ -1,11 +1,15 @@
+import type { ObservationAttributionUnit } from '@modules/measurement'
+
 import { average, percentile, round } from './stats'
 
 export interface RunRequestMetricRow {
+  readonly id: string
   readonly phase: string
+  readonly protocol: string | null
+  readonly streaming: boolean
   readonly ok: boolean
   readonly latencyMs: number | null
-  readonly gatewayLatencyMs: number | null
-  readonly totalMs: number
+  readonly totalDurationMs: number
   readonly inputUnits: number | null
   readonly outputUnits: number | null
   readonly generationSpeed: number | null
@@ -13,6 +17,7 @@ export interface RunRequestMetricRow {
   readonly concurrency: number | null
   readonly startedTime: Date
   readonly finishedTime: Date
+  readonly details: unknown
 }
 
 export interface TurboStageMetrics {
@@ -45,8 +50,6 @@ export interface RunSummaryMetrics {
   inputUnits: number
   outputUnits: number
   totalUnits: number
-  expectedLatencyMs: number
-  expectedGenerationSpeed: number
   baselineP50Ms: number | null
   baselineP95Ms: number | null
   baselineErrorRate: number | null
@@ -56,16 +59,16 @@ export interface RunSummaryMetrics {
   latencyP95Ms: number | null
   latencyP99Ms: number | null
   latencyMaxMs: number | null
-  gatewayLatencyAvgMs: number | null
-  gatewayLatencyP50Ms: number | null
-  gatewayLatencyP95Ms: number | null
-  totalP50Ms: number | null
-  totalP95Ms: number | null
-  totalP99Ms: number | null
+  totalDurationP50Ms: number | null
+  totalDurationP95Ms: number | null
+  totalDurationP99Ms: number | null
   generationSpeedAvg: number | null
   generationSpeedP50: number | null
   throughputSpeedAvg: number | null
   throughputSpeedP50: number | null
+  attribution: {
+    readonly units: readonly ObservationAttributionUnit[]
+  }
   turbo: TurboSummaryMetrics | null
 }
 
@@ -75,10 +78,11 @@ interface SummarizeTurboStagesExpectations {
 }
 
 interface SummarizeRunRequestsExpectations {
-  readonly latencyMs: number
-  readonly generationSpeed: number
   readonly turbo: boolean
   readonly turboRequestsPerStage: number
+  readonly attribution: {
+    readonly units: readonly ObservationAttributionUnit[]
+  }
 }
 
 function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequestMetricRow) => number | null): number[] {
@@ -170,12 +174,13 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
   const successful = formal.filter((row) => row.ok)
   const successfulBaseline = baseline.filter((row) => row.ok)
   const latencies = numericValues(successful, (row) => row.latencyMs)
-  const gatewayLatencies = numericValues(successful, (row) => row.gatewayLatencyMs)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
-  const totals = successful.map((row) => row.totalMs)
-  const baselineDurations = successfulBaseline.map((row) => row.totalMs)
-  const sortedFormal = [...formal].sort((left, right) => left.startedTime.getTime() - right.startedTime.getTime())
+  const totals = successful.map((row) => row.totalDurationMs)
+  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMs)
+  const sortedFormal = [...formal].sort(
+    (left, right) => left.startedTime.getTime() - right.startedTime.getTime(),
+  )
   const durationMs = sortedFormal.length === 0
     ? 0
     : Math.max(0, Math.round(
@@ -197,8 +202,6 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,
-    expectedLatencyMs: expected.latencyMs,
-    expectedGenerationSpeed: expected.generationSpeed,
     baselineP50Ms: percentile(baselineDurations, 0.5),
     baselineP95Ms: percentile(baselineDurations, 0.95),
     baselineErrorRate: baseline.length === 0 ? null : baselineFailed / baseline.length,
@@ -208,16 +211,14 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     latencyP95Ms: percentile(latencies, 0.95),
     latencyP99Ms: percentile(latencies, 0.99),
     latencyMaxMs: latencies.length === 0 ? null : Math.max(...latencies),
-    gatewayLatencyAvgMs: round(average(gatewayLatencies)),
-    gatewayLatencyP50Ms: percentile(gatewayLatencies, 0.5),
-    gatewayLatencyP95Ms: percentile(gatewayLatencies, 0.95),
-    totalP50Ms: percentile(totals, 0.5),
-    totalP95Ms: percentile(totals, 0.95),
-    totalP99Ms: percentile(totals, 0.99),
+    totalDurationP50Ms: percentile(totals, 0.5),
+    totalDurationP95Ms: percentile(totals, 0.95),
+    totalDurationP99Ms: percentile(totals, 0.99),
     generationSpeedAvg: round(average(generationSpeeds), 3),
     generationSpeedP50: round(percentile(generationSpeeds, 0.5), 3),
     throughputSpeedAvg: round(average(throughputSpeeds), 3),
     throughputSpeedP50: round(percentile(throughputSpeeds, 0.5), 3),
+    attribution: expected.attribution,
     turbo: summarizeTurboStages(rows, {
       enabled: expected.turbo,
       requestsPerStage: expected.turboRequestsPerStage,

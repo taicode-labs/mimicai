@@ -16,8 +16,11 @@ interface TaskRunDetail {
     ok: boolean
     statusCode: number | null
     latencyMs: number | null
-    baselineLatencyMs: number | null
-    gatewayLatencyMs: number | null
+    totalDurationMs: number
+    attribution: {
+      gatewayLatencyMs: number | null
+      validity: 'valid' | 'degraded' | 'invalid'
+    } | null
     outputUnits: number | null
     generationSpeed: number | null
     details: Record<string, unknown> | null
@@ -213,8 +216,11 @@ describe('generic prompt synthetic replay', () => {
         expect(request.generationSpeed).not.toBeNull()
         expect(request.generationSpeed!).toBeGreaterThan(70)
         expect(request.generationSpeed!).toBeLessThan(135)
-        expect(request.baselineLatencyMs).toBeNull()
-        expect(request.gatewayLatencyMs).toBeNull()
+        expect(request.totalDurationMs).toBeGreaterThan(0)
+        expect(request.attribution).toMatchObject({
+          gatewayLatencyMs: null,
+          validity: 'invalid',
+        })
         expect(request.details).toMatchObject({
           planAssociationValid: true,
           plan: {

@@ -19,7 +19,13 @@ import {
 } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
-import { createSystemMonotonicClock } from '@modules/measurement'
+import {
+  analyzeObservations,
+  type AttributedObservation,
+  createSystemMonotonicClock,
+  type ObservationAnalysis,
+  type ObservationAnalysisRow,
+} from '@modules/measurement'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import { replayService } from '@modules/replay/service'
@@ -66,6 +72,10 @@ const monitorInclude = {
 } as const
 
 const baselineMetricSelect = {
+  id: true,
+  protocol: true,
+  streaming: true,
+  details: true,
   ok: true,
   latencyMs: true,
   totalMs: true,
@@ -77,9 +87,12 @@ const baselineMetricSelect = {
 } satisfies Prisma.MonitorBaselineSampleSelect
 
 const testMetricSelect = {
+  id: true,
+  protocol: true,
+  streaming: true,
+  details: true,
   ok: true,
   latencyMs: true,
-  gatewayLatencyMs: true,
   totalMs: true,
   inputUnits: true,
   outputUnits: true,
@@ -95,7 +108,7 @@ const testMetricSelect = {
 type MonitorRow = Prisma.MonitorGetPayload<{ include: typeof monitorInclude }>
 type MonitorBaselineSampleRow = Prisma.MonitorBaselineSampleGetPayload<Record<string, never>>
 type MonitorTestSampleRow = Prisma.MonitorTestSampleGetPayload<Record<string, never>>
-type MetricRow = MonitorSampleMetricRow & { readonly errorCode: string | null }
+type MetricRow = MonitorSampleMetricRow
 
 interface MonitorServiceRuntime {
   readonly monitorRetentionDays: number
@@ -184,7 +197,6 @@ function toView(row: MonitorRow): MonitorView {
     expectedGenerationSpeed: row.expectedGenerationSpeed,
     expectedGenerationSpeedJitter: row.expectedGenerationSpeedJitter,
     baselineRequests: row.baselineRequests,
-    baselineLatencyMs: row.baselineLatencyMs,
     enabled: row.enabled,
     nextSampleTime: row.nextSampleTime?.toISOString() ?? null,
     lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
@@ -197,34 +209,80 @@ function toView(row: MonitorRow): MonitorView {
 
 function toBaselineSampleView(row: MonitorBaselineSampleRow): MonitorSampleView {
   return {
-    ...row,
+    id: row.id,
+    monitorId: row.monitorId,
     kind: 'baseline',
-    expectedLatencyMs: null,
-    expectedLatencyJitter: null,
-    expectedGenerationSpeed: null,
-    expectedGenerationSpeedJitter: null,
-    baselineLatencyMs: null,
-    gatewayLatencyMs: null,
+    sequence: row.sequence,
+    scheduledTime: row.scheduledTime.toISOString(),
+    startedTime: row.startedTime.toISOString(),
+    finishedTime: row.finishedTime.toISOString(),
+    method: row.method,
+    path: row.path,
+    protocol: row.protocol as MonitorSampleView['protocol'],
+    model: row.model,
+    streaming: row.streaming,
+    requestBytes: row.requestBytes,
+    responseBytes: row.responseBytes,
+    statusCode: row.statusCode,
+    ok: row.ok,
+    latencyMs: row.latencyMs,
+    totalDurationMs: row.totalMs,
     inputUnits: null,
     outputUnits: null,
     generationSpeed: null,
     throughputSpeed: null,
-    scheduledTime: row.scheduledTime.toISOString(),
-    startedTime: row.startedTime.toISOString(),
-    finishedTime: row.finishedTime.toISOString(),
+    errorCode: row.errorCode,
+    attribution: null,
     details: jsonRecord(row.details),
   }
 }
 
-function toTestSampleView(row: MonitorTestSampleRow): MonitorSampleView {
+function toTestSampleView(row: MonitorTestSampleRow, attribution: AttributedObservation | null): MonitorSampleView {
   return {
-    ...row,
+    id: row.id,
+    monitorId: row.monitorId,
     kind: 'test',
+    sequence: row.sequence,
     scheduledTime: row.scheduledTime.toISOString(),
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
+    method: row.method,
+    path: row.path,
+    protocol: row.protocol as MonitorSampleView['protocol'],
+    model: row.model,
+    streaming: row.streaming,
+    requestBytes: row.requestBytes,
+    responseBytes: row.responseBytes,
+    statusCode: row.statusCode,
+    ok: row.ok,
+    latencyMs: row.latencyMs,
+    totalDurationMs: row.totalMs,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    generationSpeed: row.generationSpeed,
+    throughputSpeed: row.throughputSpeed,
+    errorCode: row.errorCode,
+    attribution,
     details: jsonRecord(row.details),
   }
+}
+
+function analysisOf(rows: readonly MetricRow[]): ObservationAnalysis {
+  const observations: ObservationAnalysisRow[] = rows.map((row) => ({
+    id: row.id,
+    kind: row.kind === 'baseline' ? 'baseline' : 'formal',
+    ok: row.ok,
+    protocol: row.protocol,
+    streaming: row.streaming,
+    latencyMs: row.latencyMs,
+    totalDurationMs: row.totalDurationMs,
+    generationSpeed: row.generationSpeed,
+    throughputSpeed: row.throughputSpeed,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    details: row.details,
+  }))
+  return analyzeObservations(observations)
 }
 
 export function createMonitorService(db: Database, cassettes: CassetteService, profiles: ProfileService, gateways: GatewayService, runtime: MonitorServiceRuntime, planRequester: ExecutionPlanRequester) {
@@ -308,6 +366,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     start: Date
     end: Date
     rows: MetricRow[]
+    analysis: ObservationAnalysis
     summary: ReturnType<typeof summarizeMonitorSamples>
   }> {
     const end = now
@@ -330,21 +389,51 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     ])
     const rows: MetricRow[] = [
       ...baseline.map((row) => ({
-        ...row,
+        id: row.id,
         kind: 'baseline' as const,
-        gatewayLatencyMs: null,
+        protocol: row.protocol,
+        streaming: row.streaming,
+        details: row.details,
+        ok: row.ok,
+        latencyMs: row.latencyMs,
+        totalDurationMs: row.totalMs,
         inputUnits: null,
         outputUnits: null,
         generationSpeed: null,
         throughputSpeed: null,
+        requestBytes: row.requestBytes,
+        responseBytes: row.responseBytes,
+        errorCode: row.errorCode,
+        startedTime: row.startedTime,
+        finishedTime: row.finishedTime,
       })),
-      ...test.map((row) => ({ ...row, kind: 'test' as const })),
+      ...test.map((row) => ({
+        id: row.id,
+        kind: 'test' as const,
+        protocol: row.protocol,
+        streaming: row.streaming,
+        details: row.details,
+        ok: row.ok,
+        latencyMs: row.latencyMs,
+        totalDurationMs: row.totalMs,
+        inputUnits: row.inputUnits,
+        outputUnits: row.outputUnits,
+        generationSpeed: row.generationSpeed,
+        throughputSpeed: row.throughputSpeed,
+        requestBytes: row.requestBytes,
+        responseBytes: row.responseBytes,
+        errorCode: row.errorCode,
+        startedTime: row.startedTime,
+        finishedTime: row.finishedTime,
+      })),
     ]
+    const analysis = analysisOf(rows)
     return {
       start,
       end,
       rows,
-      summary: summarizeMonitorSamples(rows),
+      analysis,
+      summary: summarizeMonitorSamples(rows, analysis),
     }
   }
 
@@ -367,7 +456,11 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       runtime.monitorRetentionDays,
     )
     const now = new Date()
-    const { start, end, rows, summary } = await summaryFor(monitorId, analysisWindowDays, now)
+    const { start, end, rows, analysis, summary } = await summaryFor(
+      monitorId,
+      analysisWindowDays,
+      now,
+    )
     const errorCounts = new Map<string, number>()
     for (const row of rows) {
       if (row.kind !== 'test' || row.ok) continue
@@ -387,7 +480,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       }),
     ])
     const samples = [
-      ...testSamples.map(toTestSampleView),
+      ...testSamples.map((row) => toTestSampleView(row, analysis.observations.get(row.id) ?? null)),
       ...baselineDescending.map(toBaselineSampleView),
     ]
       .sort((left, right) => (
@@ -490,10 +583,6 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       || cassetteId !== existing.cassetteId
       || responseMode !== existing.streaming
     const baselineRequests = body.baselineRequests ?? existing.baselineRequests
-    const resetBaseline = enabledNow
-      || targetChanged
-      || baselineRequests !== existing.baselineRequests
-      || baselineRequests === 0
     const nextSampleTime = !enabled
       ? null
       : enabledNow || targetChanged || existing.nextSampleTime === null
@@ -521,9 +610,6 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
         baselineRequests,
-        ...(resetBaseline
-          ? { baselineLatencyMs: null }
-          : {}),
         enabled,
         nextSampleTime,
       },
@@ -612,12 +698,6 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         statusCode: result.statusCode,
         ok: result.ok,
         latencyMs: storedMs(result.latencyMs),
-        expectedLatencyMs: monitor.expectedLatencyMs,
-        expectedLatencyJitter: monitor.expectedLatencyJitter,
-        expectedGenerationSpeed: monitor.expectedGenerationSpeed,
-        expectedGenerationSpeedJitter: monitor.expectedGenerationSpeedJitter,
-        baselineLatencyMs: null,
-        gatewayLatencyMs: null,
         totalMs: Math.round(result.totalDurationMs),
         inputUnits: result.inputUnits,
         outputUnits: result.outputUnits,
@@ -769,7 +849,6 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     await db.monitor.update({
       where: { id: monitor.id },
       data: {
-        baselineLatencyMs: null,
         lastSampleTime: result.startedTime,
         lastStatus: result.ok ? 'Success' : 'Failed',
         lastErrorCode: result.errorCode,
@@ -808,11 +887,10 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     return { started: launch(monitorId, new Date(), false) }
   }
 
-  async function resetEnabledBaselines(now = new Date()): Promise<number> {
+  async function scheduleEnabledMonitors(now = new Date()): Promise<number> {
     const result = await db.monitor.updateMany({
       where: { enabled: true },
       data: {
-        baselineLatencyMs: null,
         nextSampleTime: now,
       },
     })
@@ -861,7 +939,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     listDueMonitors,
     dispatchDue,
     sampleNow,
-    resetEnabledBaselines,
+    scheduleEnabledMonitors,
     reconcileSchedules,
     cleanupExpired,
     flush,
@@ -892,7 +970,7 @@ export const monitorService = defineService({
     (input) => ctx.services.replay.prepare(input),
   ),
   async init(service) {
-    await service.resetEnabledBaselines()
+    await service.scheduleEnabledMonitors()
     await service.reconcileSchedules()
     await service.cleanupExpired()
   },

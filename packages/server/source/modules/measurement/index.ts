@@ -20,6 +20,7 @@ export {
   epochMillisecondsToDate,
 } from './clock'
 export {
+  AttributedObservationSchema,
   AttributionResultSchema,
   AttributionSummarySchema,
   DurationEstimateSchema,
