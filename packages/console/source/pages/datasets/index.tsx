@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { RefreshCwIcon, UploadIcon, XIcon } from 'lucide-react'
 
-import { useCore, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -16,6 +20,7 @@ import { formatDate } from '@taicode/common-base/datetime'
 import { getErrorMessage } from '@taicode/common-base/error'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { DatasetsListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
 import { DatasetTable } from './widgets/dataset-table'
@@ -23,17 +28,20 @@ import { DatasetUploadDialog } from './widgets/dataset-upload-dialog'
 
 import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
 
-type OriginFilter = 'builtin' | 'official' | 'upload'
+const EMPTY_DATASETS = [] as const
 const EMPTY_PROTOCOLS = [] as const
 
-export function DatasetsPage() {
+type OriginFilter = NonNullable<DatasetsListSearch['origin']>
+
+export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const mimicaiService = useServices().mimicai
   const { datasets } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
-  const [origin, setOrigin] = useState<OriginFilter | undefined>()
-  const [protocol, setProtocol] = useState<string | undefined>()
-  const [installedOnly, setInstalledOnly] = useState(false)
+  const keyword = search.keyword
+  const origin = search.origin
+  const protocol = search.protocol
+  const installedOnly = search.installed
   const [refreshing, setRefreshing] = useState(false)
   const [busyDatasetId, setBusyDatasetId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DatasetView | null>(null)
@@ -46,7 +54,7 @@ export function DatasetsPage() {
   }, [mimicaiService])
 
   const data = datasets.data
-  const rows = data?.list ?? []
+  const rows = data?.list ?? EMPTY_DATASETS
 
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
@@ -145,7 +153,9 @@ export function DatasetsPage() {
         { value: 'official', label: '官方' },
         { value: 'upload', label: '上传' },
       ],
-      onChange: (value) => setOrigin(value as OriginFilter | undefined),
+      onChange: (value) => {
+        updateSearch({ origin: value as OriginFilter | undefined }, { replace: true })
+      },
       allLabel: '全部来源',
       defaultActive: true,
       editorWidth: 220,
@@ -158,7 +168,9 @@ export function DatasetsPage() {
         value: item.id,
         label: item.title,
       })),
-      onChange: (value) => setProtocol(value as string | undefined),
+      onChange: (value) => {
+        updateSearch({ protocol: value as string | undefined }, { replace: true })
+      },
       allLabel: '全部协议',
       defaultActive: true,
       editorWidth: 240,
@@ -167,7 +179,9 @@ export function DatasetsPage() {
       key: 'keyword',
       label: '关键词',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索名称、协议、版本、文件或模型',
       defaultActive: true,
       editorWidth: 320,
@@ -177,7 +191,9 @@ export function DatasetsPage() {
       key: 'installed',
       label: '安装状态',
       checked: installedOnly,
-      onChange: setInstalledOnly,
+      onChange: (checked) => {
+        updateSearch({ installed: checked }, { replace: true })
+      },
       summaryOn: '仅已安装',
       switchLabel: '仅显示已安装的数据',
     }),
@@ -201,10 +217,12 @@ export function DatasetsPage() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                setOrigin(undefined)
-                setProtocol(undefined)
-                setKeyword('')
-                setInstalledOnly(false)
+                updateSearch({
+                  origin: undefined,
+                  protocol: undefined,
+                  keyword: '',
+                  installed: false,
+                }, { replace: true })
               }}
             >
               <XIcon />

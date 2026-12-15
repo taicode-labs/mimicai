@@ -3,20 +3,24 @@ import { useEffect } from 'react'
 import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import { ManageLayout } from '@root/base/layout/manage/layout'
+import {
+  datasetsListSearch,
+  gatewaysListSearch,
+  monitorDetailSearch,
+  monitorsListSearch,
+  profilesListSearch,
+  reportDetailSearch,
+  reportsListSearch,
+  tasksListSearch,
+} from '@root/base/route-search'
 import { DatasetsPage } from '@root/pages/datasets'
 import { GatewaysPage } from '@root/pages/gateways'
-import {
-  MonitorDetailPage,
-  monitorDetailSearch,
-} from '@root/pages/monitors/detail'
+import { MonitorDetailPage } from '@root/pages/monitors/detail'
 import { MonitorsPage } from '@root/pages/monitors'
 import { OverviewPage } from '@root/pages/overview'
 import { ProfilesPage } from '@root/pages/profiles'
 import { ReportsPage } from '@root/pages/reports'
-import {
-  ReportDetailPage,
-  reportDetailSearch,
-} from '@root/pages/reports/detail'
+import { ReportDetailPage } from '@root/pages/reports/detail'
 import { TasksPage } from '@root/pages/tasks'
 import { mimicai } from '@root/services/mimicai'
 
@@ -59,11 +63,13 @@ export const routes = [
       defineRoute({
         path: 'gateways',
         title: '网关管理',
+        search: gatewaysListSearch,
         component: GatewaysPage,
       }),
       defineRoute({
         path: 'tasks',
         title: '测试任务',
+        search: tasksListSearch,
         component: TasksPage,
       }),
       defineRoute({
@@ -73,6 +79,7 @@ export const routes = [
           defineRoute({
             path: '',
             title: '实时监控',
+            search: monitorsListSearch,
             component: MonitorsPage,
           }),
           defineRoute({
@@ -82,7 +89,7 @@ export const routes = [
             loader: {
               uses: [mimicai],
               load: ({ search, services }) => (
-                services.mimicai.getMonitor(search.monitorId)
+                services.mimicai.getMonitor(search.monitorId, search.days)
               ),
             },
             component: MonitorDetailPage,
@@ -96,6 +103,7 @@ export const routes = [
           defineRoute({
             path: '',
             title: '测试报告',
+            search: reportsListSearch,
             component: ReportsPage,
           }),
           defineRoute({
@@ -115,11 +123,13 @@ export const routes = [
       defineRoute({
         path: 'datasets',
         title: '测试数据',
+        search: datasetsListSearch,
         component: DatasetsPage,
       }),
       defineRoute({
         path: 'profiles',
         title: '时延预设',
+        search: profilesListSearch,
         component: ProfilesPage,
       }),
     ],

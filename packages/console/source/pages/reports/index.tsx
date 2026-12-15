@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { XIcon } from 'lucide-react'
 
-import { useCore, useNavigate, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useNavigate,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -13,6 +18,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { ReportsListSearch } from '@root/base/route-search'
 import { isRunActive } from '@root/format'
 import { useServices } from '@root/services/core'
 
@@ -20,16 +26,15 @@ import { ReportTable } from './widgets/report-table'
 
 import type { TestRunView } from '@root/services/mimicai'
 
-type ReportStatus = 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'
-
-export function ReportsPage() {
+export function ReportsPage(props: WebRouteComponentProps<'', ReportsListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { gateways, reports, tasks } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
-  const [gatewayId, setGatewayId] = useState<string | undefined>()
-  const [status, setStatus] = useState<ReportStatus | undefined>()
+  const keyword = search.keyword
+  const gatewayId = search.gateway
+  const status = search.status
   const [cancellingId, setCancellingId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -84,7 +89,9 @@ export function ReportsPage() {
         value: gateway.id,
         label: gateway.name,
       })),
-      onChange: (value) => setGatewayId(value as string | undefined),
+      onChange: (value) => {
+        updateSearch({ gateway: value as string | undefined }, { replace: true })
+      },
       allLabel: '全部网关',
       defaultActive: true,
       editorWidth: 240,
@@ -100,7 +107,9 @@ export function ReportsPage() {
         { value: 'Failed', label: '失败' },
         { value: 'Cancelled', label: '已取消' },
       ],
-      onChange: (value) => setStatus(value as ReportStatus | undefined),
+      onChange: (value) => {
+        updateSearch({ status: value as ReportsListSearch['status'] }, { replace: true })
+      },
       allLabel: '全部状态',
       defaultActive: true,
       editorWidth: 220,
@@ -109,7 +118,9 @@ export function ReportsPage() {
       key: 'keyword',
       label: '关键词',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索任务、网关、报告编号或触发方式',
       defaultActive: true,
       editorWidth: 320,
@@ -131,9 +142,11 @@ export function ReportsPage() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                setGatewayId(undefined)
-                setStatus(undefined)
-                setKeyword('')
+                updateSearch({
+                  gateway: undefined,
+                  status: undefined,
+                  keyword: '',
+                }, { replace: true })
               }}
             >
               <XIcon />

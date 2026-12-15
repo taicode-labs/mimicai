@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, XIcon } from 'lucide-react'
 
-import { useCore, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -13,6 +17,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { ProfilesListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
 import { ProfileFormDialog } from './widgets/profile-form-dialog'
@@ -20,11 +25,12 @@ import { ProfileTable } from './widgets/profile-table'
 
 import type { TimingProfile, UpsertTimingProfileInput } from '@root/services/mimicai'
 
-export function ProfilesPage() {
+export function ProfilesPage(props: WebRouteComponentProps<'profiles', ProfilesListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const mimicaiService = useServices().mimicai
   const { profiles } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
+  const keyword = search.keyword
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TimingProfile | null>(null)
   const [saving, setSaving] = useState(false)
@@ -87,7 +93,9 @@ export function ProfilesPage() {
       key: 'keyword',
       label: '名称或描述',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索时延预设',
       defaultActive: true,
       editorWidth: 300,
@@ -108,7 +116,7 @@ export function ProfilesPage() {
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => setKeyword('')}
+              onClick={() => updateSearch({ keyword: '' }, { replace: true })}
             >
               <XIcon />
               清除筛选

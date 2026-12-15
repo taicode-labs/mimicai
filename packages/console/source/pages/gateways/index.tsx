@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, XIcon } from 'lucide-react'
 
-import { useCore, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -13,6 +17,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { GatewaysListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
 import { GatewayFormDialog, type GatewaySubmitPayload } from './widgets/gateway-form-dialog'
@@ -20,11 +25,12 @@ import { GatewayTable } from './widgets/gateway-table'
 
 import type { GatewayView } from '@root/services/mimicai'
 
-export function GatewaysPage() {
+export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const mimicaiService = useServices().mimicai
   const { gateways } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
+  const keyword = search.keyword
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<GatewayView | null>(null)
   const [saving, setSaving] = useState(false)
@@ -95,7 +101,9 @@ export function GatewaysPage() {
       key: 'keyword',
       label: '网关或地址',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索网关名称、协议或地址',
       defaultActive: true,
       editorWidth: 320,
@@ -116,7 +124,7 @@ export function GatewaysPage() {
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => setKeyword('')}
+              onClick={() => updateSearch({ keyword: '' }, { replace: true })}
             >
               <XIcon />
               清除筛选

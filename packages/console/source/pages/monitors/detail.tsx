@@ -9,12 +9,9 @@ import {
 } from 'lucide-react'
 
 import {
-  defineSearch,
-  searchField,
   useCore,
   useNavigate,
   useServiceState,
-  type SearchOf,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
 import {
@@ -44,6 +41,7 @@ import {
 
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
+import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
   formatSpeed,
   monitorStatusLabel,
@@ -57,12 +55,6 @@ import { MonitorCharts } from './widgets/monitor-charts'
 import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
-
-export const monitorDetailSearch = defineSearch({
-  monitorId: searchField.string(),
-})
-
-export type MonitorDetailSearch = SearchOf<typeof monitorDetailSearch>
 
 const POLL_INTERVAL_MS = 2_000
 const WINDOW_OPTIONS = [
@@ -114,14 +106,14 @@ function ErrorDistribution(props: ErrorDistributionProps) {
 }
 
 export function MonitorDetailPage(props: WebRouteComponentProps<'detail', MonitorDetailSearch, MonitorDetail>) {
-  const { search, data } = props
+  const { data, search, updateSearch } = props
   const { monitorId } = search
+  const windowDays = search.days
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
   const [detail, setDetail] = useState<MonitorDetail | null>(data)
-  const [windowDays, setWindowDays] = useState<number | undefined>(undefined)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [sampling, setSampling] = useState(false)
@@ -153,7 +145,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'detail', Monito
 
   useEffect(() => {
     setDetail(data)
-    setWindowDays(undefined)
     setLoading(false)
     setError(null)
     void mimicaiService.loadTasks()
@@ -193,11 +184,9 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'detail', Monito
     }
   }, [mimicaiService, monitorId, pollingEnabled, windowDays])
 
-  async function changeWindow(value: string) {
-    if (value === '') return
-    const nextWindow = Number(value)
-    setWindowDays(nextWindow)
-    await refresh(false, nextWindow)
+  async function changeWindow(value: number) {
+    updateSearch({ days: value }, { replace: true })
+    await refresh(false, value)
   }
 
   async function sampleNow() {
@@ -286,7 +275,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'detail', Monito
             <DateRangePresetSelect
               value={configuredWindow}
               options={windowOptions}
-              onChange={(value) => { void changeWindow(String(value)) }}
+              onChange={(value) => { void changeWindow(value) }}
               ariaLabel="统计窗口"
             />
           )}

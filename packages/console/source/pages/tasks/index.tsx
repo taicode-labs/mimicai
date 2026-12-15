@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, XIcon } from 'lucide-react'
 
-import { useCore, useNavigate, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useNavigate,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -14,6 +19,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { TasksListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
 import { TaskFormDialog, type TaskSubmitPayload } from './widgets/task-form-dialog'
@@ -21,15 +27,16 @@ import { TaskTable } from './widgets/task-table'
 
 import type { TestTaskView } from '@root/services/mimicai'
 
-type TaskModeFilter = 'manual' | 'once' | 'cron'
+type TaskModeFilter = NonNullable<TasksListSearch['mode']>
 
-export function TasksPage() {
+export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks, gateways } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
-  const [mode, setMode] = useState<TaskModeFilter | undefined>()
+  const keyword = search.keyword
+  const mode = search.mode
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<TestTaskView | null>(null)
   const [template, setTemplate] = useState<TestTaskView | null>(null)
@@ -143,7 +150,9 @@ export function TasksPage() {
         { value: 'once', label: '单次' },
         { value: 'cron', label: 'Cron 定时' },
       ],
-      onChange: (value) => setMode(value as TaskModeFilter | undefined),
+      onChange: (value) => {
+        updateSearch({ mode: value as TaskModeFilter | undefined }, { replace: true })
+      },
       allLabel: '全部方式',
       defaultActive: true,
       editorWidth: 220,
@@ -152,7 +161,9 @@ export function TasksPage() {
       key: 'keyword',
       label: '关键词',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索任务、目标网关、模型或配置',
       defaultActive: true,
       editorWidth: 320,
@@ -174,8 +185,7 @@ export function TasksPage() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                setMode(undefined)
-                setKeyword('')
+                updateSearch({ mode: undefined, keyword: '' }, { replace: true })
               }}
             >
               <XIcon />

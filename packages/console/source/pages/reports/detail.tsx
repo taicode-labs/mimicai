@@ -23,12 +23,9 @@ import {
 } from 'lucide-react'
 
 import {
-  defineSearch,
-  searchField,
   useCore,
   useNavigate,
   useServiceState,
-  type SearchOf,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
@@ -72,6 +69,7 @@ import {
   ProtocolReference,
   protocolLabel,
 } from '@root/base/reference'
+import type { ReportDetailSearch } from '@root/base/route-search'
 import {
   formatSpeed,
   isRunActive,
@@ -87,12 +85,6 @@ import { ReportRequestTable } from './widgets/report-request-table'
 import { ReportTrends } from './widgets/report-trends'
 
 import type { RunSample, RunSummary, TestRunDetail } from '@root/services/mimicai'
-
-export const reportDetailSearch = defineSearch({
-  runId: searchField.string(),
-})
-
-export type ReportDetailSearch = SearchOf<typeof reportDetailSearch>
 
 const POLL_INTERVAL_MS = 2_000
 const MIN_REFRESH_FEEDBACK_MS = 400

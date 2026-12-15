@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PlusIcon, XIcon } from 'lucide-react'
 
-import { useCore, useNavigate, useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useNavigate,
+  useServiceState,
+  type WebRouteComponentProps,
+} from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
   FilterBar,
@@ -14,6 +19,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import type { MonitorsListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
 import { MonitorFormDialog, type MonitorSubmitPayload } from './widgets/monitor-form-dialog'
@@ -21,16 +27,15 @@ import { MonitorTable } from './widgets/monitor-table'
 
 import type { MonitorView } from '@root/services/mimicai'
 
-type MonitorStatusFilter = 'enabled' | 'disabled'
-
-export function MonitorsPage() {
+export function MonitorsPage(props: WebRouteComponentProps<'', MonitorsListSearch>) {
+  const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { monitors, gateways, tasks } = useServiceState(mimicaiService)
-  const [keyword, setKeyword] = useState('')
-  const [gatewayId, setGatewayId] = useState<string | undefined>()
-  const [status, setStatus] = useState<MonitorStatusFilter | undefined>()
+  const keyword = search.keyword
+  const gatewayId = search.gateway
+  const status = search.status
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<MonitorView | null>(null)
   const [saving, setSaving] = useState(false)
@@ -157,7 +162,9 @@ export function MonitorsPage() {
         value: gateway.id,
         label: gateway.name,
       })),
-      onChange: (value) => setGatewayId(value as string | undefined),
+      onChange: (value) => {
+        updateSearch({ gateway: value as string | undefined }, { replace: true })
+      },
       allLabel: '全部网关',
       defaultActive: true,
       editorWidth: 220,
@@ -170,7 +177,9 @@ export function MonitorsPage() {
         { value: 'enabled', label: '已启用' },
         { value: 'disabled', label: '已停用' },
       ],
-      onChange: (value) => setStatus(value as MonitorStatusFilter | undefined),
+      onChange: (value) => {
+        updateSearch({ status: value as MonitorsListSearch['status'] }, { replace: true })
+      },
       allLabel: '全部状态',
       defaultActive: true,
       editorWidth: 180,
@@ -179,7 +188,9 @@ export function MonitorsPage() {
       key: 'keyword',
       label: '关键词',
       value: keyword,
-      onChange: setKeyword,
+      onChange: (value) => {
+        updateSearch({ keyword: value }, { replace: true })
+      },
       inputPlaceholder: '搜索监控、网关、模型或错误码',
       defaultActive: true,
       editorWidth: 300,
@@ -201,9 +212,11 @@ export function MonitorsPage() {
               size="sm"
               className="text-muted-foreground"
               onClick={() => {
-                setGatewayId(undefined)
-                setStatus(undefined)
-                setKeyword('')
+                updateSearch({
+                  gateway: undefined,
+                  status: undefined,
+                  keyword: '',
+                }, { replace: true })
               }}
             >
               <XIcon />
