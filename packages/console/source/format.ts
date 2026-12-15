@@ -1,5 +1,18 @@
+import { formatDate } from '@taicode/common-base/datetime'
+import { formatMs } from '@taicode/common-base/format'
+
+export const MISSING_VALUE = '—'
+
+export function formatOptionalDate(value: string | null | undefined): string {
+  return value === null || value === undefined ? MISSING_VALUE : formatDate(value)
+}
+
+export function formatOptionalMs(value: number | null | undefined): string {
+  return value === null || value === undefined ? MISSING_VALUE : formatMs(value)
+}
+
 export function formatSpeed(value: number | null | undefined, unit: string, digits = 1): string {
-  if (value === null || value === undefined) return '—'
+  if (value === null || value === undefined) return MISSING_VALUE
   return `${value.toFixed(digits)} ${unit}`
 }
 

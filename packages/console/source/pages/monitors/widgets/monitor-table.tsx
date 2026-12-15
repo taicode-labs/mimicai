@@ -20,19 +20,21 @@ import {
   ProtocolReference,
   RequestDefinitionReference,
 } from '@root/base/reference'
+import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Switch } from '@taicode/common-web/ui'
-import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
-  formatMs,
   formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 
 import {
+  formatOptionalDate,
+  formatOptionalMs,
   formatSpeed,
+  MISSING_VALUE,
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
@@ -84,10 +86,6 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
           <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
             {monitor.name}
           </h3>
-          <p className="mt-1 line-clamp-2 text-ui-xs leading-5 text-muted-foreground">
-            {monitor.description
-              ?? `每 ${formatDuration(monitor.intervalMs)}采样，统计最近 ${monitor.windowDays} 天`}
-          </p>
           {monitor.lastErrorCode === null ? null : (
             <p className="mt-1 truncate font-mono text-ui-xs text-destructive">
               {monitor.lastErrorCode}
@@ -119,26 +117,31 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             { label: '统计窗口', value: `最近 ${monitor.windowDays} 天` },
           ]}
         />
-        <ProtocolReference
-          protocol={monitor.protocol}
-          label={protocolTitle}
-          fields={[
-            { label: '请求路径', value: monitor.path, mono: true },
-            { label: '响应方式', value: monitor.streaming ? 'SSE 流式' : 'JSON 非流式' },
-          ]}
-        />
+        <div className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
+          <ProtocolReference
+            protocol={monitor.protocol}
+            label={protocolTitle}
+            fields={[
+              { label: '请求路径', value: monitor.path, mono: true },
+              { label: '响应方式', value: monitor.streaming ? 'SSE 流式' : 'JSON 非流式' },
+            ]}
+          />
+          <span className="max-w-full truncate font-mono text-ui-2xs text-muted-foreground">
+            {monitor.model} · {monitor.cassetteName ?? '通用 Prompt'}
+          </span>
+        </div>
       </div>
 
       <MobileMetricGrid>
         <MobileMetric
           label="网关额外延迟 P50"
-          value={formatMs(monitor.summary.gatewayLatencyP50Ms)}
-          detail={`P95 ${formatMs(monitor.summary.gatewayLatencyP95Ms)}`}
+          value={formatOptionalMs(monitor.summary.gatewayLatencyP50Ms)}
+          detail={`P95 ${formatOptionalMs(monitor.summary.gatewayLatencyP95Ms)}`}
           mono
         />
         <MobileMetric
-          label="速度折损"
-          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+          label="生成速度折损"
+          value={speedLoss === null ? MISSING_VALUE : formatPercent(speedLoss)}
           detail={speedLoss === null
             ? '暂无速度基准'
             : `${formatNumber(monitor.summary.generationSpeedAvg, 1)} / ${formatNumber(monitor.expectedGenerationSpeed, 1)} ${speedUnit}`}
@@ -147,7 +150,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
         <MobileMetric
           label="失败率"
           value={monitor.summary.total === 0
-            ? '—'
+            ? MISSING_VALUE
             : formatPercent(monitor.summary.failed / monitor.summary.total)}
           detail={monitor.summary.total === 0
             ? '统计窗口内暂无样本'
@@ -156,15 +159,15 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
         />
         <MobileMetric
           label="最近采样"
-          value={formatDate(monitor.lastSampleTime)}
-          detail={`下次 ${formatDate(monitor.nextSampleTime)}`}
+          value={formatOptionalDate(monitor.lastSampleTime)}
+          detail={`下次 ${formatOptionalDate(monitor.nextSampleTime)}`}
           mono
         />
       </MobileMetricGrid>
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
-          每 {formatDuration(monitor.intervalMs)} · 最近 {monitor.windowDays} 天
+          每 {formatDuration(monitor.intervalMs)} · 统计最近 {monitor.windowDays} 天
         </span>
         <ListActions>
           <ListAction
@@ -174,7 +177,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
           />
           <ListAction
             icon={<PlayIcon />}
-            label={samplingId === monitor.id ? '采样中' : '采样'}
+            label={samplingId === monitor.id ? '采样中' : '立即采样'}
             disabled={samplingId === monitor.id}
             onClick={() => props.onSample(monitor)}
           />
@@ -215,72 +218,97 @@ export function MonitorTable(props: MonitorTableProps) {
   const columns: readonly DataTableColumn<MonitorView>[] = [
     {
       key: 'monitor',
-      header: '监控',
-      minWidth: 168,
-      sortValue: (row) => row.name,
+      header: '监控与状态',
+      minWidth: 196,
+      sortValue: (row) => `${row.name}:${row.enabled ? '1' : '0'}:${row.lastStatus}`,
+      cell: (row) => {
+        const busy = togglingId === row.id
+        return (
+          <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium" title={row.name}>
+                {row.name}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Switch
+                  checked={row.enabled}
+                  disabled={busy}
+                  aria-label={`${row.enabled ? '停用' : '启用'}监控 ${row.name}`}
+                  onCheckedChange={(checked) => onToggle(row, checked === true)}
+                />
+                <StatusText
+                  tone={row.enabled ? statusTone(row.lastStatus ?? 'pending') : 'neutral'}
+                  className="text-ui-xs"
+                >
+                  {monitorStatusLabel(row.lastStatus, row.enabled)}
+                </StatusText>
+              </div>
+            </div>
+            <span className="block max-w-full truncate text-ui-xs text-muted-foreground">
+              每 {formatDuration(row.intervalMs)} · 最近 {row.windowDays} 天
+            </span>
+            {row.lastErrorCode === null ? null : (
+              <span
+                className="block max-w-full truncate font-mono text-ui-2xs text-destructive"
+                title={row.lastErrorCode}
+              >
+                {row.lastErrorCode}
+              </span>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      key: 'gateway',
+      header: '目标网关',
+      minWidth: 112,
+      sortValue: (row) => row.gatewayName,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[270px] flex-col items-start gap-0.5">
-          <span className="block max-w-full truncate font-medium" title={row.name}>{row.name}</span>
-          <span
-            className="block max-w-full truncate text-ui-xs text-muted-foreground"
-            title={row.description ?? undefined}
-          >
-            {row.description ?? `每 ${formatDuration(row.intervalMs)} · 最近 ${row.windowDays} 天`}
+        <div className="flex min-w-0 max-w-[180px] flex-col gap-0.5">
+          <GatewayReference
+            name={row.gatewayName}
+            fields={[
+              { label: '网关标识', value: row.gatewayId, mono: true },
+              { label: '采样间隔', value: formatDuration(row.intervalMs) },
+              { label: '统计窗口', value: `最近 ${row.windowDays} 天` },
+              { label: '最近采样', value: formatOptionalDate(row.lastSampleTime) },
+            ]}
+          />
+          <span className="block max-w-full truncate text-ui-2xs text-muted-foreground">
+            最近采样 {formatOptionalDate(row.lastSampleTime)}
           </span>
         </div>
       ),
     },
     {
-      key: 'gateway',
-      header: '目标网关',
-      minWidth: 120,
-      sortValue: (row) => row.gatewayName,
-      cell: (row) => (
-        <GatewayReference
-          name={row.gatewayName}
-          fields={[
-            { label: '网关标识', value: row.gatewayId, mono: true },
-            { label: '采样间隔', value: formatDuration(row.intervalMs) },
-            { label: '统计窗口', value: `最近 ${row.windowDays} 天` },
-          ]}
-        />
-      ),
-    },
-    {
-      key: 'protocol',
-      header: '协议',
-      minWidth: 184,
-      sortValue: (row) => row.protocol,
+      key: 'experiment',
+      header: '协议与请求',
+      minWidth: 216,
+      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
-          <ProtocolReference
-            protocol={row.protocol}
-            label={protocol?.title}
-            fields={[
-              { label: '请求路径', value: row.path, mono: true },
-              { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-            ]}
-          />
+          <div className="flex min-w-0 max-w-[260px] flex-col items-start gap-0.5">
+            <ProtocolReference
+              protocol={row.protocol}
+              label={protocol?.title}
+              fields={[
+                { label: '请求路径', value: row.path, mono: true },
+                { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
+              ]}
+            />
+            <RequestDefinitionReference
+              ariaLabel={`查看监控 ${row.name} 的请求内容`}
+              model={row.model}
+              streaming={row.streaming}
+              path={row.path}
+              prompt={row.prompt}
+              cassetteName={row.cassetteName}
+            />
+          </div>
         )
       },
-    },
-    {
-      key: 'request',
-      header: '请求内容',
-      minWidth: 260,
-      defaultHidden: true,
-      sortValue: (row) => `${row.model}:${row.cassetteName ?? ''}`,
-      cell: (row) => (
-        <RequestDefinitionReference
-          ariaLabel={`查看监控 ${row.name} 的请求内容`}
-          model={row.model}
-          streaming={row.streaming}
-          path={row.path}
-          prompt={row.prompt}
-          cassetteName={row.cassetteName}
-        />
-      ),
     },
     {
       key: 'profile',
@@ -297,7 +325,7 @@ export function MonitorTable(props: MonitorTableProps) {
           <ProfileReference
             name={row.timingProfileName}
             fields={[
-              { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
+              { label: '期望延迟', value: formatOptionalMs(row.expectedLatencyMs) },
               { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
               { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed, labels.speedUnit) },
               { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
@@ -307,49 +335,17 @@ export function MonitorTable(props: MonitorTableProps) {
       },
     },
     {
-      key: 'status',
-      header: '状态',
-      minWidth: 120,
-      sortValue: (row) => `${row.enabled ? '1' : '0'}:${row.lastStatus ?? ''}`,
-      cell: (row) => {
-        const busy = togglingId === row.id
-        return (
-          <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex items-center gap-2">
-              <Switch
-                checked={row.enabled}
-                disabled={busy}
-                aria-label={`${row.enabled ? '停用' : '启用'}监控 ${row.name}`}
-                onCheckedChange={(checked) => onToggle(row, checked === true)}
-              />
-              <StatusText tone={row.enabled ? statusTone(row.lastStatus ?? 'pending') : 'neutral'}>
-                {monitorStatusLabel(row.lastStatus, row.enabled)}
-              </StatusText>
-            </div>
-            {row.lastErrorCode === null ? null : (
-              <span
-                className="block max-w-[160px] truncate font-mono text-ui-xs text-destructive"
-                title={row.lastErrorCode}
-              >
-                {row.lastErrorCode}
-              </span>
-            )}
-          </div>
-        )
-      },
-    },
-    {
       key: 'success',
       header: '失败率',
       align: 'right',
-      minWidth: 110,
+      minWidth: 78,
       sortValue: (row) => row.summary.total === 0
         ? null
         : row.summary.failed / row.summary.total,
       cell: (row) => (
         <TableMetricCell
           value={row.summary.total === 0
-            ? '—'
+            ? MISSING_VALUE
             : formatPercent(row.summary.failed / row.summary.total)}
           detail={row.summary.total === 0
             ? undefined
@@ -362,24 +358,24 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'latency',
       header: '网关额外延迟 P50',
       align: 'right',
-      minWidth: 150,
-      className: 'w-[150px] max-w-[150px]',
+      minWidth: 116,
+      className: 'w-[116px] max-w-[116px]',
       sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => (
         <TableMetricCell
-          value={formatMs(row.summary.gatewayLatencyP50Ms)}
-          detail={`P95 ${formatMs(row.summary.gatewayLatencyP95Ms)}`}
+          value={formatOptionalMs(row.summary.gatewayLatencyP50Ms)}
+          detail={`P95 ${formatOptionalMs(row.summary.gatewayLatencyP95Ms)}`}
           title="扣除模拟耗时与基础探测后的网关额外延迟 P50"
-          detailTitle={`网关额外延迟 P95；实测 P50 ${formatMs(row.summary.latencyP50Ms)}`}
+          detailTitle={`网关额外延迟 P95；实测 P50 ${formatOptionalMs(row.summary.latencyP50Ms)}`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '速度折损',
+      header: '生成速度折损',
       align: 'right',
-      minWidth: 172,
-      className: 'w-[172px] max-w-[172px]',
+      minWidth: 140,
+      className: 'w-[140px] max-w-[140px]',
       sortValue: (row) => speedLossRatio(
         row.summary.generationSpeedAvg,
         row.expectedGenerationSpeed,
@@ -392,12 +388,12 @@ export function MonitorTable(props: MonitorTableProps) {
         )
         return (
           <TableMetricCell
-            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+            value={speedLoss === null ? MISSING_VALUE : formatPercent(speedLoss)}
             detail={speedLoss === null
               ? '暂无速度基准'
-              : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+              : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)}`}
             title="根据模拟基准速度与实测平均生成速度计算"
-            detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 平均吞吐速度 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
+            detailTitle={`实测平均生成速度 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} / 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 平均吞吐速度 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
           />
         )
       },
@@ -410,7 +406,7 @@ export function MonitorTable(props: MonitorTableProps) {
       sortValue: (row) => row.lastSampleTime ?? '',
       cell: (row) => (
         <span className="whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          {formatDate(row.lastSampleTime)}
+          {formatOptionalDate(row.lastSampleTime)}
         </span>
       ),
     },
@@ -431,7 +427,7 @@ export function MonitorTable(props: MonitorTableProps) {
       sortValue: (row) => row.baselineLatencyMs,
       cell: (row) => (
         <TableMetricCell
-          value={formatMs(row.baselineLatencyMs)}
+          value={formatOptionalMs(row.baselineLatencyMs)}
           detail={row.baselineRequests === 0
             ? '未配置探测'
             : '批次前执行探测'}
@@ -446,7 +442,7 @@ export function MonitorTable(props: MonitorTableProps) {
       sortValue: (row) => row.nextSampleTime ?? '',
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
-          {formatDate(row.nextSampleTime)}
+          {formatOptionalDate(row.nextSampleTime)}
         </span>
       ),
     },
@@ -454,39 +450,41 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 208,
+      minWidth: 88,
       canHide: false,
       draggable: false,
       pinRight: true,
       cell: (row) => (
-        <ListActions>
-          <ListAction
-            icon={<EyeIcon />}
-            label="查看"
-            className="px-1.5"
-            onClick={() => onView(row)}
-          />
-          <ListAction
-            icon={<PlayIcon />}
-            label={samplingId === row.id ? '采样中' : '采样'}
-            className="px-1.5"
-            disabled={samplingId === row.id}
-            onClick={() => onSample(row)}
-          />
-          <ListAction
-            icon={<PencilIcon />}
-            label="编辑"
-            className="px-1.5"
-            onClick={() => onEdit(row)}
-          />
-          <ListAction
-            icon={<Trash2Icon />}
-            label="删除"
-            tone="danger"
-            className="px-1.5"
-            onClick={() => onDelete(row)}
-          />
-        </ListActions>
+        <TableRowActions
+          menuLabel={`更多监控操作：${row.name}`}
+          primary={{
+            icon: <EyeIcon />,
+            label: '查看',
+            onClick: () => onView(row),
+          }}
+          actions={[
+            {
+              key: 'sample',
+              icon: <PlayIcon />,
+              label: samplingId === row.id ? '采样中' : '立即采样',
+              disabled: samplingId === row.id,
+              onClick: () => onSample(row),
+            },
+            {
+              key: 'edit',
+              icon: <PencilIcon />,
+              label: '编辑',
+              onClick: () => onEdit(row),
+            },
+            {
+              key: 'delete',
+              icon: <Trash2Icon />,
+              label: '删除',
+              tone: 'danger',
+              onClick: () => onDelete(row),
+            },
+          ]}
+        />
       ),
     },
   ]
