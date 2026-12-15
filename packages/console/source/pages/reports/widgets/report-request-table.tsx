@@ -10,13 +10,12 @@ import {
 } from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
-import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatBytes,
   formatMs,
 } from '@taicode/common-base/format'
 
-import { formatSpeed } from '@root/format'
+import { formatOptionalDateTime, formatSpeed } from '@root/format'
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { RunSample } from '@root/services/mimicai'
@@ -135,7 +134,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
-          {formatDate(request.startedTime)}
+          {formatOptionalDateTime(request.startedTime)}
         </span>
         {request.details === null ? (
           <span className="text-ui-2xs text-muted-foreground">无附加详情</span>
@@ -410,7 +409,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       sortValue: (row) => row.startedTime,
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
-          {formatDate(row.startedTime)}
+          {formatOptionalDateTime(row.startedTime)}
         </span>
       ),
     },

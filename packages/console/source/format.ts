@@ -1,10 +1,14 @@
-import { formatDate } from '@taicode/common-base/datetime'
+import { formatDate, formatDateTime } from '@taicode/common-base/datetime'
 import { formatMs } from '@taicode/common-base/format'
 
 export const MISSING_VALUE = '—'
 
 export function formatOptionalDate(value: string | null | undefined): string {
   return value === null || value === undefined ? MISSING_VALUE : formatDate(value)
+}
+
+export function formatOptionalDateTime(value: string | null | undefined): string {
+  return value === null || value === undefined ? MISSING_VALUE : formatDateTime(value)
 }
 
 export function formatOptionalMs(value: number | null | undefined): string {

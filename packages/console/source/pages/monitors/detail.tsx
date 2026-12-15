@@ -26,7 +26,6 @@ import {
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { getErrorMessage } from '@taicode/common-base/error'
-import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
   formatMs,
@@ -44,6 +43,7 @@ import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
+  formatOptionalDateTime,
   formatSpeed,
   monitorStatusLabel,
   statusTone,
@@ -397,7 +397,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">最近采样</dt>
                 <dd className="mt-1 font-mono text-ui-xs text-foreground">
-                  {formatDate(detail.lastSampleTime)}
+                  {formatOptionalDateTime(detail.lastSampleTime)}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -411,7 +411,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">下次采样</dt>
                 <dd className="mt-1 font-mono text-ui-xs text-foreground">
-                  {formatDate(detail.nextSampleTime)}
+                  {formatOptionalDateTime(detail.nextSampleTime)}
                 </dd>
               </div>
             </dl>

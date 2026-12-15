@@ -41,7 +41,6 @@ import {
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { getErrorMessage } from '@taicode/common-base/error'
-import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
   formatMs,
@@ -71,6 +70,7 @@ import {
   protocolLabel,
 } from '@root/base/reference'
 import {
+  formatOptionalDateTime,
   formatSpeed,
   isRunActive,
   runStatusLabel,
@@ -308,9 +308,9 @@ function ReportHero(props: ReportHeroProps) {
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
   const timeLabel = detail.finishedTime !== null
-    ? `完成于 ${formatDate(detail.finishedTime)}`
+    ? `完成于 ${formatOptionalDateTime(detail.finishedTime)}`
     : detail.startedTime !== null
-      ? `开始于 ${formatDate(detail.startedTime)}`
+      ? `开始于 ${formatOptionalDateTime(detail.startedTime)}`
       : null
 
   return (
@@ -318,16 +318,9 @@ function ReportHero(props: ReportHeroProps) {
       title="测试概览"
       description={`${runTriggerLabel(detail.trigger)}触发 · 网关性能测量`}
       actions={(
-        <div className="flex items-center gap-3">
-          {timeLabel === null ? null : (
-            <span className="hidden text-ui-2xs text-muted-foreground sm:block">
-              {timeLabel}
-            </span>
-          )}
-          <StatusText tone={statusTone(detail.status)}>
-            {runStatusLabel(detail.status)}
-          </StatusText>
-        </div>
+        <StatusText tone={statusTone(detail.status)}>
+          {runStatusLabel(detail.status)}
+        </StatusText>
       )}
       bodyClassName="p-4"
     >
@@ -348,6 +341,12 @@ function ReportHero(props: ReportHeroProps) {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--cf-line) pt-3 text-ui-xs">
         <IdCell value={detail.id} />
+        {timeLabel === null ? null : (
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
+            <Clock3Icon className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{timeLabel}</span>
+          </span>
+        )}
         <span className="inline-flex min-w-0 items-center gap-1.5">
           <CpuIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="text-muted-foreground">模型</span>
