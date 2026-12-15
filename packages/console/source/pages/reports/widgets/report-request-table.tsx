@@ -8,8 +8,12 @@ import {
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
-import { ProtocolReference } from '@root/base/reference'
-import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
+import {
+  JsonPayloadReference,
+  ObservedRequestReference,
+  ProtocolReference,
+} from '@root/base/reference'
+import { Empty, StatusText } from '@taicode/common-web/components'
 import {
   formatBytes,
   formatMs,
@@ -62,9 +66,6 @@ function RequestMobileItem(props: RequestMobileItemProps) {
               {phaseLabel(request.phase)}
             </StatusText>
           </div>
-          <p className="mt-1 truncate font-mono text-ui-xs text-muted-foreground">
-            {request.model ?? '未知模型'}
-          </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           <StatusText tone={request.ok ? 'success' : 'danger'} className="text-ui-xs">
@@ -81,15 +82,18 @@ function RequestMobileItem(props: RequestMobileItemProps) {
         </div>
       </div>
 
-      {request.protocol === null ? null : (
-        <ProtocolReference
+      <div className="flex min-w-0">
+        <ObservedRequestReference
+          ariaLabel={`查看${phaseLabel(request.phase)}第 ${request.sequence + 1} 条请求的请求配置`}
           protocol={request.protocol}
-          fields={[
-            { label: '请求路径', value: request.path, mono: true },
-            { label: '响应方式', value: request.streaming ? 'SSE 流式' : 'JSON 非流式' },
-          ]}
+          model={request.model}
+          method={request.method}
+          path={request.path}
+          streaming={request.streaming}
+          requestBytes={request.requestBytes}
+          responseBytes={request.responseBytes}
         />
-      )}
+      </div>
 
       <MobileMetricGrid>
         {request.phase === 'baseline' ? (
@@ -140,7 +144,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
           <span className="text-ui-2xs text-muted-foreground">无附加详情</span>
         ) : (
           <div className="w-24 max-w-24">
-            <JsonValueTag
+            <JsonPayloadReference
               value={request.details}
               label="请求详情"
               description="该条测试请求的完整附加信息"
@@ -160,15 +164,27 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     {
       key: 'request',
       header: '请求',
-      minWidth: 110,
+      minWidth: 168,
       sortValue: (row) => row.offsetMs,
       filterValue: (row) => `${phaseLabel(row.phase)} #${row.sequence + 1} ${row.method} ${row.path}`,
       cell: (row) => (
-        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-          <span className="w-6 shrink-0 text-right font-mono text-ui-xs tabular-nums text-muted-foreground">
-            #{row.sequence + 1}
-          </span>
-          <StatusText tone={phaseTone(row.phase)}>{phaseLabel(row.phase)}</StatusText>
+        <div className="flex min-w-0 max-w-[168px] flex-col items-start gap-0.5">
+          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+            <span className="w-6 shrink-0 text-right font-mono text-ui-xs tabular-nums text-muted-foreground">
+              #{row.sequence + 1}
+            </span>
+            <StatusText tone={phaseTone(row.phase)}>{phaseLabel(row.phase)}</StatusText>
+          </div>
+          <ObservedRequestReference
+            ariaLabel={`查看${phaseLabel(row.phase)}第 ${row.sequence + 1} 条请求的请求配置`}
+            protocol={row.protocol}
+            model={row.model}
+            method={row.method}
+            path={row.path}
+            streaming={row.streaming}
+            requestBytes={row.requestBytes}
+            responseBytes={row.responseBytes}
+          />
         </div>
       ),
     },
@@ -229,13 +245,13 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       sortValue: (row) => row.ok ? '1' : '0',
       filterValue: (row) => `${row.ok ? '成功' : '失败'} ${row.statusCode ?? ''}`.trim(),
       cell: (row) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5 whitespace-nowrap">
+        <div className="flex min-w-0 max-w-[108px] flex-col items-start gap-0.5 whitespace-nowrap">
           <StatusText tone={row.ok ? 'success' : 'danger'}>
             {row.ok ? '成功' : '失败'}
           </StatusText>
           <span
-            className={`max-w-44 truncate font-mono text-ui-2xs ${
-              row.ok ? 'text-muted-foreground' : 'text-(--cf-danger)'
+            className={`block max-w-full truncate font-mono text-ui-2xs ${
+              row.ok ? 'text-muted-foreground' : 'text-destructive'
             }`}
             title={row.ok
               ? `HTTP ${row.statusCode ?? '—'}`
@@ -252,7 +268,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'latency',
       header: '网关额外延迟',
       align: 'right',
-      minWidth: 160,
+      minWidth: 152,
       sortValue: (row) => row.gatewayLatencyMs,
       filterValue: (row) => [
         formatMs(row.latencyMs),
@@ -280,7 +296,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'speed',
       header: '生成速度',
       align: 'right',
-      minWidth: 158,
+      minWidth: 150,
       sortValue: (row) => row.generationSpeed,
       filterValue: (row) => [
         formatSpeed(row.generationSpeed, props.labels.speedUnit),
@@ -303,7 +319,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'throughputSpeed',
       header: '吞吐速度',
       align: 'right',
-      minWidth: 132,
+      minWidth: 126,
       sortValue: (row) => row.throughputSpeed,
       filterValue: (row) => formatSpeed(row.throughputSpeed, props.labels.speedUnit),
       cell: (row) => (
@@ -319,7 +335,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'total',
       header: '总耗时',
       align: 'right',
-      minWidth: 104,
+      minWidth: 100,
       sortValue: (row) => row.totalMs,
       filterValue: (row) => formatMs(row.totalMs),
       cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
@@ -333,7 +349,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         ? <span className="text-muted-foreground">—</span>
         : (
             <div className="w-24 max-w-24">
-              <JsonValueTag
+              <JsonPayloadReference
                 value={row.details}
                 label="请求详情"
                 description="该条测试请求的完整附加信息"
@@ -435,7 +451,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
 
   return (
     <DataTable
-      storageKey="report-requests-v3"
+      storageKey="report-requests-v4"
       title="请求明细"
       description={`共 ${totalCount} 条请求；展示阶段、结果、网关额外延迟、生成与吞吐速度及总耗时`}
       columns={columns}

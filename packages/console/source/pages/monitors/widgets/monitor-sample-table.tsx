@@ -8,8 +8,12 @@ import {
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
-import { ProtocolReference } from '@root/base/reference'
-import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
+import {
+  JsonPayloadReference,
+  ObservedRequestReference,
+  ProtocolReference,
+} from '@root/base/reference'
+import { Empty, StatusText } from '@taicode/common-web/components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@taicode/common-web/ui'
 import { formatDateTime } from '@taicode/common-base/datetime'
 import {
@@ -64,9 +68,6 @@ function SampleMobileItem(props: SampleMobileItemProps) {
               {kindLabel(sample.kind)}
             </span>
           </div>
-          <p className="mt-1 truncate font-mono text-ui-xs text-muted-foreground">
-            {sample.model}
-          </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           <StatusText tone={sample.ok ? 'success' : 'danger'} className="text-ui-xs">
@@ -83,14 +84,18 @@ function SampleMobileItem(props: SampleMobileItemProps) {
         </div>
       </div>
 
-      <ProtocolReference
-        protocol={sample.protocol}
-        fields={[
-          { label: '请求路径', value: sample.path, mono: true },
-          { label: '模型', value: sample.model, mono: true },
-          { label: '响应方式', value: sample.streaming ? 'SSE 流式' : 'JSON 非流式' },
-        ]}
-      />
+      <div className="flex min-w-0">
+        <ObservedRequestReference
+          ariaLabel={`查看${kindLabel(sample.kind)}第 ${sample.sequence + 1} 条样本的请求配置`}
+          protocol={sample.protocol}
+          model={sample.model}
+          method={sample.method}
+          path={sample.path}
+          streaming={sample.streaming}
+          requestBytes={sample.requestBytes}
+          responseBytes={sample.responseBytes}
+        />
+      </div>
 
       <MobileMetricGrid>
         {baselineMode ? (
@@ -156,7 +161,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
           <span className="text-ui-2xs text-muted-foreground">无附加详情</span>
         ) : (
           <div className="w-24 max-w-24">
-            <JsonValueTag
+            <JsonPayloadReference
               value={sample.details}
               label="样本详情"
               description="该次采样的附加诊断信息"
@@ -174,14 +179,26 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
     {
       key: 'sample',
       header: '样本',
-      minWidth: 144,
+      minWidth: 176,
       sortValue: (row) => row.sequence,
       filterValue: (row) => `${kindLabel(row.kind)} #${row.sequence + 1} ${formatDateTime(row.startedTime)} ${row.path}`,
       cell: (row) => (
-        <div className="flex min-w-0 flex-col gap-0.5 whitespace-nowrap">
-          <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
-            #{row.sequence + 1}
-          </span>
+        <div className="flex min-w-0 max-w-[176px] flex-col items-start gap-0.5">
+          <div className="flex min-w-0 max-w-full items-center gap-2 whitespace-nowrap">
+            <span className="shrink-0 font-mono text-ui-xs font-medium tabular-nums text-foreground">
+              #{row.sequence + 1}
+            </span>
+            <ObservedRequestReference
+              ariaLabel={`查看${kindLabel(row.kind)}第 ${row.sequence + 1} 条样本的请求配置`}
+              protocol={row.protocol}
+              model={row.model}
+              method={row.method}
+              path={row.path}
+              streaming={row.streaming}
+              requestBytes={row.requestBytes}
+              responseBytes={row.responseBytes}
+            />
+          </div>
           <span className="font-mono text-ui-2xs text-muted-foreground">
             {formatDateTime(row.startedTime)}
           </span>
@@ -199,12 +216,12 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         row.errorCode ?? '',
       ].join(' '),
       cell: (row) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5 whitespace-nowrap">
+        <div className="flex min-w-0 max-w-[112px] flex-col items-start gap-0.5 whitespace-nowrap">
           <StatusText tone={row.ok ? 'success' : 'danger'}>
             {row.ok ? '成功' : '失败'}
           </StatusText>
           <span
-            className={`max-w-44 truncate font-mono text-ui-2xs ${
+            className={`block max-w-full truncate font-mono text-ui-2xs ${
               row.ok ? 'text-muted-foreground' : 'text-destructive'
             }`}
             title={sampleResultCode(row)}
@@ -218,7 +235,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
       key: 'latency',
       header: baselineMode ? '基础延迟' : '网关额外延迟',
       align: 'right',
-      minWidth: baselineMode ? 132 : 164,
+      minWidth: baselineMode ? 132 : 156,
       sortValue: (row) => baselineMode
         ? row.latencyMs ?? row.totalMs
         : row.gatewayLatencyMs ?? row.latencyMs ?? row.totalMs,
@@ -249,7 +266,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         key: 'generationSpeed',
         header: '生成速度',
         align: 'right',
-        minWidth: 158,
+        minWidth: 150,
         sortValue: (row) => row.generationSpeed,
         filterValue: (row) => [
           formatSpeed(row.generationSpeed, labels.speedUnit),
@@ -270,7 +287,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         key: 'throughputSpeed',
         header: '吞吐速度',
         align: 'right',
-        minWidth: 128,
+        minWidth: 124,
         sortValue: (row) => row.throughputSpeed,
         filterValue: (row) => formatSpeed(row.throughputSpeed, labels.speedUnit),
         cell: (row) => (
@@ -288,7 +305,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
       key: 'total',
       header: '总耗时',
       align: 'right',
-      minWidth: 96,
+      minWidth: 100,
       sortValue: (row) => row.totalMs,
       filterValue: (row) => formatMs(row.totalMs),
       cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
@@ -320,7 +337,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         ? <span className="text-muted-foreground">—</span>
         : (
             <div className="w-24 max-w-24">
-              <JsonValueTag
+              <JsonPayloadReference
                 value={row.details}
                 label="样本详情"
                 description="该次采样的附加诊断信息"
@@ -485,7 +502,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
         <SampleTable
           rows={formal}
           totalCount={detail.summary.total}
-          storageKey="monitor-samples-test-v2"
+          storageKey="monitor-samples-test-v3"
           loading={refreshing}
           baselineMode={false}
           labels={labels}
@@ -496,7 +513,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
         <SampleTable
           rows={baseline}
           totalCount={detail.summary.baselineCount}
-          storageKey="monitor-samples-baseline-v2"
+          storageKey="monitor-samples-baseline-v3"
           loading={refreshing}
           baselineMode
           labels={labels}
