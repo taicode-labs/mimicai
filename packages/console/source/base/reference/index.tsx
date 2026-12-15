@@ -239,6 +239,85 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
   )
 }
 
+interface ExperimentReferenceProps {
+  readonly ariaLabel: string
+  readonly protocol: string
+  readonly protocolTitle?: string | null
+  readonly model: string
+  readonly path: string
+  readonly streaming: boolean
+  readonly cassetteName: string | null
+  readonly prompt: string | null
+  readonly profileName: string | null
+  readonly concurrency: number
+  readonly requestsPerStage: number
+  readonly turbo?: boolean
+  readonly baselineRequests?: number
+  readonly warmupRequests?: number
+}
+
+export function ExperimentReference(props: ExperimentReferenceProps) {
+  const protocolDisplay = props.protocolTitle ?? protocolLabel(props.protocol)
+  const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
+  const cassetteLabel = props.cassetteName ?? '通用 Prompt'
+  const profileLabel = props.profileName ?? '自定义节奏'
+  const loadLabel = props.turbo === true
+    ? `${props.concurrency} 起并发阶梯翻倍 · 每级 ${props.requestsPerStage} 次`
+    : `${props.concurrency} 并发 · ${props.requestsPerStage} 次请求`
+  const requestDefinition = JSON.stringify({
+    protocol: props.protocol,
+    model: props.model,
+    stream: props.streaming,
+    prompt: props.prompt,
+    cassette: props.cassetteName,
+  }, null, 2)
+
+  return (
+    <ReferenceTag
+      truncate
+      toneKey={props.protocol}
+      aria-label={props.ariaLabel}
+      className="max-w-full"
+      detail={{
+        title: `${protocolDisplay} · ${props.model}`,
+        description: '实验使用的协议、请求内容、测试数据与模拟节奏',
+        widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
+        fields: [
+          { label: '协议', value: protocolDisplay },
+          { label: '协议标识', value: props.protocol, mono: true },
+          { label: '模型', value: props.model, mono: true },
+          { label: '请求路径', value: props.path, mono: true },
+          { label: '响应方式', value: responseMode },
+          { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
+          { label: '时延预设', value: profileLabel },
+          { label: '执行负载', value: loadLabel },
+          ...(props.warmupRequests === undefined
+            ? []
+            : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
+          ...(props.baselineRequests === undefined
+            ? []
+            : [{ label: '基础探测', value: `${props.baselineRequests} 次` }]),
+        ],
+        content: (
+          <div>
+            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+            <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
+              {requestDefinition}
+            </pre>
+          </div>
+        ),
+      }}
+    >
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+        <ProtocolBrandIcon protocol={props.protocol} />
+        <span className="min-w-0 truncate">
+          {`${protocolDisplay} · ${props.model}`}
+        </span>
+      </span>
+    </ReferenceTag>
+  )
+}
+
 interface CassetteReferenceProps {
   readonly name: string
   readonly description?: string
