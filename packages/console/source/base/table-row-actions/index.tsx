@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { EllipsisIcon } from 'lucide-react'
 
-import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
+import { ListAction } from '@taicode/common-web/components/list-actions'
 import {
   Button,
   DropdownMenu,
@@ -30,30 +29,8 @@ interface TableRowActionsProps {
  * 桌面表格的清晰操作层级：一个主要操作直接展示，其余操作进入 common 菜单。
  */
 export function TableRowActions(props: TableRowActionsProps) {
-  const isMobile = useIsMobile()
-  const actions = props.primary === undefined
-    ? props.actions
-    : [props.primary, ...props.actions]
-
-  if (isMobile) {
-    return (
-      <ListActions>
-        {actions.map((action, index) => (
-          <ListAction
-            key={action.key ?? `${action.label}-${index}`}
-            icon={action.icon}
-            label={action.label}
-            tone={action.tone}
-            disabled={action.disabled}
-            onClick={action.onClick}
-          />
-        ))}
-      </ListActions>
-    )
-  }
-
   return (
-    <ListActions>
+    <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
       {props.primary === undefined ? null : (
         <ListAction
           icon={props.primary.icon}
@@ -94,6 +71,6 @@ export function TableRowActions(props: TableRowActionsProps) {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-    </ListActions>
+    </div>
   )
 }
