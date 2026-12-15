@@ -123,8 +123,8 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'request',
     label: '请求',
-    title: '请求内容与期望指标',
-    description: '选择测试数据或通用 Prompt，并设定 MimicAI 要模拟的延迟与生成速度。',
+    title: '请求内容与模拟基准',
+    description: '选择测试数据或通用 Prompt，并设定 MimicAI 的模拟基准延迟与生成速度。',
     fields: [
       'cassetteId',
       'prompt',
@@ -202,7 +202,7 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
     return Number(value)
   }
 
-  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '期望延迟', 0, 600_000)
+  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '模拟基准延迟', 0, 600_000)
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const intervalMs = parseInteger(form.intervalMs, '采样间隔', 1000, 86_400_000)
   const windowDays = parseInteger(form.windowDays, '统计窗口', 1, 365)
@@ -219,7 +219,7 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error('期望生成速度必须是大于 0 且不超过 100000 的数字')
+    throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
   }
 
   const description = form.description.trim()
@@ -682,7 +682,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <p className="text-ui-xs text-muted-foreground">选择后自动填充期望延迟与生成速度。</p>
+                    <p className="text-ui-xs text-muted-foreground">选择后自动填充模拟基准延迟与生成速度。</p>
                   </Field>
                 </div>
 
@@ -732,7 +732,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.expectedLatencyMs !== undefined}>
-                    <Label htmlFor="monitor-expected-latency">期望延迟 (ms)</Label>
+                    <Label htmlFor="monitor-expected-latency">模拟基准延迟 (ms)</Label>
                     <Input
                       id="monitor-expected-latency"
                       type="number"
@@ -741,7 +741,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       step="1"
                       aria-invalid={errors.expectedLatencyMs !== undefined}
                       {...form.register('expectedLatencyMs', {
-                        validate: (value) => validateInteger(value, '期望延迟', 0, 600_000),
+                        validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
                       })}
                     />
                     <FieldError errors={[errors.expectedLatencyMs]} />
@@ -770,7 +770,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
 
                   <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
-                    <Label htmlFor="monitor-expected-generation-speed">期望生成速度 ({labels.speedUnit})</Label>
+                    <Label htmlFor="monitor-expected-generation-speed">模拟基准生成速度 ({labels.speedUnit})</Label>
                     <Input
                       id="monitor-expected-generation-speed"
                       type="number"
@@ -783,7 +783,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                           const parsed = Number(value)
                           return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                             ? true
-                            : '期望生成速度必须是大于 0 且不超过 100000 的数字'
+                            : '模拟基准生成速度必须是大于 0 且不超过 100000 的数字'
                         },
                       })}
                     />
@@ -955,7 +955,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         </dd>
                       </div>
                       <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">模拟指标</dt>
+                        <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
                         <dd className="mt-0.5 text-ui-xs text-foreground">
                           {selectedProfile === undefined ? '自定义' : `时延预设 · ${selectedProfile.name}`}
                           <span className="mx-1.5 text-muted-foreground">·</span>

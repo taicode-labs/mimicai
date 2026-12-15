@@ -133,8 +133,8 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
   {
     key: 'request',
     label: '请求',
-    title: '请求内容与时延',
-    description: '选择测试数据或通用 Prompt，并设定期望的延迟与速度。',
+    title: '请求内容与模拟基准',
+    description: '选择测试数据或通用 Prompt，并设定模拟基准延迟与生成速度。',
     fields: [
       'cassetteId',
       'prompt',
@@ -247,7 +247,7 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
   const requestsPerStage = parseInteger(form.requestsPerStage, '请求数', 1, 20_000)
   const warmupRequests = parseInteger(form.warmupRequests, '预热请求', 0, 2000)
   const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
-  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '期望延迟', 0, 600_000)
+  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '模拟基准延迟', 0, 600_000)
   const baselineRequests = Number(form.baselineRequests) > 0 ? 1 : 0
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const expectedGenerationSpeedJitter = parseJitter(
@@ -261,7 +261,7 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error('期望生成速度必须是大于 0 且不超过 100000 的数字')
+    throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
   }
 
   if (form.mode === 'cron' && form.cron.trim() === '') {
@@ -773,7 +773,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <p className="text-ui-xs text-muted-foreground">选择后自动填充期望延迟与速度。</p>
+                    <p className="text-ui-xs text-muted-foreground">选择后自动填充模拟基准延迟与生成速度。</p>
                   </Field>
                 </div>
 
@@ -823,7 +823,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.expectedLatencyMs !== undefined}>
-                    <Label htmlFor="task-expected-latency">期望延迟 (ms)</Label>
+                    <Label htmlFor="task-expected-latency">模拟基准延迟 (ms)</Label>
                     <Input
                       id="task-expected-latency"
                       type="number"
@@ -832,7 +832,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       step="1"
                       aria-invalid={errors.expectedLatencyMs !== undefined}
                       {...form.register('expectedLatencyMs', {
-                        validate: (value) => validateInteger(value, '期望延迟', 0, 600_000),
+                        validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
                       })}
                     />
                     <FieldError errors={[errors.expectedLatencyMs]} />
@@ -861,7 +861,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
 
                   <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
-                    <Label htmlFor="task-expected-generation-speed">期望生成速度 ({labels.speedUnit})</Label>
+                    <Label htmlFor="task-expected-generation-speed">模拟基准生成速度 ({labels.speedUnit})</Label>
                     <Input
                       id="task-expected-generation-speed"
                       type="number"
@@ -874,7 +874,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                           const parsed = Number(value)
                           return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                             ? true
-                            : '期望生成速度必须是大于 0 且不超过 100000 的数字'
+                            : '模拟基准生成速度必须是大于 0 且不超过 100000 的数字'
                         },
                       })}
                     />
@@ -1165,7 +1165,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         </dd>
                       </div>
                       <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">时延预期</dt>
+                        <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
                         <dd className="mt-0.5 text-ui-xs text-foreground">
                           {selectedProfile === undefined ? '自定义' : `时延预设 · ${selectedProfile.name}`}
                           <span className="mx-1.5 text-muted-foreground">·</span>
