@@ -179,4 +179,66 @@ describe('cassette import and replay', () => {
     expect(text).toContain('candidates')
     expect(text).toContain('usageMetadata')
   })
+
+  it('uses the latest revision by dataset name and the exact revision when pinned', async () => {
+    const latest = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/get/replay-test',
+      payload: {},
+    })
+    const firstRevisionId = latest.json<{ data: { id: string } }>().data.id
+
+    const second = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: {
+        ...CASSETTE,
+        version: '2.0.0',
+        replace: true,
+        entries: [{
+          ...CASSETTE.entries[0],
+          response: {
+            ...CASSETTE.entries[0]!.response,
+            stream: [
+              ...CASSETTE.entries[0]!.response.stream.slice(0, -2),
+              {
+                data: JSON.stringify({
+                  id: 'chatcmpl-test',
+                  object: 'chat.completion.chunk',
+                  model: 'mimicai-test',
+                  choices: [{
+                    index: 0,
+                    delta: { role: 'assistant', content: 'newer-pong' },
+                    finish_reason: null,
+                  }],
+                }),
+              },
+              ...CASSETTE.entries[0]!.response.stream.slice(-2),
+            ],
+          },
+        }],
+      },
+    })
+    expect(second.statusCode).toBe(200)
+
+    const request = {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify(CASSETTE.entries[0].request.body),
+    } as const
+    const latestResponse = await fetch(
+      `${baseUrl}/v1/chat/completions?cassette=replay-test&latency_ms=1&generation_speed=1000`,
+      request,
+    )
+    expect(await latestResponse.text()).toContain('newer-pong')
+
+    const pinnedResponse = await fetch(
+      `${baseUrl}/v1/chat/completions?dataset_revision=${firstRevisionId}&latency_ms=1&generation_speed=1000`,
+      request,
+    )
+    expect(pinnedResponse.status).toBe(200)
+    const pinnedText = await pinnedResponse.text()
+    expect(pinnedText).toContain('pong')
+    expect(pinnedText).not.toContain('newer-pong')
+  })
 })

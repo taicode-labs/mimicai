@@ -50,7 +50,7 @@ function headerRecord(value: Prisma.JsonValue | null): Record<string, string> | 
 
 interface ReplayEntrySource {
   id: string
-  cassetteId: string
+  revisionId: string
   sequence: number
   sessionId: string | null
   requestMethod: string
@@ -65,24 +65,30 @@ interface ReplayEntrySource {
   usage: Prisma.JsonValue | null
   timing: Prisma.JsonValue | null
   tags: string[]
-  cassette: { name: string; protocol: string; version: string }
+  revision: {
+    protocol: string
+    version: string
+    dataset: { name: string }
+  }
 }
 
-interface CassetteSummarySource {
+interface DatasetRevisionSource {
   id: string
-  name: string
   description: string | null
-  source: 'builtin' | 'official' | 'upload' | null
+  source: 'builtin' | 'official' | 'upload'
   protocol: string
   version: string
-  sha256: string | null
+  sha256: string
   requestPath: string | null
   requestBytes: number
   responseBytes: number
   entryCount: number
   models: string[]
   createdTime: Date
-  updatedTime: Date
+  dataset: {
+    name: string
+    createdTime: Date
+  }
 }
 
 type CassetteMatchOptions = Omit<MatchOptions, 'threshold' | 'onMiss'> & { threshold: number; onMiss: 'error' | 'nearest' }
@@ -98,10 +104,10 @@ function toReplayEntry(row: ReplayEntrySource): ReplayEntry {
 
   return {
     id: row.id,
-    cassetteId: row.cassetteId,
-    cassetteName: row.cassette.name,
-    protocol: row.cassette.protocol,
-    cassetteVersion: row.cassette.version,
+    cassetteId: row.revisionId,
+    cassetteName: row.revision.dataset.name,
+    protocol: row.revision.protocol,
+    cassetteVersion: row.revision.version,
     sequence: row.sequence,
     sessionId: row.sessionId,
     request: {
@@ -135,10 +141,10 @@ function enrichEntry(adapter: ProtocolAdapter, entry: ParsedEntry): ParsedEntry 
   }
 }
 
-function summary(row: CassetteSummarySource): CassetteSummary {
+function summary(row: DatasetRevisionSource): CassetteSummary {
   return {
     id: row.id,
-    name: row.name,
+    name: row.dataset.name,
     description: row.description,
     source: row.source,
     protocol: row.protocol,
@@ -149,23 +155,50 @@ function summary(row: CassetteSummarySource): CassetteSummary {
     responseBytes: row.responseBytes,
     entryCount: row.entryCount,
     models: row.models,
-    createdTime: row.createdTime.toISOString(),
-    updatedTime: row.updatedTime.toISOString(),
+    createdTime: row.dataset.createdTime.toISOString(),
+    updatedTime: row.createdTime.toISOString(),
   }
 }
 
 export function createCassetteService(db: Database) {
   let index: IndexedEntry[] = []
+  let latestRevisionByName = new Map<string, string>()
   let reloading: Promise<void> | null = null
 
   async function reload(): Promise<void> {
     if (reloading !== null) return reloading
     reloading = (async () => {
-      const rows = await db.cassetteEntry.findMany({
-        include: { cassette: { select: { name: true, protocol: true, version: true } } },
-        orderBy: [{ cassetteId: 'asc' }, { sequence: 'asc' }],
-      })
+      const [rows, datasets] = await Promise.all([
+        db.datasetEntry.findMany({
+          include: {
+            revision: {
+              select: {
+                protocol: true,
+                version: true,
+                dataset: { select: { name: true } },
+              },
+            },
+          },
+          orderBy: [{ revisionId: 'asc' }, { sequence: 'asc' }],
+        }),
+        db.dataset.findMany({
+          select: {
+            name: true,
+            revisions: {
+              orderBy: { revisionNumber: 'desc' },
+              take: 1,
+              select: { id: true },
+            },
+          },
+        }),
+      ])
       index = rows.map((row) => indexEntry(toReplayEntry(row)))
+      latestRevisionByName = new Map(
+        datasets.flatMap((dataset) => {
+          const latest = dataset.revisions[0]
+          return latest === undefined ? [] : [[dataset.name, latest.id] as const]
+        }),
+      )
     })()
     try {
       await reloading
@@ -175,34 +208,58 @@ export function createCassetteService(db: Database) {
   }
 
   async function list(): Promise<CassetteSummary[]> {
-    const rows = await db.cassette.findMany({ orderBy: { updatedTime: 'desc' } })
-    return rows.map(summary)
+    const rows = await db.dataset.findMany({
+      include: {
+        revisions: {
+          orderBy: { revisionNumber: 'desc' },
+          take: 1,
+          include: { dataset: { select: { name: true, createdTime: true } } },
+        },
+      },
+      orderBy: { updatedTime: 'desc' },
+    })
+    return rows.flatMap((row) => row.revisions[0] === undefined ? [] : [summary(row.revisions[0])])
   }
 
-  async function requireCassette(name: string) {
-    const cassette = await db.cassette.findUnique({ where: { name } })
-    if (cassette === null) throw new UserError('CASSETTE_NOT_FOUND', { name }, `Cassette「${name}」不存在`)
-    return cassette
+  async function requireRevisionByName(name: string) {
+    const dataset = await db.dataset.findUnique({
+      where: { name },
+      include: {
+        revisions: {
+          orderBy: { revisionNumber: 'desc' },
+          take: 1,
+          include: { dataset: { select: { name: true, createdTime: true } } },
+        },
+      },
+    })
+    const revision = dataset?.revisions[0]
+    if (revision === undefined) {
+      throw new UserError('CASSETTE_NOT_FOUND', { name }, `测试数据集「${name}」不存在`)
+    }
+    return revision
   }
 
   async function get(name: string) {
-    return summary(await requireCassette(name))
+    return summary(await requireRevisionByName(name))
   }
 
-  async function requireById(id: string) {
-    const cassette = await db.cassette.findUnique({ where: { id } })
-    if (cassette === null) throw new UserError('CASSETTE_NOT_FOUND', { id }, 'Cassette 不存在')
-    return cassette
+  async function requireRevisionById(id: string) {
+    const revision = await db.datasetRevision.findUnique({
+      where: { id },
+      include: { dataset: { select: { name: true, createdTime: true } } },
+    })
+    if (revision === null) throw new UserError('CASSETTE_NOT_FOUND', { id }, '测试数据集版本不存在')
+    return revision
   }
 
   async function getById(id: string) {
-    return summary(await requireById(id))
+    return summary(await requireRevisionById(id))
   }
 
   async function listEntries(name: string, limit = 200, offset = 0) {
-    const cassette = await requireCassette(name)
-    const rows = await db.cassetteEntry.findMany({
-      where: { cassetteId: cassette.id },
+    const revision = await requireRevisionByName(name)
+    const rows = await db.datasetEntry.findMany({
+      where: { revisionId: revision.id },
       orderBy: { sequence: 'asc' },
       skip: offset,
       take: Math.min(500, Math.max(1, limit)),
@@ -221,7 +278,7 @@ export function createCassetteService(db: Database) {
     })
 
     return {
-      total: cassette.entryCount,
+      total: revision.entryCount,
       list: rows.map((row) => ({
         id: row.id,
         sequence: row.sequence,
@@ -238,9 +295,17 @@ export function createCassetteService(db: Database) {
   }
 
   async function getEntry(entryId: string): Promise<ReplayEntry> {
-    const row = await db.cassetteEntry.findUnique({
+    const row = await db.datasetEntry.findUnique({
       where: { id: entryId },
-      include: { cassette: { select: { name: true, protocol: true, version: true } } },
+      include: {
+        revision: {
+          select: {
+            protocol: true,
+            version: true,
+            dataset: { select: { name: true } },
+          },
+        },
+      },
     })
     if (row === null) throw new UserError('CASSETTE_ENTRY_NOT_FOUND', { entryId })
     return toReplayEntry(row)
@@ -264,11 +329,6 @@ export function createCassetteService(db: Database) {
           : JSON.stringify(entry.response.body ?? null)
       return Math.max(largest, Buffer.byteLength(payload, 'utf8'))
     }, 0)
-    const existing = await db.cassette.findUnique({ where: { name: body.name } })
-    if (existing !== null && body.replace !== true) {
-      throw new UserError('CASSETTE_EXISTS', { name: body.name }, `Cassette「${body.name}」已存在；如需覆盖请传 replace=true`)
-    }
-
     const protocol = resolveImportProtocol(
       body.protocol,
       parsed.map((entry) => entry.request.path),
@@ -293,33 +353,59 @@ export function createCassetteService(db: Database) {
       protocol,
       version,
       entries: parsed,
+    }).toLowerCase()
+
+    const existing = await db.dataset.findUnique({
+      where: { name: body.name },
+      include: {
+        revisions: {
+          orderBy: { revisionNumber: 'desc' },
+          include: { dataset: { select: { name: true, createdTime: true } } },
+        },
+      },
     })
+    const identical = existing?.revisions.find((revision) => revision.sha256 === sha256)
+    if (identical !== undefined) return summary(identical)
+    if (existing !== null && body.replace !== true) {
+      throw new UserError(
+        'CASSETTE_EXISTS',
+        { name: body.name },
+        `测试数据集「${body.name}」已存在；如需发布新版本请传 replace=true`,
+      )
+    }
+    if (existing?.revisions.some((revision) => revision.version === version)) {
+      throw new UserError(
+        'DATASET_REVISION_CONFLICT',
+        { datasetName: body.name, version, sha256 },
+        `测试数据集「${body.name}」的版本 ${version} 已发布且内容不同，请递增版本号`,
+      )
+    }
 
-    const cassette = await db.$transaction(async (tx) => {
-      const data = {
-        name: body.name,
-        description: body.description ?? null,
-        source: body.source ?? null,
-        protocol,
-        version,
-        sha256,
-        requestPath,
-        requestBytes,
-        responseBytes,
-        entryCount: enriched.length,
-        models,
-      }
-      const cassetteId = existing === null
-        ? (await tx.cassette.create({ data })).id
-        : (await tx.cassette.update({ where: { id: existing.id }, data })).id
-
-      if (existing !== null) {
-        await tx.cassetteEntry.deleteMany({ where: { cassetteId } })
-      }
-      await tx.cassetteEntry.createMany({
+    const revision = await db.$transaction(async (tx) => {
+      const dataset = existing === null
+        ? await tx.dataset.create({ data: { name: body.name } })
+        : existing
+      const revision = await tx.datasetRevision.create({
+        data: {
+          datasetId: dataset.id,
+          revisionNumber: (existing?.revisions[0]?.revisionNumber ?? 0) + 1,
+          description: body.description ?? null,
+          source: body.source ?? 'upload',
+          protocol,
+          version,
+          sha256,
+          requestPath,
+          requestBytes,
+          responseBytes,
+          entryCount: enriched.length,
+          models,
+        },
+        include: { dataset: { select: { name: true, createdTime: true } } },
+      })
+      await tx.datasetEntry.createMany({
         data: enriched.map((entry: ParsedEntry, sequence) => ({
           ...(entry.id === undefined ? {} : { id: entry.id }),
-          cassetteId,
+          revisionId: revision.id,
           sequence,
           sessionId: entry.sessionId,
           requestMethod: entry.request.method,
@@ -340,35 +426,66 @@ export function createCassetteService(db: Database) {
           tags: entry.tags,
         })),
       })
-      return tx.cassette.findUniqueOrThrow({ where: { id: cassetteId } })
+      if (existing !== null) {
+        await tx.dataset.update({
+          where: { id: dataset.id },
+          data: { updatedTime: new Date() },
+        })
+      }
+      return revision
     })
 
     await reload()
-    return summary(cassette)
+    return summary(revision)
   }
 
   async function remove(name: string): Promise<boolean> {
-    const cassette = await db.cassette.findUnique({
+    const dataset = await db.dataset.findUnique({
       where: { name },
-      include: { _count: { select: { tasks: true, monitors: true } } },
+      include: {
+        revisions: {
+          select: {
+            _count: { select: { tasks: true, monitors: true } },
+          },
+        },
+      },
     })
-    if (cassette === null) {
-      throw new UserError('CASSETTE_NOT_FOUND', { name }, `Cassette「${name}」不存在`)
+    if (dataset === null) {
+      throw new UserError('CASSETTE_NOT_FOUND', { name }, `测试数据集「${name}」不存在`)
     }
-    if (cassette._count.tasks + cassette._count.monitors > 0) {
+    const taskCount = dataset.revisions.reduce((sum, revision) => sum + revision._count.tasks, 0)
+    const monitorCount = dataset.revisions.reduce((sum, revision) => sum + revision._count.monitors, 0)
+    if (taskCount + monitorCount > 0) {
       throw new UserError(
         'CASSETTE_IN_USE',
-        { cassetteId: cassette.id, taskCount: cassette._count.tasks, monitorCount: cassette._count.monitors },
-        `Cassette「${cassette.name}」仍被 ${cassette._count.tasks} 个测试任务和 ${cassette._count.monitors} 个实时监控引用`,
+        { cassetteId: dataset.id, taskCount, monitorCount },
+        `测试数据集「${dataset.name}」仍被 ${taskCount} 个测试任务和 ${monitorCount} 个实时监控引用`,
       )
     }
-    await db.cassette.delete({ where: { id: cassette.id } })
+    await db.dataset.delete({ where: { id: dataset.id } })
     await reload()
     return true
   }
 
   function match(request: MatchRequest, options: CassetteMatchOptions): MatchResult | null {
-    return findMatch(index, request, options)
+    if (options.datasetRevisionId !== undefined) {
+      return findMatch(index, request, options)
+    }
+    if (options.cassetteName !== undefined) {
+      return findMatch(index, request, {
+        ...options,
+        datasetRevisionId: latestRevisionByName.get(options.cassetteName) ?? '__missing__',
+      })
+    }
+    if (options.entryId !== undefined) {
+      return findMatch(index, request, options)
+    }
+    const latestRevisionIds = new Set(latestRevisionByName.values())
+    return findMatch(
+      index.filter((candidate) => latestRevisionIds.has(candidate.entry.cassetteId)),
+      request,
+      options,
+    )
   }
 
   function entriesOfCassetteId(cassetteId: string): ReplayEntry[] {
@@ -382,7 +499,7 @@ export function createCassetteService(db: Database) {
     list,
     get,
     getById,
-    requireById,
+    requireById: requireRevisionById,
     listEntries,
     getEntry,
     importCassette,
@@ -390,10 +507,14 @@ export function createCassetteService(db: Database) {
     match,
     entriesOfCassetteId,
     stats() {
+      const latestRevisionIds = new Set(latestRevisionByName.values())
+      const latestIndex = index.filter((candidate) => latestRevisionIds.has(candidate.entry.cassetteId))
       return {
-        cassettes: new Set(index.map((candidate) => candidate.entry.cassetteId)).size,
-        entries: index.length,
-        sessions: new Set(index.map((candidate) => `${candidate.entry.cassetteId}:${candidate.entry.sessionId ?? ''}`)).size,
+        cassettes: latestRevisionByName.size,
+        entries: latestIndex.length,
+        sessions: new Set(
+          latestIndex.map((candidate) => `${candidate.entry.cassetteId}:${candidate.entry.sessionId ?? ''}`),
+        ).size,
       }
     },
     async dispose() {},

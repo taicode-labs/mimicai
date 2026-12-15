@@ -123,37 +123,39 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
 
     const description = file.description ?? catalogEntry.description ?? catalogEntry.title ?? null
     await db.$transaction(async (tx) => {
-      const existing = await tx.cassette.findUnique({ where: { name: catalogEntry.name } })
-      const data = {
-        name: catalogEntry.name,
-        description,
-        source: 'builtin' as const,
-        protocol: catalogEntry.protocol,
-        version: catalogEntry.version,
-        sha256: checksum,
-        requestPath: parsed[0]?.request.path ?? null,
-        requestBytes,
-        responseBytes,
-        entryCount: enriched.length,
-        models,
+      const existing = await tx.dataset.findUnique({
+        where: { name: catalogEntry.name },
+        include: { revisions: { orderBy: { revisionNumber: 'desc' } } },
+      })
+      if (existing?.revisions.some((revision) => revision.sha256 === checksum)) return
+      if (existing?.revisions.some((revision) => revision.version === catalogEntry.version)) {
+        throw new SystemError(
+          'UNKNOWN_ERROR',
+          { module: 'seed', operation: 'builtinCassettes' },
+          `内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 的内容已变化，但版本未递增`,
+        )
       }
 
-      let cassetteId: string
-      if (existing === null) {
-        const cassette = await tx.cassette.create({ data })
-        cassetteId = cassette.id
-      } else {
-        const cassette = await tx.cassette.update({
-          where: { id: existing.id },
-          data,
-        })
-        cassetteId = cassette.id
-        await tx.cassetteEntry.deleteMany({ where: { cassetteId } })
-      }
-
-      await tx.cassetteEntry.createMany({
+      const dataset = existing ?? await tx.dataset.create({ data: { name: catalogEntry.name } })
+      const revision = await tx.datasetRevision.create({
+        data: {
+          datasetId: dataset.id,
+          revisionNumber: (existing?.revisions[0]?.revisionNumber ?? 0) + 1,
+          description,
+          source: 'builtin',
+          protocol: catalogEntry.protocol,
+          version: catalogEntry.version,
+          sha256: checksum,
+          requestPath: parsed[0]?.request.path ?? null,
+          requestBytes,
+          responseBytes,
+          entryCount: enriched.length,
+          models,
+        },
+      })
+      await tx.datasetEntry.createMany({
         data: enriched.map((entry, sequence) => ({
-          cassetteId,
+          revisionId: revision.id,
           sequence,
           sessionId: entry.sessionId,
           requestMethod: entry.request.method,
@@ -170,6 +172,12 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
           tags: entry.tags,
         })),
       })
+      if (existing !== null) {
+        await tx.dataset.update({
+          where: { id: dataset.id },
+          data: { updatedTime: new Date() },
+        })
+      }
     })
   },
 })

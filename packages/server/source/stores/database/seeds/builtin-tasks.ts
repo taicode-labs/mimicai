@@ -11,8 +11,11 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
   environments: ALL_SEED_ENVIRONMENTS,
   deps: ['builtin-cassettes', 'builtin-gateways', 'timing-profiles'],
   async load(db) {
-    const [cassette, endpoint, profile] = await Promise.all([
-      db.cassette.findUniqueOrThrow({ where: { name: BUILTIN_SELF_TEST_CASSETTE_ID } }),
+    const [revision, endpoint, profile] = await Promise.all([
+      db.datasetRevision.findFirstOrThrow({
+        where: { dataset: { name: BUILTIN_SELF_TEST_CASSETTE_ID } },
+        orderBy: { revisionNumber: 'desc' },
+      }),
       db.gatewayEndpoint.findUniqueOrThrow({
         where: {
           gatewayEndpointProtocolKey: {
@@ -30,7 +33,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
       builtIn: true,
       model: 'mimicai-demo',
       prompt: null,
-      cassetteId: cassette.id,
+      datasetRevisionId: revision.id,
       timingPresetId: profile.id,
       streaming: true,
       concurrency: 4,

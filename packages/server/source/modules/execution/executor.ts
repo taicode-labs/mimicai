@@ -308,7 +308,10 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
     ...(payload.entry === null
       ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
-      : { 'x-mimicai-cassette': payload.entry.cassetteName }),
+      : {
+          'x-mimicai-cassette': payload.entry.cassetteName,
+          'x-mimicai-dataset-revision': payload.entry.cassetteId,
+        }),
   }
   const correlated = correlateProtocolPlanRequest(target.protocol, {
     path: payload.path,

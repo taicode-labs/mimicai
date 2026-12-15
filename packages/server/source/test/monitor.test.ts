@@ -295,8 +295,11 @@ describe('realtime gateway monitors', () => {
   })
 
   it('validates monitor configuration and protects referenced gateways', async () => {
-    const [cassette, profile] = await Promise.all([
-      testApp.stores.database.cassette.findUniqueOrThrow({ where: { name: 'openai-chat-agent-cache' } }),
+    const [revision, profile] = await Promise.all([
+      testApp.stores.database.datasetRevision.findFirstOrThrow({
+        where: { dataset: { name: 'openai-chat-agent-cache' } },
+        orderBy: { revisionNumber: 'desc' },
+      }),
       testApp.stores.database.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
     const created = await testApp.app.inject({
@@ -307,7 +310,7 @@ describe('realtime gateway monitors', () => {
         description: '最近七天持续观测',
         gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
-        cassetteId: cassette.id,
+        cassetteId: revision.id,
         timingProfileId: profile.id,
         intervalMs: 60_000,
         windowDays: 7,
@@ -339,7 +342,7 @@ describe('realtime gateway monitors', () => {
       payload: {
         name: '协议不一致',
         gatewayEndpointId: anthropicEndpointId,
-        cassetteId: cassette.id,
+        cassetteId: revision.id,
         model: 'mimicai-demo',
       },
     })
@@ -605,8 +608,9 @@ describe('realtime gateway monitors', () => {
   })
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {
-    const cassette = await testApp.stores.database.cassette.findUniqueOrThrow({
-      where: { name: 'openai-chat-agent-cache' },
+    const revision = await testApp.stores.database.datasetRevision.findFirstOrThrow({
+      where: { dataset: { name: 'openai-chat-agent-cache' } },
+      orderBy: { revisionNumber: 'desc' },
     })
     const created = await testApp.app.inject({
       method: 'POST',
@@ -615,7 +619,7 @@ describe('realtime gateway monitors', () => {
         name: '网格调度',
         gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
-        cassetteId: cassette.id,
+        cassetteId: revision.id,
         intervalMs: 1000,
         baselineRequests: 1,
         enabled: false,

@@ -198,6 +198,78 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
 }
 
 describe('formal request execution against immutable plans', () => {
+  it('pins formal requests to the revision of the selected recorded entry', async () => {
+    const receivedHeaders: Array<Record<string, string | string[] | undefined>> = []
+    const server = createServer((request, response) => {
+      receivedHeaders.push({ ...request.headers })
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'application/json',
+        ...echoPlanHeaders(request.headers),
+      })
+      response.end(JSON.stringify({
+        id: 'chatcmpl-pinned',
+        object: 'chat.completion',
+        model: 'timing-model',
+        choices: [{
+          index: 0,
+          message: { role: 'assistant', content: 'pong' },
+          finish_reason: 'stop',
+        }],
+      }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, {
+          cassetteId: 'revision-pinned',
+          streaming: false,
+        }),
+        entries: [{
+          id: 'entry-pinned',
+          cassetteId: 'revision-pinned',
+          cassetteName: 'dataset-pinned',
+          protocol: 'openai-chat',
+          cassetteVersion: '1.0.0',
+          sequence: 0,
+          sessionId: null,
+          request: {
+            method: 'POST',
+            path: '/v1/chat/completions',
+            body: {
+              model: 'timing-model',
+              messages: [{ role: 'user', content: 'ping' }],
+            },
+          },
+          response: { status: 200, body: {} },
+          usage: null,
+          timing: null,
+          tags: [],
+        }],
+        executionId: 'execution-revision-pin',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planRequester: plannedRequester(),
+      })
+
+      expect(result.ok).toBe(true)
+      expect(receivedHeaders).toHaveLength(1)
+      expect(receivedHeaders[0]?.['x-mimicai-cassette']).toBe('dataset-pinned')
+      expect(receivedHeaders[0]?.['x-mimicai-dataset-revision']).toBe('revision-pinned')
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
   it('records first content latency and the actual plan without forwarding timing headers', async () => {
     const receivedHeaders: Array<Record<string, string | string[] | undefined>> = []
     const server = createServer((request, response) => {

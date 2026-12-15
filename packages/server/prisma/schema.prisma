@@ -7,7 +7,7 @@ datasource db {
   provider = "postgresql"
 }
 
-enum CassetteSource {
+enum DatasetSource {
   builtin
   official
   upload
@@ -38,54 +38,69 @@ enum MonitorStatus {
   Error
 }
 
-/// 一组可回放的请求/响应录制
-model Cassette {
-  id            String          @id @default(uuid())
-  name          String          @unique
-  description   String?
-  source        CassetteSource?
-  protocol      String          @default("openai-chat")
-  version       String          @default("1.0.0")
-  sha256        String?
-  requestPath   String?
-  requestBytes  Int             @default(0)
-  responseBytes Int             @default(0)
-  entryCount    Int             @default(0)
-  models        String[]        @default([])
-  createdTime   DateTime        @default(now()) @db.Timestamptz(3)
-  updatedTime   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+/// 协议相关的稳定测试数据集；内容由不可变 revision 承载
+model Dataset {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+  updatedTime DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
-  entries  CassetteEntry[]
+  revisions DatasetRevision[]
+}
+
+/// 数据集的不可变内容版本
+model DatasetRevision {
+  id             String        @id @default(uuid())
+  datasetId      String
+  dataset        Dataset       @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  revisionNumber Int
+  description    String?
+  source         DatasetSource @default(upload)
+  version        String
+  protocol       String
+  sha256         String
+  requestPath    String?
+  requestBytes   Int           @default(0)
+  responseBytes  Int           @default(0)
+  entryCount     Int           @default(0)
+  models         String[]      @default([])
+  createdTime    DateTime      @default(now()) @db.Timestamptz(3)
+
+  entries  DatasetEntry[]
   tasks    TestTask[]
   monitors Monitor[]
 
-  @@index([protocol], name: "cassetteProtocolIndex")
+  @@unique([datasetId, revisionNumber], name: "datasetRevisionNumberKey")
+  @@unique([datasetId, version], name: "datasetRevisionVersionKey")
+  @@unique([datasetId, sha256], name: "datasetRevisionSha256Key")
+  @@index([protocol], name: "datasetRevisionProtocolIndex")
+  @@index([datasetId, createdTime], name: "datasetRevisionCreatedIndex")
 }
 
-/// 单次调用：请求、响应、usage 与录制时延
-model CassetteEntry {
-  id              String   @id @default(uuid())
-  cassetteId      String
-  cassette        Cassette @relation(fields: [cassetteId], references: [id], onDelete: Cascade)
+/// 单个不可变录制条目：请求、响应、usage 与录制时延
+model DatasetEntry {
+  id              String          @id @default(uuid())
+  revisionId      String
+  revision        DatasetRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
   sequence        Int
   sessionId       String?
-  requestMethod   String   @default("POST")
+  requestMethod   String          @default("POST")
   requestPath     String
   requestModel    String?
   requestHeaders  Json?
   requestBody     Json
-  responseStatus  Int      @default(200)
+  responseStatus  Int             @default(200)
   responseHeaders Json?
   responseBody    Json?
   responseStream  Json?
   usage           Json?
   timing          Json?
-  tags            String[] @default([])
-  createdTime     DateTime @default(now()) @db.Timestamptz(3)
+  tags            String[]        @default([])
+  createdTime     DateTime        @default(now()) @db.Timestamptz(3)
 
-  @@unique([cassetteId, sequence], name: "cassetteEntrySequenceKey")
-  @@index([cassetteId, requestPath, requestModel], name: "cassetteEntryRequestIndex")
-  @@index([sessionId], name: "cassetteEntrySessionIndex")
+  @@unique([revisionId, sequence], name: "datasetEntrySequenceKey")
+  @@index([revisionId, requestPath, requestModel], name: "datasetEntryRequestIndex")
+  @@index([sessionId], name: "datasetEntrySessionIndex")
 }
 
 /// 命名时延预设：延迟 / 速度及其抖动比例
@@ -147,8 +162,8 @@ model TestTask {
   builtIn                       Boolean         @default(false)
   model                         String
   prompt                        String?
-  cassetteId                    String?
-  cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  datasetRevisionId             String?
+  datasetRevision               DatasetRevision? @relation(fields: [datasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   /// 时延预设仅记录配置来源；执行使用下方完整快照
   timingPresetId                String?
   timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
@@ -177,7 +192,7 @@ model TestTask {
 
   @@index([enabled, nextRunTime], name: "testTaskEnabledNextRunIndex")
   @@index([gatewayEndpointId], name: "testTaskGatewayEndpointIndex")
-  @@index([cassetteId], name: "testTaskCassetteIndex")
+  @@index([datasetRevisionId], name: "testTaskDatasetRevisionIndex")
   @@index([timingPresetId], name: "testTaskTimingPresetIndex")
 }
 
@@ -190,8 +205,8 @@ model Monitor {
   gatewayEndpoint               GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   model                         String
   prompt                        String?
-  cassetteId                    String?
-  cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  datasetRevisionId             String?
+  datasetRevision               DatasetRevision? @relation(fields: [datasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   /// 时延预设仅记录配置来源；执行使用下方完整快照
   timingPresetId                String?
   timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
@@ -218,7 +233,7 @@ model Monitor {
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([gatewayEndpointId], name: "monitorGatewayEndpointIndex")
-  @@index([cassetteId], name: "monitorCassetteIndex")
+  @@index([datasetRevisionId], name: "monitorDatasetRevisionIndex")
   @@index([timingPresetId], name: "monitorTimingPresetIndex")
 }
 

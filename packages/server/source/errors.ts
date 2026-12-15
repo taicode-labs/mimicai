@@ -25,6 +25,7 @@ export const UserError = BaseUserError.define({
   'DATASET_FILE_INVALID': {} as { id: string; issues?: string[] },
   'DATASET_METADATA_MISMATCH': {} as { id: string; reason?: string },
   'DATASET_CHECKSUM_MISMATCH': {} as { id: string; expected: string; actual: string },
+  'DATASET_REVISION_CONFLICT': {} as { datasetName: string; version: string; sha256: string },
   'OFFICIAL_SOURCE_NOT_CONFIGURED': {} as Record<string, never>,
 
   // 目标网关

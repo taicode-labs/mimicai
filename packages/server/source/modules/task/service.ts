@@ -28,12 +28,12 @@ const taskInclude = {
       gateway: { select: { id: true, name: true } },
     },
   },
-  cassette: {
+  datasetRevision: {
     select: {
       id: true,
-      name: true,
       protocol: true,
       requestPath: true,
+      dataset: { select: { name: true } },
     },
   },
   timingPreset: {
@@ -70,7 +70,7 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
   const path = resolveExecutionPath(task.gatewayEndpoint.protocol, {
     model: task.model,
     streaming: task.streaming,
-    recordedPath: task.cassette?.requestPath ?? null,
+    recordedPath: task.datasetRevision?.requestPath ?? null,
   })
   return {
     id: task.id,
@@ -84,8 +84,8 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
     model: task.model,
     path,
     prompt: task.prompt,
-    cassetteId: task.cassetteId,
-    cassetteName: task.cassette?.name ?? null,
+    cassetteId: task.datasetRevisionId,
+    cassetteName: task.datasetRevision?.dataset.name ?? null,
     timingProfileId: task.timingPresetId,
     timingProfileName: task.timingPreset?.name ?? null,
     streaming: task.streaming,
@@ -236,7 +236,7 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
         gatewayEndpointId: endpoint.gatewayEndpointId,
         model: body.model,
         prompt: body.prompt ?? null,
-        cassetteId,
+        datasetRevisionId: cassetteId,
         timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         concurrency: body.concurrency ?? 1,
@@ -271,7 +271,7 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
     const endpoint = await gateways.requireEndpointById(
       body.gatewayEndpointId ?? existing.gatewayEndpointId,
     )
-    const cassetteId = body.cassetteId === undefined ? existing.cassetteId : body.cassetteId
+    const cassetteId = body.cassetteId === undefined ? existing.datasetRevisionId : body.cassetteId
     const cassette = await resolveCassette(cassetteId)
     const protocol = endpoint.protocol
     if (cassette !== null && cassette.protocol !== protocol) {
@@ -313,7 +313,7 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
         gatewayEndpointId: endpoint.gatewayEndpointId,
         ...(body.model === undefined ? {} : { model }),
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
-        cassetteId,
+        datasetRevisionId: cassetteId,
         timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.concurrency === undefined ? {} : { concurrency: body.concurrency }),

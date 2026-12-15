@@ -11,7 +11,8 @@ export async function cleanDatabase(db: Database): Promise<void> {
   await db.testTask.deleteMany()
   await db.gatewayEndpoint.deleteMany()
   await db.gateway.deleteMany()
-  await db.cassetteEntry.deleteMany()
-  await db.cassette.deleteMany()
+  await db.datasetEntry.deleteMany()
+  await db.datasetRevision.deleteMany()
+  await db.dataset.deleteMany()
   await db.timingPreset.deleteMany()
 }

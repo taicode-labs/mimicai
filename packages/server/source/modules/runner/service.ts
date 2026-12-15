@@ -53,7 +53,7 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<Runn
   const path = resolveExecutionPath(connection.protocol, {
     model: task.model,
     streaming: task.streaming,
-    recordedPath: task.cassette?.requestPath ?? null,
+    recordedPath: task.datasetRevision?.requestPath ?? null,
   })
   return {
     id: task.id,
@@ -67,8 +67,8 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<Runn
     model: task.model,
     path,
     prompt: task.prompt,
-    cassetteId: task.cassetteId,
-    cassetteName: task.cassette?.name ?? null,
+    cassetteId: task.datasetRevisionId,
+    cassetteName: task.datasetRevision?.dataset.name ?? null,
     timingProfileId: task.timingPresetId,
     timingProfileName: task.timingPreset?.name ?? null,
     streaming: task.streaming,

@@ -375,4 +375,150 @@ describe('dataset management', () => {
     })
     expect(data.entry).toBeUndefined()
   })
+
+  it('publishes immutable dataset revisions while keeping task references pinned', async () => {
+    const payload = (version: string, content: string) => ({
+      name: 'versioned-chat',
+      description: `version ${version}`,
+      protocol: 'openai-chat',
+      version,
+      entries: [{
+        request: {
+          method: 'POST',
+          path: '/v1/chat/completions',
+          body: {
+            model: 'versioned-model',
+            messages: [{ role: 'user', content: 'ping' }],
+          },
+        },
+        response: {
+          status: 200,
+          body: {
+            id: `chatcmpl-${version}`,
+            object: 'chat.completion',
+            model: 'versioned-model',
+            choices: [{
+              index: 0,
+              message: { role: 'assistant', content },
+              finish_reason: 'stop',
+            }],
+          },
+        },
+      }],
+    })
+
+    const first = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: payload('1.0.0', 'first-revision'),
+    })
+    expect(first.statusCode).toBe(200)
+    const firstRevisionId = first.json<{ data: { id: string } }>().data.id
+
+    const idempotent = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: payload('1.0.0', 'first-revision'),
+    })
+    expect(idempotent.statusCode).toBe(200)
+    expect(idempotent.json<{ data: { id: string } }>().data.id).toBe(firstRevisionId)
+
+    const conflicting = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: { ...payload('1.0.0', 'changed-without-version'), replace: true },
+    })
+    expect(conflicting.statusCode).toBe(400)
+    expect(conflicting.json<{ status: string }>().status).toBe('DATASET_REVISION_CONFLICT')
+
+    const endpoint = await testApp.stores.database.gatewayEndpoint.findFirstOrThrow({
+      where: { gatewayId: 'system-mimicai', protocol: 'openai-chat' },
+    })
+    const task = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'pinned revision task',
+        gatewayEndpointId: endpoint.id,
+        model: 'versioned-model',
+        cassetteId: firstRevisionId,
+      },
+    })
+    expect(task.statusCode).toBe(200)
+
+    const second = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/import',
+      payload: { ...payload('2.0.0', 'second-revision'), replace: true },
+    })
+    expect(second.statusCode).toBe(200)
+    const secondRevisionId = second.json<{ data: { id: string } }>().data.id
+    expect(secondRevisionId).not.toBe(firstRevisionId)
+
+    const oldEntry = await testApp.stores.database.datasetEntry.findFirstOrThrow({
+      where: { revisionId: firstRevisionId },
+    })
+    expect(oldEntry.responseBody).toMatchObject({
+      id: 'chatcmpl-1.0.0',
+      choices: [{ message: { content: 'first-revision' } }],
+    })
+    const pinned = testApp.services.cassette.entriesOfCassetteId(firstRevisionId)
+    expect(pinned).toHaveLength(1)
+    expect(pinned[0]?.response.body).toMatchObject({
+      id: 'chatcmpl-1.0.0',
+      choices: [{ message: { content: 'first-revision' } }],
+    })
+
+    const tasks = await testApp.app.inject({ method: 'POST', url: '/test/task/list', payload: {} })
+    const storedTask = tasks.json<{
+      data: { list: Array<{ name: string; cassetteId: string | null; cassetteName: string | null }> }
+    }>().data.list.find((item) => item.name === 'pinned revision task')
+    expect(storedTask).toMatchObject({
+      cassetteId: firstRevisionId,
+      cassetteName: 'versioned-chat',
+    })
+
+    const latest = await testApp.app.inject({
+      method: 'POST',
+      url: '/cassette/get/versioned-chat',
+      payload: {},
+    })
+    expect(latest.json<{ data: { id: string; version: string } }>().data).toMatchObject({
+      id: secondRevisionId,
+      version: '2.0.0',
+    })
+  })
+
+  it('uses the clean dataset schema without legacy cassette tables', async () => {
+    const db = testApp.stores.database
+    const legacyTables = await db.$queryRaw<Array<{ table_name: string }>>`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = current_schema()
+        AND table_name IN ('Cassette', 'CassetteEntry')
+    `
+    expect(legacyTables).toEqual([])
+
+    const datasetTables = await db.$queryRaw<Array<{ table_name: string }>>`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = current_schema()
+        AND table_name IN ('Dataset', 'DatasetRevision', 'DatasetEntry')
+      ORDER BY table_name
+    `
+    expect(datasetTables.map((row) => row.table_name)).toEqual([
+      'Dataset',
+      'DatasetEntry',
+      'DatasetRevision',
+    ])
+
+    const legacyColumns = await db.$queryRaw<Array<{ table_name: string; column_name: string }>>`
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name IN ('TestTask', 'Monitor')
+        AND column_name = 'cassetteId'
+    `
+    expect(legacyColumns).toEqual([])
+  })
 })

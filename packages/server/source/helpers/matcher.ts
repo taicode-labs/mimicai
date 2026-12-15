@@ -85,6 +85,7 @@ export interface MatchOptions {
   readonly threshold: number
   readonly onMiss: 'error' | 'nearest'
   readonly cassetteName?: string
+  readonly datasetRevisionId?: string
   readonly entryId?: string
   readonly protocol?: string
   readonly sessionId?: string
@@ -122,6 +123,10 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
   let candidates = entries.filter((candidate) => {
     if (candidate.entry.request.method !== method) return false
     if (!candidate.paths.some((path) => variants.includes(path))) return false
+    if (
+      options.datasetRevisionId !== undefined
+      && candidate.entry.cassetteId !== options.datasetRevisionId
+    ) return false
     if (options.cassetteName !== undefined && candidate.entry.cassetteName !== options.cassetteName) return false
     if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
     if (observation.model !== null && candidate.model !== null && candidate.model !== observation.model) {
@@ -133,6 +138,10 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
   if (candidates.length === 0 && options.cassetteName !== undefined) {
     candidates = entries.filter((candidate) => {
       if (candidate.entry.request.method !== method) return false
+      if (
+        options.datasetRevisionId !== undefined
+        && candidate.entry.cassetteId !== options.datasetRevisionId
+      ) return false
       if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
       return candidate.entry.cassetteName === options.cassetteName
         && candidate.paths.some((path) => variants.includes(path))

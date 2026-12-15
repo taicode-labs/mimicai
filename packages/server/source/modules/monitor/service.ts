@@ -58,12 +58,12 @@ const monitorInclude = {
       gateway: { select: { id: true, name: true } },
     },
   },
-  cassette: {
+  datasetRevision: {
     select: {
       id: true,
-      name: true,
       protocol: true,
       requestPath: true,
+      dataset: { select: { name: true } },
     },
   },
   timingPreset: {
@@ -171,7 +171,7 @@ function toView(row: MonitorRow): MonitorView {
   const path = resolveExecutionPath(row.gatewayEndpoint.protocol, {
     model: row.model,
     streaming: row.streaming,
-    recordedPath: row.cassette?.requestPath ?? null,
+    recordedPath: row.datasetRevision?.requestPath ?? null,
   })
   return {
     id: row.id,
@@ -184,8 +184,8 @@ function toView(row: MonitorRow): MonitorView {
     model: row.model,
     path,
     prompt: row.prompt,
-    cassetteId: row.cassetteId,
-    cassetteName: row.cassette?.name ?? null,
+    cassetteId: row.datasetRevisionId,
+    cassetteName: row.datasetRevision?.dataset.name ?? null,
     timingProfileId: row.timingPresetId,
     timingProfileName: row.timingPreset?.name ?? null,
     streaming: row.streaming,
@@ -532,7 +532,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         gatewayEndpointId: endpoint.gatewayEndpointId,
         model: body.model.trim(),
         prompt: body.prompt ?? null,
-        cassetteId,
+        datasetRevisionId: cassetteId,
         timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         intervalMs: body.intervalMs ?? 60_000,
@@ -557,7 +557,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     const endpoint = await gateways.requireEndpointById(
       body.gatewayEndpointId ?? existing.gatewayEndpointId,
     )
-    const cassetteId = body.cassetteId === undefined ? existing.cassetteId : body.cassetteId
+    const cassetteId = body.cassetteId === undefined ? existing.datasetRevisionId : body.cassetteId
     const cassette = await resolveCassette(cassetteId)
     const protocol = endpoint.protocol
     if (cassette !== null && cassette.protocol !== protocol) {
@@ -580,7 +580,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     const targetChanged = endpoint.gatewayEndpointId !== existing.gatewayEndpointId
       || protocol !== existing.gatewayEndpoint.protocol
       || model !== existing.model
-      || cassetteId !== existing.cassetteId
+      || cassetteId !== existing.datasetRevisionId
       || responseMode !== existing.streaming
     const baselineRequests = body.baselineRequests ?? existing.baselineRequests
     const nextSampleTime = !enabled
@@ -597,7 +597,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         gatewayEndpointId: endpoint.gatewayEndpointId,
         model,
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
-        cassetteId,
+        datasetRevisionId: cassetteId,
         timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
@@ -719,7 +719,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       protocol: connection.protocol,
       model: monitor.model,
       prompt: monitor.prompt,
-      cassetteId: monitor.cassetteId,
+      cassetteId: monitor.datasetRevisionId,
       streaming: monitor.streaming,
       timeoutMs: monitor.timeoutMs,
       timing: {
@@ -769,7 +769,9 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       await recordTargetError(monitor, scheduledTime, scheduled, error)
       return
     }
-    const entries = monitor.cassetteId === null ? [] : cassettes.entriesOfCassetteId(monitor.cassetteId)
+    const entries = monitor.datasetRevisionId === null
+      ? []
+      : cassettes.entriesOfCassetteId(monitor.datasetRevisionId)
     const executionId = `monitor:${monitor.id}`
     let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
     const baselineRequests = monitor.baselineRequests

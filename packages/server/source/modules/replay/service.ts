@@ -299,6 +299,8 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
   async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
     const { requestId, seed, timingOverrides } = options
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
+    const datasetRevisionId = queryValue(input.query, 'dataset_revision')
+      ?? header(input.headers, 'x-mimicai-dataset-revision')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
     const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
     const protocolHint = queryValue(input.query, 'protocol')
@@ -439,7 +441,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       }
     }
 
-    const sessionKey = `${cassetteName ?? '*'}:${sessionId ?? ''}`
+    const sessionKey = `${datasetRevisionId ?? cassetteName ?? '*'}:${sessionId ?? ''}`
     const cursor = cursors.get(sessionKey)
     const match = cassettes.match(
       { method: input.method, path: input.path, body: input.body, headers: input.headers },
@@ -447,6 +449,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
         threshold: runtime.matchThreshold,
         onMiss: runtime.onMiss,
         ...(cassetteName === undefined ? {} : { cassetteName }),
+        ...(datasetRevisionId === undefined ? {} : { datasetRevisionId }),
         ...(entryId === undefined ? {} : { entryId }),
         ...(protocolHint === null ? {} : { protocol: protocolHint }),
         ...(sessionId === undefined ? {} : { sessionId }),
