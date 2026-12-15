@@ -10,7 +10,7 @@ import {
   type MeasurementIssue,
   type MonotonicClock,
 } from '@modules/measurement'
-import { digestJson } from '@modules/simulation'
+import { digestJson, verifySimulationPlan } from '@modules/simulation'
 import {
   BASELINE_HEADER,
   buildProtocolHeaders,
@@ -406,6 +406,35 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       },
     })
   }
+  if (prepared.plan.id !== planId || !verifySimulationPlan(prepared.plan)) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMs)
+    return emptyRequestResult({
+      requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestShapeDigest,
+      requestDigest,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes,
+      issue: planIssue('PLAN_INTEGRITY_INVALID', '模拟计划完整性校验失败，正式请求未发送'),
+      errorCode: 'PLAN_INTEGRITY_INVALID',
+      details: {
+        executionId,
+        planId,
+        observationContext: actualContext,
+        contextDigest: actualContextDigest,
+        requestShapeDigest,
+        requestDigest,
+        planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
+        cassetteName: payload.entry?.cassetteName ?? null,
+        cassetteEntryId: payload.entry?.id ?? null,
+      },
+    })
+  }
 
   const url = `${target.gatewayBaseUrl}${correlated.path}`
   const started = clock.now()
@@ -570,9 +599,10 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       protocol: prepared.protocol,
       source: prepared.source,
       streaming: prepared.streaming,
-      timing: prepared.timing,
-      expiresAtMs: prepared.expiresAtMs,
+      timing: prepared.plan.timing,
+      expiresAtMs: prepared.plan.expiresAtMs,
       associationValid,
+      immutablePlan: prepared.plan,
     }
     const plannedLatencyMs = plan.streaming
       ? plan.timing.latencyMs
@@ -650,9 +680,10 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       protocol: prepared.protocol,
       source: prepared.source,
       streaming: prepared.streaming,
-      timing: prepared.timing,
-      expiresAtMs: prepared.expiresAtMs,
+      timing: prepared.plan.timing,
+      expiresAtMs: prepared.plan.expiresAtMs,
       associationValid,
+      immutablePlan: prepared.plan,
     }
     return {
       requestId: planId,

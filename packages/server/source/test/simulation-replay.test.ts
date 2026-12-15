@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net'
 
-import { digestJson } from '@modules/simulation'
+import { digestJson, verifySimulationPlan } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -135,6 +135,25 @@ describe('planned replay data plane', () => {
         outputUnits: 4,
       },
     })
+    if (!prepared.ok) return
+    expect(prepared.plan).toMatchObject({
+      id: 'plan-once',
+      seed: 'seed:plan-once',
+      binding: {
+        protocol: 'openai-chat',
+        method: 'POST',
+        path: REQUEST_PATH,
+        streaming: true,
+      },
+      payload: {
+        protocol: 'openai-chat',
+        source: 'cassette',
+        streaming: true,
+      },
+    })
+    expect(prepared.plan.payload.events.map((event) => event.frame).join('')).toContain('planned pong')
+    expect(verifySimulationPlan(prepared.plan)).toBe(true)
+    expect(Object.isFrozen(prepared.plan.payload)).toBe(true)
     expect(testApp.services.replay.planStatus('plan-once')?.state).toBe('prepared')
 
     const response = await sendPlanned('plan-once', REQUEST_BODY, {

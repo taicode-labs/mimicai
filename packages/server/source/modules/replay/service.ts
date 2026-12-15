@@ -57,6 +57,7 @@ export interface ReplayPrepareInput extends ReplayBeginInput {
 
 export interface ReplayPrepareSuccess {
   readonly ok: true
+  readonly plan: SimulationPlan<ReplayPlanPayload>
   readonly planId: string
   readonly protocol: string
   readonly source: 'cassette' | 'synthetic'
@@ -575,6 +576,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
 
     return {
       ok: true,
+      plan: prepared.plan,
       planId,
       protocol: resolved.protocol,
       source: resolved.source,

@@ -1,6 +1,6 @@
 import type { TimingOptions } from '@helpers/types'
 import type { MeasurementIssue } from '@modules/measurement'
-import type { SimulationPlanTiming } from '@modules/simulation'
+import type { SimulationPlan, SimulationPlanTiming } from '@modules/simulation'
 
 export type ObservationPhase = 'warmup' | 'formal' | 'monitor'
 
@@ -53,6 +53,7 @@ export interface PrepareExecutionPlanInput {
 export type PrepareExecutionPlanResult =
   | {
       readonly ok: true
+      readonly plan: SimulationPlan<unknown>
       readonly planId: string
       readonly protocol: string
       readonly source: 'cassette' | 'synthetic'
@@ -79,6 +80,7 @@ export interface ExecutedSimulationPlan {
   readonly timing: SimulationPlanTiming
   readonly expiresAtMs: number
   readonly associationValid: boolean
+  readonly immutablePlan: SimulationPlan<unknown>
 }
 
 export interface ExecutedRequest {

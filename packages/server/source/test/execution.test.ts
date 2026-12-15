@@ -9,6 +9,7 @@ import {
   type ExecutionTarget,
   type ObservationContext,
 } from '@modules/execution'
+import { createSimulationPlan, digestJson, verifySimulationPlan } from '@modules/simulation'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
 
@@ -89,10 +90,40 @@ function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanReque
     const latencyMs = input.latencyMs ?? request.timing.latencyMs
     const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
     const generationDurationMs = outputUnits / generationSpeed * 1000
+    const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat'
+    const createdAtMs = Date.now()
+    const plan = createSimulationPlan({
+      id: request.planId,
+      specDigest: request.specDigest,
+      binding: {
+        protocol,
+        method: request.method,
+        path: request.path,
+        streaming,
+        requestDigest: digestJson(request.body),
+      },
+      timing: {
+        latencyMs,
+        generationSpeed,
+        generationDurationMs,
+        totalDurationMs: latencyMs + generationDurationMs,
+        inputUnits,
+        outputUnits,
+      },
+      payload: {
+        source: 'synthetic',
+        protocol,
+        streaming,
+      },
+      seed: request.seed,
+      createdAtMs,
+      expiresAtMs: createdAtMs + 60_000,
+    })
     return {
       ok: true,
+      plan,
       planId: request.planId,
-      protocol: request.headers['x-mimicai-protocol'] ?? 'openai-chat',
+      protocol,
       source: 'synthetic',
       streaming,
       timing: {
@@ -103,7 +134,7 @@ function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanReque
         inputUnits,
         outputUnits,
       },
-      expiresAtMs: Date.now() + 60_000,
+      expiresAtMs: plan.expiresAtMs,
     }
   }
 }
@@ -253,6 +284,14 @@ describe('formal request execution against immutable plans', () => {
           outputUnits: 4,
         },
       })
+      expect(result.plan?.immutablePlan.id).toBe(result.plan?.id)
+      expect(verifySimulationPlan(result.plan!.immutablePlan)).toBe(true)
+      expect(Object.isFrozen(result.plan?.immutablePlan)).toBe(true)
+      expect(result.plan?.immutablePlan.binding).toMatchObject({
+        protocol: 'openai-responses',
+        method: 'POST',
+        streaming: true,
+      })
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
       expect(receivedHeaders[0]?.['x-mimicai-plan-id']).toBe(result.plan?.id)
@@ -362,6 +401,64 @@ describe('formal request execution against immutable plans', () => {
       })
       expect(result.issues).toEqual([
         expect.objectContaining({ code: 'PLAN_PREPARE_FAILED', severity: 'error' }),
+      ])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('does not send a formal request when the prepared plan fails integrity verification', async () => {
+    let requestCount = 0
+    const server = createServer((request, response) => {
+      requestCount += 1
+      request.resume()
+      response.writeHead(500)
+      response.end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+    const validRequester = plannedRequester()
+    const tamperedRequester: ExecutionPlanRequester = async (request) => {
+      const result = await validRequester(request)
+      if (!result.ok) return result
+      return {
+        ...result,
+        plan: {
+          ...result.plan,
+          timing: {
+            ...result.plan.timing,
+            latencyMs: result.plan.timing.latencyMs + 1,
+          },
+        },
+      }
+    }
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port),
+        entries: [],
+        executionId: 'execution-plan-integrity',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planRequester: tamperedRequester,
+      })
+
+      expect(requestCount).toBe(0)
+      expect(result).toMatchObject({
+        ok: false,
+        latencyMs: null,
+        plan: null,
+        errorCode: 'PLAN_INTEGRITY_INVALID',
+      })
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: 'PLAN_INTEGRITY_INVALID', severity: 'error' }),
       ])
     } finally {
       await dispatcher.close()
