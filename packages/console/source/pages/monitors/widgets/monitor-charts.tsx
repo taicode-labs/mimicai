@@ -66,8 +66,8 @@ interface MonitorChartsProps {
 
 export function MonitorCharts(props: MonitorChartsProps) {
   const { detail, labels } = props
-  const latencyVisibility = useChartSeriesVisibility(['latencyMs', 'baselineLatencyMs'])
-  const speedVisibility = useChartSeriesVisibility(['throughputSpeed'])
+  const latencyVisibility = useChartSeriesVisibility(['latencyMs'])
+  const speedVisibility = useChartSeriesVisibility()
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
@@ -88,19 +88,19 @@ export function MonitorCharts(props: MonitorChartsProps) {
 
   const latencyConfig: ChartConfig = {
     gatewayLatencyMs: {
-      label: '网关额外延迟均值',
+      label: '网关额外延迟',
       color: 'var(--chart-cat-1)',
       unit: 'ms',
       fractionDigits: 1,
     },
     latencyMs: {
-      label: `实测${labels.latencyLabel}均值`,
+      label: `实测${labels.latencyLabel}`,
       color: 'var(--chart-cat-2)',
       unit: 'ms',
       fractionDigits: 1,
     },
     baselineLatencyMs: {
-      label: '基础延迟 P50',
+      label: '基础探测延迟',
       color: 'var(--chart-cat-4)',
       unit: 'ms',
       fractionDigits: 1,
@@ -108,7 +108,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
   }
   const speedConfig: ChartConfig = {
     generationSpeed: {
-      label: '实测生成速度均值',
+      label: '实测生成速度',
       color: 'var(--chart-cat-1)',
       unit: labels.speedUnit,
       fractionDigits: 1,
@@ -120,7 +120,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
       fractionDigits: 1,
     },
     throughputSpeed: {
-      label: '吞吐速度均值',
+      label: '吞吐速度',
       color: 'var(--chart-cat-5)',
       unit: labels.speedUnit,
       fractionDigits: 1,
@@ -142,14 +142,14 @@ export function MonitorCharts(props: MonitorChartsProps) {
   }
   const scope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶`
   const latencyChartLabel = describeVisibleChartSeries({
-    title: '延迟损耗图',
+    title: '延迟对比图',
     scope,
     series: latencySeries,
     config: latencyConfig,
     isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
-    title: '速度损耗图',
+    title: '生成与吞吐速度图',
     scope,
     series: speedSeries,
     config: speedConfig,
@@ -159,8 +159,8 @@ export function MonitorCharts(props: MonitorChartsProps) {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <ChartCard
-        title="延迟损耗"
-        description={`最近 ${detail.analysisWindowDays} 天 · 已扣除模拟耗时与基础探测`}
+        title="延迟对比"
+        description={`最近 ${detail.analysisWindowDays} 天 · 网关额外延迟已扣除对应基础探测`}
         bodyClassName="p-4"
       >
         {hasLatency ? (
@@ -231,8 +231,8 @@ export function MonitorCharts(props: MonitorChartsProps) {
       </ChartCard>
 
       <ChartCard
-        title="速度损耗"
-        description={`最近 ${detail.analysisWindowDays} 天 · 实测与模拟基准对比`}
+        title="生成与吞吐速度"
+        description={`最近 ${detail.analysisWindowDays} 天 · 生成速度、模拟基准与吞吐速度`}
         bodyClassName="p-4"
       >
         {hasSpeed ? (
@@ -252,7 +252,23 @@ export function MonitorCharts(props: MonitorChartsProps) {
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
                 <ChartGrid />
                 <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
-                <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} width={52} />
+                <YAxis
+                  yAxisId="generation"
+                  tick={{ ...chartAxisTick, fill: 'var(--color-generationSpeed)' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={48}
+                />
+                {speedVisibility.isVisible('throughputSpeed') ? (
+                  <YAxis
+                    yAxisId="throughput"
+                    orientation="right"
+                    tick={chartAxisTick}
+                    tickLine={false}
+                    axisLine={false}
+                    width={58}
+                  />
+                ) : null}
                 <ChartTooltip
                   cursor={false}
                   content={(
@@ -264,6 +280,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 />
                 {speedVisibility.isVisible('generationSpeed') ? (
                   <Line
+                    yAxisId="generation"
                     type="monotone"
                     dataKey="generationSpeed"
                     stroke="var(--color-generationSpeed)"
@@ -275,6 +292,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 ) : null}
                 {speedVisibility.isVisible('expectedGenerationSpeed') ? (
                   <Line
+                    yAxisId="generation"
                     type="monotone"
                     dataKey="expectedGenerationSpeed"
                     stroke="var(--color-expectedGenerationSpeed)"
@@ -291,6 +309,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 ) : null}
                 {speedVisibility.isVisible('throughputSpeed') ? (
                   <Line
+                    yAxisId="throughput"
                     type="monotone"
                     dataKey="throughputSpeed"
                     stroke="var(--color-throughputSpeed)"

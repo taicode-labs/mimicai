@@ -15,12 +15,9 @@ import { formatDateTime } from '@taicode/common-base/datetime'
 import {
   formatBytes,
   formatMs,
-  formatNumber,
-  formatPercent,
 } from '@taicode/common-base/format'
 
 import { formatSpeed } from '@root/format'
-import { gatewayTotalLossMs, speedLossRatio } from '@root/gateway-loss'
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { MonitorDetail, MonitorSample } from '@root/services/mimicai'
@@ -29,6 +26,11 @@ const SAMPLE_PREVIEW_LIMIT = 20
 
 function kindLabel(kind: MonitorSample['kind']): string {
   return kind === 'baseline' ? '基础探测' : '正式样本'
+}
+
+function sampleResultCode(sample: MonitorSample): string {
+  if (sample.ok) return `HTTP ${sample.statusCode ?? '—'}`
+  return sample.errorCode ?? `HTTP ${sample.statusCode ?? '—'}`
 }
 
 function latestSamples(samples: readonly MonitorSample[]): readonly MonitorSample[] {
@@ -48,9 +50,7 @@ interface SampleMobileItemProps {
 
 function SampleMobileItem(props: SampleMobileItemProps) {
   const { sample, baselineMode, labels } = props
-  const speedLoss = speedLossRatio(sample.generationSpeed, sample.expectedGenerationSpeed)
-  const totalLoss = gatewayTotalLossMs(sample)
-  const resultCode = sample.statusCode === null ? '无状态码' : `HTTP ${sample.statusCode}`
+  const resultCode = sampleResultCode(sample)
 
   return (
     <article className="min-w-0 space-y-3">
@@ -76,9 +76,9 @@ function SampleMobileItem(props: SampleMobileItemProps) {
             className={`max-w-36 truncate font-mono text-ui-2xs ${
               sample.ok ? 'text-muted-foreground' : 'text-destructive'
             }`}
-            title={sample.errorCode ?? resultCode}
+            title={resultCode}
           >
-            {sample.errorCode ?? resultCode}
+            {resultCode}
           </span>
         </div>
       </div>
@@ -88,57 +88,64 @@ function SampleMobileItem(props: SampleMobileItemProps) {
         fields={[
           { label: '请求路径', value: sample.path, mono: true },
           { label: '模型', value: sample.model, mono: true },
+          { label: '响应方式', value: sample.streaming ? 'SSE 流式' : 'JSON 非流式' },
         ]}
       />
 
       <MobileMetricGrid>
         {baselineMode ? (
-          <MobileMetric
-            label="基础延迟"
-            value={formatMs(sample.latencyMs)}
-            mono
-          />
+          <>
+            <MobileMetric
+              label="基础延迟"
+              value={formatMs(sample.latencyMs)}
+              mono
+            />
+            <MobileMetric
+              label="总耗时"
+              value={formatMs(sample.totalMs)}
+              mono
+            />
+            <MobileMetric
+              label="请求 → 响应"
+              value={`${formatBytes(sample.requestBytes)} → ${formatBytes(sample.responseBytes)}`}
+              wide
+              mono
+            />
+          </>
         ) : (
-          <MobileMetric
-            label="网关额外延迟"
-            value={formatMs(sample.gatewayLatencyMs)}
-            detail={`${labels.latencyLabel} ${formatMs(sample.latencyMs)} · 基础 ${formatMs(sample.baselineLatencyMs)}`}
-            mono
-          />
+          <>
+            <MobileMetric
+              label="网关额外延迟"
+              value={formatMs(sample.gatewayLatencyMs)}
+              detail={`${labels.latencyLabel} ${formatMs(sample.latencyMs)} · 基础 ${formatMs(sample.baselineLatencyMs)}`}
+              mono
+            />
+            <MobileMetric
+              label="生成速度"
+              value={formatSpeed(sample.generationSpeed, labels.speedUnit)}
+              detail={sample.expectedGenerationSpeed === null
+                ? undefined
+                : `模拟基准 ${formatSpeed(sample.expectedGenerationSpeed, labels.speedUnit)}`}
+              mono
+            />
+            <MobileMetric
+              label="吞吐速度"
+              value={formatSpeed(sample.throughputSpeed, labels.speedUnit)}
+              mono
+            />
+            <MobileMetric
+              label="总耗时"
+              value={formatMs(sample.totalMs)}
+              mono
+            />
+            <MobileMetric
+              label="请求 → 响应"
+              value={`${formatBytes(sample.requestBytes)} → ${formatBytes(sample.responseBytes)}`}
+              wide
+              mono
+            />
+          </>
         )}
-        {baselineMode ? (
-          <MobileMetric
-            label="生成速度"
-            value={formatSpeed(sample.generationSpeed, labels.speedUnit)}
-            mono
-          />
-        ) : (
-          <MobileMetric
-            label="速度折损"
-            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
-            detail={speedLoss === null
-              ? '暂无速度基准'
-              : `${formatNumber(sample.generationSpeed, 1)} / ${formatNumber(sample.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            mono
-          />
-        )}
-        <MobileMetric
-          label={baselineMode ? '总耗时' : '额外总耗时'}
-          value={baselineMode
-            ? formatMs(sample.totalMs)
-            : totalLoss === null
-              ? '—'
-              : formatMs(totalLoss)}
-          detail={baselineMode || totalLoss === null
-            ? undefined
-            : `总耗时 ${formatMs(sample.totalMs)}`}
-          mono
-        />
-        <MobileMetric
-          label="请求 → 响应"
-          value={`${formatBytes(sample.requestBytes)} → ${formatBytes(sample.responseBytes)}`}
-          mono
-        />
       </MobileMetricGrid>
 
       <MobileListFooter>
@@ -163,34 +170,28 @@ function SampleMobileItem(props: SampleMobileItemProps) {
 }
 
 function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readonly DataTableColumn<MonitorSample>[] {
-  return [
+  const columns: DataTableColumn<MonitorSample>[] = [
     {
       key: 'sample',
       header: '样本',
-      minWidth: 156,
+      minWidth: 144,
       sortValue: (row) => row.sequence,
-      filterValue: (row) => `${kindLabel(row.kind)} #${row.sequence + 1} ${row.path}`,
+      filterValue: (row) => `${kindLabel(row.kind)} #${row.sequence + 1} ${formatDateTime(row.startedTime)} ${row.path}`,
       cell: (row) => (
-        <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
-          #{row.sequence + 1}
-        </span>
-      ),
-    },
-    {
-      key: 'time',
-      header: '采样时间',
-      minWidth: 136,
-      sortValue: (row) => row.startedTime,
-      cell: (row) => (
-        <span className="whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          {formatDateTime(row.startedTime)}
-        </span>
+        <div className="flex min-w-0 flex-col gap-0.5 whitespace-nowrap">
+          <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
+            #{row.sequence + 1}
+          </span>
+          <span className="font-mono text-ui-2xs text-muted-foreground">
+            {formatDateTime(row.startedTime)}
+          </span>
+        </div>
       ),
     },
     {
       key: 'result',
       header: '结果',
-      minWidth: 180,
+      minWidth: 116,
       sortValue: (row) => row.ok ? `1:${row.statusCode ?? ''}` : `0:${row.errorCode ?? ''}`,
       filterValue: (row) => [
         row.ok ? '成功' : '失败',
@@ -198,23 +199,18 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         row.errorCode ?? '',
       ].join(' '),
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[220px] flex-col items-start gap-0.5">
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            <StatusText tone={row.ok ? 'success' : 'danger'}>
-              {row.ok ? '成功' : '失败'}
-            </StatusText>
-            <span className="font-mono text-ui-xs text-muted-foreground">
-              {row.statusCode === null ? '无状态码' : `HTTP ${row.statusCode}`}
-            </span>
-          </div>
-          {row.errorCode === null ? null : (
-            <span
-              className="block max-w-full truncate font-mono text-ui-xs text-destructive"
-              title={row.errorCode}
-            >
-              {row.errorCode}
-            </span>
-          )}
+        <div className="flex min-w-0 flex-col items-start gap-0.5 whitespace-nowrap">
+          <StatusText tone={row.ok ? 'success' : 'danger'}>
+            {row.ok ? '成功' : '失败'}
+          </StatusText>
+          <span
+            className={`max-w-44 truncate font-mono text-ui-2xs ${
+              row.ok ? 'text-muted-foreground' : 'text-destructive'
+            }`}
+            title={sampleResultCode(row)}
+          >
+            {sampleResultCode(row)}
+          </span>
         </div>
       ),
     },
@@ -222,8 +218,10 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
       key: 'latency',
       header: baselineMode ? '基础延迟' : '网关额外延迟',
       align: 'right',
-      minWidth: 184,
-      sortValue: (row) => row.gatewayLatencyMs ?? row.latencyMs ?? row.totalMs,
+      minWidth: baselineMode ? 132 : 164,
+      sortValue: (row) => baselineMode
+        ? row.latencyMs ?? row.totalMs
+        : row.gatewayLatencyMs ?? row.latencyMs ?? row.totalMs,
       filterValue: (row) => [
         formatMs(row.latencyMs),
         formatMs(row.gatewayLatencyMs),
@@ -232,70 +230,91 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
       cell: (row) => row.kind === 'baseline' ? (
         <TableMetricCell
           value={formatMs(row.latencyMs)}
-          detail={`总耗时 ${formatMs(row.totalMs)}`}
+          title="基础探测的实际响应延迟"
         />
       ) : (
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
-          detail={`${labels.latencyLabel} ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
-          title={`网关额外延迟 = ${labels.latencyLabel} − 模拟耗时 − 基础探测`}
-          detailTitle={`${labels.latencyLabel} / 基础延迟`}
+          detail={`${labels.latencyLabel} ${formatMs(row.latencyMs)}`}
+          title="服务端返回的网关额外延迟；已扣除模拟耗时与基础探测"
+          detailTitle={`实测${labels.latencyLabel}`}
         />
       ),
     },
-    {
-      key: 'speed',
-      header: baselineMode ? '速度' : '速度折损',
-      align: 'right',
-      minWidth: 208,
-      sortValue: (row) => baselineMode
-        ? row.generationSpeed
-        : speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed),
-      filterValue: (row) => [
-        formatSpeed(row.generationSpeed, labels.speedUnit),
-        formatSpeed(row.expectedGenerationSpeed, labels.speedUnit),
-        formatSpeed(row.throughputSpeed, labels.speedUnit),
-      ].join(' '),
-      cell: (row) => row.kind === 'baseline' ? (
-        <span className="text-ui-xs text-muted-foreground">—</span>
-      ) : (() => {
-        const speedLoss = speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed)
-        if (speedLoss === null) return <TableMetricCell value="—" detail="暂无速度基准" />
-        return (
+  ]
+
+  if (!baselineMode) {
+    columns.push(
+      {
+        key: 'generationSpeed',
+        header: '生成速度',
+        align: 'right',
+        minWidth: 158,
+        sortValue: (row) => row.generationSpeed,
+        filterValue: (row) => [
+          formatSpeed(row.generationSpeed, labels.speedUnit),
+          formatSpeed(row.expectedGenerationSpeed, labels.speedUnit),
+        ].join(' '),
+        cell: (row) => (
           <TableMetricCell
-            value={formatPercent(speedLoss)}
-            detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            title="根据模拟基准速度与实测生成速度计算"
-            detailTitle={`实测 ${formatSpeed(row.generationSpeed, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
+            value={formatSpeed(row.generationSpeed, labels.speedUnit)}
+            detail={row.expectedGenerationSpeed === null
+              ? undefined
+              : `基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
+            title="本次请求的实测生成速度"
+            detailTitle="模拟基准生成速度"
           />
-        )
-      })(),
-    },
+        ),
+      },
+      {
+        key: 'throughputSpeed',
+        header: '吞吐速度',
+        align: 'right',
+        minWidth: 128,
+        sortValue: (row) => row.throughputSpeed,
+        filterValue: (row) => formatSpeed(row.throughputSpeed, labels.speedUnit),
+        cell: (row) => (
+          <TableMetricCell
+            value={formatSpeed(row.throughputSpeed, labels.speedUnit)}
+            title="本次请求的实测吞吐速度"
+          />
+        ),
+      },
+    )
+  }
+
+  columns.push(
     {
       key: 'total',
-      header: baselineMode ? '总耗时' : '额外总耗时',
+      header: '总耗时',
       align: 'right',
-      minWidth: 120,
-      sortValue: (row) => baselineMode ? row.totalMs : gatewayTotalLossMs(row),
-      cell: (row) => {
-        if (baselineMode) {
-          return <TableMetricCell value={formatMs(row.totalMs)} />
-        }
-        const totalLoss = gatewayTotalLossMs(row)
-        return (
-          <TableMetricCell
-            value={totalLoss === null ? '—' : formatMs(totalLoss)}
-            detail={totalLoss === null ? undefined : `总耗时 ${formatMs(row.totalMs)}`}
-            title="相对模拟上游基线的额外总耗时，已扣除基础探测"
-            detailTitle="本次请求的实际总耗时"
-          />
-        )
-      },
+      minWidth: 96,
+      sortValue: (row) => row.totalMs,
+      filterValue: (row) => formatMs(row.totalMs),
+      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
     },
+  )
+
+  columns.push({
+    key: 'size',
+    header: '请求 / 响应大小',
+    align: 'right',
+    minWidth: 132,
+    defaultHidden: !baselineMode,
+    sortValue: (row) => row.requestBytes + row.responseBytes,
+    filterValue: (row) => `${formatBytes(row.requestBytes)} ${formatBytes(row.responseBytes)}`,
+    cell: (row) => (
+      <span className="whitespace-nowrap font-mono text-ui-xs">
+        {formatBytes(row.requestBytes)} / {formatBytes(row.responseBytes)}
+      </span>
+    ),
+  })
+
+  columns.push(
     {
       key: 'details',
       header: '详情',
-      minWidth: 88,
+      minWidth: 80,
       filterValue: (row) => row.details === null ? '' : JSON.stringify(row.details),
       cell: (row) => row.details === null
         ? <span className="text-muted-foreground">—</span>
@@ -373,7 +392,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
     },
     {
       key: 'expected',
-      header: '期望延迟 / 速度',
+      header: '模拟基准延迟 / 速度',
       align: 'right',
       minWidth: 150,
       defaultHidden: true,
@@ -385,7 +404,9 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         </div>
       ),
     },
-  ]
+  )
+
+  return columns
 }
 
 interface SampleTableProps {
@@ -464,18 +485,18 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
         <SampleTable
           rows={formal}
           totalCount={detail.summary.total}
-          storageKey="monitor-samples-test"
+          storageKey="monitor-samples-test-v2"
           loading={refreshing}
           baselineMode={false}
           labels={labels}
-          emptyDescription="监控启用后会按固定间隔写入正式样本，并自动计算网关额外延迟与速度折损。"
+          emptyDescription="监控启用后会按固定间隔写入正式样本，并展示网关额外延迟、生成速度与吞吐速度。"
         />
       </TabsContent>
       <TabsContent value="baseline">
         <SampleTable
           rows={baseline}
           totalCount={detail.summary.baselineCount}
-          storageKey="monitor-samples-baseline"
+          storageKey="monitor-samples-baseline-v2"
           loading={refreshing}
           baselineMode
           labels={labels}

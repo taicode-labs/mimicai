@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  ActivityIcon,
   ArrowLeftIcon,
   PlayIcon,
-  RadioTowerIcon,
   TimerIcon,
   TriangleAlertIcon,
   ZapIcon,
@@ -30,6 +30,7 @@ import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
   formatMs,
+  formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 import {
@@ -47,7 +48,6 @@ import {
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
-import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
@@ -210,9 +210,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail
 
   const selectedProtocol = tasks.protocols.find((item) => item.id === detail?.protocol)
   const labels = measurementLabels(selectedProtocol, detail?.streaming ?? true)
-  const speedLoss = detail === null
-    ? null
-    : speedLossRatio(detail.summary.generationSpeedAvg, detail.expectedGenerationSpeed)
   const configuredWindow = detail?.analysisWindowDays ?? windowDays ?? 7
   const availableWindowOptions = WINDOW_OPTIONS.filter((option) => (
     detail === null || option.value <= detail.retentionDays
@@ -321,19 +318,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail
             </Alert>
           )}
 
-          <section aria-label="网关损耗">
+          <section aria-label="网关测量结论">
             <StatGroup columns={4}>
-              <Stat
-                label="采样状态"
-                value={monitorStatusLabel(detail.lastStatus, detail.enabled)}
-                hint={`每 ${formatDuration(detail.intervalMs)} · 最近 ${detail.windowDays} 天`}
-                tone={detail.enabled && detail.lastStatus?.toLowerCase() === 'success'
-                  ? 'success'
-                  : detail.enabled && detail.lastStatus !== null
-                    ? 'warning'
-                    : 'default'}
-                icon={RadioTowerIcon}
-              />
               <Stat
                 label="网关额外延迟 P50"
                 value={formatMs(detail.summary.gatewayLatencyP50Ms)}
@@ -341,19 +327,27 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail
                 icon={TimerIcon}
               />
               <Stat
-                label="生成速度折损"
-                value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+                label="生成速度"
+                value={formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)}
                 hint={detail.summary.generationSpeedAvg === null
-                  ? '当前窗口暂无速度样本'
-                  : `实测均值 ${formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)} · 基准 ${formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)}`}
+                  ? '当前窗口暂无生成速度样本'
+                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)}`}
                 icon={ZapIcon}
+              />
+              <Stat
+                label="吞吐速度"
+                value={formatSpeed(detail.summary.throughputSpeedAvg, labels.speedUnit)}
+                hint={detail.summary.throughputSpeedAvg === null
+                  ? '当前窗口暂无吞吐速度样本'
+                  : `P50 ${formatSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}`}
+                icon={ActivityIcon}
               />
               <Stat
                 label="失败请求"
                 value={`${detail.summary.failed} 条`}
                 hint={detail.summary.total === 0
                   ? '当前窗口暂无正式样本'
-                  : `失败率 ${formatPercent(detail.summary.failed / detail.summary.total)} · 共 ${detail.summary.total} 条`}
+                  : `成功 ${detail.summary.success} / 共 ${detail.summary.total} · 成功率 ${formatPercent(detail.summary.successRate)}`}
                 tone={detail.summary.failed > 0 ? 'warning' : 'default'}
                 icon={TriangleAlertIcon}
               />
@@ -385,10 +379,11 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">模拟指标</dt>
+                <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.timingProfileName ?? '自定义'} · {formatMs(detail.expectedLatencyMs)} ±{' '}
-                  {formatPercent(detail.expectedLatencyJitter)} /{' '}
+                  {detail.timingProfileName ?? '自定义'} · 模拟基准延迟{' '}
+                  {formatMs(detail.expectedLatencyMs)} ±{' '}
+                  {formatPercent(detail.expectedLatencyJitter)} / 模拟基准生成速度{' '}
                   {formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)} ±{' '}
                   {formatPercent(detail.expectedGenerationSpeedJitter)}
                 </dd>
