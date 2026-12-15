@@ -297,7 +297,7 @@ describe('realtime gateway monitors', () => {
   it('validates monitor configuration and protects referenced gateways', async () => {
     const [cassette, profile] = await Promise.all([
       testApp.stores.database.cassette.findUniqueOrThrow({ where: { name: 'openai-chat-agent-cache' } }),
-      testApp.stores.database.timingProfile.findUniqueOrThrow({ where: { name: 'fast' } }),
+      testApp.stores.database.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
     const created = await testApp.app.inject({
       method: 'POST',

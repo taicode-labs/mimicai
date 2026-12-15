@@ -66,7 +66,7 @@ const monitorInclude = {
       requestPath: true,
     },
   },
-  timingProfile: {
+  timingPreset: {
     select: { id: true, name: true },
   },
 } as const
@@ -186,8 +186,8 @@ function toView(row: MonitorRow): MonitorView {
     prompt: row.prompt,
     cassetteId: row.cassetteId,
     cassetteName: row.cassette?.name ?? null,
-    timingProfileId: row.timingProfileId,
-    timingProfileName: row.timingProfile?.name ?? null,
+    timingProfileId: row.timingPresetId,
+    timingProfileName: row.timingPreset?.name ?? null,
     streaming: row.streaming,
     intervalMs: row.intervalMs,
     windowDays: row.windowDays,
@@ -327,11 +327,11 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     expectedGenerationSpeedJitter: number
   }> {
     const timingProfileId = body.timingProfileId === undefined
-      ? existing?.timingProfileId ?? null
+      ? existing?.timingPresetId ?? null
       : body.timingProfileId
     const profile = timingProfileId === null ? null : await profiles.requireById(timingProfileId)
     const profileChanged = body.timingProfileId !== undefined
-      && body.timingProfileId !== (existing?.timingProfileId ?? null)
+      && body.timingProfileId !== (existing?.timingPresetId ?? null)
     const profileDefaults = profileChanged ? profile : null
     return {
       timingProfileId,
@@ -533,7 +533,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         model: body.model.trim(),
         prompt: body.prompt ?? null,
         cassetteId,
-        timingProfileId: expectations.timingProfileId,
+        timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         intervalMs: body.intervalMs ?? 60_000,
         windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
@@ -598,7 +598,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         model,
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
         cassetteId,
-        timingProfileId: expectations.timingProfileId,
+        timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
         ...(body.windowDays === undefined

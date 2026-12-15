@@ -21,7 +21,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
           },
         },
       }),
-      db.timingProfile.findUniqueOrThrow({ where: { name: 'fast' } }),
+      db.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
     const data = {
       name: 'MimicAI 自测',
@@ -31,7 +31,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
       model: 'mimicai-demo',
       prompt: null,
       cassetteId: cassette.id,
-      timingProfileId: profile.id,
+      timingPresetId: profile.id,
       streaming: true,
       concurrency: 4,
       turbo: false,

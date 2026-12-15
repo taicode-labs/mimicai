@@ -89,7 +89,7 @@ model CassetteEntry {
 }
 
 /// 命名时延预设：延迟 / 速度及其抖动比例
-model TimingProfile {
+model TimingPreset {
   id                    String   @id @default(uuid())
   name                  String   @unique
   description           String?
@@ -150,8 +150,8 @@ model TestTask {
   cassetteId                    String?
   cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   /// 时延预设仅记录配置来源；执行使用下方完整快照
-  timingProfileId               String?
-  timingProfile                 TimingProfile?  @relation(fields: [timingProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  timingPresetId                String?
+  timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   streaming                     Boolean         @default(true)
   concurrency                   Int             @default(1)
   /// 阶梯并发模式：逐级增加并发，直到吞吐下降或出现失败
@@ -178,7 +178,7 @@ model TestTask {
   @@index([enabled, nextRunTime], name: "testTaskEnabledNextRunIndex")
   @@index([gatewayEndpointId], name: "testTaskGatewayEndpointIndex")
   @@index([cassetteId], name: "testTaskCassetteIndex")
-  @@index([timingProfileId], name: "testTaskTimingProfileIndex")
+  @@index([timingPresetId], name: "testTaskTimingPresetIndex")
 }
 
 /// 持续监控：按固定时间网格向目标网关发送单请求，并保存最近 n 天的样本
@@ -193,8 +193,8 @@ model Monitor {
   cassetteId                    String?
   cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   /// 时延预设仅记录配置来源；执行使用下方完整快照
-  timingProfileId               String?
-  timingProfile                 TimingProfile?  @relation(fields: [timingProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  timingPresetId                String?
+  timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   streaming                     Boolean         @default(true)
   intervalMs                    Int             @default(60000)
   windowDays                    Int             @default(7)
@@ -219,7 +219,7 @@ model Monitor {
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([gatewayEndpointId], name: "monitorGatewayEndpointIndex")
   @@index([cassetteId], name: "monitorCassetteIndex")
-  @@index([timingProfileId], name: "monitorTimingProfileIndex")
+  @@index([timingPresetId], name: "monitorTimingPresetIndex")
 }
 
 /// 实时监控的基础探测：只描述链路往返，不承载生成阶段指标

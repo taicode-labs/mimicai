@@ -36,7 +36,7 @@ const taskInclude = {
       requestPath: true,
     },
   },
-  timingProfile: {
+  timingPreset: {
     select: { id: true, name: true },
   },
 } as const
@@ -86,8 +86,8 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
     prompt: task.prompt,
     cassetteId: task.cassetteId,
     cassetteName: task.cassette?.name ?? null,
-    timingProfileId: task.timingProfileId,
-    timingProfileName: task.timingProfile?.name ?? null,
+    timingProfileId: task.timingPresetId,
+    timingProfileName: task.timingPreset?.name ?? null,
     streaming: task.streaming,
     concurrency: task.concurrency,
     turbo: task.turbo,
@@ -170,11 +170,11 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
 
   async function resolveExpectations(body: Pick<CreateTestTaskBody, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: TaskRow) {
     const timingProfileId = body.timingProfileId === undefined
-      ? existing?.timingProfileId ?? null
+      ? existing?.timingPresetId ?? null
       : body.timingProfileId
     const profile = timingProfileId === null ? null : await profiles.requireById(timingProfileId)
     const profileChanged = body.timingProfileId !== undefined
-      && body.timingProfileId !== (existing?.timingProfileId ?? null)
+      && body.timingProfileId !== (existing?.timingPresetId ?? null)
     const profileDefaults = profileChanged ? profile : null
 
     return {
@@ -237,7 +237,7 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
         model: body.model,
         prompt: body.prompt ?? null,
         cassetteId,
-        timingProfileId: expectations.timingProfileId,
+        timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         concurrency: body.concurrency ?? 1,
         turbo: body.turbo ?? false,
@@ -314,7 +314,7 @@ export function createTaskService(db: Database, cassettes: CassetteService, prof
         ...(body.model === undefined ? {} : { model }),
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
         cassetteId,
-        timingProfileId: expectations.timingProfileId,
+        timingPresetId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.concurrency === undefined ? {} : { concurrency: body.concurrency }),
         ...(body.turbo === undefined ? {} : { turbo: body.turbo }),

@@ -54,17 +54,17 @@ function toView(row: TimingProfileRow): TimingProfileView {
 
 export function createProfileService(db: Database) {
   async function list(): Promise<TimingProfileView[]> {
-    const rows = await db.timingProfile.findMany({ orderBy: { name: 'asc' } })
+    const rows = await db.timingPreset.findMany({ orderBy: { name: 'asc' } })
     return rows.map(toView)
   }
 
   async function find(name: string): Promise<TimingProfileView | null> {
-    const row = await db.timingProfile.findUnique({ where: { name } })
+    const row = await db.timingPreset.findUnique({ where: { name } })
     return row === null ? null : toView(row)
   }
 
   async function findById(id: string): Promise<TimingProfileView | null> {
-    const row = await db.timingProfile.findUnique({ where: { id } })
+    const row = await db.timingPreset.findUnique({ where: { id } })
     return row === null ? null : toView(row)
   }
 
@@ -81,7 +81,7 @@ export function createProfileService(db: Database) {
   }
 
   async function upsert(body: UpsertTimingProfileInput): Promise<TimingProfileView> {
-    const row = await db.timingProfile.upsert({
+    const row = await db.timingPreset.upsert({
       where: { name: body.name },
       update: {
         description: body.description ?? null,
@@ -104,7 +104,7 @@ export function createProfileService(db: Database) {
 
   async function remove(name: string): Promise<boolean> {
     await requireByName(name)
-    await db.timingProfile.delete({ where: { name } })
+    await db.timingPreset.delete({ where: { name } })
     return true
   }
 

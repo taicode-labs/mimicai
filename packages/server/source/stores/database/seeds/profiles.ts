@@ -28,7 +28,7 @@ export const timingProfilesSeed = defineStoreSeed<Database>({
   environments: ['development', 'production', 'test'],
   async load(db) {
     for (const profile of PROFILES) {
-      await db.timingProfile.upsert({
+      await db.timingPreset.upsert({
         where: { name: profile.name },
         update: {
           description: profile.description,
