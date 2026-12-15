@@ -63,6 +63,7 @@ interface TestRunDetailResponse {
       throughputSpeed: number | null
       concurrency: number | null
       errorCode: string | null
+      details: Record<string, unknown> | null
     }>
   }
 }
@@ -126,7 +127,12 @@ function startTargetServer(upstreamUrl: string): Promise<{
 
     const generationDelay = generationDelayMs(body)
     setTimeout(() => {
-      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const planId = request.headers['x-mimicai-plan-id']
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'x-mimicai-planned': '1',
+        'x-mimicai-plan-id': Array.isArray(planId) ? planId.join(',') : planId ?? '',
+      })
       response.write(`data: ${JSON.stringify({
         id: 'chatcmpl-target',
         object: 'chat.completion.chunk',
@@ -142,7 +148,7 @@ function startTargetServer(upstreamUrl: string): Promise<{
           id: 'chatcmpl-target',
           object: 'chat.completion.chunk',
           choices: [],
-          usage: { prompt_tokens: 2, completion_tokens: 4, total_tokens: 6 },
+          usage: { prompt_tokens: 2, completion_tokens: 8, total_tokens: 10 },
         })}\n\n`)
         response.end('data: [DONE]\n\n')
       }, generationDelay)
@@ -294,7 +300,7 @@ describe('test task baseline and gateway latency correction', () => {
     expect(duplicateUpdate.body).toContain('TEST_TASK_NAME_EXISTS')
   })
 
-  it('persists every phase, exposes live progress, and corrects gateway latency', async () => {
+  it('persists every phase, exposes live progress, and records immutable plan facts', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
@@ -384,28 +390,38 @@ describe('test task baseline and gateway latency correction', () => {
       && request.expectedGenerationSpeed === 40
       && request.expectedGenerationSpeedJitter === 0.2
       && request.inputUnits === 2
-      && request.outputUnits === 4
+      && request.outputUnits === 8
       && request.concurrency === 1
     ))).toBe(true)
     for (const request of formal) {
-      const generationMs = request.totalMs - (request.latencyMs ?? 0)
-      expect(generationMs).toBeGreaterThan(0)
+      const generationDurationMs = request.details?.generationDurationMs
+      expect(generationDurationMs).toBeTypeOf('number')
+      expect(generationDurationMs as number).toBeGreaterThan(0)
       expect(request.throughputSpeed).toBe(
-        Math.round(((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / (generationMs / 1000) * 1000) / 1000,
+        ((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / ((generationDurationMs as number) / 1000),
       )
+      expect(request.totalMs).toBe(Math.round(request.details?.totalDurationMs as number))
+      expect(request.details).toMatchObject({
+        latencySource: 'first_content',
+        planAssociationValid: true,
+        plan: {
+          streaming: true,
+          associationValid: true,
+          timing: {
+            outputUnits: 8,
+          },
+        },
+      })
     }
 
     expect(detail.data.summary?.baselineP50Ms).not.toBeNull()
     expect(detail.data.summary?.baselineErrorRate).toBe(0)
-    expect(detail.data.summary?.gatewayLatencyP50Ms).not.toBeNull()
-
-    const formalBaselineLatencyMs = Math.round(baseline.at(-1)?.totalMs ?? 0)
-    expect(warmup[0]?.baselineLatencyMs).toBe(Math.round(baseline[0]?.totalMs ?? 0))
+    expect(detail.data.summary?.gatewayLatencyP50Ms).toBeNull()
+    expect(warmup[0]?.baselineLatencyMs).toBeNull()
+    expect(warmup[0]?.gatewayLatencyMs).toBeNull()
     for (const request of formal) {
-      expect(request.baselineLatencyMs).toBe(formalBaselineLatencyMs)
-      expect(request.gatewayLatencyMs).toBe(
-        Math.max(0, Math.round((request.latencyMs ?? 0) - 40 - (request.baselineLatencyMs ?? 0))),
-      )
+      expect(request.baselineLatencyMs).toBeNull()
+      expect(request.gatewayLatencyMs).toBeNull()
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)

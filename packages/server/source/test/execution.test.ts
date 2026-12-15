@@ -2,11 +2,14 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { formatSseEvents } from '@helpers/sse'
-import { executeBaselineRequest, executeFormalRequest } from '@modules/execution'
+import {
+  executeBaselineRequest,
+  executeFormalRequest,
+  type ExecutionPlanRequester,
+  type ExecutionTarget,
+} from '@modules/execution'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
-
-import { simulatedLatencyMs } from '../modules/execution'
 
 const VALID_BASELINE_BODY = JSON.stringify({
   id: 'chatcmpl-baseline-test',
@@ -33,6 +36,72 @@ const VALID_BASELINE_STREAM = [
   }),
   formatSseEvents({ data: '[DONE]' }),
 ].join('')
+
+function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): ExecutionTarget {
+  return {
+    gatewayId: 'gateway-mock',
+    gatewayName: 'Mock Gateway',
+    gatewayBaseUrl: `http://127.0.0.1:${port}`,
+    apiKey: '',
+    protocol: 'openai-chat',
+    model: 'timing-model',
+    prompt: null,
+    cassetteId: null,
+    streaming: true,
+    timeoutMs: 5000,
+    timing: {
+      latencyMs: 90,
+      generationSpeed: 100,
+      latencyJitter: 0,
+      generationSpeedJitter: 0,
+    },
+    ...overrides,
+  }
+}
+
+function plannedRequester(input: {
+  readonly outputUnits?: number
+  readonly inputUnits?: number
+  readonly latencyMs?: number
+  readonly generationSpeed?: number
+} = {}): ExecutionPlanRequester {
+  const outputUnits = input.outputUnits ?? 4
+  const inputUnits = input.inputUnits ?? 2
+  return async (request) => {
+    const streaming = request.headers.accept === 'text/event-stream'
+    const latencyMs = input.latencyMs ?? request.timing.latencyMs
+    const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
+    const generationDurationMs = outputUnits / generationSpeed * 1000
+    return {
+      ok: true,
+      planId: request.planId,
+      protocol: request.headers['x-mimicai-protocol'] ?? 'openai-chat',
+      source: 'synthetic',
+      streaming,
+      timing: {
+        latencyMs,
+        generationSpeed,
+        generationDurationMs,
+        totalDurationMs: latencyMs + generationDurationMs,
+        inputUnits,
+        outputUnits,
+      },
+      expiresAtMs: Date.now() + 60_000,
+    }
+  }
+}
+
+function echoPlanHeaders(
+  requestHeaders: Record<string, string | string[] | undefined>,
+  overrides: Record<string, string> = {},
+): Record<string, string> {
+  const planId = requestHeaders['x-mimicai-plan-id']
+  return {
+    'x-mimicai-planned': '1',
+    'x-mimicai-plan-id': Array.isArray(planId) ? planId[0] ?? '' : planId ?? '',
+    ...overrides,
+  }
+}
 
 async function executeBaselineWithResponse(input: {
   readonly headers: Record<string, string>
@@ -63,10 +132,12 @@ async function executeBaselineWithResponse(input: {
         cassetteId: null,
         streaming: input.streaming ?? false,
         timeoutMs: 3000,
-        expectedLatencyMs: 10,
-        expectedLatencyJitter: 0,
-        expectedGenerationSpeed: 100,
-        expectedGenerationSpeedJitter: 0,
+        timing: {
+          latencyMs: 10,
+          generationSpeed: 100,
+          latencyJitter: 0,
+          generationSpeedJitter: 0,
+        },
       },
       entries: [],
       executionId: 'execution-baseline-validation',
@@ -81,38 +152,16 @@ async function executeBaselineWithResponse(input: {
   }
 }
 
-describe('simulatedLatencyMs', () => {
-  it('uses only the expected first-token latency for streaming responses', () => {
-    expect(simulatedLatencyMs({
-      streaming: true,
-      expectedLatencyMs: 40,
-      expectedGenerationSpeed: 20,
-      outputUnits: 100,
-    })).toBe(40)
-  })
-
-  it('includes simulated generation time for non-streaming responses', () => {
-    expect(simulatedLatencyMs({
-      streaming: false,
-      expectedLatencyMs: 40,
-      expectedGenerationSpeed: 20,
-      outputUnits: 100,
-    })).toBe(5040)
-  })
-
-  it('falls back to the expected latency when usage is unavailable', () => {
-    expect(simulatedLatencyMs({
-      streaming: false,
-      expectedLatencyMs: 40,
-      expectedGenerationSpeed: 20,
-      outputUnits: null,
-    })).toBe(40)
-  })
-
-  it('measures the first token event instead of earlier metadata chunks', async () => {
+describe('formal request execution against immutable plans', () => {
+  it('records first content latency and the actual plan without forwarding timing headers', async () => {
+    const receivedHeaders: Array<Record<string, string | string[] | undefined>> = []
     const server = createServer((request, response) => {
+      receivedHeaders.push({ ...request.headers })
       request.resume()
-      response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8' })
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        ...echoPlanHeaders(request.headers),
+      })
       response.flushHeaders()
       setTimeout(() => {
         response.write(formatSseEvents({
@@ -152,36 +201,199 @@ describe('simulatedLatencyMs', () => {
 
     try {
       const result = await executeFormalRequest({
-        target: {
-          gatewayId: 'gateway-mock',
-          gatewayName: 'Mock Responses Gateway',
-          gatewayBaseUrl: `http://127.0.0.1:${port}`,
-          apiKey: '',
+        target: targetFor(port, {
           protocol: 'openai-responses',
-          model: 'timing-model',
-          prompt: null,
-          cassetteId: null,
-          streaming: true,
-          timeoutMs: 5000,
-          expectedLatencyMs: 90,
-          expectedLatencyJitter: 0,
-          expectedGenerationSpeed: 100,
-          expectedGenerationSpeedJitter: 0,
-        },
+          timing: {
+            latencyMs: 90,
+            generationSpeed: 100,
+            latencyJitter: 0,
+            generationSpeedJitter: 0,
+          },
+        }),
         entries: [],
-        executionId: 'execution-ttft-check',
+        executionId: 'execution-stream-check',
         index: 0,
-        baselineLatencyMs: null,
+        requestKey: 'formal:0',
         signal: AbortSignal.timeout(3000),
         dispatcher,
+        planRequester: plannedRequester(),
       })
 
       expect(result.ok).toBe(true)
       expect(result.latencyMs).not.toBeNull()
       expect(result.latencyMs!).toBeGreaterThanOrEqual(70)
       expect(result.latencyMs!).toBeLessThan(190)
-      expect(result.details.latencySource).toBe('first_unit')
+      expect(result.latencySource).toBe('first_content')
       expect(result.outputUnits).toBe(4)
+      expect(result.plan).toMatchObject({
+        protocol: 'openai-responses',
+        streaming: true,
+        associationValid: true,
+        timing: {
+          latencyMs: 90,
+          generationSpeed: 100,
+          generationDurationMs: 40,
+          totalDurationMs: 130,
+          inputUnits: 2,
+          outputUnits: 4,
+        },
+      })
+      expect(result.issues).toEqual([])
+      expect(receivedHeaders).toHaveLength(1)
+      expect(receivedHeaders[0]?.['x-mimicai-plan-id']).toBe(result.plan?.id)
+      expect(receivedHeaders[0]?.['x-mimicai-latency-ms']).toBeUndefined()
+      expect(receivedHeaders[0]?.['x-mimicai-generation-speed']).toBeUndefined()
+      expect(receivedHeaders[0]?.['x-mimicai-latency-jitter']).toBeUndefined()
+      expect(receivedHeaders[0]?.['x-mimicai-generation-speed-jitter']).toBeUndefined()
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('uses full response time as latency for non-streaming requests', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      setTimeout(() => {
+        response.writeHead(200, {
+          'content-type': 'application/json; charset=utf-8',
+          ...echoPlanHeaders(request.headers),
+        })
+        response.end(JSON.stringify({
+          id: 'chatcmpl-mock',
+          object: 'chat.completion',
+          created: 1,
+          model: 'timing-model',
+          choices: [{
+            index: 0,
+            message: { role: 'assistant', content: 'pong' },
+            finish_reason: 'stop',
+          }],
+          usage: { prompt_tokens: 2, completion_tokens: 4, total_tokens: 6 },
+        }))
+      }, 80)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, { streaming: false }),
+        entries: [],
+        executionId: 'execution-non-stream-check',
+        index: 0,
+        requestKey: 'formal:0',
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planRequester: plannedRequester(),
+      })
+
+      expect(result.ok).toBe(true)
+      expect(result.latencySource).toBe('response_complete')
+      expect(result.latencyMs).toBe(result.totalDurationMs)
+      expect(result.totalDurationMs).toBeGreaterThanOrEqual(70)
+      expect(result.generationDurationMs).toBeNull()
+      expect(result.plan?.associationValid).toBe(true)
+      expect(result.outputUnits).toBe(4)
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('does not send a formal request when plan preparation fails', async () => {
+    let requestCount = 0
+    const server = createServer((request, response) => {
+      requestCount += 1
+      request.resume()
+      response.writeHead(500)
+      response.end()
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+    const failingRequester: ExecutionPlanRequester = async () => ({
+      ok: false,
+      status: 404,
+      code: 'NO_MATCHING_ENTRY',
+      message: '没有匹配的录制条目',
+    })
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port),
+        entries: [],
+        executionId: 'execution-plan-failure',
+        index: 0,
+        requestKey: 'formal:0',
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planRequester: failingRequester,
+      })
+
+      expect(requestCount).toBe(0)
+      expect(result).toMatchObject({
+        ok: false,
+        latencyMs: null,
+        plan: null,
+        errorCode: 'PLAN_PREPARE_FAILED',
+      })
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: 'PLAN_PREPARE_FAILED', severity: 'error' }),
+      ])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('flags responses whose data plane did not confirm the prepared plan', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        ...echoPlanHeaders(request.headers, { 'x-mimicai-plan-id': 'wrong-plan' }),
+      })
+      response.end(formatSseEvents({
+        data: JSON.stringify({
+          id: 'chatcmpl-mismatch',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: { content: 'pong' }, finish_reason: 'stop' }],
+        }),
+      }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port),
+        entries: [],
+        executionId: 'execution-plan-mismatch',
+        index: 0,
+        requestKey: 'formal:0',
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planRequester: plannedRequester({ outputUnits: 1 }),
+      })
+
+      expect(result.ok).toBe(true)
+      expect(result.plan?.associationValid).toBe(false)
+      expect(result.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: 'PLAN_RESPONSE_ID_MISMATCH', severity: 'error' }),
+      ]))
+      expect(result.details).toMatchObject({
+        planAssociationValid: false,
+        planResponseId: 'wrong-plan',
+      })
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {

@@ -1,27 +1,38 @@
-import { performance } from 'node:perf_hooks'
+import { randomUUID } from 'node:crypto'
 
 import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
-import { round } from '@helpers/stats'
 import type { ReplayEntry } from '@helpers/types'
 import { estimateUnits } from '@helpers/usage'
+import {
+  createSystemMonotonicClock,
+  elapsedMonotonic,
+  epochMillisecondsToDate,
+  type MeasurementIssue,
+  type MonotonicClock,
+} from '@modules/measurement'
+import { digestJson } from '@modules/simulation'
 import {
   BASELINE_HEADER,
   buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
+  correlateProtocolPlanRequest,
   getProtocolAdapter,
   inspectProtocolRequest,
-  MIMICAI_GENERATION_SPEED_HEADER,
-  MIMICAI_GENERATION_SPEED_JITTER_HEADER,
-  MIMICAI_LATENCY_HEADER,
-  MIMICAI_LATENCY_JITTER_HEADER,
   MIMICAI_SYNTHETIC_HEADER,
   parseProtocolResponse,
 } from '@root/protocols'
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
 
-import type { ExecutedRequest, ExecutionTarget } from './types'
+import type {
+  ExecutedRequest,
+  ExecutedSimulationPlan,
+  ExecutionPlanRequester,
+  ExecutionTarget,
+} from './types'
+
+const processClock = createSystemMonotonicClock()
 
 interface RequestFailure {
   readonly code: string
@@ -119,7 +130,7 @@ function baseHeaders(
   return {
     'content-type': 'application/json',
     accept,
-    'user-agent': 'mimicai-executor/0.1',
+    'user-agent': 'mimicai-executor/0.2',
     'x-mimicai-execution-id': executionId,
     'x-mimicai-protocol': target.protocol,
     ...buildProtocolHeaders(target.protocol, {
@@ -150,35 +161,87 @@ function usageOfResponse(protocol: string, streaming: boolean, text: string): {
   readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
   readonly fallbackText: string
 } {
-  const stream = streaming ? parseSseText(text) : undefined
-  let body: unknown
-  if (!streaming) {
-    try {
-      body = JSON.parse(text) as unknown
-    } catch {
-      body = undefined
+  try {
+    const stream = streaming ? parseSseText(text) : undefined
+    let body: unknown
+    if (!streaming) {
+      try {
+        body = JSON.parse(text) as unknown
+      } catch {
+        body = undefined
+      }
     }
-  }
-  const observation = parseProtocolResponse(protocol, {
-    streaming,
-    ...(body === undefined ? {} : { body }),
-    ...(stream === undefined ? {} : { stream }),
-  })
-  return {
-    usage: observation.usage,
-    fallbackText: observation.text || text,
+    const observation = parseProtocolResponse(protocol, {
+      streaming,
+      ...(body === undefined ? {} : { body }),
+      ...(stream === undefined ? {} : { stream }),
+    })
+    return {
+      usage: observation.usage,
+      fallbackText: observation.text || text,
+    }
+  } catch {
+    return { usage: null, fallbackText: text }
   }
 }
 
-export function simulatedLatencyMs(input: {
-  readonly streaming: boolean
-  readonly expectedLatencyMs: number
-  readonly expectedGenerationSpeed: number
-  readonly outputUnits: number | null
-}): number {
-  if (input.streaming || input.outputUnits === null) return input.expectedLatencyMs
-  return input.expectedLatencyMs
-    + (input.outputUnits / Math.max(0.001, input.expectedGenerationSpeed)) * 1000
+function planSpecDigest(target: ExecutionTarget): string {
+  return digestJson({
+    gatewayId: target.gatewayId,
+    protocol: target.protocol,
+    model: target.model,
+    streaming: target.streaming,
+    timeoutMs: target.timeoutMs,
+    timing: target.timing,
+    cassetteId: target.cassetteId,
+    prompt: target.prompt,
+  })
+}
+
+function planIssue(code: string, message: string): MeasurementIssue {
+  return { code, severity: 'error', message }
+}
+
+function emptyRequestResult(input: {
+  readonly requestId: string
+  readonly target: ExecutionTarget
+  readonly path: string
+  readonly startedTime: Date
+  readonly finishedTime: Date
+  readonly requestBytes: number
+  readonly issue?: MeasurementIssue
+  readonly errorCode: string
+  readonly details: Record<string, unknown>
+}): ExecutedRequest {
+  return {
+    requestId: input.requestId,
+    startedTime: input.startedTime,
+    finishedTime: input.finishedTime,
+    method: 'POST',
+    path: input.path,
+    protocol: input.target.protocol,
+    model: input.target.model,
+    streaming: input.target.streaming,
+    requestBytes: input.requestBytes,
+    responseBytes: 0,
+    statusCode: null,
+    ok: false,
+    latencyMs: null,
+    latencySource: 'not_observed',
+    totalDurationMs: 0,
+    firstByteMs: null,
+    firstContentMs: null,
+    lastChunkMs: null,
+    inputUnits: null,
+    outputUnits: null,
+    generationDurationMs: null,
+    generationSpeed: null,
+    throughputSpeed: null,
+    plan: null,
+    issues: input.issue === undefined ? [] : [input.issue],
+    errorCode: input.errorCode,
+    details: input.details,
+  }
 }
 
 export async function executeFormalRequest(input: {
@@ -186,172 +249,382 @@ export async function executeFormalRequest(input: {
   readonly entries: readonly ReplayEntry[]
   readonly executionId: string
   readonly index: number
-  readonly baselineLatencyMs: number | null
+  readonly requestKey: string
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
+  readonly planRequester: ExecutionPlanRequester
+  readonly clock?: MonotonicClock
 }): Promise<ExecutedRequest> {
-  const { target, entries, executionId, index, baselineLatencyMs, signal, dispatcher } = input
+  const {
+    target,
+    entries,
+    executionId,
+    index,
+    requestKey,
+    signal,
+    dispatcher,
+    planRequester,
+  } = input
+  const clock = input.clock ?? processClock
   const streamingAdapter = target.streaming ? getProtocolAdapter(target.protocol) : null
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const url = `${target.gatewayBaseUrl}${payload.path}`
-  const headers = {
+  const planId = randomUUID()
+  const preparedHeaders = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
-    [MIMICAI_LATENCY_HEADER]: String(target.expectedLatencyMs),
-    [MIMICAI_LATENCY_JITTER_HEADER]: String(target.expectedLatencyJitter),
-    [MIMICAI_GENERATION_SPEED_HEADER]: String(target.expectedGenerationSpeed),
-    [MIMICAI_GENERATION_SPEED_JITTER_HEADER]: String(target.expectedGenerationSpeedJitter),
     ...(payload.entry === null
       ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
       : { 'x-mimicai-cassette': payload.entry.cassetteName }),
   }
-  const startedTime = new Date()
-  const started = performance.now()
+
+  let prepared: Awaited<ReturnType<ExecutionPlanRequester>>
+  try {
+    prepared = await planRequester({
+      planId,
+      specDigest: planSpecDigest(target),
+      seed: `${executionId}:${requestKey}`,
+      method: 'POST',
+      path: payload.path,
+      body: payload.body,
+      headers: preparedHeaders,
+      query: {},
+      timing: target.timing,
+      ttlMs: target.timeoutMs + 30_000,
+    })
+  } catch (error) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMs)
+    return emptyRequestResult({
+      requestId: planId,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes,
+      issue: planIssue('PLAN_PREPARE_FAILED', '模拟计划申请失败，正式请求未发送'),
+      errorCode: 'PLAN_PREPARE_FAILED',
+      details: {
+        executionId,
+        planId,
+        planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
+        planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
+        cassetteName: payload.entry?.cassetteName ?? null,
+        cassetteEntryId: payload.entry?.id ?? null,
+      },
+    })
+  }
+
+  if (!prepared.ok) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMs)
+    return emptyRequestResult({
+      requestId: planId,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes,
+      issue: planIssue(
+        'PLAN_PREPARE_FAILED',
+        `模拟计划申请失败：${prepared.code}`,
+      ),
+      errorCode: 'PLAN_PREPARE_FAILED',
+      details: {
+        executionId,
+        planId,
+        planPrepareErrorCode: prepared.code,
+        planPrepareErrorMessage: prepared.message,
+        planPrepareStatus: prepared.status,
+        cassetteName: payload.entry?.cassetteName ?? null,
+        cassetteEntryId: payload.entry?.id ?? null,
+      },
+    })
+  }
+
+  const correlated = correlateProtocolPlanRequest(target.protocol, {
+    path: payload.path,
+    body: payload.body,
+    headers: preparedHeaders,
+  }, planId)
+  const actualBody = serializeBody(correlated.body)
+  const url = `${target.gatewayBaseUrl}${correlated.path}`
+  const started = clock.now()
+  const startedTime = epochMillisecondsToDate(started.epochMs)
+  const issues: MeasurementIssue[] = []
+  let clockRegressed = false
+  const elapsedAt = (instant: ReturnType<MonotonicClock['now']>): number => {
+    const duration = elapsedMonotonic(started, instant)
+    if (duration.regressed && !clockRegressed) {
+      clockRegressed = true
+      issues.push({
+        code: 'CLOCK_REGRESSED',
+        severity: 'error',
+        message: '执行器单调时钟出现逆序读数',
+      })
+    }
+    return duration.durationMs
+  }
+  let associationValid = false
+  let responseHeadersMs: number | null = null
 
   try {
     const response = await request(url, {
       method: 'POST',
-      headers,
-      body: serialized,
+      headers: correlated.headers,
+      body: actualBody,
       headersTimeout: target.timeoutMs,
       bodyTimeout: target.timeoutMs,
       dispatcher,
       signal,
     })
+    responseHeadersMs = elapsedAt(clock.now())
+    const plannedHeader = responseHeader(response.headers, 'x-mimicai-planned').trim()
+    const responsePlanId = responseHeader(response.headers, 'x-mimicai-plan-id').trim()
+    if (plannedHeader !== '1') {
+      issues.push(planIssue(
+        'PLAN_RESPONSE_NOT_CALIBRATED',
+        '模拟数据面未确认响应按不可变计划执行',
+      ))
+    }
+    if (responsePlanId !== planId) {
+      issues.push(planIssue(
+        'PLAN_RESPONSE_ID_MISMATCH',
+        '模拟数据面返回的计划标识与请求不一致',
+      ))
+    }
+    associationValid = plannedHeader === '1' && responsePlanId === planId
 
-    let firstChunkMs: number | null = null
-    let firstUnitMs: number | null = null
+    let firstByteMs: number | null = null
+    let firstContentMs: number | null = null
     let lastChunkMs: number | null = null
+    let chunkCount = 0
     let sseRemainder = ''
     const sseDecoder = target.streaming ? new TextDecoder() : null
     const chunks: Buffer[] = []
     for await (const chunk of response.body) {
       const buffer = Buffer.from(chunk)
       if (buffer.byteLength > 0) {
-        const arrivedMs = Math.max(0, Math.round(performance.now() - started))
-        firstChunkMs ??= arrivedMs
+        const arrivedMs = elapsedAt(clock.now())
+        firstByteMs ??= arrivedMs
         lastChunkMs = arrivedMs
+        chunkCount += 1
 
         if (sseDecoder !== null) {
           const decoded = sseDecoder.decode(buffer, { stream: true })
           const drained = drainCompleteSseEvents(sseRemainder + decoded)
           sseRemainder = drained.remainder
           if (
-            firstUnitMs === null
+            firstContentMs === null
             && streamingAdapter !== null
             && drained.events.some((event) => streamingAdapter.sseEventWeight(event) > 0)
           ) {
-            firstUnitMs = arrivedMs
+            firstContentMs = arrivedMs
           }
         }
       }
       chunks.push(buffer)
     }
-    const finishedTime = new Date()
-    const totalMs = Math.max(0, Math.round(performance.now() - started))
+    const finished = clock.now()
+    const finishedTime = epochMillisecondsToDate(finished.epochMs)
+    const totalDurationMs = elapsedAt(finished)
     if (sseDecoder !== null) {
       const pending = sseRemainder + sseDecoder.decode()
       if (
-        firstUnitMs === null
+        firstContentMs === null
         && pending.trim() !== ''
         && streamingAdapter !== null
         && parseSseText(pending).some((event) => streamingAdapter.sseEventWeight(event) > 0)
       ) {
-        firstUnitMs = lastChunkMs ?? totalMs
+        firstContentMs = lastChunkMs ?? totalDurationMs
       }
     }
+
     const raw = Buffer.concat(chunks)
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
     const statusCode = response.statusCode
     const ok = statusCode >= 200 && statusCode < 300
-    const latencyMs = target.streaming ? firstUnitMs ?? firstChunkMs ?? totalMs : totalMs
-    const latencySource = !target.streaming
-      ? 'response_complete'
-      : firstUnitMs !== null
-        ? 'first_unit'
-        : firstChunkMs !== null
-          ? 'first_chunk'
-          : 'response_complete'
+    let latencyMs: number
+    let latencySource: ExecutedRequest['latencySource']
+    if (!target.streaming) {
+      latencyMs = totalDurationMs
+      latencySource = 'response_complete'
+    } else if (firstContentMs !== null) {
+      latencyMs = firstContentMs
+      latencySource = 'first_content'
+    } else if (firstByteMs !== null) {
+      latencyMs = firstByteMs
+      latencySource = 'first_chunk'
+      issues.push({
+        code: 'STREAM_CONTENT_LATENCY_FALLBACK',
+        severity: 'warning',
+        message: '流式响应未观察到有效内容事件，延迟回退为首个数据分片',
+      })
+    } else {
+      latencyMs = totalDurationMs
+      latencySource = 'response_complete'
+      issues.push({
+        code: 'STREAM_CONTENT_LATENCY_FALLBACK',
+        severity: 'warning',
+        message: '流式响应未观察到数据分片，延迟回退为完整响应时间',
+      })
+    }
+
     const { usage, fallbackText } = ok
       ? usageOfResponse(target.protocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
     const requestText = inspectProtocolRequest(target.protocol, {
-      path: payload.path,
-      body: payload.body,
+      path: correlated.path,
+      body: correlated.body,
     }).text
     const inputUnits = ok ? usage?.inputUnits ?? estimateUnits(requestText) : null
     const outputUnits = ok ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
-    const generationMs = latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
-    const generationSpeed = target.streaming && ok && outputUnits !== null && generationMs > 0
-      ? round(outputUnits / (generationMs / 1000), 3)
-      : null
-    const throughputSpeed = ok && inputUnits !== null && outputUnits !== null && generationMs > 0
-      ? round((inputUnits + outputUnits) / (generationMs / 1000), 3)
-      : null
-    const simulatedLatency = ok
-      ? simulatedLatencyMs({
-          streaming: target.streaming,
-          expectedLatencyMs: target.expectedLatencyMs,
-          expectedGenerationSpeed: target.expectedGenerationSpeed,
-          outputUnits,
+    let generationDurationMs: number | null = null
+    if (target.streaming) {
+      const duration = totalDurationMs - latencyMs
+      if (duration >= 0) {
+        generationDurationMs = duration
+      } else {
+        issues.push({
+          code: 'DURATION_INCONSISTENT',
+          severity: 'error',
+          message: '响应总时长小于已观测延迟',
         })
-      : target.expectedLatencyMs
-    const gatewayLatencyMs = ok
-      ? Math.max(0, Math.round(latencyMs - simulatedLatency - (baselineLatencyMs ?? 0)))
+      }
+    }
+    const generationSpeed = ok
+      && generationDurationMs !== null
+      && generationDurationMs > 0
+      && outputUnits !== null
+      ? outputUnits / (generationDurationMs / 1000)
       : null
+    const throughputSpeed = ok
+      && generationDurationMs !== null
+      && generationDurationMs > 0
+      && inputUnits !== null
+      && outputUnits !== null
+      ? (inputUnits + outputUnits) / (generationDurationMs / 1000)
+      : null
+    const plan: ExecutedSimulationPlan = {
+      id: prepared.planId,
+      protocol: prepared.protocol,
+      source: prepared.source,
+      streaming: prepared.streaming,
+      timing: prepared.timing,
+      expiresAtMs: prepared.expiresAtMs,
+      associationValid,
+    }
+    const plannedLatencyMs = plan.streaming
+      ? plan.timing.latencyMs
+      : plan.timing.totalDurationMs
 
     return {
+      requestId: planId,
       startedTime,
       finishedTime,
       method: 'POST',
-      path: payload.path,
+      path: correlated.path,
+      protocol: target.protocol,
+      model: target.model,
+      streaming: target.streaming,
       requestBytes,
       responseBytes,
       statusCode,
       ok,
       latencyMs,
-      baselineLatencyMs,
-      gatewayLatencyMs,
-      totalMs,
+      latencySource,
+      totalDurationMs,
+      firstByteMs,
+      firstContentMs,
+      lastChunkMs,
       inputUnits,
       outputUnits,
+      generationDurationMs,
       generationSpeed,
       throughputSpeed,
+      plan,
+      issues,
       errorCode: ok ? null : `HTTP_${statusCode}`,
       details: {
         executionId,
+        planId: plan.id,
+        planProtocol: plan.protocol,
+        planSource: plan.source,
+        planAssociationValid: plan.associationValid,
+        plannedLatencyMs,
+        plannedTimingMs: plan.timing,
+        responseHeadersMs,
+        firstByteMs,
+        firstContentMs,
+        lastChunkMs,
+        chunkCount,
+        latencySource,
         cassetteName: payload.entry?.cassetteName ?? null,
         cassetteEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        latencySource,
-        simulatedLatencyMs: Math.round(simulatedLatency),
+        planResponseHeader: plannedHeader,
+        planResponseId: responsePlanId || null,
       },
     }
   } catch (error) {
     const failure = errorInfo(error, signal.aborted)
-    const finishedTime = new Date()
+    const finished = clock.now()
+    const finishedTime = epochMillisecondsToDate(finished.epochMs)
+    const totalDurationMs = elapsedAt(finished)
+    if (!associationValid) {
+      issues.push(planIssue(
+        'PLAN_RESPONSE_NOT_OBSERVED',
+        '正式请求未收到可验证的计划执行确认',
+      ))
+    }
+    const plan: ExecutedSimulationPlan = {
+      id: prepared.planId,
+      protocol: prepared.protocol,
+      source: prepared.source,
+      streaming: prepared.streaming,
+      timing: prepared.timing,
+      expiresAtMs: prepared.expiresAtMs,
+      associationValid,
+    }
     return {
+      requestId: planId,
       startedTime,
       finishedTime,
       method: 'POST',
-      path: payload.path,
+      path: correlated.path,
+      protocol: target.protocol,
+      model: target.model,
+      streaming: target.streaming,
       requestBytes,
       responseBytes: 0,
       statusCode: null,
       ok: false,
       latencyMs: null,
-      baselineLatencyMs,
-      gatewayLatencyMs: null,
-      totalMs: Math.max(0, Math.round(performance.now() - started)),
+      latencySource: 'not_observed',
+      totalDurationMs,
+      firstByteMs: null,
+      firstContentMs: null,
+      lastChunkMs: null,
       inputUnits: null,
       outputUnits: null,
+      generationDurationMs: null,
       generationSpeed: null,
       throughputSpeed: null,
+      plan,
+      issues,
       errorCode: failure.code,
       details: {
         executionId,
+        planId: plan.id,
+        planProtocol: plan.protocol,
+        planSource: plan.source,
+        planAssociationValid: plan.associationValid,
+        plannedLatencyMs: plan.streaming
+          ? plan.timing.latencyMs
+          : plan.timing.totalDurationMs,
+        plannedTimingMs: plan.timing,
+        responseHeadersMs,
         cassetteName: payload.entry?.cassetteName ?? null,
         cassetteEntryId: payload.entry?.id ?? null,
         errorName: failure.name,
@@ -367,8 +640,10 @@ export async function executeBaselineRequest(input: {
   readonly executionId: string
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
+  readonly clock?: MonotonicClock
 }): Promise<ExecutedRequest> {
   const { target, entries, executionId, signal, dispatcher } = input
+  const clock = input.clock ?? processClock
   const payload = buildBaselineRequest(target.protocol, {
     model: target.model,
     streaming: target.streaming,
@@ -380,10 +655,26 @@ export async function executeBaselineRequest(input: {
   const headers = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
     [BASELINE_HEADER]: '1',
-    'user-agent': 'mimicai-baseline/0.1',
+    'user-agent': 'mimicai-baseline/0.2',
   }
-  const startedTime = new Date()
-  const started = performance.now()
+  const started = clock.now()
+  const startedTime = epochMillisecondsToDate(started.epochMs)
+  const requestId = randomUUID()
+  const startedRecorded = started
+  const issues: MeasurementIssue[] = []
+  let clockRegressed = false
+  const elapsedAt = (instant: ReturnType<MonotonicClock['now']>): number => {
+    const duration = elapsedMonotonic(startedRecorded, instant)
+    if (duration.regressed && !clockRegressed) {
+      clockRegressed = true
+      issues.push({
+        code: 'CLOCK_REGRESSED',
+        severity: 'error',
+        message: '基础探测的单调时钟出现逆序读数',
+      })
+    }
+    return duration.durationMs
+  }
 
   try {
     const response = await request(url, {
@@ -396,9 +687,20 @@ export async function executeBaselineRequest(input: {
       signal,
     })
     const chunks: Buffer[] = []
-    for await (const chunk of response.body) chunks.push(Buffer.from(chunk))
-    const finishedTime = new Date()
-    const durationMs = Math.max(0, Math.round(performance.now() - started))
+    let firstByteMs: number | null = null
+    let lastChunkMs: number | null = null
+    for await (const chunk of response.body) {
+      const buffer = Buffer.from(chunk)
+      if (buffer.byteLength > 0) {
+        const arrivedMs = elapsedAt(clock.now())
+        firstByteMs ??= arrivedMs
+        lastChunkMs = arrivedMs
+      }
+      chunks.push(buffer)
+    }
+    const finished = clock.now()
+    const finishedTime = epochMillisecondsToDate(finished.epochMs)
+    const durationMs = elapsedAt(finished)
     const raw = Buffer.concat(chunks)
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
@@ -411,25 +713,44 @@ export async function executeBaselineRequest(input: {
           text,
         })
       : { errorCode: null, issues: [] }
-    const ok = statusOk && validation.errorCode === null
+    const clockFailure = issues.find((issue) => issue.severity === 'error')
+    const ok = statusOk && validation.errorCode === null && clockFailure === undefined
+    const resultErrorCode = statusOk
+      ? validation.errorCode ?? clockFailure?.code ?? null
+      : `HTTP_${response.statusCode}`
     return {
+      requestId,
       startedTime,
       finishedTime,
       method: 'POST',
       path: payload.path,
+      protocol: target.protocol,
+      model: target.model,
+      streaming: target.streaming,
       requestBytes,
       responseBytes,
       statusCode: response.statusCode,
       ok,
       latencyMs: durationMs,
-      baselineLatencyMs: null,
-      gatewayLatencyMs: null,
-      totalMs: durationMs,
+      latencySource: 'response_complete',
+      totalDurationMs: durationMs,
+      firstByteMs,
+      firstContentMs: null,
+      lastChunkMs,
       inputUnits: null,
       outputUnits: null,
+      generationDurationMs: null,
       generationSpeed: null,
       throughputSpeed: null,
-      errorCode: statusOk ? validation.errorCode : `HTTP_${response.statusCode}`,
+      plan: null,
+      issues: [
+        ...issues,
+        ...validation.issues.map((code) => ({
+          code,
+          severity: 'error' as const,
+        })),
+      ],
+      errorCode: resultErrorCode,
       details: {
         executionId,
         baselineHeader: BASELINE_HEADER,
@@ -437,27 +758,41 @@ export async function executeBaselineRequest(input: {
         baselineResponseHeader: responseHeader(response.headers, BASELINE_HEADER),
         baselineValidationIssues: validation.issues,
         baselineResponsePreview: text.slice(0, 200),
+        firstByteMs,
+        lastChunkMs,
       },
     }
   } catch (error) {
     const failure = errorInfo(error, signal.aborted)
+    const finished = clock.now()
+    const finishedTime = epochMillisecondsToDate(finished.epochMs)
+    const durationMs = elapsedAt(finished)
     return {
+      requestId,
       startedTime,
-      finishedTime: new Date(),
+      finishedTime,
       method: 'POST',
       path: payload.path,
+      protocol: target.protocol,
+      model: target.model,
+      streaming: target.streaming,
       requestBytes,
       responseBytes: 0,
       statusCode: null,
       ok: false,
       latencyMs: null,
-      baselineLatencyMs: null,
-      gatewayLatencyMs: null,
-      totalMs: Math.max(0, Math.round(performance.now() - started)),
+      latencySource: 'not_observed',
+      totalDurationMs: durationMs,
+      firstByteMs: null,
+      firstContentMs: null,
+      lastChunkMs: null,
       inputUnits: null,
       outputUnits: null,
+      generationDurationMs: null,
       generationSpeed: null,
       throughputSpeed: null,
+      plan: null,
+      issues,
       errorCode: failure.code,
       details: {
         executionId,

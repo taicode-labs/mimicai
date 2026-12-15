@@ -4,6 +4,12 @@ export {
 export {
   executeBaselineRequest,
   executeFormalRequest,
-  simulatedLatencyMs,
 } from './executor'
-export type { ExecutedRequest, ExecutionTarget } from './types'
+export type {
+  ExecutedRequest,
+  ExecutedSimulationPlan,
+  ExecutionPlanRequester,
+  ExecutionTarget,
+  PrepareExecutionPlanInput,
+  PrepareExecutionPlanResult,
+} from './types'

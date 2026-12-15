@@ -6,7 +6,11 @@ import {
 } from '@helpers/monitor-stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
-import type { ExecutionTarget } from '@modules/execution'
+import type {
+  ExecutedRequest,
+  ExecutionPlanRequester,
+  ExecutionTarget,
+} from '@modules/execution'
 import {
   executeBaselineRequest,
   executeFormalRequest,
@@ -14,8 +18,10 @@ import {
 } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
+import { createSystemMonotonicClock } from '@modules/measurement'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
+import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
 import type { Database } from '@root/stores/database'
@@ -109,6 +115,33 @@ function nextGridTime(previous: Date, now: Date, intervalMs: number): Date {
   return new Date(previousMs + skipped * intervalMs)
 }
 
+function storedMs(value: number | null): number | null {
+  return value === null ? null : Math.round(value)
+}
+
+function observationDetails(
+  result: ExecutedRequest,
+  includesPlan: boolean,
+): Record<string, unknown> {
+  return {
+    ...result.details,
+    requestId: result.requestId,
+    latencySource: result.latencySource,
+    totalDurationMs: result.totalDurationMs,
+    firstByteMs: result.firstByteMs,
+    firstContentMs: result.firstContentMs,
+    lastChunkMs: result.lastChunkMs,
+    generationDurationMs: result.generationDurationMs,
+    issues: result.issues,
+    ...(includesPlan
+      ? {
+          plan: result.plan,
+          planAssociationValid: result.plan?.associationValid ?? false,
+        }
+      : {}),
+  }
+}
+
 function toView(row: MonitorRow): MonitorView {
   const path = resolveExecutionPath(row.gatewayEndpoint.protocol, {
     model: row.model,
@@ -188,12 +221,14 @@ export function createMonitorService(
   profiles: ProfileService,
   gateways: GatewayService,
   runtime: { readonly monitorRetentionDays: number },
+  planRequester: ExecutionPlanRequester,
 ) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
     connect: { timeout: 10_000 },
   })
+  const clock = createSystemMonotonicClock()
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
@@ -548,7 +583,7 @@ export function createMonitorService(
     monitor: MonitorRow
     sequence: number
     scheduledTime: Date
-    result: Awaited<ReturnType<typeof executeFormalRequest>>
+    result: ExecutedRequest
     details: Record<string, unknown>
   }): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
@@ -568,10 +603,10 @@ export function createMonitorService(
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
-        latencyMs: result.latencyMs,
-        totalMs: result.totalMs,
+        latencyMs: storedMs(result.latencyMs),
+        totalMs: Math.round(result.totalDurationMs),
         errorCode: result.errorCode,
-        details: details as Prisma.InputJsonValue,
+        details: { ...observationDetails(result, false), ...details } as Prisma.InputJsonValue,
       },
     })
   }
@@ -580,7 +615,7 @@ export function createMonitorService(
     monitor: MonitorRow
     sequence: number
     scheduledTime: Date
-    result: Awaited<ReturnType<typeof executeFormalRequest>>
+    result: ExecutedRequest
     details: Record<string, unknown>
   }): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
@@ -600,20 +635,20 @@ export function createMonitorService(
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
-        latencyMs: result.latencyMs,
+        latencyMs: storedMs(result.latencyMs),
         expectedLatencyMs: monitor.expectedLatencyMs,
         expectedLatencyJitter: monitor.expectedLatencyJitter,
         expectedGenerationSpeed: monitor.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: monitor.expectedGenerationSpeedJitter,
-        baselineLatencyMs: result.baselineLatencyMs,
-        gatewayLatencyMs: result.gatewayLatencyMs,
-        totalMs: result.totalMs,
+        baselineLatencyMs: null,
+        gatewayLatencyMs: null,
+        totalMs: Math.round(result.totalDurationMs),
         inputUnits: result.inputUnits,
         outputUnits: result.outputUnits,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
         errorCode: result.errorCode,
-        details: details as Prisma.InputJsonValue,
+        details: { ...observationDetails(result, true), ...details } as Prisma.InputJsonValue,
       },
     })
   }
@@ -631,10 +666,12 @@ export function createMonitorService(
       cassetteId: monitor.cassetteId,
       streaming: monitor.streaming,
       timeoutMs: monitor.timeoutMs,
-      expectedLatencyMs: monitor.expectedLatencyMs,
-      expectedLatencyJitter: monitor.expectedLatencyJitter,
-      expectedGenerationSpeed: monitor.expectedGenerationSpeed,
-      expectedGenerationSpeedJitter: monitor.expectedGenerationSpeedJitter,
+      timing: {
+        latencyMs: monitor.expectedLatencyMs,
+        generationSpeed: monitor.expectedGenerationSpeed,
+        latencyJitter: monitor.expectedLatencyJitter,
+        generationSpeedJitter: monitor.expectedGenerationSpeedJitter,
+      },
     }
   }
 
@@ -693,9 +730,9 @@ export function createMonitorService(
     }
     const entries = monitor.cassetteId === null ? [] : cassettes.entriesOfCassetteId(monitor.cassetteId)
     const executionId = `monitor:${monitor.id}`
-    let baselineLatencyMs = monitor.baselineLatencyMs
-    let baselineState: 'not_configured' | 'reused' | 'refreshed' | 'failed' = 'not_configured'
-    let baselineBatchP50Ms: number | null = null
+    let latestBaselineDurationMs = monitor.baselineLatencyMs
+    let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
+    let baselineDurationMs: number | null = null
 
     const baselineRequests = monitor.baselineRequests
     if (baselineRequests > 0) {
@@ -705,6 +742,7 @@ export function createMonitorService(
         executionId,
         signal,
         dispatcher,
+        clock,
       })
       const sequence = await nextSequence(monitor.id, 'baseline')
       await persistBaselineSample({
@@ -713,19 +751,16 @@ export function createMonitorService(
         scheduledTime,
         result,
         details: {
-          ...result.details,
-          baselineState: 'probe',
+          baselinePhase: 'sample',
         },
       })
       if (result.ok) {
-        baselineBatchP50Ms = Math.round(result.totalMs)
-        baselineLatencyMs = baselineBatchP50Ms
+        baselineDurationMs = Math.round(result.totalDurationMs)
+        latestBaselineDurationMs = baselineDurationMs
         baselineState = 'refreshed'
       } else {
-        baselineState = baselineLatencyMs === null ? 'failed' : 'reused'
+        baselineState = 'failed'
       }
-    } else {
-      baselineLatencyMs = null
     }
 
     const formalSequence = await nextSequence(monitor.id, 'test')
@@ -734,9 +769,11 @@ export function createMonitorService(
       entries,
       executionId,
       index: formalSequence,
-      baselineLatencyMs,
+      requestKey: `sample:${formalSequence}`,
       signal,
       dispatcher,
+      planRequester,
+      clock,
     })
     await persistTestSample({
       monitor,
@@ -744,11 +781,9 @@ export function createMonitorService(
       scheduledTime,
       result,
       details: {
-        ...result.details,
         baselineState,
-        baselineLatencyMs,
-        baselineBatchP50Ms,
-        baselineBatchSize: baselineRequests === 0 ? 0 : 1,
+        baselineDurationMs,
+        baselineSampleCount: baselineRequests,
       },
     })
     const nextSampleTime = await computeNextSchedule(
@@ -760,7 +795,7 @@ export function createMonitorService(
     await db.monitor.update({
       where: { id: monitor.id },
       data: {
-        baselineLatencyMs: baselineRequests === 0 ? null : baselineLatencyMs,
+        baselineLatencyMs: baselineRequests === 0 ? null : latestBaselineDurationMs,
         lastSampleTime: result.startedTime,
         lastStatus: result.ok ? 'Success' : 'Failed',
         lastErrorCode: result.errorCode,
@@ -866,13 +901,21 @@ export function createMonitorService(
 
 export const monitorService = defineService({
   name: 'monitor',
-  uses: [databaseStore, cassetteService, profileService, gatewayService, runtimeConfig] as const,
+  uses: [
+    databaseStore,
+    cassetteService,
+    profileService,
+    gatewayService,
+    replayService,
+    runtimeConfig,
+  ] as const,
   create: (ctx) => createMonitorService(
     ctx.stores.database,
     ctx.services.cassette,
     ctx.services.profile,
     ctx.services.gateway,
     ctx.configs.runtime,
+    (input) => ctx.services.replay.prepare(input),
   ),
   async init(service) {
     await service.resetEnabledBaselines()

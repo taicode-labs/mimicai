@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
 import { resolveTiming } from '@helpers/timing'
-import type { TimingResolution, Usage } from '@helpers/types'
+import type { TimingOptions, TimingResolution, Usage } from '@helpers/types'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type { ProfileService } from '@modules/profile/service'
@@ -51,6 +51,7 @@ export interface ReplayPrepareInput extends ReplayBeginInput {
   readonly planId: string
   readonly specDigest: string
   readonly seed: string
+  readonly timing: TimingOptions
   readonly ttlMs?: number
 }
 
@@ -296,9 +297,10 @@ export function createReplayService(
     options: {
       readonly requestId: string
       readonly seed: string | null
+      readonly timingOverrides?: TimingOptions
     },
   ): Promise<ResolvedReplay> {
-    const { requestId, seed } = options
+    const { requestId, seed, timingOverrides } = options
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
     const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
@@ -368,7 +370,7 @@ export function createReplayService(
       queryValue(input.query, 'generation_speed_jitter')
       ?? header(input.headers, MIMICAI_GENERATION_SPEED_JITTER_HEADER),
     )
-    const overrides = latencyOverride === undefined
+    const requestOverrides = latencyOverride === undefined
       && generationSpeedOverride === undefined
       && latencyJitterOverride === undefined
       && generationSpeedJitterOverride === undefined
@@ -381,6 +383,7 @@ export function createReplayService(
             ? {}
             : { generationSpeedJitter: generationSpeedJitterOverride }),
         }
+    const overrides = timingOverrides ?? requestOverrides
 
     if (synthetic) {
       const reply = adapter.buildSyntheticResponse({
@@ -536,6 +539,7 @@ export function createReplayService(
     const resolved = await resolveReplay(input, {
       requestId: planId,
       seed: input.seed,
+      timingOverrides: input.timing,
     })
     if (!resolved.ok) {
       return {

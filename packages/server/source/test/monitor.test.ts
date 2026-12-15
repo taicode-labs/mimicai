@@ -81,7 +81,12 @@ function startTargetServer(upstreamUrl: string): Promise<{
     }
 
     setTimeout(() => {
-      response.writeHead(200, { 'content-type': 'text/event-stream' })
+      const planId = request.headers['x-mimicai-plan-id']
+      response.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'x-mimicai-planned': '1',
+        'x-mimicai-plan-id': Array.isArray(planId) ? planId.join(',') : planId ?? '',
+      })
       response.write(`data: ${JSON.stringify({
         id: 'chatcmpl-monitor-target',
         object: 'chat.completion.chunk',
@@ -96,7 +101,7 @@ function startTargetServer(upstreamUrl: string): Promise<{
         id: 'chatcmpl-monitor-target',
         object: 'chat.completion.chunk',
         choices: [],
-        usage: { prompt_tokens: 2, completion_tokens: 6, total_tokens: 8 },
+        usage: { prompt_tokens: 2, completion_tokens: 8, total_tokens: 10 },
       })}\n\n`)
       response.end('data: [DONE]\n\n')
     }, 80)
@@ -414,7 +419,7 @@ describe('realtime gateway monitors', () => {
     expect(detail.buckets.every((bucket) => bucket.total <= 2)).toBe(true)
   })
 
-  it('probes before every sample and subtracts simulated plus baseline latency', async () => {
+  it('probes before every sample and preserves baseline and immutable plan facts', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -462,21 +467,26 @@ describe('realtime gateway monitors', () => {
       sample.ok
       && sample.expectedLatencyMs === 25
       && sample.expectedGenerationSpeed === 20
-      && sample.outputUnits === 6
-      && sample.baselineLatencyMs !== null
-      && sample.gatewayLatencyMs !== null
+      && sample.outputUnits === 8
+      && sample.baselineLatencyMs === null
+      && sample.gatewayLatencyMs === null
+      && sample.details?.planAssociationValid === true
     ))).toBe(true)
     for (const sample of formal) {
-      expect(sample.gatewayLatencyMs).toBe(
-        Math.max(
-          0,
-          Math.round((sample.latencyMs ?? 0) - 25 - (sample.baselineLatencyMs ?? 0)),
-        ),
-      )
       expect(sample.details).toMatchObject({
-        simulatedLatencyMs: 25,
         baselineState: 'refreshed',
+        baselineSampleCount: 1,
+        plan: {
+          streaming: true,
+          associationValid: true,
+          timing: {
+            latencyMs: 25,
+            generationSpeed: 20,
+            outputUnits: 8,
+          },
+        },
       })
+      expect(sample.details?.baselineDurationMs).toBeTypeOf('number')
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)

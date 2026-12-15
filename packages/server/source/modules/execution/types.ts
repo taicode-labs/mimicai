@@ -1,3 +1,7 @@
+import type { TimingOptions } from '@helpers/types'
+import type { MeasurementIssue } from '@modules/measurement'
+import type { SimulationPlanTiming } from '@modules/simulation'
+
 export interface ExecutionTarget {
   readonly gatewayId: string
   readonly gatewayName: string
@@ -9,29 +13,83 @@ export interface ExecutionTarget {
   readonly cassetteId: string | null
   readonly streaming: boolean
   readonly timeoutMs: number
-  readonly expectedLatencyMs: number
-  readonly expectedLatencyJitter: number
-  readonly expectedGenerationSpeed: number
-  readonly expectedGenerationSpeedJitter: number
+  readonly timing: TimingOptions
+}
+
+export interface PrepareExecutionPlanInput {
+  readonly planId: string
+  readonly specDigest: string
+  readonly seed: string
+  readonly method: string
+  readonly path: string
+  readonly body: unknown
+  readonly headers: Record<string, string>
+  readonly query: Record<string, string | undefined>
+  readonly timing: TimingOptions
+  readonly ttlMs?: number
+}
+
+export type PrepareExecutionPlanResult =
+  | {
+      readonly ok: true
+      readonly planId: string
+      readonly protocol: string
+      readonly source: 'cassette' | 'synthetic'
+      readonly streaming: boolean
+      readonly timing: SimulationPlanTiming
+      readonly expiresAtMs: number
+    }
+  | {
+      readonly ok: false
+      readonly status: number
+      readonly code: string
+      readonly message: string
+    }
+
+export type ExecutionPlanRequester = (
+  input: PrepareExecutionPlanInput,
+) => Promise<PrepareExecutionPlanResult>
+
+export interface ExecutedSimulationPlan {
+  readonly id: string
+  readonly protocol: string
+  readonly source: 'cassette' | 'synthetic'
+  readonly streaming: boolean
+  readonly timing: SimulationPlanTiming
+  readonly expiresAtMs: number
+  readonly associationValid: boolean
 }
 
 export interface ExecutedRequest {
+  readonly requestId: string
   readonly startedTime: Date
   readonly finishedTime: Date
   readonly method: 'POST'
   readonly path: string
+  readonly protocol: string
+  readonly model: string
+  readonly streaming: boolean
   readonly requestBytes: number
   readonly responseBytes: number
   readonly statusCode: number | null
   readonly ok: boolean
   readonly latencyMs: number | null
-  readonly baselineLatencyMs: number | null
-  readonly gatewayLatencyMs: number | null
-  readonly totalMs: number
+  readonly latencySource:
+    | 'first_content'
+    | 'first_chunk'
+    | 'response_complete'
+    | 'not_observed'
+  readonly totalDurationMs: number
+  readonly firstByteMs: number | null
+  readonly firstContentMs: number | null
+  readonly lastChunkMs: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number | null
+  readonly generationDurationMs: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
+  readonly plan: ExecutedSimulationPlan | null
+  readonly issues: readonly MeasurementIssue[]
   readonly errorCode: string | null
   readonly details: Record<string, unknown>
 }

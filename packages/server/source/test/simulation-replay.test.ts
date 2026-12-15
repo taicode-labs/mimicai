@@ -55,10 +55,15 @@ const CASSETTE = {
 
 const QUERY = {
   cassette: CASSETTE_NAME,
-  latency_ms: '35',
-  generation_speed: '80',
-  latency_jitter: '0',
-  generation_speed_jitter: '0',
+  latency_ms: '999',
+  generation_speed: '1',
+} as const
+
+const TIMING = {
+  latencyMs: 35,
+  generationSpeed: 80,
+  latencyJitter: 0,
+  generationSpeedJitter: 0,
 } as const
 
 describe('planned replay data plane', () => {
@@ -95,6 +100,7 @@ describe('planned replay data plane', () => {
       body: REQUEST_BODY,
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       query: QUERY,
+      timing: TIMING,
       ...(ttlMs === undefined ? {} : { ttlMs }),
     })
   }

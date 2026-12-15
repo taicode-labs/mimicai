@@ -20,6 +20,7 @@ interface TaskRunDetail {
     gatewayLatencyMs: number | null
     outputUnits: number | null
     generationSpeed: number | null
+    details: Record<string, unknown> | null
   }>
 }
 
@@ -212,7 +213,21 @@ describe('generic prompt synthetic replay', () => {
         expect(request.generationSpeed).not.toBeNull()
         expect(request.generationSpeed!).toBeGreaterThan(70)
         expect(request.generationSpeed!).toBeLessThan(135)
-        expect(request.gatewayLatencyMs).not.toBeNull()
+        expect(request.baselineLatencyMs).toBeNull()
+        expect(request.gatewayLatencyMs).toBeNull()
+        expect(request.details).toMatchObject({
+          planAssociationValid: true,
+          plan: {
+            protocol: item.protocol,
+            streaming: true,
+            associationValid: true,
+            timing: {
+              latencyMs: 25,
+              generationSpeed: 100,
+              outputUnits: 8,
+            },
+          },
+        })
       }
     }
   })

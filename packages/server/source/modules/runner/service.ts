@@ -1,10 +1,12 @@
-import { performance } from 'node:perf_hooks'
-
 import { UserError } from '@errors'
 import { average, round } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
-import type { ExecutedRequest, ExecutionTarget } from '@modules/execution'
+import type {
+  ExecutedRequest,
+  ExecutionPlanRequester,
+  ExecutionTarget,
+} from '@modules/execution'
 import {
   executeBaselineRequest,
   executeFormalRequest,
@@ -12,6 +14,11 @@ import {
 } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
+import {
+  createSystemMonotonicClock,
+  elapsedMonotonic,
+} from '@modules/measurement'
+import { replayService } from '@modules/replay/service'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -69,10 +76,12 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<Runn
     requestsPerStage: task.requestsPerStage,
     warmupRequests: task.warmupRequests,
     timeoutMs: task.timeoutMs,
-    expectedLatencyMs: task.expectedLatencyMs,
-    expectedLatencyJitter: task.expectedLatencyJitter,
-    expectedGenerationSpeed: task.expectedGenerationSpeed,
-    expectedGenerationSpeedJitter: task.expectedGenerationSpeedJitter,
+    timing: {
+      latencyMs: task.expectedLatencyMs,
+      generationSpeed: task.expectedGenerationSpeed,
+      latencyJitter: task.expectedLatencyJitter,
+      generationSpeedJitter: task.expectedGenerationSpeedJitter,
+    },
     baselineRequests: task.baselineRequests,
   }
 }
@@ -98,10 +107,10 @@ function configSnapshot(task: RunnerTaskSnapshot): RunConfig {
     requestsPerStage: task.requestsPerStage,
     warmupRequests: task.warmupRequests,
     timeoutMs: task.timeoutMs,
-    expectedLatencyMs: task.expectedLatencyMs,
-    expectedLatencyJitter: task.expectedLatencyJitter,
-    expectedGenerationSpeed: task.expectedGenerationSpeed,
-    expectedGenerationSpeedJitter: task.expectedGenerationSpeedJitter,
+    expectedLatencyMs: task.timing.latencyMs,
+    expectedLatencyJitter: task.timing.latencyJitter,
+    expectedGenerationSpeed: task.timing.generationSpeed,
+    expectedGenerationSpeedJitter: task.timing.generationSpeedJitter,
     baselineRequests: task.baselineRequests,
   })
 }
@@ -110,17 +119,46 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function storedMs(value: number | null): number | null {
+  return value === null ? null : Math.round(value)
+}
+
+function observationDetails(
+  result: ExecutedRequest,
+  includesPlan: boolean,
+): Record<string, unknown> {
+  return {
+    ...result.details,
+    requestId: result.requestId,
+    latencySource: result.latencySource,
+    totalDurationMs: result.totalDurationMs,
+    firstByteMs: result.firstByteMs,
+    firstContentMs: result.firstContentMs,
+    lastChunkMs: result.lastChunkMs,
+    generationDurationMs: result.generationDurationMs,
+    issues: result.issues,
+    ...(includesPlan
+      ? {
+          plan: result.plan,
+          planAssociationValid: result.plan?.associationValid ?? false,
+        }
+      : {}),
+  }
+}
+
 export function createRunnerService(
   db: Database,
   cassettes: CassetteService,
   tasks: TaskService,
   gateways: GatewayService,
+  planRequester: ExecutionPlanRequester,
 ) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
     connect: { timeout: 10_000 },
   })
+  const clock = createSystemMonotonicClock()
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
@@ -147,10 +185,10 @@ export function createRunnerService(
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
-        latencyMs: result.latencyMs,
-        totalMs: result.totalMs,
+        latencyMs: storedMs(result.latencyMs),
+        totalMs: Math.round(result.totalDurationMs),
         errorCode: result.errorCode,
-        details: result.details as Prisma.InputJsonValue,
+        details: observationDetails(result, false) as Prisma.InputJsonValue,
       },
     })
   }
@@ -178,16 +216,16 @@ export function createRunnerService(
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
-        latencyMs: result.latencyMs,
-        baselineLatencyMs: result.baselineLatencyMs,
-        gatewayLatencyMs: result.gatewayLatencyMs,
-        totalMs: result.totalMs,
+        latencyMs: storedMs(result.latencyMs),
+        baselineLatencyMs: null,
+        gatewayLatencyMs: null,
+        totalMs: Math.round(result.totalDurationMs),
         inputUnits: result.inputUnits,
         outputUnits: result.outputUnits,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
         errorCode: result.errorCode,
-        details: result.details as Prisma.InputJsonValue,
+        details: observationDetails(result, true) as Prisma.InputJsonValue,
       },
     })
   }
@@ -217,20 +255,20 @@ export function createRunnerService(
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
-        latencyMs: result.latencyMs,
-        expectedLatencyMs: target.expectedLatencyMs,
-        expectedLatencyJitter: target.expectedLatencyJitter,
-        expectedGenerationSpeed: target.expectedGenerationSpeed,
-        expectedGenerationSpeedJitter: target.expectedGenerationSpeedJitter,
-        baselineLatencyMs: result.baselineLatencyMs,
-        gatewayLatencyMs: result.gatewayLatencyMs,
-        totalMs: result.totalMs,
+        latencyMs: storedMs(result.latencyMs),
+        expectedLatencyMs: target.timing.latencyMs,
+        expectedLatencyJitter: target.timing.latencyJitter,
+        expectedGenerationSpeed: target.timing.generationSpeed,
+        expectedGenerationSpeedJitter: target.timing.generationSpeedJitter,
+        baselineLatencyMs: null,
+        gatewayLatencyMs: null,
+        totalMs: Math.round(result.totalDurationMs),
         inputUnits: result.inputUnits,
         outputUnits: result.outputUnits,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
         errorCode: result.errorCode,
-        details: result.details as Prisma.InputJsonValue,
+        details: observationDetails(result, true) as Prisma.InputJsonValue,
       },
     })
   }
@@ -256,46 +294,49 @@ export function createRunnerService(
 
     const entries = target.cassetteId === null ? [] : cassettes.entriesOfCassetteId(target.cassetteId)
     const baselineEnabled = target.baselineRequests > 0
-    const runStarted = performance.now()
+    const runStarted = clock.now()
     let baselineSequence = 0
-    let currentBaselineLatencyMs: number | null = null
+
+    function offsetFrom(started: ReturnType<typeof clock.now>): number {
+      return Math.round(elapsedMonotonic(started, clock.now()).durationMs)
+    }
 
     async function probeBaseline(): Promise<void> {
       if (!baselineEnabled || controller.signal.aborted) return
-      const offsetMs = Math.max(0, Math.round(performance.now() - runStarted))
+      const offsetMs = offsetFrom(runStarted)
       const result = await executeBaselineRequest({
         target,
         entries,
         executionId: runId,
         signal: controller.signal,
         dispatcher,
+        clock,
       })
       await persistBaselineRequest(runId, target, baselineSequence, offsetMs, result)
       baselineSequence += 1
-      if (result.ok) {
-        currentBaselineLatencyMs = Math.round(result.totalMs)
-      }
     }
 
     try {
       if (target.warmupRequests > 0) await probeBaseline()
-      const warmupStarted = performance.now()
+      const warmupStarted = clock.now()
       for (let index = 0; index < target.warmupRequests; index += 1) {
         if (controller.signal.aborted) break
-        const offsetMs = Math.max(0, Math.round(performance.now() - warmupStarted))
+        const offsetMs = offsetFrom(warmupStarted)
         const result = await executeFormalRequest({
           target,
           entries,
           executionId: runId,
           index,
-          baselineLatencyMs: currentBaselineLatencyMs,
+          requestKey: `warmup:${index}`,
           signal: controller.signal,
           dispatcher,
+          planRequester,
+          clock,
         })
         await persistWarmupRequest(runId, target, index, offsetMs, result)
       }
 
-      const formalStarted = performance.now()
+      const formalStarted = clock.now()
       let nextIndex = 0
       async function runFormalBatch(
         requestCount: number,
@@ -313,15 +354,17 @@ export function createRunnerService(
             if (batchIndex >= requestCount) return
             const sequence = nextIndex
             nextIndex += 1
-            const offsetMs = Math.max(0, Math.round(performance.now() - formalStarted))
+            const offsetMs = offsetFrom(formalStarted)
             const result = await executeFormalRequest({
               target,
               entries,
               executionId: runId,
               index: sequence,
-              baselineLatencyMs: currentBaselineLatencyMs,
+              requestKey: `formal:${sequence}`,
               signal: controller.signal,
               dispatcher,
+              planRequester,
+              clock,
             })
             results.push(result)
             await persistTestRequest(runId, target, sequence, offsetMs, result, concurrency)
@@ -338,16 +381,18 @@ export function createRunnerService(
         for (;;) {
           if (controller.signal.aborted) break
           await probeBaseline()
-          const stageStarted = performance.now()
+          const stageStarted = clock.now()
           const results = await runFormalBatch(target.requestsPerStage, concurrency)
-          const stageDurationMs = Math.max(1, Math.round(performance.now() - stageStarted))
+          const stageDurationMs = offsetFrom(stageStarted)
           if (controller.signal.aborted) break
 
           const successful = results.filter((result) => result.ok)
           const throughputSpeeds = successful
             .map((result) => result.throughputSpeed)
             .filter((value): value is number => value !== null)
-          const requestsPerSecond = round(results.length / (stageDurationMs / 1000), 3)
+          const requestsPerSecond = stageDurationMs > 0
+            ? round(results.length / (stageDurationMs / 1000), 3)
+            : 0
           const score = round(average(throughputSpeeds) ?? requestsPerSecond, 3)
           const degraded = results.length < target.requestsPerStage || successful.length !== results.length
 
@@ -471,12 +516,13 @@ export function createRunnerService(
 
 export const runnerService = defineService({
   name: 'runner',
-  uses: [databaseStore, cassetteService, taskService, gatewayService] as const,
+  uses: [databaseStore, cassetteService, taskService, gatewayService, replayService] as const,
   create: (ctx) => createRunnerService(
     ctx.stores.database,
     ctx.services.cassette,
     ctx.services.task,
     ctx.services.gateway,
+    (input) => ctx.services.replay.prepare(input),
   ),
   async init(service) {
     await service.reconcileInterruptedRuns()
