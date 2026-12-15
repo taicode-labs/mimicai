@@ -17,9 +17,10 @@ async function waitUntil(deadlineMs: number, monotonicClock: MonotonicClock): Pr
   for (;;) {
     const remaining = deadlineMs - monotonicClock.now().monotonicMs
     if (remaining <= 0) return
-    if (remaining > 28) {
-      // Windows 的默认定时器粒度约为 16ms；提前醒来后在事件循环内轮询到截止点。
-      await new Promise((resolve) => setTimeout(resolve, remaining - 20))
+    if (remaining > 32) {
+      // Windows 定时器存在约 16ms 粒度，再叠加一次事件循环调度延迟；
+      // 预留两个粒度提前醒来，再用 setImmediate 让出 I/O 并贴近截止点。
+      await new Promise((resolve) => setTimeout(resolve, remaining - 32))
       continue
     }
     await new Promise((resolve) => setImmediate(resolve))
