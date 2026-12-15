@@ -62,6 +62,7 @@ function hasErrorIssue(observation: FormalObservation | BaselineObservation): bo
 function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons: ReasonCollector): number[] {
   const values: number[] = []
   for (const observation of baseline) {
+    observationIssues(observation, reasons)
     if (!observation.ok) {
       reasons.add({
         code: 'BASELINE_OBSERVATION_FAILED',
@@ -78,7 +79,6 @@ function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons
       })
       continue
     }
-    observationIssues(observation, reasons)
     if (
       !hasErrorIssue(observation)
       && observation.totalDurationMs !== null
@@ -137,6 +137,7 @@ function createDurationEstimate(input: DurationEstimateInput): DurationEstimate 
     confidenceLevel: CONFIDENCE_LEVEL,
     sampleSize: summary.count,
     baselineSampleSize: baselineSummary.count,
+    baselineMeanMs: input.baselineMean,
     baselineDispersionMs: baselineSummary.sampleStandardDeviation,
     degreesOfFreedom: interval?.degreesOfFreedom ?? null,
   }

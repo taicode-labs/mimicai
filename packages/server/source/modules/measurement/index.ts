@@ -1,3 +1,14 @@
+export type {
+  AttributedObservation,
+  ExperimentUnitContext,
+  ObservationAnalysis,
+  ObservationAnalysisRow,
+  ObservationAttributionUnit,
+} from './analysis'
+export {
+  analysisValidityOf,
+  analyzeObservations,
+} from './analysis'
 export {
   attributeMeasurement,
   DEFAULT_ATTRIBUTION_POLICY,
@@ -8,6 +19,16 @@ export {
   elapsedMonotonic,
   epochMillisecondsToDate,
 } from './clock'
+export {
+  AttributionResultSchema,
+  AttributionSummarySchema,
+  DurationEstimateSchema,
+  ExperimentUnitContextSchema,
+  MeasurementIssueSchema,
+  ObservationAttributionUnitSchema,
+  RatioEstimateSchema,
+  ValidityReasonSchema,
+} from './schema'
 export {
   meanConfidenceInterval,
   summarizeSamples,

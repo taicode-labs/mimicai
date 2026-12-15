@@ -42,6 +42,7 @@ export interface DurationEstimate {
   readonly confidenceLevel: 0.95
   readonly sampleSize: number
   readonly baselineSampleSize: number
+  readonly baselineMeanMs: number | null
   readonly baselineDispersionMs: number | null
   readonly degreesOfFreedom: number | null
 }

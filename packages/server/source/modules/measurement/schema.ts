@@ -1,0 +1,78 @@
+import { z } from 'zod'
+
+export const MeasurementIssueSchema = z.object({
+  code: z.string(),
+  severity: z.enum(['warning', 'error']),
+  message: z.string().optional(),
+})
+
+export const ValidityReasonSchema = MeasurementIssueSchema.extend({
+  message: z.string(),
+})
+
+export const DurationEstimateSchema = z.object({
+  estimateMs: z.number(),
+  lowerMs: z.number().nullable(),
+  upperMs: z.number().nullable(),
+  standardErrorMs: z.number().nullable(),
+  confidenceLevel: z.literal(0.95),
+  sampleSize: z.number().int(),
+  baselineSampleSize: z.number().int(),
+  baselineMeanMs: z.number().nullable(),
+  baselineDispersionMs: z.number().nullable(),
+  degreesOfFreedom: z.number().nullable(),
+})
+
+export const RatioEstimateSchema = z.object({
+  estimate: z.number(),
+  lower: z.number().nullable(),
+  upper: z.number().nullable(),
+  standardError: z.number().nullable(),
+  confidenceLevel: z.literal(0.95),
+  sampleSize: z.number().int(),
+  degreesOfFreedom: z.number().nullable(),
+})
+
+export const AttributionResultSchema = z.object({
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  validityReasons: z.array(ValidityReasonSchema),
+  methodologyVersion: z.string(),
+  computedAt: z.iso.datetime(),
+  counts: z.object({
+    formalTotal: z.number().int(),
+    formalSuccessful: z.number().int(),
+    formalFailed: z.number().int(),
+    formalUsable: z.number().int(),
+    baselineTotal: z.number().int(),
+    baselineSuccessful: z.number().int(),
+    baselineFailed: z.number().int(),
+    baselineUsable: z.number().int(),
+  }),
+  gatewayLatency: DurationEstimateSchema.nullable(),
+  speedLoss: z.object({
+    generation: RatioEstimateSchema.nullable(),
+    throughput: RatioEstimateSchema.nullable(),
+  }),
+})
+
+export const ExperimentUnitContextSchema = z.object({
+  phase: z.enum(['warmup', 'formal', 'monitor']),
+  stage: z.string(),
+  concurrency: z.number().int().nullable(),
+  connectionMode: z.string(),
+  protocol: z.string(),
+  method: z.string(),
+  path: z.string(),
+  streaming: z.boolean(),
+  requestDigest: z.string(),
+})
+
+export const ObservationAttributionUnitSchema = z.object({
+  key: z.string(),
+  context: ExperimentUnitContextSchema.nullable(),
+  result: AttributionResultSchema,
+})
+
+export const AttributionSummarySchema = z.object({
+  units: z.array(ObservationAttributionUnitSchema),
+})

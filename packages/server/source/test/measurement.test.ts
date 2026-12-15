@@ -1,9 +1,15 @@
 import {
+  analyzeObservations,
   attributeMeasurement,
   createAnchoredMonotonicClock,
   elapsedMonotonic,
   meanConfidenceInterval,
 } from '@modules/measurement'
+import type {
+  ObservationAnalysisRow,
+  StoredObservationContext,
+  StoredSimulationPlan,
+} from '@modules/measurement/analysis'
 import { describe, expect, it } from 'vitest'
 
 describe('monotonic measurement clock', () => {
@@ -196,5 +202,242 @@ describe('confidence interval statistics', () => {
     expect(interval!.degreesOfFreedom).toBeLessThan(12)
     expect(interval!.lower).toBeLessThan(100)
     expect(interval!.upper).toBeGreaterThan(100)
+  })
+})
+
+const experimentContext: StoredObservationContext = {
+  phase: 'formal',
+  batchId: 'batch-a',
+  stage: 'fixed',
+  concurrency: 1,
+  connectionMode: 'shared-agent',
+  protocol: 'openai-chat',
+  method: 'POST',
+  path: '/v1/chat/completions',
+  streaming: true,
+  requestDigest: 'sha256-request-shape',
+}
+
+const simulationPlan: StoredSimulationPlan = {
+  protocol: 'openai-chat',
+  streaming: true,
+  associationValid: true,
+  timing: {
+    latencyMs: 100,
+    generationSpeed: 100,
+    generationDurationMs: 1000,
+    totalDurationMs: 1100,
+    inputUnits: 100,
+    outputUnits: 100,
+  },
+}
+
+function baselineRow(id: string, totalDurationMs: number, context = experimentContext, ok = true): ObservationAnalysisRow {
+  return {
+    id,
+    kind: 'baseline',
+    ok,
+    protocol: context.protocol,
+    streaming: context.streaming,
+    latencyMs: totalDurationMs,
+    totalDurationMs,
+    generationSpeed: null,
+    throughputSpeed: null,
+    inputUnits: null,
+    outputUnits: null,
+    details: {
+      observationContext: context,
+    },
+  }
+}
+
+function formalRow(id: string, latencyMs: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context = experimentContext, plan: StoredSimulationPlan | null = simulationPlan): ObservationAnalysisRow {
+  return {
+    id,
+    kind: 'formal',
+    ok: true,
+    protocol: context.protocol,
+    streaming: context.streaming,
+    latencyMs,
+    totalDurationMs: 1200,
+    generationSpeed: observedGenerationSpeed,
+    throughputSpeed: observedThroughputSpeed,
+    inputUnits: 100,
+    outputUnits: 100,
+    details: {
+      observationContext: context,
+      ...(plan === null ? {} : { plan }),
+    },
+  }
+}
+
+describe('observation attribution analysis', () => {
+  it('pairs baseline samples across batches and keeps signed per-request costs', () => {
+    const formalContext = { ...experimentContext, batchId: 'batch-b' }
+    const rows: ObservationAnalysisRow[] = [
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 12),
+      baselineRow('baseline-3', 11),
+      formalRow('formal-1', 100, 120, 220, formalContext),
+      formalRow('formal-2', 95, 110, 220, formalContext),
+      formalRow('formal-3', 98, 115, 230, formalContext),
+    ]
+
+    const analysis = analyzeObservations(rows, { computedAt: '2026-12-15T00:00:00.000Z' })
+
+    expect(analysis.units).toHaveLength(1)
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v1')
+    expect(analysis.units[0]?.result.gatewayLatency?.estimateMs).toBeCloseTo(-40 / 3, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.baselineMeanMs).toBeCloseTo(11, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.baselineDispersionMs).toBeCloseTo(1, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.baselineSampleSize).toBe(3)
+    expect(analysis.units[0]?.result.speedLoss.generation?.estimate).toBeCloseTo(-0.15, 6)
+    expect(analysis.units[0]?.result.speedLoss.throughput?.estimate).toBeCloseTo(-0.1166666667, 6)
+    expect(analysis.observations.get('formal-1')).toMatchObject({
+      baselineMeanMs: 11,
+      gatewayLatencyMs: -11,
+      planAssociationValid: true,
+      validity: 'valid',
+      methodologyVersion: 'mimicai-attribution-v1',
+    })
+    expect(analysis.observations.get('formal-2')?.gatewayLatencyMs).toBeCloseTo(-16, 6)
+    expect(analysis.observations.get('formal-3')?.generationSpeedLoss).toBeCloseTo(-0.15, 6)
+    expect(analysis.observations.has('baseline-1')).toBe(false)
+  })
+
+  it('isolates experiment units by concurrency and stage', () => {
+    const lowContext = { ...experimentContext, batchId: 'low-batch', concurrency: 1, stage: 'fixed' }
+    const highContext = { ...experimentContext, batchId: 'high-batch', concurrency: 8, stage: 'fixed' }
+    const stagedContext = { ...experimentContext, batchId: 'staged-batch', concurrency: 8, stage: 'turbo' }
+    const rows: ObservationAnalysisRow[] = [
+      baselineRow('low-baseline-1', 10, lowContext),
+      baselineRow('low-baseline-2', 10, lowContext),
+      baselineRow('low-baseline-3', 10, lowContext),
+      formalRow('low-formal-1', 110, 100, 200, lowContext),
+      formalRow('low-formal-2', 110, 100, 200, lowContext),
+      formalRow('low-formal-3', 110, 100, 200, lowContext),
+      baselineRow('high-baseline-1', 50, highContext),
+      baselineRow('high-baseline-2', 50, highContext),
+      baselineRow('high-baseline-3', 50, highContext),
+      formalRow('high-formal-1', 160, 100, 200, highContext),
+      formalRow('high-formal-2', 160, 100, 200, highContext),
+      formalRow('high-formal-3', 160, 100, 200, highContext),
+      baselineRow('staged-baseline-1', 20, stagedContext),
+      baselineRow('staged-baseline-2', 20, stagedContext),
+      baselineRow('staged-baseline-3', 20, stagedContext),
+      formalRow('staged-formal-1', 130, 100, 200, stagedContext),
+      formalRow('staged-formal-2', 130, 100, 200, stagedContext),
+      formalRow('staged-formal-3', 130, 100, 200, stagedContext),
+    ]
+
+    const analysis = analyzeObservations(rows)
+
+    expect(analysis.units).toHaveLength(3)
+    const estimates = analysis.units
+      .map((unit) => unit.result.gatewayLatency?.estimateMs)
+      .sort((left, right) => (left ?? 0) - (right ?? 0))
+    expect(estimates).toEqual([0, 10, 10])
+    expect(analysis.observations.get('low-formal-1')?.gatewayLatencyMs).toBe(0)
+    expect(analysis.observations.get('high-formal-1')?.gatewayLatencyMs).toBe(10)
+    expect(analysis.observations.get('staged-formal-1')?.gatewayLatencyMs).toBe(10)
+    expect(analysis.observations.get('high-formal-1')?.unitKey)
+      .not.toBe(analysis.observations.get('staged-formal-1')?.unitKey)
+  })
+
+  it('invalidates missing or mismatched plans and withholds per-request costs', () => {
+    const mismatchContext = { ...experimentContext, requestDigest: 'sha256-other-shape' }
+    const mismatchedPlan: StoredSimulationPlan = {
+      ...simulationPlan,
+      protocol: 'anthropic-messages',
+    }
+    const rows: ObservationAnalysisRow[] = [
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 11),
+      baselineRow('baseline-3', 12),
+      formalRow('formal-1', 110, 100, 200),
+      formalRow('formal-2', 110, 100, 200),
+      formalRow('formal-3', 110, 100, 200),
+      formalRow('formal-mismatched', 125, 90, 180, mismatchContext, mismatchedPlan),
+    ]
+
+    const analysis = analyzeObservations(rows)
+
+    expect(analysis.units).toHaveLength(2)
+    const mismatchedUnit = analysis.units.find((unit) => unit.key === analysis.observations.get('formal-mismatched')?.unitKey)
+    expect(mismatchedUnit?.result.validity).toBe('invalid')
+    expect(mismatchedUnit?.result.validityReasons.map((reason) => reason.code)).toEqual(
+      expect.arrayContaining(['PLAN_ASSOCIATION_INVALID', 'INSUFFICIENT_BASELINE_SAMPLES', 'INSUFFICIENT_FORMAL_SAMPLES']),
+    )
+    expect(analysis.observations.get('formal-mismatched')).toMatchObject({
+      planAssociationValid: false,
+      gatewayLatencyMs: null,
+      generationSpeedLoss: null,
+      throughputSpeedLoss: null,
+      validity: 'invalid',
+    })
+
+    const missingPlanContext = { ...experimentContext, requestDigest: 'sha256-missing-plan' }
+    const missingPlanAnalysis = analyzeObservations([
+      baselineRow('missing-baseline-1', 10, missingPlanContext),
+      baselineRow('missing-baseline-2', 10, missingPlanContext),
+      baselineRow('missing-baseline-3', 10, missingPlanContext),
+      formalRow('missing-formal-1', 110, 100, 200, missingPlanContext, null),
+      formalRow('missing-formal-2', 110, 100, 200, missingPlanContext, null),
+      formalRow('missing-formal-3', 110, 100, 200, missingPlanContext, null),
+    ])
+    expect(missingPlanAnalysis.units[0]?.result.validity).toBe('invalid')
+    expect(missingPlanAnalysis.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('PLAN_ASSOCIATION_INVALID')
+    expect(missingPlanAnalysis.observations.get('missing-formal-1')?.gatewayLatencyMs).toBeNull()
+  })
+
+  it('marks insufficient or failed baselines as invalid without fabricating costs', () => {
+    const insufficient = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 11),
+      formalRow('formal-1', 110, 100, 200),
+      formalRow('formal-2', 110, 100, 200),
+      formalRow('formal-3', 110, 100, 200),
+    ])
+    expect(insufficient.units[0]?.result.validity).toBe('invalid')
+    expect(insufficient.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('INSUFFICIENT_BASELINE_SAMPLES')
+    expect(insufficient.units[0]?.result.gatewayLatency?.baselineSampleSize).toBe(2)
+
+    const failed = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 11),
+      baselineRow('baseline-3', 12, experimentContext, false),
+      formalRow('formal-1', 110, 100, 200),
+      formalRow('formal-2', 110, 100, 200),
+      formalRow('formal-3', 110, 100, 200),
+    ])
+    expect(failed.units[0]?.result.validity).toBe('invalid')
+    expect(failed.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('BASELINE_OBSERVATION_FAILED')
+  })
+
+  it('does not require throughput attribution when the protocol lacks input units', () => {
+    const planWithoutInput: StoredSimulationPlan = {
+      ...simulationPlan,
+      timing: {
+        ...simulationPlan.timing,
+        inputUnits: null,
+      },
+    }
+    const analysis = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 11),
+      baselineRow('baseline-3', 12),
+      formalRow('formal-1', 110, 100, null, experimentContext, planWithoutInput),
+      formalRow('formal-2', 110, 100, null, experimentContext, planWithoutInput),
+      formalRow('formal-3', 110, 100, null, experimentContext, planWithoutInput),
+    ])
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.result.speedLoss.generation?.sampleSize).toBe(3)
+    expect(analysis.units[0]?.result.speedLoss.throughput).toBeNull()
+    expect(analysis.observations.get('formal-1')?.throughputSpeedLoss).toBeNull()
   })
 })
