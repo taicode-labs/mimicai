@@ -107,7 +107,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
       {selectedEndpoint === undefined ? null : (
         <Alert variant="muted">
           <AlertDescription>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid justify-items-start gap-2 sm:flex sm:items-center">
               <ProtocolReference
                 protocol={selectedEndpoint.protocol}
                 label={selectedProtocol?.title}
