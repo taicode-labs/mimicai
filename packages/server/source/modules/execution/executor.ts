@@ -13,7 +13,6 @@ import {
 import { digestJson } from '@modules/simulation'
 import {
   BASELINE_HEADER,
-  buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
   correlateProtocolPlanRequest,
@@ -25,11 +24,17 @@ import {
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
 
+import {
+  createExecutedObservationContext,
+  observationContextDigest,
+} from './context'
 import type {
+  ExecutedObservationContext,
   ExecutedRequest,
   ExecutedSimulationPlan,
   ExecutionPlanRequester,
   ExecutionTarget,
+  ObservationContext,
 } from './types'
 
 const processClock = createSystemMonotonicClock()
@@ -43,6 +48,54 @@ interface RequestFailure {
 interface BaselineValidation {
   readonly errorCode: string | null
   readonly issues: readonly string[]
+}
+
+interface BaselineValidationInput {
+  readonly protocol: string
+  readonly streaming: boolean
+  readonly headers: Record<string, string | string[] | undefined>
+  readonly text: string
+}
+
+interface EmptyRequestResultInput {
+  readonly requestId: string
+  readonly context: ExecutedObservationContext
+  readonly contextDigest: string
+  readonly requestDigest: string
+  readonly target: ExecutionTarget
+  readonly path: string
+  readonly startedTime: Date
+  readonly finishedTime: Date
+  readonly requestBytes: number
+  readonly issue?: MeasurementIssue
+  readonly errorCode: string
+  readonly details: Record<string, unknown>
+}
+
+interface ExecuteFormalRequestInput {
+  readonly target: ExecutionTarget
+  readonly entries: readonly ReplayEntry[]
+  readonly executionId: string
+  readonly index: number
+  readonly requestKey: string
+  readonly context: ObservationContext
+  readonly signal: AbortSignal
+  readonly dispatcher: Dispatcher
+  readonly planRequester: ExecutionPlanRequester
+  readonly clock?: MonotonicClock
+}
+
+interface ExecuteBaselineRequestInput {
+  readonly target: ExecutionTarget
+  readonly entries: readonly ReplayEntry[]
+  readonly executionId: string
+  readonly requestIndex: number
+  readonly sampleIndex: number
+  readonly sampleCount: number
+  readonly context: ObservationContext
+  readonly signal: AbortSignal
+  readonly dispatcher: Dispatcher
+  readonly clock?: MonotonicClock
 }
 
 function errorInfo(error: unknown, aborted: boolean): RequestFailure {
@@ -73,10 +126,7 @@ function serializeBody(body: unknown): string {
   return JSON.stringify(body)
 }
 
-function responseHeader(
-  headers: Record<string, string | string[] | undefined>,
-  name: string,
-): string {
+function responseHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
   for (const [key, value] of Object.entries(headers)) {
     if (key.toLowerCase() !== name.toLowerCase()) continue
     return Array.isArray(value) ? value.join(', ') : value ?? ''
@@ -84,12 +134,7 @@ function responseHeader(
   return ''
 }
 
-function validateBaselineResponse(input: {
-  readonly protocol: string
-  readonly streaming: boolean
-  readonly headers: Record<string, string | string[] | undefined>
-  readonly text: string
-}): BaselineValidation {
+function validateBaselineResponse(input: BaselineValidationInput): BaselineValidation {
   const issues: string[] = []
   const expectedContentType = input.streaming ? 'text/event-stream' : 'application/json'
   const contentType = responseHeader(input.headers, 'content-type').toLowerCase()
@@ -122,11 +167,7 @@ function validateBaselineResponse(input: {
   }
 }
 
-function baseHeaders(
-  target: ExecutionTarget,
-  executionId: string,
-  accept: string,
-): Record<string, string> {
+function baseHeaders(target: ExecutionTarget, executionId: string, accept: string): Record<string, string> {
   return {
     'content-type': 'application/json',
     accept,
@@ -140,11 +181,7 @@ function baseHeaders(
   }
 }
 
-function payloadForTarget(
-  target: ExecutionTarget,
-  entries: readonly ReplayEntry[],
-  index: number,
-): { path: string; body: Record<string, unknown>; entry: ReplayEntry | null } {
+function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry[], index: number): { path: string; body: Record<string, unknown>; entry: ReplayEntry | null } {
   const entry = entries.length === 0 ? null : entries[index % entries.length] ?? null
   const payload = buildTaskRequest(target.protocol, {
     model: target.model,
@@ -202,19 +239,12 @@ function planIssue(code: string, message: string): MeasurementIssue {
   return { code, severity: 'error', message }
 }
 
-function emptyRequestResult(input: {
-  readonly requestId: string
-  readonly target: ExecutionTarget
-  readonly path: string
-  readonly startedTime: Date
-  readonly finishedTime: Date
-  readonly requestBytes: number
-  readonly issue?: MeasurementIssue
-  readonly errorCode: string
-  readonly details: Record<string, unknown>
-}): ExecutedRequest {
+function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
   return {
     requestId: input.requestId,
+    context: input.context,
+    contextDigest: input.contextDigest,
+    requestDigest: input.requestDigest,
     startedTime: input.startedTime,
     finishedTime: input.finishedTime,
     method: 'POST',
@@ -244,23 +274,14 @@ function emptyRequestResult(input: {
   }
 }
 
-export async function executeFormalRequest(input: {
-  readonly target: ExecutionTarget
-  readonly entries: readonly ReplayEntry[]
-  readonly executionId: string
-  readonly index: number
-  readonly requestKey: string
-  readonly signal: AbortSignal
-  readonly dispatcher: Dispatcher
-  readonly planRequester: ExecutionPlanRequester
-  readonly clock?: MonotonicClock
-}): Promise<ExecutedRequest> {
+export async function executeFormalRequest(input: ExecuteFormalRequestInput): Promise<ExecutedRequest> {
   const {
     target,
     entries,
     executionId,
     index,
     requestKey,
+    context,
     signal,
     dispatcher,
     planRequester,
@@ -270,6 +291,15 @@ export async function executeFormalRequest(input: {
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const requestDigest = digestJson(payload.body)
+  const preparedContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: payload.path,
+    streaming: target.streaming,
+    requestDigest,
+  })
+  const preparedContextDigest = observationContextDigest(preparedContext)
   const planId = randomUUID()
   const preparedHeaders = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
@@ -297,6 +327,9 @@ export async function executeFormalRequest(input: {
     const epoch = epochMillisecondsToDate(now.epochMs)
     return emptyRequestResult({
       requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestDigest,
       target,
       path: payload.path,
       startedTime: epoch,
@@ -307,6 +340,9 @@ export async function executeFormalRequest(input: {
       details: {
         executionId,
         planId,
+        observationContext: preparedContext,
+        contextDigest: preparedContextDigest,
+        requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
         cassetteName: payload.entry?.cassetteName ?? null,
@@ -320,6 +356,9 @@ export async function executeFormalRequest(input: {
     const epoch = epochMillisecondsToDate(now.epochMs)
     return emptyRequestResult({
       requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestDigest,
       target,
       path: payload.path,
       startedTime: epoch,
@@ -333,6 +372,9 @@ export async function executeFormalRequest(input: {
       details: {
         executionId,
         planId,
+        observationContext: preparedContext,
+        contextDigest: preparedContextDigest,
+        requestDigest,
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
         planPrepareStatus: prepared.status,
@@ -348,6 +390,15 @@ export async function executeFormalRequest(input: {
     headers: preparedHeaders,
   }, planId)
   const actualBody = serializeBody(correlated.body)
+  const actualRequestDigest = digestJson(correlated.body)
+  const actualContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: correlated.path,
+    streaming: target.streaming,
+    requestDigest: actualRequestDigest,
+  })
+  const actualContextDigest = observationContextDigest(actualContext)
   const url = `${target.gatewayBaseUrl}${correlated.path}`
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMs)
@@ -521,6 +572,9 @@ export async function executeFormalRequest(input: {
 
     return {
       requestId: planId,
+      context: actualContext,
+      contextDigest: actualContextDigest,
+      requestDigest: actualRequestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -549,6 +603,9 @@ export async function executeFormalRequest(input: {
       details: {
         executionId,
         planId: plan.id,
+        observationContext: actualContext,
+        contextDigest: actualContextDigest,
+        requestDigest: actualRequestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
@@ -589,6 +646,9 @@ export async function executeFormalRequest(input: {
     }
     return {
       requestId: planId,
+      context: actualContext,
+      contextDigest: actualContextDigest,
+      requestDigest: actualRequestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -617,6 +677,9 @@ export async function executeFormalRequest(input: {
       details: {
         executionId,
         planId: plan.id,
+        observationContext: actualContext,
+        contextDigest: actualContextDigest,
+        requestDigest: actualRequestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
@@ -634,23 +697,31 @@ export async function executeFormalRequest(input: {
   }
 }
 
-export async function executeBaselineRequest(input: {
-  readonly target: ExecutionTarget
-  readonly entries: readonly ReplayEntry[]
-  readonly executionId: string
-  readonly signal: AbortSignal
-  readonly dispatcher: Dispatcher
-  readonly clock?: MonotonicClock
-}): Promise<ExecutedRequest> {
-  const { target, entries, executionId, signal, dispatcher } = input
+export async function executeBaselineRequest(input: ExecuteBaselineRequestInput): Promise<ExecutedRequest> {
+  const {
+    target,
+    entries,
+    executionId,
+    requestIndex,
+    sampleIndex,
+    sampleCount,
+    context,
+    signal,
+    dispatcher,
+  } = input
   const clock = input.clock ?? processClock
-  const payload = buildBaselineRequest(target.protocol, {
-    model: target.model,
-    streaming: target.streaming,
-    recordedPath: entries[0]?.request.path ?? null,
-  })
+  const payload = payloadForTarget(target, entries, requestIndex)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const requestDigest = digestJson(payload.body)
+  const executedContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: payload.path,
+    streaming: target.streaming,
+    requestDigest,
+  })
+  const contextDigest = observationContextDigest(executedContext)
   const url = `${target.gatewayBaseUrl}${payload.path}`
   const headers = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
@@ -720,6 +791,9 @@ export async function executeBaselineRequest(input: {
       : `HTTP_${response.statusCode}`
     return {
       requestId,
+      context: executedContext,
+      contextDigest,
+      requestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -753,6 +827,12 @@ export async function executeBaselineRequest(input: {
       errorCode: resultErrorCode,
       details: {
         executionId,
+        observationContext: executedContext,
+        contextDigest,
+        requestDigest,
+        baselineSampleIndex: sampleIndex,
+        baselineSampleCount: sampleCount,
+        baselineRequestIndex: requestIndex,
         baselineHeader: BASELINE_HEADER,
         responseContentType: String(response.headers['content-type'] ?? ''),
         baselineResponseHeader: responseHeader(response.headers, BASELINE_HEADER),
@@ -769,6 +849,9 @@ export async function executeBaselineRequest(input: {
     const durationMs = elapsedAt(finished)
     return {
       requestId,
+      context: executedContext,
+      contextDigest,
+      requestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -796,6 +879,12 @@ export async function executeBaselineRequest(input: {
       errorCode: failure.code,
       details: {
         executionId,
+        observationContext: executedContext,
+        contextDigest,
+        requestDigest,
+        baselineSampleIndex: sampleIndex,
+        baselineSampleCount: sampleCount,
+        baselineRequestIndex: requestIndex,
         baselineHeader: BASELINE_HEADER,
         errorName: failure.name,
         errorMessage: failure.message,

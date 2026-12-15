@@ -316,12 +316,12 @@ describe('test task baseline and gateway latency correction', () => {
         concurrency: 1,
         requestsPerStage: 4,
         warmupRequests: 1,
-        baselineRequests: 1,
+        baselineRequests: 3,
       },
     })
     expect(created.statusCode).toBe(200)
     const task = created.json<{ data: { id: string; baselineRequests: number } }>().data
-    expect(task.baselineRequests).toBe(1)
+    expect(task.baselineRequests).toBe(3)
 
     const run = await testApp.app.inject({ method: 'POST', url: `/test/task/run/${task.id}` })
     const runId = run.json<{ data: { runId: string } }>().data.runId
@@ -348,20 +348,20 @@ describe('test task baseline and gateway latency correction', () => {
     if (detail === null) throw new Error('run detail missing')
     expect(detail.data.status).toBe('Success')
     expect(sawLiveFormalProgress).toBe(true)
-    expect(detail.data.baselineRequestCount).toBe(2)
+    expect(detail.data.baselineRequestCount).toBe(6)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(4)
-    expect(detail.data.requestCount).toBe(7)
+    expect(detail.data.requestCount).toBe(11)
     expect(detail.data.summary.total).toBe(4)
     expect(detail.data.summary.success).toBe(4)
 
     const baseline = detail.data.requests.filter((request) => request.phase === 'baseline')
     const warmup = detail.data.requests.filter((request) => request.phase === 'warmup')
     const formal = detail.data.requests.filter((request) => request.phase === 'test')
-    expect(baseline).toHaveLength(2)
+    expect(baseline).toHaveLength(6)
     expect(warmup).toHaveLength(1)
     expect(formal).toHaveLength(4)
-    expect(baseline.map((request) => request.sequence)).toEqual([0, 1])
+    expect(baseline.map((request) => request.sequence)).toEqual([0, 1, 2, 3, 4, 5])
     expect(baseline.every((request) => (
       request.ok
       && request.statusCode === 200
@@ -417,6 +417,13 @@ describe('test task baseline and gateway latency correction', () => {
     expect(detail.data.summary?.baselineP50Ms).not.toBeNull()
     expect(detail.data.summary?.baselineErrorRate).toBe(0)
     expect(detail.data.summary?.gatewayLatencyP50Ms).toBeNull()
+    const formalContextDigests = new Set(formal.map((request) => request.details?.contextDigest))
+    expect(baseline.some((request) => formalContextDigests.has(request.details?.contextDigest))).toBe(true)
+    expect(baseline.every((request) => (
+      request.details?.baselineSampleCount === 3
+      && typeof request.details?.baselineSampleIndex === 'number'
+      && typeof request.details?.contextDigest === 'string'
+    ))).toBe(true)
     expect(warmup[0]?.baselineLatencyMs).toBeNull()
     expect(warmup[0]?.gatewayLatencyMs).toBeNull()
     for (const request of formal) {
@@ -426,15 +433,14 @@ describe('test task baseline and gateway latency correction', () => {
 
     const baselineRequests = target.requests.filter((request) => request.baseline)
     const formalRequests = target.requests.filter((request) => !request.baseline)
-    expect(baselineRequests).toHaveLength(2)
+    expect(baselineRequests).toHaveLength(6)
     expect(baselineRequests.every((request) => (
       request.method === 'POST'
       && request.url === '/v1/chat/completions'
       && request.authorization === 'Bearer sk-baseline-gateway'
       && request.body.model === 'mimicai-test'
       && request.body.stream === true
-      && JSON.stringify(request.body)
-        === JSON.stringify({ model: 'mimicai-test', stream: true, messages: [{ role: 'user', content: 'ping' }] })
+      && JSON.stringify(request.body) === JSON.stringify(formalRequests[0]?.body)
     ))).toBe(true)
     expect(formalRequests).toHaveLength(5)
   })

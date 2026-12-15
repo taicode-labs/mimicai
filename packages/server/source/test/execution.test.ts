@@ -7,6 +7,7 @@ import {
   executeFormalRequest,
   type ExecutionPlanRequester,
   type ExecutionTarget,
+  type ObservationContext,
 } from '@modules/execution'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
@@ -37,6 +38,27 @@ const VALID_BASELINE_STREAM = [
   formatSseEvents({ data: '[DONE]' }),
 ].join('')
 
+const EXECUTION_CONTEXT: ObservationContext = {
+  phase: 'formal',
+  batchId: 'batch-1',
+  stage: 'fixed',
+  concurrency: 1,
+  connectionMode: 'shared-agent',
+}
+
+interface PlannedRequesterInput {
+  readonly outputUnits?: number
+  readonly inputUnits?: number
+  readonly latencyMs?: number
+  readonly generationSpeed?: number
+}
+
+interface ExecuteBaselineWithResponseInput {
+  readonly headers: Record<string, string>
+  readonly body: string
+  readonly streaming?: boolean
+}
+
 function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): ExecutionTarget {
   return {
     gatewayId: 'gateway-mock',
@@ -59,12 +81,7 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
   }
 }
 
-function plannedRequester(input: {
-  readonly outputUnits?: number
-  readonly inputUnits?: number
-  readonly latencyMs?: number
-  readonly generationSpeed?: number
-} = {}): ExecutionPlanRequester {
+function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanRequester {
   const outputUnits = input.outputUnits ?? 4
   const inputUnits = input.inputUnits ?? 2
   return async (request) => {
@@ -91,10 +108,7 @@ function plannedRequester(input: {
   }
 }
 
-function echoPlanHeaders(
-  requestHeaders: Record<string, string | string[] | undefined>,
-  overrides: Record<string, string> = {},
-): Record<string, string> {
+function echoPlanHeaders(requestHeaders: Record<string, string | string[] | undefined>, overrides: Record<string, string> = {}): Record<string, string> {
   const planId = requestHeaders['x-mimicai-plan-id']
   return {
     'x-mimicai-planned': '1',
@@ -103,11 +117,7 @@ function echoPlanHeaders(
   }
 }
 
-async function executeBaselineWithResponse(input: {
-  readonly headers: Record<string, string>
-  readonly body: string
-  readonly streaming?: boolean
-}) {
+async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInput) {
   const server = createServer((request, response) => {
     request.resume()
     request.on('end', () => {
@@ -141,6 +151,10 @@ async function executeBaselineWithResponse(input: {
       },
       entries: [],
       executionId: 'execution-baseline-validation',
+      requestIndex: 0,
+      sampleIndex: 0,
+      sampleCount: 1,
+      context: EXECUTION_CONTEXT,
       signal: AbortSignal.timeout(3000),
       dispatcher,
     })
@@ -214,6 +228,7 @@ describe('formal request execution against immutable plans', () => {
         executionId: 'execution-stream-check',
         index: 0,
         requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
         planRequester: plannedRequester(),
@@ -286,6 +301,7 @@ describe('formal request execution against immutable plans', () => {
         executionId: 'execution-non-stream-check',
         index: 0,
         requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
         planRequester: plannedRequester(),
@@ -331,6 +347,7 @@ describe('formal request execution against immutable plans', () => {
         executionId: 'execution-plan-failure',
         index: 0,
         requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
         planRequester: failingRequester,
@@ -380,6 +397,7 @@ describe('formal request execution against immutable plans', () => {
         executionId: 'execution-plan-mismatch',
         index: 0,
         requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
         planRequester: plannedRequester({ outputUnits: 1 }),

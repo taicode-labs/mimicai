@@ -10,6 +10,7 @@ import type {
   ExecutedRequest,
   ExecutionPlanRequester,
   ExecutionTarget,
+  ObservationContext,
 } from '@modules/execution'
 import {
   executeBaselineRequest,
@@ -96,6 +97,20 @@ type MonitorBaselineSampleRow = Prisma.MonitorBaselineSampleGetPayload<Record<st
 type MonitorTestSampleRow = Prisma.MonitorTestSampleGetPayload<Record<string, never>>
 type MetricRow = MonitorSampleMetricRow & { readonly errorCode: string | null }
 
+interface MonitorServiceRuntime {
+  readonly monitorRetentionDays: number
+}
+
+type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
+
+interface PersistMonitorSampleInput {
+  monitor: MonitorRow
+  sequence: number
+  scheduledTime: Date
+  result: ExecutedRequest
+  details: Record<string, unknown>
+}
+
 function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -119,10 +134,7 @@ function storedMs(value: number | null): number | null {
   return value === null ? null : Math.round(value)
 }
 
-function observationDetails(
-  result: ExecutedRequest,
-  includesPlan: boolean,
-): Record<string, unknown> {
+function observationDetails(result: ExecutedRequest, includesPlan: boolean): Record<string, unknown> {
   return {
     ...result.details,
     requestId: result.requestId,
@@ -215,14 +227,7 @@ function toTestSampleView(row: MonitorTestSampleRow): MonitorSampleView {
   }
 }
 
-export function createMonitorService(
-  db: Database,
-  cassettes: CassetteService,
-  profiles: ProfileService,
-  gateways: GatewayService,
-  runtime: { readonly monitorRetentionDays: number },
-  planRequester: ExecutionPlanRequester,
-) {
+export function createMonitorService(db: Database, cassettes: CassetteService, profiles: ProfileService, gateways: GatewayService, runtime: MonitorServiceRuntime, planRequester: ExecutionPlanRequester) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -256,17 +261,7 @@ export function createMonitorService(
     }
   }
 
-  async function resolveExpectations(
-    body: Pick<
-      Partial<CreateMonitorBody>,
-      | 'timingProfileId'
-      | 'expectedLatencyMs'
-      | 'expectedLatencyJitter'
-      | 'expectedGenerationSpeed'
-      | 'expectedGenerationSpeedJitter'
-    >,
-    existing?: MonitorRow,
-  ): Promise<{
+  async function resolveExpectations(body: Pick<Partial<CreateMonitorBody>, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: MonitorRow): Promise<{
     timingProfileId: string | null
     expectedLatencyMs: number
     expectedLatencyJitter: number
@@ -309,11 +304,7 @@ export function createMonitorService(
     return cassetteId === null ? null : cassettes.getById(cassetteId)
   }
 
-  async function summaryFor(
-    monitorId: string,
-    windowDays: number,
-    now = new Date(),
-  ): Promise<{
+  async function summaryFor(monitorId: string, windowDays: number, now = new Date()): Promise<{
     start: Date
     end: Date
     rows: MetricRow[]
@@ -458,7 +449,7 @@ export function createMonitorService(
         expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        baselineRequests: body.baselineRequests ?? 1,
+        baselineRequests: body.baselineRequests ?? 3,
         enabled,
         nextSampleTime: enabled ? new Date() : null,
       },
@@ -467,7 +458,7 @@ export function createMonitorService(
     return toView(row)
   }
 
-  async function updateMonitor(body: UpdateMonitorBody & { monitorId: string }): Promise<MonitorView> {
+  async function updateMonitor(body: UpdateMonitorInput): Promise<MonitorView> {
     const existing = await requireMonitor(body.monitorId)
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
     const endpoint = await gateways.requireEndpointById(
@@ -561,10 +552,7 @@ export function createMonitorService(
     })
   }
 
-  async function nextSequence(
-    monitorId: string,
-    kind: 'baseline' | 'test',
-  ): Promise<number> {
+  async function nextSequence(monitorId: string, kind: 'baseline' | 'test'): Promise<number> {
     const latest = kind === 'baseline'
       ? await db.monitorBaselineSample.findFirst({
           where: { monitorId },
@@ -579,13 +567,7 @@ export function createMonitorService(
     return (latest?.sequence ?? -1) + 1
   }
 
-  async function persistBaselineSample(input: {
-    monitor: MonitorRow
-    sequence: number
-    scheduledTime: Date
-    result: ExecutedRequest
-    details: Record<string, unknown>
-  }): Promise<void> {
+  async function persistBaselineSample(input: PersistMonitorSampleInput): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
     await db.monitorBaselineSample.create({
       data: {
@@ -611,13 +593,7 @@ export function createMonitorService(
     })
   }
 
-  async function persistTestSample(input: {
-    monitor: MonitorRow
-    sequence: number
-    scheduledTime: Date
-    result: ExecutedRequest
-    details: Record<string, unknown>
-  }): Promise<void> {
+  async function persistTestSample(input: PersistMonitorSampleInput): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
     await db.monitorTestSample.create({
       data: {
@@ -675,12 +651,7 @@ export function createMonitorService(
     }
   }
 
-  async function computeNextSchedule(
-    monitorId: string,
-    scheduledTime: Date,
-    completedTime: Date,
-    scheduled: boolean,
-  ): Promise<Date | null> {
+  async function computeNextSchedule(monitorId: string, scheduledTime: Date, completedTime: Date, scheduled: boolean): Promise<Date | null> {
     const latest = await db.monitor.findUnique({
       where: { id: monitorId },
       select: { enabled: true, intervalMs: true, nextSampleTime: true },
@@ -690,12 +661,7 @@ export function createMonitorService(
     return nextGridTime(latest.nextSampleTime ?? scheduledTime, completedTime, latest.intervalMs)
   }
 
-  async function recordTargetError(
-    monitor: MonitorRow,
-    scheduledTime: Date,
-    scheduled: boolean,
-    error: unknown,
-  ): Promise<void> {
+  async function recordTargetError(monitor: MonitorRow, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
     const now = new Date()
     const nextSampleTime = await computeNextSchedule(monitor.id, scheduledTime, now, scheduled)
     await db.monitor.update({
@@ -709,12 +675,7 @@ export function createMonitorService(
     }).catch(() => {})
   }
 
-  async function executeSample(
-    monitorId: string,
-    scheduledTime: Date,
-    scheduled: boolean,
-    signal: AbortSignal,
-  ): Promise<void> {
+  async function executeSample(monitorId: string, scheduledTime: Date, scheduled: boolean, signal: AbortSignal): Promise<void> {
     const monitor = await db.monitor.findUnique({
       where: { id: monitorId },
       include: monitorInclude,
@@ -730,46 +691,56 @@ export function createMonitorService(
     }
     const entries = monitor.cassetteId === null ? [] : cassettes.entriesOfCassetteId(monitor.cassetteId)
     const executionId = `monitor:${monitor.id}`
-    let latestBaselineDurationMs = monitor.baselineLatencyMs
     let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
-    let baselineDurationMs: number | null = null
-
     const baselineRequests = monitor.baselineRequests
+    const formalSequence = await nextSequence(monitor.id, 'test')
+    const context: ObservationContext = {
+      phase: 'monitor',
+      batchId: `${monitor.id}:sample:${formalSequence}`,
+      stage: scheduled ? 'scheduled' : 'manual',
+      concurrency: 1,
+      connectionMode: 'shared-agent',
+    }
+    let baselineSuccessfulCount = 0
+    let baselineFailedCount = 0
     if (baselineRequests > 0) {
-      const result = await executeBaselineRequest({
-        target,
-        entries,
-        executionId,
-        signal,
-        dispatcher,
-        clock,
-      })
-      const sequence = await nextSequence(monitor.id, 'baseline')
-      await persistBaselineSample({
-        monitor,
-        sequence,
-        scheduledTime,
-        result,
-        details: {
-          baselinePhase: 'sample',
-        },
-      })
-      if (result.ok) {
-        baselineDurationMs = Math.round(result.totalDurationMs)
-        latestBaselineDurationMs = baselineDurationMs
-        baselineState = 'refreshed'
-      } else {
-        baselineState = 'failed'
+      for (let sampleIndex = 0; sampleIndex < baselineRequests; sampleIndex += 1) {
+        const result = await executeBaselineRequest({
+          target,
+          entries,
+          executionId,
+          requestIndex: formalSequence,
+          sampleIndex,
+          sampleCount: baselineRequests,
+          context,
+          signal,
+          dispatcher,
+          clock,
+        })
+        const sequence = await nextSequence(monitor.id, 'baseline')
+        await persistBaselineSample({
+          monitor,
+          sequence,
+          scheduledTime,
+          result,
+          details: {
+            baselinePhase: 'sample',
+            baselineBatchId: context.batchId,
+          },
+        })
+        if (result.ok) baselineSuccessfulCount += 1
+        else baselineFailedCount += 1
       }
+      baselineState = baselineFailedCount === 0 ? 'refreshed' : 'failed'
     }
 
-    const formalSequence = await nextSequence(monitor.id, 'test')
     const result = await executeFormalRequest({
       target,
       entries,
       executionId,
       index: formalSequence,
       requestKey: `sample:${formalSequence}`,
+      context,
       signal,
       dispatcher,
       planRequester,
@@ -782,8 +753,11 @@ export function createMonitorService(
       result,
       details: {
         baselineState,
-        baselineDurationMs,
-        baselineSampleCount: baselineRequests,
+        baselineBatchId: context.batchId,
+        baselineExpectedCount: baselineRequests,
+        baselineSampleCount: baselineSuccessfulCount + baselineFailedCount,
+        baselineSuccessfulCount,
+        baselineFailedCount,
       },
     })
     const nextSampleTime = await computeNextSchedule(
@@ -795,7 +769,7 @@ export function createMonitorService(
     await db.monitor.update({
       where: { id: monitor.id },
       data: {
-        baselineLatencyMs: baselineRequests === 0 ? null : latestBaselineDurationMs,
+        baselineLatencyMs: null,
         lastSampleTime: result.startedTime,
         lastStatus: result.ok ? 'Success' : 'Failed',
         lastErrorCode: result.errorCode,

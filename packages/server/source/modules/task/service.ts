@@ -43,6 +43,13 @@ const taskInclude = {
 
 export type TaskRow = Prisma.TestTaskGetPayload<{ include: typeof taskInclude }>
 
+interface TaskLastRun {
+  status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'
+  startedTime: Date | null
+}
+
+type UpdateTaskInput = UpdateTestTaskBody & { readonly taskId: string }
+
 function nextCronTime(expression: string, from = new Date()): Date {
   return CronExpressionParser.parse(expression, { currentDate: from }).next().toDate()
 }
@@ -59,10 +66,7 @@ function validCron(expression: string): void {
   }
 }
 
-function taskView(
-  task: TaskRow,
-  lastRun: { status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'; startedTime: Date | null } | null,
-): TestTaskView {
+function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
   const path = resolveExecutionPath(task.gatewayEndpoint.protocol, {
     model: task.model,
     streaming: task.streaming,
@@ -106,12 +110,7 @@ function taskView(
   }
 }
 
-function computeNextRun(
-  mode: 'manual' | 'once' | 'cron',
-  cron: string | null,
-  runAt: Date | null,
-  enabled: boolean,
-): Date | null {
+function computeNextRun(mode: 'manual' | 'once' | 'cron', cron: string | null, runAt: Date | null, enabled: boolean): Date | null {
   if (mode === 'manual') return null
   if (mode === 'cron') {
     if (cron === null || cron.trim() === '') {
@@ -124,12 +123,7 @@ function computeNextRun(
   return runAt ?? new Date()
 }
 
-export function createTaskService(
-  db: Database,
-  cassettes: CassetteService,
-  profiles: ProfileService,
-  gateways: GatewayService,
-) {
+export function createTaskService(db: Database, cassettes: CassetteService, profiles: ProfileService, gateways: GatewayService) {
   async function lastRunOf(taskId: string) {
     return db.testRun.findFirst({
       where: { taskId },
@@ -174,17 +168,7 @@ export function createTaskService(
     return cassettes.getById(cassetteId)
   }
 
-  async function resolveExpectations(
-    body: Pick<
-      CreateTestTaskBody,
-      | 'timingProfileId'
-      | 'expectedLatencyMs'
-      | 'expectedLatencyJitter'
-      | 'expectedGenerationSpeed'
-      | 'expectedGenerationSpeedJitter'
-    >,
-    existing?: TaskRow,
-  ) {
+  async function resolveExpectations(body: Pick<CreateTestTaskBody, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: TaskRow) {
     const timingProfileId = body.timingProfileId === undefined
       ? existing?.timingProfileId ?? null
       : body.timingProfileId
@@ -264,7 +248,7 @@ export function createTaskService(
         expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
         expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        baselineRequests: body.baselineRequests ?? 1,
+        baselineRequests: body.baselineRequests ?? 3,
         mode,
         cron,
         enabled,
@@ -275,7 +259,7 @@ export function createTaskService(
     return taskView(task, null)
   }
 
-  async function updateTask(body: UpdateTestTaskBody & { taskId: string }): Promise<TestTaskView> {
+  async function updateTask(body: UpdateTaskInput): Promise<TestTaskView> {
     const existing = await requireTask(body.taskId)
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_TASK_READ_ONLY', { taskId: existing.id }, '内置自测任务不可修改')

@@ -48,6 +48,7 @@ interface MonitorDetailResponse {
 interface TargetRequest {
   readonly baseline: boolean
   readonly url: string
+  readonly body: string
 }
 
 function startTargetServer(upstreamUrl: string): Promise<{
@@ -61,7 +62,11 @@ function startTargetServer(upstreamUrl: string): Promise<{
     for await (const chunk of request) chunks.push(Buffer.from(chunk))
     const rawBody = Buffer.concat(chunks)
     const baseline = request.headers['x-mimicai-baseline'] === '1'
-    requests.push({ baseline, url: request.url ?? '' })
+    requests.push({
+      baseline,
+      url: request.url ?? '',
+      body: rawBody.toString('utf8'),
+    })
 
     if (baseline) {
       const forwardedHeaders = new Headers()
@@ -430,7 +435,7 @@ describe('realtime gateway monitors', () => {
         expectedLatencyMs: 25,
         expectedGenerationSpeed: 20,
         intervalMs: 1000,
-        baselineRequests: 1,
+        baselineRequests: 3,
         enabled: false,
       },
     })
@@ -453,13 +458,13 @@ describe('realtime gateway monitors', () => {
     const detail = response.json<MonitorDetailResponse>().data
     expect(detail.summary.total).toBe(3)
     expect(detail.summary.success).toBe(3)
-    expect(detail.summary.baselineCount).toBe(3)
-    expect(detail.summary.baselineSuccess).toBe(3)
+    expect(detail.summary.baselineCount).toBe(9)
+    expect(detail.summary.baselineSuccess).toBe(9)
     expect(detail.summary.baselineP50Ms).not.toBeNull()
-    expect(detail.baselineSamples).toHaveLength(3)
+    expect(detail.baselineSamples).toHaveLength(9)
     expect(detail.baselineSamples[0]?.sequence).toBe(0)
-    expect(detail.baselineSamples.at(-1)?.sequence).toBe(2)
-    expect(detail.baselineLatencyMs).not.toBeNull()
+    expect(detail.baselineSamples.at(-1)?.sequence).toBe(8)
+    expect(detail.baselineLatencyMs).toBeNull()
 
     const formal = detail.samples.filter((sample) => sample.kind === 'test')
     expect(formal).toHaveLength(3)
@@ -475,7 +480,10 @@ describe('realtime gateway monitors', () => {
     for (const sample of formal) {
       expect(sample.details).toMatchObject({
         baselineState: 'refreshed',
-        baselineSampleCount: 1,
+        baselineExpectedCount: 3,
+        baselineSampleCount: 3,
+        baselineSuccessfulCount: 3,
+        baselineFailedCount: 0,
         plan: {
           streaming: true,
           associationValid: true,
@@ -486,12 +494,22 @@ describe('realtime gateway monitors', () => {
           },
         },
       })
-      expect(sample.details?.baselineDurationMs).toBeTypeOf('number')
+      expect(sample.details?.contextDigest).toBeTypeOf('string')
+      expect(sample.details?.baselineBatchId).toBeTypeOf('string')
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)
-    expect(baselineRequests).toHaveLength(3)
+    const formalRequests = target.requests.filter((request) => !request.baseline)
+    expect(baselineRequests).toHaveLength(9)
+    expect(formalRequests).toHaveLength(3)
     expect(baselineRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
+    expect(formalRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
+    for (let batch = 0; batch < 3; batch += 1) {
+      const batchBodies = target.requests
+        .slice(batch * 4, batch * 4 + 4)
+        .map((request) => request.body)
+      expect(new Set(batchBodies).size).toBe(1)
+    }
   })
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {

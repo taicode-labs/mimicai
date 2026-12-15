@@ -6,6 +6,7 @@ import type {
   ExecutedRequest,
   ExecutionPlanRequester,
   ExecutionTarget,
+  ObservationContext,
 } from '@modules/execution'
 import {
   executeBaselineRequest,
@@ -123,10 +124,7 @@ function storedMs(value: number | null): number | null {
   return value === null ? null : Math.round(value)
 }
 
-function observationDetails(
-  result: ExecutedRequest,
-  includesPlan: boolean,
-): Record<string, unknown> {
+function observationDetails(result: ExecutedRequest, includesPlan: boolean): Record<string, unknown> {
   return {
     ...result.details,
     requestId: result.requestId,
@@ -146,13 +144,7 @@ function observationDetails(
   }
 }
 
-export function createRunnerService(
-  db: Database,
-  cassettes: CassetteService,
-  tasks: TaskService,
-  gateways: GatewayService,
-  planRequester: ExecutionPlanRequester,
-) {
+export function createRunnerService(db: Database, cassettes: CassetteService, tasks: TaskService, gateways: GatewayService, planRequester: ExecutionPlanRequester) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -162,13 +154,7 @@ export function createRunnerService(
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
-  async function persistBaselineRequest(
-    runId: string,
-    target: RunnerTaskSnapshot,
-    sequence: number,
-    offsetMs: number,
-    result: ExecutedRequest,
-  ): Promise<void> {
+  async function persistBaselineRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest): Promise<void> {
     await db.testRunBaselineRequest.create({
       data: {
         runId,
@@ -193,13 +179,7 @@ export function createRunnerService(
     })
   }
 
-  async function persistWarmupRequest(
-    runId: string,
-    target: RunnerTaskSnapshot,
-    sequence: number,
-    offsetMs: number,
-    result: ExecutedRequest,
-  ): Promise<void> {
+  async function persistWarmupRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest): Promise<void> {
     await db.testRunWarmupRequest.create({
       data: {
         runId,
@@ -230,14 +210,7 @@ export function createRunnerService(
     })
   }
 
-  async function persistTestRequest(
-    runId: string,
-    target: RunnerTaskSnapshot,
-    sequence: number,
-    offsetMs: number,
-    result: ExecutedRequest,
-    concurrency: number,
-  ): Promise<void> {
+  async function persistTestRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest, concurrency: number): Promise<void> {
     await db.testRunTestRequest.create({
       data: {
         runId,
@@ -301,23 +274,37 @@ export function createRunnerService(
       return Math.round(elapsedMonotonic(started, clock.now()).durationMs)
     }
 
-    async function probeBaseline(): Promise<void> {
+    async function probeBaseline(context: ObservationContext, requestIndex: number): Promise<void> {
       if (!baselineEnabled || controller.signal.aborted) return
-      const offsetMs = offsetFrom(runStarted)
-      const result = await executeBaselineRequest({
-        target,
-        entries,
-        executionId: runId,
-        signal: controller.signal,
-        dispatcher,
-        clock,
-      })
-      await persistBaselineRequest(runId, target, baselineSequence, offsetMs, result)
-      baselineSequence += 1
+      for (let sampleIndex = 0; sampleIndex < target.baselineRequests; sampleIndex += 1) {
+        if (controller.signal.aborted) break
+        const offsetMs = offsetFrom(runStarted)
+        const result = await executeBaselineRequest({
+          target,
+          entries,
+          executionId: runId,
+          requestIndex,
+          sampleIndex,
+          sampleCount: target.baselineRequests,
+          context,
+          signal: controller.signal,
+          dispatcher,
+          clock,
+        })
+        await persistBaselineRequest(runId, target, baselineSequence, offsetMs, result)
+        baselineSequence += 1
+      }
     }
 
     try {
-      if (target.warmupRequests > 0) await probeBaseline()
+      const warmupContext: ObservationContext = {
+        phase: 'warmup',
+        batchId: `${runId}:warmup`,
+        stage: 'warmup',
+        concurrency: 1,
+        connectionMode: 'shared-agent',
+      }
+      if (target.warmupRequests > 0) await probeBaseline(warmupContext, 0)
       const warmupStarted = clock.now()
       for (let index = 0; index < target.warmupRequests; index += 1) {
         if (controller.signal.aborted) break
@@ -328,6 +315,7 @@ export function createRunnerService(
           executionId: runId,
           index,
           requestKey: `warmup:${index}`,
+          context: warmupContext,
           signal: controller.signal,
           dispatcher,
           planRequester,
@@ -338,10 +326,7 @@ export function createRunnerService(
 
       const formalStarted = clock.now()
       let nextIndex = 0
-      async function runFormalBatch(
-        requestCount: number,
-        concurrency: number,
-      ): Promise<ExecutedRequest[]> {
+      async function runFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
         const workerCount = Math.min(concurrency, Math.max(1, requestCount))
         const results: ExecutedRequest[] = []
         let cursor = 0
@@ -361,6 +346,7 @@ export function createRunnerService(
               executionId: runId,
               index: sequence,
               requestKey: `formal:${sequence}`,
+              context,
               signal: controller.signal,
               dispatcher,
               planRequester,
@@ -380,9 +366,16 @@ export function createRunnerService(
         let previousScore: number | null = null
         for (;;) {
           if (controller.signal.aborted) break
-          await probeBaseline()
+          const context: ObservationContext = {
+            phase: 'formal',
+            batchId: `${runId}:formal:turbo:${concurrency}`,
+            stage: 'turbo',
+            concurrency,
+            connectionMode: 'shared-agent',
+          }
+          await probeBaseline(context, nextIndex)
           const stageStarted = clock.now()
-          const results = await runFormalBatch(target.requestsPerStage, concurrency)
+          const results = await runFormalBatch(target.requestsPerStage, concurrency, context)
           const stageDurationMs = offsetFrom(stageStarted)
           if (controller.signal.aborted) break
 
@@ -405,8 +398,15 @@ export function createRunnerService(
           concurrency = nextConcurrency
         }
       } else {
-        await probeBaseline()
-        await runFormalBatch(target.requestsPerStage, target.concurrency)
+        const context: ObservationContext = {
+          phase: 'formal',
+          batchId: `${runId}:formal:fixed:${target.concurrency}`,
+          stage: 'fixed',
+          concurrency: target.concurrency,
+          connectionMode: 'shared-agent',
+        }
+        await probeBaseline(context, nextIndex)
+        await runFormalBatch(target.requestsPerStage, target.concurrency, context)
       }
 
       const formalSuccess = await db.testRunTestRequest.count({

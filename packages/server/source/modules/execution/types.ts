@@ -2,6 +2,26 @@ import type { TimingOptions } from '@helpers/types'
 import type { MeasurementIssue } from '@modules/measurement'
 import type { SimulationPlanTiming } from '@modules/simulation'
 
+export type ObservationPhase = 'warmup' | 'formal' | 'monitor'
+
+export type ConnectionMode = 'shared-agent'
+
+export interface ObservationContext {
+  readonly phase: ObservationPhase
+  readonly batchId: string
+  readonly stage: string
+  readonly concurrency: number | null
+  readonly connectionMode: ConnectionMode
+}
+
+export interface ExecutedObservationContext extends ObservationContext {
+  readonly protocol: string
+  readonly method: 'POST'
+  readonly path: string
+  readonly streaming: boolean
+  readonly requestDigest: string
+}
+
 export interface ExecutionTarget {
   readonly gatewayId: string
   readonly gatewayName: string
@@ -62,6 +82,9 @@ export interface ExecutedSimulationPlan {
 
 export interface ExecutedRequest {
   readonly requestId: string
+  readonly context: ExecutedObservationContext
+  readonly contextDigest: string
+  readonly requestDigest: string
   readonly startedTime: Date
   readonly finishedTime: Date
   readonly method: 'POST'

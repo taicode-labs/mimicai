@@ -22,8 +22,8 @@ export const CreateTestTaskBodySchema = z.object({
   expectedLatencyJitter: z.number().min(0).max(1).optional(),
   expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
   expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
-  /// 0 关闭；1 表示每个请求批次前探测一次
-  baselineRequests: z.number().int().min(0).max(1).optional(),
+  /// 0 关闭；每个请求批次前按配置次数执行真实协议探测
+  baselineRequests: z.number().int().min(0).max(200).optional(),
   mode: TaskModeSchema.optional(),
   cron: z.string().max(120).optional(),
   runAt: z.string().datetime().optional(),
