@@ -48,16 +48,6 @@ export function useExperimentSteps<TValues extends FieldValues>(form: UseFormRet
     return () => subscription.unsubscribe()
   }, [form, steps])
 
-  const firstInvalidStep = useCallback((from: number, to: number): number => {
-    for (let index = from; index <= to; index += 1) {
-      const step = steps[index]
-      if (step?.fields.some((field) => form.getFieldState(field).invalid) ?? false) {
-        return index
-      }
-    }
-    return -1
-  }, [form, steps])
-
   const focusStep = useCallback((index: number) => {
     const fields = steps[index]?.fields
     if (fields === undefined || fields.length === 0) return
@@ -73,34 +63,25 @@ export function useExperimentSteps<TValues extends FieldValues>(form: UseFormRet
 
   const select = useCallback(async (target: number) => {
     if (target < 0 || target > last || target === current) return
-    if (target < current) {
-      setCurrent(target)
-      return
-    }
-
-    const fields = steps.slice(0, target).flatMap((step) => [...step.fields])
-    const valid = await form.trigger(fields)
-    if (!valid) {
-      const invalidStep = firstInvalidStep(0, target - 1)
-      if (invalidStep >= 0) {
-        setCurrent(invalidStep)
-        focusStep(invalidStep)
-      }
-      return
-    }
-
-    setCompleted((existing) => {
-      const next = new Set(existing)
-      for (let index = 0; index < target; index += 1) next.add(index)
-      return [...next].sort((left, right) => left - right)
-    })
     setCurrent(target)
-  }, [current, firstInvalidStep, focusStep, form, last, steps])
+  }, [current, last])
 
   const next = useCallback(async () => {
     if (current >= last) return
-    await select(current + 1)
-  }, [current, last, select])
+    const fields = steps[current]?.fields ?? []
+    const valid = fields.length === 0 || await form.trigger([...fields])
+    if (!valid) {
+      focusStep(current)
+      return
+    }
+
+    setCompleted((existing) => (
+      existing.includes(current)
+        ? existing
+        : [...existing, current].sort((left, right) => left - right)
+    ))
+    setCurrent(current + 1)
+  }, [current, focusStep, form, last, steps])
 
   const previous = useCallback(() => {
     if (current === 0) return
@@ -109,14 +90,19 @@ export function useExperimentSteps<TValues extends FieldValues>(form: UseFormRet
 
   const validateAll = useCallback(async () => {
     const valid = await form.trigger()
-    if (valid) return true
-    const invalidStep = firstInvalidStep(0, last)
+    if (valid) {
+      setCompleted(steps.map((_step, index) => index))
+      return true
+    }
+    const invalidStep = steps.findIndex((step) => (
+      step.fields.some((field) => form.getFieldState(field).invalid)
+    ))
     if (invalidStep >= 0) {
       setCurrent(invalidStep)
       focusStep(invalidStep)
     }
     return false
-  }, [firstInvalidStep, focusStep, form, last])
+  }, [focusStep, form, steps])
 
   return {
     current,
