@@ -1,15 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import {
-  ArrowLeftIcon,
-  ArrowRightIcon,
   CheckCircle2Icon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CircleAlertIcon,
   KeyRoundIcon,
   PlugZapIcon,
   ServerIcon,
 } from 'lucide-react'
 
+import { StatusText } from '@taicode/common-web/components'
 import { FormDialog } from '@taicode/common-web/components/form-dialog'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { getErrorMessage } from '@taicode/common-base/error'
@@ -26,6 +27,8 @@ import {
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
+
+import { EXPERIMENT_STEP_CLASS_NAME } from '@root/base/experiment-steps'
 
 import type {
   CreateGatewayInput,
@@ -172,10 +175,12 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   const [enabledProtocols, setEnabledProtocols] = useState<Record<string, boolean>>({})
   const [endpointUrls, setEndpointUrls] = useState<Record<string, string>>({})
   const [endpointErrors, setEndpointErrors] = useState<Record<string, string>>({})
+  const [protocolValidationAttempted, setProtocolValidationAttempted] = useState(false)
   const [testingProtocol, setTestingProtocol] = useState<string | null>(null)
   const [testErrors, setTestErrors] = useState<Record<string, string>>({})
   const [testResults, setTestResults] = useState<Record<string, GatewayConnectionTestResult>>({})
   const form = useForm<GatewayFormValues>({ defaultValues: EMPTY_FORM })
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -184,6 +189,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     setCompletedSteps(gateway === null ? [] : [0])
     setSubmitError(null)
     setEndpointErrors({})
+    setProtocolValidationAttempted(false)
     setTestingProtocol(null)
     setTestErrors({})
     setTestResults({})
@@ -219,6 +225,23 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   const selectedProtocols = protocols.filter((protocol) => (
     enabledProtocols[protocol.id] === true
   ))
+  const currentStepErrors = step === 0
+    ? [errors.name?.message].filter((message): message is string => message !== undefined)
+    : step === 1
+      ? selectedProtocols.length === 0 && protocolValidationAttempted
+        ? ['至少选择一种网关支持的接口协议']
+        : []
+      : [
+          errors.mimicaiBaseUrl?.message,
+          errors.defaultModel?.message,
+          ...Object.values(endpointErrors),
+        ].filter((message): message is string => message !== undefined)
+
+  useEffect(() => {
+    if (!open) return
+    const scroller = bodyRef.current?.closest('[data-slot="dialog-body"]')
+    if (scroller instanceof HTMLElement) scroller.scrollTop = 0
+  }, [open, step])
 
   useEffect(() => {
     setTestErrors({})
@@ -266,7 +289,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   function validateProtocols(): boolean {
     setSubmitError(null)
     if (selectedProtocols.length > 0) return true
-    setSubmitError('至少选择一种网关支持的接口协议')
+    setProtocolValidationAttempted(true)
     return false
   }
 
@@ -288,10 +311,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       }
     }
     setEndpointErrors(nextErrors)
-    if (Object.keys(nextErrors).length > 0) {
-      setSubmitError('请补全标记为错误的协议入口地址')
-      return null
-    }
+    if (Object.keys(nextErrors).length > 0) return null
     return selected
   }
 
@@ -434,6 +454,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               type="button"
               variant="outline"
               size="sm"
+              className="sm:mr-auto"
               onClick={() => onOpenChange(false)}
             >
               取消
@@ -443,19 +464,21 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               type="button"
               variant="outline"
               size="sm"
+              className="sm:mr-auto"
               onClick={goBack}
             >
-              <ArrowLeftIcon />
+              <ChevronLeftIcon />
               上一步
             </Button>
           )}
           {step < 2 ? (
             <Button
               type="button"
+              size="sm"
               onClick={goNext}
             >
-              下一步
-              <ArrowRightIcon />
+              下一步：{STEPS[step + 1]?.label}
+              <ChevronRightIcon />
             </Button>
           ) : (
             <LoadingButton
@@ -473,17 +496,27 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     >
       <Step
         aria-label="网关配置步骤"
+        className={EXPERIMENT_STEP_CLASS_NAME}
         steps={STEPS}
         current={step}
         completed={completedSteps}
         onSelect={(index) => { void goToStep(index as 0 | 1 | 2) }}
       />
 
-      <div className="px-4 py-5 sm:px-5">
+      <div ref={bodyRef} className="px-4 py-5 sm:px-5">
+        {currentStepErrors.length > 0 ? (
+          <Alert variant="destructive" className="mb-5">
+            <CircleAlertIcon />
+            <AlertTitle>当前步骤还需修正</AlertTitle>
+            <AlertDescription>
+              共 {currentStepErrors.length} 项：{currentStepErrors[0]}
+            </AlertDescription>
+          </Alert>
+        ) : null}
         {submitError === null ? null : (
           <Alert variant="destructive" className="mb-5">
             <CircleAlertIcon />
-            <AlertTitle>暂时无法继续</AlertTitle>
+            <AlertTitle>暂时无法保存</AlertTitle>
             <AlertDescription>{submitError}</AlertDescription>
           </Alert>
         )}
@@ -527,7 +560,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           </div>
 
           <Alert variant="muted">
-            <ArrowRightIcon />
+            <ChevronRightIcon />
             <AlertTitle>下一步配置支持协议</AlertTitle>
             <AlertDescription>
               选择目标网关支持的模型接口协议；MimicAI 完整接入地址和说明会在第三步提供。
@@ -550,16 +583,16 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                       <span className={enabled
                         ? 'text-ui-sm font-semibold text-foreground'
                         : 'text-ui-sm font-semibold text-muted-foreground'}
                       >
                         {protocol.title}
                       </span>
-                      <span className="rounded-(--radius-ui-sm) border border-border bg-(--cf-surface-recessed)/55 px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
+                      <code className="font-mono text-ui-2xs text-muted-foreground">
                         {protocol.id}
-                      </span>
+                      </code>
                     </div>
                     <p className="mt-1.5 text-ui-xs leading-5 text-muted-foreground">
                       {protocol.description || '代码注册的模型接口协议。'}
@@ -569,9 +602,9 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2.5 pt-0.5">
-                    <span className="text-ui-xs text-muted-foreground">
+                    <StatusText tone={enabled ? 'success' : 'neutral'} size="xs">
                       {enabled ? '已选择' : '未选择'}
-                    </span>
+                    </StatusText>
                     <Switch
                       checked={enabled}
                       onCheckedChange={(checked) => {
@@ -581,6 +614,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                           [protocol.id]: nextEnabled,
                         }))
                         setCompletedSteps((current) => current.filter((index) => index !== 1))
+                        setProtocolValidationAttempted(false)
+                        setSubmitError(null)
                         clearEndpointError(protocol.id)
                       }}
                       aria-label={`选择 ${protocol.title}`}
@@ -593,17 +628,13 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
         </div>
 
         <div className={step === 2 ? 'grid gap-5' : 'hidden'}>
-          <div className="flex items-start gap-3 rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/45 p-4">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-(--radius-ui-md) bg-(--cf-brand-soft) text-(--cf-brand-hover)">
-              <ServerIcon className="size-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h4 className="text-ui-sm font-semibold text-foreground">MimicAI 上游</h4>
-              <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                配置目标网关可访问的 MimicAI 地址。下面的协议接入地址会根据这里填写的内容实时生成。
-              </p>
-            </div>
-          </div>
+          <Alert variant="muted">
+            <ServerIcon />
+            <AlertTitle>MimicAI 上游</AlertTitle>
+            <AlertDescription>
+              配置目标网关可访问的 MimicAI 地址。下面的协议接入地址会根据这里填写的内容实时生成。
+            </AlertDescription>
+          </Alert>
 
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
             <Field data-invalid={errors.mimicaiBaseUrl !== undefined}>
@@ -757,17 +788,11 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                             {protocol.id}
                           </div>
                         </div>
-                        <span className="shrink-0 rounded-(--radius-ui-sm) border border-border bg-(--cf-surface-recessed)/55 px-2 py-1 text-ui-2xs text-muted-foreground">
-                          已选协议
-                        </span>
                       </div>
 
                       <div className="border-t border-border px-4 py-4">
                         <div className="rounded-(--radius-ui-sm) border border-border bg-(--cf-surface-recessed)/45 px-3 py-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <p className="text-ui-xs font-medium text-foreground">MimicAI 完整接入地址</p>
-                            <span className="font-mono text-ui-2xs text-muted-foreground">POST</span>
-                          </div>
+                          <p className="text-ui-xs font-medium text-foreground">MimicAI 完整接入地址</p>
                           <p className="mt-2 break-all font-mono text-ui-xs text-foreground">
                             {mimicaiEndpoint}
                           </p>
