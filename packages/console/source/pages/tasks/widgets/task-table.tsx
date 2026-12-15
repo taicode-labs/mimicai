@@ -458,7 +458,7 @@ export function TaskTable(props: TaskTableProps) {
         <Empty
           icon={<ListChecksIcon />}
           title="还没有测试任务"
-          description="创建任务并指定目标网关，MimicAI 会按固定延迟和速度生成测试请求。"
+          description="创建任务并指定目标网关，按模拟基准延迟与生成速度发起测试请求。"
           action={{ label: '新建任务', onClick: onCreate }}
         />
       )}

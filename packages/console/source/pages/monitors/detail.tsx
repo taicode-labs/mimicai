@@ -362,7 +362,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/detail
 
           <SurfaceCard
             title="采样配置"
-            description="监控目标、节奏、模拟指标与基础延迟策略"
+            description="监控目标、节奏、模拟基准与基础延迟策略"
             bodyClassName="p-4"
           >
             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
