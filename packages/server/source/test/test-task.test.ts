@@ -77,18 +77,9 @@ interface TestRunDetailResponse {
   }
 }
 
-function generationDelayMs(body: Record<string, unknown>): number {
-  const messages = body.messages
-  if (!Array.isArray(messages)) return 60
-  const first = messages[0]
-  if (typeof first !== 'object' || first === null) return 60
-  const content = (first as Record<string, unknown>).content
-  if (typeof content !== 'string') return 60
-  const match = content.match(/#(\d+)/)
-  if (match === null) return 60
-  const sequence = Number(match[1])
-  if (sequence >= 17) return 240
-  if (sequence >= 9) return 60
+function generationDelayMs(sequence: number): number {
+  if (sequence >= 16) return 240
+  if (sequence >= 8) return 60
   return 120
 }
 
@@ -134,7 +125,8 @@ function startTargetServer(upstreamUrl: string): Promise<{
       return
     }
 
-    const generationDelay = generationDelayMs(body)
+    const formalSequence = requests.filter((captured) => !captured.baseline).length - 1
+    const generationDelay = generationDelayMs(formalSequence)
     setTimeout(() => {
       const planId = request.headers['x-mimicai-plan-id']
       response.writeHead(200, {
