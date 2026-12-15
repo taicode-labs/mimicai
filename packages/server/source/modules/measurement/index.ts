@@ -4,10 +4,15 @@ export type {
   ObservationAnalysis,
   ObservationAnalysisRow,
   ObservationAttributionUnit,
+  ObservationContextFact,
+  ObservationPlanFact,
+  ObservationPlanTiming,
 } from './analysis'
 export {
   analysisValidityOf,
   analyzeObservations,
+  experimentUnitKey,
+  projectObservationAttribution,
 } from './analysis'
 export {
   attributeMeasurement,

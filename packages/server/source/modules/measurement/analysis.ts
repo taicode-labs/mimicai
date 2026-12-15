@@ -11,22 +11,6 @@ import type {
   ValidityReason,
 } from './types'
 
-const OBSERVATION_PHASES = new Set(['warmup', 'formal', 'monitor'])
-
-export interface StoredObservationContext {
-  readonly phase: 'warmup' | 'formal' | 'monitor'
-  readonly batchId: string
-  readonly stage: string
-  readonly concurrency: number | null
-  readonly connectionMode: string
-  readonly protocol: string
-  readonly method: string
-  readonly path: string
-  readonly streaming: boolean
-  readonly requestShapeDigest: string
-  readonly requestDigest: string
-}
-
 export interface ExperimentUnitContext {
   readonly phase: 'warmup' | 'formal' | 'monitor'
   readonly stage: string
@@ -39,7 +23,12 @@ export interface ExperimentUnitContext {
   readonly requestShapeDigest: string
 }
 
-export interface StoredSimulationTiming {
+export interface ObservationContextFact extends ExperimentUnitContext {
+  readonly batchId: string
+  readonly requestDigest: string
+}
+
+export interface ObservationPlanTiming {
   readonly latencyMs: number
   readonly generationSpeed: number
   readonly generationDurationMs: number
@@ -48,11 +37,11 @@ export interface StoredSimulationTiming {
   readonly outputUnits: number
 }
 
-export interface StoredSimulationPlan {
+export interface ObservationPlanFact {
   readonly protocol: string
   readonly streaming: boolean
   readonly associationValid: boolean
-  readonly timing: StoredSimulationTiming
+  readonly timing: ObservationPlanTiming
 }
 
 export interface ObservationAnalysisRow {
@@ -62,12 +51,14 @@ export interface ObservationAnalysisRow {
   readonly protocol: string | null
   readonly streaming: boolean
   readonly latencyMs: number | null
-  readonly totalDurationMs: number
+  readonly totalDurationMs: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number | null
-  readonly details: unknown
+  readonly context: ObservationContextFact | null
+  readonly plan: ObservationPlanFact | null
+  readonly issues: readonly MeasurementIssue[]
 }
 
 export interface AttributedObservation {
@@ -96,12 +87,6 @@ export interface ObservationAnalysis {
   readonly observations: ReadonlyMap<string, AttributedObservation>
 }
 
-interface ParsedObservationDetails {
-  readonly context: StoredObservationContext | null
-  readonly plan: StoredSimulationPlan | null
-  readonly issues: readonly MeasurementIssue[]
-}
-
 interface PreparedFormalObservation {
   readonly row: ObservationAnalysisRow
   readonly input: FormalObservation
@@ -122,136 +107,11 @@ interface AnalyzeObservationsOptions {
   readonly computedAt?: string
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+function issue(code: string, message: string): MeasurementIssue {
+  return { code, severity: 'error', message }
 }
 
-function finiteNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null
-}
-
-function nullableFiniteNumber(value: unknown): number | null | undefined {
-  if (value === null) return null
-  if (typeof value === 'number' && Number.isFinite(value)) return value
-  return undefined
-}
-
-function parseIssue(value: unknown): MeasurementIssue | null {
-  if (!isRecord(value)) return null
-  if (typeof value.code !== 'string' || value.code.trim() === '') return null
-  if (value.severity !== 'warning' && value.severity !== 'error') return null
-  return {
-    code: value.code,
-    severity: value.severity,
-    ...(typeof value.message === 'string' ? { message: value.message } : {}),
-  }
-}
-
-function parseObservationContext(value: unknown): StoredObservationContext | null {
-  if (!isRecord(value)) return null
-  if (
-    typeof value.phase !== 'string'
-    || !OBSERVATION_PHASES.has(value.phase)
-    || typeof value.batchId !== 'string'
-    || typeof value.stage !== 'string'
-    || (value.concurrency !== null && finiteNumber(value.concurrency) === null)
-    || typeof value.connectionMode !== 'string'
-    || typeof value.protocol !== 'string'
-    || typeof value.method !== 'string'
-    || typeof value.path !== 'string'
-    || typeof value.streaming !== 'boolean'
-    || typeof value.requestShapeDigest !== 'string'
-    || typeof value.requestDigest !== 'string'
-  ) {
-    return null
-  }
-  return {
-    phase: value.phase as StoredObservationContext['phase'],
-    batchId: value.batchId,
-    stage: value.stage,
-    concurrency: value.concurrency === null ? null : finiteNumber(value.concurrency),
-    connectionMode: value.connectionMode,
-    protocol: value.protocol,
-    method: value.method,
-    path: value.path,
-    streaming: value.streaming,
-    requestShapeDigest: value.requestShapeDigest,
-    requestDigest: value.requestDigest,
-  }
-}
-
-function parseSimulationTiming(value: unknown): StoredSimulationTiming | null {
-  if (!isRecord(value)) return null
-  const latencyMs = finiteNumber(value.latencyMs)
-  const generationSpeed = finiteNumber(value.generationSpeed)
-  const generationDurationMs = finiteNumber(value.generationDurationMs)
-  const totalDurationMs = finiteNumber(value.totalDurationMs)
-  const outputUnits = finiteNumber(value.outputUnits)
-  const inputUnits = nullableFiniteNumber(value.inputUnits)
-  if (
-    latencyMs === null
-    || generationSpeed === null
-    || generationDurationMs === null
-    || totalDurationMs === null
-    || outputUnits === null
-    || inputUnits === undefined
-    || latencyMs < 0
-    || generationSpeed <= 0
-    || generationDurationMs < 0
-    || totalDurationMs < 0
-    || outputUnits < 0
-    || (inputUnits !== null && inputUnits < 0)
-  ) {
-    return null
-  }
-  return {
-    latencyMs,
-    generationSpeed,
-    generationDurationMs,
-    totalDurationMs,
-    inputUnits,
-    outputUnits,
-  }
-}
-
-function parseSimulationPlan(value: unknown): StoredSimulationPlan | null {
-  if (!isRecord(value)) return null
-  const timing = parseSimulationTiming(value.timing)
-  if (
-    timing === null
-    || typeof value.protocol !== 'string'
-    || typeof value.streaming !== 'boolean'
-    || typeof value.associationValid !== 'boolean'
-  ) {
-    return null
-  }
-  return {
-    protocol: value.protocol,
-    streaming: value.streaming,
-    associationValid: value.associationValid,
-    timing,
-  }
-}
-
-function parseObservationDetails(value: unknown): ParsedObservationDetails {
-  if (!isRecord(value)) {
-    return {
-      context: null,
-      plan: null,
-      issues: [],
-    }
-  }
-  const issues = Array.isArray(value.issues)
-    ? value.issues.map(parseIssue).filter((issue): issue is MeasurementIssue => issue !== null)
-    : []
-  return {
-    context: parseObservationContext(value.observationContext),
-    plan: parseSimulationPlan(value.plan),
-    issues,
-  }
-}
-
-function contextOf(context: StoredObservationContext): ExperimentUnitContext {
+function contextOf(context: ObservationContextFact): ExperimentUnitContext {
   return {
     phase: context.phase,
     stage: context.stage,
@@ -265,16 +125,21 @@ function contextOf(context: StoredObservationContext): ExperimentUnitContext {
   }
 }
 
-function unitKeyOf(row: ObservationAnalysisRow, context: StoredObservationContext | null): string {
-  if (context === null) return `unscoped:${row.kind}:${row.id}`
-  return `unit:${digestJson(contextOf(context))}`
+export function experimentUnitKey(context: ExperimentUnitContext): string {
+  return `unit:${digestJson({
+    phase: context.phase,
+    stage: context.stage,
+    concurrency: context.concurrency,
+    connectionMode: context.connectionMode,
+    protocol: context.protocol,
+    method: context.method,
+    path: context.path,
+    streaming: context.streaming,
+    requestShapeDigest: context.requestShapeDigest,
+  })}`
 }
 
-function issue(code: string, message: string): MeasurementIssue {
-  return { code, severity: 'error', message }
-}
-
-function plannedThroughput(plan: StoredSimulationPlan): number | null {
+function plannedThroughput(plan: ObservationPlanFact): number | null {
   if (
     !plan.streaming
     || plan.timing.inputUnits === null
@@ -287,16 +152,16 @@ function plannedThroughput(plan: StoredSimulationPlan): number | null {
     / (plan.timing.generationDurationMs / 1000)
 }
 
-function prepareFormalObservation(row: ObservationAnalysisRow, details: ParsedObservationDetails): PreparedFormalObservation {
-  const plan = details.plan
-  const issues: MeasurementIssue[] = [...details.issues]
+function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalObservation {
+  const plan = row.plan
+  const issues: MeasurementIssue[] = [...row.issues]
   let validPlan = plan !== null && plan.associationValid
 
-  if (plan !== null && details.context !== null) {
+  if (plan !== null && row.context !== null) {
     if (
-      plan.protocol !== details.context.protocol
-      || plan.streaming !== details.context.streaming
-      || row.streaming !== details.context.streaming
+      plan.protocol !== row.context.protocol
+      || plan.streaming !== row.context.streaming
+      || row.streaming !== row.context.streaming
     ) {
       validPlan = false
       issues.push(issue(
@@ -361,6 +226,47 @@ function speedLoss(observed: number | null, planned: number | null): number | nu
 }
 
 /**
+ * 从已持久化的单元置信结果投影单请求归因。
+ *
+ * 统计口径仍完全由 AttributionResult 决定；这里只应用同一单元的基础均值与
+ * 固定计划，保证报告和监控不会各自重算一套统计。
+ */
+export function projectObservationAttribution(row: ObservationAnalysisRow, unitKey: string, result: AttributionResult): AttributedObservation | null {
+  if (row.kind !== 'formal') return null
+
+  const prepared = prepareFormalObservation(row)
+  const baselineMeanMs = result.gatewayLatency?.baselineMeanMs ?? null
+  const attributionUsable = result.validity !== 'invalid'
+  const observedLatencyMs = prepared.row.ok ? prepared.row.latencyMs : null
+  const gatewayLatencyMs = attributionUsable
+    && prepared.input.validPlan
+    && observedLatencyMs !== null
+    && prepared.plannedLatencyMs !== null
+    && baselineMeanMs !== null
+    ? observedLatencyMs - prepared.plannedLatencyMs - baselineMeanMs
+    : null
+
+  return {
+    unitKey,
+    plannedLatencyMs: prepared.plannedLatencyMs,
+    plannedGenerationSpeed: prepared.plannedGenerationSpeed,
+    plannedThroughputSpeed: prepared.plannedThroughputSpeed,
+    baselineMeanMs,
+    gatewayLatencyMs,
+    generationSpeedLoss: attributionUsable && prepared.input.validPlan
+      ? speedLoss(prepared.row.generationSpeed, prepared.plannedGenerationSpeed)
+      : null,
+    throughputSpeedLoss: attributionUsable && prepared.input.validPlan
+      ? speedLoss(prepared.row.throughputSpeed, prepared.plannedThroughputSpeed)
+      : null,
+    planAssociationValid: prepared.planAssociationValid,
+    validity: result.validity,
+    validityReasons: result.validityReasons,
+    methodologyVersion: result.methodologyVersion,
+  }
+}
+
+/**
  * 按稳定实验上下文拆分原始观测并生成带符号归因。
  *
  * `batchId` 只标识单次采样批次，不进入实验单元键；并发、阶段、连接模式、
@@ -368,17 +274,17 @@ function speedLoss(observed: number | null, planned: number | null): number | nu
  */
 export function analyzeObservations(rows: readonly ObservationAnalysisRow[], options: AnalyzeObservationsOptions = {}): ObservationAnalysis {
   const groups = new Map<string, AnalysisGroup>()
-  const parsed = new Map<string, ParsedObservationDetails>()
 
   for (const row of rows) {
-    const details = parseObservationDetails(row.details)
-    parsed.set(row.id, details)
-    const key = unitKeyOf(row, details.context)
+    const unitContext = row.context === null ? null : contextOf(row.context)
+    const key = unitContext === null
+      ? `unscoped:${row.kind}:${row.id}`
+      : experimentUnitKey(unitContext)
     let group = groups.get(key)
     if (group === undefined) {
       group = {
         key,
-        context: details.context === null ? null : contextOf(details.context),
+        context: unitContext,
         baselineRows: [],
         formalRows: [],
       }
@@ -394,23 +300,16 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
   for (const group of groups.values()) {
     if (group.formalRows.length === 0) continue
 
-    const preparedFormal = group.formalRows.map((row) => (
-      prepareFormalObservation(row, parsed.get(row.id) ?? {
-        context: null,
-        plan: null,
-        issues: [],
-      })
-    ))
-    const baseline: BaselineObservation[] = group.baselineRows.map((row) => {
-      const details = parsed.get(row.id)
-      return {
-        id: row.id,
-        ok: row.ok,
-        totalDurationMs: Number.isFinite(row.totalDurationMs) ? row.totalDurationMs : null,
-        contextMatches: details?.context !== null && details?.context !== undefined,
-        issues: details?.issues ?? [],
-      }
-    })
+    const preparedFormal = group.formalRows.map(prepareFormalObservation)
+    const baseline: BaselineObservation[] = group.baselineRows.map((row) => ({
+      id: row.id,
+      ok: row.ok,
+      totalDurationMs: row.totalDurationMs !== null && Number.isFinite(row.totalDurationMs)
+        ? row.totalDurationMs
+        : null,
+      contextMatches: row.context !== null,
+      issues: row.issues,
+    }))
     const requiredSpeedMetrics: SpeedMetric[] = []
     if (preparedFormal.some((item) => item.input.validPlan && item.plannedGenerationSpeed !== null)) {
       requiredSpeedMetrics.push('generation')
@@ -430,36 +329,9 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
       result,
     })
 
-    const baselineMeanMs = result.gatewayLatency?.baselineMeanMs ?? null
-    const attributionUsable = result.validity !== 'invalid'
-    for (const formal of preparedFormal) {
-      const observedLatencyMs = formal.row.ok ? formal.row.latencyMs : null
-      const validPlan = formal.input.validPlan
-      const gatewayLatencyMs = attributionUsable
-        && formal.input.validPlan
-        && observedLatencyMs !== null
-        && formal.plannedLatencyMs !== null
-        && baselineMeanMs !== null
-        ? observedLatencyMs - formal.plannedLatencyMs - baselineMeanMs
-        : null
-      observations.set(formal.row.id, {
-        unitKey: group.key,
-        plannedLatencyMs: formal.plannedLatencyMs,
-        plannedGenerationSpeed: formal.plannedGenerationSpeed,
-        plannedThroughputSpeed: formal.plannedThroughputSpeed,
-        baselineMeanMs,
-        gatewayLatencyMs,
-        generationSpeedLoss: attributionUsable && validPlan
-          ? speedLoss(formal.row.generationSpeed, formal.plannedGenerationSpeed)
-          : null,
-        throughputSpeedLoss: attributionUsable && validPlan
-          ? speedLoss(formal.row.throughputSpeed, formal.plannedThroughputSpeed)
-          : null,
-        planAssociationValid: formal.planAssociationValid,
-        validity: result.validity,
-        validityReasons: result.validityReasons,
-        methodologyVersion: result.methodologyVersion,
-      })
+    for (const row of group.formalRows) {
+      const attribution = projectObservationAttribution(row, group.key, result)
+      if (attribution !== null) observations.set(row.id, attribution)
     }
   }
 

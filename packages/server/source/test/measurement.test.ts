@@ -2,18 +2,19 @@ import {
   createExecutedObservationContext,
   observationContextDigest,
 } from '@modules/execution'
+import type {
+  ObservationAnalysisRow,
+  ObservationContextFact,
+  ObservationPlanFact,
+} from '@modules/measurement'
 import {
   analyzeObservations,
   attributeMeasurement,
   createAnchoredMonotonicClock,
   elapsedMonotonic,
+  experimentUnitKey,
   meanConfidenceInterval,
 } from '@modules/measurement'
-import type {
-  ObservationAnalysisRow,
-  StoredObservationContext,
-  StoredSimulationPlan,
-} from '@modules/measurement/analysis'
 import { describe, expect, it } from 'vitest'
 
 describe('monotonic measurement clock', () => {
@@ -209,7 +210,7 @@ describe('confidence interval statistics', () => {
   })
 })
 
-const experimentContext: StoredObservationContext = {
+const experimentContext: ObservationContextFact = {
   phase: 'formal',
   batchId: 'batch-a',
   stage: 'fixed',
@@ -223,7 +224,7 @@ const experimentContext: StoredObservationContext = {
   requestDigest: 'sha256-actual-request',
 }
 
-const simulationPlan: StoredSimulationPlan = {
+const simulationPlan: ObservationPlanFact = {
   protocol: 'openai-chat',
   streaming: true,
   associationValid: true,
@@ -250,13 +251,13 @@ function baselineRow(id: string, totalDurationMs: number, context = experimentCo
     throughputSpeed: null,
     inputUnits: null,
     outputUnits: null,
-    details: {
-      observationContext: context,
-    },
+    context,
+    plan: null,
+    issues: [],
   }
 }
 
-function formalRow(id: string, latencyMs: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context = experimentContext, plan: StoredSimulationPlan | null = simulationPlan): ObservationAnalysisRow {
+function formalRow(id: string, latencyMs: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context = experimentContext, plan: ObservationPlanFact | null = simulationPlan): ObservationAnalysisRow {
   return {
     id,
     kind: 'formal',
@@ -269,14 +270,32 @@ function formalRow(id: string, latencyMs: number, observedGenerationSpeed: numbe
     throughputSpeed: observedThroughputSpeed,
     inputUnits: 100,
     outputUnits: 100,
-    details: {
-      observationContext: context,
-      ...(plan === null ? {} : { plan }),
-    },
+    context,
+    plan,
+    issues: [],
   }
 }
 
 describe('observation attribution analysis', () => {
+  it('builds stable unit keys without batch or actual request digests', () => {
+    const baselineContext = {
+      ...experimentContext,
+      batchId: 'baseline-batch',
+      requestDigest: 'sha256-baseline-transport',
+    }
+    const formalContext = {
+      ...experimentContext,
+      batchId: 'formal-batch',
+      requestDigest: 'sha256-formal-transport',
+    }
+
+    expect(experimentUnitKey(baselineContext)).toBe(experimentUnitKey(formalContext))
+    expect(experimentUnitKey({
+      ...formalContext,
+      concurrency: 8,
+    })).not.toBe(experimentUnitKey(formalContext))
+  })
+
   it('pairs baseline samples across batches and keeps signed per-request costs', () => {
     const formalContext = { ...experimentContext, batchId: 'batch-b' }
     const rows: ObservationAnalysisRow[] = [
@@ -391,7 +410,7 @@ describe('observation attribution analysis', () => {
 
   it('invalidates missing or mismatched plans and withholds per-request costs', () => {
     const mismatchContext = { ...experimentContext, requestShapeDigest: 'sha256-other-shape' }
-    const mismatchedPlan: StoredSimulationPlan = {
+    const mismatchedPlan: ObservationPlanFact = {
       ...simulationPlan,
       protocol: 'anthropic-messages',
     }
@@ -470,7 +489,7 @@ describe('observation attribution analysis', () => {
   })
 
   it('does not require throughput attribution when the protocol lacks input units', () => {
-    const planWithoutInput: StoredSimulationPlan = {
+    const planWithoutInput: ObservationPlanFact = {
       ...simulationPlan,
       timing: {
         ...simulationPlan.timing,
