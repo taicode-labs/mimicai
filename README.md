@@ -10,7 +10,7 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
 
 核心能力：
 
-- **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应。
+- **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应；不选择测试数据时也可通过通用 Prompt 合成该协议的合法响应。
 - **网关性能测试**：通过手动、单次或 Cron 定时任务向已有目标网关发送固定数量的并发请求，逐请求记录并实时生成报告。
 - **实时监控**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、原始延迟、网关延迟与速度。
 - **可扩展的协议架构**：协议行为集中在 `ProtocolAdapter` 代码注册表中，新协议通过代码注册横向扩展，不通过无代码配置新增。
@@ -27,7 +27,9 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
         v
 目标 AI 网关
         |
-        +---- 正式协议路径 --------------------------> MimicAI 回放 cassette
+        +---- 正式协议路径 + x-mimicai-cassette -------> MimicAI 回放 cassette
+        |
+        +---- 正式协议路径 + x-mimicai-synthetic: 1 --> MimicAI 协议合成响应
         |
         +---- 同协议路径 + x-mimicai-baseline: 1 -----> MimicAI 最小合法响应
         |
@@ -194,6 +196,8 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 
 基础延迟探测复用正式协议路径与请求头，不在目标网关上引入额外空接口。报告和监控会同时保留原始延迟、模拟延迟、基础延迟与校正后的网关延迟。
 
+未选择测试数据时，任务和监控会按当前协议构造通用 Prompt 请求，并在正式协议路径发送 `x-mimicai-synthetic: 1`。MimicAI 数据面调用协议适配器返回合法的 JSON/SSE 合成响应；任务或监控中配置的期望延迟与生成速度会通过 `x-mimicai-latency-ms` 和 `x-mimicai-generation-speed` 显式传入，确保实际模拟节奏与报告扣减一致。新建任务或监控时，默认优先选择网关支持的 `openai-chat`，否则选择第一个已配置的协议入口。
+
 ## 测试数据
 
 MimicAI 同时是官方测试数据仓库。默认官方索引地址：
@@ -258,7 +262,8 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 - 正式任务请求体构造；
 - 协议鉴权请求头；
 - 最小合法基础探测请求；
-- 最小合法基础探测响应。
+- 最小合法基础探测响应；
+- 通用 Prompt 的最小合法 JSON/SSE 合成响应。
 
 新增协议步骤：
 
@@ -332,8 +337,11 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 | 本次延迟，毫秒 | `x-mimicai-latency-ms` | `latency_ms` |
 | 本次生成速度，tok/s | `x-mimicai-generation-speed` | `generation_speed` |
 | 会话顺序回放 | `x-mimicai-session` | `session` |
+| 通用 Prompt 合成响应 | `x-mimicai-synthetic` | - |
 
 生成阶段时长按 `outputTokens / generationSpeed` 计算；缺少 usage 时根据响应内容估算输出 token。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
+
+任务与监控执行器会把配置的 `expectedLatencyMs`、`expectedGenerationSpeed` 显式写入上述请求头；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
 
 示例：
 
@@ -354,7 +362,7 @@ curl -N "http://localhost:8451/v1/chat/completions?cassette=openai-chat-demo&lat
 - `/v1/messages`
 - `/v1beta/models/*`（Gemini `generateContent` / `streamGenerateContent`）
 
-响应头会返回本次使用的 cassette、协议、entry、请求 ID、延迟、生成速度与输出 token 等诊断信息。
+响应头会返回数据来源、协议、请求 ID、延迟、生成速度与输出 token 等诊断信息；cassette 回放额外返回 cassette、version 与 entry，合成回放则返回 `x-mimicai-source: synthetic`。
 
 ## 网关测试与报告
 

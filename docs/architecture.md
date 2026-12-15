@@ -8,7 +8,7 @@ MimicAI 是一个部署在 AI 网关上游位置的录制回放模拟器，也�
 
 它解决四类问题：
 
-1. **稳定模拟 AI 上游**：按录制的请求、响应与 usage 回放各 AI 协议，并通过固定的延迟、生成速度和吞吐速度控制返回节奏。
+1. **稳定模拟 AI 上游**：按录制的请求、响应与 usage 回放各 AI 协议，也支持通用 Prompt 由协议适配器合成合法响应，并通过固定的延迟、生成速度和吞吐速度控制返回节奏。
 2. **测量目标网关**：MimicAI 主动向目标网关发送请求，目标网关再把上游指向 MimicAI，从而隔离真实模型服务，测量网关自身的鉴权、路由、排队、转发与流处理能力。
 3. **执行单次或定时测试**：按固定请求数、并发、预热与基础探测生成可实时查看和导出的报告。
 4. **持续观测网关状态**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、延迟与速度。
@@ -106,7 +106,7 @@ packages/server/source/
     cassette/   回放数据集与条目
     dataset/    官方仓库索引、内置安装、刷新、上传
     profile/    延迟与生成速度预设
-    replay/     请求匹配、回放计划、数据面即时基础响应
+    replay/     请求匹配、cassette 与合成回放计划、数据面即时基础响应
     execution/  ExecutionTarget、HTTP 执行、基础探测、指标计算
     task/       测试任务定义、Cron 时间计算、引用校验
     runner/     运行快照、并发执行、逐请求落库、统一调度器
@@ -159,7 +159,7 @@ interface ExecutionTarget {
 }
 ```
 
-`ExecutionTarget` 是单次请求的中性快照。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。
+`ExecutionTarget` 是单次请求的中性快照。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。`expectedLatencyMs` 与 `expectedGenerationSpeed` 是本次执行的节奏期望来源；执行器会在每条正式请求上通过 `x-mimicai-latency-ms` 与 `x-mimicai-generation-speed` 显式发送它们，确保自定义值或修改后的时延预设同时作用于模拟上游和报告扣减，而不是数据面继续使用默认节奏。
 
 统一执行结果 `ExecutedRequest` 包含：
 
@@ -168,6 +168,15 @@ interface ExecutionTarget {
 - 响应：`statusCode`、`responseBytes`、`ok`、`errorCode`；
 - 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`outputTokens`、`generationSpeed`、`throughputSpeed`；
 - 扩展诊断：`details`。
+
+### 回放来源与协议合成
+
+任务与实时监控有两种正式请求来源，二者共享同一条目标网关链路与同一套节点控制：
+
+1. **cassette 回放**：选择测试数据时发送 `x-mimicai-cassette`，按协议、请求内容、模型与会话游标匹配录制 entry，并按录制 usage 回放。未匹配时继续保持 `x-mimicai-on-miss` 定义的 `404` 或最近条目行为。
+2. **通用 Prompt 合成回放**：未选择测试数据时，执行器通过 `ProtocolAdapter.buildTaskRequest()` 构造协议请求，并携带 `x-mimicai-synthetic: 1`。回放数据面识别该标记后调用同一适配器的 `buildSyntheticResponse()`，返回该协议合法的 JSON 或 SSE 响应与 usage，再经过 profile、请求级覆盖、延迟和生成速度调度。
+
+合成回放不会伪造 cassette、version 或 entry 响应头，而是返回 `x-mimicai-source: synthetic`。只有携带 `x-mimicai-synthetic: 1` 且未指定 cassette 的请求才进入合成分支；缺少该标记且未匹配的普通请求仍返回 `NO_MATCHING_ENTRY`，避免静默吞掉错误请求。四种内置协议均覆盖 JSON 与 SSE 合成响应，任务和实时监控的无 cassette 流程由 `synthetic-replay.test.ts` 端到端验证。
 
 ### 测试任务执行流水
 
@@ -214,6 +223,7 @@ interface ProtocolAdapter {
   buildTaskRequest(input: TaskRequestInput): TaskRequest
   buildBaselineRequest(input: BaselineRequestInput): BaselineRequest
   buildBaselineResponse(input: BaselineInput): BaselineResponse
+  buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
 }
 ```
@@ -231,13 +241,14 @@ interface ProtocolAdapter {
 - `normalizePath()` 归一化流式与非流式路径；
 - `buildTaskRequest()` 合并录制请求与 `protocolConfig`；
 - `buildRequestHeaders()` 生成协议对应的 API Key 鉴权头；
-- `buildBaselineRequest()` 与 `buildBaselineResponse()` 生成最小合法探测报文。
+- `buildBaselineRequest()` 与 `buildBaselineResponse()` 生成最小合法探测报文；
+- `buildSyntheticResponse()` 为通用 Prompt 生成符合协议的合法 JSON 或 SSE 响应与 usage。
 
 新增协议流程：
 
 1. 在 `protocols/definitions/` 实现 `ProtocolAdapter`。
 2. 登记到 `BUILTIN_ADAPTERS`。
-3. 添加请求构造、鉴权、最小响应和协议路径测试。
+3. 添加请求构造、鉴权、最小探测响应、通用合成响应和协议路径测试。
 4. 添加对应测试数据并执行 `pnpm run data:build`。
 
 约束：
@@ -295,6 +306,7 @@ next = previousGrid + interval
 4. 手动“立即采样”只执行一次即时作业，不移动已启用的自动网格。
 5. 停用后不再自动采样，重新启用会把下一次采样对齐到当前时间并重置基线。
 6. 修改目标、协议、路径、模型、cassette、流式方式或基础探测次数时，重置旧基线；已有历史样本不改写。
+7. 监控与任务一样支持通用 Prompt；未选择 cassette 时按当前协议合成合法响应并应用监控配置的期望节奏。
 
 ### 监控基础探测
 
@@ -524,6 +536,7 @@ data/
 - 「下一步」只校验当前步骤字段。
 - 最终提交校验全部字段；若失败，自动切到首个含错误字段的步骤并聚焦错误项。
 - 网关、协议、模型、测试数据、时延预设联动时自动清理不兼容选择。
+- 新建任务或监控时，默认协议优先选择当前网关支持的 `openai-chat`；若不支持，再取该网关的第一个协议入口，切换网关时同样遵循此规则。
 
 ### 导航与页面职责
 
@@ -592,7 +605,10 @@ data/
 | 50 | 服务停机或超时不补发积压请求 | 固定网格调度 | `nextGridTime()`、`reconcileSchedules()`、监控测试 |
 | 51 | 目标解析失败不能伪造请求样本 | 监控失败语义 | `recordTargetError()`、`monitor.test.ts` 专项测试 |
 | 52 | 监控样本按留存期清理并可配置 | 留存设计 | `MIMICAI_MONITOR_RETENTION_DAYS`、`cleanupExpired()`、留存测试 |
-| 53 | 整体设计沉淀为设计文档且每次部分交付单独提交 | 文档与交付规范 | `docs/architecture.md`、需求矩阵、分阶段 Git 提交 |
+| 53 | 前面全部需求逐项复核并沉淀为设计文档，每个独立部分单独提交 | 文档与交付规范 | `docs/architecture.md`、需求矩阵、按功能拆分的 Git 提交 |
+| 54 | 不选择测试数据时，通用 Prompt 也必须可用 | 回放来源与协议合成 | `buildSyntheticResponse()`、`x-mimicai-synthetic: 1`、`synthetic-replay.test.ts` |
+| 55 | 任务和监控配置的期望节奏必须真实作用于模拟数据面 | 统一请求执行 | 执行器显式发送 `x-mimicai-latency-ms`、`x-mimicai-generation-speed`；合成回放端到端测试校验延迟与生成速度 |
+| 56 | 新建任务和监控应优先生成可直接使用的协议默认值 | 控制台分步表单 | `gatewayDefaultProtocol()`：优先 `openai-chat`，否则第一个网关入口 |
 
 ## 14. 架构约束与迭代检查表
 
@@ -607,6 +623,8 @@ data/
 - [ ] 运行时不为已删除的旧路由、旧字段或旧页面保留静默兼容层。
 - [ ] API Key 永不出现在查询结果、快照、日志或导出中。
 - [ ] 基础探测继续复用正式协议路径与 `x-mimicai-baseline: 1`。
+- [ ] 通用 Prompt 继续经过 `ProtocolAdapter.buildSyntheticResponse()` 与 `x-mimicai-synthetic: 1`，不新增空接口或静默吞掉未匹配请求。
+- [ ] 执行器必须继续把期望延迟和生成速度显式传给回放数据面，保证模拟节奏与报告扣减一致。
 - [ ] 监控目标解析失败只记录状态，不创建伪造样本。
 - [ ] 表格、弹窗、标签、状态和操作继续使用 common 组件与交互规则。
 - [ ] 新功能补充服务端测试、控制台类型检查或真实浏览器回归。
