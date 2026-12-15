@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net'
 import { performance } from 'node:perf_hooks'
 
 import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
+import { resolveTiming } from '@helpers/timing'
 import type { SseEvent, TimingResolution } from '@helpers/types'
 import { scheduleEvents } from '@modules/replay/plan'
 import { getProtocolAdapter } from '@root/protocols'
@@ -166,6 +167,48 @@ describe('configured replay timing stability', () => {
       TIMING,
       (event) => singleToken.find((item) => item.data === event.data)?.weight ?? 0,
     ).map((event) => event.atMs)).toEqual([50, 50, 110])
+  })
+
+  it('preserves fractional milliseconds in resolved timing and event schedules', () => {
+    const resolved = resolveTiming({
+      profile: {
+        name: 'fractional',
+        latencyMs: 10.25,
+        generationSpeed: 7,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
+      },
+      defaults: TIMING,
+      usage: {
+        inputUnits: 3,
+        outputUnits: 5,
+        totalUnits: 8,
+      },
+      fallbackText: '',
+      seed: 'fractional-timing',
+    })
+    expect(resolved.latencyMs).toBe(10.25)
+    expect(resolved.generationMs).toBeCloseTo(714.2857142857, 9)
+    expect(resolved.totalMs).toBeCloseTo(724.5357142857, 9)
+
+    const planned = scheduleEvents(
+      [
+        { data: 'meta' },
+        { data: 'token-a' },
+        { data: 'token-b' },
+        { data: 'token-c' },
+        { data: 'done' },
+      ],
+      {
+        ...TIMING,
+        latencyMs: 10.25,
+        generationMs: 0.75,
+        totalMs: 11,
+      },
+      (event) => event.data.startsWith('token-') ? 1 : 0,
+    )
+
+    expect(planned.map((event) => event.atMs)).toEqual([10.25, 10.25, 10.625, 11, 11])
   })
 
   it('drains complete SSE frames incrementally without losing a partial frame', () => {

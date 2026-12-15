@@ -96,7 +96,7 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
     return events.map((event, index) => ({
       atMs: index === 0
         ? timing.latencyMs
-        : timing.latencyMs + Math.round((index / (events.length - 1)) * timing.generationMs),
+        : timing.latencyMs + (index / (events.length - 1)) * timing.generationMs,
       frame: formatSseEvents(event),
     }))
   }
@@ -117,10 +117,10 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
     } else if (remainingWeight <= 0) {
       // 只有一个内容帧时，后续收尾帧仍撑满配置的生成阶段，
       // 保证客户端测得的总生成速度与设置一致。
-      atMs = timing.latencyMs + Math.round(timing.generationMs)
+      atMs = timing.latencyMs + timing.generationMs
     } else {
       const ratio = Math.min(1, Math.max(0, (cumulative - firstUnitWeight) / remainingWeight))
-      atMs = timing.latencyMs + Math.round(ratio * timing.generationMs)
+      atMs = timing.latencyMs + ratio * timing.generationMs
     }
     atMs = Math.max(lastAt, atMs)
     lastAt = atMs

@@ -51,7 +51,7 @@ export function resolveTiming(input: ResolveTimingInput): TimingResolution {
   const generationMs = (outputUnits / effectiveGenerationSpeed) * 1000
 
   return {
-    latencyMs: Math.round(effectiveLatency),
+    latencyMs: effectiveLatency,
     generationSpeed: effectiveGenerationSpeed,
     latencyJitter,
     generationSpeedJitter,
@@ -62,6 +62,6 @@ export function resolveTiming(input: ResolveTimingInput): TimingResolution {
         : input.profile.name,
     outputUnits,
     generationMs,
-    totalMs: Math.round(effectiveLatency + generationMs),
+    totalMs: effectiveLatency + generationMs,
   }
 }
