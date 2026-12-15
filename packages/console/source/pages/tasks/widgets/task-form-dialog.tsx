@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  TriangleAlertIcon,
+} from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { getErrorMessage } from '@taicode/common-base/error'
@@ -321,17 +325,6 @@ function parseJitter(value: string, label: string): number {
   return parsed
 }
 
-function modeLabel(mode: TaskMode): string {
-  switch (mode) {
-    case 'manual':
-      return '手动'
-    case 'once':
-      return '单次'
-    case 'cron':
-      return 'Cron 定时'
-  }
-}
-
 function scheduleLabel(values: TaskFormValues): string {
   if (values.mode === 'once') {
     return values.runAt === '' ? '单次 · 未设置时间' : `单次 · ${values.runAt.replace('T', ' ')}`
@@ -340,6 +333,43 @@ function scheduleLabel(values: TaskFormValues): string {
     return `Cron · ${values.cron.trim() || '未填写表达式'}`
   }
   return '手动触发'
+}
+
+interface SummaryGroupProps {
+  readonly title: string
+  readonly children: ReactNode
+}
+
+function SummaryGroup(props: SummaryGroupProps) {
+  return (
+    <section className="min-w-0">
+      <h5 className="text-ui-xs font-semibold text-foreground">{props.title}</h5>
+      <dl className="mt-2 space-y-1.5 border-t border-border pt-2.5">
+        {props.children}
+      </dl>
+    </section>
+  )
+}
+
+interface SummaryRowProps {
+  readonly label: string
+  readonly mono?: boolean
+  readonly children: ReactNode
+}
+
+function SummaryRow(props: SummaryRowProps) {
+  return (
+    <div className="grid min-w-0 grid-cols-[4.75rem_minmax(0,1fr)] gap-3">
+      <dt className="text-ui-2xs leading-5 text-muted-foreground">{props.label}</dt>
+      <dd
+        className={props.mono
+          ? 'min-w-0 break-all font-mono text-ui-xs leading-5 text-foreground'
+          : 'min-w-0 break-words text-ui-xs leading-5 text-foreground'}
+      >
+        {props.children}
+      </dd>
+    </div>
+  )
 }
 
 export function TaskFormDialog(props: TaskFormDialogProps) {
@@ -415,6 +445,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const step = steps.current
   const lastStep = steps.last
   const currentStep = steps.currentStep
+  const formScrollRef = useRef<HTMLDivElement>(null)
+  const currentStepErrors = currentStep.fields
+    .map((field) => form.getFieldState(field, form.formState).error?.message)
+    .filter((message): message is string => message !== undefined)
   const gatewayEndpointId = values.gatewayEndpointId
   const cassetteId = values.cassetteId
   const timingProfileId = values.timingProfileId
@@ -445,6 +479,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     && !profiles.some((item) => item.id === timingProfileId)
   const selectedCassette = compatibleCassettes.find((item) => item.id === cassetteId)
   const selectedProfile = profiles.find((item) => item.id === timingProfileId)
+
+  useEffect(() => {
+    if (!open || formScrollRef.current === null) return
+    formScrollRef.current.scrollTop = 0
+  }, [open, step])
 
   const changeProfile = (value: string) => {
     const selected = profiles.find((item) => item.id === value)
@@ -591,10 +630,18 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
         <DialogBody className="flex min-h-0 flex-col overflow-hidden p-0">
           <form id={formId} className="flex h-full min-h-0 flex-col" onSubmit={handleFormSubmit}>
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            <div ref={formScrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
               {submitError === null ? null : (
                 <Alert variant="destructive" className="mb-4">
                   <AlertDescription>{submitError}</AlertDescription>
+                </Alert>
+              )}
+              {currentStepErrors.length === 0 ? null : (
+                <Alert variant="destructive" className="mb-4">
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    当前步骤有 {currentStepErrors.length} 项需要修正：{currentStepErrors[0]}
+                  </AlertDescription>
                 </Alert>
               )}
               {!editing && gateways.length === 0 ? (
@@ -703,26 +750,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </div>
                   <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
-
-                <Alert variant="muted">
-                  <AlertDescription>
-                    <div className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求预览</div>
-                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <span className="shrink-0 font-mono text-ui-xs font-semibold text-foreground">
-                        POST
-                      </span>
-                      <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">
-                        {selectedEndpoint?.baseUrl ?? '选择网关入口后显示地址'}
-                      </code>
-                      <span className="shrink-0 text-ui-xs text-muted-foreground">
-                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-ui-xs text-muted-foreground">
-                      具体路径、请求体与鉴权头由 {selectedProtocol?.title ?? '当前协议'} 的代码适配器生成。
-                    </p>
-                  </AlertDescription>
-                </Alert>
               </div>
 
               <div className={step === 2 ? 'space-y-4' : 'hidden'}>
@@ -1126,86 +1153,86 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 </div>
 
                 <div className="border-t border-border pt-4">
-                  <h4 className="mb-3 text-ui-sm font-semibold text-foreground">配置核对</h4>
-                  <div className="rounded-(--radius-ui-md) bg-muted/45 px-4 py-3.5">
-                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">任务</dt>
-                        <dd className="mt-0.5 break-words text-ui-xs font-medium text-foreground">
-                          {values.name.trim() || '未填写'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">网关入口与模型</dt>
-                        <dd className="mt-0.5 break-all font-mono text-ui-xs text-foreground">
-                          {selectedGateway?.name ?? '未选择网关'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {selectedEndpoint?.baseUrl ?? '未选择入口'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {selectedProtocol?.title ?? '未选择协议'}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {values.model.trim() || '未填写'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">鉴权与响应</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {apiKeySummary} · {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {cassetteId === ''
-                            ? '通用 Prompt'
-                            : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {selectedProfile === undefined ? '自定义' : `时延预设 · ${selectedProfile.name}`}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          {values.expectedLatencyMs.trim() === '' ? '-' : formatMs(Number(values.expectedLatencyMs))}
-                          {' ± '}
-                          {values.expectedLatencyJitter.trim() === ''
-                            ? '-'
-                            : formatPercent(Number(values.expectedLatencyJitter))}
-                          {' / '}
-                          {values.expectedGenerationSpeed.trim() === ''
-                            ? '-'
-                            : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
-                          {' ± '}
-                          {values.expectedGenerationSpeedJitter.trim() === ''
-                            ? '-'
-                            : formatPercent(Number(values.expectedGenerationSpeedJitter))}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">负载与超时</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {turbo
-                            ? `Turbo · ${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
-                            : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`}
-                          <span className="mx-1.5 text-muted-foreground">·</span>
-                          预热 {values.warmupRequests || '0'} · {values.timeoutMs || '-'} ms
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">基础延迟探测</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {Number(values.baselineRequests) > 0
-                            ? '批次开始前探测一次'
-                            : '不执行基线探测'}
-                        </dd>
-                      </div>
-                      <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">调度</dt>
-                        <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {modeLabel(mode)} · {scheduleLabel(values)} · {enabled ? '已启用' : '已停用'}
-                        </dd>
-                      </div>
-                    </dl>
+                  <div className="mb-4">
+                    <h4 className="text-ui-sm font-semibold text-foreground">配置核对</h4>
+                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                      确认测量对象、模拟内容与执行计划后提交任务。
+                    </p>
+                  </div>
+                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                    <SummaryGroup title="测量对象">
+                      <SummaryRow label="任务">{values.name.trim() || '未填写'}</SummaryRow>
+                      <SummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</SummaryRow>
+                      <SummaryRow label="协议入口" mono>
+                        {selectedEndpoint?.baseUrl ?? '未选择入口'}
+                      </SummaryRow>
+                      <SummaryRow label="协议与模型">
+                        {selectedProtocol?.title ?? '未选择协议'}
+                        <span className="mx-1.5 text-muted-foreground">·</span>
+                        <code className="font-mono">{values.model.trim() || '未填写'}</code>
+                      </SummaryRow>
+                      <SummaryRow label="鉴权">{apiKeySummary}</SummaryRow>
+                    </SummaryGroup>
+
+                    <SummaryGroup title="模拟内容">
+                      <SummaryRow label="请求内容">
+                        {cassetteId === ''
+                          ? '通用 Prompt'
+                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
+                      </SummaryRow>
+                      <SummaryRow label="响应方式">
+                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
+                      </SummaryRow>
+                      <SummaryRow label="时延预设">
+                        {selectedProfile?.name ?? '自定义'}
+                      </SummaryRow>
+                      <SummaryRow label="基准延迟">
+                        {values.expectedLatencyMs.trim() === ''
+                          ? '-'
+                          : formatMs(Number(values.expectedLatencyMs))}
+                        {' ± '}
+                        {values.expectedLatencyJitter.trim() === ''
+                          ? '-'
+                          : formatPercent(Number(values.expectedLatencyJitter))}
+                      </SummaryRow>
+                      <SummaryRow label="生成速度">
+                        {values.expectedGenerationSpeed.trim() === ''
+                          ? '-'
+                          : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
+                        {' ± '}
+                        {values.expectedGenerationSpeedJitter.trim() === ''
+                          ? '-'
+                          : formatPercent(Number(values.expectedGenerationSpeedJitter))}
+                      </SummaryRow>
+                    </SummaryGroup>
+
+                    <SummaryGroup title="执行计划">
+                      <SummaryRow label="负载模式">
+                        {turbo ? 'Turbo 阶梯压测' : '固定并发'}
+                      </SummaryRow>
+                      <SummaryRow label="并发与规模">
+                        {turbo
+                          ? `${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
+                          : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`}
+                      </SummaryRow>
+                      <SummaryRow label="预热与超时">
+                        预热 {values.warmupRequests.trim() === '' ? '-' : values.warmupRequests}
+                        {' · '}
+                        {values.timeoutMs || '-'} ms
+                      </SummaryRow>
+                      <SummaryRow label="基础探测">
+                        {Number(values.baselineRequests) > 0
+                          ? '批次开始前探测一次'
+                          : '不执行基线探测'}
+                      </SummaryRow>
+                    </SummaryGroup>
+
+                    <SummaryGroup title="调度">
+                      <SummaryRow label="触发方式">{scheduleLabel(values)}</SummaryRow>
+                      <SummaryRow label="生效状态">
+                        {enabled ? '已启用' : '已停用'}
+                      </SummaryRow>
+                    </SummaryGroup>
                   </div>
                 </div>
               </div>
@@ -1231,7 +1258,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           ) : null}
           {step < lastStep ? (
             <Button type="button" size="sm" onClick={() => { void goNext() }}>
-              下一步
+              下一步：{TASK_STEPS[step + 1]?.label}
               <ChevronRightIcon />
             </Button>
           ) : (
