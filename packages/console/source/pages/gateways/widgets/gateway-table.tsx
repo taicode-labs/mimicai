@@ -11,8 +11,8 @@ import {
   GatewayProtocolsReference,
   GatewayReference,
 } from '@root/base/reference'
+import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
-import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { formatDate } from '@taicode/common-base/datetime'
 
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
@@ -47,11 +47,19 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
-              {gateway.name}
-            </h3>
+            <GatewayReference
+              name={gateway.name}
+              description={gateway.description?.trim() || '未填写网关说明'}
+              fields={[
+                { label: '网关标识', value: gateway.id, mono: true },
+                { label: '默认模型', value: gateway.defaultModel ?? '未配置', mono: gateway.defaultModel !== null },
+                { label: '更新时间', value: formatDate(gateway.updatedTime) },
+              ]}
+            />
             {gateway.builtIn ? (
-              <span className="text-ui-2xs text-muted-foreground">内置</span>
+              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
+                内置
+              </StatusText>
             ) : null}
           </div>
           {gateway.description === null || gateway.description.trim() === '' ? null : (
@@ -76,21 +84,12 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
         <MobileMetric
           label="默认模型"
           value={gateway.defaultModel ?? '未配置'}
+          detail={`MimicAI 上游 ${gateway.mimicaiBaseUrl ?? '未配置'}`}
           mono={gateway.defaultModel !== null}
         />
         <MobileMetric
-          label="MimicAI 上游"
-          value={gateway.mimicaiBaseUrl ?? '未配置'}
-          mono={gateway.mimicaiBaseUrl !== null}
-        />
-        <MobileMetric
-          label="关联任务"
-          value={`${gateway.taskCount} 个`}
-          mono
-        />
-        <MobileMetric
-          label="实时监控"
-          value={`${gateway.monitorCount} 个`}
+          label="关联资源"
+          value={`${gateway.taskCount} 任务 · ${gateway.monitorCount} 监控`}
           mono
         />
       </MobileMetricGrid>
@@ -102,19 +101,23 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
         {gateway.builtIn ? (
           <span className="shrink-0 text-ui-xs text-muted-foreground">系统保护</span>
         ) : (
-          <ListActions>
-            <ListAction
-              icon={<PencilIcon />}
-              label="编辑"
-              onClick={() => props.onEdit(gateway)}
-            />
-            <ListAction
-              icon={<Trash2Icon />}
-              label="删除"
-              tone="danger"
-              onClick={() => props.onDelete(gateway)}
-            />
-          </ListActions>
+          <TableRowActions
+            menuLabel={`更多网关操作：${gateway.name}`}
+            primary={{
+              icon: <PencilIcon />,
+              label: '编辑',
+              onClick: () => props.onEdit(gateway),
+            }}
+            actions={[
+              {
+                key: 'delete',
+                icon: <Trash2Icon />,
+                label: '删除',
+                tone: 'danger',
+                onClick: () => props.onDelete(gateway),
+              },
+            ]}
+          />
         )}
       </MobileListFooter>
     </article>
@@ -129,32 +132,45 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'name',
       header: '网关',
-      minWidth: 210,
+      minWidth: 190,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[280px] items-center gap-1.5">
-          <GatewayReference
-            name={row.name}
-            description={row.description ?? '目标网关引用'}
-            fields={[
-              { label: '网关标识', value: row.id, mono: true },
-              {
-                label: 'MimicAI 上游',
-                value: row.mimicaiBaseUrl ?? '未配置',
-                mono: row.mimicaiBaseUrl !== null,
-              },
-            ]}
-          />
-          {row.builtIn ? (
-            <span className="shrink-0 text-ui-2xs text-muted-foreground">内置</span>
-          ) : null}
+        <div className="flex min-w-0 max-w-[260px] flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <GatewayReference
+              name={row.name}
+              description={row.description?.trim() || '未填写网关说明'}
+              fields={[
+                { label: '网关标识', value: row.id, mono: true },
+                {
+                  label: 'MimicAI 上游',
+                  value: row.mimicaiBaseUrl ?? '未配置',
+                  mono: row.mimicaiBaseUrl !== null,
+                },
+                { label: '更新时间', value: formatDate(row.updatedTime) },
+              ]}
+            />
+            {row.builtIn ? (
+              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
+                内置
+              </StatusText>
+            ) : null}
+          </div>
+          {row.description === null || row.description.trim() === '' ? null : (
+            <span
+              className="block max-w-full truncate text-ui-xs text-muted-foreground"
+              title={row.description}
+            >
+              {row.description}
+            </span>
+          )}
         </div>
       ),
     },
     {
       key: 'endpoints',
-      header: '支持的协议',
-      minWidth: 230,
+      header: '协议入口',
+      minWidth: 174,
       sortValue: (row) => row.endpoints.map((item) => item.protocol).join(','),
       cell: (row) => (
         <GatewayProtocolsReference
@@ -170,13 +186,13 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'model',
       header: '默认模型',
-      minWidth: 170,
+      minWidth: 140,
       sortValue: (row) => row.defaultModel ?? '',
       cell: (row) => row.defaultModel === null ? (
-        <span className="text-ui-xs text-muted-foreground">未配置</span>
+        <StatusText tone="neutral">未配置</StatusText>
       ) : (
         <span
-          className="block max-w-[180px] truncate font-mono text-ui-xs text-foreground/80"
+          className="block max-w-[150px] truncate font-mono text-ui-xs text-foreground/80"
           title={row.defaultModel}
         >
           {row.defaultModel}
@@ -186,12 +202,36 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'status',
       header: 'API Key',
-      minWidth: 108,
+      minWidth: 96,
       sortValue: (row) => row.apiKeySet ? '1' : '0',
       cell: (row) => (
         <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
           {row.apiKeySet ? '已配置' : '未配置'}
         </StatusText>
+      ),
+    },
+    {
+      key: 'resources',
+      header: '关联资源',
+      minWidth: 114,
+      sortValue: (row) => row.taskCount * 10_000 + row.monitorCount,
+      cell: (row) => (
+        <span className="whitespace-nowrap text-ui-xs text-muted-foreground">
+          <span className="font-mono tabular-nums text-foreground">{row.taskCount}</span> 任务
+          {' · '}
+          <span className="font-mono tabular-nums text-foreground">{row.monitorCount}</span> 监控
+        </span>
+      ),
+    },
+    {
+      key: 'updated',
+      header: '更新时间',
+      minWidth: 110,
+      sortValue: (row) => new Date(row.updatedTime).getTime(),
+      cell: (row) => (
+        <span className="font-mono text-ui-xs text-muted-foreground">
+          {formatDate(row.updatedTime)}
+        </span>
       ),
     },
     {
@@ -206,29 +246,6 @@ export function GatewayTable(props: GatewayTableProps) {
           title={row.mimicaiBaseUrl ?? undefined}
         >
           {row.mimicaiBaseUrl ?? '未配置'}
-        </span>
-      ),
-    },
-    {
-      key: 'updated',
-      header: '更新时间',
-      minWidth: 132,
-      defaultHidden: true,
-      sortValue: (row) => new Date(row.updatedTime).getTime(),
-      cell: (row) => (
-        <span className="font-mono text-ui-xs text-muted-foreground">
-          {formatDate(row.updatedTime)}
-        </span>
-      ),
-    },
-    {
-      key: 'description',
-      header: '描述',
-      minWidth: 220,
-      defaultHidden: true,
-      cell: (row) => (
-        <span className="block max-w-[300px] truncate text-muted-foreground" title={row.description ?? undefined}>
-          {row.description ?? '—'}
         </span>
       ),
     },
@@ -250,26 +267,30 @@ export function GatewayTable(props: GatewayTableProps) {
       cell: (row) => row.builtIn ? (
         <span className="text-ui-xs text-muted-foreground">系统保护</span>
       ) : (
-        <ListActions>
-          <ListAction
-            icon={<PencilIcon />}
-            label="编辑"
-            onClick={() => onEdit(row)}
-          />
-          <ListAction
-            icon={<Trash2Icon />}
-            label="删除"
-            tone="danger"
-            onClick={() => onDelete(row)}
-          />
-        </ListActions>
+        <TableRowActions
+          menuLabel={`更多网关操作：${row.name}`}
+          primary={{
+            icon: <PencilIcon />,
+            label: '编辑',
+            onClick: () => onEdit(row),
+          }}
+          actions={[
+            {
+              key: 'delete',
+              icon: <Trash2Icon />,
+              label: '删除',
+              tone: 'danger',
+              onClick: () => onDelete(row),
+            },
+          ]}
+        />
       ),
     },
   ]
 
   return (
     <DataTable
-      storageKey="gateways"
+      storageKey="gateways-v2"
       filterMode="external"
       columns={columns}
       rows={gateways}
