@@ -49,6 +49,7 @@ export function ProfilesPage(props: WebRouteComponentProps<'profiles', ProfilesL
         .some((value) => value.toLocaleLowerCase().includes(needle))
     ))
   }, [keyword, profiles.profiles])
+  const clearFilters = () => updateSearch({ keyword: '' }, { replace: true })
 
   const openCreate = () => {
     setEditing(null)
@@ -116,7 +117,7 @@ export function ProfilesPage(props: WebRouteComponentProps<'profiles', ProfilesL
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => updateSearch({ keyword: '' }, { replace: true })}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -156,6 +157,8 @@ export function ProfilesPage(props: WebRouteComponentProps<'profiles', ProfilesL
         profiles={filtered}
         totalCount={profiles.profiles.length}
         loading={profiles.loading}
+        filtering={keyword.trim() !== ''}
+        onClearFilters={clearFilters}
         onEdit={openEdit}
         onDelete={setDeleting}
         onCreate={openCreate}

@@ -57,6 +57,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     return tasks.tasks.filter((task) => {
       if (mode !== undefined && task.mode !== mode) return false
       if (needle === '') return true
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === task.protocol)?.title ?? ''
       return [
         task.name,
         task.description ?? '',
@@ -64,13 +65,17 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         task.path,
         task.model,
         task.protocol,
+        protocolTitle,
         task.cassetteName ?? '',
         task.timingProfileName ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [keyword, mode, tasks.tasks])
+  }, [keyword, mode, tasks.protocols, tasks.tasks])
 
   const filtering = keyword.trim() !== '' || mode !== undefined
+  const clearFilters = () => {
+    updateSearch({ mode: undefined, keyword: '' }, { replace: true })
+  }
 
   function openCreate() {
     setEditing(null)
@@ -184,9 +189,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => {
-                updateSearch({ mode: undefined, keyword: '' }, { replace: true })
-              }}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -232,6 +235,8 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         protocols={tasks.protocols}
         totalCount={tasks.tasks.length}
         loading={tasks.loading}
+        filtering={filtering}
+        onClearFilters={clearFilters}
         runningTaskId={runningTaskId}
         onRun={(task) => { void runNow(task) }}
         onCopy={openCopy}

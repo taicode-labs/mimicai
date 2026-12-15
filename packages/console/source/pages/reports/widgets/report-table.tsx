@@ -2,6 +2,7 @@ import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -37,6 +38,8 @@ interface ReportTableProps {
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly cancellingId: string | null
   readonly onView: (run: TestRunView) => void
   readonly onCancel: (run: TestRunView) => void
@@ -186,7 +189,17 @@ function ReportMobileItem(props: ReportMobileItemProps) {
 }
 
 export function ReportTable(props: ReportTableProps) {
-  const { runs, protocols, totalCount, loading, cancellingId, onView, onCancel } = props
+  const {
+    runs,
+    protocols,
+    totalCount,
+    loading,
+    filtering,
+    onClearFilters,
+    cancellingId,
+    onView,
+    onCancel,
+  } = props
   const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
   const columns: readonly DataTableColumn<TestRunView>[] = [
@@ -222,7 +235,12 @@ export function ReportTable(props: ReportTableProps) {
       key: 'experiment',
       header: '实验与请求',
       minWidth: 216,
-      sortValue: (row) => `${row.gatewayName}:${row.config.protocol}:${row.config.model}:${row.config.cassetteName ?? ''}`,
+      sortValue: (row) => [
+        row.gatewayName,
+        protocolById.get(row.config.protocol)?.title ?? row.config.protocol,
+        row.config.model,
+        row.config.cassetteName ?? '',
+      ].join(':'),
       cell: (row) => (
         <div className="flex min-w-0 max-w-[216px] flex-col items-start gap-0.5">
           <div className="flex min-w-0 max-w-full items-center gap-2">
@@ -506,7 +524,9 @@ export function ReportTable(props: ReportTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="测试报告" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"

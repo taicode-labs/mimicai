@@ -381,7 +381,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
       minWidth: 184,
       defaultHidden: true,
       sortValue: (row) => row.protocol,
-      filterValue: (row) => row.protocol,
+      filterValue: (row) => [row.protocol, protocolTitle ?? ''].join(' '),
       cell: (row) => (
         <ProtocolReference
           protocol={row.protocol}

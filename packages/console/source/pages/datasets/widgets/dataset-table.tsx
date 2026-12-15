@@ -2,6 +2,7 @@ import { ArrowRightIcon, DatabaseIcon, DownloadIcon, RefreshCwIcon, Trash2Icon }
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -22,6 +23,8 @@ interface DatasetTableProps {
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly busyDatasetId: string | null
   readonly onInstall: (dataset: DatasetView) => void
   readonly onDelete: (dataset: DatasetView) => void
@@ -171,7 +174,17 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
 }
 
 export function DatasetTable(props: DatasetTableProps) {
-  const { datasets, protocols, totalCount, loading, busyDatasetId, onInstall, onDelete } = props
+  const {
+    datasets,
+    protocols,
+    totalCount,
+    loading,
+    filtering,
+    onClearFilters,
+    busyDatasetId,
+    onInstall,
+    onDelete,
+  } = props
   const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
   function installAction(row: DatasetView) {
@@ -446,7 +459,9 @@ export function DatasetTable(props: DatasetTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="测试数据" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<DatabaseIcon />}
           title="没有可用的测试数据"

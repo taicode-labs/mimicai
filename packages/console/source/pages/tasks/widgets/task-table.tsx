@@ -2,6 +2,7 @@ import { CopyIcon, ListChecksIcon, PencilIcon, PlayIcon, Trash2Icon } from 'luci
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -31,6 +32,8 @@ interface TaskTableProps {
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly runningTaskId: string | null
   readonly onRun: (task: TestTaskView) => void
   readonly onCopy: (task: TestTaskView) => void
@@ -212,6 +215,8 @@ export function TaskTable(props: TaskTableProps) {
     protocols,
     totalCount,
     loading,
+    filtering,
+    onClearFilters,
     runningTaskId,
     onRun,
     onCopy,
@@ -248,7 +253,12 @@ export function TaskTable(props: TaskTableProps) {
       key: 'experiment',
       header: '实验与请求',
       minWidth: 250,
-      sortValue: (row) => `${row.gatewayName}:${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
+      sortValue: (row) => [
+        row.gatewayName,
+        protocolById.get(row.protocol)?.title ?? row.protocol,
+        row.model,
+        row.cassetteName ?? '',
+      ].join(':'),
       cell: (row) => (
         <div className="flex min-w-0 max-w-[250px] flex-col items-start gap-0.5">
           <div className="flex min-w-0 max-w-full items-center gap-2">
@@ -484,7 +494,9 @@ export function TaskTable(props: TaskTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="测试任务" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<ListChecksIcon />}
           title="还没有测试任务"

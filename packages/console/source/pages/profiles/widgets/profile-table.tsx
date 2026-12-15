@@ -2,6 +2,7 @@ import { GaugeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -22,6 +23,8 @@ interface ProfileTableProps {
   readonly profiles: readonly TimingProfile[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly onEdit: (profile: TimingProfile) => void
   readonly onDelete: (profile: TimingProfile) => void
   readonly onCreate: () => void
@@ -92,7 +95,16 @@ function ProfileMobileItem(props: ProfileMobileItemProps) {
 }
 
 export function ProfileTable(props: ProfileTableProps) {
-  const { profiles, totalCount, loading, onEdit, onDelete, onCreate } = props
+  const {
+    profiles,
+    totalCount,
+    loading,
+    filtering,
+    onClearFilters,
+    onEdit,
+    onDelete,
+    onCreate,
+  } = props
 
   const columns: readonly DataTableColumn<TimingProfile>[] = [
     {
@@ -219,7 +231,9 @@ export function ProfileTable(props: ProfileTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="时延预设" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<GaugeIcon />}
           title="还没有时延预设"

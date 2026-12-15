@@ -3,9 +3,11 @@ import {
   DataTableSummary,
 } from '@taicode/common-web/components/data-table'
 import type { DataTableProps } from '@taicode/common-web/components/data-table'
+import { Empty } from '@taicode/common-web/components'
 import { SkeletonList } from '@taicode/common-web/components/loading-skeleton'
 import { SurfaceCard } from '@taicode/common-web/components/surface-card'
 import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
+import { SearchXIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 export type {
@@ -83,6 +85,27 @@ export function DataTable<T>(props: MimicaiDataTableProps<T>) {
         <DataTableSummary total={summaryTotal ?? rows.length} visible={rows.length} />
       ) : null}
     </SurfaceCard>
+  )
+}
+
+interface FilteredEmptyProps {
+  readonly entity: string
+  readonly onClearFilters: () => void
+}
+
+export function FilteredEmpty(props: FilteredEmptyProps) {
+  return (
+    <Empty
+      icon={<SearchXIcon />}
+      title={`没有匹配的${props.entity}`}
+      description="当前关键词或筛选条件没有结果，调整条件或清除筛选后再试。"
+      action={{
+        icon: <XIcon />,
+        label: '清除筛选',
+        variant: 'outline',
+        onClick: props.onClearFilters,
+      }}
+    />
   )
 }
 

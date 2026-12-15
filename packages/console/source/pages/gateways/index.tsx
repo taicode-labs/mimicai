@@ -44,14 +44,22 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
     if (needle === '') return gateways.gateways
+    const protocolTitleById = new Map(
+      gateways.protocols.map((protocol) => [protocol.id, protocol.title]),
+    )
     return gateways.gateways.filter((gateway) => [
       gateway.name,
       gateway.description ?? '',
       gateway.mimicaiBaseUrl ?? '',
       gateway.defaultModel ?? '',
-      ...gateway.endpoints.flatMap((endpoint) => [endpoint.protocol, endpoint.baseUrl]),
+      ...gateway.endpoints.flatMap((endpoint) => [
+        endpoint.protocol,
+        protocolTitleById.get(endpoint.protocol) ?? '',
+        endpoint.baseUrl,
+      ]),
     ].some((value) => value.toLocaleLowerCase().includes(needle)))
-  }, [gateways.gateways, keyword])
+  }, [gateways.gateways, gateways.protocols, keyword])
+  const clearFilters = () => updateSearch({ keyword: '' }, { replace: true })
 
   function openCreate() {
     setEditing(null)
@@ -124,7 +132,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => updateSearch({ keyword: '' }, { replace: true })}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -165,6 +173,8 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
         protocols={gateways.protocols}
         totalCount={gateways.gateways.length}
         loading={gateways.loading}
+        filtering={keyword.trim() !== ''}
+        onClearFilters={clearFilters}
         onEdit={openEdit}
         onDelete={setDeleting}
         onCreate={openCreate}

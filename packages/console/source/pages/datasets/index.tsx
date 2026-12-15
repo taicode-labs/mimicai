@@ -79,6 +79,14 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   }, [installedOnly, keyword, origin, protocol, rows])
 
   const filtering = keyword.trim() !== '' || origin !== undefined || protocol !== undefined || installedOnly
+  const clearFilters = () => {
+    updateSearch({
+      origin: undefined,
+      protocol: undefined,
+      keyword: '',
+      installed: false,
+    }, { replace: true })
+  }
 
   async function refreshOfficial() {
     setRefreshing(true)
@@ -216,14 +224,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => {
-                updateSearch({
-                  origin: undefined,
-                  protocol: undefined,
-                  keyword: '',
-                  installed: false,
-                }, { replace: true })
-              }}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -285,6 +286,8 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         protocols={data?.protocols ?? EMPTY_PROTOCOLS}
         totalCount={rows.length}
         loading={datasets.loading}
+        filtering={filtering}
+        onClearFilters={clearFilters}
         busyDatasetId={busyDatasetId}
         onInstall={(dataset) => { void install(dataset) }}
         onDelete={setDeleting}

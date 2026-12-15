@@ -61,12 +61,28 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       if (gatewayId !== undefined && run.gatewayId !== gatewayId) return false
       if (status !== undefined && run.status.toLocaleLowerCase() !== status.toLocaleLowerCase()) return false
       if (needle === '') return true
-      return [run.taskName, run.id, run.trigger, run.status, run.gatewayName]
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === run.config.protocol)?.title ?? ''
+      return [
+        run.taskName,
+        run.id,
+        run.trigger,
+        run.status,
+        run.gatewayName,
+        run.config.protocol,
+        protocolTitle,
+      ]
         .some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [gatewayId, keyword, reports.runs, status])
+  }, [gatewayId, keyword, reports.runs, status, tasks.protocols])
 
   const filtering = keyword.trim() !== '' || gatewayId !== undefined || status !== undefined
+  const clearFilters = () => {
+    updateSearch({
+      gateway: undefined,
+      status: undefined,
+      keyword: '',
+    }, { replace: true })
+  }
 
   async function cancelRun(run: TestRunView) {
     setCancellingId(run.id)
@@ -141,13 +157,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => {
-                updateSearch({
-                  gateway: undefined,
-                  status: undefined,
-                  keyword: '',
-                }, { replace: true })
-              }}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -186,6 +196,8 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
         protocols={tasks.protocols}
         totalCount={reports.runs.length}
         loading={reports.loading}
+        filtering={filtering}
+        onClearFilters={clearFilters}
         cancellingId={cancellingId}
         onView={(run) => {
           navigate({

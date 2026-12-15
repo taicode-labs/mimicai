@@ -8,6 +8,7 @@ import {
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -44,6 +45,8 @@ interface MonitorTableProps {
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly samplingId: string | null
   readonly togglingId: string | null
   readonly onView: (monitor: MonitorView) => void
@@ -214,6 +217,8 @@ export function MonitorTable(props: MonitorTableProps) {
     protocols,
     totalCount,
     loading,
+    filtering,
+    onClearFilters,
     samplingId,
     togglingId,
     onView,
@@ -273,7 +278,11 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'scope',
       header: '网关与请求',
       minWidth: 180,
-      sortValue: (row) => `${row.gatewayName}:${row.protocol}:${row.model}`,
+      sortValue: (row) => [
+        row.gatewayName,
+        protocolById.get(row.protocol)?.title ?? row.protocol,
+        row.model,
+      ].join(':'),
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         const requestSummary = requestSummaryLabel(row.streaming, row.cassetteName)
@@ -533,7 +542,9 @@ export function MonitorTable(props: MonitorTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="实时监控" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<RadioTowerIcon />}
           title="还没有实时监控"

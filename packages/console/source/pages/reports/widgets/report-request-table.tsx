@@ -227,7 +227,10 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       minWidth: 184,
       defaultHidden: true,
       sortValue: (row) => row.protocol ?? '',
-      filterValue: (row) => row.protocol ?? '',
+      filterValue: (row) => [
+        row.protocol ?? '',
+        row.protocol === null ? '' : protocolTitle ?? '',
+      ].join(' '),
       cell: (row) => row.protocol === null
         ? <span className="text-muted-foreground">—</span>
         : (

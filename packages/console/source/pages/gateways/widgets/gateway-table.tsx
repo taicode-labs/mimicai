@@ -2,6 +2,7 @@ import { NetworkIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
@@ -22,6 +23,8 @@ interface GatewayTableProps {
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
+  readonly filtering: boolean
+  readonly onClearFilters: () => void
   readonly onEdit: (gateway: GatewayView) => void
   readonly onDelete: (gateway: GatewayView) => void
   readonly onCreate: () => void
@@ -120,7 +123,17 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
 }
 
 export function GatewayTable(props: GatewayTableProps) {
-  const { gateways, protocols, totalCount, loading, onEdit, onDelete, onCreate } = props
+  const {
+    gateways,
+    protocols,
+    totalCount,
+    loading,
+    filtering,
+    onClearFilters,
+    onEdit,
+    onDelete,
+    onCreate,
+  } = props
   const protocolOrder = new Map(protocols.map((protocol, index) => [protocol.id, index]))
 
   const columns: readonly DataTableColumn<GatewayView>[] = [
@@ -303,7 +316,9 @@ export function GatewayTable(props: GatewayTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={(
+      empty={filtering && totalCount > 0 ? (
+        <FilteredEmpty entity="目标网关" onClearFilters={onClearFilters} />
+      ) : (
         <Empty
           icon={<NetworkIcon />}
           title="还没有目标网关"

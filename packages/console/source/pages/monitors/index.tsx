@@ -65,22 +65,31 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
       if (status === 'enabled' && !monitor.enabled) return false
       if (status === 'disabled' && monitor.enabled) return false
       if (needle === '') return true
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === monitor.protocol)?.title ?? ''
       return [
         monitor.name,
         monitor.description ?? '',
         monitor.gatewayName,
         monitor.model,
         monitor.protocol,
+        protocolTitle,
         monitor.path,
         monitor.cassetteName ?? '',
         monitor.timingProfileName ?? '',
         monitor.lastErrorCode ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [gatewayId, keyword, monitors.monitors, status])
+  }, [gatewayId, keyword, monitors.monitors, status, tasks.protocols])
 
   const filtering = keyword.trim() !== '' || gatewayId !== undefined || status !== undefined
   const error = monitors.error ?? gateways.error ?? tasks.error
+  const clearFilters = () => {
+    updateSearch({
+      gateway: undefined,
+      status: undefined,
+      keyword: '',
+    }, { replace: true })
+  }
 
   function openCreate() {
     setEditing(null)
@@ -211,13 +220,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={() => {
-                updateSearch({
-                  gateway: undefined,
-                  status: undefined,
-                  keyword: '',
-                }, { replace: true })
-              }}
+              onClick={clearFilters}
             >
               <XIcon />
               清除筛选
@@ -258,6 +261,8 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
         protocols={tasks.protocols}
         totalCount={monitors.monitors.length}
         loading={monitors.loading}
+        filtering={filtering}
+        onClearFilters={clearFilters}
         samplingId={samplingId}
         togglingId={togglingId}
         onView={(monitor) => navigate({
