@@ -5,9 +5,15 @@ import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
-import { formatBytes, formatMs } from '@taicode/common-base/format'
+import {
+  formatBytes,
+  formatMs,
+  formatNumber,
+  formatPercent,
+} from '@taicode/common-base/format'
 
 import { formatSpeed } from '@root/format'
+import { gatewayTotalLossMs, speedLossRatio } from '@root/gateway-loss'
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { RunSample } from '@root/services/mimicai'
@@ -25,10 +31,10 @@ function phaseLabel(phase: RunSample['phase']): string {
   return '正式'
 }
 
-function phaseVariant(phase: RunSample['phase']): 'info' | 'warning' | 'secondary' {
+function phaseVariant(phase: RunSample['phase']): 'info' | 'warning' | 'outline' {
   if (phase === 'baseline') return 'info'
   if (phase === 'warmup') return 'warning'
-  return 'secondary'
+  return 'outline'
 }
 
 export function ReportRequestTable(props: ReportRequestTableProps) {
@@ -38,7 +44,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     {
       key: 'request',
       header: '请求',
-      minWidth: 128,
+      minWidth: 110,
       sortValue: (row) => row.offsetMs,
       filterValue: (row) => `${phaseLabel(row.phase)} #${row.sequence + 1} ${row.method} ${row.path}`,
       cell: (row) => (
@@ -55,6 +61,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       header: '并发',
       align: 'right',
       minWidth: 64,
+      defaultHidden: true,
       sortValue: (row) => row.concurrency ?? -1,
       filterValue: (row) => row.concurrency?.toString() ?? '',
       cell: (row) => row.concurrency === null
@@ -69,6 +76,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'model',
       header: '模型',
       minWidth: 168,
+      defaultHidden: true,
       sortValue: (row) => row.model ?? '',
       filterValue: (row) => row.model ?? '',
       cell: (row) => (
@@ -81,6 +89,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: 'protocol',
       header: '协议',
       minWidth: 68,
+      defaultHidden: true,
       sortValue: (row) => row.protocol ?? '',
       filterValue: (row) => row.protocol ?? '',
       cell: (row) => row.protocol === null
@@ -105,61 +114,100 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       sortValue: (row) => row.ok ? '1' : '0',
       filterValue: (row) => `${row.ok ? '成功' : '失败'} ${row.statusCode ?? ''}`.trim(),
       cell: (row) => (
-        <div className="flex items-center gap-1.5 whitespace-nowrap">
+        <div className="flex min-w-0 flex-col items-start gap-0.5 whitespace-nowrap">
           <StatusText tone={row.ok ? 'success' : 'danger'}>
             {row.ok ? '成功' : '失败'}
           </StatusText>
-          <span className="font-mono text-ui-xs text-muted-foreground">{row.statusCode ?? '-'}</span>
+          <span
+            className={`max-w-44 truncate font-mono text-ui-2xs ${
+              row.ok ? 'text-muted-foreground' : 'text-(--cf-danger)'
+            }`}
+            title={row.ok
+              ? `HTTP ${row.statusCode ?? '—'}`
+              : row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`}
+          >
+            {row.ok
+              ? `HTTP ${row.statusCode ?? '—'}`
+              : row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`}
+          </span>
         </div>
       ),
     },
     {
       key: 'latency',
-      header: '网关延迟',
+      header: '网关额外延迟',
       align: 'right',
-      minWidth: 174,
-      sortValue: (row) => row.gatewayLatencyMs ?? row.latencyMs,
+      minWidth: 160,
+      sortValue: (row) => row.gatewayLatencyMs,
       filterValue: (row) => [
         formatMs(row.latencyMs),
         formatMs(row.baselineLatencyMs),
         formatMs(row.gatewayLatencyMs),
       ].join(' '),
-      cell: (row) => (
+      cell: (row) => row.gatewayLatencyMs === null ? (
+        <TableMetricCell
+          value="—"
+          detail={`实测 ${formatMs(row.latencyMs)}`}
+          title={row.phase === 'baseline'
+            ? '基础探测不计算网关额外延迟'
+            : '该请求未获得有效的网关额外延迟'}
+        />
+      ) : (
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
-          detail={`${props.labels.latencyLabel} ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
-          title={`网关延迟 = ${props.labels.latencyLabel} - 模拟耗时 - 基础延迟`}
-          detailTitle={`${props.labels.latencyLabel} / 基础延迟`}
+          detail={`实测 ${formatMs(row.latencyMs)}`}
+          title="网关额外延迟 = 实测延迟 − 模拟耗时 − 基础探测"
+          detailTitle={`实测${props.labels.latencyLabel}`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '生成速度',
+      header: '速度折损',
       align: 'right',
-      minWidth: 160,
-      sortValue: (row) => row.generationSpeed,
+      minWidth: 208,
+      sortValue: (row) => speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed),
       filterValue: (row) => [
         formatSpeed(row.generationSpeed, props.labels.speedUnit),
+        formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit),
         formatSpeed(row.throughputSpeed, props.labels.speedUnit),
       ].join(' '),
-      cell: (row) => (
-        <TableMetricCell
-          value={formatSpeed(row.generationSpeed, props.labels.speedUnit)}
-          detail={`吞吐 ${formatSpeed(row.throughputSpeed, props.labels.speedUnit)}`}
-          title={`生成速度 = 输出 ${props.labels.usageLabel} / 生成耗时`}
-          detailTitle={`吞吐速度 =（输入 + 输出 ${props.labels.usageLabel}）/ 生成耗时`}
-        />
-      ),
+      cell: (row) => {
+        const speedLoss = speedLossRatio(
+          row.generationSpeed,
+          row.expectedGenerationSpeed,
+        )
+        if (speedLoss === null) {
+          return <TableMetricCell value="—" />
+        }
+        return (
+          <TableMetricCell
+            value={formatPercent(speedLoss)}
+            detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${props.labels.speedUnit}`}
+            title="速度折损 = max(0, 1 − 实测生成速度 / 模拟基准速度)"
+            detailTitle={`实测 ${formatSpeed(row.generationSpeed, props.labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}`}
+          />
+        )
+      },
     },
     {
       key: 'total',
-      header: '总耗时',
+      header: '额外总耗时',
       align: 'right',
-      minWidth: 84,
-      sortValue: (row) => row.totalMs,
-      filterValue: (row) => formatMs(row.totalMs),
-      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
+      minWidth: 120,
+      sortValue: (row) => gatewayTotalLossMs(row),
+      filterValue: (row) => `${formatMs(row.totalMs)} ${formatMs(gatewayTotalLossMs(row))}`,
+      cell: (row) => {
+        const totalLoss = gatewayTotalLossMs(row)
+        return (
+          <TableMetricCell
+            value={totalLoss === null ? '—' : formatMs(totalLoss)}
+            detail={totalLoss === null ? undefined : `总耗时 ${formatMs(row.totalMs)}`}
+            title="相对模拟上游基线的额外总耗时，已扣除基础探测"
+            detailTitle="本次请求的实际总耗时"
+          />
+        )
+      },
     },
     {
       key: 'details',
@@ -272,9 +320,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
 
   return (
     <DataTable
-      storageKey="report-requests"
+      storageKey="report-requests-v2"
       title="请求明细"
-      description={`最新 ${requests.length} 条预览 · 运行中持续刷新，完整原始数据可通过 CSV 导出`}
+      description={`共 ${totalCount} 条请求；正式样本重点展示网关额外延迟、速度折损与额外总耗时`}
       columns={columns}
       rows={requests}
       rowKey={(row) => row.id}

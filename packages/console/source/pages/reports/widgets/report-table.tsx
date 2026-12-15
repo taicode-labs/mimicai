@@ -7,8 +7,8 @@ import { ListAction, ListActions } from '@taicode/common-web/components/list-act
 import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import {
-  formatDuration,
   formatMs,
+  formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 
@@ -19,6 +19,7 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
+import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 
 import type { DatasetProtocol, TestRunView } from '@root/services/mimicai'
@@ -41,7 +42,7 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'report',
       header: '报告',
-      minWidth: 230,
+      minWidth: 188,
       sortValue: (row) => row.taskName,
       cell: (row) => (
         <div className="flex min-w-0 max-w-[320px] items-center gap-1.5">
@@ -57,7 +58,7 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'trigger',
       header: '触发模式',
-      minWidth: 104,
+      minWidth: 88,
       sortValue: (row) => row.trigger,
       cell: (row) => (
         <Badge variant={row.trigger.toLocaleLowerCase() === 'manual' ? 'default' : 'info'}>
@@ -68,7 +69,7 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'gateway',
       header: '目标网关',
-      minWidth: 142,
+      minWidth: 130,
       sortValue: (row) => row.gatewayName,
       cell: (row) => (
         <GatewayReference
@@ -83,7 +84,7 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'status',
       header: '状态',
-      minWidth: 90,
+      minWidth: 88,
       sortValue: (row) => row.status,
       cell: (row) => (
         <span title={row.errorMessage ?? undefined}>
@@ -95,49 +96,61 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'latency',
-      header: '网关延迟 P50',
+      header: '网关额外延迟 P50',
       align: 'right',
-      minWidth: 152,
-      sortValue: (row) => row.summary.gatewayLatencyP50Ms ?? row.summary.latencyP50Ms,
+      minWidth: 146,
+      sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => (
         <TableMetricCell
           value={formatMs(row.summary.gatewayLatencyP50Ms)}
-          detail={`原始 ${formatMs(row.summary.latencyP50Ms)}`}
-          title="扣除 MimicAI 模拟耗时与基础延迟后的网关延迟 P50"
-          detailTitle="未扣除基础延迟的原始延迟 P50"
+          detail={`P95 ${formatMs(row.summary.gatewayLatencyP95Ms)}`}
+          title="扣除 MimicAI 模拟耗时与基础探测后的网关额外延迟 P50"
+          detailTitle={`网关额外延迟 P95；实测 P50 ${formatMs(row.summary.latencyP50Ms)}`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '生成速度',
+      header: '速度折损',
       align: 'right',
-      minWidth: 160,
-      sortValue: (row) => row.summary.generationSpeedAvg,
+      minWidth: 172,
+      sortValue: (row) => speedLossRatio(
+        row.summary.generationSpeedAvg,
+        row.summary.expectedGenerationSpeed,
+      ),
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.config.protocol), row.config.streaming)
+        const speedLoss = speedLossRatio(
+          row.summary.generationSpeedAvg,
+          row.summary.expectedGenerationSpeed,
+        )
         return (
           <TableMetricCell
-            value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
-            detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
-            title={`平均生成速度 · 输出 ${labels.usageLabel}/生成耗时`}
-            detailTitle={`平均吞吐速度 · 输入 + 输出 ${labels.usageLabel}/生成耗时`}
+            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+            detail={speedLoss === null
+              ? undefined
+              : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.summary.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+            title="速度折损 = max(0, 1 − 实测平均生成速度 / 模拟基准速度)"
+            detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.expectedGenerationSpeed, labels.speedUnit)}`}
           />
         )
       },
     },
     {
       key: 'execution',
-      header: '成功率 / 耗时',
+      header: '失败率',
       align: 'right',
-      minWidth: 152,
-      sortValue: (row) => row.summary.total === 0 ? null : row.summary.success / row.summary.total,
+      minWidth: 118,
+      sortValue: (row) => row.summary.errorRate,
       cell: (row) => (
         <TableMetricCell
           value={row.summary.total === 0
             ? '—'
-            : formatPercent(row.summary.success / row.summary.total)}
-          detail={`${row.summary.success}/${row.summary.total} 成功 · ${formatDuration(row.summary.durationMs)}`}
+            : formatPercent(row.summary.errorRate)}
+          detail={row.summary.total === 0
+            ? undefined
+            : `${row.summary.failed} / ${row.summary.total}`}
+          title={`失败请求占比；成功 ${row.summary.success} 条，耗时 ${formatMs(row.summary.durationMs)}`}
         />
       ),
     },
@@ -222,7 +235,7 @@ export function ReportTable(props: ReportTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 124,
+      minWidth: 84,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -252,7 +265,7 @@ export function ReportTable(props: ReportTableProps) {
 
   return (
     <DataTable
-      storageKey="test-reports"
+      storageKey="test-reports-v2"
       filterMode="external"
       columns={columns}
       rows={runs}
@@ -263,7 +276,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"
-          description="在测试任务中运行一次任务后，这里会生成网关真实延迟、生成速度和吞吐速度报告。"
+          description="在测试任务中运行一次任务后，这里会汇总网关额外延迟、速度折损与失败率。"
         />
       )}
     />

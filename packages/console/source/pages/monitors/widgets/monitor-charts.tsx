@@ -67,9 +67,8 @@ export function MonitorCharts(props: {
   readonly labels: MeasurementLabels
 }) {
   const { detail, labels } = props
-  const latencyVisibility = useChartSeriesVisibility()
-  const speedVisibility = useChartSeriesVisibility()
-  const successVisibility = useChartSeriesVisibility()
+  const latencyVisibility = useChartSeriesVisibility(['latencyMs', 'baselineLatencyMs'])
+  const speedVisibility = useChartSeriesVisibility(['throughputSpeed'])
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
@@ -77,9 +76,8 @@ export function MonitorCharts(props: {
     latencyMs: bucket.latencyAvgMs,
     gatewayLatencyMs: bucket.gatewayLatencyAvgMs,
     generationSpeed: bucket.generationSpeedAvg,
+    expectedGenerationSpeed: detail.expectedGenerationSpeed,
     throughputSpeed: bucket.throughputSpeedAvg,
-    successRate: bucket.total === 0 ? null : Math.round(bucket.successRate * 10_000) / 100,
-    total: bucket.total,
   }))
 
   const hasLatency = data.some((item) => (
@@ -88,32 +86,37 @@ export function MonitorCharts(props: {
   const hasSpeed = data.some((item) => (
     item.generationSpeed !== null || item.throughputSpeed !== null
   ))
-  const hasSuccess = data.some((item) => item.successRate !== null)
 
   const latencyConfig: ChartConfig = {
+    gatewayLatencyMs: {
+      label: '网关额外延迟均值',
+      color: 'var(--chart-cat-1)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
+    latencyMs: {
+      label: `实测${labels.latencyLabel}均值`,
+      color: 'var(--chart-cat-2)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
     baselineLatencyMs: {
       label: '基础延迟 P50',
       color: 'var(--chart-cat-4)',
       unit: 'ms',
       fractionDigits: 1,
     },
-    latencyMs: {
-      label: `${labels.latencyLabel}均值`,
-      color: 'var(--chart-cat-1)',
-      unit: 'ms',
-      fractionDigits: 1,
-    },
-    gatewayLatencyMs: {
-      label: '网关真实延迟均值',
-      color: 'var(--chart-cat-2)',
-      unit: 'ms',
-      fractionDigits: 1,
-    },
   }
   const speedConfig: ChartConfig = {
     generationSpeed: {
-      label: '生成速度均值',
-      color: 'var(--chart-cat-3)',
+      label: '实测生成速度均值',
+      color: 'var(--chart-cat-1)',
+      unit: labels.speedUnit,
+      fractionDigits: 1,
+    },
+    expectedGenerationSpeed: {
+      label: '模拟基准速度',
+      color: 'var(--chart-cat-4)',
       unit: labels.speedUnit,
       fractionDigits: 1,
     },
@@ -124,25 +127,15 @@ export function MonitorCharts(props: {
       fractionDigits: 1,
     },
   }
-  const successConfig: ChartConfig = {
-    successRate: {
-      label: '采样成功率',
-      color: 'var(--chart-cat-2)',
-      unit: '%',
-      fractionDigits: 1,
-    },
-  }
   const latencySeries: readonly ChartLegendSeries[] = [
-    { key: 'baselineLatencyMs' },
-    { key: 'latencyMs' },
     { key: 'gatewayLatencyMs' },
+    { key: 'latencyMs' },
+    { key: 'baselineLatencyMs' },
   ]
   const speedSeries: readonly ChartLegendSeries[] = [
     { key: 'generationSpeed' },
+    { key: 'expectedGenerationSpeed' },
     { key: 'throughputSpeed' },
-  ]
-  const successSeries: readonly ChartLegendSeries[] = [
-    { key: 'successRate' },
   ]
   const tooltipLabel = (value: unknown): string => {
     const index = data.findIndex((item) => item.label === String(value))
@@ -152,10 +145,9 @@ export function MonitorCharts(props: {
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <ChartCard
-        title="延迟"
-        description={`最近 ${detail.analysisWindowDays} 天 · 网关真实延迟 = max(0, ${labels.latencyLabel} - 模拟耗时 - 基础延迟)`}
+        title="延迟损耗"
+        description={`最近 ${detail.analysisWindowDays} 天 · 已扣除模拟耗时与基础探测`}
         bodyClassName="p-4"
-        className="xl:col-span-2"
       >
         {hasLatency ? (
           <ChartProvider config={latencyConfig}>
@@ -179,15 +171,14 @@ export function MonitorCharts(props: {
                     />
                   )}
                 />
-                {latencyVisibility.isVisible('baselineLatencyMs') ? (
+                {latencyVisibility.isVisible('gatewayLatencyMs') ? (
                   <Line
                     type="monotone"
-                    dataKey="baselineLatencyMs"
-                    stroke="var(--color-baselineLatencyMs)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    dot={sparsePointDot(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
-                    connectNulls
+                    dataKey="gatewayLatencyMs"
+                    stroke="var(--color-gatewayLatencyMs)"
+                    strokeWidth={2}
+                    dot={sparsePointDot(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
+                    connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
@@ -202,13 +193,14 @@ export function MonitorCharts(props: {
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('gatewayLatencyMs') ? (
+                {latencyVisibility.isVisible('baselineLatencyMs') ? (
                   <Line
                     type="monotone"
-                    dataKey="gatewayLatencyMs"
-                    stroke="var(--color-gatewayLatencyMs)"
-                    strokeWidth={1.75}
-                    dot={sparsePointDot(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
+                    dataKey="baselineLatencyMs"
+                    stroke="var(--color-baselineLatencyMs)"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                    dot={sparsePointDot(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -220,8 +212,8 @@ export function MonitorCharts(props: {
       </ChartCard>
 
       <ChartCard
-        title="生成速度与吞吐速度"
-        description={`生成速度 = 输出 ${labels.usageLabel} / 生成耗时；吞吐速度 =（输入 + 输出 ${labels.usageLabel}）/ 生成耗时`}
+        title="速度损耗"
+        description={`最近 ${detail.analysisWindowDays} 天 · 实测与模拟基准对比`}
         bodyClassName="p-4"
       >
         {hasSpeed ? (
@@ -251,8 +243,24 @@ export function MonitorCharts(props: {
                     type="monotone"
                     dataKey="generationSpeed"
                     stroke="var(--color-generationSpeed)"
-                    strokeWidth={1.75}
+                    strokeWidth={2}
                     dot={sparsePointDot(data, 'generationSpeed', 'var(--color-generationSpeed)')}
+                    connectNulls
+                    activeDot={{ r: 2.5, strokeWidth: 0 }}
+                  />
+                ) : null}
+                {speedVisibility.isVisible('expectedGenerationSpeed') ? (
+                  <Line
+                    type="monotone"
+                    dataKey="expectedGenerationSpeed"
+                    stroke="var(--color-expectedGenerationSpeed)"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 4"
+                    dot={sparsePointDot(
+                      data,
+                      'expectedGenerationSpeed',
+                      'var(--color-expectedGenerationSpeed)',
+                    )}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -262,7 +270,7 @@ export function MonitorCharts(props: {
                     type="monotone"
                     dataKey="throughputSpeed"
                     stroke="var(--color-throughputSpeed)"
-                    strokeWidth={1.75}
+                    strokeWidth={1.5}
                     dot={sparsePointDot(data, 'throughputSpeed', 'var(--color-throughputSpeed)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
@@ -272,57 +280,6 @@ export function MonitorCharts(props: {
             </ChartContainer>
           </ChartProvider>
         ) : <ChartEmpty label="当前窗口暂无速度样本" />}
-      </ChartCard>
-
-      <ChartCard
-        title="采样成功率"
-        description="仅统计正式样本，基础探测单独计数"
-        bodyClassName="p-4"
-      >
-        {hasSuccess ? (
-          <ChartProvider config={successConfig}>
-            <ChartLegendContent
-              verticalAlign="top"
-              series={successSeries}
-              hiddenKeys={successVisibility.hiddenKeys}
-              onToggle={successVisibility.toggle}
-            />
-            <ChartContainer config={successConfig} className="aspect-auto h-[248px] w-full">
-              <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
-                <ChartGrid />
-                <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
-                <YAxis
-                  domain={[0, 100]}
-                  tick={chartAxisTick}
-                  tickLine={false}
-                  axisLine={false}
-                  width={44}
-                  tickFormatter={(value: number) => `${value}%`}
-                />
-                <ChartTooltip
-                  cursor={false}
-                  content={(
-                    <ChartTooltipContent
-                      indicator="line"
-                      labelFormatter={tooltipLabel}
-                    />
-                  )}
-                />
-                {successVisibility.isVisible('successRate') ? (
-                  <Line
-                    type="monotone"
-                    dataKey="successRate"
-                    stroke="var(--color-successRate)"
-                    strokeWidth={1.75}
-                    dot={sparsePointDot(data, 'successRate', 'var(--color-successRate)')}
-                    connectNulls
-                    activeDot={{ r: 2.5, strokeWidth: 0 }}
-                  />
-                ) : null}
-              </LineChart>
-            </ChartContainer>
-          </ChartProvider>
-        ) : <ChartEmpty label="当前窗口暂无正式样本" />}
       </ChartCard>
     </div>
   )

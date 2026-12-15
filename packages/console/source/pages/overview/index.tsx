@@ -21,7 +21,6 @@ import {
 import {
   formatDuration,
   formatMs,
-  formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 
@@ -34,6 +33,7 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
+import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
@@ -358,6 +358,15 @@ function RecentRunsCard(props: {
   const labels = focusRun === null
     ? measurementLabels(undefined, true)
     : labelsOf(focusRun)
+  const focusSpeedLoss = focusRun === null
+    ? null
+    : speedLossRatio(
+        focusRun.summary.generationSpeedAvg,
+        focusRun.summary.expectedGenerationSpeed,
+      )
+  const focusFailureRate = focusRun === null || focusRun.summary.total === 0
+    ? null
+    : focusRun.summary.failed / focusRun.summary.total
 
   return (
     <SurfaceCard
@@ -379,7 +388,7 @@ function RecentRunsCard(props: {
           <h3 className="mt-3 text-ui-sm font-semibold text-foreground">还没有测试报告</h3>
           <p className="mt-1 max-w-[320px] text-ui-xs leading-5 text-muted-foreground">
             <span className="block sm:inline">运行测试任务后，</span>
-            <span className="block sm:inline">这里会汇总成功率、延迟、生成速度和吞吐速度。</span>
+            <span className="block sm:inline">这里会汇总网关额外延迟、速度折损与失败率。</span>
           </p>
           <div className="mt-4">
             <PrimaryLink to="/tasks">前往测试任务</PrimaryLink>
@@ -426,28 +435,25 @@ function RecentRunsCard(props: {
               </span>
             </div>
 
-            <dl className="grid grid-cols-2 gap-px border-t border-(--cf-line) bg-(--cf-line) sm:grid-cols-4">
+            <dl className="grid grid-cols-1 gap-px border-t border-(--cf-line) bg-(--cf-line) sm:grid-cols-3">
               <OverviewMetric
-                label="请求结果"
-                value={`${focusRun.summary.success} / ${focusRun.summary.total}`}
-                detail={focusRun.summary.total === 0
+                label="网关额外延迟 P50"
+                value={formatMs(focusRun.summary.gatewayLatencyP50Ms)}
+                detail={`平均 ${formatMs(focusRun.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(focusRun.summary.gatewayLatencyP95Ms)}`}
+              />
+              <OverviewMetric
+                label="生成速度折损"
+                value={focusSpeedLoss === null ? '—' : formatPercent(focusSpeedLoss)}
+                detail={focusSpeedLoss === null
+                  ? '暂无速度样本'
+                  : `实测 ${formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}`}
+              />
+              <OverviewMetric
+                label="失败率"
+                value={formatPercent(focusFailureRate)}
+                detail={focusFailureRate === null
                   ? '暂无正式请求'
-                  : `成功率 ${formatPercent(focusRun.summary.success / focusRun.summary.total)}`}
-              />
-              <OverviewMetric
-                label="平均吞吐速度"
-                value={formatSpeed(focusRun.summary.throughputSpeedAvg, labels.speedUnit)}
-                detail={`请求吞吐 ${formatNumber(focusRun.summary.requestsPerSecond, 2)} req/s`}
-              />
-              <OverviewMetric
-                label="网关自身延迟"
-                value={formatMs(focusRun.summary.gatewayLatencyAvgMs)}
-                detail="已扣除模拟响应与基础探测"
-              />
-              <OverviewMetric
-                label="平均生成速度"
-                value={formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}
-                detail="模型生成阶段速度"
+                  : `${focusRun.summary.failed} / ${focusRun.summary.total} 条失败`}
               />
             </dl>
 
@@ -499,7 +505,7 @@ function RecentRunsCard(props: {
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-ui-xs font-medium text-foreground tabular-nums">
-                    {formatSpeed(run.summary.throughputSpeedAvg, labelsOf(run).speedUnit)}
+                    {formatMs(run.summary.gatewayLatencyP50Ms)}
                   </span>
                   <ArrowUpRightIcon
                     className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
@@ -529,7 +535,6 @@ function MonitorHealthCard(props: {
   readonly loaded: boolean
   readonly successCount: number
   readonly sampleTotal: number
-  readonly successRate: number | null
   readonly gatewayLatencyAverage: number | null
 }) {
   const enabledMonitors = props.monitors.filter((monitor) => monitor.enabled)
@@ -563,7 +568,7 @@ function MonitorHealthCard(props: {
           <h3 className="mt-3 text-ui-sm font-semibold text-foreground">持续监控尚未开始</h3>
           <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
             <span className="block sm:inline">启用后按固定间隔采样，持续记录</span>
-            <span className="block sm:inline">成功率、延迟与最近状态。</span>
+            <span className="block sm:inline">网关额外延迟、速度折损与失败率。</span>
           </p>
           <div className="mt-4">
             <PrimaryLink to="/monitors">配置实时监控</PrimaryLink>
@@ -594,16 +599,20 @@ function MonitorHealthCard(props: {
               detail={`${enabledMonitors.length} 个正在持续采样`}
             />
             <OverviewMetric
-              label="采样成功率"
-              value={formatPercent(props.successRate)}
+              label="采样失败率"
+              value={formatPercent(
+                props.sampleTotal === 0
+                  ? null
+                  : (props.sampleTotal - props.successCount) / props.sampleTotal,
+              )}
               detail={props.sampleTotal === 0
                 ? '等待首次采样'
-                : `${props.successCount} / ${props.sampleTotal} 次成功`}
+                : `${props.sampleTotal - props.successCount} / ${props.sampleTotal} 次失败`}
             />
             <OverviewMetric
-              label="平均网关延迟"
+              label="网关额外延迟均值"
               value={formatMs(props.gatewayLatencyAverage)}
-              detail="按成功样本加权"
+              detail="已扣除模拟响应与基础探测"
             />
           </dl>
 
@@ -646,7 +655,7 @@ function MonitorHealthCard(props: {
                     <span className="block text-ui-2xs text-muted-foreground tabular-nums">
                       {monitor.summary.total === 0
                         ? '暂无样本'
-                        : `${monitor.summary.success}/${monitor.summary.total} 成功`}
+                        : `${monitor.summary.failed}/${monitor.summary.total} 失败`}
                     </span>
                   </span>
                   <ArrowUpRightIcon
@@ -693,7 +702,7 @@ function OnboardingCard(props: {
     },
     {
       title: '创建并运行测试',
-      detail: ['选择网关和测试数据，创建测试任务', '在报告里查看成功率、延迟和速度'],
+      detail: ['选择网关和测试数据，创建测试任务', '在报告里查看额外延迟、速度折损和失败率'],
       action: props.validationComplete ? '新建任务' : '开始测试',
       complete: props.validationComplete,
       to: '/tasks',
@@ -815,7 +824,6 @@ export function OverviewPage() {
 
   const sampleTotal = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.total, 0)
   const sampleSuccess = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.success, 0)
-  const monitorSuccessRate = sampleTotal === 0 ? null : sampleSuccess / sampleTotal
   const gatewayLatencyAverage = weightedAverage(
     monitors.monitors,
     (monitor) => monitor.summary.gatewayLatencyAvgMs,
@@ -1069,7 +1077,6 @@ export function OverviewPage() {
           loaded={monitors.loaded}
           successCount={sampleSuccess}
           sampleTotal={sampleTotal}
-          successRate={monitorSuccessRate}
           gatewayLatencyAverage={gatewayLatencyAverage}
         />
       </div>

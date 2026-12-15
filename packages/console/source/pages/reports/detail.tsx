@@ -1,17 +1,25 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react'
 import {
   ActivityIcon,
   ArrowLeftIcon,
-  CheckCircle2Icon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleSlash2Icon,
   Clock3Icon,
+  CpuIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
   GaugeIcon,
-  ServerIcon,
-  XCircleIcon,
+  TimerIcon,
+  TriangleAlertIcon,
+  ZapIcon,
 } from 'lucide-react'
 
 import {
@@ -32,7 +40,6 @@ import {
   StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
-import { JsonView } from '@taicode/common-web/components/json-view'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
 import { getErrorMessage } from '@taicode/common-base/error'
@@ -52,10 +59,20 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from '@taicode/common-web/ui'
 
-import { TableMetricCell } from '@root/base/data-table'
 import { ManageContent } from '@root/base/layout/manage/layout'
+import {
+  GatewayReference,
+  ProtocolReference,
+  protocolLabel,
+} from '@root/base/reference'
 import {
   formatSpeed,
   isRunActive,
@@ -63,13 +80,14 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
+import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels, type MeasurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
-import { ReportSampleCharts } from './widgets/report-charts'
 import { ReportRequestTable } from './widgets/report-request-table'
+import { ReportTrends } from './widgets/report-trends'
 
-import type { RunSummary, TestRunDetail } from '@root/services/mimicai'
+import type { RunSample, RunSummary, TestRunDetail } from '@root/services/mimicai'
 
 export const reportDetailSearch = defineSearch({
   runId: searchField.string(),
@@ -79,6 +97,28 @@ export type ReportDetailSearch = SearchOf<typeof reportDetailSearch>
 
 const POLL_INTERVAL_MS = 2_000
 const MIN_REFRESH_FEEDBACK_MS = 400
+
+type UiTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
+
+interface FailureGroup {
+  readonly code: string
+  readonly count: number
+}
+
+interface ReportOutcome {
+  readonly title: string
+  readonly summary: string
+  readonly tone: UiTone
+  readonly icon: ComponentType<{ readonly className?: string }>
+}
+
+const TONE_COLOR: Readonly<Record<UiTone, string>> = {
+  success: 'var(--cf-success)',
+  danger: 'var(--cf-danger)',
+  warning: 'var(--cf-warning)',
+  info: 'var(--cf-info)',
+  neutral: 'var(--cf-ink)',
+}
 
 function downloadTextFile(filename: string, content: string, contentType: string): void {
   const url = URL.createObjectURL(new Blob([content], { type: contentType }))
@@ -99,217 +139,444 @@ function turboStopReasonLabel(reason: string | null): string {
   return '—'
 }
 
-function TurboSummarySection(props: {
-  readonly turbo: NonNullable<RunSummary['turbo']>
-  readonly labels: MeasurementLabels
-}) {
-  const { turbo, labels } = props
-  if (!turbo.enabled) return null
+function formalFailureGroups(requests: readonly RunSample[]): FailureGroup[] {
+  const counts = new Map<string, number>()
+  for (const request of requests) {
+    if (request.phase !== 'test' || request.ok) continue
+    const code = request.errorCode
+      ?? (request.statusCode === null ? '未知错误' : `HTTP ${request.statusCode}`)
+    counts.set(code, (counts.get(code) ?? 0) + 1)
+  }
+  return [...counts.entries()]
+    .map(([code, count]) => ({ code, count }))
+    .sort((left, right) => right.count - left.count)
+}
+
+function failureSummary(groups: readonly FailureGroup[]): string {
+  const parts = groups.slice(0, 2).map((item) => `${item.code} 出现 ${item.count} 次`)
+  if (groups.length > 2) parts.push(`另有 ${groups.length - 2} 类错误`)
+  return parts.join('，')
+}
+
+function outcomeFor(
+  detail: TestRunDetail,
+  failures: readonly FailureGroup[],
+): ReportOutcome {
+  const { summary } = detail
+  const status = detail.status.toLowerCase()
+  const failureText = failureSummary(failures)
+
+  if (isRunActive(detail.status)) {
+    let copy = '正在执行基础探测，首条结果写入后会自动更新。'
+    if (detail.requestCount > 0 && summary.total === 0) {
+      copy = '基础探测与预热已经开始，正在等待第一批正式请求。'
+    } else if (summary.total > 0) {
+      copy = `已收到 ${summary.total} 条正式请求，${summary.success} 条成功${
+        summary.failed > 0 ? `，${summary.failed} 条失败` : ''
+      }。数据会持续刷新。`
+    }
+    return {
+      title: status === 'pending' ? '等待开始' : '正在测量',
+      summary: copy,
+      tone: 'info',
+      icon: status === 'pending' ? Clock3Icon : ActivityIcon,
+    }
+  }
+
+  if (status === 'cancelled') {
+    const copy = summary.total === 0
+      ? '任务在产生正式请求前被取消，未形成可用的延迟与速度结论。'
+      : `任务已取消，取消前记录到 ${summary.total} 条正式请求，${summary.success} 条成功${
+        summary.failed > 0 ? `，${summary.failed} 条失败${failureText === '' ? '' : `（${failureText}）`}` : ''
+      }。`
+    return {
+      title: '测量已取消',
+      summary: copy,
+      tone: 'warning',
+      icon: CircleSlash2Icon,
+    }
+  }
+
+  if (summary.failed > 0) {
+    const baselineNote = detail.baselineRequestCount > 0 && summary.baselineErrorRate !== null
+      ? `基础探测 ${detail.baselineRequestCount} 条，失败率 ${formatPercent(summary.baselineErrorRate)}。`
+      : ''
+    const copy = summary.success === 0
+      ? `已记录 ${summary.total} 条正式请求，均未成功：${failureText}。${baselineNote}`.trim()
+      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.failed / summary.total)}。${failureText}。${baselineNote}`.trim()
+    return {
+      title: summary.success === 0 ? '未获得有效样本' : '发现失败请求',
+      summary: copy,
+      tone: 'danger',
+      icon: TriangleAlertIcon,
+    }
+  }
+
+  if (status === 'failed') {
+    return {
+      title: '测量已中断',
+      summary: detail.errorMessage ?? '任务在完成前中断，未形成完整测量结果。',
+      tone: 'danger',
+      icon: TriangleAlertIcon,
+    }
+  }
+
+  if (summary.baselineErrorRate !== null && summary.baselineErrorRate > 0) {
+    return {
+      title: '测量已完成，基础探测异常',
+      summary: `正式请求全部成功，但基础探测失败率为 ${formatPercent(summary.baselineErrorRate)}，延迟扣除结果可能不准确。`,
+      tone: 'warning',
+      icon: TriangleAlertIcon,
+    }
+  }
+
+  if (summary.total === 0) {
+    return {
+      title: '没有正式样本',
+      summary: '正式请求阶段未写入样本，无法计算网关损耗指标。',
+      tone: 'warning',
+      icon: Clock3Icon,
+    }
+  }
+
+  const speedLoss = speedLossRatio(
+    summary.generationSpeedAvg,
+    summary.expectedGenerationSpeed,
+  )
+  const evidence = [
+    summary.gatewayLatencyP50Ms === null
+      ? null
+      : `网关额外延迟 P50 ${formatMs(summary.gatewayLatencyP50Ms)}`,
+    speedLoss === null
+      ? null
+      : `生成速度折损 ${formatPercent(speedLoss)}`,
+  ].filter((item): item is string => item !== null)
+
+  return {
+    title: '网关损耗测量已完成',
+    summary: `已完成 ${summary.total} 条正式请求采样${
+      evidence.length === 0 ? '' : `，${evidence.join('，')}`
+    }。`,
+    tone: 'neutral',
+    icon: GaugeIcon,
+  }
+}
+
+function displayMs(value: number | null): string {
+  return value === null ? '—' : formatMs(value)
+}
+
+function displaySpeed(value: number | null, unit: string): string {
+  return value === null ? '—' : formatSpeed(value, unit)
+}
+
+function displayPercent(value: number | null): string {
+  return value === null ? '—' : formatPercent(value)
+}
+
+function FailureCodeList(props: { readonly groups: readonly FailureGroup[] }) {
+  if (props.groups.length === 0) return null
 
   return (
-    <section className="space-y-3">
-      <h3 className="text-ui-sm font-semibold text-foreground">Turbo 阶梯压测</h3>
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {props.groups.slice(0, 4).map((group) => (
+        <Badge key={group.code} variant="danger" className="max-w-64">
+          <code className="min-w-0 truncate font-mono">{group.code}</code>
+          <span className="shrink-0 font-mono font-semibold tabular-nums">
+            {group.count}
+          </span>
+        </Badge>
+      ))}
+      {props.groups.length > 4 ? (
+        <span className="text-ui-2xs text-muted-foreground">
+          另有 {props.groups.length - 4} 类
+        </span>
+      ) : null}
+    </div>
+  )
+}
+
+interface ReportHeroProps {
+  readonly detail: TestRunDetail
+  readonly failures: readonly FailureGroup[]
+  readonly selectedProtocolTitle: string | null
+}
+
+function ReportHero(props: ReportHeroProps) {
+  const { detail } = props
+  const outcome = outcomeFor(detail, props.failures)
+  const OutcomeIcon = outcome.icon
+  const toneColor = TONE_COLOR[outcome.tone]
+  const timeLabel = detail.finishedTime !== null
+    ? `完成于 ${formatDate(detail.finishedTime)}`
+    : detail.startedTime !== null
+      ? `开始于 ${formatDate(detail.startedTime)}`
+      : null
+
+  return (
+    <SurfaceCard
+      title="测试概览"
+      description={`${runTriggerLabel(detail.trigger)}触发 · 网关损耗测量`}
+      actions={(
+        <div className="flex items-center gap-3">
+          {timeLabel === null ? null : (
+            <span className="hidden text-ui-2xs text-muted-foreground sm:block">
+              {timeLabel}
+            </span>
+          )}
+          <StatusText tone={statusTone(detail.status)}>
+            {runStatusLabel(detail.status)}
+          </StatusText>
+        </div>
+      )}
+      bodyClassName="p-4"
+    >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 shrink-0" style={{ color: toneColor }} aria-hidden="true">
+          <OutcomeIcon className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-ui-sm font-medium text-foreground">
+            {outcome.title}
+          </p>
+          <p className="mt-1 max-w-4xl text-ui-xs leading-5 text-muted-foreground">
+            {outcome.summary}
+          </p>
+          <FailureCodeList groups={props.failures} />
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--cf-line) pt-3 text-ui-xs">
+        <IdCell value={detail.id} />
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <CpuIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="text-muted-foreground">模型</span>
+          <code className="max-w-52 truncate font-mono text-foreground" title={detail.config.model}>
+            {detail.config.model}
+          </code>
+        </span>
+        <ProtocolReference
+          protocol={detail.config.protocol}
+          label={props.selectedProtocolTitle ?? protocolLabel(detail.config.protocol)}
+          fields={[
+            { label: '模型', value: detail.config.model, mono: true },
+            { label: '请求路径', value: detail.config.path, mono: true },
+            {
+              label: '响应方式',
+              value: detail.config.streaming ? 'SSE 流式' : 'JSON 非流式',
+            },
+          ]}
+        />
+        <GatewayReference
+          name={detail.gatewayName}
+          fields={[
+            { label: '网关标识', value: detail.config.gatewayId, mono: true },
+            { label: '请求地址', value: detail.config.gatewayBaseUrl, mono: true },
+          ]}
+        />
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {detail.config.turbo
+              ? `Turbo 阶梯，起始 ${detail.config.concurrency} 并发`
+              : `${detail.config.concurrency} 并发`}
+          </span>
+        </span>
+      </div>
+    </SurfaceCard>
+  )
+}
+
+function KeyReadings(props: {
+  readonly detail: TestRunDetail
+  readonly labels: MeasurementLabels
+}) {
+  const { summary } = props.detail
+  const speedLoss = speedLossRatio(
+    summary.generationSpeedAvg,
+    summary.expectedGenerationSpeed,
+  )
+  const failureRate = summary.total === 0 ? null : summary.failed / summary.total
+  const gatewayLatencyHint = [
+    summary.gatewayLatencyAvgMs === null
+      ? null
+      : `平均 ${formatMs(summary.gatewayLatencyAvgMs)}`,
+    summary.gatewayLatencyP95Ms === null
+      ? null
+      : `P95 ${formatMs(summary.gatewayLatencyP95Ms)}`,
+  ].filter((item): item is string => item !== null).join(' · ')
+  const speedHint = summary.generationSpeedAvg === null
+    ? '当前没有可用的速度样本'
+    : `实测均值 ${formatSpeed(summary.generationSpeedAvg, props.labels.speedUnit)} · 基准 ${formatSpeed(summary.expectedGenerationSpeed, props.labels.speedUnit)}`
+
+  return (
+    <section aria-label="网关损耗" className="min-w-0">
       <StatGroup columns={3}>
         <Stat
-          label="最大稳定并发"
-          value={turbo.maxStableConcurrency ?? '—'}
-          hint="吞吐未下降且无失败的最高并发级别"
+          icon={TimerIcon}
+          label="网关额外延迟 P50"
+          value={displayMs(summary.gatewayLatencyP50Ms)}
+          hint={gatewayLatencyHint || '已扣除模拟耗时与基础探测'}
         />
         <Stat
-          label="峰值吞吐速度"
-          value={formatSpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
-          hint="稳定级别中的最高平均吞吐速度"
+          icon={ZapIcon}
+          label="生成速度折损"
+          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+          hint={speedHint}
         />
         <Stat
-          label="停止原因"
-          value={turboStopReasonLabel(turbo.stopReason)}
-          hint={`共 ${turbo.stages.length} 个并发级别`}
+          icon={TriangleAlertIcon}
+          label="失败请求"
+          value={`${summary.failed} 条`}
+          hint={summary.total === 0
+            ? '暂无正式请求'
+            : `失败率 ${formatPercent(failureRate)} · 共 ${summary.total} 条`}
+          tone={summary.failed > 0 ? 'warning' : 'default'}
         />
       </StatGroup>
-      <SurfaceCard bodyClassName="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-ui-sm">
-            <thead className="border-b border-border text-ui-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">并发</th>
-                <th className="px-4 py-2.5 text-right font-medium">成功率</th>
-                <th className="px-4 py-2.5 text-right font-medium">吞吐速度</th>
-                <th className="px-4 py-2.5 text-right font-medium">请求吞吐</th>
-                <th className="px-4 py-2.5 text-right font-medium">状态</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {turbo.stages.map((stage) => (
-                <tr key={stage.concurrency}>
-                  <td className="px-4 py-2.5 font-mono font-medium tabular-nums text-foreground">
-                    {stage.concurrency}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <TableMetricCell
-                      value={stage.total === 0
-                        ? '—'
-                        : formatPercent(stage.success / stage.total)}
-                      detail={`${stage.success} / ${stage.total} 成功`}
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <TableMetricCell value={formatSpeed(stage.throughputSpeedAvg, labels.speedUnit)} />
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <TableMetricCell
-                      value={`${formatNumber(stage.requestsPerSecond, 2)} req/s`}
-                    />
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    {!stage.complete ? (
-                      <Badge variant="secondary">运行中</Badge>
-                    ) : stage.failed > 0 ? (
-                      <Badge variant="danger">有失败</Badge>
-                    ) : (
-                      <Badge variant="success">正常</Badge>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </SurfaceCard>
     </section>
   )
 }
 
-function signedPercentChange(value: number | null, target: number): string | null {
-  if (value === null || target <= 0) return null
-  const change = (value - target) / target
-  if (Math.abs(change) < 0.0005) return '与目标一致'
-  return `${change > 0 ? '+' : ''}${formatPercent(change)}`
-}
-
-function CollapsibleSection(props: {
-  readonly title: string
-  readonly description: string
-  readonly children: ReactNode
-}) {
-  return (
-    <details className="surface-card group overflow-hidden">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 bg-(--cf-surface-elevated) px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
-        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
-          <h2 className="text-ui-sm font-medium text-muted-foreground">{props.title}</h2>
-          <span className="text-ui-2xs text-muted-foreground">{props.description}</span>
-        </div>
-        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none" />
-      </summary>
-      <div className="border-t border-(--cf-line) bg-card px-4 py-4">
-        {props.children}
-      </div>
-    </details>
-  )
-}
-
-function CoreResults(props: {
-  readonly detail: TestRunDetail
+function TurboSection(props: {
+  readonly turbo: NonNullable<RunSummary['turbo']>
   readonly labels: MeasurementLabels
 }) {
-  const { detail, labels } = props
-  const { summary } = detail
-  const active = isRunActive(detail.status)
-  const failed = summary.failed > 0
-  const successRate = summary.total === 0 ? null : summary.success / summary.total
-  const ResultIcon = active ? ActivityIcon : failed ? XCircleIcon : CheckCircle2Icon
-  const resultTone = active ? 'info' : failed ? 'danger' : 'success'
-  const resultCopy = active
-    ? '测试运行中，以下为当前累计结果。'
-    : summary.total === 0
-      ? '还没有正式请求结果。'
-      : failed
-        ? `${summary.failed} 条正式请求失败，先排查网关稳定性。`
-        : '本次正式请求全部成功。'
-  const resultDetail = [
-    summary.latencyP50Ms === null
-      ? null
-      : `${labels.latencyLabel} P50 ${formatMs(summary.latencyP50Ms)}，P95 ${formatMs(summary.latencyP95Ms)}。`,
-    summary.generationSpeedP50 === null
-      ? null
-      : `生成速度 P50 ${formatSpeed(summary.generationSpeedP50, labels.speedUnit)}，目标 ${formatSpeed(summary.expectedGenerationSpeed, labels.speedUnit)}。`,
-    summary.gatewayLatencyP95Ms === null
-      ? null
-      : `网关额外延迟 P95 ${formatMs(summary.gatewayLatencyP95Ms)}。`,
-  ].filter((item): item is string => item !== null).join(' ')
-  const latencyTargetChange = signedPercentChange(
-    summary.latencyP50Ms,
-    summary.expectedLatencyMs,
-  )
-  const speedTargetChange = signedPercentChange(
-    summary.generationSpeedP50,
-    summary.expectedGenerationSpeed,
-  )
+  const { turbo, labels } = props
 
   return (
     <SurfaceCard
-      title="核心结果"
-      description={`优先展示成功率、${labels.latencyLabel}、生成速度与网关额外开销`}
-      bodyClassName="p-4"
+      title="Turbo 最大负载"
+      description="逐级增加并发，直到吞吐下降、出现失败请求或达到并发上限"
+      bodyClassName="p-0"
     >
-      <div className={`flex items-start gap-3 border-l-2 pl-3 ${resultTone === 'info'
-        ? 'border-info text-info'
-        : resultTone === 'danger'
-          ? 'border-danger text-danger'
-          : 'border-success text-success'}`}
+      <div className="p-4">
+        <StatGroup columns={3}>
+          <Stat
+            label="最大稳定并发"
+            value={turbo.maxStableConcurrency ?? '—'}
+            hint="吞吐未下降且没有失败的最高并发级别"
+          />
+          <Stat
+            label="峰值吞吐"
+            value={displaySpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
+            hint="稳定级别中的最高平均吞吐速度"
+            icon={ZapIcon}
+          />
+          <Stat
+            label="停止原因"
+            value={turboStopReasonLabel(turbo.stopReason)}
+            hint={`共 ${turbo.stages.length} 个并发级别`}
+          />
+        </StatGroup>
+      </div>
+
+      <Table
+        className="min-w-[620px] [&_td]:h-10 [&_td]:px-4 [&_td]:py-2 [&_td]:text-ui-xs [&_th]:h-9 [&_th]:bg-(--cf-surface-recessed) [&_th]:px-4 [&_th]:py-2 [&_th]:text-ui-2xs"
+        containerClassName="border-t border-(--cf-line)"
       >
-        <ResultIcon className="mt-0.5 size-4 shrink-0" />
-        <div className="min-w-0">
-          <p className="text-ui-sm font-medium text-foreground">{resultCopy}</p>
-          <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-            {resultDetail || '正式请求写入后，这里会汇总测试结论。'}
-          </p>
-        </div>
-      </div>
-
-      <StatGroup columns={4} className="mt-4">
-        <Stat
-          icon={CheckCircle2Icon}
-          label="请求成功率"
-          value={formatPercent(successRate)}
-          hint={`${summary.success} / ${summary.total} 条正式请求成功`}
-          tone={failed ? 'warning' : 'success'}
-        />
-        <Stat
-          icon={Clock3Icon}
-          label={`${labels.latencyLabel} P50`}
-          value={formatMs(summary.latencyP50Ms)}
-          hint={[
-            `目标 ${formatMs(summary.expectedLatencyMs)}`,
-            latencyTargetChange === null ? null : `偏差 ${latencyTargetChange}`,
-            `P95 ${formatMs(summary.latencyP95Ms)}`,
-          ].filter(Boolean).join(' · ')}
-        />
-        <Stat
-          icon={GaugeIcon}
-          label="生成速度 P50"
-          value={formatSpeed(summary.generationSpeedP50, labels.speedUnit)}
-          hint={[
-            `目标 ${formatSpeed(summary.expectedGenerationSpeed, labels.speedUnit)}`,
-            speedTargetChange === null ? null : `偏差 ${speedTargetChange}`,
-            `均值 ${formatSpeed(summary.generationSpeedAvg, labels.speedUnit)}`,
-          ].filter(Boolean).join(' · ')}
-        />
-        <Stat
-          icon={ServerIcon}
-          label="网关额外延迟 P95"
-          value={formatMs(summary.gatewayLatencyP95Ms)}
-          hint={`P50 ${formatMs(summary.gatewayLatencyP50Ms)} · 均值 ${formatMs(summary.gatewayLatencyAvgMs)}`}
-        />
-      </StatGroup>
-
-      <div className="mt-3 border-t border-border pt-3 text-ui-2xs text-muted-foreground">
-        {detail.formalRequestCount} 条正式请求 · {detail.baselineRequestCount} 条基础探测 · {detail.warmupRequestCount} 条预热
-        {' · '}
-        {active
-          ? `开始于 ${formatDate(detail.startedTime)}`
-          : `完成于 ${formatDate(detail.finishedTime)}`}
-      </div>
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">并发</TableHead>
+            <TableHead scope="col" className="text-right">失败率</TableHead>
+            <TableHead scope="col" className="text-right">吞吐速度</TableHead>
+            <TableHead scope="col" className="text-right">请求吞吐</TableHead>
+            <TableHead scope="col" className="text-right">阶段</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {turbo.stages.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={5} className="h-20 text-center text-muted-foreground">
+                尚未产生并发阶段结果
+              </TableCell>
+            </TableRow>
+          ) : turbo.stages.map((stage) => (
+            <TableRow key={stage.concurrency} className="border-b border-(--cf-line) last:border-0">
+              <TableCell className="font-mono font-medium tabular-nums text-foreground">
+                {stage.concurrency}
+              </TableCell>
+              <TableCell className="text-right font-mono tabular-nums">
+                {stage.total === 0 ? '—' : formatPercent(stage.failed / stage.total)}
+                <span className="ml-1.5 text-ui-2xs text-muted-foreground">
+                  {stage.failed}/{stage.total}
+                </span>
+              </TableCell>
+              <TableCell className="text-right font-mono tabular-nums">
+                {displaySpeed(stage.throughputSpeedAvg, labels.speedUnit)}
+              </TableCell>
+              <TableCell className="text-right font-mono tabular-nums">
+                {formatNumber(stage.requestsPerSecond, 2)} req/s
+              </TableCell>
+              <TableCell className="text-right">
+                {!stage.complete ? (
+                  <StatusText tone="info" size="xs">运行中</StatusText>
+                ) : stage.failed > 0 ? (
+                  <StatusText tone="danger" size="xs">含失败</StatusText>
+                ) : (
+                  <StatusText tone="neutral" size="xs">完成</StatusText>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </SurfaceCard>
+  )
+}
+
+function ReportAnalysis(props: {
+  readonly detail: TestRunDetail
+  readonly labels: MeasurementLabels
+  readonly failures: readonly FailureGroup[]
+  readonly selectedProtocolTitle: string | null
+}) {
+  const { detail, labels } = props
+
+  return (
+    <>
+      <ReportHero
+        detail={detail}
+        failures={props.failures}
+        selectedProtocolTitle={props.selectedProtocolTitle}
+      />
+
+      <KeyReadings detail={detail} labels={labels} />
+
+      <ReportTrends
+        requests={detail.requests}
+        labels={labels}
+        active={isRunActive(detail.status)}
+      />
+
+      {detail.summary.turbo === null ? null : (
+        <TurboSection turbo={detail.summary.turbo} labels={labels} />
+      )}
+    </>
+  )
+}
+
+function MetricGroup(props: {
+  readonly title: string
+  readonly rows: readonly { readonly label: string; readonly value: ReactNode }[]
+}) {
+  return (
+    <section className="min-w-0">
+      <h3 className="text-ui-xs font-semibold text-foreground">{props.title}</h3>
+      <dl className="mt-2">
+        {props.rows.map((row) => (
+          <div
+            key={row.label}
+            className="flex items-baseline justify-between gap-3 border-b border-(--cf-line) py-1.5 last:border-0"
+          >
+            <dt className="min-w-0 text-ui-xs text-muted-foreground">{row.label}</dt>
+            <dd className="shrink-0 font-mono text-ui-xs font-medium tabular-nums text-foreground">
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
@@ -318,58 +585,211 @@ function DetailedMetrics(props: {
   readonly labels: MeasurementLabels
 }) {
   const { summary, labels } = props
+  const speedLossAvg = speedLossRatio(
+    summary.generationSpeedAvg,
+    summary.expectedGenerationSpeed,
+  )
+  const speedLossP50 = speedLossRatio(
+    summary.generationSpeedP50,
+    summary.expectedGenerationSpeed,
+  )
 
   return (
-    <div className="space-y-6">
-      <section className="space-y-3">
-        <h3 className="text-ui-sm font-semibold text-foreground">{labels.latencyLabel}分布</h3>
-        <StatGroup columns={4}>
-          <Stat label="平均" value={formatMs(summary.latencyAvgMs)} hint="未扣除任何耗时" />
-          <Stat label="P50" value={formatMs(summary.latencyP50Ms)} hint="中位数" />
-          <Stat label="P90" value={formatMs(summary.latencyP90Ms)} hint="90% 分位" />
-          <Stat label="P95" value={formatMs(summary.latencyP95Ms)} hint="95% 分位" />
-          <Stat label="P99" value={formatMs(summary.latencyP99Ms)} hint="99% 分位" />
-          <Stat label="最大值" value={formatMs(summary.latencyMaxMs)} hint="最慢的首包响应" />
-        </StatGroup>
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="text-ui-sm font-semibold text-foreground">网关与基础探测</h3>
-        <StatGroup columns={4}>
-          <Stat label="网关延迟平均" value={formatMs(summary.gatewayLatencyAvgMs)} hint="扣除模拟耗时与基础延迟" />
-          <Stat label="网关延迟 P50" value={formatMs(summary.gatewayLatencyP50Ms)} hint="校正后的中位数" />
-          <Stat label="网关延迟 P95" value={formatMs(summary.gatewayLatencyP95Ms)} hint="校正后的 95% 分位" />
-          <Stat label="基础延迟 P50" value={formatMs(summary.baselineP50Ms)} hint="同协议最小合法响应" />
-          <Stat label="基础延迟 P95" value={formatMs(summary.baselineP95Ms)} hint="同协议最小合法响应" />
-          <Stat
-            label="基础探测失败率"
-            value={formatPercent(summary.baselineErrorRate)}
-            hint="未执行基础探测时为空"
-          />
-        </StatGroup>
-      </section>
-
-      <section className="space-y-3">
-        <h3 className="text-ui-sm font-semibold text-foreground">速度、端到端耗时与计量</h3>
-        <StatGroup columns={4}>
-          <Stat label="生成速度平均" value={formatSpeed(summary.generationSpeedAvg, labels.speedUnit)} hint={`输出 ${labels.usageLabel} / 生成耗时`} />
-          <Stat label="生成速度 P50" value={formatSpeed(summary.generationSpeedP50, labels.speedUnit)} hint="生成阶段中位数" />
-          <Stat label="吞吐速度平均" value={formatSpeed(summary.throughputSpeedAvg, labels.speedUnit)} hint={`（输入 + 输出 ${labels.usageLabel}）/ 生成耗时`} />
-          <Stat label="吞吐速度 P50" value={formatSpeed(summary.throughputSpeedP50, labels.speedUnit)} hint="逐请求中位数" />
-          <Stat label="端到端 P50" value={formatMs(summary.totalP50Ms)} hint="首包 + 完整生成" />
-          <Stat label="端到端 P95" value={formatMs(summary.totalP95Ms)} hint="首包 + 完整生成" />
-          <Stat label="端到端 P99" value={formatMs(summary.totalP99Ms)} hint="首包 + 完整生成" />
-          <Stat
-            label="请求吞吐"
-            value={`${formatNumber(summary.requestsPerSecond, 2)} req/s`}
-            hint={`执行 ${formatDuration(summary.durationMs)}`}
-          />
-          <Stat label={labels.inputLabel} value={summary.inputUnits} hint="成功正式请求合计" />
-          <Stat label={labels.outputLabel} value={summary.outputUnits} hint="成功正式请求合计" />
-          <Stat label={labels.totalLabel} value={summary.totalUnits} hint="输入 + 输出" />
-        </StatGroup>
-      </section>
+    <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
+      <MetricGroup
+        title="网关额外延迟"
+        rows={[
+          { label: '平均', value: displayMs(summary.gatewayLatencyAvgMs) },
+          { label: 'P50', value: displayMs(summary.gatewayLatencyP50Ms) },
+          { label: 'P95', value: displayMs(summary.gatewayLatencyP95Ms) },
+          { label: '失败请求', value: summary.failed },
+          {
+            label: '失败率',
+            value: displayPercent(summary.total === 0 ? null : summary.failed / summary.total),
+          },
+        ]}
+      />
+      <MetricGroup
+        title="速度与折损"
+        rows={[
+          { label: '速度折损平均', value: displayPercent(speedLossAvg) },
+          { label: '速度折损 P50', value: displayPercent(speedLossP50) },
+          {
+            label: '生成速度平均',
+            value: displaySpeed(summary.generationSpeedAvg, labels.speedUnit),
+          },
+          {
+            label: '生成速度 P50',
+            value: displaySpeed(summary.generationSpeedP50, labels.speedUnit),
+          },
+          {
+            label: '吞吐速度平均',
+            value: displaySpeed(summary.throughputSpeedAvg, labels.speedUnit),
+          },
+          {
+            label: '吞吐速度 P50',
+            value: displaySpeed(summary.throughputSpeedP50, labels.speedUnit),
+          },
+        ]}
+      />
+      <MetricGroup
+        title="实测延迟与端到端耗时"
+        rows={[
+          { label: `${labels.latencyLabel}平均`, value: displayMs(summary.latencyAvgMs) },
+          { label: `${labels.latencyLabel} P50`, value: displayMs(summary.latencyP50Ms) },
+          { label: 'P90', value: displayMs(summary.latencyP90Ms) },
+          { label: 'P95', value: displayMs(summary.latencyP95Ms) },
+          { label: 'P99', value: displayMs(summary.latencyP99Ms) },
+          { label: '最大值', value: displayMs(summary.latencyMaxMs) },
+          { label: '端到端 P50', value: displayMs(summary.totalP50Ms) },
+          { label: '端到端 P95', value: displayMs(summary.totalP95Ms) },
+          { label: '端到端 P99', value: displayMs(summary.totalP99Ms) },
+        ]}
+      />
+      <MetricGroup
+        title="基础探测与执行"
+        rows={[
+          { label: '基础探测 P50', value: displayMs(summary.baselineP50Ms) },
+          { label: '基础探测 P95', value: displayMs(summary.baselineP95Ms) },
+          { label: '基础探测失败率', value: displayPercent(summary.baselineErrorRate) },
+          { label: '执行耗时', value: formatDuration(summary.durationMs) },
+          {
+            label: '请求吞吐',
+            value: `${formatNumber(summary.requestsPerSecond, 2)} req/s`,
+          },
+          { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
+          { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
+          { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
+          { label: '期望首包延迟', value: displayMs(summary.expectedLatencyMs) },
+          {
+            label: '期望生成速度',
+            value: displaySpeed(summary.expectedGenerationSpeed, labels.speedUnit),
+          },
+        ]}
+      />
     </div>
+  )
+}
+
+function ConfigItem(props: {
+  readonly label: string
+  readonly children: ReactNode
+  readonly mono?: boolean
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-ui-2xs text-muted-foreground">{props.label}</dt>
+      <dd
+        className={`mt-0.5 break-words text-ui-xs text-foreground ${
+          props.mono === true ? 'font-mono' : ''
+        }`}
+      >
+        {props.children}
+      </dd>
+    </div>
+  )
+}
+
+function RunConfig(props: {
+  readonly detail: TestRunDetail
+  readonly labels: MeasurementLabels
+  readonly protocolTitle: string
+}) {
+  const config = props.detail.config
+
+  return (
+    <div className="space-y-5">
+      <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
+        <ConfigItem label="被测网关">{config.gatewayName}</ConfigItem>
+        <ConfigItem label="网关地址" mono>{config.gatewayBaseUrl}</ConfigItem>
+        <ConfigItem label="协议">{props.protocolTitle}</ConfigItem>
+        <ConfigItem label="模型" mono>{config.model}</ConfigItem>
+        <ConfigItem label="请求路径" mono>{config.path}</ConfigItem>
+        <ConfigItem label="响应方式">
+          {config.streaming ? 'SSE 流式' : 'JSON 非流式'}
+        </ConfigItem>
+        <ConfigItem label="超时时间">{formatMs(config.timeoutMs)}</ConfigItem>
+        <ConfigItem label="数据集" mono>{config.cassetteName ?? '使用默认数据'}</ConfigItem>
+        <ConfigItem label="时延预设" mono>{config.timingProfileName ?? '无'}</ConfigItem>
+        <ConfigItem label="并发策略">
+          {config.turbo ? `Turbo 阶梯，起始 ${config.concurrency}` : `${config.concurrency} 并发`}
+        </ConfigItem>
+        <ConfigItem label="每级请求数">{config.requestsPerStage}</ConfigItem>
+        <ConfigItem label="预热请求">{config.warmupRequests}</ConfigItem>
+        <ConfigItem label="基础探测">{config.baselineRequests}</ConfigItem>
+        <ConfigItem label="目标首包延迟">
+          {formatMs(config.expectedLatencyMs)} ± {formatMs(config.expectedLatencyJitter)}
+        </ConfigItem>
+        <ConfigItem label="目标生成速度">
+          {formatSpeed(config.expectedGenerationSpeed, props.labels.speedUnit)}
+          {' '}±{' '}
+          {formatSpeed(config.expectedGenerationSpeedJitter, props.labels.speedUnit)}
+        </ConfigItem>
+      </dl>
+      {config.prompt === null ? null : (
+        <div className="min-w-0">
+          <p className="text-ui-2xs text-muted-foreground">提示词覆盖</p>
+          <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-ui-sm) bg-muted p-3 font-mono text-ui-xs leading-5 text-foreground">
+            {config.prompt}
+          </pre>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CollapsibleSurface(props: {
+  readonly title: string
+  readonly description: string
+  readonly children: ReactNode
+}) {
+  return (
+    <details className="surface-card group isolate min-w-0 overflow-hidden">
+      <summary className="flex h-11 shrink-0 cursor-pointer list-none items-center justify-between gap-3 bg-(--cf-surface-elevated) px-4 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="shrink-0 text-ui-sm font-medium text-muted-foreground">
+            {props.title}
+          </span>
+          <span className="hidden min-w-0 truncate text-ui-2xs text-muted-foreground sm:block">
+            {props.description}
+          </span>
+        </span>
+        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-90 motion-reduce:transition-none" />
+      </summary>
+      <div className="relative z-10 -mt-2 min-h-0 flex-1 rounded-t-(--radius-ui-lg) border-t border-(--cf-line) bg-card px-4 pb-4 pt-2 shadow-[0_1px_3px_rgb(0_0_0/0.06)]">
+        {props.children}
+      </div>
+    </details>
+  )
+}
+
+function SupplementalData(props: {
+  readonly detail: TestRunDetail
+  readonly labels: MeasurementLabels
+  readonly protocolTitle: string
+}) {
+  return (
+    <>
+      <CollapsibleSurface
+        title="详细指标"
+        description="网关额外延迟、速度折损、实测分布、基础探测与执行信息"
+      >
+        <DetailedMetrics
+          summary={props.detail.summary}
+          labels={props.labels}
+        />
+      </CollapsibleSurface>
+      <CollapsibleSurface
+        title="任务配置"
+        description="本次运行使用的网关、协议、请求参数与负载目标"
+      >
+        <RunConfig
+          detail={props.detail}
+          labels={props.labels}
+          protocolTitle={props.protocolTitle}
+        />
+      </CollapsibleSurface>
+    </>
   )
 }
 
@@ -483,7 +903,7 @@ export function ReportDetailPage({
     try {
       const file = await mimicaiService.exportRun(runId, format)
       downloadTextFile(file.filename, file.content, file.contentType)
-      toaster.success(format === 'markdown' ? '已导出 Markdown 报告' : '已导出 CSV 原始数据')
+      toaster.success(format === 'markdown' ? '已导出 Markdown 报告' : '已导出 CSV')
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
@@ -491,26 +911,17 @@ export function ReportDetailPage({
     }
   }
 
-  const currentStatus = detail?.status ?? ''
   const selectedProtocol = tasks.protocols.find((protocol) => (
     protocol.id === detail?.config.protocol
   ))
   const labels = measurementLabels(selectedProtocol, detail?.config.streaming ?? true)
+  const protocolTitle = selectedProtocol?.title
+    ?? (detail === null ? '—' : protocolLabel(detail.config.protocol))
+  const failures = detail === null ? [] : formalFailureGroups(detail.requests)
 
   return (
     <ManageContent
       title={detail?.taskName ?? '测试报告'}
-      description={detail === null ? '查看测试运行状态、指标与逐请求明细。' : (
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <StatusText tone={statusTone(currentStatus)} size="sm">
-            {runStatusLabel(currentStatus)}
-          </StatusText>
-          <Badge variant={detail.trigger === 'schedule' ? 'info' : 'secondary'}>
-            {runTriggerLabel(detail.trigger)}
-          </Badge>
-          <IdCell value={detail.id} />
-        </span>
-      )}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <ResponsiveActionButton
@@ -529,20 +940,20 @@ export function ReportDetailPage({
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuItem
                   disabled={exporting !== null}
                   onSelect={() => { void exportReport('markdown') }}
                 >
                   <FileTextIcon />
-                  Markdown 报告
+                  Markdown
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={exporting !== null}
                   onSelect={() => { void exportReport('csv') }}
                 >
                   <FileSpreadsheetIcon />
-                  CSV 原始数据
+                  CSV
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -569,7 +980,10 @@ export function ReportDetailPage({
       )}
     >
       {loading && detail === null ? (
-        <LoadingState title="正在加载报告" description="读取运行状态、逐请求记录和实时聚合指标。" />
+        <LoadingState
+          title="正在加载报告"
+          description="读取运行状态、逐请求记录和实时聚合指标。"
+        />
       ) : error !== null && detail === null ? (
         <ErrorDetails
           error={error}
@@ -581,7 +995,7 @@ export function ReportDetailPage({
           )}
         />
       ) : detail === null ? null : (
-        <div className="space-y-5">
+        <>
           {error === null ? null : (
             <Alert variant="destructive">
               <AlertDescription>
@@ -596,32 +1010,11 @@ export function ReportDetailPage({
             </Alert>
           )}
 
-          {active && detail.requestCount === 0 ? (
-            <Alert variant="muted">
-              <AlertDescription>
-                运行中的报告每 2 秒自动刷新，首条基础探测写入后会立即出现在这里。
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          <CoreResults detail={detail} labels={labels} />
-
-          {detail.summary.turbo === null ? null : (
-            <TurboSummarySection turbo={detail.summary.turbo} labels={labels} />
-          )}
-
-          <CollapsibleSection
-            title="详细指标"
-            description={`${labels.latencyLabel}分位数、网关开销、基础探测、速度分布与${labels.usageLabel}计量`}
-          >
-            <DetailedMetrics summary={detail.summary} labels={labels} />
-          </CollapsibleSection>
-
-          <ReportSampleCharts
-            requests={detail.requests}
-            formalRequestCount={detail.formalRequestCount}
-            baselineRequestCount={detail.baselineRequestCount}
+          <ReportAnalysis
+            detail={detail}
             labels={labels}
+            failures={failures}
+            selectedProtocolTitle={protocolTitle}
           />
 
           <ReportRequestTable
@@ -631,13 +1024,12 @@ export function ReportDetailPage({
             labels={labels}
           />
 
-          <CollapsibleSection
-            title="任务配置"
-            description="本次运行使用的目标网关、协议、请求内容与负载参数"
-          >
-            <JsonView value={detail.config} readonly minHeight={160} />
-          </CollapsibleSection>
-        </div>
+          <SupplementalData
+            detail={detail}
+            labels={labels}
+            protocolTitle={protocolTitle}
+          />
+        </>
       )}
     </ManageContent>
   )

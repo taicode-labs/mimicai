@@ -38,7 +38,7 @@ export function TableMetricCell(props: TableMetricCellProps) {
       <span className="text-ui-sm font-medium text-foreground">{props.value}</span>
       {props.detail === undefined || props.detail === null ? null : (
         <span
-          className="text-ui-xs text-muted-foreground"
+          className="block max-w-full truncate text-ui-xs text-muted-foreground"
           title={props.detailTitle}
         >
           {props.detail}

@@ -5,9 +5,14 @@ import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@taicode/common-web/ui'
 import { formatDateTime } from '@taicode/common-base/datetime'
-import { formatMs } from '@taicode/common-base/format'
+import {
+  formatMs,
+  formatNumber,
+  formatPercent,
+} from '@taicode/common-base/format'
 
 import { formatSpeed } from '@root/format'
+import { gatewayTotalLossMs, speedLossRatio } from '@root/gateway-loss'
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { MonitorDetail, MonitorSample } from '@root/services/mimicai'
@@ -88,7 +93,7 @@ function sampleColumns(
     },
     {
       key: 'latency',
-      header: baselineMode ? '基础延迟' : '网关延迟',
+      header: baselineMode ? '基础延迟' : '网关额外延迟',
       align: 'right',
       minWidth: 184,
       sortValue: (row) => row.gatewayLatencyMs ?? row.latencyMs ?? row.totalMs,
@@ -106,39 +111,59 @@ function sampleColumns(
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
           detail={`${labels.latencyLabel} ${formatMs(row.latencyMs)} · 基础 ${formatMs(row.baselineLatencyMs)}`}
-          title={`网关延迟 = ${labels.latencyLabel} - 模拟耗时 - 基础延迟`}
+          title={`网关额外延迟 = ${labels.latencyLabel} − 模拟耗时 − 基础探测`}
           detailTitle={`${labels.latencyLabel} / 基础延迟`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '生成速度',
+      header: baselineMode ? '速度' : '速度折损',
       align: 'right',
-      minWidth: 160,
-      sortValue: (row) => row.generationSpeed,
+      minWidth: 208,
+      sortValue: (row) => baselineMode
+        ? row.generationSpeed
+        : speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed),
       filterValue: (row) => [
         formatSpeed(row.generationSpeed, labels.speedUnit),
+        formatSpeed(row.expectedGenerationSpeed, labels.speedUnit),
         formatSpeed(row.throughputSpeed, labels.speedUnit),
       ].join(' '),
       cell: (row) => row.kind === 'baseline' ? (
         <span className="text-ui-xs text-muted-foreground">—</span>
-      ) : (
-        <TableMetricCell
-          value={formatSpeed(row.generationSpeed, labels.speedUnit)}
-          detail={`吞吐 ${formatSpeed(row.throughputSpeed, labels.speedUnit)}`}
-          title={`生成速度 = 输出 ${labels.usageLabel} / 生成耗时`}
-          detailTitle={`吞吐速度 =（输入 + 输出 ${labels.usageLabel}）/ 生成耗时`}
-        />
-      ),
+      ) : (() => {
+        const speedLoss = speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed)
+        if (speedLoss === null) return <TableMetricCell value="—" />
+        return (
+          <TableMetricCell
+            value={formatPercent(speedLoss)}
+            detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+            title="速度折损 = max(0, 1 − 实测生成速度 / 模拟基准速度)"
+            detailTitle={`实测 ${formatSpeed(row.generationSpeed, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
+          />
+        )
+      })(),
     },
     {
       key: 'total',
-      header: '总耗时',
+      header: baselineMode ? '总耗时' : '额外总耗时',
       align: 'right',
-      minWidth: 84,
-      sortValue: (row) => row.totalMs,
-      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
+      minWidth: 120,
+      sortValue: (row) => baselineMode ? row.totalMs : gatewayTotalLossMs(row),
+      cell: (row) => {
+        if (baselineMode) {
+          return <TableMetricCell value={formatMs(row.totalMs)} />
+        }
+        const totalLoss = gatewayTotalLossMs(row)
+        return (
+          <TableMetricCell
+            value={totalLoss === null ? '—' : formatMs(totalLoss)}
+            detail={totalLoss === null ? undefined : `总耗时 ${formatMs(row.totalMs)}`}
+            title="相对模拟上游基线的额外总耗时，已扣除基础探测"
+            detailTitle="本次请求的实际总耗时"
+          />
+        )
+      },
     },
     {
       key: 'details',
@@ -303,7 +328,7 @@ export function MonitorSampleTable(props: {
           loading={refreshing}
           baselineMode={false}
           labels={labels}
-          emptyDescription="监控启用后会按固定间隔写入正式样本，网关延迟会自动扣除基础延迟。"
+          emptyDescription="监控启用后会按固定间隔写入正式样本，并自动计算网关额外延迟与速度折损。"
         />
       </TabsContent>
       <TabsContent value="baseline">

@@ -190,7 +190,7 @@ export function MonitorsPage() {
   return (
     <ManageContent
       title="实时监控"
-      description="按固定间隔持续向目标网关发送均匀请求，并滚动统计最近 n 天的成功率、网关延迟、生成速度与吞吐速度。"
+      description="按固定间隔持续采样，滚动观察网关额外延迟、速度折损与失败率。"
       filters={(
         <FilterBar
           fields={fields}

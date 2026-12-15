@@ -20,6 +20,7 @@ import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
   formatMs,
+  formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 
@@ -28,6 +29,7 @@ import {
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
+import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 
 import type { DatasetProtocol, MonitorView } from '@root/services/mimicai'
@@ -68,7 +70,7 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'monitor',
       header: '监控',
-      minWidth: 236,
+      minWidth: 168,
       sortValue: (row) => row.name,
       cell: (row) => (
         <div className="flex min-w-0 max-w-[270px] flex-col items-start gap-0.5">
@@ -85,7 +87,7 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'gateway',
       header: '目标网关',
-      minWidth: 142,
+      minWidth: 120,
       sortValue: (row) => row.gatewayName,
       cell: (row) => (
         <GatewayReference
@@ -122,6 +124,7 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'request',
       header: '请求配置',
       minWidth: 112,
+      defaultHidden: true,
       sortValue: (row) => `${row.model}:${row.cassetteName ?? ''}`,
       cell: (row) => {
         const requestDefinition = JSON.stringify({
@@ -169,6 +172,7 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'profile',
       header: '时延预设',
       minWidth: 132,
+      defaultHidden: true,
       sortValue: (row) => row.timingProfileName ?? '',
       cell: (row) => {
         if (row.timingProfileName === null) {
@@ -191,7 +195,7 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'status',
       header: '状态',
-      minWidth: 140,
+      minWidth: 120,
       sortValue: (row) => `${row.enabled ? '1' : '0'}:${row.lastStatus ?? ''}`,
       cell: (row) => {
         const busy = togglingId === row.id
@@ -222,48 +226,64 @@ export function MonitorTable(props: MonitorTableProps) {
     },
     {
       key: 'success',
-      header: '成功率',
+      header: '失败率',
       align: 'right',
-      minWidth: 120,
-      sortValue: (row) => row.summary.successRate,
+      minWidth: 110,
+      sortValue: (row) => row.summary.total === 0
+        ? null
+        : row.summary.failed / row.summary.total,
       cell: (row) => (
         <TableMetricCell
-          value={row.summary.total === 0 ? '—' : formatPercent(row.summary.successRate)}
+          value={row.summary.total === 0
+            ? '—'
+            : formatPercent(row.summary.failed / row.summary.total)}
           detail={row.summary.total === 0
-            ? '暂无样本'
-            : `成功 ${row.summary.success} · 失败 ${row.summary.failed}`}
+            ? undefined
+            : `${row.summary.failed} / ${row.summary.total}`}
+          title={`失败请求占比；成功 ${row.summary.success} 条`}
         />
       ),
     },
     {
       key: 'latency',
-      header: '网关延迟 P50',
+      header: '网关额外延迟 P50',
       align: 'right',
       minWidth: 150,
-      sortValue: (row) => row.summary.gatewayLatencyP50Ms ?? row.summary.latencyP50Ms,
+      className: 'w-[150px] max-w-[150px]',
+      sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => (
         <TableMetricCell
           value={formatMs(row.summary.gatewayLatencyP50Ms)}
-          detail={`原始 ${formatMs(row.summary.latencyP50Ms)} · 基础 ${formatMs(row.summary.baselineP50Ms)}`}
-          title="扣除模拟耗时与基础延迟后的网关延迟 P50"
-          detailTitle="原始延迟 P50 / 基础延迟 P50"
+          detail={`P95 ${formatMs(row.summary.gatewayLatencyP95Ms)}`}
+          title="扣除模拟耗时与基础探测后的网关额外延迟 P50"
+          detailTitle={`网关额外延迟 P95；实测 P50 ${formatMs(row.summary.latencyP50Ms)}`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '生成速度',
+      header: '速度折损',
       align: 'right',
-      minWidth: 160,
-      sortValue: (row) => row.summary.generationSpeedAvg,
+      minWidth: 172,
+      className: 'w-[172px] max-w-[172px]',
+      sortValue: (row) => speedLossRatio(
+        row.summary.generationSpeedAvg,
+        row.expectedGenerationSpeed,
+      ),
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
+        const speedLoss = speedLossRatio(
+          row.summary.generationSpeedAvg,
+          row.expectedGenerationSpeed,
+        )
         return (
           <TableMetricCell
-            value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
-            detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
-            title={`平均生成速度 · 输出 ${labels.usageLabel}/生成耗时`}
-            detailTitle={`平均吞吐速度 · 输入 + 输出 ${labels.usageLabel}/生成耗时`}
+            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+            detail={speedLoss === null
+              ? undefined
+              : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+            title="速度折损 = max(0, 1 − 实测平均生成速度 / 模拟基准速度)"
+            detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 平均吞吐速度 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
           />
         )
       },
@@ -272,6 +292,7 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'lastSample',
       header: '最近采样',
       minWidth: 136,
+      defaultHidden: true,
       sortValue: (row) => row.lastSampleTime ?? '',
       cell: (row) => (
         <span className="whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
@@ -319,24 +340,36 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 264,
+      minWidth: 208,
       canHide: false,
       draggable: false,
       pinRight: true,
       cell: (row) => (
         <ListActions>
-          <ListAction icon={<EyeIcon />} label="查看" onClick={() => onView(row)} />
+          <ListAction
+            icon={<EyeIcon />}
+            label="查看"
+            className="px-1.5"
+            onClick={() => onView(row)}
+          />
           <ListAction
             icon={<PlayIcon />}
             label={samplingId === row.id ? '采样中' : '采样'}
+            className="px-1.5"
             disabled={samplingId === row.id}
             onClick={() => onSample(row)}
           />
-          <ListAction icon={<PencilIcon />} label="编辑" onClick={() => onEdit(row)} />
+          <ListAction
+            icon={<PencilIcon />}
+            label="编辑"
+            className="px-1.5"
+            onClick={() => onEdit(row)}
+          />
           <ListAction
             icon={<Trash2Icon />}
             label="删除"
             tone="danger"
+            className="px-1.5"
             onClick={() => onDelete(row)}
           />
         </ListActions>
@@ -346,7 +379,7 @@ export function MonitorTable(props: MonitorTableProps) {
 
   return (
     <DataTable
-      storageKey="realtime-monitors"
+      storageKey="realtime-monitors-v2"
       filterMode="external"
       columns={columns}
       rows={monitors}
@@ -357,7 +390,7 @@ export function MonitorTable(props: MonitorTableProps) {
         <Empty
           icon={<RadioTowerIcon />}
           title="还没有实时监控"
-          description="创建持续监控后，MimicAI 会按固定间隔向目标网关发送请求，并滚动统计最近 n 天的网关表现。"
+          description="创建持续监控后，MimicAI 会按固定间隔采样，并滚动汇总网关额外延迟、速度折损与失败率。"
           action={{ label: '新建监控', onClick: onCreate }}
         />
       )}

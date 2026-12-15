@@ -310,10 +310,16 @@ describe('realtime report and export', () => {
     })
     expect(markdownData.content).toContain('# MimicAI 测试报告：实时报告验收')
     expect(markdownData.content).toContain('## 指标明细')
+    expect(markdownData.content).toContain('### 网关损耗')
+    expect(markdownData.content).toContain('网关额外延迟 平均 / P50 / P95')
+    expect(markdownData.content).toContain('生成速度折损 平均 / P50')
     expect(markdownData.content).toContain('### 请求执行')
     expect(markdownData.content).toContain('## 计算口径')
     expect(markdownData.content).toContain(
       'gatewayLatencyMs = max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)',
+    )
+    expect(markdownData.content).toContain(
+      'generationSpeedLoss = max(0, 1 - generationSpeed / expectedGenerationSpeed)',
     )
     expect(markdownData.content).toContain(
       'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputUnits / expectedGenerationSpeed * 1000',

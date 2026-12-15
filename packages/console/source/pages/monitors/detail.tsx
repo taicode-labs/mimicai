@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ActivityIcon,
   ArrowLeftIcon,
-  DatabaseIcon,
   PlayIcon,
   RadioTowerIcon,
   TimerIcon,
+  TriangleAlertIcon,
   ZapIcon,
 } from 'lucide-react'
 
@@ -50,6 +49,7 @@ import {
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
+import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
@@ -219,6 +219,9 @@ export function MonitorDetailPage({
 
   const selectedProtocol = tasks.protocols.find((item) => item.id === detail?.protocol)
   const labels = measurementLabels(selectedProtocol, detail?.streaming ?? true)
+  const speedLoss = detail === null
+    ? null
+    : speedLossRatio(detail.summary.generationSpeedAvg, detail.expectedGenerationSpeed)
   const configuredWindow = detail?.analysisWindowDays ?? windowDays ?? 7
   const availableWindowOptions = WINDOW_OPTIONS.filter((option) => (
     detail === null || option.value <= detail.retentionDays
@@ -327,7 +330,7 @@ export function MonitorDetailPage({
             </Alert>
           )}
 
-          <section aria-label="监控概览">
+          <section aria-label="网关损耗">
             <StatGroup columns={4}>
               <Stat
                 label="采样状态"
@@ -341,72 +344,27 @@ export function MonitorDetailPage({
                 icon={RadioTowerIcon}
               />
               <Stat
-                label="正式样本"
-                value={detail.summary.total}
-                hint={`成功 ${detail.summary.success} · 失败 ${detail.summary.failed}`}
-                tone={detail.summary.failed > 0 ? 'warning' : 'default'}
-                icon={ActivityIcon}
-              />
-              <Stat
-                label="网关真实延迟 P50"
+                label="网关额外延迟 P50"
                 value={formatMs(detail.summary.gatewayLatencyP50Ms)}
                 hint={`平均 ${formatMs(detail.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(detail.summary.gatewayLatencyP95Ms)}`}
                 icon={TimerIcon}
               />
               <Stat
-                label={`累计 ${labels.usageLabel}`}
-                value={detail.summary.totalUnits}
-                hint={`${labels.inputLabel} ${detail.summary.inputUnits} · ${labels.outputLabel} ${detail.summary.outputUnits}`}
-                icon={DatabaseIcon}
-              />
-            </StatGroup>
-          </section>
-
-          <section aria-label="延迟、速度与基础探测" className="space-y-3">
-            <StatGroup columns={4}>
-              <Stat
-                label={`${labels.latencyLabel} P50`}
-                value={formatMs(detail.summary.latencyP50Ms)}
-                hint={`平均 ${formatMs(detail.summary.latencyAvgMs)} · P95 ${formatMs(detail.summary.latencyP95Ms)}`}
-              />
-              <Stat
-                label="总耗时 P50"
-                value={formatMs(detail.summary.totalP50Ms)}
-                hint={`平均 ${formatMs(detail.summary.totalAvgMs)} · P95 ${formatMs(detail.summary.totalP95Ms)}`}
-              />
-              <Stat
-                label="生成速度 P50"
-                value={formatSpeed(detail.summary.generationSpeedP50, labels.speedUnit)}
-                hint={`平均 ${formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)} · ${labels.outputLabel}/生成耗时`}
+                label="生成速度折损"
+                value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+                hint={detail.summary.generationSpeedAvg === null
+                  ? '当前窗口暂无速度样本'
+                  : `实测均值 ${formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)} · 基准 ${formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)}`}
                 icon={ZapIcon}
               />
               <Stat
-                label="吞吐速度 P50"
-                value={formatSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}
-                hint={`平均 ${formatSpeed(detail.summary.throughputSpeedAvg, labels.speedUnit)} · 输入 + 输出/生成耗时`}
-              />
-            </StatGroup>
-            <StatGroup columns={3}>
-              <Stat
-                label="基础延迟 P50"
-                value={formatMs(detail.summary.baselineP50Ms)}
-                hint={`P95 ${formatMs(detail.summary.baselineP95Ms)}`}
-              />
-              <Stat
-                label="基础探测样本"
-                value={detail.summary.baselineCount}
-                hint={`成功 ${detail.summary.baselineSuccess} · 成功率 ${formatPercent(
-                  detail.summary.baselineCount === 0
-                    ? null
-                    : detail.summary.baselineSuccess / detail.summary.baselineCount,
-                )}`}
-              />
-              <Stat
-                label="当前基线"
-                value={formatMs(detail.baselineLatencyMs)}
-                hint={detail.baselineRequests === 0
-                  ? '未配置基础探测'
-                  : '每批请求前探测一次'}
+                label="失败请求"
+                value={`${detail.summary.failed} 条`}
+                hint={detail.summary.total === 0
+                  ? '当前窗口暂无正式样本'
+                  : `失败率 ${formatPercent(detail.summary.failed / detail.summary.total)} · 共 ${detail.summary.total} 条`}
+                tone={detail.summary.failed > 0 ? 'warning' : 'default'}
+                icon={TriangleAlertIcon}
               />
             </StatGroup>
           </section>
@@ -454,6 +412,14 @@ export function MonitorDetailPage({
                 <dt className="text-ui-2xs text-muted-foreground">最近采样</dt>
                 <dd className="mt-1 font-mono text-ui-xs text-foreground">
                   {formatDate(detail.lastSampleTime)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-ui-2xs text-muted-foreground">基础探测</dt>
+                <dd className="mt-1 text-ui-xs text-foreground">
+                  {detail.baselineRequests === 0
+                    ? '未配置'
+                    : `当前 ${formatMs(detail.baselineLatencyMs)} · 窗口 P50 ${formatMs(detail.summary.baselineP50Ms)} / P95 ${formatMs(detail.summary.baselineP95Ms)}`}
                 </dd>
               </div>
               <div className="min-w-0">

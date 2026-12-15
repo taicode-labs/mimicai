@@ -120,7 +120,7 @@ export function ReportsPage() {
   return (
     <ManageContent
       title="测试报告"
-      description="查看正式请求、基础延迟探测、扣除基础延迟后的网关真实延迟，以及速度分布。"
+      description="以网关损耗为中心，查看额外延迟、速度折损与失败率；原始测量值保留在明细中。"
       filters={(
         <FilterBar
           fields={fields}

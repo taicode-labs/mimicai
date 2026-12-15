@@ -132,6 +132,15 @@ function metric(value: number | null, suffix = ''): string {
   return value === null ? '-' : `${value}${suffix}`
 }
 
+function speedLossRatio(actual: number | null, expected: number): number | null {
+  if (actual === null || expected <= 0) return null
+  return Math.max(0, (expected - actual) / expected)
+}
+
+function percentMetric(value: number | null): string {
+  return value === null ? '-' : `${(value * 100).toFixed(2)}%`
+}
+
 function turboStopReasonLabel(reason: string | null): string {
   if (reason === 'request_failure') return '出现失败请求'
   if (reason === 'throughput_drop') return '吞吐速度下降'
@@ -179,6 +188,14 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
   const latencyLabel = config.streaming
     ? measurement.streamingLatencyLabel
     : measurement.latencyLabel
+  const speedLossAvg = speedLossRatio(
+    summary.generationSpeedAvg,
+    summary.expectedGenerationSpeed,
+  )
+  const speedLossP50 = speedLossRatio(
+    summary.generationSpeedP50,
+    summary.expectedGenerationSpeed,
+  )
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
     '',
@@ -216,23 +233,32 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '## 指标明细',
     '',
+    '### 网关损耗',
+    '',
+    '| 项目 | 值 |',
+    '| --- | --- |',
+    markdownRow(
+      '网关额外延迟 平均 / P50 / P95',
+      `${metric(summary.gatewayLatencyAvgMs)} / ${metric(summary.gatewayLatencyP50Ms)} / ${metric(summary.gatewayLatencyP95Ms)} ms`,
+    ),
+    markdownRow('生成速度折损 平均 / P50', `${percentMetric(speedLossAvg)} / ${percentMetric(speedLossP50)}`),
+    markdownRow('失败请求', `${summary.failed} / ${summary.total}`),
+    markdownRow('失败率', percentMetric(summary.errorRate)),
+    markdownRow(
+      '基础探测 P50 / P95',
+      `${metric(summary.baselineP50Ms)} / ${metric(summary.baselineP95Ms)} ms`,
+    ),
+    markdownRow('基础探测失败率', percentMetric(summary.baselineErrorRate)),
+    '',
     '### 请求执行',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('正式请求成功 / 总数', `${summary.success} / ${summary.total}`),
-    markdownRow('失败率', `${(summary.errorRate * 100).toFixed(2)}%`),
     markdownRow('执行耗时', metric(summary.durationMs, ' ms')),
     markdownRow('请求吞吐', metric(summary.requestsPerSecond, ' req/s')),
     markdownRow(`输入 ${measurement.usageLabel}`, summary.inputUnits),
     markdownRow(`输出 ${measurement.usageLabel}`, summary.outputUnits),
     markdownRow(`总 ${measurement.usageLabel}`, summary.totalUnits),
-    '',
-    '### 网关真实延迟',
-    '',
-    '| 项目 | 值 |',
-    '| --- | --- |',
-    markdownRow('网关真实延迟平均 / P50 / P95', `${metric(summary.gatewayLatencyAvgMs)} / ${metric(summary.gatewayLatencyP50Ms)} / ${metric(summary.gatewayLatencyP95Ms)} ms`),
     '',
     `### ${latencyLabel}`,
     '',
@@ -249,14 +275,13 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('基础延迟 P50 / P95', `${metric(summary.baselineP50Ms)} / ${metric(summary.baselineP95Ms)} ms`),
-    markdownRow('基础探测失败率', summary.baselineErrorRate === null ? '-' : `${(summary.baselineErrorRate * 100).toFixed(2)}%`),
     markdownRow('端到端总耗时 P50 / P95 / P99', `${metric(summary.totalP50Ms)} / ${metric(summary.totalP95Ms)} / ${metric(summary.totalP99Ms)} ms`),
     '',
     '### 生成速度与吞吐速度',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
+    markdownRow('模拟基准生成速度', metric(summary.expectedGenerationSpeed, ` ${measurement.usageLabel}/s`)),
     markdownRow('生成速度平均 / P50', `${metric(summary.generationSpeedAvg)} / ${metric(summary.generationSpeedP50)} ${measurement.usageLabel}/s`),
     markdownRow('吞吐速度平均 / P50', `${metric(summary.throughputSpeedAvg)} / ${metric(summary.throughputSpeedP50)} ${measurement.usageLabel}/s`),
   ]
@@ -288,6 +313,8 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     'streaming: simulatedLatencyMs = expectedLatencyMs',
     'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputUnits / expectedGenerationSpeed * 1000',
     'gatewayLatencyMs = max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)',
+    'generationSpeedLoss = max(0, 1 - generationSpeed / expectedGenerationSpeed)',
+    'extraTotalMs = max(0, totalMs - expectedLatencyMs - outputUnits / expectedGenerationSpeed * 1000 - baselineLatencyMs)',
     'generationSpeed = outputUnits / ((totalMs - latencyMs) / 1000)',
     'throughputSpeed = (inputUnits + outputUnits) / ((totalMs - latencyMs) / 1000)',
     '```',
