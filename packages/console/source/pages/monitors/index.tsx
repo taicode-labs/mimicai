@@ -201,7 +201,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
   return (
     <ManageContent
       title="实时监控"
-      description="按固定间隔持续采样，滚动观察网关额外延迟、速度折损与失败率。"
+      description="按固定间隔持续采样，滚动观察网关额外延迟、生成速度、吞吐速度与失败率。"
       filters={(
         <FilterBar
           fields={fields}
