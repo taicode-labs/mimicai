@@ -336,6 +336,82 @@ function OverviewMetric(props: {
   )
 }
 
+function OverviewStatusCell(props: {
+  readonly label: string
+  readonly value: ReactNode
+  readonly detail: ReactNode
+  readonly status?: ReactNode
+}) {
+  return (
+    <div className="min-w-0 bg-card px-4 py-3">
+      <dt className="text-ui-2xs font-medium text-muted-foreground">{props.label}</dt>
+      <dd className="mt-1 min-w-0">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="truncate text-ui-lg font-semibold text-foreground tabular-nums">
+            {props.value}
+          </span>
+          {props.status}
+        </span>
+        <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
+          {props.detail}
+        </span>
+      </dd>
+    </div>
+  )
+}
+
+function OverviewStatusStrip(props: {
+  readonly gatewayCount: number
+  readonly endpointCount: number
+  readonly runningCount: number
+  readonly reportCount: number
+  readonly enabledMonitorCount: number
+  readonly monitorCount: number
+  readonly attentionMonitorCount: number
+  readonly latestReport: TestRunView | null
+}) {
+  return (
+    <SurfaceCard bare padding="none" aria-label="运行状态">
+      <dl className="grid grid-cols-1 gap-px bg-(--cf-line) sm:grid-cols-2 xl:grid-cols-4">
+        <OverviewStatusCell
+          label="被测网关"
+          value={`${props.gatewayCount} 个`}
+          status={<StatusText tone="success" className="text-ui-xs">已就绪</StatusText>}
+          detail={`${props.endpointCount} 个协议入口可用`}
+        />
+        <OverviewStatusCell
+          label="测试运行"
+          value={`${props.runningCount} 个运行中`}
+          detail={props.reportCount === 0 ? '尚未产生测试报告' : `共有 ${props.reportCount} 份测试报告`}
+        />
+        <OverviewStatusCell
+          label="实时监控"
+          value={`${props.enabledMonitorCount} / ${props.monitorCount}`}
+          status={props.attentionMonitorCount > 0 ? (
+            <StatusText tone="danger" className="text-ui-xs">
+              {props.attentionMonitorCount} 个异常
+            </StatusText>
+          ) : props.enabledMonitorCount > 0 ? (
+            <StatusText tone="success" className="text-ui-xs">运行正常</StatusText>
+          ) : (
+            <StatusText tone="neutral" className="text-ui-xs">未启用</StatusText>
+          )}
+          detail={props.monitorCount === 0
+            ? '尚未配置监控'
+            : `${props.enabledMonitorCount} 个正在持续采样`}
+        />
+        <OverviewStatusCell
+          label="最近报告"
+          value={props.latestReport === null
+            ? '尚无'
+            : formatRelativeTime(props.latestReport.startedTime ?? props.latestReport.createdTime)}
+          detail={props.latestReport?.taskName ?? '运行测试任务后在这里汇总结果'}
+        />
+      </dl>
+    </SurfaceCard>
+  )
+}
+
 function RecentRunsCard(props: {
   readonly runs: readonly TestRunView[]
   readonly protocols: readonly DatasetProtocol[]
@@ -862,11 +938,21 @@ export function OverviewPage() {
           : `已有 ${gatewayCount} 个被测网关，配置了 ${endpointCount} 个接口。`
   const dataReady = datasets.loaded && (installedDatasets ?? 0) > 0
   const validationReady = reports.loaded && reports.runs.length > 0
+  const workspaceReady = gatewayReady && dataReady
+  const runningCount = reports.runs.filter((run) => isRunActive(run.status)).length
+  const enabledMonitorCount = monitors.monitors.filter((monitor) => monitor.enabled).length
+  const attentionMonitorCount = monitors.monitors.filter((monitor) => {
+    if (!monitor.enabled) return false
+    const status = monitor.lastStatus?.toLowerCase()
+    return status === 'failed' || status === 'error'
+  }).length
 
   return (
     <ManageContent
       title="概览"
-      description="查看测试与监控结果，按步骤接入你的 AI 网关。"
+      description={workspaceReady
+        ? '查看当前运行、最近结果和持续监控。'
+        : '完成接入配置后，从这里持续查看测量结果。'}
       toolbar={(
         <Button
           type="button"
@@ -893,32 +979,62 @@ export function OverviewPage() {
         </Alert>
       ) : null}
 
-      {/* Dock the guide on wide screens; narrower screens stack it below the flow. */}
-      <div className="grid min-w-0 gap-3 min-[1520px]:grid-cols-[minmax(0,1fr)_380px] min-[1600px]:grid-cols-[minmax(0,1fr)_420px]">
-        <SurfaceCard
-          aria-label="测试链路"
-          title="测试链路"
-          description={flowDescription}
-          actions={(
-            <div className="flex items-center gap-3">
-              <StatusText tone={gatewayReady ? 'success' : gateways.loaded ? 'warning' : 'neutral'}>
-                {gatewayReady ? '网关已就绪' : gateways.loaded ? '等待配置' : '正在加载'}
-              </StatusText>
-              <SectionLink to="/gateways">管理网关</SectionLink>
-            </div>
-          )}
-          bodyClassName="p-0"
-          className="h-full"
-        >
-          <div
-            className="group isolate min-w-0 px-4 py-4 min-[1280px]:min-h-[360px] min-[1280px]:py-12"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 46%, transparent) 1px, transparent 1.25px)',
-              backgroundSize: '18px 18px',
-              backgroundPosition: 'center',
-            }}
-          >
+      {workspaceReady ? (
+        <>
+          <OverviewStatusStrip
+            gatewayCount={gatewayCount}
+            endpointCount={endpointCount}
+            runningCount={runningCount}
+            reportCount={reports.runs.length}
+            enabledMonitorCount={enabledMonitorCount}
+            monitorCount={monitors.monitors.length}
+            attentionMonitorCount={attentionMonitorCount}
+            latestReport={latestReport}
+          />
+
+          <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
+            <RecentRunsCard
+              runs={reports.runs}
+              protocols={tasks.protocols}
+              loaded={reports.loaded}
+            />
+            <MonitorHealthCard
+              monitors={monitors.monitors}
+              loaded={monitors.loaded}
+              successCount={sampleSuccess}
+              sampleTotal={sampleTotal}
+              gatewayLatencyAverage={gatewayLatencyAverage}
+            />
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Keep onboarding out of the working console once the environment is ready. */}
+          <div className="grid min-w-0 gap-3 min-[1520px]:grid-cols-[minmax(0,1fr)_380px] min-[1600px]:grid-cols-[minmax(0,1fr)_420px]">
+            <SurfaceCard
+              aria-label="测试链路"
+              title="测试链路"
+              description={flowDescription}
+              actions={(
+                <div className="flex items-center gap-3">
+                  <StatusText tone={gatewayReady ? 'success' : gateways.loaded ? 'warning' : 'neutral'}>
+                    {gatewayReady ? '网关已就绪' : gateways.loaded ? '等待配置' : '正在加载'}
+                  </StatusText>
+                  <SectionLink to="/gateways">管理网关</SectionLink>
+                </div>
+              )}
+              bodyClassName="p-0"
+              className="h-full"
+            >
+              <div
+                className="group isolate min-w-0 px-4 py-4 min-[1280px]:min-h-[360px] min-[1280px]:py-12"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 46%, transparent) 1px, transparent 1.25px)',
+                  backgroundSize: '18px 18px',
+                  backgroundPosition: 'center',
+                }}
+              >
             <div
               ref={flowCanvasRef}
               className="mx-auto hidden w-full max-w-[958px] min-[1280px]:block"
@@ -1061,25 +1177,33 @@ export function OverviewPage() {
               />
             </div>
           </div>
-        </SurfaceCard>
+            </SurfaceCard>
 
-        <OnboardingCard
-          gatewayComplete={gatewayReady}
-          dataComplete={dataReady}
-          validationComplete={validationReady}
-        />
-      </div>
+            <OnboardingCard
+              gatewayComplete={gatewayReady}
+              dataComplete={dataReady}
+              validationComplete={validationReady}
+            />
+          </div>
 
-      <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-        <RecentRunsCard runs={reports.runs} protocols={tasks.protocols} loaded={reports.loaded} />
-        <MonitorHealthCard
-          monitors={monitors.monitors}
-          loaded={monitors.loaded}
-          successCount={sampleSuccess}
-          sampleTotal={sampleTotal}
-          gatewayLatencyAverage={gatewayLatencyAverage}
-        />
-      </div>
+          {reports.loaded && monitors.loaded ? (
+            <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
+              <RecentRunsCard
+                runs={reports.runs}
+                protocols={tasks.protocols}
+                loaded={reports.loaded}
+              />
+              <MonitorHealthCard
+                monitors={monitors.monitors}
+                loaded={monitors.loaded}
+                successCount={sampleSuccess}
+                sampleTotal={sampleTotal}
+                gatewayLatencyAverage={gatewayLatencyAverage}
+              />
+            </div>
+          ) : null}
+        </>
+      )}
     </ManageContent>
   )
 }

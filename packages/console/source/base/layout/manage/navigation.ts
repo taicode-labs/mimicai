@@ -17,26 +17,20 @@ import type { NavigationGroup } from '@taicode/common-web/components/manage-side
 
 export const navigationGroups: readonly NavigationGroup[] = [
   {
-    key: 'workspace',
-    title: '工作台',
+    key: 'run',
+    title: '运行',
     items: [
       { title: '概览', url: '/overview', icon: LayoutDashboard },
-    ],
-  },
-  {
-    key: 'testing',
-    title: '测试',
-    items: [
-      { title: '网关管理', url: '/gateways', icon: Network },
       { title: '测试任务', url: '/tasks', icon: ListChecks },
-      { title: '实时监控', url: '/monitors', icon: RadioTower },
       { title: '测试报告', url: '/reports', icon: BarChart3 },
+      { title: '实时监控', url: '/monitors', icon: RadioTower },
     ],
   },
   {
-    key: 'assets',
-    title: '资源',
+    key: 'configure',
+    title: '配置',
     items: [
+      { title: '网关', url: '/gateways', icon: Network },
       { title: '测试数据', url: '/datasets', icon: Database },
       { title: '时延预设', url: '/profiles', icon: Gauge },
     ],
