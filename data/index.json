@@ -1,8 +1,62 @@
 {
   "schemaVersion": 1,
-  "version": "2026.12.14",
-  "updatedTime": "2026-12-14T23:48:12.863Z",
+  "version": "2026.12.15",
+  "updatedTime": "2026-12-15T03:24:52.879Z",
   "datasets": [
+    {
+      "id": "anthropic-messages-agent-cache",
+      "name": "anthropic-messages-agent-cache",
+      "title": "Anthropic Messages · 真实 Agent 会话 · 缓存命中",
+      "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
+      "protocol": "anthropic-messages",
+      "version": "1.0.0",
+      "file": "protocols/anthropic-messages/anthropic-messages-agent-cache/1.0.0/cassette.json",
+      "sha256": "9b360ae7d726ae11ab25355a169ab2b36e4b851ee7ca913f1f67e25eeabe5364",
+      "tags": [
+        "official",
+        "case",
+        "request-large",
+        "response-medium",
+        "agent-cache",
+        "profile-p50",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "claude-mimicai"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/messages",
+      "requestBytes": 731825,
+      "responseBytes": 37864
+    },
+    {
+      "id": "anthropic-messages-agent-heavy",
+      "name": "anthropic-messages-agent-heavy",
+      "title": "Anthropic Messages · 长上下文 Agent 会话 · 尾部负载",
+      "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
+      "protocol": "anthropic-messages",
+      "version": "1.0.0",
+      "file": "protocols/anthropic-messages/anthropic-messages-agent-heavy/1.0.0/cassette.json",
+      "sha256": "d26a92b391714bdbf503e60ff039befae5a3313adf60803dcf77f2b8f4de3f84",
+      "tags": [
+        "official",
+        "case",
+        "request-xlarge",
+        "response-large",
+        "agent-long",
+        "profile-p95",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "claude-mimicai"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/messages",
+      "requestBytes": 1869105,
+      "responseBytes": 104442
+    },
     {
       "id": "anthropic-messages-balanced",
       "name": "anthropic-messages-balanced",
@@ -139,6 +193,60 @@
       "requestPath": "/v1/messages",
       "requestBytes": 172,
       "responseBytes": 795
+    },
+    {
+      "id": "google-gemini-agent-cache",
+      "name": "google-gemini-agent-cache",
+      "title": "Google Gemini · 真实 Agent 会话 · 缓存命中",
+      "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
+      "protocol": "google-gemini",
+      "version": "1.0.0",
+      "file": "protocols/google-gemini/google-gemini-agent-cache/1.0.0/cassette.json",
+      "sha256": "57cd02494a6a532a9a42ad2541059f89fb9ba9d917281657c17d9d1d6a35530e",
+      "tags": [
+        "official",
+        "case",
+        "request-large",
+        "response-medium",
+        "agent-cache",
+        "profile-p50",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "gemini-mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
+      "requestBytes": 692400,
+      "responseBytes": 43424
+    },
+    {
+      "id": "google-gemini-agent-heavy",
+      "name": "google-gemini-agent-heavy",
+      "title": "Google Gemini · 长上下文 Agent 会话 · 尾部负载",
+      "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
+      "protocol": "google-gemini",
+      "version": "1.0.0",
+      "file": "protocols/google-gemini/google-gemini-agent-heavy/1.0.0/cassette.json",
+      "sha256": "6114de20deda7d066dde9e8e5eef3c0ef19801f4eaa3e15e5ad8265e275e4492",
+      "tags": [
+        "official",
+        "case",
+        "request-xlarge",
+        "response-large",
+        "agent-long",
+        "profile-p95",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "gemini-mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
+      "requestBytes": 1805186,
+      "responseBytes": 101484
     },
     {
       "id": "google-gemini-balanced",
@@ -278,6 +386,60 @@
       "responseBytes": 268
     },
     {
+      "id": "openai-chat-agent-cache",
+      "name": "openai-chat-agent-cache",
+      "title": "OpenAI Chat Completions · 真实 Agent 会话 · 缓存命中",
+      "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
+      "protocol": "openai-chat",
+      "version": "1.0.0",
+      "file": "protocols/openai-chat/openai-chat-agent-cache/1.0.0/cassette.json",
+      "sha256": "0e09019cfd84679255eb6fbccc9244e57a9d18768ced6c78ee62db431ee3785f",
+      "tags": [
+        "official",
+        "case",
+        "request-large",
+        "response-medium",
+        "agent-cache",
+        "profile-p50",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/chat/completions",
+      "requestBytes": 411635,
+      "responseBytes": 29899
+    },
+    {
+      "id": "openai-chat-agent-heavy",
+      "name": "openai-chat-agent-heavy",
+      "title": "OpenAI Chat Completions · 长上下文 Agent 会话 · 尾部负载",
+      "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
+      "protocol": "openai-chat",
+      "version": "1.0.0",
+      "file": "protocols/openai-chat/openai-chat-agent-heavy/1.0.0/cassette.json",
+      "sha256": "d2a7ff694e924316c79e37c336c004a2502bbeb650cae8d76a543cf29239cf3e",
+      "tags": [
+        "official",
+        "case",
+        "request-xlarge",
+        "response-large",
+        "agent-long",
+        "profile-p95",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/chat/completions",
+      "requestBytes": 797204,
+      "responseBytes": 107884
+    },
+    {
       "id": "openai-chat-balanced",
       "name": "openai-chat-balanced",
       "title": "OpenAI Chat Completions · 均衡请求与响应",
@@ -413,6 +575,60 @@
       "requestPath": "/v1/chat/completions",
       "requestBytes": 154,
       "responseBytes": 632
+    },
+    {
+      "id": "openai-responses-agent-cache",
+      "name": "openai-responses-agent-cache",
+      "title": "OpenAI Responses · 真实 Agent 会话 · 缓存命中",
+      "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
+      "protocol": "openai-responses",
+      "version": "1.0.0",
+      "file": "protocols/openai-responses/openai-responses-agent-cache/1.0.0/cassette.json",
+      "sha256": "dac620adc22be1c8218077473c4e2a3ce99e2d1d41bb24e4f692f96d51121959",
+      "tags": [
+        "official",
+        "case",
+        "request-large",
+        "response-medium",
+        "agent-cache",
+        "profile-p50",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "gpt-mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/responses",
+      "requestBytes": 846743,
+      "responseBytes": 246096
+    },
+    {
+      "id": "openai-responses-agent-heavy",
+      "name": "openai-responses-agent-heavy",
+      "title": "OpenAI Responses · 长上下文 Agent 会话 · 尾部负载",
+      "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
+      "protocol": "openai-responses",
+      "version": "1.0.0",
+      "file": "protocols/openai-responses/openai-responses-agent-heavy/1.0.0/cassette.json",
+      "sha256": "f12f8b69021a49e530e24119f09acd9da7a2c4af5d8c8ab73c87bc052ea88dba",
+      "tags": [
+        "official",
+        "case",
+        "request-xlarge",
+        "response-large",
+        "agent-long",
+        "profile-p95",
+        "cache-heavy",
+        "tool-session"
+      ],
+      "models": [
+        "gpt-mimicai-demo"
+      ],
+      "entryCount": 1,
+      "requestPath": "/v1/responses",
+      "requestBytes": 3748115,
+      "responseBytes": 464292
     },
     {
       "id": "openai-responses-balanced",

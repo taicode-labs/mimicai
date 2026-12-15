@@ -22,19 +22,31 @@ export const builtInGatewaysSeed = defineStoreSeed<Database>({
         update: {
           name: BUILTIN_GATEWAY_NAME,
           description: 'MimicAI 内置自测网关，覆盖当前已注册的全部协议。',
+          mimicaiBaseUrl: BUILTIN_GATEWAY_BASE_URL,
+          defaultModel: 'mimicai-demo',
           builtIn: true,
         },
         create: {
           id: BUILTIN_GATEWAY_ID,
           name: BUILTIN_GATEWAY_NAME,
           description: 'MimicAI 内置自测网关，覆盖当前已注册的全部协议。',
+          mimicaiBaseUrl: BUILTIN_GATEWAY_BASE_URL,
+          defaultModel: 'mimicai-demo',
           builtIn: true,
         },
       })
-      await tx.gatewayEndpoint.deleteMany({ where: { gatewayId: BUILTIN_GATEWAY_ID } })
-      await tx.gatewayEndpoint.createMany({
-        data: endpoints.map((endpoint) => ({ ...endpoint, gatewayId: BUILTIN_GATEWAY_ID })),
-      })
+      for (const endpoint of endpoints) {
+        await tx.gatewayEndpoint.upsert({
+          where: {
+            gatewayEndpointProtocolKey: {
+              gatewayId: BUILTIN_GATEWAY_ID,
+              protocol: endpoint.protocol,
+            },
+          },
+          update: { baseUrl: endpoint.baseUrl },
+          create: { ...endpoint, gatewayId: BUILTIN_GATEWAY_ID },
+        })
+      }
     })
   },
 })

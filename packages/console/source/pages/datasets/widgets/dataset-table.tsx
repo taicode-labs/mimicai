@@ -1,8 +1,9 @@
 import { ArrowRightIcon, DatabaseIcon, DownloadIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 
-import { DataTable, type DataTableColumn } from '@root/base/data-table'
+import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { DatasetReference, ProtocolReference } from '@root/base/reference'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { StatusText } from '@root/base/status-text'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
 
@@ -39,23 +40,33 @@ export function DatasetTable(props: DatasetTableProps) {
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
-          <DatasetReference
-            name={row.name}
-            label={row.title}
-            description={row.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
-            fields={[
-              { label: '协议', value: row.protocolTitle || protocol?.title || row.protocol },
-              { label: '版本', value: `v${row.version}` },
-              { label: '模型', value: row.models.length === 0 ? '—' : row.models.join('、') },
-              { label: '条目数', value: row.installed ? row.installedEntryCount ?? row.entryCount ?? '—' : row.entryCount ?? '—' },
-              {
-                label: '请求 / 响应',
-                value: `${formatBytes(row.requestBytes)} → ${formatBytes(row.responseBytes)}`,
-                mono: true,
-              },
-              { label: '文件', value: row.file === '' ? '本地上传' : row.file, mono: true },
-            ]}
-          />
+          <div className="flex min-w-0 flex-col items-start gap-0.5">
+            <DatasetReference
+              name={row.name}
+              label={row.title}
+              description={row.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
+              fields={[
+                { label: '协议', value: row.protocolTitle || protocol?.title || row.protocol },
+                { label: '版本', value: `v${row.version}` },
+                { label: '模型', value: row.models.length === 0 ? '—' : row.models.join('、') },
+                { label: '条目数', value: row.installed ? row.installedEntryCount ?? row.entryCount ?? '—' : row.entryCount ?? '—' },
+                {
+                  label: '请求 / 响应',
+                  value: `${formatBytes(row.requestBytes)} → ${formatBytes(row.responseBytes)}`,
+                  mono: true,
+                },
+                { label: '文件', value: row.file === '' ? '本地上传' : row.file, mono: true },
+              ]}
+            />
+            {row.title === row.name ? null : (
+              <span
+                className="block max-w-full truncate font-mono text-ui-2xs text-muted-foreground"
+                title={row.name}
+              >
+                {row.name}
+              </span>
+            )}
+          </div>
         )
       },
     },
@@ -90,21 +101,22 @@ export function DatasetTable(props: DatasetTableProps) {
       minWidth: 70,
       sortValue: (row) => row.installed ? row.installedEntryCount ?? row.entryCount ?? 0 : row.entryCount ?? 0,
       cell: (row) => (
-        <span className="font-mono">
-          {(row.installed ? row.installedEntryCount ?? row.entryCount : row.entryCount) ?? '-'}
-        </span>
+        <TableMetricCell
+          value={(row.installed ? row.installedEntryCount ?? row.entryCount : row.entryCount) ?? '—'}
+        />
       ),
     },
     {
       key: 'traffic',
       header: '请求 → 响应',
+      align: 'right',
       minWidth: 138,
       sortValue: (row) => row.requestBytes + row.responseBytes,
       cell: (row) => (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-mono text-ui-xs">
-          <span>{formatBytes(row.requestBytes)}</span>
+        <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap font-mono text-ui-xs tabular-nums">
+          <span title="请求大小">{formatBytes(row.requestBytes)}</span>
           <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span>{formatBytes(row.responseBytes)}</span>
+          <span title="响应大小">{formatBytes(row.responseBytes)}</span>
         </span>
       ),
     },

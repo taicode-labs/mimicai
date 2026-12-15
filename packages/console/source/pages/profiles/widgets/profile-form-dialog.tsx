@@ -142,7 +142,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                   validate: (value) => value.trim() !== '' || '名称不能为空',
                 })}
               />
-              <p className="text-ui-2xs text-muted-foreground">
+              <p className="text-ui-xs text-muted-foreground">
                 {editing ? '名称创建后不可修改。' : '用于测试任务和请求头引用。'}
               </p>
               <FieldError errors={[errors.name]} />
@@ -194,7 +194,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                 aria-invalid={errors.latencyJitter !== undefined}
                 {...form.register('latencyJitter', { validate: validateJitter })}
               />
-              <p className="text-ui-2xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
+              <p className="text-ui-xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
               <FieldError errors={[errors.latencyJitter]} />
             </Field>
 
@@ -209,7 +209,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                 aria-invalid={errors.generationSpeedJitter !== undefined}
                 {...form.register('generationSpeedJitter', { validate: validateJitter })}
               />
-              <p className="text-ui-2xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
+              <p className="text-ui-xs text-muted-foreground">0 ~ 1，按 seed 稳定抖动</p>
               <FieldError errors={[errors.generationSpeedJitter]} />
             </Field>
 

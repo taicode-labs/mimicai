@@ -21,7 +21,6 @@ import {
   LoadingState,
   Stat,
   StatGroup,
-  StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
@@ -37,8 +36,8 @@ import {
 
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
+import { StatusText } from '@root/base/status-text'
 import {
-  formatBytes,
   formatDate,
   formatDuration,
   formatMs,
@@ -357,9 +356,9 @@ export function MonitorDetailPage({
                 icon={TimerIcon}
               />
               <Stat
-                label="累计输出 Tokens"
-                value={detail.summary.outputTokens}
-                hint={`请求 ${formatBytes(detail.summary.requestBytes)} / 响应 ${formatBytes(detail.summary.responseBytes)}`}
+                label="累计 Tokens"
+                value={detail.summary.totalTokens}
+                hint={`输入 ${detail.summary.inputTokens} · 输出 ${detail.summary.outputTokens}`}
                 icon={DatabaseIcon}
               />
             </StatGroup>
@@ -466,8 +465,10 @@ export function MonitorDetailPage({
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">模拟指标</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.profileName ?? '自定义'} · {formatMs(detail.expectedLatencyMs)} /{' '}
-                  {formatSpeed(detail.expectedGenerationSpeed)}
+                  {detail.timingProfileName ?? '自定义'} · {formatMs(detail.expectedLatencyMs)} ±{' '}
+                  {formatPercent(detail.expectedLatencyJitter)} /{' '}
+                  {formatSpeed(detail.expectedGenerationSpeed)} ±{' '}
+                  {formatPercent(detail.expectedGenerationSpeedJitter)}
                 </dd>
               </div>
               <div className="min-w-0">

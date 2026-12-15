@@ -114,7 +114,7 @@ describe('generic prompt synthetic replay', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let upstreamUrl = ''
   let proxy: Awaited<ReturnType<typeof startProxyServer>>
-  let gatewayId = ''
+  let endpointIds = new Map<string, string>()
 
   beforeAll(async () => {
     testApp = await createTestApp()
@@ -139,7 +139,10 @@ describe('generic prompt synthetic replay', () => {
       },
     })
     expect(gateway.statusCode).toBe(200)
-    gatewayId = gateway.json<{ data: { id: string } }>().data.id
+    const data = gateway.json<{
+      data: { endpoints: Array<{ id: string; protocol: string }> }
+    }>().data
+    endpointIds = new Map(data.endpoints.map((endpoint) => [endpoint.protocol, endpoint.id]))
   })
 
   afterAll(async () => {
@@ -155,16 +158,14 @@ describe('generic prompt synthetic replay', () => {
         url: '/test/task/create',
         payload: {
           name: `通用 Prompt · ${item.protocol}`,
-          gatewayId,
-          protocol: item.protocol,
+          gatewayEndpointId: endpointIds.get(item.protocol),
           model: item.model,
-          path: item.path,
           prompt: `mimicai generic prompt ${item.protocol}`,
           expectedLatencyMs: 25,
           expectedGenerationSpeed: 100,
           streaming: true,
           concurrency: 1,
-          totalRequests: 2,
+          requestsPerStage: 2,
           warmupRequests: 0,
           baselineRequests: 1,
         },
@@ -225,10 +226,8 @@ describe('generic prompt synthetic replay', () => {
         url: '/test/monitor/create',
         payload: {
           name: `通用 Prompt 监控 · ${item.protocol}`,
-          gatewayId,
-          protocol: item.protocol,
+          gatewayEndpointId: endpointIds.get(item.protocol),
           model: item.model,
-          path: item.path,
           prompt: `mimicai monitor prompt ${item.protocol}`,
           expectedLatencyMs: 20,
           expectedGenerationSpeed: 100,

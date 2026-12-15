@@ -1,21 +1,104 @@
 import type { Usage } from '@helpers/types'
+import type { SseEvent } from '@helpers/types'
 
 import {
+  contentText,
+  fallbackPrompt,
+  isRecord,
   jsonResponse,
-  modelFromBaseline,
-  requestIsStreaming,
+  mergeParsedUsage,
+  modelFromRequest,
+  numberField,
+  requestPath,
+  requestSessionId,
+  responseModel,
+  sseEventRecord,
+  ssePayloads,
   sseResponse,
+  sseTextWeight,
+  standardPathVariants,
+  streamIsRequested,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
+  unparsedSseWeight,
+  usageFromNumbers,
 } from '../shared'
-import type { ProtocolAdapter, ProtocolDescriptor } from '../types'
+import type {
+  ProtocolAdapter,
+  ProtocolDescriptor,
+  ProtocolPathInput,
+  ProtocolRequestInput,
+  ProtocolResponseInput,
+  ProtocolSseResponseInput,
+} from '../types'
 
 export const anthropicMessagesProtocol: ProtocolDescriptor = {
   id: 'anthropic-messages',
   title: 'Anthropic Messages',
   description: 'Anthropic Messages API，包含流式 SSE 与 input/output usage。',
   requestPaths: ['/v1/messages'],
+  endpointPathTemplate: '/v1/messages',
+}
+
+function resolveMessagesPath(input: ProtocolPathInput): string {
+  return requestPath(input, anthropicMessagesProtocol.requestPaths[0])
+}
+
+function messagesText(body: unknown): string {
+  if (!isRecord(body)) return ''
+  const parts: string[] = []
+  if (body.system !== undefined) {
+    const system = contentText(body.system)
+    if (system !== '') parts.push(`system:${system}`)
+  }
+  if (!Array.isArray(body.messages)) return parts.join('\n')
+  for (const message of body.messages) {
+    if (!isRecord(message)) continue
+    const role = typeof message.role === 'string' ? message.role : ''
+    parts.push(`${role}:${contentText(message.content)}`)
+  }
+  return parts.join('\n')
+}
+
+function lastUserText(body: unknown): string {
+  if (!isRecord(body) || !Array.isArray(body.messages)) return ''
+  for (let index = body.messages.length - 1; index >= 0; index -= 1) {
+    const message = body.messages[index]
+    if (!isRecord(message) || message.role !== 'user') continue
+    return contentText(message.content)
+  }
+  return ''
+}
+
+function inspectRequest(input: ProtocolRequestInput) {
+  return {
+    model: modelFromRequest(input.body),
+    streaming: streamIsRequested({
+      body: input.body,
+      headers: input.headers ?? {},
+    }),
+    text: messagesText(input.body),
+    lastUserText: lastUserText(input.body),
+    sessionId: requestSessionId(input),
+  }
+}
+
+function usageFrom(source: unknown): Usage | null {
+  const record = isRecord(source) ? source : null
+  if (record === null) return null
+  const uncached = numberField(record, 'input_tokens')
+  const cacheCreation = numberField(record, 'cache_creation_input_tokens') ?? 0
+  const cacheRead = numberField(record, 'cache_read_input_tokens') ?? 0
+  return usageFromNumbers({
+    inputTokens: uncached === undefined ? undefined : uncached + cacheCreation + cacheRead,
+    outputTokens: numberField(record, 'output_tokens'),
+    totalTokens: numberField(record, 'total_tokens'),
+  })
+}
+
+function responseText(body: unknown): string {
+  return isRecord(body) ? contentText(body.content) : ''
 }
 
 function responseBody(model: string, text: string, usage: Usage): Record<string, unknown> {
@@ -34,43 +117,273 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
   }
 }
 
+function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; text: string } {
+  if (input.streaming && input.stream !== undefined) {
+    let usage: Usage | null = null
+    const text: string[] = []
+    for (const item of ssePayloads(input.stream)) {
+      if (!isRecord(item.payload)) continue
+      const message = isRecord(item.payload.message) ? item.payload.message : null
+      usage = mergeParsedUsage(usage, usageFrom(message?.usage))
+      usage = mergeParsedUsage(usage, usageFrom(item.payload.usage))
+
+      const type = typeof item.payload.type === 'string' ? item.payload.type : ''
+      if (type === 'content_block_delta' && isRecord(item.payload.delta)) {
+        const chunk = item.payload.delta.text
+        if (typeof chunk === 'string' && chunk !== '') text.push(chunk)
+      }
+      if (type === 'content_block_start' && isRecord(item.payload.content_block)) {
+        const chunk = item.payload.content_block.text
+        if (typeof chunk === 'string' && chunk !== '') text.push(chunk)
+      }
+    }
+    return { usage, text: text.join('') }
+  }
+
+  const root = isRecord(input.body) ? input.body : null
+  return {
+    usage: usageFrom(root?.usage),
+    text: responseText(input.body),
+  }
+}
+
+function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
+  const nextEvents = [...events]
+  if (usage?.outputTokens === undefined) return nextEvents
+
+  let hasOutputUsage = false
+  for (const event of nextEvents) {
+    const payload = sseEventRecord(event)
+    if (payload === null) continue
+    if (payload.type === 'message_start' && isRecord(payload.message) && isRecord(payload.message.usage)) {
+      if (typeof payload.message.usage.output_tokens === 'number') hasOutputUsage = true
+    }
+    if (payload.type === 'message_delta' && isRecord(payload.usage)) {
+      if (typeof payload.usage.output_tokens === 'number') hasOutputUsage = true
+    }
+  }
+  if (hasOutputUsage) return nextEvents
+
+  let injectedDelta = false
+  const updated = nextEvents.map((event) => {
+    const payload = sseEventRecord(event)
+    if (payload?.type === 'message_start' && isRecord(payload.message)) {
+      if (usage.inputTokens === undefined || isRecord(payload.message.usage) && payload.message.usage.input_tokens !== undefined) {
+        return event
+      }
+      return {
+        ...event,
+        data: JSON.stringify({
+          ...payload,
+          message: {
+            ...payload.message,
+            usage: {
+              ...(isRecord(payload.message.usage) ? payload.message.usage : {}),
+              input_tokens: usage.inputTokens,
+            },
+          },
+        }),
+      }
+    }
+    if (payload?.type !== 'message_delta') return event
+    injectedDelta = true
+    return {
+      ...event,
+      data: JSON.stringify({
+        ...payload,
+        usage: {
+          ...(isRecord(payload.usage) ? payload.usage : {}),
+          output_tokens: usage.outputTokens,
+        },
+      }),
+    }
+  })
+  if (injectedDelta) return updated
+
+  const stopIndex = updated.findIndex((event) => sseEventRecord(event)?.type === 'message_stop')
+  const frame: SseEvent = {
+    event: 'message_delta',
+    data: JSON.stringify({
+      type: 'message_delta',
+      delta: { stop_reason: 'end_turn', stop_sequence: null },
+      usage: { output_tokens: usage.outputTokens },
+    }),
+  }
+  if (stopIndex < 0) return [...updated, frame]
+  return [...updated.slice(0, stopIndex), frame, ...updated.slice(stopIndex)]
+}
+
+function bodyToSse(body: unknown, usage: Usage | null): SseEvent[] {
+  const root = isRecord(body) ? body : null
+  if (root === null) {
+    return [{ data: typeof body === 'string' ? body : JSON.stringify(body) }]
+  }
+
+  const text = responseText(root)
+  const rawUsage = isRecord(root.usage) ? root.usage : null
+  const messageUsage = rawUsage === null && usage !== null
+    ? {
+        ...(usage.inputTokens === undefined ? {} : { input_tokens: usage.inputTokens }),
+        ...(usage.outputTokens === undefined ? {} : { output_tokens: 0 }),
+      }
+    : rawUsage
+  const deltaUsage = {
+    ...(rawUsage ?? {}),
+    output_tokens: usage?.outputTokens
+      ?? (rawUsage !== null && typeof rawUsage.output_tokens === 'number'
+        ? rawUsage.output_tokens
+        : 0),
+  }
+  const stopReason = typeof root.stop_reason === 'string' ? root.stop_reason : 'end_turn'
+  const stopSequence = typeof root.stop_sequence === 'string' || root.stop_sequence === null
+    ? root.stop_sequence
+    : null
+
+  return [
+    {
+      event: 'message_start',
+      data: JSON.stringify({
+        type: 'message_start',
+        message: {
+          ...root,
+          content: [],
+          stop_reason: null,
+          ...(messageUsage === null ? {} : { usage: messageUsage }),
+        },
+      }),
+    },
+    {
+      event: 'content_block_start',
+      data: JSON.stringify({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'text', text: '' },
+      }),
+    },
+    ...(text === ''
+      ? []
+      : [{
+          event: 'content_block_delta',
+          data: JSON.stringify({
+            type: 'content_block_delta',
+            index: 0,
+            delta: { type: 'text_delta', text },
+          }),
+        }]),
+    {
+      event: 'content_block_stop',
+      data: JSON.stringify({ type: 'content_block_stop', index: 0 }),
+    },
+    {
+      event: 'message_delta',
+      data: JSON.stringify({
+        type: 'message_delta',
+        delta: { stop_reason: stopReason, stop_sequence: stopSequence },
+        usage: deltaUsage,
+      }),
+    },
+    {
+      event: 'message_stop',
+      data: JSON.stringify({ type: 'message_stop' }),
+    },
+  ]
+}
+
+function collapseMessagesStream(events: readonly SseEvent[]): unknown {
+  let last: Record<string, unknown> | null = null
+  let message: Record<string, unknown> | null = null
+  let text = ''
+  let usage: Record<string, unknown> | null = null
+
+  for (const event of events) {
+    const payload = sseEventRecord(event)
+    if (payload === null) continue
+    last = payload
+
+    if (payload.type === 'message_start' && isRecord(payload.message)) {
+      message = { ...payload.message }
+      if (isRecord(payload.message.usage)) usage = { ...payload.message.usage }
+      continue
+    }
+    if (payload.type === 'content_block_start' && isRecord(payload.content_block)) {
+      if (typeof payload.content_block.text === 'string') text += payload.content_block.text
+      continue
+    }
+    if (payload.type === 'content_block_delta' && isRecord(payload.delta)) {
+      if (typeof payload.delta.text === 'string') text += payload.delta.text
+      continue
+    }
+    if (payload.type === 'message_delta') {
+      if (message === null) message = {}
+      if (isRecord(payload.delta)) {
+        if (typeof payload.delta.stop_reason === 'string') {
+          message.stop_reason = payload.delta.stop_reason
+        }
+        if (payload.delta.stop_sequence === null || typeof payload.delta.stop_sequence === 'string') {
+          message.stop_sequence = payload.delta.stop_sequence
+        }
+      }
+      if (isRecord(payload.usage)) usage = { ...(usage ?? {}), ...payload.usage }
+    }
+  }
+
+  if (message === null) return last
+  message.content = [{ type: 'text', text }]
+  if (usage !== null) message.usage = usage
+  return message
+}
+
+function messagesSseEventWeight(event: SseEvent): number {
+  const payload = sseEventRecord(event)
+  if (payload === null) return unparsedSseWeight(event)
+  if (payload.type !== 'content_block_delta' || !isRecord(payload.delta)) return 0
+  return typeof payload.delta.text === 'string' ? sseTextWeight(payload.delta.text) : 0
+}
+
 export const anthropicMessagesAdapter: ProtocolAdapter = {
   descriptor: anthropicMessagesProtocol,
 
-  normalizePath(path) {
-    return path
+  resolvePath: resolveMessagesPath,
+
+  matchPathVariants: standardPathVariants,
+
+  inspectRequest,
+
+  parseResponse,
+
+  prepareSseResponse(input: ProtocolSseResponseInput) {
+    if (input.stream !== undefined) return withMessagesUsage(input.stream, input.usage)
+    return bodyToSse(input.body, input.usage)
   },
 
+  collapseStream: collapseMessagesStream,
+
+  sseEventWeight: messagesSseEventWeight,
+
   buildTaskRequest(input) {
-    if (input.sourceBody !== null) {
-      return {
-        path: input.path,
-        body: {
-          ...input.sourceBody,
-          ...input.protocolConfig,
-          model: input.model,
-          stream: input.streaming,
-        },
-      }
-    }
     return {
-      path: input.path,
-      body: {
-        ...input.protocolConfig,
-        model: input.model,
-        stream: input.streaming,
-        max_tokens: 64,
-        messages: [{
-          role: 'user',
-          content: input.prompt?.trim() || `mimicai benchmark #${input.index + 1}`,
-        }],
-      },
+      path: resolveMessagesPath(input),
+      body: input.sourceBody === null
+        ? {
+            model: input.model,
+            stream: input.streaming,
+            max_tokens: 64,
+            messages: [{
+              role: 'user',
+              content: fallbackPrompt(input),
+            }],
+          }
+        : {
+            ...input.sourceBody,
+            model: input.model,
+            stream: input.streaming,
+          },
     }
   },
 
   buildBaselineRequest(input) {
     return {
-      path: input.path,
+      path: resolveMessagesPath(input),
       body: {
         model: input.model,
         stream: input.streaming,
@@ -81,9 +394,9 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
   },
 
   buildBaselineResponse(input) {
-    const model = modelFromBaseline(input)
+    const model = responseModel(input)
     const body = responseBody(model, 'ok', { inputTokens: 1, outputTokens: 1, totalTokens: 2 })
-    if (!requestIsStreaming(input)) return jsonResponse(body)
+    if (!streamIsRequested(input)) return jsonResponse(body)
     return sseResponse([
       {
         event: 'message_start',
@@ -125,10 +438,11 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
   },
 
   buildSyntheticResponse(input) {
-    const model = modelFromBaseline(input)
-    const usage = syntheticUsage(input)
+    const model = responseModel(input)
+    const request = inspectRequest(input)
+    const usage = syntheticUsage(request.text)
     const body = responseBody(model, SYNTHETIC_OUTPUT_TEXT, usage)
-    if (!requestIsStreaming(input)) return { status: 200, body, usage }
+    if (!request.streaming) return { status: 200, body, usage }
     return {
       status: 200,
       usage,

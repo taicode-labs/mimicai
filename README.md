@@ -11,10 +11,10 @@ MimicAI 是一个可部署在真实 AI 网关上游位置的录制回放模拟�
 核心能力：
 
 - **可编排的 AI 上游回放**：支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 与 Google Gemini，按 cassette 匹配请求并回放响应；不选择测试数据时也可通过通用 Prompt 合成该协议的合法响应。
-- **网关性能测试**：通过手动、单次或 Cron 定时任务向已有目标网关发送固定数量的并发请求，逐请求记录并实时生成报告。
+- **网关性能测试**：通过手动、单次或 Cron 定时任务向已有目标网关发送固定数量的并发请求；支持 Turbo 阶梯并发模式，逐级加压直到吞吐下降或出现失败，以定位网关最大稳定负载；逐请求记录并实时生成报告。
 - **实时监控**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、原始延迟、网关延迟与速度。
 - **可扩展的协议架构**：协议行为集中在 `ProtocolAdapter` 代码注册表中，新协议通过代码注册横向扩展，不通过无代码配置新增。
-- **官方测试数据仓库**：仓库内置索引、SemVer 版本目录、SHA-256 校验与按协议分类的 24 个测试数据集，支持内置安装、官方刷新和用户上传。
+- **官方测试数据仓库**：仓库内置索引、SemVer 版本目录、SHA-256 校验与按协议分类的 32 个测试数据集，支持内置安装、官方刷新和用户上传。
 - **Docker 优先交付**：一个统一生产镜像同时提供管理 API、回放数据面与控制台静态文件，配合 PostgreSQL 运行。
 
 完整架构、数据库演进、任务与监控语义以及需求追踪矩阵见 [`docs/architecture.md`](docs/architecture.md)。
@@ -54,8 +54,8 @@ docker compose up -d --build
 Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。容器启动时先执行 Prisma migration，再幂等初始化：
 
 - 内置网关「MimicAI 内置」与全部已注册协议入口；
-- `openai-chat-tiny` 自测数据集；
-- 内置任务「MimicAI 自测」。
+- `openai-chat-agent-cache` 自测数据集；
+- 内置任务「MimicAI 自测」，单次运行约 25 秒。
 
 | 地址 | 用途 |
 | --- | --- |
@@ -160,7 +160,7 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 - **测试报告** `/reports`、`/reports/:runId`：独立报告页在运行中每 2 秒无感刷新，展示基础探测曲线、网关真实延迟、逐请求明细，并支持导出 Markdown 摘要与完整 CSV 原始数据。
 - **测试数据** `/datasets`：按协议管理、安装内置或官方数据集、刷新官方索引、上传自定义 cassette，并展示版本、条目数、请求/响应大小与校验状态。
 - **时延预设** `/profiles`：维护可复用的延迟、生成速度与抖动比例。
-- **关于我们** `/about`：展示作者、组织、版本、开源许可、仓库地址与技术栈。
+- 控制台侧栏底部提供 **开源仓库** 入口，直接打开 GitHub 仓库。
 
 请求观测不作为独立页面存在；逐请求情况统一在测试报告与实时监控样本中查看。
 
@@ -182,10 +182,11 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 在「网关管理」中创建网关：
 
 - 填写可识别的网关名称；
+- 填写目标网关可访问的 MimicAI 地址与新建任务时使用的默认模型；
 - 可选填写 API Key，由 MimicAI 加密保存；
 - 为已注册协议填写目标网关自己的请求入口地址，例如 `http://gateway.example.com`。
 
-任务与实时监控只能引用已有网关及其已配置的协议入口，不能临时填写任意目标地址或读取 API Key。
+任务与实时监控通过协议入口 ID 引用已有网关配置，不能临时填写任意目标地址或读取 API Key。运行时会固化当时的目标、请求参数与期望节奏快照，后续修改网关、测试数据或时延预设不会改写历史报告。
 
 ### 3. 创建任务或实时监控
 
@@ -218,10 +219,10 @@ data/
           cassette.json
 ```
 
-仓库索引当前版本为 `2026.12.14`，`schemaVersion` 为 `1`，共 24 个数据集：
+仓库索引当前版本为 `2026.12.15`，`schemaVersion` 为 `1`，共 32 个数据集：
 
 - 4 种协议各 1 个基础样例；
-- 4 种协议各 5 个负载场景。
+- 4 种协议各 7 个负载场景。
 
 负载矩阵：
 
@@ -232,6 +233,8 @@ data/
 | `output-1k` | 小 | 约 1K tokens | SSE 转发、背压与响应处理 |
 | `balanced` | 约 8 KB | 约 256 tokens | 常见业务流量综合表现 |
 | `heavy` | 约 64 KB | 约 2K tokens | 高带宽、长连接与双向压力 |
+| `agent-cache` | 约 9.3 万输入 tokens | 约 312 tokens | P50 级缓存命中、多轮工具调用与长上下文转发 |
+| `agent-heavy` | 约 22.4 万输入 tokens | 约 2.9K tokens | P95 级长上下文尾负载、大请求体与高事件密度流 |
 
 支持三种来源：
 
@@ -244,7 +247,7 @@ data/
 数据仓库维护命令：
 
 ```bash
-node scripts/generate-official-datasets.mjs  # 重建 20 个标准负载场景
+node scripts/generate-official-datasets.mjs  # 重建 28 个标准负载场景
 pnpm run data:build                         # 扫描数据并重建 data/index.json
 pnpm run data:check                         # CI 校验索引与 SHA-256
 ```
@@ -258,8 +261,10 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 每个协议在 `packages/server/source/protocols/definitions/` 中实现一个 `ProtocolAdapter`，覆盖：
 
 - 协议描述与标准请求路径；
-- 路径归一化；
-- 正式任务请求体构造；
+- 请求识别与路径变体匹配；
+- 正式任务请求体与流式/非流式路径构造；
+- 响应 usage 与文本解析；
+- SSE 合成、逆向折叠与调度事件权重；
 - 协议鉴权请求头；
 - 最小合法基础探测请求；
 - 最小合法基础探测响应；
@@ -335,13 +340,15 @@ pnpm run data:check                         # CI 校验索引与 SHA-256
 | 限定协议 | `x-mimicai-protocol` | `protocol` |
 | 指定时延预设 | `x-mimicai-profile` | `profile` |
 | 本次延迟，毫秒 | `x-mimicai-latency-ms` | `latency_ms` |
+| 延迟抖动比例 | `x-mimicai-latency-jitter` | `latency_jitter` |
 | 本次生成速度，tok/s | `x-mimicai-generation-speed` | `generation_speed` |
+| 速度抖动比例 | `x-mimicai-generation-speed-jitter` | `generation_speed_jitter` |
 | 会话顺序回放 | `x-mimicai-session` | `session` |
 | 通用 Prompt 合成响应 | `x-mimicai-synthetic` | - |
 
 生成阶段时长按 `outputTokens / generationSpeed` 计算；缺少 usage 时根据响应内容估算输出 token。非流式响应会把生成阶段时长与配置延迟一起计入返回时刻。
 
-任务与监控执行器会把配置的 `expectedLatencyMs`、`expectedGenerationSpeed` 显式写入上述请求头；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
+任务与监控执行器会把配置的 `expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed` 与 `expectedGenerationSpeedJitter` 显式写入上述请求头；未选择测试数据时会同时携带 `x-mimicai-synthetic: 1`。合成回放仍使用当前协议路径、模型、流式方式与 usage 语义，但不要求 cassette 匹配；不带该标记且未匹配的普通请求仍返回未命中错误。
 
 示例：
 
@@ -396,10 +403,22 @@ generationSpeed =
   outputTokens / ((totalMs - latencyMs) / 1000)
 
 throughputSpeed =
-  outputTokens / (totalMs / 1000)
+  (inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000)
 ```
 
 `latencyMs` 对 SSE 请求表示从发出到收到第一段有效数据的耗时，对非流式请求表示完整响应到达耗时。基础探测缺失或失败时按 `0` 扣除并在详情中标记。
+
+吞吐速度使用输入与输出 token 总量，并只除以首段响应之后的生成阶段耗时；非流式请求没有独立的生成阶段，因此吞吐速度为空。
+
+### Turbo 阶梯压测
+
+在任务「负载」步骤开启 Turbo 后，任务会从起始并发开始，每级将并发翻倍（不超过每级请求数且最高 200），每级执行配置的请求数：
+
+1. 计算当前级别的平均吞吐速度；
+2. 若出现失败，或吞吐速度低于上一级，则停止加压；
+3. 报告汇总各级结果，并给出最大稳定并发、峰值吞吐速度与停止原因。
+
+Turbo 仅改变测试任务的加压方式，不改变基础延迟探测、预热、请求明细与报告导出流程。
 
 预热与基础探测保留在逐请求明细中，但不参与正式请求的成功率、延迟与速度汇总。
 
@@ -417,7 +436,7 @@ throughputSpeed =
 
 | 维度 | 测试任务 | 实时监控 |
 | --- | --- | --- |
-| 流量形态 | 固定总数的并发负载 | 固定间隔均匀单请求 |
+| 流量形态 | 固定并发或 Turbo 阶梯并发负载 | 固定间隔均匀单请求 |
 | 生命周期 | 一次运行生成报告 | 启用后持续采样，可随时停用 |
 | 统计范围 | 单个运行 | 最近 `n` 天滚动窗口 |
 | 基线策略 | 每次运行前测量 | 启用或目标变化时测量，并按正式样本数刷新 |
@@ -471,6 +490,7 @@ throughputSpeed =
 /gateway/create
 /gateway/update
 /gateway/delete
+/gateway/test
 
 # 测试任务与报告
 /test/task/list
@@ -551,7 +571,7 @@ MimicAI 的服务端按职责拆分：
 - `protocols`：协议描述与唯一注册表 `BUILTIN_ADAPTERS`；
 - `stores`：Prisma 数据库客户端、种子与数据访问边界。
 
-数据库以 `Gateway`、`GatewayEndpoint`、`Cassette`、`CassetteEntry`、`TimingProfile` 表示稳定配置，以 `TestTask`、`TestRun`、`TestRunRequest` 表示单次执行，以 `Monitor`、`MonitorSample` 表示持续监控。协议专属请求参数使用 `protocolConfig`，跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
+数据库以 `Gateway`、`GatewayEndpoint`、`Cassette`、`CassetteEntry`、`TimingProfile` 表示稳定配置，以 `TestTask`、`TestRun`、`TestRunRequest` 表示单次执行，以 `Monitor`、`MonitorSample` 表示持续监控。任务与监控通过 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 建立外键关系，名称只用于视图展示和运行快照；有限状态使用数据库枚举，时间统一为 `TIMESTAMPTZ(3)`。协议由入口 ID 指向代码中登记的 `ProtocolAdapter`，任务与监控不保存协议参数或自由路径；跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
 
 更完整的领域边界、调度语义、数据库演进规则与逐项需求矩阵见 [`docs/architecture.md`](docs/architecture.md)。
 

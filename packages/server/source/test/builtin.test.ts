@@ -13,6 +13,7 @@ interface TestRunDetail {
     readonly summary: {
       readonly total: number
       readonly success: number
+      readonly durationMs: number
     }
   }
 }
@@ -32,7 +33,7 @@ describe('built-in self-test', () => {
     await testApp.reset()
     await testApp.stores.database.gatewayEndpoint.update({
       where: {
-        gatewayId_protocol: {
+        gatewayEndpointProtocolKey: {
           gatewayId: 'system-mimicai',
           protocol: 'openai-chat',
         },
@@ -61,13 +62,13 @@ describe('built-in self-test', () => {
       name: 'MimicAI 内置',
       builtIn: true,
       endpoints: expect.arrayContaining([
-        { protocol: 'openai-chat', baseUrl: upstreamUrl },
+        expect.objectContaining({ protocol: 'openai-chat', baseUrl: upstreamUrl }),
       ]),
     })
 
     const cassettes = await testApp.app.inject({ method: 'POST', url: '/cassette/list', payload: {} })
     expect(cassettes.json<{ data: { list: Array<{ name: string }> } }>().data.list)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'openai-chat-tiny' })]))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'openai-chat-agent-cache' })]))
 
     const tasks = await testApp.app.inject({ method: 'POST', url: '/test/task/list', payload: {} })
     const selfTest = tasks.json<{
@@ -76,9 +77,14 @@ describe('built-in self-test', () => {
           id: string
           name: string
           builtIn: boolean
+          gatewayEndpointId: string
           gatewayId: string
+          cassetteId: string | null
           cassetteName: string | null
-          profileName: string | null
+          timingProfileId: string | null
+          timingProfileName: string | null
+          concurrency: number
+          requestsPerStage: number
         }>
       }
     }>().data.list.find((task) => task.id === 'self-test')
@@ -86,9 +92,14 @@ describe('built-in self-test', () => {
       name: 'MimicAI 自测',
       builtIn: true,
       gatewayId: 'system-mimicai',
-      cassetteName: 'openai-chat-tiny',
-      profileName: 'fast',
+      cassetteName: 'openai-chat-agent-cache',
+      timingProfileName: 'fast',
+      concurrency: 4,
+      requestsPerStage: 20,
     })
+    expect(selfTest?.gatewayEndpointId).toBeTruthy()
+    expect(selfTest?.cassetteId).toBeTruthy()
+    expect(selfTest?.timingProfileId).toBeTruthy()
 
     const updateTask = await testApp.app.inject({
       method: 'POST',
@@ -123,7 +134,7 @@ describe('built-in self-test', () => {
     expect(deleteGateway.body).toContain('BUILT_IN_GATEWAY_READ_ONLY')
   })
 
-  it('runs the built-in self-test through the regular protocol path', async () => {
+  it('runs the built-in self-test through the regular protocol path for at least 20 seconds', async () => {
     const run = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/run',
@@ -133,7 +144,7 @@ describe('built-in self-test', () => {
     const runId = run.json<{ data: { runId: string } }>().data.runId
 
     let detail: TestRunDetail | null = null
-    for (let attempt = 0; attempt < 120; attempt += 1) {
+    for (let attempt = 0; attempt < 180; attempt += 1) {
       const response = await testApp.app.inject({
         method: 'POST',
         url: '/test/run/get',
@@ -141,7 +152,7 @@ describe('built-in self-test', () => {
       })
       detail = response.json<TestRunDetail>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      await new Promise((resolve) => setTimeout(resolve, 200))
     }
 
     expect(detail).not.toBeNull()
@@ -149,7 +160,8 @@ describe('built-in self-test', () => {
     expect(detail.data.status).toBe('Success')
     expect(detail.data.baselineRequestCount).toBe(2)
     expect(detail.data.warmupRequestCount).toBe(1)
-    expect(detail.data.formalRequestCount).toBe(4)
-    expect(detail.data.summary).toMatchObject({ total: 4, success: 4 })
-  })
+    expect(detail.data.formalRequestCount).toBe(20)
+    expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })
+    expect(detail.data.summary.durationMs).toBeGreaterThanOrEqual(20_000)
+  }, 45_000)
 })

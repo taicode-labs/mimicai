@@ -9,7 +9,7 @@ import {
 
 import { useCore, useNavigate, type WebRouteComponentProps } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
-import { IdCell, LoadingState, Stat, StatGroup, StatusText, SurfaceCard } from '@taicode/common-web/components'
+import { IdCell, LoadingState, Stat, StatGroup, SurfaceCard } from '@taicode/common-web/components'
 import { JsonView } from '@taicode/common-web/components/json-view'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
@@ -24,7 +24,9 @@ import {
   DropdownMenuTrigger,
 } from '@taicode/common-web/ui'
 
+import { TableMetricCell } from '@root/base/data-table'
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { StatusText } from '@root/base/status-text'
 import {
   formatDate,
   formatDuration,
@@ -62,6 +64,90 @@ function downloadTextFile(filename: string, content: string, contentType: string
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+function turboStopReasonLabel(reason: string | null): string {
+  if (reason === 'request_failure') return '出现失败请求'
+  if (reason === 'throughput_drop') return '吞吐速度下降'
+  if (reason === 'concurrency_limit') return '达到并发上限'
+  return '—'
+}
+
+function TurboSummarySection(props: { readonly turbo: NonNullable<RunSummary['turbo']> }) {
+  const { turbo } = props
+  if (!turbo.enabled) return null
+
+  return (
+    <section className="space-y-3">
+      <h3 className="text-ui-sm font-semibold text-foreground">Turbo 阶梯压测</h3>
+      <StatGroup columns={3}>
+        <Stat
+          label="最大稳定并发"
+          value={turbo.maxStableConcurrency ?? '—'}
+          hint="吞吐未下降且无失败的最高并发级别"
+        />
+        <Stat
+          label="峰值吞吐速度"
+          value={formatSpeed(turbo.peakThroughputSpeed)}
+          hint="稳定级别中的最高平均吞吐速度"
+        />
+        <Stat
+          label="停止原因"
+          value={turboStopReasonLabel(turbo.stopReason)}
+          hint={`共 ${turbo.stages.length} 个并发级别`}
+        />
+      </StatGroup>
+      <SurfaceCard bodyClassName="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-ui-sm">
+            <thead className="border-b border-border text-ui-xs text-muted-foreground">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">并发</th>
+                <th className="px-4 py-2.5 text-right font-medium">成功率</th>
+                <th className="px-4 py-2.5 text-right font-medium">吞吐速度</th>
+                <th className="px-4 py-2.5 text-right font-medium">请求吞吐</th>
+                <th className="px-4 py-2.5 text-right font-medium">状态</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {turbo.stages.map((stage) => (
+                <tr key={stage.concurrency}>
+                  <td className="px-4 py-2.5 font-mono font-medium tabular-nums text-foreground">
+                    {stage.concurrency}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <TableMetricCell
+                      value={stage.total === 0
+                        ? '—'
+                        : formatPercent(stage.success / stage.total)}
+                      detail={`${stage.success} / ${stage.total} 成功`}
+                    />
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <TableMetricCell value={formatSpeed(stage.throughputSpeedAvg)} />
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <TableMetricCell
+                      value={`${formatNumber(stage.requestsPerSecond, 2)} req/s`}
+                    />
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {!stage.complete ? (
+                      <Badge variant="secondary">运行中</Badge>
+                    ) : stage.failed > 0 ? (
+                      <Badge variant="danger">有失败</Badge>
+                    ) : (
+                      <Badge variant="success">正常</Badge>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </SurfaceCard>
+    </section>
+  )
+}
+
 function SummaryMetrics(props: { readonly summary: RunSummary }) {
   const { summary } = props
 
@@ -71,7 +157,7 @@ function SummaryMetrics(props: { readonly summary: RunSummary }) {
         <h3 className="text-ui-sm font-semibold text-foreground">执行概览</h3>
         <StatGroup columns={4}>
           <Stat label="正式请求" value={summary.total} hint="参与报告汇总的请求" />
-          <Stat label="成功请求" value={summary.success} hint="HTTP 与响应解析均成功" tone="success" />
+          <Stat label="成功请求" value={summary.success} hint="HTTP 2xx 且响应体完整读取" tone="success" />
           <Stat
             label="失败请求"
             value={summary.failed}
@@ -84,7 +170,11 @@ function SummaryMetrics(props: { readonly summary: RunSummary }) {
             value={`${formatNumber(summary.requestsPerSecond, 2)} req/s`}
             hint="按正式请求阶段实际耗时计算"
           />
-          <Stat label="输出 Tokens" value={summary.outputTokens} hint="所有成功请求累计" />
+          <Stat
+            label="总 Tokens"
+            value={summary.totalTokens}
+            hint={`输入 ${summary.inputTokens} · 输出 ${summary.outputTokens}`}
+          />
           <Stat label="期望延迟" value={formatMs(summary.expectedLatencyMs)} hint="任务配置值" />
           <Stat
             label="期望生成速度"
@@ -159,12 +249,12 @@ function SummaryMetrics(props: { readonly summary: RunSummary }) {
           <Stat
             label="平均吞吐速度"
             value={formatSpeed(summary.throughputSpeedAvg)}
-            hint="按完整端到端耗时计算"
+            hint="（输入 + 输出 Tokens）/ 生成阶段耗时"
           />
           <Stat
             label="吞吐速度 P50"
             value={formatSpeed(summary.throughputSpeedP50)}
-            hint="端到端吞吐速度中位数"
+            hint="逐请求吞吐速度中位数"
           />
         </StatGroup>
       </section>
@@ -283,10 +373,10 @@ export function ReportDetailPage({ params }: WebRouteComponentProps<'reports/:ru
       title={detail?.taskName ?? '测试报告'}
       description={detail === null ? '查看测试运行状态、指标与逐请求明细。' : (
         <span className="inline-flex flex-wrap items-center gap-2">
-          <StatusText tone={statusTone(currentStatus)}>
+          <StatusText tone={statusTone(currentStatus)} size="sm">
             {runStatusLabel(currentStatus)}
           </StatusText>
-          <Badge variant={detail.trigger === 'schedule' || detail.trigger === 'scheduled' ? 'info' : 'secondary'}>
+          <Badge variant={detail.trigger === 'schedule' ? 'info' : 'secondary'}>
             {runTriggerLabel(detail.trigger)}
           </Badge>
           <IdCell value={detail.id} />
@@ -310,20 +400,20 @@ export function ReportDetailPage({ params }: WebRouteComponentProps<'reports/:ru
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuItem
                   disabled={exporting !== null}
                   onSelect={() => { void exportReport('markdown') }}
                 >
                   <FileTextIcon />
-                  导出一份 Markdown 格式报告
+                  Markdown 报告
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={exporting !== null}
                   onSelect={() => { void exportReport('csv') }}
                 >
                   <FileSpreadsheetIcon />
-                  导出一份详细的 CSV 原始数据
+                  CSV 原始数据
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -389,7 +479,7 @@ export function ReportDetailPage({ params }: WebRouteComponentProps<'reports/:ru
             <Stat
               label="运行状态"
               value={(
-                <StatusText tone={statusTone(detail.status)}>
+                <StatusText tone={statusTone(detail.status)} size="md">
                   {runStatusLabel(detail.status)}
                 </StatusText>
               )}
@@ -405,6 +495,10 @@ export function ReportDetailPage({ params }: WebRouteComponentProps<'reports/:ru
           </StatGroup>
 
           <SummaryMetrics summary={detail.summary} />
+
+          {detail.summary.turbo === null ? null : (
+            <TurboSummarySection turbo={detail.summary.turbo} />
+          )}
 
           <ReportSampleCharts
             requests={detail.requests}

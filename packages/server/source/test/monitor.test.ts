@@ -163,8 +163,13 @@ describe('realtime gateway monitors', () => {
   let upstreamUrl = ''
   let target: Awaited<ReturnType<typeof startTargetServer>>
   let gatewayId = ''
+  let openaiEndpointId = ''
+  let anthropicEndpointId = ''
 
-  async function createGateway(url: string, name = '监控测试网关'): Promise<string> {
+  async function createGateway(url: string, name = '监控测试网关'): Promise<{
+    gatewayId: string
+    endpointIds: Record<string, string>
+  }> {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/gateway/create',
@@ -178,7 +183,13 @@ describe('realtime gateway monitors', () => {
       },
     })
     expect(response.statusCode).toBe(200)
-    return response.json<{ data: { id: string } }>().data.id
+    const data = response.json<{
+      data: { id: string; endpoints: Array<{ id: string; protocol: string }> }
+    }>().data
+    return {
+      gatewayId: data.id,
+      endpointIds: Object.fromEntries(data.endpoints.map((endpoint) => [endpoint.protocol, endpoint.id])),
+    }
   }
 
   beforeAll(async () => {
@@ -193,7 +204,10 @@ describe('realtime gateway monitors', () => {
     await testApp.services.monitor.flush()
     await testApp.reset()
     target.requests.length = 0
-    gatewayId = await createGateway(target.url)
+    const gateway = await createGateway(target.url)
+    gatewayId = gateway.gatewayId
+    openaiEndpointId = gateway.endpointIds['openai-chat'] ?? ''
+    anthropicEndpointId = gateway.endpointIds['anthropic-messages'] ?? ''
   })
 
   afterAll(async () => {
@@ -203,17 +217,20 @@ describe('realtime gateway monitors', () => {
   })
 
   it('validates monitor configuration and protects referenced gateways', async () => {
+    const [cassette, profile] = await Promise.all([
+      testApp.stores.database.cassette.findUniqueOrThrow({ where: { name: 'openai-chat-agent-cache' } }),
+      testApp.stores.database.timingProfile.findUniqueOrThrow({ where: { name: 'fast' } }),
+    ])
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
         name: '核心网关实时监控',
         description: '最近七天持续观测',
-        gatewayId,
-        protocol: 'openai-chat',
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
-        cassetteName: 'openai-chat-tiny',
-        profileName: 'fast',
+        cassetteId: cassette.id,
+        timingProfileId: profile.id,
         intervalMs: 60_000,
         windowDays: 7,
         baselineRequests: 2,
@@ -232,7 +249,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         name: '核心网关实时监控',
-        gatewayId,
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
       },
     })
@@ -244,9 +261,8 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         name: '协议不一致',
-        gatewayId,
-        protocol: 'anthropic-messages',
-        cassetteName: 'openai-chat-tiny',
+        gatewayEndpointId: anthropicEndpointId,
+        cassetteId: cassette.id,
         model: 'mimicai-demo',
       },
     })
@@ -258,9 +274,9 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         name: '缺失时延预设',
-        gatewayId,
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
-        profileName: 'missing-profile',
+        timingProfileId: 'missing-profile',
       },
     })
     expect(missingProfile.statusCode).toBe(400)
@@ -293,13 +309,32 @@ describe('realtime gateway monitors', () => {
     expect(removed.json<{ data: { deleted: boolean } }>().data.deleted).toBe(true)
   })
 
+  it('rejects removed protocol configuration fields instead of silently ignoring them', async () => {
+    for (const removed of [
+      { path: '/v1/chat/completions' },
+      { protocolConfig: { temperature: 0.2 } },
+    ]) {
+      const response = await testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/create',
+        payload: {
+          name: `removed-monitor-field-${Object.keys(removed)[0]}`,
+          gatewayEndpointId: openaiEndpointId,
+          model: 'mimicai-demo',
+          ...removed,
+        },
+      })
+      expect(response.statusCode).toBe(400)
+    }
+  })
+
   it('aggregates only the requested recent window and exposes error distribution', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
         name: '窗口统计',
-        gatewayId,
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
         expectedLatencyMs: 25,
         windowDays: 7,
@@ -375,8 +410,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         name: '延迟校正',
-        gatewayId,
-        protocol: 'openai-chat',
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
         expectedLatencyMs: 25,
         expectedGenerationSpeed: 20,
@@ -410,7 +444,7 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.baselineCount).toBe(4)
     expect(detail.summary.baselineSuccess).toBe(4)
     expect(detail.summary.baselineP50Ms).not.toBeNull()
-    expect(detail.baselineSamples.map((sample) => sample.sequence)).toEqual([0, 1, 4, 5])
+    expect(detail.baselineSamples.map((sample) => sample.sequence)).toEqual([0, 1, 2, 3])
     expect(detail.samplesSinceBaseline).toBe(1)
     expect(detail.baselineLatencyMs).not.toBeNull()
 
@@ -433,7 +467,7 @@ describe('realtime gateway monitors', () => {
       )
       expect(sample.details).toMatchObject({
         simulatedLatencyMs: 25,
-        baselineState: sample.sequence === 2 || sample.sequence === 6 ? 'refreshed' : 'reused',
+        baselineState: sample.sequence === 0 || sample.sequence === 2 ? 'refreshed' : 'reused',
       })
     }
 
@@ -443,15 +477,17 @@ describe('realtime gateway monitors', () => {
   })
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {
+    const cassette = await testApp.stores.database.cassette.findUniqueOrThrow({
+      where: { name: 'openai-chat-agent-cache' },
+    })
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
         name: '网格调度',
-        gatewayId,
-        protocol: 'openai-chat',
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
-        cassetteName: 'openai-chat-tiny',
+        cassetteId: cassette.id,
         intervalMs: 1000,
         baselineRequests: 1,
         enabled: false,
@@ -486,14 +522,13 @@ describe('realtime gateway monitors', () => {
     expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledAt.getTime())
   })
 
-  it('records target resolution errors without fabricating request samples', async () => {
+  it('keeps referenced protocol endpoints immutable at the database boundary', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '目标解析失败',
-        gatewayId,
-        protocol: 'openai-chat',
+        name: '协议入口引用保护',
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
         intervalMs: 1000,
         baselineRequests: 1,
@@ -501,30 +536,10 @@ describe('realtime gateway monitors', () => {
       },
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
-    await testApp.stores.database.gatewayEndpoint.deleteMany({
-      where: { gatewayId, protocol: 'openai-chat' },
-    })
-    const scheduledTime = new Date(Date.now() - 5000)
-    await testApp.stores.database.monitor.update({
-      where: { id: monitorId },
-      data: { enabled: true, nextSampleTime: scheduledTime },
-    })
-
-    expect(await testApp.services.monitor.dispatchDue()).toBe(1)
-    await testApp.services.monitor.flush()
-
-    const monitor = await testApp.stores.database.monitor.findUniqueOrThrow({
-      where: { id: monitorId },
-    })
-    expect(monitor.lastStatus).toBe('Error')
-    expect(monitor.lastErrorCode).toBe('GATEWAY_PROTOCOL_NOT_CONFIGURED')
-    expect(monitor.lastSampleTime).not.toBeNull()
-    expect(monitor.nextSampleTime).not.toBeNull()
-    expect(monitor.nextSampleTime!.getTime()).toBeGreaterThan(Date.now() - 1000)
-    expect((monitor.nextSampleTime!.getTime() - scheduledTime.getTime()) % 1000).toBe(0)
-    expect(await testApp.stores.database.monitorSample.count({
-      where: { monitorId },
-    })).toBe(0)
+    await expect(
+      testApp.stores.database.gatewayEndpoint.delete({ where: { id: openaiEndpointId } }),
+    ).rejects.toThrow()
+    expect(await testApp.stores.database.monitor.count({ where: { id: monitorId } })).toBe(1)
   })
 
   it('purges samples beyond the configured retention period', async () => {
@@ -533,7 +548,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         name: '留存清理',
-        gatewayId,
+        gatewayEndpointId: openaiEndpointId,
         model: 'mimicai-demo',
       },
     })

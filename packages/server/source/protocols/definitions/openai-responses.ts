@@ -1,21 +1,96 @@
 import type { Usage } from '@helpers/types'
+import type { SseEvent } from '@helpers/types'
 
 import {
+  contentText,
+  fallbackPrompt,
+  isRecord,
   jsonResponse,
-  modelFromBaseline,
-  requestIsStreaming,
+  mergeParsedUsage,
+  modelFromRequest,
+  numberField,
+  requestPath,
+  requestSessionId,
+  responseModel,
+  sseEventRecord,
+  ssePayloads,
   sseResponse,
+  sseTextWeight,
+  standardPathVariants,
+  streamIsRequested,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
+  unparsedSseWeight,
+  usageFromNumbers,
 } from '../shared'
-import type { ProtocolAdapter, ProtocolDescriptor } from '../types'
+import type {
+  ProtocolAdapter,
+  ProtocolDescriptor,
+  ProtocolPathInput,
+  ProtocolRequestInput,
+  ProtocolResponseInput,
+  ProtocolSseResponseInput,
+} from '../types'
 
 export const openaiResponsesProtocol: ProtocolDescriptor = {
   id: 'openai-responses',
   title: 'OpenAI Responses',
-  description: 'OpenAI Responses API，使用 input/output usage 与 response 事件流。',
+  description: 'OpenAI Responses API，包含 input、response 事件流与 input/output usage。',
   requestPaths: ['/v1/responses'],
+  endpointPathTemplate: '/v1/responses',
+}
+
+function resolveResponsesPath(input: ProtocolPathInput): string {
+  return requestPath(input, openaiResponsesProtocol.requestPaths[0])
+}
+
+function inputText(input: unknown): string {
+  const record = isRecord(input) ? input : null
+  const root = record?.input
+  if (typeof root === 'string') return root
+  if (Array.isArray(root)) {
+    return root
+      .map((item) => {
+        if (typeof item === 'string') return item
+        if (!isRecord(item)) return ''
+        return contentText(item.content) || (typeof item.text === 'string' ? item.text : '')
+      })
+      .join('\n')
+  }
+  return record?.instructions !== undefined ? contentText(record.instructions) : ''
+}
+
+function inspectRequest(input: ProtocolRequestInput) {
+  const text = inputText(input.body)
+  return {
+    model: modelFromRequest(input.body),
+    streaming: streamIsRequested({
+      body: input.body,
+      headers: input.headers ?? {},
+    }),
+    text,
+    lastUserText: text,
+    sessionId: requestSessionId(input),
+  }
+}
+
+function usageFrom(source: unknown): Usage | null {
+  const record = isRecord(source) ? source : null
+  return usageFromNumbers({
+    inputTokens: numberField(record, 'input_tokens'),
+    outputTokens: numberField(record, 'output_tokens'),
+    totalTokens: numberField(record, 'total_tokens'),
+  })
+}
+
+function responseText(body: unknown): string {
+  if (!isRecord(body)) return ''
+  if (typeof body.output_text === 'string') return body.output_text
+  if (!Array.isArray(body.output)) return ''
+  return body.output
+    .map((item) => (isRecord(item) ? contentText(item.content) : ''))
+    .join('')
 }
 
 function responseBody(model: string, text: string, usage: Usage): Record<string, unknown> {
@@ -43,39 +118,171 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
   }
 }
 
-export const openaiResponsesAdapter: ProtocolAdapter = {
-  descriptor: openaiResponsesProtocol,
-
-  normalizePath(path) {
-    return path
-  },
-
-  buildTaskRequest(input) {
-    if (input.sourceBody !== null) {
-      return {
-        path: input.path,
-        body: {
-          ...input.sourceBody,
-          ...input.protocolConfig,
-          model: input.model,
-          stream: input.streaming,
-        },
+function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; text: string } {
+  if (input.streaming && input.stream !== undefined) {
+    let usage: Usage | null = null
+    const deltas: string[] = []
+    let completedText = ''
+    for (const item of ssePayloads(input.stream)) {
+      if (!isRecord(item.payload)) continue
+      const type = typeof item.payload.type === 'string' ? item.payload.type : ''
+      if (type === 'response.output_text.delta' && typeof item.payload.delta === 'string') {
+        deltas.push(item.payload.delta)
+      }
+      const response = isRecord(item.payload.response) ? item.payload.response : null
+      if (response !== null) {
+        usage = mergeParsedUsage(usage, usageFrom(response.usage))
+        completedText = responseText(response) || completedText
       }
     }
     return {
-      path: input.path,
-      body: {
-        ...input.protocolConfig,
-        model: input.model,
-        stream: input.streaming,
-        input: input.prompt?.trim() || `mimicai benchmark #${input.index + 1}`,
-      },
+      usage,
+      text: deltas.length > 0 ? deltas.join('') : completedText,
+    }
+  }
+
+  const root = isRecord(input.body) ? input.body : null
+  return {
+    usage: usageFrom(root?.usage),
+    text: responseText(input.body),
+  }
+}
+
+function responseUsagePayload(usage: Usage | null): Record<string, number> | null {
+  if (usage === null) return null
+  return {
+    input_tokens: usage.inputTokens ?? 0,
+    output_tokens: usage.outputTokens ?? 0,
+    total_tokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+  }
+}
+
+function withResponseUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
+  const nextEvents = [...events]
+  if (usage?.outputTokens === undefined) return nextEvents
+  if (nextEvents.some((event) => {
+    const payload = sseEventRecord(event)
+    const response = payload !== null && isRecord(payload.response) ? payload.response : null
+    return response?.usage !== undefined && response.usage !== null
+  })) return nextEvents
+
+  return nextEvents.map((event) => {
+    const payload = sseEventRecord(event)
+    if (payload?.type !== 'response.completed' || !isRecord(payload.response)) return event
+    return {
+      ...event,
+      data: JSON.stringify({
+        ...payload,
+        response: {
+          ...payload.response,
+          usage: responseUsagePayload(usage),
+        },
+      }),
+    }
+  })
+}
+
+function bodyToSse(body: unknown, usage: Usage | null): SseEvent[] {
+  const root = isRecord(body) ? body : null
+  if (root === null) {
+    return [{ data: typeof body === 'string' ? body : JSON.stringify(body) }]
+  }
+
+  const text = responseText(root)
+  const completed = root.usage === undefined && usage !== null
+    ? { ...root, usage: responseUsagePayload(usage) }
+    : root
+  return [
+    {
+      event: 'response.created',
+      data: JSON.stringify({
+        type: 'response.created',
+        response: { ...root, status: 'in_progress', output: [] },
+      }),
+    },
+    ...(text === ''
+      ? []
+      : [{
+          event: 'response.output_text.delta',
+          data: JSON.stringify({ type: 'response.output_text.delta', delta: text }),
+        }]),
+    {
+      event: 'response.completed',
+      data: JSON.stringify({ type: 'response.completed', response: completed }),
+    },
+  ]
+}
+
+function collapseResponsesStream(events: readonly SseEvent[]): unknown {
+  let last: Record<string, unknown> | null = null
+  let text = ''
+  let completed: unknown
+
+  for (const event of events) {
+    const payload = sseEventRecord(event)
+    if (payload === null) continue
+    last = payload
+    if (payload.type === 'response.completed') {
+      completed = payload.response
+      continue
+    }
+    if (payload.type === 'response.output_text.delta' && typeof payload.delta === 'string') {
+      text += payload.delta
+    }
+  }
+
+  if (completed !== undefined) return completed
+  if (text !== '') return { output_text: text }
+  return last
+}
+
+function responsesSseEventWeight(event: SseEvent): number {
+  const payload = sseEventRecord(event)
+  if (payload === null) return unparsedSseWeight(event)
+  if (payload.type !== 'response.output_text.delta' || typeof payload.delta !== 'string') return 0
+  return sseTextWeight(payload.delta)
+}
+
+export const openaiResponsesAdapter: ProtocolAdapter = {
+  descriptor: openaiResponsesProtocol,
+
+  resolvePath: resolveResponsesPath,
+
+  matchPathVariants: standardPathVariants,
+
+  inspectRequest,
+
+  parseResponse,
+
+  prepareSseResponse(input: ProtocolSseResponseInput) {
+    if (input.stream !== undefined) return withResponseUsage(input.stream, input.usage)
+    return bodyToSse(input.body, input.usage)
+  },
+
+  collapseStream: collapseResponsesStream,
+
+  sseEventWeight: responsesSseEventWeight,
+
+  buildTaskRequest(input) {
+    return {
+      path: resolveResponsesPath(input),
+      body: input.sourceBody === null
+        ? {
+            model: input.model,
+            stream: input.streaming,
+            input: fallbackPrompt(input),
+          }
+        : {
+            ...input.sourceBody,
+            model: input.model,
+            stream: input.streaming,
+          },
     }
   },
 
   buildBaselineRequest(input) {
     return {
-      path: input.path,
+      path: resolveResponsesPath(input),
       body: {
         model: input.model,
         stream: input.streaming,
@@ -85,9 +292,9 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
   },
 
   buildBaselineResponse(input) {
-    const model = modelFromBaseline(input)
+    const model = responseModel(input)
     const body = responseBody(model, 'ok', { inputTokens: 1, outputTokens: 1, totalTokens: 2 })
-    if (!requestIsStreaming(input)) return jsonResponse(body)
+    if (!streamIsRequested(input)) return jsonResponse(body)
     return sseResponse([
       {
         event: 'response.created',
@@ -108,10 +315,11 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
   },
 
   buildSyntheticResponse(input) {
-    const model = modelFromBaseline(input)
-    const usage = syntheticUsage(input)
+    const model = responseModel(input)
+    const request = inspectRequest(input)
+    const usage = syntheticUsage(request.text)
     const body = responseBody(model, SYNTHETIC_OUTPUT_TEXT, usage)
-    if (!requestIsStreaming(input)) return { status: 200, body, usage }
+    if (!request.streaming) return { status: 200, body, usage }
     return {
       status: 200,
       usage,

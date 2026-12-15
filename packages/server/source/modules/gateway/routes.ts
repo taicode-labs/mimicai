@@ -3,6 +3,8 @@ import { z } from 'zod'
 
 import {
   CreateGatewayBodySchema,
+  GatewayConnectionTestBodySchema,
+  GatewayConnectionTestViewSchema,
   GatewayViewSchema,
   UpdateGatewayBodySchema,
 } from './schema'
@@ -65,6 +67,21 @@ export const gatewayRoutes = [
     response: z.object({ deleted: z.boolean() }),
     async handler(request, ctx) {
       return { deleted: await ctx.services.gateway.remove(request.body.gatewayId) }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/gateway/test',
+    operationId: 'testGateway',
+    summary: '测试目标网关与 MimicAI 连接',
+    tags: ['网关管理'],
+    access: 'public',
+    uses: [gatewayService] as const,
+    request: { body: GatewayConnectionTestBodySchema },
+    response: GatewayConnectionTestViewSchema,
+    handler(request, ctx) {
+      return ctx.services.gateway.testConnection(request.body)
     },
   }),
 ] as const

@@ -1,13 +1,12 @@
 import { UserError } from '@errors'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
-import { resolveExecutionPath, resolveExecutionProtocol } from '@modules/execution'
+import { resolveExecutionPath } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import type { Prisma } from '@prisma/generated/client'
-import { getProtocolAdapter } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -20,9 +19,28 @@ import type {
 } from './schema'
 
 export type TaskService = ReturnType<typeof createTaskService>
+
 const taskInclude = {
-  gateway: { select: { name: true } },
+  gatewayEndpoint: {
+    select: {
+      id: true,
+      protocol: true,
+      gateway: { select: { id: true, name: true } },
+    },
+  },
+  cassette: {
+    select: {
+      id: true,
+      name: true,
+      protocol: true,
+      requestPath: true,
+    },
+  },
+  timingProfile: {
+    select: { id: true, name: true },
+  },
 } as const
+
 export type TaskRow = Prisma.TestTaskGetPayload<{ include: typeof taskInclude }>
 
 function nextCronTime(expression: string, from = new Date()): Date {
@@ -33,37 +51,41 @@ function validCron(expression: string): void {
   CronExpressionParser.parse(expression, { currentDate: new Date() })
 }
 
-function jsonRecord(value: Prisma.JsonValue): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {}
-}
-
 function taskView(
   task: TaskRow,
-  lastRun: { status: string; startedTime: Date | null } | null,
+  lastRun: { status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'; startedTime: Date | null } | null,
 ): TestTaskView {
+  const path = resolveExecutionPath(task.gatewayEndpoint.protocol, {
+    model: task.model,
+    streaming: task.streaming,
+    recordedPath: task.cassette?.requestPath ?? null,
+  })
   return {
     id: task.id,
     name: task.name,
     description: task.description,
-    gatewayId: task.gatewayId,
-    gatewayName: task.gateway.name,
+    gatewayEndpointId: task.gatewayEndpointId,
+    gatewayId: task.gatewayEndpoint.gateway.id,
+    gatewayName: task.gatewayEndpoint.gateway.name,
     builtIn: task.builtIn,
-    protocol: task.protocol,
-    protocolConfig: jsonRecord(task.protocolConfig),
+    protocol: task.gatewayEndpoint.protocol,
     model: task.model,
-    path: task.path,
+    path,
     prompt: task.prompt,
-    cassetteName: task.cassetteName,
-    profileName: task.profileName,
+    cassetteId: task.cassetteId,
+    cassetteName: task.cassette?.name ?? null,
+    timingProfileId: task.timingProfileId,
+    timingProfileName: task.timingProfile?.name ?? null,
     streaming: task.streaming,
     concurrency: task.concurrency,
-    totalRequests: task.totalRequests,
+    turbo: task.turbo,
+    requestsPerStage: task.requestsPerStage,
     warmupRequests: task.warmupRequests,
     timeoutMs: task.timeoutMs,
     expectedLatencyMs: task.expectedLatencyMs,
+    expectedLatencyJitter: task.expectedLatencyJitter,
     expectedGenerationSpeed: task.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: task.expectedGenerationSpeedJitter,
     baselineRequests: task.baselineRequests,
     mode: task.mode,
     cron: task.cron,
@@ -77,7 +99,7 @@ function taskView(
 }
 
 function computeNextRun(
-  mode: string,
+  mode: 'manual' | 'once' | 'cron',
   cron: string | null,
   runAt: Date | null,
   enabled: boolean,
@@ -124,67 +146,100 @@ export function createTaskService(
     return task
   }
 
-  async function resolveCassette(name: string | undefined) {
-    if (name === undefined || name.trim() === '') return null
-    return cassettes.get(name.trim())
+  async function resolveCassette(cassetteId: string | null | undefined) {
+    if (cassetteId === null || cassetteId === undefined) return null
+    return cassettes.getById(cassetteId)
   }
 
   async function resolveExpectations(
-    body: Pick<CreateTestTaskBody, 'profileName' | 'expectedLatencyMs' | 'expectedGenerationSpeed'>,
+    body: Pick<
+      CreateTestTaskBody,
+      | 'timingProfileId'
+      | 'expectedLatencyMs'
+      | 'expectedLatencyJitter'
+      | 'expectedGenerationSpeed'
+      | 'expectedGenerationSpeedJitter'
+    >,
     existing?: TaskRow,
   ) {
-    let expectedLatencyMs = body.expectedLatencyMs ?? existing?.expectedLatencyMs
-    let expectedGenerationSpeed = body.expectedGenerationSpeed ?? existing?.expectedGenerationSpeed
-    if (body.profileName !== undefined && body.profileName !== '') {
-      const profile = await profiles.find(body.profileName)
-      if (profile === null) throw new UserError('TIMING_PROFILE_NOT_FOUND', { name: body.profileName })
-      expectedLatencyMs = body.expectedLatencyMs ?? profile.latencyMs
-      expectedGenerationSpeed = body.expectedGenerationSpeed ?? profile.generationSpeed
-    }
+    const timingProfileId = body.timingProfileId === undefined
+      ? existing?.timingProfileId ?? null
+      : body.timingProfileId
+    const profile = timingProfileId === null ? null : await profiles.requireById(timingProfileId)
+    const profileChanged = body.timingProfileId !== undefined
+      && body.timingProfileId !== (existing?.timingProfileId ?? null)
+    const profileDefaults = profileChanged ? profile : null
+
     return {
-      expectedLatencyMs: expectedLatencyMs ?? 800,
-      expectedGenerationSpeed: expectedGenerationSpeed ?? 40,
+      timingProfileId,
+      expectedLatencyMs: body.expectedLatencyMs
+        ?? profileDefaults?.latencyMs
+        ?? existing?.expectedLatencyMs
+        ?? profile?.latencyMs
+        ?? 800,
+      expectedLatencyJitter: body.expectedLatencyJitter
+        ?? profileDefaults?.latencyJitter
+        ?? existing?.expectedLatencyJitter
+        ?? profile?.latencyJitter
+        ?? 0,
+      expectedGenerationSpeed: body.expectedGenerationSpeed
+        ?? profileDefaults?.generationSpeed
+        ?? existing?.expectedGenerationSpeed
+        ?? profile?.generationSpeed
+        ?? 40,
+      expectedGenerationSpeedJitter: body.expectedGenerationSpeedJitter
+        ?? profileDefaults?.generationSpeedJitter
+        ?? existing?.expectedGenerationSpeedJitter
+        ?? profile?.generationSpeedJitter
+        ?? 0,
     }
   }
 
   async function createTask(body: CreateTestTaskBody): Promise<TestTaskView> {
-    const cassetteName = body.cassetteName?.trim() || null
-    const cassette = await resolveCassette(cassetteName ?? undefined)
+    const endpoint = await gateways.requireEndpointById(body.gatewayEndpointId)
+    const cassetteId = body.cassetteId ?? null
+    const cassette = await resolveCassette(cassetteId)
+    const protocol = endpoint.protocol
+    if (cassette !== null && cassette.protocol !== protocol) {
+      throw new UserError(
+        'PROTOCOL_CASSETTE_MISMATCH',
+        { protocol, cassetteProtocol: cassette.protocol },
+        '网关协议入口与测试数据协议不一致',
+      )
+    }
+
     const responseMode = body.streaming ?? true
-    const protocol = resolveExecutionProtocol({
-      bodyProtocol: body.protocol,
-      cassetteProtocol: cassette?.protocol,
-      path: body.path ?? cassette?.requestPath ?? '',
+    resolveExecutionPath(protocol, {
+      model: body.model,
+      streaming: responseMode,
+      recordedPath: cassette?.requestPath ?? null,
     })
-    const path = resolveExecutionPath(protocol, body.path ?? cassette?.requestPath ?? undefined, responseMode)
     const expectations = await resolveExpectations(body)
     const mode = body.mode ?? 'manual'
     const cron = body.cron?.trim() || null
     const runAt = body.runAt === undefined ? null : new Date(body.runAt)
     const enabled = body.enabled ?? true
     const nextRunTime = computeNextRun(mode, cron, runAt, enabled)
-    const gateway = await gateways.requireGateway(body.gatewayId)
-    await gateways.requireEndpoint(gateway.id, protocol)
 
     const task = await db.testTask.create({
       data: {
         name: body.name,
         description: body.description ?? null,
-        gatewayId: gateway.id,
-        protocol,
-        protocolConfig: (body.protocolConfig ?? {}) as Prisma.InputJsonValue,
+        gatewayEndpointId: endpoint.gatewayEndpointId,
         model: body.model,
-        path,
         prompt: body.prompt ?? null,
-        cassetteName,
-        profileName: body.profileName?.trim() || null,
+        cassetteId,
+        timingProfileId: expectations.timingProfileId,
         streaming: responseMode,
         concurrency: body.concurrency ?? 1,
-        totalRequests: body.totalRequests ?? 10,
+        turbo: body.turbo ?? false,
+        requestsPerStage: body.requestsPerStage ?? 10,
         warmupRequests: body.warmupRequests ?? 0,
         timeoutMs: body.timeoutMs ?? 120_000,
         expectedLatencyMs: expectations.expectedLatencyMs,
+        expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
         baselineRequests: body.baselineRequests ?? 5,
         mode,
         cron,
@@ -201,58 +256,64 @@ export function createTaskService(
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_TASK_READ_ONLY', { taskId: existing.id }, '内置自测任务不可修改')
     }
-    const cassetteName = body.cassetteName === undefined
-      ? existing.cassetteName
-      : body.cassetteName.trim() || null
-    const cassette = await resolveCassette(cassetteName ?? undefined)
+
+    const endpoint = await gateways.requireEndpointById(
+      body.gatewayEndpointId ?? existing.gatewayEndpointId,
+    )
+    const cassetteId = body.cassetteId === undefined ? existing.cassetteId : body.cassetteId
+    const cassette = await resolveCassette(cassetteId)
+    const protocol = endpoint.protocol
+    if (cassette !== null && cassette.protocol !== protocol) {
+      throw new UserError(
+        'PROTOCOL_CASSETTE_MISMATCH',
+        { protocol, cassetteProtocol: cassette.protocol },
+        '网关协议入口与测试数据协议不一致',
+      )
+    }
+
     const responseMode = body.streaming ?? existing.streaming
-    const protocol = resolveExecutionProtocol({
-      bodyProtocol: body.protocol,
-      cassetteProtocol: cassette?.protocol,
-      path: body.path ?? cassette?.requestPath ?? existing.path,
-      fallback: existing.protocol,
+    const model = body.model ?? existing.model
+    resolveExecutionPath(protocol, {
+      model,
+      streaming: responseMode,
+      recordedPath: cassette?.requestPath ?? null,
     })
-    const protocolChanged = protocol !== existing.protocol
-    const fallbackPath = protocolChanged
-      ? getProtocolAdapter(protocol)?.descriptor.requestPaths[0]
-      : existing.path
-    const candidatePath = body.path
-      ?? (body.cassetteName !== undefined && cassette !== null ? cassette.requestPath ?? fallbackPath : fallbackPath)
-      ?? existing.path
-    const path = resolveExecutionPath(protocol, candidatePath, responseMode)
+
     const mode = body.mode ?? existing.mode
     const cron = body.cron === undefined ? existing.cron : body.cron.trim() || null
-    const runAt = body.runAt === undefined ? null : new Date(body.runAt)
+    const runAt = body.runAt === undefined
+      ? existing.mode === 'once' ? existing.nextRunTime : null
+      : new Date(body.runAt)
     const enabled = body.enabled ?? existing.enabled
-    const expectations = await resolveExpectations({
-      profileName: body.profileName ?? existing.profileName ?? undefined,
-      expectedLatencyMs: body.expectedLatencyMs,
-      expectedGenerationSpeed: body.expectedGenerationSpeed,
-    }, existing)
-    const nextRunTime = computeNextRun(mode, cron, runAt, enabled)
-    const gatewayId = body.gatewayId ?? existing.gatewayId
-    await gateways.requireEndpoint(gatewayId, protocol)
+    const schedulingChanged = body.mode !== undefined
+      || body.cron !== undefined
+      || body.runAt !== undefined
+      || body.enabled !== undefined
+    const nextRunTime = schedulingChanged
+      ? computeNextRun(mode, cron, runAt, enabled)
+      : existing.nextRunTime
+    const expectations = await resolveExpectations(body, existing)
 
     const task = await db.testTask.update({
       where: { id: body.taskId },
       data: {
         ...(body.name === undefined ? {} : { name: body.name }),
         ...(body.description === undefined ? {} : { description: body.description ?? null }),
-        ...(body.gatewayId === undefined ? {} : { gatewayId: body.gatewayId }),
-        protocol,
-        ...(body.protocolConfig === undefined ? {} : { protocolConfig: body.protocolConfig as Prisma.InputJsonValue }),
-        ...(body.model === undefined ? {} : { model: body.model }),
-        path,
+        gatewayEndpointId: endpoint.gatewayEndpointId,
+        ...(body.model === undefined ? {} : { model }),
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
-        ...(body.cassetteName === undefined ? {} : { cassetteName }),
-        ...(body.profileName === undefined ? {} : { profileName: body.profileName?.trim() || null }),
+        cassetteId,
+        timingProfileId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.concurrency === undefined ? {} : { concurrency: body.concurrency }),
-        ...(body.totalRequests === undefined ? {} : { totalRequests: body.totalRequests }),
+        ...(body.turbo === undefined ? {} : { turbo: body.turbo }),
+        ...(body.requestsPerStage === undefined ? {} : { requestsPerStage: body.requestsPerStage }),
         ...(body.warmupRequests === undefined ? {} : { warmupRequests: body.warmupRequests }),
         ...(body.timeoutMs === undefined ? {} : { timeoutMs: body.timeoutMs }),
         expectedLatencyMs: expectations.expectedLatencyMs,
+        expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
         ...(body.baselineRequests === undefined ? {} : { baselineRequests: body.baselineRequests }),
         mode,
         cron,

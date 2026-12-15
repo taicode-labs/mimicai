@@ -2,7 +2,6 @@ import { UserError } from '@errors'
 import { DatasetChecksumSchema, DatasetVersionSchema } from '@helpers/dataset'
 import { parseSseText } from '@helpers/sse'
 import type { EntryTiming, RecordedRequest, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
-import { extractUsage } from '@helpers/usage'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
@@ -49,10 +48,12 @@ export type CassetteEntryInput = z.infer<typeof CassetteEntryInputSchema>
 
 export type ParsedEntry = Omit<ReplayEntry, 'id' | 'cassetteId' | 'cassetteName' | 'protocol' | 'cassetteVersion'> & { id?: string }
 
+export const CassetteSourceSchema = z.enum(['builtin', 'official', 'upload'])
+
 export const CassetteImportBodySchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(500).optional(),
-  source: z.string().max(200).optional(),
+  source: CassetteSourceSchema.optional(),
   protocol: ProtocolIdSchema.optional(),
   version: DatasetVersionSchema.optional(),
   sha256: DatasetChecksumSchema.optional(),
@@ -81,7 +82,7 @@ export const CassetteSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
-  source: z.string().nullable(),
+  source: CassetteSourceSchema.nullable(),
   protocol: z.string(),
   version: z.string(),
   sha256: z.string().nullable(),
@@ -144,21 +145,6 @@ function parseMaybeJson(value: unknown): unknown {
   }
 }
 
-function headerOf(headers: Record<string, string> | undefined, name: string): string | undefined {
-  return headers?.[name] ?? headers?.[name.toLowerCase()]
-}
-
-function sessionFrom(headers: Record<string, string> | undefined, body: unknown): string | undefined {
-  const fromHeader = headerOf(headers, 'x-session-id') ?? headerOf(headers, 'x-conversation-id')
-  if (fromHeader !== undefined && fromHeader.trim() !== '') return fromHeader.trim()
-  if (!isRecord(body)) return undefined
-  const metadata = isRecord(body.metadata) ? body.metadata : null
-  for (const value of [body.session_id, body.conversation_id, metadata?.session_id, metadata?.conversation_id]) {
-    if (typeof value === 'string' && value.trim() !== '') return value.trim()
-  }
-  return undefined
-}
-
 function toEntry(input: CassetteEntryInput, index: number): ParsedEntry {
   const request = input.request
   const headers = normalizeHeaders(request.headers)
@@ -182,14 +168,13 @@ function toEntry(input: CassetteEntryInput, index: number): ParsedEntry {
     body,
   }
 
-  const usage = input.usage ?? extractUsage(responseBody) ?? null
   return {
     ...(input.id === undefined ? {} : { id: input.id }),
     sequence: input.sequence ?? index,
-    sessionId: input.sessionId ?? sessionFrom(headers, body) ?? null,
+    sessionId: input.sessionId ?? null,
     request: requestRecord,
     response,
-    usage,
+    usage: input.usage ?? null,
     timing: input.timing ?? null,
     tags: input.tags ?? [],
   }

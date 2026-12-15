@@ -44,7 +44,7 @@ export type ListCassetteResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                source: string | null;
+                source: 'builtin' | 'official' | 'upload';
                 protocol: string;
                 version: string;
                 sha256: string | null;
@@ -71,7 +71,7 @@ export type ImportCassetteData = {
     body: {
         name: string;
         description?: string;
-        source?: string;
+        source?: 'builtin' | 'official' | 'upload';
         protocol?: string;
         version?: string;
         sha256?: string;
@@ -115,7 +115,7 @@ export type ImportCassetteResponses = {
             id: string;
             name: string;
             description: string | null;
-            source: string | null;
+            source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
             sha256: string | null;
@@ -173,7 +173,7 @@ export type GetCassetteResponses = {
             id: string;
             name: string;
             description: string | null;
-            source: string | null;
+            source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
             sha256: string | null;
@@ -406,6 +406,7 @@ export type ListDatasetResponses = {
                 title: string;
                 description: string;
                 requestPaths: Array<string>;
+                endpointPathTemplate: string;
             }>;
             officialConfigured: boolean;
             officialUrl: string | null;
@@ -646,7 +647,10 @@ export type ListGatewayResponses = {
                 description: string | null;
                 builtIn: boolean;
                 apiKeySet: boolean;
+                mimicaiBaseUrl: string | null;
+                defaultModel: string | null;
                 endpoints: Array<{
+                    id: string;
                     protocol: string;
                     baseUrl: string;
                 }>;
@@ -666,6 +670,8 @@ export type CreateGatewayData = {
         name: string;
         description?: string;
         apiKey?: string | null;
+        mimicaiBaseUrl?: string;
+        defaultModel?: string;
         endpoints: Array<{
             protocol: string;
             baseUrl: string;
@@ -710,7 +716,10 @@ export type CreateGatewayResponses = {
             description: string | null;
             builtIn: boolean;
             apiKeySet: boolean;
+            mimicaiBaseUrl: string | null;
+            defaultModel: string | null;
             endpoints: Array<{
+                id: string;
                 protocol: string;
                 baseUrl: string;
             }>;
@@ -730,6 +739,8 @@ export type UpdateGatewayData = {
         name?: string;
         description?: string | null;
         apiKey?: string | null;
+        mimicaiBaseUrl?: string | null;
+        defaultModel?: string | null;
         endpoints?: Array<{
             protocol: string;
             baseUrl: string;
@@ -774,7 +785,10 @@ export type UpdateGatewayResponses = {
             description: string | null;
             builtIn: boolean;
             apiKeySet: boolean;
+            mimicaiBaseUrl: string | null;
+            defaultModel: string | null;
             endpoints: Array<{
+                id: string;
                 protocol: string;
                 baseUrl: string;
             }>;
@@ -833,6 +847,69 @@ export type DeleteGatewayResponses = {
 
 export type DeleteGatewayResponse = DeleteGatewayResponses[keyof DeleteGatewayResponses];
 
+export type TestGatewayData = {
+    body: {
+        gatewayId?: string;
+        mimicaiBaseUrl: string;
+        model: string;
+        protocol: string;
+        baseUrl: string;
+        apiKey?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/gateway/test';
+};
+
+export type TestGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type TestGatewayError = TestGatewayErrors[keyof TestGatewayErrors];
+
+export type TestGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            ok: boolean;
+            mimicai: {
+                ok: boolean;
+                statusCode: number | null;
+                durationMs: number;
+                message: string;
+            };
+            gateway: {
+                ok: boolean;
+                statusCode: number | null;
+                durationMs: number;
+                message: string;
+                mimicaiDetected: boolean;
+            };
+        };
+    };
+};
+
+export type TestGatewayResponse = TestGatewayResponses[keyof TestGatewayResponses];
+
 export type ListMonitorData = {
     body?: never;
     path?: never;
@@ -873,23 +950,25 @@ export type ListMonitorResponses = {
                 id: string;
                 name: string;
                 description: string | null;
+                gatewayEndpointId: string;
                 gatewayId: string;
                 gatewayName: string;
                 protocol: string;
-                protocolConfig: {
-                    [key: string]: unknown;
-                };
                 model: string;
                 path: string;
                 prompt: string | null;
+                cassetteId: string | null;
                 cassetteName: string | null;
-                profileName: string | null;
+                timingProfileId: string | null;
+                timingProfileName: string | null;
                 streaming: boolean;
                 intervalMs: number;
                 windowDays: number;
                 timeoutMs: number;
                 expectedLatencyMs: number;
+                expectedLatencyJitter: number;
                 expectedGenerationSpeed: number;
+                expectedGenerationSpeedJitter: number;
                 baselineRequests: number;
                 baselineRefreshSamples: number;
                 baselineLatencyMs: number | null;
@@ -897,7 +976,7 @@ export type ListMonitorResponses = {
                 enabled: boolean;
                 nextSampleTime: string | null;
                 lastSampleTime: string | null;
-                lastStatus: string | null;
+                lastStatus: 'Success' | 'Failed' | 'Error';
                 lastErrorCode: string | null;
                 createdTime: string;
                 updatedTime: string;
@@ -923,7 +1002,9 @@ export type ListMonitorResponses = {
                     generationSpeedP50: number | null;
                     throughputSpeedAvg: number | null;
                     throughputSpeedP50: number | null;
+                    inputTokens: number;
                     outputTokens: number;
+                    totalTokens: number;
                     requestBytes: number;
                     responseBytes: number;
                 };
@@ -976,23 +1057,25 @@ export type GetMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
+            gatewayEndpointId: string;
             gatewayId: string;
             gatewayName: string;
             protocol: string;
-            protocolConfig: {
-                [key: string]: unknown;
-            };
             model: string;
             path: string;
             prompt: string | null;
+            cassetteId: string | null;
             cassetteName: string | null;
-            profileName: string | null;
+            timingProfileId: string | null;
+            timingProfileName: string | null;
             streaming: boolean;
             intervalMs: number;
             windowDays: number;
             timeoutMs: number;
             expectedLatencyMs: number;
+            expectedLatencyJitter: number;
             expectedGenerationSpeed: number;
+            expectedGenerationSpeedJitter: number;
             baselineRequests: number;
             baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
@@ -1000,7 +1083,7 @@ export type GetMonitorResponses = {
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
-            lastStatus: string | null;
+            lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
             createdTime: string;
             updatedTime: string;
@@ -1028,7 +1111,9 @@ export type GetMonitorResponses = {
                 generationSpeedP50: number | null;
                 throughputSpeedAvg: number | null;
                 throughputSpeedP50: number | null;
+                inputTokens: number;
                 outputTokens: number;
+                totalTokens: number;
                 requestBytes: number;
                 responseBytes: number;
             };
@@ -1069,10 +1154,13 @@ export type GetMonitorResponses = {
                 ok: boolean;
                 latencyMs: number | null;
                 expectedLatencyMs: number | null;
+                expectedLatencyJitter: number | null;
                 expectedGenerationSpeed: number | null;
+                expectedGenerationSpeedJitter: number | null;
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
+                inputTokens: number | null;
                 outputTokens: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
@@ -1100,10 +1188,13 @@ export type GetMonitorResponses = {
                 ok: boolean;
                 latencyMs: number | null;
                 expectedLatencyMs: number | null;
+                expectedLatencyJitter: number | null;
                 expectedGenerationSpeed: number | null;
+                expectedGenerationSpeedJitter: number | null;
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
+                inputTokens: number | null;
                 outputTokens: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
@@ -1122,22 +1213,19 @@ export type CreateMonitorData = {
     body: {
         name: string;
         description?: string;
-        gatewayId: string;
-        protocol?: string;
-        protocolConfig?: {
-            [key: string]: unknown;
-        };
+        gatewayEndpointId: string;
         model: string;
-        path?: string;
         prompt?: string;
-        cassetteName?: string;
-        profileName?: string;
+        cassetteId?: string | null;
+        timingProfileId?: string | null;
         streaming?: boolean;
         intervalMs?: number;
         windowDays?: number;
         timeoutMs?: number;
         expectedLatencyMs?: number;
+        expectedLatencyJitter?: number;
         expectedGenerationSpeed?: number;
+        expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
         baselineRefreshSamples?: number;
         enabled?: boolean;
@@ -1179,23 +1267,25 @@ export type CreateMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
+            gatewayEndpointId: string;
             gatewayId: string;
             gatewayName: string;
             protocol: string;
-            protocolConfig: {
-                [key: string]: unknown;
-            };
             model: string;
             path: string;
             prompt: string | null;
+            cassetteId: string | null;
             cassetteName: string | null;
-            profileName: string | null;
+            timingProfileId: string | null;
+            timingProfileName: string | null;
             streaming: boolean;
             intervalMs: number;
             windowDays: number;
             timeoutMs: number;
             expectedLatencyMs: number;
+            expectedLatencyJitter: number;
             expectedGenerationSpeed: number;
+            expectedGenerationSpeedJitter: number;
             baselineRequests: number;
             baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
@@ -1203,7 +1293,7 @@ export type CreateMonitorResponses = {
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
-            lastStatus: string | null;
+            lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
             createdTime: string;
             updatedTime: string;
@@ -1217,22 +1307,19 @@ export type UpdateMonitorData = {
     body: {
         name?: string;
         description?: string;
-        gatewayId?: string;
-        protocol?: string;
-        protocolConfig?: {
-            [key: string]: unknown;
-        };
+        gatewayEndpointId?: string;
         model?: string;
-        path?: string;
         prompt?: string;
-        cassetteName?: string;
-        profileName?: string;
+        cassetteId?: string | null;
+        timingProfileId?: string | null;
         streaming?: boolean;
         intervalMs?: number;
         windowDays?: number;
         timeoutMs?: number;
         expectedLatencyMs?: number;
+        expectedLatencyJitter?: number;
         expectedGenerationSpeed?: number;
+        expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
         baselineRefreshSamples?: number;
         enabled?: boolean;
@@ -1275,23 +1362,25 @@ export type UpdateMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
+            gatewayEndpointId: string;
             gatewayId: string;
             gatewayName: string;
             protocol: string;
-            protocolConfig: {
-                [key: string]: unknown;
-            };
             model: string;
             path: string;
             prompt: string | null;
+            cassetteId: string | null;
             cassetteName: string | null;
-            profileName: string | null;
+            timingProfileId: string | null;
+            timingProfileName: string | null;
             streaming: boolean;
             intervalMs: number;
             windowDays: number;
             timeoutMs: number;
             expectedLatencyMs: number;
+            expectedLatencyJitter: number;
             expectedGenerationSpeed: number;
+            expectedGenerationSpeedJitter: number;
             baselineRequests: number;
             baselineRefreshSamples: number;
             baselineLatencyMs: number | null;
@@ -1299,7 +1388,7 @@ export type UpdateMonitorResponses = {
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
-            lastStatus: string | null;
+            lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
             createdTime: string;
             updatedTime: string;
@@ -1560,7 +1649,7 @@ export type ListTestRunData = {
         limit?: number;
         taskId?: string;
         gatewayId?: string;
-        status?: string;
+        status?: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
     };
     path?: never;
     query?: never;
@@ -1602,12 +1691,35 @@ export type ListTestRunResponses = {
                 taskName: string;
                 gatewayId: string | null;
                 gatewayName: string;
-                trigger: string;
-                status: string;
+                trigger: 'manual' | 'schedule';
+                status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 startedTime: string | null;
                 finishedTime: string | null;
                 config: {
-                    [key: string]: unknown;
+                    version: 1;
+                    gatewayId: string;
+                    gatewayName: string;
+                    gatewayEndpointId: string;
+                    gatewayBaseUrl: string;
+                    protocol: string;
+                    model: string;
+                    path: string;
+                    prompt: string | null;
+                    cassetteId: string | null;
+                    cassetteName: string | null;
+                    timingProfileId: string | null;
+                    timingProfileName: string | null;
+                    streaming: boolean;
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMs: number;
+                    expectedLatencyMs: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
                 };
                 summary: {
                     total: number;
@@ -1616,7 +1728,9 @@ export type ListTestRunResponses = {
                     errorRate: number;
                     durationMs: number;
                     requestsPerSecond: number;
+                    inputTokens: number;
                     outputTokens: number;
+                    totalTokens: number;
                     expectedLatencyMs: number;
                     expectedGenerationSpeed: number;
                     baselineP50Ms: number | null;
@@ -1638,6 +1752,23 @@ export type ListTestRunResponses = {
                     generationSpeedP50: number | null;
                     throughputSpeedAvg: number | null;
                     throughputSpeedP50: number | null;
+                    turbo: {
+                        enabled: boolean;
+                        maxStableConcurrency: number | null;
+                        peakThroughputSpeed: number | null;
+                        stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                        stages: Array<{
+                            concurrency: number;
+                            total: number;
+                            success: number;
+                            failed: number;
+                            complete: boolean;
+                            durationMs: number;
+                            requestsPerSecond: number;
+                            throughputSpeedAvg: number | null;
+                            generationSpeedAvg: number | null;
+                        }>;
+                    } | null;
                 };
                 errorMessage: string | null;
                 createdTime: string;
@@ -1695,12 +1826,35 @@ export type GetTestRunResponses = {
             taskName: string;
             gatewayId: string | null;
             gatewayName: string;
-            trigger: string;
-            status: string;
+            trigger: 'manual' | 'schedule';
+            status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
             startedTime: string | null;
             finishedTime: string | null;
             config: {
-                [key: string]: unknown;
+                version: 1;
+                gatewayId: string;
+                gatewayName: string;
+                gatewayEndpointId: string;
+                gatewayBaseUrl: string;
+                protocol: string;
+                model: string;
+                path: string;
+                prompt: string | null;
+                cassetteId: string | null;
+                cassetteName: string | null;
+                timingProfileId: string | null;
+                timingProfileName: string | null;
+                streaming: boolean;
+                concurrency: number;
+                turbo: boolean;
+                requestsPerStage: number;
+                warmupRequests: number;
+                timeoutMs: number;
+                expectedLatencyMs: number;
+                expectedLatencyJitter: number;
+                expectedGenerationSpeed: number;
+                expectedGenerationSpeedJitter: number;
+                baselineRequests: number;
             };
             summary: {
                 total: number;
@@ -1709,7 +1863,9 @@ export type GetTestRunResponses = {
                 errorRate: number;
                 durationMs: number;
                 requestsPerSecond: number;
+                inputTokens: number;
                 outputTokens: number;
+                totalTokens: number;
                 expectedLatencyMs: number;
                 expectedGenerationSpeed: number;
                 baselineP50Ms: number | null;
@@ -1731,6 +1887,23 @@ export type GetTestRunResponses = {
                 generationSpeedP50: number | null;
                 throughputSpeedAvg: number | null;
                 throughputSpeedP50: number | null;
+                turbo: {
+                    enabled: boolean;
+                    maxStableConcurrency: number | null;
+                    peakThroughputSpeed: number | null;
+                    stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                    stages: Array<{
+                        concurrency: number;
+                        total: number;
+                        success: number;
+                        failed: number;
+                        complete: boolean;
+                        durationMs: number;
+                        requestsPerSecond: number;
+                        throughputSpeedAvg: number | null;
+                        generationSpeedAvg: number | null;
+                    }>;
+                } | null;
             };
             errorMessage: string | null;
             createdTime: string;
@@ -1757,13 +1930,17 @@ export type GetTestRunResponses = {
                 ok: boolean;
                 latencyMs: number | null;
                 expectedLatencyMs: number | null;
+                expectedLatencyJitter: number | null;
                 expectedGenerationSpeed: number | null;
+                expectedGenerationSpeedJitter: number | null;
                 baselineLatencyMs: number | null;
                 gatewayLatencyMs: number | null;
                 totalMs: number;
+                inputTokens: number | null;
                 outputTokens: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
+                concurrency: number | null;
                 errorCode: string | null;
                 details: {
                     [key: string]: unknown;
@@ -1863,32 +2040,35 @@ export type ListTestTaskResponses = {
                 id: string;
                 name: string;
                 description: string | null;
+                gatewayEndpointId: string;
                 gatewayId: string;
                 gatewayName: string;
                 builtIn: boolean;
                 protocol: string;
-                protocolConfig: {
-                    [key: string]: unknown;
-                };
                 model: string;
                 path: string;
                 prompt: string | null;
+                cassetteId: string | null;
                 cassetteName: string | null;
-                profileName: string | null;
+                timingProfileId: string | null;
+                timingProfileName: string | null;
                 streaming: boolean;
                 concurrency: number;
-                totalRequests: number;
+                turbo: boolean;
+                requestsPerStage: number;
                 warmupRequests: number;
                 timeoutMs: number;
                 expectedLatencyMs: number;
+                expectedLatencyJitter: number;
                 expectedGenerationSpeed: number;
+                expectedGenerationSpeedJitter: number;
                 baselineRequests: number;
-                mode: string;
+                mode: 'manual' | 'once' | 'cron';
                 cron: string | null;
                 enabled: boolean;
                 nextRunTime: string | null;
                 lastRunTime: string | null;
-                lastRunStatus: string | null;
+                lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 createdTime: string;
                 updatedTime: string;
             }>;
@@ -1902,23 +2082,21 @@ export type CreateTestTaskData = {
     body: {
         name: string;
         description?: string;
-        gatewayId: string;
-        protocol?: string;
-        protocolConfig?: {
-            [key: string]: unknown;
-        };
+        gatewayEndpointId: string;
         model: string;
-        path?: string;
         prompt?: string;
-        cassetteName?: string;
-        profileName?: string;
+        cassetteId?: string | null;
+        timingProfileId?: string | null;
         streaming?: boolean;
         concurrency?: number;
-        totalRequests?: number;
+        turbo?: boolean;
+        requestsPerStage?: number;
         warmupRequests?: number;
         timeoutMs?: number;
         expectedLatencyMs?: number;
+        expectedLatencyJitter?: number;
         expectedGenerationSpeed?: number;
+        expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
         mode?: 'manual' | 'once' | 'cron';
         cron?: string;
@@ -1962,32 +2140,35 @@ export type CreateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
+            gatewayEndpointId: string;
             gatewayId: string;
             gatewayName: string;
             builtIn: boolean;
             protocol: string;
-            protocolConfig: {
-                [key: string]: unknown;
-            };
             model: string;
             path: string;
             prompt: string | null;
+            cassetteId: string | null;
             cassetteName: string | null;
-            profileName: string | null;
+            timingProfileId: string | null;
+            timingProfileName: string | null;
             streaming: boolean;
             concurrency: number;
-            totalRequests: number;
+            turbo: boolean;
+            requestsPerStage: number;
             warmupRequests: number;
             timeoutMs: number;
             expectedLatencyMs: number;
+            expectedLatencyJitter: number;
             expectedGenerationSpeed: number;
+            expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            mode: string;
+            mode: 'manual' | 'once' | 'cron';
             cron: string | null;
             enabled: boolean;
             nextRunTime: string | null;
             lastRunTime: string | null;
-            lastRunStatus: string | null;
+            lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
             createdTime: string;
             updatedTime: string;
         };
@@ -2000,23 +2181,21 @@ export type UpdateTestTaskData = {
     body: {
         name?: string;
         description?: string;
-        gatewayId?: string;
-        protocol?: string;
-        protocolConfig?: {
-            [key: string]: unknown;
-        };
+        gatewayEndpointId?: string;
         model?: string;
-        path?: string;
         prompt?: string;
-        cassetteName?: string;
-        profileName?: string;
+        cassetteId?: string | null;
+        timingProfileId?: string | null;
         streaming?: boolean;
         concurrency?: number;
-        totalRequests?: number;
+        turbo?: boolean;
+        requestsPerStage?: number;
         warmupRequests?: number;
         timeoutMs?: number;
         expectedLatencyMs?: number;
+        expectedLatencyJitter?: number;
         expectedGenerationSpeed?: number;
+        expectedGenerationSpeedJitter?: number;
         baselineRequests?: number;
         mode?: 'manual' | 'once' | 'cron';
         cron?: string;
@@ -2061,32 +2240,35 @@ export type UpdateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
+            gatewayEndpointId: string;
             gatewayId: string;
             gatewayName: string;
             builtIn: boolean;
             protocol: string;
-            protocolConfig: {
-                [key: string]: unknown;
-            };
             model: string;
             path: string;
             prompt: string | null;
+            cassetteId: string | null;
             cassetteName: string | null;
-            profileName: string | null;
+            timingProfileId: string | null;
+            timingProfileName: string | null;
             streaming: boolean;
             concurrency: number;
-            totalRequests: number;
+            turbo: boolean;
+            requestsPerStage: number;
             warmupRequests: number;
             timeoutMs: number;
             expectedLatencyMs: number;
+            expectedLatencyJitter: number;
             expectedGenerationSpeed: number;
+            expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            mode: string;
+            mode: 'manual' | 'once' | 'cron';
             cron: string | null;
             enabled: boolean;
             nextRunTime: string | null;
             lastRunTime: string | null;
-            lastRunStatus: string | null;
+            lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
             createdTime: string;
             updatedTime: string;
         };

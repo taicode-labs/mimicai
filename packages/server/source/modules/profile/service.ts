@@ -60,9 +60,20 @@ export function createProfileService(db: Database) {
     return row === null ? null : toView(row)
   }
 
+  async function findById(id: string): Promise<TimingProfileView | null> {
+    const row = await db.timingProfile.findUnique({ where: { id } })
+    return row === null ? null : toView(row)
+  }
+
   async function requireByName(name: string): Promise<TimingProfileView> {
     const row = await find(name)
     if (row === null) throw new UserError('TIMING_PROFILE_NOT_FOUND', { name }, `时延预设「${name}」不存在`)
+    return row
+  }
+
+  async function requireById(id: string): Promise<TimingProfileView> {
+    const row = await findById(id)
+    if (row === null) throw new UserError('TIMING_PROFILE_NOT_FOUND', { id }, '时延预设不存在')
     return row
   }
 
@@ -97,7 +108,9 @@ export function createProfileService(db: Database) {
   return {
     list,
     find,
+    findById,
     requireByName,
+    requireById,
     upsert,
     remove,
     async dispose() {},

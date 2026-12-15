@@ -1,6 +1,6 @@
 import { GaugeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
-import { DataTable, type DataTableColumn } from '@root/base/data-table'
+import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { ProfileReference } from '@root/base/reference'
 import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
@@ -49,12 +49,10 @@ export function ProfileTable(props: ProfileTableProps) {
       minWidth: 116,
       sortValue: (row) => row.latencyMs,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5">
-          <span className="font-mono">{formatMs(row.latencyMs)}</span>
-          <span className="text-ui-xs text-muted-foreground">
-            抖动 {formatPercent(row.latencyJitter)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatMs(row.latencyMs)}
+          detail={`抖动 ${formatPercent(row.latencyJitter)}`}
+        />
       ),
     },
     {
@@ -64,12 +62,10 @@ export function ProfileTable(props: ProfileTableProps) {
       minWidth: 142,
       sortValue: (row) => row.generationSpeed,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5">
-          <span className="font-mono">{formatSpeed(row.generationSpeed)}</span>
-          <span className="text-ui-xs text-muted-foreground">
-            抖动 {formatPercent(row.generationSpeedJitter)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatSpeed(row.generationSpeed)}
+          detail={`抖动 ${formatPercent(row.generationSpeedJitter)}`}
+        />
       ),
     },
     {

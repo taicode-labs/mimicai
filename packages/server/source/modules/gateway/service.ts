@@ -1,7 +1,16 @@
+import { performance } from 'node:perf_hooks'
+
 import { UserError } from '@errors'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
-import { getProtocolAdapter } from '@root/protocols'
+import {
+  buildProtocolHeaders,
+  buildTaskRequest,
+  getProtocolAdapter,
+  MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_LATENCY_HEADER,
+  MIMICAI_SYNTHETIC_HEADER,
+} from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -9,8 +18,11 @@ import { defineService } from '@taicode/common-server'
 import { createSecretBox } from './crypto'
 import type {
   CreateGatewayBody,
+  GatewayConnectionTestBody,
+  GatewayConnectionTestView,
   GatewayEndpointInput,
   GatewayEndpointView,
+  GatewayProbeResult,
   GatewayView,
   UpdateGatewayBody,
 } from './schema'
@@ -18,13 +30,18 @@ import type {
 export type GatewayService = ReturnType<typeof createGatewayService>
 
 const gatewayInclude = {
-  endpoints: { orderBy: { protocol: 'asc' as const } },
-  _count: { select: { tasks: true, monitors: true } },
+  endpoints: {
+    orderBy: { protocol: 'asc' as const },
+    include: {
+      _count: { select: { tasks: true, monitors: true } },
+    },
+  },
 } as const
 
 type GatewayRow = Prisma.GatewayGetPayload<{ include: typeof gatewayInclude }>
 
 export interface GatewayConnection {
+  readonly gatewayEndpointId: string
   readonly gatewayId: string
   readonly gatewayName: string
   readonly protocol: string
@@ -32,8 +49,45 @@ export interface GatewayConnection {
   readonly apiKey: string
 }
 
+export interface GatewayEndpointIdentity {
+  readonly gatewayEndpointId: string
+  readonly gatewayId: string
+  readonly gatewayName: string
+  readonly protocol: string
+  readonly baseUrl: string
+}
+
 function normalizeBaseUrl(value: string): string {
   return value.trim().replace(/\/+$/, '')
+}
+
+function normalizeOptionalBaseUrl(value: string | null | undefined): string | null | undefined {
+  if (value === undefined || value === null) return value
+  return normalizeBaseUrl(value)
+}
+
+function statusUrlFor(baseUrl: string): string {
+  const url = new URL(normalizeBaseUrl(baseUrl))
+  const pathname = url.pathname.replace(/\/+$/, '')
+  if (!pathname.endsWith('/v1') && !pathname.endsWith('/v1beta')) {
+    url.pathname = `${pathname}/v1`
+  }
+  return url.toString()
+}
+
+function safeBodyExcerpt(text: string): string {
+  return text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 180)
+}
+
+function requestErrorMessage(cause: unknown): string {
+  if (cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError')) {
+    return '连接超时，请检查地址和网络是否可达'
+  }
+  if (cause instanceof Error) return cause.message.slice(0, 240)
+  return String(cause).slice(0, 240)
 }
 
 function normalizedEndpoints(endpoints: readonly GatewayEndpointInput[]): GatewayEndpointInput[] {
@@ -53,21 +107,26 @@ function normalizedEndpoints(endpoints: readonly GatewayEndpointInput[]): Gatewa
 
 function endpointViews(row: GatewayRow): GatewayEndpointView[] {
   return row.endpoints.map((endpoint) => ({
+    id: endpoint.id,
     protocol: endpoint.protocol,
     baseUrl: endpoint.baseUrl,
   }))
 }
 
 function toView(row: GatewayRow): GatewayView {
+  const taskCount = row.endpoints.reduce((count, endpoint) => count + endpoint._count.tasks, 0)
+  const monitorCount = row.endpoints.reduce((count, endpoint) => count + endpoint._count.monitors, 0)
   return {
     id: row.id,
     name: row.name,
     description: row.description,
     builtIn: row.builtIn,
     apiKeySet: row.apiKeyCiphertext !== null && row.apiKeyCiphertext !== '',
+    mimicaiBaseUrl: row.mimicaiBaseUrl,
+    defaultModel: row.defaultModel,
     endpoints: endpointViews(row),
-    taskCount: row._count.tasks,
-    monitorCount: row._count.monitors,
+    taskCount,
+    monitorCount,
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }
@@ -109,36 +168,26 @@ export function createGatewayService(
     return row
   }
 
-  async function findByEndpoint(gatewayId: string, protocol: string): Promise<GatewayEndpointView | null> {
+  async function requireEndpointById(gatewayEndpointId: string): Promise<GatewayEndpointIdentity> {
     const row = await db.gatewayEndpoint.findUnique({
-      where: { gatewayId_protocol: { gatewayId, protocol } },
-      select: { protocol: true, baseUrl: true },
-    })
-    return row
-  }
-
-  async function requireEndpoint(gatewayId: string, protocol: string): Promise<GatewayEndpointView> {
-    const gateway = await db.gateway.findUnique({
-      where: { id: gatewayId },
+      where: { id: gatewayEndpointId },
       select: {
-        name: true,
-        endpoints: {
-          where: { protocol },
-          select: { protocol: true, baseUrl: true },
-          take: 1,
-        },
+        id: true,
+        protocol: true,
+        baseUrl: true,
+        gateway: { select: { id: true, name: true } },
       },
     })
-    if (gateway === null) throw new UserError('GATEWAY_NOT_FOUND', { gatewayId }, '目标网关不存在')
-    const endpoint = gateway.endpoints[0]
-    if (endpoint === undefined) {
-      throw new UserError(
-        'GATEWAY_PROTOCOL_NOT_CONFIGURED',
-        { gatewayId, protocol, gatewayName: gateway.name },
-        `网关「${gateway.name}」尚未配置协议「${protocol}」的请求地址`,
-      )
+    if (row === null) {
+      throw new UserError('GATEWAY_ENDPOINT_NOT_FOUND', { gatewayEndpointId }, '目标网关协议入口不存在')
     }
-    return endpoint
+    return {
+      gatewayEndpointId: row.id,
+      gatewayId: row.gateway.id,
+      gatewayName: row.gateway.name,
+      protocol: row.protocol,
+      baseUrl: row.baseUrl,
+    }
   }
 
   async function create(body: CreateGatewayBody): Promise<GatewayView> {
@@ -153,6 +202,8 @@ export function createGatewayService(
         name,
         description: body.description?.trim() || null,
         apiKeyCiphertext,
+        mimicaiBaseUrl: normalizeOptionalBaseUrl(body.mimicaiBaseUrl) ?? null,
+        defaultModel: body.defaultModel?.trim() || null,
         endpoints: { create: endpoints },
       },
       include: gatewayInclude,
@@ -180,13 +231,50 @@ export function createGatewayService(
           ...(body.name === undefined ? {} : { name: body.name.trim() }),
           ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
           ...(apiKeyCiphertext === undefined ? {} : { apiKeyCiphertext }),
+          ...(body.mimicaiBaseUrl === undefined
+            ? {}
+            : { mimicaiBaseUrl: normalizeOptionalBaseUrl(body.mimicaiBaseUrl) ?? null }),
+          ...(body.defaultModel === undefined ? {} : { defaultModel: body.defaultModel?.trim() || null }),
         },
       })
       if (endpoints !== undefined) {
-        await tx.gatewayEndpoint.deleteMany({ where: { gatewayId: existing.id } })
-        await tx.gatewayEndpoint.createMany({
-          data: endpoints.map((endpoint) => ({ ...endpoint, gatewayId: existing.id })),
-        })
+        const existingByProtocol = new Map(
+          existing.endpoints.map((endpoint) => [endpoint.protocol, endpoint]),
+        )
+        const incomingProtocols = new Set(endpoints.map((endpoint) => endpoint.protocol))
+        const removed = existing.endpoints.filter((endpoint) => !incomingProtocols.has(endpoint.protocol))
+        const inUse = removed.filter((endpoint) => (
+          endpoint._count.tasks + endpoint._count.monitors > 0
+        ))
+        if (inUse.length > 0) {
+          throw new UserError(
+            'GATEWAY_ENDPOINT_IN_USE',
+            {
+              gatewayId: existing.id,
+              protocols: inUse.map((endpoint) => endpoint.protocol),
+            },
+            `协议入口「${inUse.map((endpoint) => endpoint.protocol).join('、')}」仍被任务或监控引用，不能移除`,
+          )
+        }
+
+        for (const endpoint of endpoints) {
+          const current = existingByProtocol.get(endpoint.protocol)
+          if (current === undefined) {
+            await tx.gatewayEndpoint.create({
+              data: { ...endpoint, gatewayId: existing.id },
+            })
+          } else if (current.baseUrl !== endpoint.baseUrl) {
+            await tx.gatewayEndpoint.update({
+              where: { id: current.id },
+              data: { baseUrl: endpoint.baseUrl },
+            })
+          }
+        }
+        if (removed.length > 0) {
+          await tx.gatewayEndpoint.deleteMany({
+            where: { id: { in: removed.map((endpoint) => endpoint.id) } },
+          })
+        }
       }
       return tx.gateway.findUniqueOrThrow({
         where: { id: existing.id },
@@ -201,57 +289,263 @@ export function createGatewayService(
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可删除')
     }
-    if (existing._count.tasks + existing._count.monitors > 0) {
+    const taskCount = existing.endpoints.reduce((count, endpoint) => count + endpoint._count.tasks, 0)
+    const monitorCount = existing.endpoints.reduce((count, endpoint) => count + endpoint._count.monitors, 0)
+    if (taskCount + monitorCount > 0) {
       throw new UserError(
         'GATEWAY_IN_USE',
         {
           gatewayId: existing.id,
-          taskCount: existing._count.tasks,
-          monitorCount: existing._count.monitors,
+          taskCount,
+          monitorCount,
         },
-        `网关「${existing.name}」仍被 ${existing._count.tasks} 个测试任务和 ${existing._count.monitors} 个实时监控引用，请先复制或删除相关配置`,
+        `网关「${existing.name}」仍被 ${taskCount} 个测试任务和 ${monitorCount} 个实时监控引用，请先复制或删除相关配置`,
       )
     }
     await db.gateway.delete({ where: { id: existing.id } })
     return true
   }
 
-  async function resolveConnection(gatewayId: string, protocol: string): Promise<GatewayConnection> {
-    const gateway = await requireGateway(gatewayId)
-    const endpoint = gateway.endpoints.find((candidate) => candidate.protocol === protocol)
-    if (endpoint === undefined) {
-      throw new UserError(
-        'GATEWAY_PROTOCOL_NOT_CONFIGURED',
-        { gatewayId, protocol, gatewayName: gateway.name },
-        `网关「${gateway.name}」尚未配置协议「${protocol}」的请求地址`,
-      )
+  async function resolveEndpointConnection(gatewayEndpointId: string): Promise<GatewayConnection> {
+    const row = await db.gatewayEndpoint.findUnique({
+      where: { id: gatewayEndpointId },
+      select: {
+        id: true,
+        protocol: true,
+        baseUrl: true,
+        gateway: {
+          select: {
+            id: true,
+            name: true,
+            apiKeyCiphertext: true,
+          },
+        },
+      },
+    })
+    if (row === null) {
+      throw new UserError('GATEWAY_ENDPOINT_NOT_FOUND', { gatewayEndpointId }, '目标网关协议入口不存在')
     }
     let apiKey = ''
-    if (gateway.apiKeyCiphertext !== null && gateway.apiKeyCiphertext !== '') {
+    if (row.gateway.apiKeyCiphertext !== null && row.gateway.apiKeyCiphertext !== '') {
       try {
-        apiKey = await secrets.open(gateway.apiKeyCiphertext)
+        apiKey = await secrets.open(row.gateway.apiKeyCiphertext)
       } catch {
-        throw new UserError('GATEWAY_SECRET_UNAVAILABLE', { gatewayId }, '网关 API Key 无法解密，请重新配置')
+        throw new UserError(
+          'GATEWAY_SECRET_UNAVAILABLE',
+          { gatewayId: row.gateway.id },
+          '网关 API Key 无法解密，请重新配置',
+        )
       }
     }
     return {
-      gatewayId: gateway.id,
-      gatewayName: gateway.name,
-      protocol: endpoint.protocol,
-      baseUrl: endpoint.baseUrl,
+      gatewayEndpointId: row.id,
+      gatewayId: row.gateway.id,
+      gatewayName: row.gateway.name,
+      protocol: row.protocol,
+      baseUrl: row.baseUrl,
       apiKey,
+    }
+  }
+
+  async function testMimicai(
+    body: GatewayConnectionTestBody,
+  ): Promise<GatewayProbeResult> {
+    const statusUrl = statusUrlFor(body.mimicaiBaseUrl)
+    const started = performance.now()
+    try {
+      const response = await fetch(statusUrl, {
+        method: 'GET',
+        headers: { accept: 'application/json' },
+        signal: AbortSignal.timeout(8_000),
+      })
+      const text = await response.text()
+      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      if (!response.ok) {
+        const detail = safeBodyExcerpt(text)
+        return {
+          ok: false,
+          statusCode: response.status,
+          durationMs,
+          message: detail === ''
+            ? `MimicAI 地址返回 HTTP ${response.status}`
+            : `MimicAI 地址返回 HTTP ${response.status}：${detail}`,
+        }
+      }
+
+      let payload: Record<string, unknown> | null = null
+      try {
+        const parsed = JSON.parse(text) as unknown
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          payload = parsed as Record<string, unknown>
+        }
+      } catch {
+        payload = null
+      }
+      if (payload?.status !== 'SUCCESS') {
+        return {
+          ok: false,
+          statusCode: response.status,
+          durationMs,
+          message: '地址已响应，但返回内容不是 MimicAI 状态信息',
+        }
+      }
+
+      const data = typeof payload.data === 'object' && payload.data !== null
+        ? payload.data as Record<string, unknown>
+        : null
+      const protocols = Array.isArray(data?.protocols) ? data.protocols : []
+      const supportsProtocol = protocols.some((protocol) => (
+        typeof protocol === 'object'
+        && protocol !== null
+        && (protocol as Record<string, unknown>).id === body.protocol
+      ))
+      if (!supportsProtocol) {
+        return {
+          ok: false,
+          statusCode: response.status,
+          durationMs,
+          message: `MimicAI 已就绪，但未注册协议「${body.protocol}」`,
+        }
+      }
+      return {
+        ok: true,
+        statusCode: response.status,
+        durationMs,
+        message: 'MimicAI 地址可访问，协议已就绪',
+      }
+    } catch (cause) {
+      return {
+        ok: false,
+        statusCode: null,
+        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        message: requestErrorMessage(cause),
+      }
+    }
+  }
+
+  async function testGateway(
+    body: GatewayConnectionTestBody,
+    apiKey: string,
+  ): Promise<GatewayConnectionTestView['gateway']> {
+    const adapter = getProtocolAdapter(body.protocol)
+    if (adapter === null) {
+      throw new UserError('UNSUPPORTED_PROTOCOL', { protocol: body.protocol }, `协议「${body.protocol}」尚未注册执行适配器`)
+    }
+    const payload = buildTaskRequest(body.protocol, {
+      model: body.model,
+      streaming: false,
+      prompt: 'MimicAI connection check',
+      index: 0,
+      sourceBody: null,
+    })
+    const url = `${normalizeBaseUrl(body.baseUrl)}${payload.path}`
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      accept: 'application/json',
+      'user-agent': 'mimicai-connection-test/0.1',
+      'x-mimicai-protocol': body.protocol,
+      [MIMICAI_SYNTHETIC_HEADER]: '1',
+      [MIMICAI_LATENCY_HEADER]: '0',
+      [MIMICAI_GENERATION_SPEED_HEADER]: '1000',
+      ...buildProtocolHeaders(body.protocol, {
+        apiKey,
+        streaming: false,
+      }),
+    }
+    const started = performance.now()
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload.body),
+        signal: AbortSignal.timeout(10_000),
+      })
+      const text = await response.text()
+      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      const headerSignal = response.headers.has('x-mimicai-request-id')
+        || response.headers.get('x-mimicai-source') === 'synthetic'
+      const bodySignal = /mimicai synthetic output/i.test(text)
+      const mimicaiDetected = headerSignal || bodySignal
+
+      if (!response.ok) {
+        const detail = safeBodyExcerpt(text)
+        return {
+          ok: false,
+          statusCode: response.status,
+          durationMs,
+          mimicaiDetected,
+          message: detail === ''
+            ? `目标网关返回 HTTP ${response.status}`
+            : `目标网关返回 HTTP ${response.status}：${detail}`,
+        }
+      }
+      if (!mimicaiDetected) {
+        return {
+          ok: false,
+          statusCode: response.status,
+          durationMs,
+          mimicaiDetected: false,
+          message: '目标网关已响应，但未检测到 MimicAI 回放特征，请确认网关上游地址',
+        }
+      }
+      return {
+        ok: true,
+        statusCode: response.status,
+        durationMs,
+        mimicaiDetected: true,
+        message: `网关已通过 ${adapter.descriptor.title} 接入 MimicAI`,
+      }
+    } catch (cause) {
+      return {
+        ok: false,
+        statusCode: null,
+        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        mimicaiDetected: false,
+        message: requestErrorMessage(cause),
+      }
+    }
+  }
+
+  async function resolveTestApiKey(body: GatewayConnectionTestBody): Promise<string> {
+    if (body.apiKey !== undefined) return body.apiKey?.trim() ?? ''
+    if (body.gatewayId === undefined) return ''
+    const gateway = await requireGateway(body.gatewayId)
+    if (gateway.apiKeyCiphertext === null || gateway.apiKeyCiphertext === '') return ''
+    try {
+      return await secrets.open(gateway.apiKeyCiphertext)
+    } catch {
+      throw new UserError(
+        'GATEWAY_SECRET_UNAVAILABLE',
+        { gatewayId: gateway.id },
+        '网关 API Key 无法解密，请重新配置后再测试',
+      )
+    }
+  }
+
+  async function testConnection(
+    body: GatewayConnectionTestBody,
+  ): Promise<GatewayConnectionTestView> {
+    const apiKey = await resolveTestApiKey(body)
+    const [mimicai, gateway] = await Promise.all([
+      testMimicai(body),
+      testGateway(body, apiKey),
+    ])
+    return {
+      ok: mimicai.ok && gateway.ok,
+      mimicai,
+      gateway,
     }
   }
 
   return {
     list,
     requireGateway,
-    findByEndpoint,
-    requireEndpoint,
+    requireEndpointById,
     create,
     update,
     remove,
-    resolveConnection,
+    resolveEndpointConnection,
+    testConnection,
     async dispose() {},
   }
 }

@@ -8,7 +8,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA_DIR = join(ROOT, 'data', 'protocols')
 const CREATED = 1765660800
 
-const CASES = [
+const LEGACY_CASES = [
   {
     key: 'tiny',
     title: '极小请求与响应',
@@ -55,6 +55,73 @@ const CASES = [
     responseSize: 'large',
   },
 ]
+
+const AGENT_CASES = [
+  {
+    key: 'agent-cache',
+    title: '真实 Agent 会话 · 缓存命中',
+    description: '按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。',
+    inputTokens: 93216,
+    cachedInputTokens: 90240,
+    responseTokens: 312,
+    requestSize: 'large',
+    responseSize: 'medium',
+    workload: 'agent-cache',
+    profile: 'p50',
+  },
+  {
+    key: 'agent-heavy',
+    title: '长上下文 Agent 会话 · 尾部负载',
+    description: '按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。',
+    inputTokens: 224409,
+    cachedInputTokens: 217024,
+    responseTokens: 2861,
+    requestSize: 'xlarge',
+    responseSize: 'large',
+    workload: 'agent-long',
+    profile: 'p95',
+  },
+]
+
+const CASES = [...LEGACY_CASES, ...AGENT_CASES]
+
+/**
+ * 聚合统计来自真实任务，但所有会话内容都在这里确定性生成。
+ * 不同协议按各自常见的消息、工具和历史结构构造，避免只把长字符串塞进单条 user 消息。
+ */
+const AGENT_WORKLOADS = {
+  'agent-cache': {
+    'openai-chat': { itemCount: 220, toolCount: 48, contextChars: 320 * 1024 },
+    'openai-responses': { itemCount: 280, toolCount: 16, contextChars: 780 * 1024 },
+    'anthropic-messages': { itemCount: 210, toolCount: 48, contextChars: 600 * 1024 },
+    'google-gemini': { itemCount: 190, toolCount: 42, contextChars: 600 * 1024 },
+  },
+  'agent-long': {
+    'openai-chat': { itemCount: 450, toolCount: 60, contextChars: 640 * 1024 },
+    'openai-responses': { itemCount: 560, toolCount: 16, contextChars: 3600 * 1024 },
+    'anthropic-messages': { itemCount: 430, toolCount: 60, contextChars: 1600 * 1024 },
+    'google-gemini': { itemCount: 400, toolCount: 54, contextChars: 1600 * 1024 },
+  },
+}
+
+const AGENT_TIMING = {
+  'openai-chat': {
+    'p50': { latencyMs: 1671, totalMs: 3803 },
+    'p95': { latencyMs: 3385, totalMs: 27230 },
+  },
+  'openai-responses': {
+    'p50': { latencyMs: 2735, totalMs: 4646 },
+    'p95': { latencyMs: 10542, totalMs: 19355 },
+  },
+  'anthropic-messages': {
+    'p50': { latencyMs: 2752, totalMs: 5282 },
+    'p95': { latencyMs: 6806, totalMs: 26722 },
+  },
+  'google-gemini': {
+    'p50': { latencyMs: 2400, totalMs: 5000 },
+    'p95': { latencyMs: 8000, totalMs: 25000 },
+  },
+}
 
 const PROTOCOLS = [
   {
@@ -132,11 +199,1168 @@ function splitText(text, pieces) {
   return chunks
 }
 
+function splitTextExact(text, pieces) {
+  if (text.length === 0) return []
+  const count = Math.max(1, Math.min(pieces, text.length))
+  const chunks = []
+  let start = 0
+  for (let index = 0; index < count; index += 1) {
+    const end = index === count - 1
+      ? text.length
+      : Math.round(((index + 1) * text.length) / count)
+    if (end > start) chunks.push(text.slice(start, end))
+    start = end
+  }
+  return chunks
+}
+
 function chunkCount(tokens) {
   if (tokens <= 16) return 1
   if (tokens <= 256) return 8
   if (tokens <= 1024) return 32
   return 48
+}
+
+const TOOL_VERBS = [
+  'read',
+  'search',
+  'inspect',
+  'trace',
+  'query',
+  'compare',
+  'validate',
+  'profile',
+  'summarize',
+  'audit',
+  'snapshot',
+  'render',
+  'replay',
+  'parse',
+  'index',
+  'publish',
+]
+
+const TOOL_NOUNS = [
+  'workspace',
+  'repository',
+  'gateway',
+  'route',
+  'trace',
+  'request',
+  'response',
+  'dataset',
+  'cassette',
+  'profile',
+  'metric',
+  'report',
+  'stream',
+  'payload',
+  'session',
+  'artifact',
+]
+
+const NAMESPACE_NAMES = [
+  'workspace',
+  'runtime',
+  'network',
+  'storage',
+  'tests',
+  'source',
+  'telemetry',
+]
+
+const EVIDENCE_SENTENCES = [
+  'The ingress parser validates the content length before forwarding the buffered request to policy evaluation.',
+  'Streaming chunks retain their original event boundaries while the gateway records first-byte and completion timestamps.',
+  'The route table resolves the selected protocol and preserves model, trace, and cache hints across retries.',
+  'A cache hit removes most repeated context from prefill work, leaving the newest tool result and user instruction to process.',
+  'The diagnostic trace keeps request identifiers stable across admission, forwarding, streaming, and usage accounting.',
+  'Backpressure appears only when the downstream reader pauses, so the event queue remains bounded until the slow consumer resumes.',
+  'The report separates transport latency from the generation window before calculating effective token throughput.',
+  'The streaming adapter emits one protocol frame for each incremental delta and reserves the usage frame for the final chunk.',
+  'A retry must preserve the idempotency key, request payload, and protocol-specific metadata to remain comparable with the first attempt.',
+  'The snapshot includes per-event byte counts, arrival timestamps, and aggregate usage so regressions can be located quickly.',
+  'The gateway applies rate limits at the route level and keeps rejected requests out of the successful latency percentile set.',
+  'Long tool results dominate the request body while only the latest turn changes, which makes prompt-cache behavior an important signal.',
+]
+
+const ACTIONS = [
+  'Compare the observed frame sequence with the expected protocol state machine.',
+  'Inspect the buffered route decision and confirm that the selected upstream matches the requested protocol.',
+  'Check whether queue time is included in the network leg or reported as an independent gateway phase.',
+  'Verify that cached input tokens are treated as input volume without being counted twice.',
+  'Review the latest tool output for changed symbols, test results, and unresolved tasks.',
+  'Re-run the deterministic fixture after adjusting the request boundary and record the difference.',
+]
+
+const ARTIFACTS = [
+  'route-diagnostics report',
+  'streaming trace',
+  'tool execution transcript',
+  'protocol conformance snapshot',
+  'gateway capacity run',
+  'cassette replay manifest',
+]
+
+const FOLLOW_UPS = [
+  'Continue from the tool output and narrow the failure to the first diverging frame.',
+  'Check the same path with a cached prefix, then compare latency and byte counts.',
+  'Summarize the concrete changes required, but do not modify unrelated modules.',
+  'Validate the long-context result against the compact smoke case before finishing.',
+  'Inspect one more artifact and confirm whether the issue is deterministic.',
+]
+
+const SHORT_NOTES = [
+  'The latest evidence points to the streaming boundary, so I am checking the final frame sequence and timing split.',
+  'The request has a large cached prefix and only the newest tool result should change the prefill workload.',
+  'I verified the route selection and am now comparing payload size, first-byte latency, and completion timing.',
+  'The fixture remains deterministic; the next result should distinguish transport overhead from generation time.',
+]
+
+function hashSeed(value) {
+  let hash = 2166136261
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function choose(items, seed, offset = 0) {
+  return items[(hashSeed(seed) + offset) % items.length]
+}
+
+function syntheticProse(seed, chars, subject) {
+  if (chars <= 0) return ''
+  const parts = []
+  let total = 0
+  let index = 0
+  while (total < chars) {
+    const roundSeed = `${seed}:${index}`
+    const sentence = choose(EVIDENCE_SENTENCES, roundSeed, 0)
+    const action = choose(ACTIONS, roundSeed, 3)
+    const artifact = choose(ARTIFACTS, roundSeed, 7)
+    const sequence = 10_000 + (hashSeed(roundSeed) % 80_000)
+    const lines = [
+      `Round ${index + 1} · ${artifact} · sequence ${sequence}`,
+      sentence,
+      action,
+      `Fixture observation: request-id fixture-${(hashSeed(roundSeed) % 1_000_000).toString(16).padStart(5, '0')}, subject "${subject}".`,
+    ]
+    if (index % 5 === 0) {
+      lines.push(
+        `fragment ${String(index + 1).padStart(3, '0')} | status=observed | bytes=${384 + (hashSeed(roundSeed) % 7168)} | cache=warm`,
+      )
+    }
+    if (index % 9 === 0) {
+      lines.push(
+        'evidence:\n'
+        + '  route: fixture-gateway\n'
+        + '  protocol: observed-current\n'
+        + '  result: deterministic fixture data for replay measurement',
+      )
+    }
+    const block = `${lines.join('\n')}\n\n`
+    const remaining = chars - total
+    const fragment = block.length > remaining ? block.slice(0, remaining) : block
+    parts.push(fragment)
+    total += fragment.length
+    index += 1
+  }
+  return parts.join('')
+}
+
+function agentConfig(spec, protocolId) {
+  const config = AGENT_WORKLOADS[spec.workload]?.[protocolId]
+  if (config === undefined) {
+    throw new Error(`Missing agent workload config: ${spec.workload}/${protocolId}`)
+  }
+  return config
+}
+
+function toolName(index) {
+  const row = Math.min(TOOL_VERBS.length - 1, Math.floor(index / TOOL_NOUNS.length))
+  return `${TOOL_VERBS[row]}_${TOOL_NOUNS[index % TOOL_NOUNS.length]}`
+}
+
+function toolDescription(name) {
+  const [verb, ...rest] = name.split('_')
+  const noun = rest.join(' ')
+  return `Synthetic fixture tool that helps ${verb} ${noun} metadata for an AI gateway investigation.`
+}
+
+function openAiToolSchema(index) {
+  return {
+    type: 'object',
+    properties: {
+      target: {
+        type: 'string',
+        description: `Primary path or identifier for tool ${index + 1}.`,
+      },
+      query: {
+        type: 'string',
+        description: 'Optional focused query used to limit returned evidence.',
+      },
+      limit: {
+        type: 'integer',
+        minimum: 1,
+        maximum: 200,
+        description: 'Maximum number of evidence records to return.',
+      },
+      includeContent: {
+        type: 'boolean',
+        description: 'Include surrounding source or trace content in the response.',
+      },
+      cursor: {
+        type: 'string',
+        description: 'Opaque pagination cursor returned by a previous call.',
+      },
+    },
+    required: ['target'],
+    additionalProperties: false,
+  }
+}
+
+function geminiToolSchema(index) {
+  return {
+    type: 'OBJECT',
+    properties: {
+      target: {
+        type: 'STRING',
+        description: `Primary path or identifier for tool ${index + 1}.`,
+      },
+      query: {
+        type: 'STRING',
+        description: 'Optional focused query used to limit returned evidence.',
+      },
+      limit: {
+        type: 'INTEGER',
+        description: 'Maximum number of evidence records to return.',
+      },
+    },
+    required: ['target'],
+  }
+}
+
+function openAiFunctionTool(index) {
+  const name = toolName(index)
+  return {
+    type: 'function',
+    name,
+    description: toolDescription(name),
+    parameters: openAiToolSchema(index),
+    strict: false,
+  }
+}
+
+function anthropicTool(index) {
+  const name = toolName(index)
+  return {
+    name,
+    description: toolDescription(name),
+    input_schema: openAiToolSchema(index),
+  }
+}
+
+function geminiFunctionDeclaration(index) {
+  const name = toolName(index)
+  return {
+    name,
+    description: toolDescription(name),
+    parameters: geminiToolSchema(index),
+  }
+}
+
+function toolArguments(index) {
+  return {
+    target: `fixtures/workspaces/${choose(
+      ['payments', 'search', 'gateway', 'console', 'runtime', 'telemetry'],
+      `target:${index}`,
+    )}/${choose(
+      ['service.ts', 'stream.ts', 'report.ts', 'trace.json', 'runbook.md', 'payload.json'],
+      `file:${index}`,
+    )}`,
+    query: choose(
+      ['streaming boundary', 'cache hit accounting', 'retry metadata', 'gateway route', 'usage totals'],
+      `query:${index}`,
+    ),
+    limit: 20 + (index % 5) * 20,
+    includeContent: index % 3 !== 0,
+    ...(index % 4 === 0 ? { cursor: `fixture-cursor-${index.toString(16)}` } : {}),
+  }
+}
+
+function syntheticToolResult(seed, name, chars) {
+  const preview = syntheticProse(seed, Math.max(0, chars - 320), name)
+  return JSON.stringify({
+    ok: true,
+    tool: name,
+    fixture: `mimicai-${hashSeed(seed) % 100_000}`,
+    scanned: 18 + (hashSeed(`${seed}:scanned`) % 180),
+    latencyBudgetMs: 800 + (hashSeed(`${seed}:budget`) % 1600),
+    warnings: [],
+    evidence: preview,
+  })
+}
+
+function syntheticPatchResult(seed, chars) {
+  const prefix = [
+    '*** Begin Patch',
+    '*** Update File: fixtures/streaming-adapter.ts',
+    '@@',
+  ].join('\n')
+  const suffix = `\n*** End Patch\n`
+  return `${prefix}\n${syntheticProse(seed, Math.max(0, chars - prefix.length - suffix.length), 'synthetic patch evidence')}${suffix}`
+}
+
+function finalAgentPrompt(spec, protocolTitle) {
+  return [
+    `Complete the ${protocolTitle} investigation for the ${spec.key} workload.`,
+    'Use the accumulated tool results to identify the main performance risk, confirm that the latest request shape is realistic, and return a concise final assessment.',
+  ].join(' ')
+}
+
+function buildAgentChatRequest(spec, protocolId, model) {
+  const config = agentConfig(spec, protocolId)
+  const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 3.2))
+  const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
+  const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
+  const tools = Array.from({ length: toolCount }, (_, index) => ({
+    type: 'function',
+    function: {
+      name: toolName(index),
+      description: toolDescription(toolName(index)),
+      parameters: openAiToolSchema(index),
+      strict: false,
+    },
+  }))
+  const messages = [
+    {
+      role: 'system',
+      content: [
+        'You are a repository investigation agent working on a deterministic AI gateway fixture.',
+        'Use tools to inspect traces, requests, and streaming responses. Preserve evidence identifiers and avoid making up conclusions.',
+      ].join('\n'),
+    },
+    {
+      role: 'user',
+      content: 'Investigate the slow streaming path and compare cached long-context work with the short baseline.',
+    },
+  ]
+  for (let index = 0; index < iterations; index += 1) {
+    const firstTool = toolName((index * 2) % toolCount)
+    const secondTool = toolName((index * 2 + 1) % toolCount)
+    const firstCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_a`
+    const secondCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_b`
+    messages.push({
+      role: 'assistant',
+      content: choose(SHORT_NOTES, `${protocolId}:${spec.key}:assistant:${index}`),
+      tool_calls: [
+        {
+          id: firstCallId,
+          type: 'function',
+          function: {
+            name: firstTool,
+            arguments: JSON.stringify(toolArguments(index * 2)),
+          },
+        },
+        {
+          id: secondCallId,
+          type: 'function',
+          function: {
+            name: secondTool,
+            arguments: JSON.stringify(toolArguments(index * 2 + 1)),
+          },
+        },
+      ],
+    })
+    messages.push({
+      role: 'tool',
+      tool_call_id: firstCallId,
+      content: syntheticToolResult(`${protocolId}:${spec.key}:tool:${index}:a`, firstTool, resultChars),
+    })
+    messages.push({
+      role: 'tool',
+      tool_call_id: secondCallId,
+      content: syntheticToolResult(`${protocolId}:${spec.key}:tool:${index}:b`, secondTool, resultChars),
+    })
+    if (index % 9 === 8) {
+      messages.push({
+        role: 'assistant',
+        content: choose(SHORT_NOTES, `${protocolId}:${spec.key}:assistant-follow:${index}`),
+      })
+      messages.push({
+        role: 'user',
+        content: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:follow:${index}`),
+      })
+    }
+  }
+  messages.push({
+    role: 'assistant',
+    content: 'I have reviewed the collected evidence and will provide the final assessment after your last instruction.',
+  })
+  messages.push({
+    role: 'user',
+    content: finalAgentPrompt(spec, 'OpenAI Chat Completions'),
+  })
+  return {
+    model,
+    stream: true,
+    stream_options: { include_usage: true },
+    n: 1,
+    temperature: 0.2,
+    top_p: 0.95,
+    parallel_tool_calls: true,
+    tool_choice: 'auto',
+    prompt_cache_key: `mimicai-${protocolId}-${spec.key}-fixture-01`,
+    max_completion_tokens: spec.responseTokens,
+    messages,
+    tools,
+  }
+}
+
+function buildResponseTools(config) {
+  const functions = Array.from({ length: 7 }, (_, index) => openAiFunctionTool(index))
+  const callable = functions.map((tool) => ({ name: tool.name, namespace: null }))
+  const namespaces = NAMESPACE_NAMES.slice(0, 7).map((namespace, groupIndex) => {
+    const nested = Array.from({ length: 2 }, (_, nestedIndex) => {
+      const tool = openAiFunctionTool(7 + groupIndex * 2 + nestedIndex)
+      callable.push({ name: tool.name, namespace })
+      return tool
+    })
+    return {
+      type: 'namespace',
+      name: namespace,
+      description: `Synthetic ${namespace} tool group used by the long-running fixture agent.`,
+      tools: nested,
+    }
+  })
+  const customTool = {
+    type: 'custom',
+    name: 'apply_patch',
+    description: 'Apply a deterministic patch to a fixture workspace file.',
+    format: { type: 'text' },
+  }
+  callable.push({ name: customTool.name, namespace: null })
+  const webSearch = {
+    type: 'web_search',
+    external_web_access: true,
+    search_content_types: ['text'],
+  }
+  return {
+    callable,
+    tools: [...functions, ...namespaces, customTool, webSearch].slice(0, config.toolCount),
+  }
+}
+
+function buildAgentResponsesRequest(spec, protocolId, model) {
+  const config = agentConfig(spec, protocolId)
+  const { tools, callable } = buildResponseTools(config)
+  const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 5.3))
+  const outputChars = Math.max(900, Math.floor(config.contextChars / (iterations * 2.1)))
+  const input = [
+    {
+      type: 'message',
+      id: `msg_fixture_dev_${spec.key}`,
+      role: 'developer',
+      status: 'completed',
+      content: [{
+        type: 'input_text',
+        text: 'Investigate the supplied gateway fixtures. Use tools, retain exact identifiers, and finish with a concise technical assessment.',
+      }],
+    },
+    {
+      type: 'message',
+      id: `msg_fixture_user_${spec.key}`,
+      role: 'user',
+      status: 'completed',
+      content: [{
+        type: 'input_text',
+        text: 'Analyze this long agent session, including its tool calls, streaming evidence, and cache-heavy context.',
+      }],
+    },
+  ]
+  for (let index = 0; index < iterations; index += 1) {
+    const first = callable[(index * 2) % callable.length]
+    const second = callable[(index * 2 + 1) % callable.length]
+    const firstCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_function`
+    const secondCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_custom`
+    const reasoning = syntheticProse(
+      `${protocolId}:${spec.key}:reasoning:${index}`,
+      Math.max(320, Math.floor(outputChars * 0.35)),
+      'streaming investigation',
+    )
+    input.push({
+      type: 'reasoning',
+      id: `rs_fixture_${index}`,
+      content: [{ type: 'reasoning_text', text: reasoning }],
+      encrypted_content: 'c3ludGhldGljLWxvbmctY29udGV4dC1yZWFzb25pbmc',
+      summary: [{
+        type: 'summary_text',
+        text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:summary:${index}`),
+      }],
+    })
+    input.push({
+      type: 'function_call',
+      id: `fc_fixture_${index}`,
+      call_id: firstCallId,
+      name: first.name,
+      ...(first.namespace === null ? {} : { namespace: first.namespace }),
+      arguments: JSON.stringify(toolArguments(index * 2)),
+      status: 'completed',
+    })
+    input.push({
+      type: 'function_call_output',
+      id: `fco_fixture_${index}`,
+      call_id: firstCallId,
+      ...(first.namespace === null ? {} : { name: first.name, namespace: first.namespace }),
+      output: syntheticToolResult(`${protocolId}:${spec.key}:response-tool:${index}`, first.name, outputChars),
+    })
+    input.push({
+      type: 'custom_tool_call',
+      id: `ctc_fixture_${index}`,
+      call_id: secondCallId,
+      name: 'apply_patch',
+      input: syntheticPatchResult(`${protocolId}:${spec.key}:patch:${index}`, Math.max(512, Math.floor(outputChars * 0.45))),
+      status: 'completed',
+    })
+    input.push({
+      type: 'custom_tool_call_output',
+      id: `ctco_fixture_${index}`,
+      call_id: secondCallId,
+      output: syntheticToolResult(`${protocolId}:${spec.key}:patch-output:${index}`, 'patch verification', Math.max(320, Math.floor(outputChars * 0.2))),
+    })
+    if (index % 10 === 9) {
+      input.push({
+        type: 'message',
+        id: `msg_fixture_assistant_${index}`,
+        role: 'assistant',
+        status: 'completed',
+        content: [{
+          type: 'output_text',
+          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:message:${index}`),
+          annotations: [],
+        }],
+      })
+      input.push({
+        type: 'message',
+        id: `msg_fixture_follow_${index}`,
+        role: 'user',
+        status: 'completed',
+        content: [{
+          type: 'input_text',
+          text: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:input:${index}`),
+        }],
+      })
+    }
+  }
+  input.push({
+    type: 'message',
+    id: `msg_fixture_handoff_${spec.key}`,
+    role: 'assistant',
+    status: 'completed',
+    content: [{
+      type: 'output_text',
+      text: 'I have reviewed the collected evidence and am ready for the final instruction.',
+      annotations: [],
+    }],
+  })
+  input.push({
+    type: 'message',
+    role: 'user',
+    content: [{
+      type: 'input_text',
+      text: finalAgentPrompt(spec, 'OpenAI Responses'),
+    }],
+  })
+  return {
+    model,
+    stream: true,
+    store: false,
+    parallel_tool_calls: true,
+    tool_choice: 'auto',
+    prompt_cache_key: `mimicai-${protocolId}-${spec.key}-fixture-01`,
+    reasoning: {
+      effort: spec.workload === 'agent-long' ? 'high' : 'medium',
+      summary: 'auto',
+    },
+    text: {
+      verbosity: spec.workload === 'agent-long' ? 'high' : 'medium',
+    },
+    include: ['reasoning.encrypted_content'],
+    client_metadata: {
+      application: 'mimicai-agent-fixture',
+      environment: 'replay',
+      profile: spec.profile,
+    },
+    input,
+    tools,
+  }
+}
+
+function buildAgentAnthropicRequest(spec, protocolId, model) {
+  const config = agentConfig(spec, protocolId)
+  const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 2))
+  const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
+  const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
+  const tools = Array.from({ length: toolCount }, (_, index) => anthropicTool(index))
+  if (tools.length > 0) {
+    tools[tools.length - 1] = {
+      ...tools[tools.length - 1],
+      cache_control: { type: 'ephemeral' },
+    }
+  }
+  const messages = []
+  for (let index = 0; index < iterations; index += 1) {
+    const firstTool = toolName((index * 2) % toolCount)
+    const secondTool = toolName((index * 2 + 1) % toolCount)
+    const firstCallId = `toolu_fixture_${spec.key.replaceAll('-', '_')}_${index}_a`
+    const secondCallId = `toolu_fixture_${spec.key.replaceAll('-', '_')}_${index}_b`
+    messages.push({
+      role: 'assistant',
+      content: [
+        {
+          type: 'text',
+          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:anthropic:${index}`),
+        },
+        {
+          type: 'tool_use',
+          id: firstCallId,
+          name: firstTool,
+          input: toolArguments(index * 2),
+        },
+        {
+          type: 'tool_use',
+          id: secondCallId,
+          name: secondTool,
+          input: toolArguments(index * 2 + 1),
+        },
+      ],
+    })
+    const resultBlocks = [
+      {
+        type: 'tool_result',
+        tool_use_id: firstCallId,
+        content: [{
+          type: 'text',
+          text: syntheticToolResult(`${protocolId}:${spec.key}:anthropic-tool:${index}:a`, firstTool, resultChars),
+        }],
+      },
+      {
+        type: 'tool_result',
+        tool_use_id: secondCallId,
+        content: [{
+          type: 'text',
+          text: syntheticToolResult(`${protocolId}:${spec.key}:anthropic-tool:${index}:b`, secondTool, resultChars),
+        }],
+      },
+    ]
+    if (index % 6 === 5) {
+      resultBlocks[resultBlocks.length - 1].cache_control = { type: 'ephemeral' }
+    }
+    messages.push({
+      role: 'user',
+      content: resultBlocks,
+    })
+    if (index % 12 === 11) {
+      messages.push({
+        role: 'assistant',
+        content: [{
+          type: 'text',
+          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:anthropic-turn:${index}`),
+        }],
+      })
+      messages.push({
+        role: 'user',
+        content: [{
+          type: 'text',
+          text: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:anthropic-follow:${index}`),
+        }],
+      })
+    }
+  }
+  messages.push({
+    role: 'assistant',
+    content: [{
+      type: 'text',
+      text: 'I have reviewed the collected evidence and am ready for the final instruction.',
+    }],
+  })
+  messages.push({
+    role: 'user',
+    content: [{
+      type: 'text',
+      text: finalAgentPrompt(spec, 'Anthropic Messages'),
+    }],
+  })
+  return {
+    model,
+    max_tokens: spec.responseTokens,
+    stream: true,
+    temperature: 0.2,
+    system: [{
+      type: 'text',
+      text: 'You are a repository investigation agent. Inspect the provided fixtures, preserve identifiers, and answer from evidence.',
+      cache_control: { type: 'ephemeral' },
+    }],
+    tools,
+    messages,
+  }
+}
+
+function buildAgentGeminiRequest(spec, protocolId, model) {
+  const config = agentConfig(spec, protocolId)
+  const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 2))
+  const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
+  const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
+  const functionDeclarations = Array.from({ length: toolCount }, (_, index) => geminiFunctionDeclaration(index))
+  const contents = [{
+    role: 'user',
+    parts: [{
+      text: 'Investigate the streaming and cache behavior in this deterministic gateway workspace.',
+    }],
+  }]
+  for (let index = 0; index < iterations; index += 1) {
+    const firstTool = toolName((index * 2) % toolCount)
+    const secondTool = toolName((index * 2 + 1) % toolCount)
+    contents.push({
+      role: 'model',
+      parts: [
+        {
+          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:gemini:${index}`),
+        },
+        {
+          functionCall: {
+            name: firstTool,
+            args: toolArguments(index * 2),
+          },
+        },
+        {
+          functionCall: {
+            name: secondTool,
+            args: toolArguments(index * 2 + 1),
+          },
+        },
+      ],
+    })
+    contents.push({
+      role: 'user',
+      parts: [
+        {
+          functionResponse: {
+            name: firstTool,
+            response: {
+              result: syntheticToolResult(`${protocolId}:${spec.key}:gemini-tool:${index}:a`, firstTool, resultChars),
+            },
+          },
+        },
+        {
+          functionResponse: {
+            name: secondTool,
+            response: {
+              result: syntheticToolResult(`${protocolId}:${spec.key}:gemini-tool:${index}:b`, secondTool, resultChars),
+            },
+          },
+        },
+      ],
+    })
+  }
+  contents.push({
+    role: 'model',
+    parts: [{
+      text: 'I have collected the fixture evidence and am ready to produce the final assessment.',
+    }],
+  })
+  contents.push({
+    role: 'user',
+    parts: [{
+      text: finalAgentPrompt(spec, 'Google Gemini'),
+    }],
+  })
+  return {
+    systemInstruction: {
+      parts: [{
+        text: 'You are a repository investigation agent. Use the supplied synthetic workspace evidence and avoid unsupported conclusions.',
+      }],
+    },
+    contents,
+    tools: [{ functionDeclarations }],
+    generationConfig: {
+      maxOutputTokens: spec.responseTokens,
+      temperature: 0.2,
+      topP: 0.95,
+    },
+  }
+}
+
+function agentResponseParts(spec, protocolId, includeReasoning = true) {
+  const reasoningTokens = includeReasoning ? Math.max(24, Math.round(spec.responseTokens * 0.32)) : 0
+  const answerTokens = Math.max(24, spec.responseTokens - reasoningTokens)
+  const reasoning = syntheticProse(
+    `${protocolId}:${spec.key}:answer-reasoning`,
+    reasoningTokens * 4,
+    'final assessment',
+  )
+  const title = `${protocolId} ${spec.key} replay fixture`
+  const answerPrefix = [
+    `Assessment for ${title}:`,
+    'The observed request shape is dominated by cached tool history. The latest turn is small, while protocol framing and streaming event density remain the main gateway-side costs.',
+    '',
+  ].join('\n')
+  const answerBody = syntheticProse(
+    `${protocolId}:${spec.key}:answer`,
+    Math.max(0, answerTokens * 4 - answerPrefix.length),
+    'gateway capacity assessment',
+  )
+  return {
+    reasoning,
+    answer: `${answerPrefix}${answerBody}`,
+    reasoningTokens,
+  }
+}
+
+function agentUsage(spec) {
+  return {
+    inputTokens: spec.inputTokens,
+    outputTokens: spec.responseTokens,
+    totalTokens: spec.inputTokens + spec.responseTokens,
+  }
+}
+
+function buildAgentOpenAiChat(spec) {
+  const model = 'mimicai-demo'
+  const protocolId = 'openai-chat'
+  const requestBody = buildAgentChatRequest(spec, protocolId, model)
+  const { reasoning, answer, reasoningTokens } = agentResponseParts(spec, protocolId)
+  const usage = {
+    prompt_tokens: spec.inputTokens,
+    completion_tokens: spec.responseTokens,
+    total_tokens: spec.inputTokens + spec.responseTokens,
+    prompt_tokens_details: { cached_tokens: spec.cachedInputTokens },
+    completion_tokens_details: { reasoning_tokens: reasoningTokens },
+  }
+  const responseBody = {
+    id: `chatcmpl-mimicai-agent-${spec.key}`,
+    object: 'chat.completion',
+    created: CREATED,
+    model,
+    choices: [{
+      index: 0,
+      message: {
+        role: 'assistant',
+        content: answer,
+        reasoning_content: reasoning,
+      },
+      finish_reason: 'stop',
+    }],
+    usage,
+  }
+  const totalPieces = Math.min(480, Math.max(72, Math.ceil(spec.responseTokens * 0.45)))
+  const reasoningPieces = Math.max(24, Math.floor(totalPieces * 0.32))
+  const answerPieces = Math.max(32, totalPieces - reasoningPieces)
+  const stream = [
+    ...splitTextExact(reasoning, reasoningPieces).map((piece, index) => ({
+      data: JSON.stringify({
+        id: responseBody.id,
+        object: 'chat.completion.chunk',
+        created: CREATED,
+        model,
+        choices: [{
+          index: 0,
+          delta: index === 0
+            ? { role: 'assistant', reasoning_content: piece }
+            : { reasoning_content: piece },
+          finish_reason: null,
+        }],
+      }),
+    })),
+    ...splitTextExact(answer, answerPieces).map((piece) => ({
+      data: JSON.stringify({
+        id: responseBody.id,
+        object: 'chat.completion.chunk',
+        created: CREATED,
+        model,
+        choices: [{
+          index: 0,
+          delta: { content: piece },
+          finish_reason: null,
+        }],
+      }),
+    })),
+    {
+      data: JSON.stringify({
+        id: responseBody.id,
+        object: 'chat.completion.chunk',
+        created: CREATED,
+        model,
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      }),
+    },
+    {
+      data: JSON.stringify({
+        id: responseBody.id,
+        object: 'chat.completion.chunk',
+        created: CREATED,
+        model,
+        choices: [],
+        usage,
+      }),
+    },
+    { data: '[DONE]' },
+  ]
+  return {
+    requestBody,
+    responseBody,
+    stream,
+    usage: agentUsage(spec),
+  }
+}
+
+function buildAgentOpenAiResponses(spec) {
+  const model = 'gpt-mimicai-demo'
+  const protocolId = 'openai-responses'
+  const requestBody = buildAgentResponsesRequest(spec, protocolId, model)
+  const { reasoning, answer, reasoningTokens } = agentResponseParts(spec, protocolId)
+  const responseId = `resp_mimicai_agent_${spec.key}`
+  const reasoningItem = {
+    id: `rs_mimicai_${spec.key}`,
+    type: 'reasoning',
+    summary: [{
+      type: 'summary_text',
+      text: 'Confirmed cache-heavy context and inspected the streaming frame density.',
+    }],
+    content: [{ type: 'reasoning_text', text: reasoning }],
+    encrypted_content: 'c3ludGhldGljLXN0cmVhbWluZy1yZWFzb25pbmc',
+  }
+  const messageItem = {
+    id: `msg_mimicai_agent_${spec.key}`,
+    type: 'message',
+    status: 'completed',
+    role: 'assistant',
+    content: [{
+      type: 'output_text',
+      text: answer,
+      annotations: [],
+    }],
+  }
+  const usage = {
+    input_tokens: spec.inputTokens,
+    input_tokens_details: { cached_tokens: spec.cachedInputTokens },
+    output_tokens: spec.responseTokens,
+    output_tokens_details: { reasoning_tokens: reasoningTokens },
+    total_tokens: spec.inputTokens + spec.responseTokens,
+  }
+  const responseBody = {
+    id: responseId,
+    object: 'response',
+    created_at: CREATED,
+    status: 'completed',
+    model,
+    output_text: answer,
+    output: [reasoningItem, messageItem],
+    parallel_tool_calls: true,
+    reasoning: { effort: spec.workload === 'agent-long' ? 'high' : 'medium', summary: 'auto' },
+    store: false,
+    text: { verbosity: spec.workload === 'agent-long' ? 'high' : 'medium' },
+    usage,
+  }
+  const deltaPieces = Math.min(2000, Math.max(180, Math.ceil(spec.responseTokens * 3.8)))
+  const totalResponseChars = reasoning.length + answer.length
+  const reasoningPieces = Math.max(
+    80,
+    Math.floor(deltaPieces * (reasoning.length / Math.max(1, totalResponseChars))),
+  )
+  const answerPieces = Math.max(80, deltaPieces - reasoningPieces)
+  let sequence = 0
+  const event = (type, payload) => {
+    const data = { type, sequence_number: sequence, ...payload }
+    sequence += 1
+    return { event: type, data: JSON.stringify(data) }
+  }
+  const inProgress = { ...responseBody, status: 'in_progress', output: [], output_text: '' }
+  const stream = [
+    event('response.created', { response: inProgress }),
+    event('response.in_progress', { response: inProgress }),
+    event('response.output_item.added', {
+      output_index: 0,
+      item: { ...reasoningItem, content: [], summary: [] },
+    }),
+    ...splitTextExact(reasoning, reasoningPieces).map((piece) => event('response.reasoning_text.delta', {
+      item_id: reasoningItem.id,
+      output_index: 0,
+      content_index: 0,
+      delta: piece,
+    })),
+    event('response.reasoning_text.done', {
+      item_id: reasoningItem.id,
+      output_index: 0,
+      content_index: 0,
+      text: reasoning,
+    }),
+    event('response.output_item.done', {
+      output_index: 0,
+      item: reasoningItem,
+    }),
+    event('response.output_item.added', {
+      output_index: 1,
+      item: { ...messageItem, content: [] },
+    }),
+    event('response.content_part.added', {
+      item_id: messageItem.id,
+      output_index: 1,
+      content_index: 0,
+      part: { type: 'output_text', text: '', annotations: [] },
+    }),
+    ...splitTextExact(answer, answerPieces).map((piece) => event('response.output_text.delta', {
+      item_id: messageItem.id,
+      output_index: 1,
+      content_index: 0,
+      delta: piece,
+      logprobs: [],
+    })),
+    event('response.output_text.done', {
+      item_id: messageItem.id,
+      output_index: 1,
+      content_index: 0,
+      text: answer,
+      logprobs: [],
+    }),
+    event('response.content_part.done', {
+      item_id: messageItem.id,
+      output_index: 1,
+      content_index: 0,
+      part: { type: 'output_text', text: answer, annotations: [] },
+    }),
+    event('response.output_item.done', {
+      output_index: 1,
+      item: messageItem,
+    }),
+    event('response.completed', { response: responseBody }),
+  ]
+  return {
+    requestBody,
+    responseBody,
+    stream,
+    usage: agentUsage(spec),
+  }
+}
+
+function buildAgentAnthropicMessages(spec) {
+  const model = 'claude-mimicai'
+  const protocolId = 'anthropic-messages'
+  const requestBody = buildAgentAnthropicRequest(spec, protocolId, model)
+  const { answer } = agentResponseParts(spec, protocolId, false)
+  const uncachedInput = Math.max(0, spec.inputTokens - spec.cachedInputTokens)
+  const nativeUsage = {
+    input_tokens: uncachedInput,
+    cache_creation_input_tokens: 0,
+    cache_read_input_tokens: spec.cachedInputTokens,
+    output_tokens: spec.responseTokens,
+  }
+  const responseBody = {
+    id: `msg_mimicai_agent_${spec.key}`,
+    type: 'message',
+    role: 'assistant',
+    model,
+    content: [{ type: 'text', text: answer }],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    usage: nativeUsage,
+  }
+  const pieces = Math.min(800, Math.max(64, Math.ceil(spec.responseTokens)))
+  const stream = [
+    {
+      event: 'message_start',
+      data: JSON.stringify({
+        type: 'message_start',
+        message: {
+          ...responseBody,
+          content: [],
+          stop_reason: null,
+          usage: {
+            ...nativeUsage,
+            output_tokens: 0,
+          },
+        },
+      }),
+    },
+    {
+      event: 'content_block_start',
+      data: JSON.stringify({
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'text', text: '' },
+      }),
+    },
+    ...splitTextExact(answer, pieces).map((piece) => ({
+      event: 'content_block_delta',
+      data: JSON.stringify({
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: piece },
+      }),
+    })),
+    {
+      event: 'content_block_stop',
+      data: JSON.stringify({ type: 'content_block_stop', index: 0 }),
+    },
+    {
+      event: 'message_delta',
+      data: JSON.stringify({
+        type: 'message_delta',
+        delta: { stop_reason: 'end_turn', stop_sequence: null },
+        usage: { output_tokens: spec.responseTokens },
+      }),
+    },
+    { event: 'message_stop', data: JSON.stringify({ type: 'message_stop' }) },
+  ]
+  return {
+    requestBody,
+    responseBody,
+    stream,
+    usage: agentUsage(spec),
+  }
+}
+
+function buildAgentGoogleGemini(spec) {
+  const model = 'gemini-mimicai-demo'
+  const protocolId = 'google-gemini'
+  const requestBody = buildAgentGeminiRequest(spec, protocolId, model)
+  const { answer } = agentResponseParts(spec, protocolId, false)
+  const usageMetadata = {
+    promptTokenCount: spec.inputTokens,
+    cachedContentTokenCount: spec.cachedInputTokens,
+    candidatesTokenCount: spec.responseTokens,
+    totalTokenCount: spec.inputTokens + spec.responseTokens,
+  }
+  const responseBody = {
+    modelVersion: model,
+    candidates: [{
+      content: { role: 'model', parts: [{ text: answer }] },
+      finishReason: 'STOP',
+    }],
+    usageMetadata,
+  }
+  const pieces = Math.min(800, Math.max(64, Math.ceil(spec.responseTokens * 1.2)))
+  const answerPieces = splitTextExact(answer, pieces)
+  const stream = [
+    ...answerPieces.map((piece, index) => ({
+      data: JSON.stringify({
+        modelVersion: model,
+        candidates: [{
+          content: { role: 'model', parts: [{ text: piece }] },
+          ...(index === answerPieces.length - 1 ? { finishReason: 'STOP' } : {}),
+        }],
+        ...(index === answerPieces.length - 1 ? { usageMetadata } : {}),
+      }),
+    })),
+  ]
+  return {
+    requestBody,
+    responseBody,
+    stream,
+    usage: agentUsage(spec),
+  }
 }
 
 function requestMessages(spec, model, protocolName) {
@@ -148,6 +1372,7 @@ function requestMessages(spec, model, protocolName) {
 }
 
 function buildOpenAiChat(spec) {
+  if (spec.workload !== undefined) return buildAgentOpenAiChat(spec)
   const model = 'mimicai-demo'
   const { context, prompt } = requestMessages(spec, model, 'openai-chat')
   const text = responseText(`openai-chat-${spec.key}`, spec.responseTokens)
@@ -225,6 +1450,7 @@ function buildOpenAiChat(spec) {
 }
 
 function buildOpenAiResponses(spec) {
+  if (spec.workload !== undefined) return buildAgentOpenAiResponses(spec)
   const model = 'gpt-mimicai-demo'
   const { context, prompt } = requestMessages(spec, model, 'openai-responses')
   const text = responseText(`openai-responses-${spec.key}`, spec.responseTokens)
@@ -283,6 +1509,7 @@ function buildOpenAiResponses(spec) {
 }
 
 function buildAnthropicMessages(spec) {
+  if (spec.workload !== undefined) return buildAgentAnthropicMessages(spec)
   const model = 'claude-mimicai'
   const { context, prompt } = requestMessages(spec, model, 'anthropic-messages')
   const text = responseText(`anthropic-messages-${spec.key}`, spec.responseTokens)
@@ -352,6 +1579,7 @@ function buildAnthropicMessages(spec) {
 }
 
 function buildGoogleGemini(spec) {
+  if (spec.workload !== undefined) return buildAgentGoogleGemini(spec)
   const model = 'gemini-mimicai-demo'
   const { context, prompt } = requestMessages(spec, model, 'google-gemini')
   const text = responseText(`google-gemini-${spec.key}`, spec.responseTokens)
@@ -398,11 +1626,39 @@ function buildGoogleGemini(spec) {
   }
 }
 
+function caseTags(spec) {
+  const base = [
+    'official',
+    'case',
+    `request-${spec.requestSize}`,
+    `response-${spec.responseSize}`,
+  ]
+  if (spec.workload === undefined) return base
+  return [
+    ...base,
+    spec.workload,
+    `profile-${spec.profile}`,
+    'cache-heavy',
+    'tool-session',
+  ]
+}
+
+function caseTiming(protocolId, spec) {
+  if (spec.workload === undefined) {
+    return {
+      latencyMs: 300,
+      totalMs: Math.round(300 + (spec.responseTokens / 40) * 1000),
+    }
+  }
+  return AGENT_TIMING[protocolId][spec.profile]
+}
+
 async function main() {
   for (const protocol of PROTOCOLS) {
     for (const spec of CASES) {
       const name = `${protocol.id}-${spec.key}`
       const built = protocol.build(spec)
+      const tags = caseTags(spec)
       const cassette = {
         schemaVersion: 1,
         name,
@@ -410,12 +1666,7 @@ async function main() {
         description: spec.description,
         protocol: protocol.id,
         version: '1.0.0',
-        tags: [
-          'official',
-          'case',
-          `request-${spec.requestSize}`,
-          `response-${spec.responseSize}`,
-        ],
+        tags,
         entries: [{
           request: {
             method: 'POST',
@@ -428,11 +1679,8 @@ async function main() {
             stream: built.stream,
           },
           usage: built.usage,
-          timing: {
-            latencyMs: 300,
-            totalMs: Math.round(300 + (spec.responseTokens / 40) * 1000),
-          },
-          tags: ['official', spec.key, `request-${spec.requestSize}`, `response-${spec.responseSize}`],
+          timing: caseTiming(protocol.id, spec),
+          tags: ['official', spec.key, ...tags.slice(2)],
         }],
       }
       const target = join(DATA_DIR, protocol.id, name, '1.0.0', 'cassette.json')

@@ -1,10 +1,10 @@
-import { pathVariants } from '@helpers/matcher'
 import {
   buildBaselineRequest,
   buildProtocolHeaders,
   buildSyntheticResponse,
   buildTaskRequest,
   getBuiltinProtocol,
+  getProtocolAdapter,
   inferProtocolFromPath,
   listBuiltinProtocols,
 } from '@root/protocols'
@@ -29,9 +29,18 @@ describe('protocol registry', () => {
     expect(getBuiltinProtocol('acme-completion')).toBeNull()
   })
 
+  it('fails fast when execution asks for an unregistered protocol', () => {
+    expect(() => buildTaskRequest('acme-completion', {
+      model: 'demo',
+      streaming: false,
+      prompt: null,
+      index: 0,
+      sourceBody: null,
+    })).toThrow('ProtocolAdapter')
+  })
+
   it('builds minimal legal requests for every built-in protocol', () => {
     expect(buildBaselineRequest('openai-chat', {
-      path: '/v1/chat/completions',
       model: 'demo',
       streaming: true,
     })).toEqual({
@@ -39,7 +48,6 @@ describe('protocol registry', () => {
       body: { model: 'demo', stream: true, messages: [{ role: 'user', content: 'ping' }] },
     })
     expect(buildBaselineRequest('openai-responses', {
-      path: '/v1/responses',
       model: 'demo',
       streaming: false,
     })).toEqual({
@@ -47,7 +55,6 @@ describe('protocol registry', () => {
       body: { model: 'demo', stream: false, input: 'ping' },
     })
     expect(buildBaselineRequest('anthropic-messages', {
-      path: '/v1/messages',
       model: 'demo',
       streaming: true,
     })).toEqual({
@@ -60,40 +67,40 @@ describe('protocol registry', () => {
       },
     })
     expect(buildBaselineRequest('google-gemini', {
-      path: '/v1beta/models/demo:generateContent',
       model: 'demo',
       streaming: true,
+      recordedPath: '/v1beta/models/demo:generateContent',
     })).toEqual({
       path: '/v1beta/models/demo:streamGenerateContent',
       body: { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
     })
   })
 
-  it('treats Gemini streaming and non-streaming paths as the same cassette target', () => {
-    const recorded = pathVariants('/v1beta/models/demo:generateContent')
-    const streaming = pathVariants('/v1beta/models/demo:streamGenerateContent')
-    expect(recorded.every((path) => streaming.includes(path))).toBe(true)
+  it('keeps protocol-specific path matching inside the adapter', () => {
+    const gemini = getProtocolAdapter('google-gemini')
+    expect(gemini).not.toBeNull()
+    const recorded = gemini?.matchPathVariants('/v1beta/models/demo:generateContent')
+    const streaming = gemini?.matchPathVariants('/v1beta/models/demo:streamGenerateContent')
+    expect(recorded?.every((path) => streaming?.includes(path))).toBe(true)
   })
 
-  it('normalizes a model-less Gemini path for task and baseline execution', () => {
+  it('derives model-bearing and streaming paths without task configuration', () => {
     expect(buildTaskRequest('google-gemini', {
-      path: '/v1beta/models',
       model: 'demo',
       streaming: false,
       prompt: null,
       index: 0,
       sourceBody: null,
-      protocolConfig: {},
+      recordedPath: '/v1beta/models',
     }).path).toBe('/v1beta/models/demo:generateContent')
     expect(buildBaselineRequest('google-gemini', {
-      path: '/v1beta/models',
       model: 'demo',
       streaming: true,
     }).path).toBe('/v1beta/models/demo:streamGenerateContent')
   })
 
   it('builds protocol-specific authentication headers from one API key', () => {
-    const base = { apiKey: 'secret', streaming: true, protocolConfig: {} }
+    const base = { apiKey: 'secret', streaming: true }
     expect(buildProtocolHeaders('openai-chat', base)).toEqual({ authorization: 'Bearer secret' })
     expect(buildProtocolHeaders('openai-responses', base)).toEqual({ authorization: 'Bearer secret' })
     expect(buildProtocolHeaders('anthropic-messages', base)).toEqual({
@@ -133,11 +140,82 @@ describe('protocol registry', () => {
         body: item.body,
         headers: { accept: 'text/event-stream' },
       })
-      expect(response).not.toBeNull()
-      expect(response?.status).toBe(200)
-      expect(response?.usage.outputTokens).toBe(8)
-      expect(response?.stream).toBeDefined()
-      expect(response?.stream?.length).toBeGreaterThan(1)
+      expect(response.status).toBe(200)
+      expect(response.usage.outputTokens).toBe(8)
+      expect(response.stream).toBeDefined()
+      expect(response.stream?.length).toBeGreaterThan(1)
+    }
+  })
+
+  it('keeps SSE conversion, collapsing, and timing weights inside each adapter', () => {
+    const usage = { inputTokens: 2, outputTokens: 1, totalTokens: 3 }
+    const cases = [
+      {
+        protocol: 'openai-chat',
+        body: {
+          id: 'chatcmpl-test',
+          object: 'chat.completion',
+          created: 1,
+          model: 'demo',
+          choices: [{
+            index: 0,
+            message: { role: 'assistant', content: 'hello' },
+            finish_reason: 'stop',
+          }],
+          usage: { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 },
+        },
+      },
+      {
+        protocol: 'openai-responses',
+        body: {
+          id: 'resp_test',
+          object: 'response',
+          status: 'completed',
+          model: 'demo',
+          output_text: 'hello',
+          output: [],
+          usage: { input_tokens: 2, output_tokens: 1, total_tokens: 3 },
+        },
+      },
+      {
+        protocol: 'anthropic-messages',
+        body: {
+          id: 'msg_test',
+          type: 'message',
+          role: 'assistant',
+          model: 'demo',
+          content: [{ type: 'text', text: 'hello' }],
+          stop_reason: 'end_turn',
+          usage: { input_tokens: 2, output_tokens: 1 },
+        },
+      },
+      {
+        protocol: 'google-gemini',
+        body: {
+          modelVersion: 'demo',
+          candidates: [{
+            content: { role: 'model', parts: [{ text: 'hello' }] },
+            finishReason: 'STOP',
+          }],
+          usageMetadata: {
+            promptTokenCount: 2,
+            candidatesTokenCount: 1,
+            totalTokenCount: 3,
+          },
+        },
+      },
+    ] as const
+
+    for (const item of cases) {
+      const adapter = getProtocolAdapter(item.protocol)
+      expect(adapter).not.toBeNull()
+      if (adapter === null) continue
+
+      const stream = adapter.prepareSseResponse({ body: item.body, usage })
+      expect(stream.length).toBeGreaterThan(1)
+      expect(stream.some((event) => adapter.sseEventWeight(event) > 0)).toBe(true)
+      expect(JSON.stringify(stream)).toContain('hello')
+      expect(JSON.stringify(adapter.collapseStream(stream))).toContain('hello')
     }
   })
 })

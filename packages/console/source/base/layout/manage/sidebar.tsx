@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect } from 'react'
-import { InfoIcon, SearchIcon } from 'lucide-react'
+import { GithubIcon, SearchIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
@@ -14,16 +14,10 @@ import { useCommandPalette } from '@taicode/common-web/components/command-palett
 import { ManageSidebarNavigation } from '@taicode/common-web/components/manage-sidebar-navigation'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 
+import { PROJECT_INFO } from '@root/project-info'
+
 import { ColorThemeSwitcher } from './color-theme-switcher'
 import { navigationGroups } from './navigation'
-
-const FOOTER_NAVIGATION_GROUPS = [
-  {
-    items: [
-      { title: '关于我们', url: '/about', icon: InfoIcon },
-    ],
-  },
-] as const
 
 export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
   const { ...props } = params
@@ -67,10 +61,15 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
         />
       </SidebarContent>
       <SidebarFooter className="gap-2 border-t border-sidebar-border px-2 py-2.5">
-        <ManageSidebarNavigation
-          groups={FOOTER_NAVIGATION_GROUPS}
-          linkComponent={RouterNavigationLink}
-        />
+        <a
+          href={PROJECT_INFO.repository}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-8 items-center gap-2 rounded-(--radius-ui-md) px-2 text-ui-xs font-medium text-muted-foreground outline-none transition-colors duration-(--motion-fast) hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        >
+          <GithubIcon className="size-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">开源仓库</span>
+        </a>
         {isMobile ? (
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-ui-xs font-medium text-muted-foreground">外观</span>

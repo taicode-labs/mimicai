@@ -1,3 +1,8 @@
+import {
+  RunConfigSchema,
+  RunStatusSchema,
+  RunTriggerSchema,
+} from '@modules/runner/schema'
 import { z } from 'zod'
 
 export const RunPhaseSchema = z.enum(['baseline', 'warmup', 'test'])
@@ -21,18 +26,42 @@ export const TestRunRequestViewSchema = z.object({
   ok: z.boolean(),
   latencyMs: z.number().int().nullable(),
   expectedLatencyMs: z.number().int().nullable(),
+  expectedLatencyJitter: z.number().nullable(),
   expectedGenerationSpeed: z.number().nullable(),
+  expectedGenerationSpeedJitter: z.number().nullable(),
   baselineLatencyMs: z.number().int().nullable(),
   gatewayLatencyMs: z.number().int().nullable(),
   totalMs: z.number().int(),
+  inputTokens: z.number().int().nullable(),
   outputTokens: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
+  concurrency: z.number().int().nullable(),
   errorCode: z.string().nullable(),
   details: z.record(z.string(), z.unknown()).nullable(),
 })
 
 export type TestRunRequestView = z.infer<typeof TestRunRequestViewSchema>
+
+export const TurboStageSchema = z.object({
+  concurrency: z.number().int(),
+  total: z.number().int(),
+  success: z.number().int(),
+  failed: z.number().int(),
+  complete: z.boolean(),
+  durationMs: z.number().int(),
+  requestsPerSecond: z.number(),
+  throughputSpeedAvg: z.number().nullable(),
+  generationSpeedAvg: z.number().nullable(),
+})
+
+export const TurboSummarySchema = z.object({
+  enabled: z.boolean(),
+  maxStableConcurrency: z.number().int().nullable(),
+  peakThroughputSpeed: z.number().nullable(),
+  stopReason: z.enum(['request_failure', 'throughput_drop', 'concurrency_limit']).nullable(),
+  stages: z.array(TurboStageSchema),
+})
 
 export const RunSummarySchema = z.object({
   total: z.number().int(),
@@ -41,7 +70,9 @@ export const RunSummarySchema = z.object({
   errorRate: z.number(),
   durationMs: z.number().int(),
   requestsPerSecond: z.number(),
+  inputTokens: z.number().int(),
   outputTokens: z.number().int(),
+  totalTokens: z.number().int(),
   expectedLatencyMs: z.number().int(),
   expectedGenerationSpeed: z.number(),
   baselineP50Ms: z.number().nullable(),
@@ -63,6 +94,7 @@ export const RunSummarySchema = z.object({
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAvg: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
+  turbo: TurboSummarySchema.nullable(),
 })
 
 export type RunSummary = z.infer<typeof RunSummarySchema>
@@ -73,11 +105,11 @@ export const TestRunViewSchema = z.object({
   taskName: z.string(),
   gatewayId: z.string().nullable(),
   gatewayName: z.string(),
-  trigger: z.string(),
-  status: z.string(),
+  trigger: RunTriggerSchema,
+  status: RunStatusSchema,
   startedTime: z.string().nullable(),
   finishedTime: z.string().nullable(),
-  config: z.record(z.string(), z.unknown()),
+  config: RunConfigSchema,
   summary: RunSummarySchema,
   errorMessage: z.string().nullable(),
   createdTime: z.string(),

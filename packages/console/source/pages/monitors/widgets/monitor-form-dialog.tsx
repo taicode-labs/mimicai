@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import {
@@ -21,24 +21,25 @@ import {
   Input,
   Label,
   NativeSelect,
-  NativeSelectOptGroup,
   NativeSelectOption,
-  Progress,
   Switch,
   Textarea,
 } from '@taicode/common-web/ui'
-import { mergeClassNames } from '@taicode/common-web/utils/merge-class-names'
 
+import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
 import {
-  cassetteRequestPath,
-  composeRequestUrl,
-  gatewayDefaultProtocol,
-  parseProtocolConfig,
-  protocolDefaultPath,
+  defaultGatewayEndpoint,
   validateInteger,
-  validateProtocolConfig,
 } from '@root/base/execution-form'
-import { formatBytes, formatDate, formatDuration, formatMs, formatSpeed } from '@root/format'
+import { FormStepNavigation } from '@root/base/form-step-navigation'
+import {
+  formatBytes,
+  formatDate,
+  formatDuration,
+  formatMs,
+  formatPercent,
+  formatSpeed,
+} from '@root/format'
 
 import type {
   CassetteSummary,
@@ -54,15 +55,15 @@ export interface MonitorFormValues {
   readonly name: string
   readonly description: string
   readonly gatewayId: string
-  readonly protocol: string
-  readonly protocolConfig: string
+  readonly gatewayEndpointId: string
   readonly model: string
-  readonly path: string
   readonly prompt: string
-  readonly cassetteName: string
-  readonly profileName: string
+  readonly cassetteId: string
+  readonly timingProfileId: string
   readonly expectedLatencyMs: string
+  readonly expectedLatencyJitter: string
   readonly expectedGenerationSpeed: string
+  readonly expectedGenerationSpeedJitter: string
   readonly intervalMs: string
   readonly windowDays: string
   readonly timeoutMs: string
@@ -81,15 +82,15 @@ const EMPTY_MONITOR: MonitorFormValues = {
   name: '',
   description: '',
   gatewayId: '',
-  protocol: 'openai-chat',
-  protocolConfig: '{}',
+  gatewayEndpointId: '',
   model: 'mimicai-demo',
-  path: '/v1/chat/completions',
   prompt: '',
-  cassetteName: '',
-  profileName: '',
+  cassetteId: '',
+  timingProfileId: '',
   expectedLatencyMs: '800',
+  expectedLatencyJitter: '0',
   expectedGenerationSpeed: '40',
+  expectedGenerationSpeedJitter: '0',
   intervalMs: '60000',
   windowDays: '7',
   timeoutMs: '120000',
@@ -110,7 +111,7 @@ const MONITOR_STEPS = [
     key: 'gateway',
     label: '网关',
     title: '目标网关与请求',
-    description: '选择已有网关及其已配置的协议入口，设置模型、路径与响应方式。',
+    description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
   },
   {
     key: 'request',
@@ -128,8 +129,16 @@ const MONITOR_STEPS = [
 
 const STEP_FIELDS: readonly (readonly (keyof MonitorFormValues)[])[] = [
   ['name', 'description'],
-  ['gatewayId', 'protocol', 'protocolConfig', 'model', 'path', 'streaming'],
-  ['cassetteName', 'prompt', 'profileName', 'expectedLatencyMs', 'expectedGenerationSpeed'],
+  ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
+  [
+    'cassetteId',
+    'prompt',
+    'timingProfileId',
+    'expectedLatencyMs',
+    'expectedLatencyJitter',
+    'expectedGenerationSpeed',
+    'expectedGenerationSpeedJitter',
+  ],
   [
     'intervalMs',
     'windowDays',
@@ -162,15 +171,15 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     name: monitor.name,
     description: monitor.description ?? '',
     gatewayId: monitor.gatewayId,
-    protocol: monitor.protocol,
-    protocolConfig: JSON.stringify(monitor.protocolConfig ?? {}, null, 2),
+    gatewayEndpointId: monitor.gatewayEndpointId,
     model: monitor.model,
-    path: monitor.path,
     prompt: monitor.prompt ?? '',
-    cassetteName: monitor.cassetteName ?? '',
-    profileName: monitor.profileName ?? '',
+    cassetteId: monitor.cassetteId ?? '',
+    timingProfileId: monitor.timingProfileId ?? '',
     expectedLatencyMs: String(monitor.expectedLatencyMs),
+    expectedLatencyJitter: String(monitor.expectedLatencyJitter),
     expectedGenerationSpeed: String(monitor.expectedGenerationSpeed),
+    expectedGenerationSpeedJitter: String(monitor.expectedGenerationSpeedJitter),
     intervalMs: String(monitor.intervalMs),
     windowDays: String(monitor.windowDays),
     timeoutMs: String(monitor.timeoutMs),
@@ -185,18 +194,11 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('监控名称不能为空')
 
-  const gatewayId = form.gatewayId.trim()
-  if (gatewayId === '') throw new Error('请选择已有目标网关')
+  const gatewayEndpointId = form.gatewayEndpointId.trim()
+  if (gatewayEndpointId === '') throw new Error('请选择本次执行使用的协议入口')
 
   const model = form.model.trim()
   if (model === '') throw new Error('模型不能为空')
-
-  const protocol = form.protocol.trim()
-  if (protocol === '') throw new Error('协议不能为空')
-  const protocolConfig = parseProtocolConfig(form.protocolConfig)
-
-  const path = form.path.trim()
-  if (path === '') throw new Error('请求路径不能为空')
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
     const result = validateInteger(value, label, min, max)
@@ -205,6 +207,7 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
   }
 
   const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '期望延迟', 0, 600_000)
+  const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const intervalMs = parseInteger(form.intervalMs, '采样间隔', 1000, 86_400_000)
   const windowDays = parseInteger(form.windowDays, '统计窗口', 1, 365)
   const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
@@ -214,6 +217,10 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
     '基线刷新样本数',
     1,
     10_000,
+  )
+  const expectedGenerationSpeedJitter = parseJitter(
+    form.expectedGenerationSpeedJitter,
+    '速度抖动',
   )
 
   const expectedGenerationSpeed = Number(form.expectedGenerationSpeed)
@@ -227,19 +234,18 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
 
   const description = form.description.trim()
   const prompt = form.prompt.trim()
-  const cassetteName = form.cassetteName.trim()
-  const profileName = form.profileName.trim()
+  const cassetteId = form.cassetteId.trim() || null
+  const timingProfileId = form.timingProfileId.trim() || null
 
   const common = {
     name,
-    gatewayId,
-    protocol,
-    protocolConfig,
+    gatewayEndpointId,
     model,
-    path,
     streaming: form.streaming,
     expectedLatencyMs,
+    expectedLatencyJitter,
     expectedGenerationSpeed,
+    expectedGenerationSpeedJitter,
     intervalMs,
     windowDays,
     timeoutMs,
@@ -253,17 +259,25 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
       ...common,
       ...(description === '' ? {} : { description }),
       ...(prompt === '' ? {} : { prompt }),
-      ...(cassetteName === '' ? {} : { cassetteName }),
-      ...(profileName === '' ? {} : { profileName }),
+      cassetteId,
+      timingProfileId,
     },
     update: {
       ...common,
       description,
       prompt,
-      cassetteName,
-      profileName,
+      cassetteId,
+      timingProfileId,
     },
   }
+}
+
+function parseJitter(value: string, label: string): number {
+  const parsed = Number(value)
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    throw new Error(`${label}必须是 0 到 1 之间的数字`)
+  }
+  return parsed
 }
 
 function formatInterval(value: string): string {
@@ -287,11 +301,18 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   } = props
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [step, setStep] = useState(0)
+  const [completedSteps, setCompletedSteps] = useState<readonly number[]>([])
   const form = useForm<MonitorFormValues>({ defaultValues: EMPTY_MONITOR })
   // 详情轮询会替换 monitor 对象；只在弹窗打开或切换编辑目标时初始化一次。
   const initializationKey = useRef<string | null>(null)
   const modelField = form.register('model', {
     validate: (value) => value.trim() !== '' || '模型不能为空',
+  })
+  form.register('gatewayId', {
+    validate: (value) => value.trim() !== '' || '请选择目标网关',
+  })
+  form.register('gatewayEndpointId', {
+    validate: (value) => value.trim() !== '' || '请选择本次执行使用的协议入口',
   })
 
   useEffect(() => {
@@ -306,132 +327,141 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     initializationKey.current = nextKey
     setSubmitError(null)
     setStep(0)
+    setCompletedSteps([])
     if (monitor !== null) {
       form.reset(toFormValues(monitor))
       return
     }
-    const initialGateway = gateways[0]
-    const initialProtocol = gatewayDefaultProtocol(
-      initialGateway,
-      protocols[0]?.id ?? EMPTY_MONITOR.protocol,
-    )
-    const descriptor = protocols.find((item) => item.id === initialProtocol)
+    const initial = defaultGatewayEndpoint(gateways)
+    const initialGateway = initial?.gateway
+    const initialEndpoint = initial?.endpoint
+    const initialModel = initialGateway?.defaultModel ?? EMPTY_MONITOR.model
     form.reset({
       ...EMPTY_MONITOR,
       gatewayId: initialGateway?.id ?? '',
-      protocol: initialProtocol,
-      path: protocolDefaultPath(descriptor, EMPTY_MONITOR.model, EMPTY_MONITOR.streaming),
+      gatewayEndpointId: initialEndpoint?.id ?? '',
+      model: initialModel,
     })
   }, [form, gateways, monitor, open, protocols])
+
+  useEffect(() => {
+    const subscription = form.watch((_nextValues, info) => {
+      if (info.name === undefined) return
+      const changedStep = STEP_FIELDS.findIndex((fields) => (
+        fields.includes(info.name as keyof MonitorFormValues)
+      ))
+      if (changedStep < 0) return
+      setCompletedSteps((current) => {
+        if (!current.some((index) => index >= changedStep)) return current
+        return current.filter((index) => index < changedStep)
+      })
+    })
+    return () => subscription.unsubscribe()
+  }, [form])
 
   const values = form.watch()
   const errors = form.formState.errors
   const editing = monitor !== null
   const lastStep = MONITOR_STEPS.length - 1
   const currentStep = MONITOR_STEPS[step] ?? MONITOR_STEPS[0]
-  const gatewayId = values.gatewayId
-  const protocol = values.protocol
-  const cassetteName = values.cassetteName
-  const profileName = values.profileName
+  const gatewayEndpointId = values.gatewayEndpointId
+  const cassetteId = values.cassetteId
+  const timingProfileId = values.timingProfileId
   const streaming = values.streaming
   const enabled = values.enabled
-  const selectedGateway = gateways.find((item) => item.id === gatewayId)
-  const selectedProtocol = protocols.find((item) => item.id === protocol)
-  const endpointProtocols = selectedGateway?.endpoints.map((endpoint) => endpoint.protocol) ?? []
-  const availableProtocols = selectedGateway === undefined
+  const protocolById = new Map(protocols.map((item) => [item.id, item]))
+  const configuredGateways = gateways.filter((gateway) => gateway.endpoints.length > 0)
+  const selectedGateway = gateways.find((gateway) => gateway.id === values.gatewayId)
+    ?? gateways.find((gateway) => (
+      gateway.endpoints.some((endpoint) => endpoint.id === gatewayEndpointId)
+    ))
+  const selectedEndpoint = selectedGateway?.endpoints.find((endpoint) => (
+    endpoint.id === gatewayEndpointId
+  ))
+  const selectedProtocol = selectedEndpoint === undefined
+    ? undefined
+    : protocolById.get(selectedEndpoint.protocol)
+  const compatibleCassettes = selectedEndpoint === undefined
     ? []
-    : protocols.filter((item) => endpointProtocols.includes(item.id))
-  const compatibleCassettes = selectedGateway === undefined
-    ? cassettes
-    : cassettes.filter((item) => endpointProtocols.includes(item.protocol))
-  const selectedEndpoint = selectedGateway?.endpoints.find((endpoint) => endpoint.protocol === protocol)
-  const missingGateway = gatewayId !== '' && selectedGateway === undefined
-  const missingCassette = cassetteName !== ''
-    && !compatibleCassettes.some((item) => item.name === cassetteName)
-  const missingProfile = profileName !== ''
-    && !profiles.some((item) => item.name === profileName)
-  const selectedCassette = compatibleCassettes.find((item) => item.name === cassetteName)
-  const selectedProfile = profiles.find((item) => item.name === profileName)
-  const cassetteGroups = [...compatibleCassettes.reduce((groups, item) => {
-    const existing = groups.get(item.protocol) ?? []
-    existing.push(item)
-    groups.set(item.protocol, existing)
-    return groups
-  }, new Map<string, CassetteSummary[]>())].sort(([left], [right]) => left.localeCompare(right))
+    : cassettes.filter((item) => item.protocol === selectedEndpoint.protocol)
+  const missingCassette = cassetteId !== ''
+    && !compatibleCassettes.some((item) => item.id === cassetteId)
+  const missingProfile = timingProfileId !== ''
+    && !profiles.some((item) => item.id === timingProfileId)
+  const selectedCassette = compatibleCassettes.find((item) => item.id === cassetteId)
+  const selectedProfile = profiles.find((item) => item.id === timingProfileId)
 
   const changeProfile = (value: string) => {
-    const selected = profiles.find((item) => item.name === value)
-    form.setValue('profileName', value, { shouldDirty: true, shouldValidate: true })
+    const selected = profiles.find((item) => item.id === value)
+    form.setValue('timingProfileId', value, { shouldDirty: true, shouldValidate: true })
     if (selected !== undefined) {
       form.setValue('expectedLatencyMs', String(selected.latencyMs), { shouldDirty: true, shouldValidate: true })
+      form.setValue('expectedLatencyJitter', String(selected.latencyJitter), { shouldDirty: true, shouldValidate: true })
       form.setValue('expectedGenerationSpeed', String(selected.generationSpeed), { shouldDirty: true, shouldValidate: true })
+      form.setValue('expectedGenerationSpeedJitter', String(selected.generationSpeedJitter), { shouldDirty: true, shouldValidate: true })
     }
   }
 
-  const changeProtocol = (value: string) => {
-    const nextProtocol = protocols.find((item) => item.id === value)
-    form.setValue('protocol', value, { shouldDirty: true, shouldValidate: true })
-    form.setValue('path', protocolDefaultPath(nextProtocol, form.getValues('model'), streaming), {
-      shouldDirty: true,
-      shouldValidate: true,
-    })
-    if (selectedCassette !== undefined && selectedCassette.protocol !== value) {
-      form.setValue('cassetteName', '', { shouldDirty: true, shouldValidate: true })
+  const changeEndpoint = (value: string) => {
+    form.setValue('gatewayEndpointId', value, { shouldDirty: true, shouldValidate: true })
+    const nextGateway = gateways.find((item) => (
+      item.endpoints.some((endpoint) => endpoint.id === value)
+    ))
+    const nextEndpoint = nextGateway?.endpoints.find((endpoint) => endpoint.id === value)
+    if (nextGateway === undefined || nextEndpoint === undefined) return
+    form.setValue('gatewayId', nextGateway.id, { shouldDirty: true, shouldValidate: true })
+    const currentModel = form.getValues('model')
+    const nextModel = nextGateway.defaultModel
+      && (currentModel.trim() === '' || currentModel === selectedGateway?.defaultModel)
+      ? nextGateway.defaultModel
+      : currentModel
+    if (
+      nextModel !== currentModel
+    ) {
+      form.setValue('model', nextModel, { shouldDirty: true, shouldValidate: true })
+    }
+    if (
+      selectedCassette !== undefined
+      && selectedCassette.protocol !== nextEndpoint.protocol
+    ) {
+      form.setValue('cassetteId', '', { shouldDirty: true, shouldValidate: true })
     }
   }
 
   const changeGateway = (value: string) => {
     form.setValue('gatewayId', value, { shouldDirty: true, shouldValidate: true })
-    const nextGateway = gateways.find((item) => item.id === value)
-    if (nextGateway === undefined) return
-    const currentProtocol = form.getValues('protocol')
-    const compatible = nextGateway.endpoints.some((endpoint) => endpoint.protocol === currentProtocol)
-    if (!compatible) {
-      changeProtocol(gatewayDefaultProtocol(nextGateway, currentProtocol))
-    } else if (
-      selectedCassette !== undefined
-      && !nextGateway.endpoints.some((endpoint) => endpoint.protocol === selectedCassette.protocol)
-    ) {
-      form.setValue('cassetteName', '', { shouldDirty: true, shouldValidate: true })
+    const nextGateway = configuredGateways.find((gateway) => gateway.id === value)
+    if (nextGateway === undefined) {
+      form.setValue('gatewayEndpointId', '', { shouldDirty: true, shouldValidate: true })
+      return
     }
+    const selectedCassetteProtocol = selectedCassette?.protocol
+    const nextEndpoint = nextGateway.endpoints.find(
+      (endpoint) => endpoint.protocol === selectedCassetteProtocol,
+    ) ?? nextGateway.endpoints.find(
+      (endpoint) => endpoint.protocol === selectedEndpoint?.protocol,
+    ) ?? nextGateway.endpoints.find(
+      (endpoint) => endpoint.protocol === 'openai-chat',
+    ) ?? nextGateway.endpoints[0]
+    if (nextEndpoint !== undefined) changeEndpoint(nextEndpoint.id)
   }
 
   const changeModel = (value: string) => {
     form.setValue('model', value, { shouldDirty: true, shouldValidate: true })
-    if (protocol === 'google-gemini') {
-      form.setValue('path', protocolDefaultPath(selectedProtocol, value, streaming), {
-        shouldDirty: true,
-        shouldValidate: true,
-      })
-    }
   }
 
   const changeStreaming = (checked: boolean) => {
     form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
-    if (protocol === 'google-gemini') {
-      form.setValue('path', protocolDefaultPath(selectedProtocol, form.getValues('model'), checked), {
-        shouldDirty: true,
-        shouldValidate: true,
-      })
-    }
   }
 
   const changeCassette = (value: string) => {
-    form.setValue('cassetteName', value, { shouldDirty: true, shouldValidate: true })
+    form.setValue('cassetteId', value, { shouldDirty: true, shouldValidate: true })
     if (value === '') return
-    const selected = cassettes.find((item) => item.name === value)
+    const selected = cassettes.find((item) => item.id === value)
     if (selected === undefined) return
-    form.setValue('protocol', selected.protocol, { shouldDirty: true, shouldValidate: true })
     const model = selected.models[0]
     if (model !== undefined) {
       form.setValue('model', model, { shouldDirty: true, shouldValidate: true })
-    }
-    if (selected.requestPath !== null) {
-      form.setValue(
-        'path',
-        cassetteRequestPath(selected.requestPath, selected.protocol, streaming),
-        { shouldDirty: true, shouldValidate: true },
-      )
     }
   }
 
@@ -444,6 +474,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   async function goNext() {
     const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
     if (!valid) return
+    setCompletedSteps((current) => current.includes(step)
+      ? current
+      : [...current, step].sort((left, right) => left - right))
     openStep(step + 1)
   }
 
@@ -486,7 +519,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   }
 
   const formId = 'mimicai-monitor-form'
-  const requestUrl = composeRequestUrl(selectedEndpoint?.baseUrl ?? '', values.path)
   const apiKeySummary = selectedGateway === undefined
     ? '请选择目标网关'
     : selectedGateway.apiKeySet
@@ -504,58 +536,13 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <nav
-          aria-label="实时监控配置步骤"
-          className="shrink-0 border-b border-border bg-(--cf-surface-recessed)/35 px-4 pt-3.5 pb-3 sm:px-5"
-        >
-          <ol className="grid grid-cols-4 gap-1 sm:gap-2">
-            {MONITOR_STEPS.map((item, index) => {
-              const active = index === step
-              const complete = index < step
-              return (
-                <li key={item.key} className="min-w-0">
-                  <button
-                    type="button"
-                    aria-current={active ? 'step' : undefined}
-                    aria-label={`第 ${index + 1} 步：${item.title}`}
-                    className={mergeClassNames(
-                      'flex h-8 w-full min-w-0 items-center gap-1.5 rounded-(--radius-ui-md) px-1 text-left transition-colors sm:gap-2 sm:px-2',
-                      'cursor-pointer hover:bg-background/70',
-                      active ? 'bg-background shadow-[0_0_0_1px_var(--cf-line-overlay)]' : undefined,
-                    )}
-                    onClick={() => openStep(index)}
-                  >
-                    <span
-                      className={mergeClassNames(
-                        'flex size-5 shrink-0 items-center justify-center rounded-full border text-[0.6875rem] font-semibold transition-colors sm:size-6 sm:text-ui-2xs',
-                        active
-                          ? 'border-transparent bg-(--cf-primary-fill) text-primary-foreground'
-                          : complete
-                            ? 'border-transparent bg-muted text-foreground'
-                            : 'border-border bg-transparent text-muted-foreground',
-                      )}
-                    >
-                      {complete ? <CheckIcon className="size-3.5" /> : index + 1}
-                    </span>
-                    <span
-                      className={mergeClassNames(
-                        'min-w-0 truncate text-ui-xs font-medium',
-                        active ? 'text-foreground' : 'text-muted-foreground',
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                  </button>
-                </li>
-              )
-            })}
-          </ol>
-          <Progress
-            value={((step + 1) / MONITOR_STEPS.length) * 100}
-            className="mt-3 h-1"
-            aria-label={`已完成第 ${step + 1} 步，共 ${MONITOR_STEPS.length} 步`}
-          />
-        </nav>
+        <FormStepNavigation
+          ariaLabel="实时监控配置步骤"
+          steps={MONITOR_STEPS}
+          current={step}
+          completed={completedSteps}
+          onSelect={openStep}
+        />
 
         <DialogBody className="flex min-h-0 flex-col overflow-hidden p-0">
           <form id={formId} className="flex h-full min-h-0 flex-col" onSubmit={handleFormSubmit}>
@@ -607,129 +594,54 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     placeholder="可选，说明监控的目标环境或观测目的"
                     {...form.register('description')}
                   />
-                  <p className="text-ui-2xs text-muted-foreground">最多 500 字，不影响采样执行。</p>
+                  <p className="text-ui-xs text-muted-foreground">最多 500 字，不影响采样执行。</p>
                   <FieldError errors={[errors.description]} />
                 </Field>
               </div>
 
               <div className={step === 1 ? 'space-y-4' : 'hidden'}>
-                <Field data-invalid={errors.gatewayId !== undefined}>
-                  <Label htmlFor="monitor-target">目标网关</Label>
-                  <NativeSelect
-                    id="monitor-target"
-                    value={gatewayId}
-                    disabled={gateways.length === 0}
-                    aria-invalid={errors.gatewayId !== undefined}
-                    onChange={(event) => changeGateway(event.target.value)}
-                  >
-                    <NativeSelectOption value="">
-                      {gateways.length === 0 ? '暂无可用网关' : '请选择目标网关'}
-                    </NativeSelectOption>
-                    {missingGateway ? (
-                      <NativeSelectOption value={gatewayId}>{gatewayId}（不可用）</NativeSelectOption>
-                    ) : null}
-                    {gateways.map((item) => (
-                      <NativeSelectOption key={item.id} value={item.id}>
-                        {item.name}{item.builtIn ? ' · 内置' : ''}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <p className="text-ui-2xs text-muted-foreground">
-                    监控只能选择网关管理中已存在并配置了对应协议入口的网关。
-                  </p>
-                  <FieldError errors={[errors.gatewayId]} />
-                </Field>
+                <GatewayEndpointSelector
+                  idPrefix="monitor"
+                  gatewayId={values.gatewayId}
+                  endpointId={gatewayEndpointId}
+                  gateways={configuredGateways}
+                  protocols={protocols}
+                  gatewayError={errors.gatewayId === undefined
+                    ? undefined
+                    : <FieldError errors={[errors.gatewayId]} />}
+                  endpointError={errors.gatewayEndpointId === undefined
+                    ? undefined
+                    : <FieldError errors={[errors.gatewayEndpointId]} />}
+                  onGatewayChange={changeGateway}
+                  onEndpointChange={changeEndpoint}
+                  onManageGateways={onManageGateways}
+                />
 
                 <Field>
                   <Label>网关鉴权</Label>
                   <div className="flex h-(--control-md) items-center rounded-(--radius-ui-md) border border-border bg-muted/35 px-3 text-ui-sm text-muted-foreground">
                     {apiKeySummary}
                   </div>
-                  <p className="text-ui-2xs text-muted-foreground">
+                  <p className="text-ui-xs text-muted-foreground">
                     API Key 仅加密保存在网关管理中，不会在监控配置或任何查询接口中回显。
                   </p>
                 </Field>
 
-                <Field data-invalid={errors.protocol !== undefined}>
-                  <Label htmlFor="monitor-protocol">协议</Label>
-                  <NativeSelect
-                    id="monitor-protocol"
-                    value={protocol}
-                    aria-label="协议"
-                    onChange={(event) => changeProtocol(event.target.value)}
-                  >
-                    {availableProtocols.length === 0 ? (
-                      <NativeSelectOption value="">
-                        {selectedGateway === undefined ? '请先选择网关' : '该网关未配置可用协议'}
-                      </NativeSelectOption>
-                    ) : null}
-                    {availableProtocols.map((item) => (
-                      <NativeSelectOption key={item.id} value={item.id}>
-                        {item.title}
-                      </NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                  <p className="text-ui-2xs text-muted-foreground">
-                    {selectedProtocol?.description ?? '选择监控使用的 AI 请求协议。'}
-                  </p>
-                  {selectedProtocol === undefined ? null : (
-                    <p className="font-mono text-ui-2xs text-muted-foreground">
-                      入口：{selectedProtocol.requestPaths.join('、') || '由请求路径决定'}
-                    </p>
-                  )}
-                  <FieldError errors={[errors.protocol]} />
-                </Field>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.model !== undefined}>
-                    <Label htmlFor="monitor-model">模型</Label>
-                    <Input
-                      id="monitor-model"
-                      autoComplete="off"
-                      maxLength={200}
-                      placeholder="mimicai-demo"
-                      aria-invalid={errors.model !== undefined}
-                      {...modelField}
-                      onChange={(event) => {
-                        void modelField.onChange(event)
-                        changeModel(event.target.value)
-                      }}
-                    />
-                    <FieldError errors={[errors.model]} />
-                  </Field>
-
-                  <Field data-invalid={errors.path !== undefined}>
-                    <Label htmlFor="monitor-path">请求路径</Label>
-                    <Input
-                      id="monitor-path"
-                      autoComplete="off"
-                      maxLength={300}
-                      className="font-mono"
-                      placeholder="/v1/chat/completions"
-                      aria-invalid={errors.path !== undefined}
-                      {...form.register('path', {
-                        validate: (value) => value.trim() !== '' || '请求路径不能为空',
-                      })}
-                    />
-                    <FieldError errors={[errors.path]} />
-                  </Field>
-                </div>
-
-                <Field data-invalid={errors.protocolConfig !== undefined}>
-                  <Label htmlFor="monitor-protocol-config">协议参数 (JSON)</Label>
-                  <Textarea
-                    id="monitor-protocol-config"
-                    rows={5}
-                    maxLength={20_000}
-                    className="min-h-28 resize-y font-mono text-ui-xs"
-                    placeholder="{}"
-                    aria-invalid={errors.protocolConfig !== undefined}
-                    {...form.register('protocolConfig', { validate: validateProtocolConfig })}
+                <Field data-invalid={errors.model !== undefined}>
+                  <Label htmlFor="monitor-model">模型</Label>
+                  <Input
+                    id="monitor-model"
+                    autoComplete="off"
+                    maxLength={200}
+                    placeholder="mimicai-demo"
+                    aria-invalid={errors.model !== undefined}
+                    {...modelField}
+                    onChange={(event) => {
+                      void modelField.onChange(event)
+                      changeModel(event.target.value)
+                    }}
                   />
-                  <p className="text-ui-2xs text-muted-foreground">
-                    必须是 JSON 对象，会合并到每次监控请求体中；模型、stream 和录制请求体字段保持优先。
-                  </p>
-                  <FieldError errors={[errors.protocolConfig]} />
+                  <FieldError errors={[errors.model]} />
                 </Field>
 
                 <Field>
@@ -744,17 +656,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       {streaming ? 'SSE 流式，首个响应片段计入延迟' : 'JSON 非流式'}
                     </span>
                   </div>
-                  <p className="text-ui-2xs text-muted-foreground">关闭后不会启用 SSE 首段响应解析。</p>
+                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首段响应解析。</p>
                 </Field>
 
                 <Alert variant="muted">
                   <AlertDescription>
-                    <div className="mb-1.5 text-ui-2xs font-medium text-muted-foreground">请求预览</div>
+                    <div className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求预览</div>
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <Badge variant="outline">POST</Badge>
-                      <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">{requestUrl}</code>
+                      <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">
+                        {selectedEndpoint?.baseUrl ?? '选择网关入口后显示地址'}
+                      </code>
                       <Badge variant={streaming ? 'info' : 'secondary'}>{streaming ? 'SSE' : 'JSON'}</Badge>
                     </div>
+                    <p className="mt-2 text-ui-xs text-muted-foreground">
+                      具体路径、请求体与鉴权头由 {selectedProtocol?.title ?? '当前协议'} 的代码适配器生成。
+                    </p>
                   </AlertDescription>
                 </Alert>
               </div>
@@ -765,26 +682,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     <Label htmlFor="monitor-cassette">测试数据</Label>
                     <NativeSelect
                       id="monitor-cassette"
-                      value={cassetteName}
+                      value={cassetteId}
                       aria-label="测试数据"
                       onChange={(event) => changeCassette(event.target.value)}
                     >
                       <NativeSelectOption value="">通用 Prompt（协议合成）</NativeSelectOption>
                       {missingCassette ? (
-                        <NativeSelectOption value={cassetteName}>{cassetteName}（不可用）</NativeSelectOption>
+                        <NativeSelectOption value={cassetteId}>{cassetteId}（不可用）</NativeSelectOption>
                       ) : null}
-                      {cassetteGroups.map(([groupProtocol, items]) => (
-                        <NativeSelectOptGroup key={groupProtocol} label={groupProtocol}>
-                          {items.map((item) => (
-                            <NativeSelectOption key={item.id} value={item.name}>
-                              {item.name} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelectOptGroup>
+                      {compatibleCassettes.map((item) => (
+                        <NativeSelectOption key={item.id} value={item.id}>
+                          {item.name} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
+                        </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <p className="text-ui-2xs text-muted-foreground">
-                      选择后自动带入模型与协议路径并循环发送录制请求；未选择时按协议构造请求并合成合法响应。
+                    <p className="text-ui-xs text-muted-foreground">
+                      选择后自动带入模型并循环发送录制请求；未选择时按协议构造请求并合成合法响应。
                     </p>
                   </Field>
 
@@ -792,25 +705,25 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     <Label htmlFor="monitor-profile">时延预设</Label>
                     <NativeSelect
                       id="monitor-profile"
-                      value={profileName}
+                      value={timingProfileId}
                       aria-label="时延预设"
                       onChange={(event) => changeProfile(event.target.value)}
                     >
                       <NativeSelectOption value="">自定义</NativeSelectOption>
                       {missingProfile ? (
-                        <NativeSelectOption value={profileName}>{profileName}（不可用）</NativeSelectOption>
+                        <NativeSelectOption value={timingProfileId}>{timingProfileId}（不可用）</NativeSelectOption>
                       ) : null}
                       {profiles.map((item) => (
-                        <NativeSelectOption key={item.id} value={item.name}>
+                        <NativeSelectOption key={item.id} value={item.id}>
                           {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <p className="text-ui-2xs text-muted-foreground">选择后自动填充期望延迟与生成速度。</p>
+                    <p className="text-ui-xs text-muted-foreground">选择后自动填充期望延迟与生成速度。</p>
                   </Field>
                 </div>
 
-                {cassetteName === '' ? (
+                {cassetteId === '' ? (
                   <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="monitor-prompt">Prompt</Label>
                     <Textarea
@@ -821,7 +734,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       placeholder="mimicai monitor"
                       {...form.register('prompt')}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">
+                    <p className="text-ui-xs text-muted-foreground">
                       留空时按所选协议生成一条默认请求，并由 MimicAI 返回合法的合成响应。
                     </p>
                     <FieldError errors={[errors.prompt]} />
@@ -830,7 +743,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   <Alert variant="muted">
                     <AlertDescription>
                       {selectedCassette === undefined ? (
-                        `当前选择的测试数据「${cassetteName}」不可用，请重新选择。`
+                        `当前测试数据「${cassetteId}」不可用，请重新选择。`
                       ) : (
                         <div className="space-y-1.5">
                           <div className="font-medium text-foreground">
@@ -871,6 +784,28 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     <FieldError errors={[errors.expectedLatencyMs]} />
                   </Field>
 
+                  <Field data-invalid={errors.expectedLatencyJitter !== undefined}>
+                    <Label htmlFor="monitor-expected-latency-jitter">延迟抖动</Label>
+                    <Input
+                      id="monitor-expected-latency-jitter"
+                      type="number"
+                      min={0}
+                      max={1}
+                      step="0.01"
+                      aria-invalid={errors.expectedLatencyJitter !== undefined}
+                      {...form.register('expectedLatencyJitter', {
+                        validate: (value) => {
+                          const parsed = Number(value)
+                          return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+                            ? true
+                            : '延迟抖动必须是 0 到 1 之间的数字'
+                        },
+                      })}
+                    />
+                    <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
+                    <FieldError errors={[errors.expectedLatencyJitter]} />
+                  </Field>
+
                   <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
                     <Label htmlFor="monitor-expected-generation-speed">期望生成速度 (tok/s)</Label>
                     <Input
@@ -891,6 +826,28 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     />
                     <FieldError errors={[errors.expectedGenerationSpeed]} />
                   </Field>
+
+                  <Field data-invalid={errors.expectedGenerationSpeedJitter !== undefined}>
+                    <Label htmlFor="monitor-expected-generation-speed-jitter">速度抖动</Label>
+                    <Input
+                      id="monitor-expected-generation-speed-jitter"
+                      type="number"
+                      min={0}
+                      max={1}
+                      step="0.01"
+                      aria-invalid={errors.expectedGenerationSpeedJitter !== undefined}
+                      {...form.register('expectedGenerationSpeedJitter', {
+                        validate: (value) => {
+                          const parsed = Number(value)
+                          return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+                            ? true
+                            : '速度抖动必须是 0 到 1 之间的数字'
+                        },
+                      })}
+                    />
+                    <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
+                    <FieldError errors={[errors.expectedGenerationSpeedJitter]} />
+                  </Field>
                 </div>
 
                 {selectedProfile === undefined ? null : (
@@ -898,7 +855,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     <AlertDescription>
                       预设「{selectedProfile.name}」：延迟 {formatMs(selectedProfile.latencyMs)}，生成速度{' '}
                       {formatSpeed(selectedProfile.generationSpeed)}，延迟抖动{' '}
-                      {selectedProfile.latencyJitter} ms。
+                      {formatPercent(selectedProfile.latencyJitter)}，速度抖动{' '}
+                      {formatPercent(selectedProfile.generationSpeedJitter)}。
                     </AlertDescription>
                   </Alert>
                 )}
@@ -919,7 +877,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         validate: (value) => validateInteger(value, '采样间隔', 1000, 86_400_000),
                       })}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">
+                    <p className="text-ui-xs text-muted-foreground">
                       当前 {formatInterval(values.intervalMs)}；监控按均匀时间网格持续发送单请求。
                     </p>
                     <FieldError errors={[errors.intervalMs]} />
@@ -938,7 +896,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         validate: (value) => validateInteger(value, '默认统计窗口', 1, 365),
                       })}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">详情页仍可在 1、3、7、14、30 天之间切换。</p>
+                    <p className="text-ui-xs text-muted-foreground">详情页仍可在 1、3、7、14、30 天之间切换。</p>
                     <FieldError errors={[errors.windowDays]} />
                   </Field>
 
@@ -971,7 +929,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         validate: (value) => validateInteger(value, '基础延迟探测次数', 0, 100),
                       })}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">
+                    <p className="text-ui-xs text-muted-foreground">
                       启用监控时先执行一批同协议探测，以本批成功样本 P50 作为基础延迟。
                     </p>
                     <FieldError errors={[errors.baselineRequests]} />
@@ -993,7 +951,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         validate: (value) => validateInteger(value, '基线刷新样本数', 1, 10_000),
                       })}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">
+                    <p className="text-ui-xs text-muted-foreground">
                       {baselineDisabled
                         ? '未配置基础探测时不会刷新基线。'
                         : `每累计 ${values.baselineRefreshSamples || '-'} 个正式样本刷新一次基础探测批次。`}
@@ -1013,7 +971,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         {enabled ? '保存后立即按间隔采样' : '保存为停用，可稍后手动启用'}
                       </span>
                     </div>
-                    <p className="text-ui-2xs text-muted-foreground">停用后调度器不再发起请求，历史样本会保留到留存期结束。</p>
+                    <p className="text-ui-xs text-muted-foreground">停用后调度器不再发起请求，历史样本会保留到留存期结束。</p>
                   </Field>
                 </div>
 
@@ -1028,11 +986,13 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         </dd>
                       </div>
                       <div className="min-w-0">
-                        <dt className="text-ui-2xs text-muted-foreground">目标、协议与模型</dt>
+                        <dt className="text-ui-2xs text-muted-foreground">网关入口与模型</dt>
                         <dd className="mt-0.5 break-all font-mono text-ui-xs text-foreground">
-                          {requestUrl}
+                          {selectedGateway?.name ?? '未选择网关'}
                           <span className="mx-1.5 text-muted-foreground">·</span>
-                          {selectedProtocol?.title ?? values.protocol}
+                          {selectedEndpoint?.baseUrl ?? '未选择入口'}
+                          <span className="mx-1.5 text-muted-foreground">·</span>
+                          {selectedProtocol?.title ?? '未选择协议'}
                           <span className="mx-1.5 text-muted-foreground">·</span>
                           {values.model.trim() || '未填写'}
                         </dd>
@@ -1046,19 +1006,29 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       <div className="min-w-0">
                         <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
                         <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {cassetteName === '' ? '通用 Prompt' : `测试数据 · ${cassetteName}`}
+                          {cassetteId === ''
+                            ? '通用 Prompt'
+                            : `测试数据 · ${selectedCassette?.name ?? cassetteId}`}
                         </dd>
                       </div>
                       <div className="min-w-0">
                         <dt className="text-ui-2xs text-muted-foreground">模拟指标</dt>
                         <dd className="mt-0.5 text-ui-xs text-foreground">
-                          {profileName === '' ? '自定义' : `时延预设 · ${profileName}`}
+                          {selectedProfile === undefined ? '自定义' : `时延预设 · ${selectedProfile.name}`}
                           <span className="mx-1.5 text-muted-foreground">·</span>
                           {values.expectedLatencyMs.trim() === '' ? '-' : formatMs(Number(values.expectedLatencyMs))}
+                          {' ± '}
+                          {values.expectedLatencyJitter.trim() === ''
+                            ? '-'
+                            : formatPercent(Number(values.expectedLatencyJitter))}
                           {' / '}
                           {values.expectedGenerationSpeed.trim() === ''
                             ? '-'
                             : formatSpeed(Number(values.expectedGenerationSpeed))}
+                          {' ± '}
+                          {values.expectedGenerationSpeedJitter.trim() === ''
+                            ? '-'
+                            : formatPercent(Number(values.expectedGenerationSpeedJitter))}
                         </dd>
                       </div>
                       <div className="min-w-0">

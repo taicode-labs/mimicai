@@ -1,12 +1,16 @@
 import { UserError } from '@errors'
 import { DEFAULT_DATASET_VERSION, sha256Json } from '@helpers/dataset'
 import type { IndexedEntry, MatchOptions, MatchRequest, MatchResult } from '@helpers/matcher'
-import { requestModel } from '@helpers/matcher'
-import { findMatch,indexEntry } from '@helpers/matcher'
+import { findMatch, indexEntry } from '@helpers/matcher'
 import { formatSseEvents } from '@helpers/sse'
 import type { EntryTiming, RecordedResponse, ReplayEntry, SseEvent, Usage } from '@helpers/types'
 import type { Prisma } from '@prisma/generated/client'
-import { getProtocolAdapter, inferProtocolFromPaths } from '@root/protocols'
+import {
+  getProtocolAdapter,
+  inferProtocolFromPaths,
+  type ProtocolAdapter,
+  requireProtocolAdapter,
+} from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -91,11 +95,29 @@ function toReplayEntry(row: {
   }
 }
 
+function enrichEntry(adapter: ProtocolAdapter, entry: ParsedEntry): ParsedEntry {
+  const request = adapter.inspectRequest({
+    path: entry.request.path,
+    body: entry.request.body,
+    ...(entry.request.headers === undefined ? {} : { headers: entry.request.headers }),
+  })
+  const response = adapter.parseResponse({
+    streaming: entry.response.stream !== undefined,
+    ...(entry.response.body === undefined ? {} : { body: entry.response.body }),
+    ...(entry.response.stream === undefined ? {} : { stream: entry.response.stream }),
+  })
+  return {
+    ...entry,
+    sessionId: entry.sessionId ?? request.sessionId,
+    usage: entry.usage ?? response.usage,
+  }
+}
+
 function summary(row: {
   id: string
   name: string
   description: string | null
-  source: string | null
+  source: 'builtin' | 'official' | 'upload' | null
   protocol: string
   version: string
   sha256: string | null
@@ -158,6 +180,16 @@ export function createCassetteService(db: Database) {
 
   async function get(name: string) {
     return summary(await requireCassette(name))
+  }
+
+  async function requireById(id: string) {
+    const cassette = await db.cassette.findUnique({ where: { id } })
+    if (cassette === null) throw new UserError('CASSETTE_NOT_FOUND', { id }, 'Cassette 不存在')
+    return cassette
+  }
+
+  async function getById(id: string) {
+    return summary(await requireById(id))
   }
 
   async function listEntries(name: string, limit = 200, offset = 0) {
@@ -230,11 +262,23 @@ export function createCassetteService(db: Database) {
       throw new UserError('CASSETTE_EXISTS', { name: body.name }, `Cassette「${body.name}」已存在；如需覆盖请传 replace=true`)
     }
 
-    const models = [...new Set(parsed.map((entry) => requestModel(entry.request.body)).filter((model): model is string => model !== null))]
     const protocol = resolveImportProtocol(
       body.protocol,
       parsed.map((entry) => entry.request.path),
     )
+    const adapter = requireProtocolAdapter(protocol)
+    const enriched = parsed.map((entry) => enrichEntry(adapter, entry))
+    const models = [
+      ...new Set(
+        enriched
+          .map((entry) => adapter.inspectRequest({
+            path: entry.request.path,
+            body: entry.request.body,
+            ...(entry.request.headers === undefined ? {} : { headers: entry.request.headers }),
+          }).model)
+          .filter((model): model is string => model !== null),
+      ),
+    ]
     const version = body.version ?? DEFAULT_DATASET_VERSION
     const sha256 = body.sha256 ?? sha256Json({
       name: body.name,
@@ -245,41 +289,51 @@ export function createCassetteService(db: Database) {
     })
 
     const cassette = await db.$transaction(async (tx) => {
-      if (existing !== null) await tx.cassette.delete({ where: { id: existing.id } })
-      return tx.cassette.create({
-        data: {
-          name: body.name,
-          description: body.description ?? null,
-          source: body.source ?? null,
-          protocol,
-          version,
-          sha256,
-          requestPath,
-          requestBytes,
-          responseBytes,
-          entryCount: parsed.length,
-          models,
-          entries: {
-            create: parsed.map((entry: ParsedEntry, sequence) => ({
-              ...(entry.id === undefined ? {} : { id: entry.id }),
-              sequence,
-              sessionId: entry.sessionId,
-              requestMethod: entry.request.method,
-              requestPath: entry.request.path,
-              requestModel: requestModel(entry.request.body),
-              requestHeaders: (entry.request.headers ?? null) as Prisma.InputJsonValue,
-              requestBody: entry.request.body as Prisma.InputJsonValue,
-              responseStatus: entry.response.status,
-              responseHeaders: (entry.response.headers ?? null) as Prisma.InputJsonValue,
-              responseBody: (entry.response.body ?? null) as Prisma.InputJsonValue,
-              responseStream: (entry.response.stream ?? null) as unknown as Prisma.InputJsonValue,
-              usage: (entry.usage ?? null) as Prisma.InputJsonValue,
-              timing: (entry.timing ?? null) as Prisma.InputJsonValue,
-              tags: entry.tags,
-            })),
-          },
-        },
+      const data = {
+        name: body.name,
+        description: body.description ?? null,
+        source: body.source ?? null,
+        protocol,
+        version,
+        sha256,
+        requestPath,
+        requestBytes,
+        responseBytes,
+        entryCount: enriched.length,
+        models,
+      }
+      const cassetteId = existing === null
+        ? (await tx.cassette.create({ data })).id
+        : (await tx.cassette.update({ where: { id: existing.id }, data })).id
+
+      if (existing !== null) {
+        await tx.cassetteEntry.deleteMany({ where: { cassetteId } })
+      }
+      await tx.cassetteEntry.createMany({
+        data: enriched.map((entry: ParsedEntry, sequence) => ({
+          ...(entry.id === undefined ? {} : { id: entry.id }),
+          cassetteId,
+          sequence,
+          sessionId: entry.sessionId,
+          requestMethod: entry.request.method,
+          requestPath: entry.request.path,
+          requestModel: adapter.inspectRequest({
+            path: entry.request.path,
+            body: entry.request.body,
+            ...(entry.request.headers === undefined ? {} : { headers: entry.request.headers }),
+          }).model,
+          requestHeaders: (entry.request.headers ?? null) as Prisma.InputJsonValue,
+          requestBody: entry.request.body as Prisma.InputJsonValue,
+          responseStatus: entry.response.status,
+          responseHeaders: (entry.response.headers ?? null) as Prisma.InputJsonValue,
+          responseBody: (entry.response.body ?? null) as Prisma.InputJsonValue,
+          responseStream: (entry.response.stream ?? null) as unknown as Prisma.InputJsonValue,
+          usage: (entry.usage ?? null) as Prisma.InputJsonValue,
+          timing: (entry.timing ?? null) as Prisma.InputJsonValue,
+          tags: entry.tags,
+        })),
       })
+      return tx.cassette.findUniqueOrThrow({ where: { id: cassetteId } })
     })
 
     await reload()
@@ -287,7 +341,20 @@ export function createCassetteService(db: Database) {
   }
 
   async function remove(name: string): Promise<boolean> {
-    const cassette = await requireCassette(name)
+    const cassette = await db.cassette.findUnique({
+      where: { name },
+      include: { _count: { select: { tasks: true, monitors: true } } },
+    })
+    if (cassette === null) {
+      throw new UserError('CASSETTE_NOT_FOUND', { name }, `Cassette「${name}」不存在`)
+    }
+    if (cassette._count.tasks + cassette._count.monitors > 0) {
+      throw new UserError(
+        'CASSETTE_IN_USE',
+        { cassetteId: cassette.id, taskCount: cassette._count.tasks, monitorCount: cassette._count.monitors },
+        `Cassette「${cassette.name}」仍被 ${cassette._count.tasks} 个测试任务和 ${cassette._count.monitors} 个实时监控引用`,
+      )
+    }
     await db.cassette.delete({ where: { id: cassette.id } })
     await reload()
     return true
@@ -297,9 +364,9 @@ export function createCassetteService(db: Database) {
     return findMatch(index, request, options)
   }
 
-  function entriesOfCassette(name: string): ReplayEntry[] {
+  function entriesOfCassetteId(cassetteId: string): ReplayEntry[] {
     return index
-      .filter((candidate) => candidate.entry.cassetteName === name)
+      .filter((candidate) => candidate.entry.cassetteId === cassetteId)
       .map((candidate) => candidate.entry)
   }
 
@@ -307,12 +374,14 @@ export function createCassetteService(db: Database) {
     reload,
     list,
     get,
+    getById,
+    requireById,
     listEntries,
     getEntry,
     importCassette,
     remove,
     match,
-    entriesOfCassette,
+    entriesOfCassetteId,
     stats() {
       return {
         cassettes: new Set(index.map((candidate) => candidate.entry.cassetteId)).size,

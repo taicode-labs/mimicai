@@ -1,11 +1,15 @@
 import { performance } from 'node:perf_hooks'
 
 import { UserError } from '@errors'
-import { percentile } from '@helpers/stats'
+import { average, percentile, round } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type { ExecutedRequest, ExecutionTarget } from '@modules/execution'
-import { executeBaselineRequest, executeFormalRequest } from '@modules/execution'
+import {
+  executeBaselineRequest,
+  executeFormalRequest,
+  resolveExecutionPath,
+} from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { TaskRow, TaskService } from '@modules/task/service'
@@ -16,71 +20,90 @@ import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
+import { parseRunConfig } from './config'
+import type { RunConfig, RunTrigger } from './schema'
+
 export type RunnerService = ReturnType<typeof createRunnerService>
 
 export interface RunnerTaskSnapshot extends ExecutionTarget {
   readonly id: string
   readonly name: string
+  readonly gatewayEndpointId: string
+  readonly path: string
+  readonly cassetteName: string | null
+  readonly timingProfileId: string | null
+  readonly timingProfileName: string | null
   readonly concurrency: number
-  readonly totalRequests: number
+  readonly turbo: boolean
+  readonly requestsPerStage: number
   readonly warmupRequests: number
   readonly baselineRequests: number
 }
 
-function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {}
-}
-
 async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<RunnerTaskSnapshot> {
-  const connection = await gateways.resolveConnection(task.gatewayId, task.protocol)
+  const connection = await gateways.resolveEndpointConnection(task.gatewayEndpointId)
+  const path = resolveExecutionPath(connection.protocol, {
+    model: task.model,
+    streaming: task.streaming,
+    recordedPath: task.cassette?.requestPath ?? null,
+  })
   return {
     id: task.id,
     name: task.name,
+    gatewayEndpointId: connection.gatewayEndpointId,
     gatewayId: connection.gatewayId,
     gatewayName: connection.gatewayName,
     gatewayBaseUrl: connection.baseUrl,
     apiKey: connection.apiKey,
-    protocol: task.protocol,
-    protocolConfig: asRecord(task.protocolConfig),
+    protocol: connection.protocol,
     model: task.model,
-    path: task.path,
+    path,
     prompt: task.prompt,
-    cassetteName: task.cassetteName,
-    profileName: task.profileName,
+    cassetteId: task.cassetteId,
+    cassetteName: task.cassette?.name ?? null,
+    timingProfileId: task.timingProfileId,
+    timingProfileName: task.timingProfile?.name ?? null,
     streaming: task.streaming,
     concurrency: task.concurrency,
-    totalRequests: task.totalRequests,
+    turbo: task.turbo,
+    requestsPerStage: task.requestsPerStage,
     warmupRequests: task.warmupRequests,
     timeoutMs: task.timeoutMs,
     expectedLatencyMs: task.expectedLatencyMs,
+    expectedLatencyJitter: task.expectedLatencyJitter,
     expectedGenerationSpeed: task.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: task.expectedGenerationSpeedJitter,
     baselineRequests: task.baselineRequests,
   }
 }
 
-function configSnapshot(task: RunnerTaskSnapshot): Prisma.InputJsonValue {
-  return {
+function configSnapshot(task: RunnerTaskSnapshot): RunConfig {
+  return parseRunConfig({
+    version: 1,
+    gatewayEndpointId: task.gatewayEndpointId,
     gatewayId: task.gatewayId,
     gatewayName: task.gatewayName,
     gatewayBaseUrl: task.gatewayBaseUrl,
     protocol: task.protocol,
-    protocolConfig: task.protocolConfig,
     model: task.model,
     path: task.path,
     prompt: task.prompt,
+    cassetteId: task.cassetteId,
     cassetteName: task.cassetteName,
-    profileName: task.profileName,
+    timingProfileId: task.timingProfileId,
+    timingProfileName: task.timingProfileName,
     streaming: task.streaming,
     concurrency: task.concurrency,
-    totalRequests: task.totalRequests,
+    turbo: task.turbo,
+    requestsPerStage: task.requestsPerStage,
     warmupRequests: task.warmupRequests,
     timeoutMs: task.timeoutMs,
     expectedLatencyMs: task.expectedLatencyMs,
+    expectedLatencyJitter: task.expectedLatencyJitter,
     expectedGenerationSpeed: task.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: task.expectedGenerationSpeedJitter,
     baselineRequests: task.baselineRequests,
-  } as unknown as Prisma.InputJsonValue
+  })
 }
 
 function errorText(error: unknown): string {
@@ -108,6 +131,7 @@ export function createRunnerService(
     sequence: number,
     offsetMs: number,
     result: ExecutedRequest,
+    concurrency: number | null = null,
   ): Promise<void> {
     await db.testRunRequest.create({
       data: {
@@ -122,16 +146,20 @@ export function createRunnerService(
         protocol: target.protocol,
         model: target.model,
         streaming: target.streaming,
+        concurrency,
         requestBytes: result.requestBytes,
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         ok: result.ok,
         latencyMs: result.latencyMs,
         expectedLatencyMs: phase === 'test' ? target.expectedLatencyMs : null,
+        expectedLatencyJitter: phase === 'test' ? target.expectedLatencyJitter : null,
         expectedGenerationSpeed: phase === 'test' ? target.expectedGenerationSpeed : null,
+        expectedGenerationSpeedJitter: phase === 'test' ? target.expectedGenerationSpeedJitter : null,
         baselineLatencyMs: result.baselineLatencyMs,
         gatewayLatencyMs: result.gatewayLatencyMs,
         totalMs: result.totalMs,
+        inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
@@ -160,7 +188,7 @@ export function createRunnerService(
       // 任务可能在运行期间被删除；运行快照仍可完成并保留报告。
     })
 
-    const entries = target.cassetteName === null ? [] : cassettes.entriesOfCassette(target.cassetteName)
+    const entries = target.cassetteId === null ? [] : cassettes.entriesOfCassetteId(target.cassetteId)
 
     try {
       const baselineStarted = performance.now()
@@ -201,27 +229,70 @@ export function createRunnerService(
 
       const formalStarted = performance.now()
       let nextIndex = 0
-      const workerCount = Math.min(target.concurrency, Math.max(1, target.totalRequests))
-      async function worker(): Promise<void> {
-        for (;;) {
-          if (controller.signal.aborted) return
-          const index = nextIndex
-          nextIndex += 1
-          if (index >= target.totalRequests) return
-          const offsetMs = Math.max(0, Math.round(performance.now() - formalStarted))
-          const result = await executeFormalRequest({
-            target,
-            entries,
-            executionId: runId,
-            index,
-            baselineLatencyMs,
-            signal: controller.signal,
-            dispatcher,
-          })
-          await persistRequest(runId, target, 'test', index, offsetMs, result)
+      async function runFormalBatch(
+        requestCount: number,
+        concurrency: number,
+      ): Promise<ExecutedRequest[]> {
+        const workerCount = Math.min(concurrency, Math.max(1, requestCount))
+        const results: ExecutedRequest[] = []
+        let cursor = 0
+
+        async function worker(): Promise<void> {
+          for (;;) {
+            if (controller.signal.aborted) return
+            const batchIndex = cursor
+            cursor += 1
+            if (batchIndex >= requestCount) return
+            const sequence = nextIndex
+            nextIndex += 1
+            const offsetMs = Math.max(0, Math.round(performance.now() - formalStarted))
+            const result = await executeFormalRequest({
+              target,
+              entries,
+              executionId: runId,
+              index: sequence,
+              baselineLatencyMs,
+              signal: controller.signal,
+              dispatcher,
+            })
+            results.push(result)
+            await persistRequest(runId, target, 'test', sequence, offsetMs, result, concurrency)
+          }
         }
+
+        await Promise.all(Array.from({ length: workerCount }, () => worker()))
+        return results
       }
-      await Promise.all(Array.from({ length: workerCount }, () => worker()))
+
+      if (target.turbo) {
+        let concurrency = Math.min(200, target.concurrency, target.requestsPerStage)
+        let previousScore: number | null = null
+        for (;;) {
+          if (controller.signal.aborted) break
+          const stageStarted = performance.now()
+          const results = await runFormalBatch(target.requestsPerStage, concurrency)
+          const stageDurationMs = Math.max(1, Math.round(performance.now() - stageStarted))
+          if (controller.signal.aborted) break
+
+          const successful = results.filter((result) => result.ok)
+          const throughputSpeeds = successful
+            .map((result) => result.throughputSpeed)
+            .filter((value): value is number => value !== null)
+          const requestsPerSecond = round(results.length / (stageDurationMs / 1000), 3)
+          const score = round(average(throughputSpeeds) ?? requestsPerSecond, 3)
+          const degraded = results.length < target.requestsPerStage || successful.length !== results.length
+
+          if (degraded) break
+          if (previousScore !== null && score !== null && score < previousScore) break
+          if (score !== null) previousScore = score
+
+          const nextConcurrency = Math.min(200, target.requestsPerStage, concurrency * 2)
+          if (nextConcurrency <= concurrency) break
+          concurrency = nextConcurrency
+        }
+      } else {
+        await runFormalBatch(target.requestsPerStage, target.concurrency)
+      }
 
       const formalSuccess = await db.testRunRequest.count({
         where: { runId, phase: 'test', ok: true },
@@ -263,7 +334,7 @@ export function createRunnerService(
     })
   }
 
-  async function startTask(task: TaskRow, trigger: string) {
+  async function startTask(task: TaskRow, trigger: RunTrigger) {
     if (await tasks.busy(task.id)) {
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
@@ -276,7 +347,7 @@ export function createRunnerService(
         gatewayName: snapshot.gatewayName,
         trigger,
         status: 'Pending',
-        config: configSnapshot(snapshot),
+        config: configSnapshot(snapshot) as unknown as Prisma.InputJsonValue,
       },
     })
     track(run.id, snapshot)

@@ -17,6 +17,9 @@ interface ReportResponse {
       gatewayLatencyAvgMs: number | null
       gatewayLatencyP50Ms: number | null
       latencyP50Ms: number | null
+      inputTokens: number
+      outputTokens: number
+      totalTokens: number
       generationSpeedAvg: number | null
       throughputSpeedAvg: number | null
     }
@@ -90,14 +93,30 @@ describe('realtime report and export', () => {
         status: 'Running',
         startedTime: startedAt,
         config: {
-          targetBaseUrl: 'http://gateway.test',
+          version: 1,
+          gatewayId: 'gateway-report',
+          gatewayName: '报告测试网关',
+          gatewayEndpointId: 'gateway-report-openai-chat',
+          gatewayBaseUrl: 'http://gateway.test',
           protocol: 'openai-chat',
           model: 'mimicai-demo',
           path: '/v1/chat/completions',
+          prompt: null,
+          cassetteId: null,
+          cassetteName: null,
+          timingProfileId: null,
+          timingProfileName: null,
           streaming: true,
           concurrency: 2,
+          turbo: false,
+          requestsPerStage: 10,
+          warmupRequests: 0,
+          timeoutMs: 120_000,
           expectedLatencyMs: 40,
+          expectedLatencyJitter: 0,
           expectedGenerationSpeed: 12.5,
+          expectedGenerationSpeedJitter: 0,
+          baselineRequests: 0,
         },
       },
     })
@@ -172,6 +191,7 @@ describe('realtime report and export', () => {
           baselineLatencyMs: 25,
           gatewayLatencyMs: 75,
           totalMs: 400,
+          inputTokens: 4,
           outputTokens: 8,
           generationSpeed: 30.77,
           throughputSpeed: 20,
@@ -222,6 +242,7 @@ describe('realtime report and export', () => {
           baselineLatencyMs: 25,
           gatewayLatencyMs: 175,
           totalMs: 600,
+          inputTokens: 10,
           outputTokens: 16,
           generationSpeed: 40,
           throughputSpeed: 26.67,
@@ -262,6 +283,9 @@ describe('realtime report and export', () => {
       latencyP50Ms: 140,
       gatewayLatencyAvgMs: 125,
       gatewayLatencyP50Ms: 75,
+      inputTokens: 14,
+      outputTokens: 24,
+      totalTokens: 38,
       generationSpeedAvg: 35.385,
       throughputSpeedAvg: 23.335,
     })
@@ -284,11 +308,17 @@ describe('realtime report and export', () => {
       contentType: 'text/markdown; charset=utf-8',
     })
     expect(markdownData.content).toContain('# MimicAI 测试报告：实时报告验收')
+    expect(markdownData.content).toContain('## 指标明细')
+    expect(markdownData.content).toContain('### 请求执行')
+    expect(markdownData.content).toContain('## 计算口径')
     expect(markdownData.content).toContain(
       'gatewayLatencyMs = max(0, latencyMs - simulatedLatencyMs - baselineP50Ms)',
     )
     expect(markdownData.content).toContain(
       'nonStreaming: simulatedLatencyMs = expectedLatencyMs + outputTokens / expectedGenerationSpeed * 1000',
+    )
+    expect(markdownData.content).toContain(
+      'throughputSpeed = (inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000)',
     )
     expect(markdownData.content).toContain('基础探测 | 2')
     expect(markdownData.content).toContain('预热请求 | 1')
@@ -313,6 +343,7 @@ describe('realtime report and export', () => {
       'phase',
       'latencyMs',
       'gatewayLatencyMs',
+      'inputTokens',
       'generationSpeed',
       'throughputSpeed',
     ]))

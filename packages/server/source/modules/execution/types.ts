@@ -4,16 +4,15 @@ export interface ExecutionTarget {
   readonly gatewayBaseUrl: string
   readonly apiKey: string
   readonly protocol: string
-  readonly protocolConfig: Record<string, unknown>
   readonly model: string
-  readonly path: string
   readonly prompt: string | null
-  readonly cassetteName: string | null
-  readonly profileName: string | null
+  readonly cassetteId: string | null
   readonly streaming: boolean
   readonly timeoutMs: number
   readonly expectedLatencyMs: number
+  readonly expectedLatencyJitter: number
   readonly expectedGenerationSpeed: number
+  readonly expectedGenerationSpeedJitter: number
 }
 
 export interface ExecutedRequest {
@@ -29,6 +28,7 @@ export interface ExecutedRequest {
   readonly baselineLatencyMs: number | null
   readonly gatewayLatencyMs: number | null
   readonly totalMs: number
+  readonly inputTokens: number | null
   readonly outputTokens: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null

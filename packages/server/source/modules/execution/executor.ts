@@ -2,17 +2,20 @@ import { performance } from 'node:perf_hooks'
 
 import { parseSseText } from '@helpers/sse'
 import { round } from '@helpers/stats'
-import type { ReplayEntry, Usage } from '@helpers/types'
-import { estimateTokens, extractUsageDeep, mergeUsage } from '@helpers/usage'
+import type { ReplayEntry } from '@helpers/types'
+import { estimateTokens } from '@helpers/usage'
 import {
   BASELINE_HEADER,
   buildBaselineRequest,
   buildProtocolHeaders,
   buildTaskRequest,
+  inspectProtocolRequest,
   MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_GENERATION_SPEED_JITTER_HEADER,
   MIMICAI_LATENCY_HEADER,
-  MIMICAI_PROFILE_HEADER,
+  MIMICAI_LATENCY_JITTER_HEADER,
   MIMICAI_SYNTHETIC_HEADER,
+  parseProtocolResponse,
 } from '@root/protocols'
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
@@ -53,11 +56,6 @@ function serializeBody(body: unknown): string {
   return JSON.stringify(body)
 }
 
-function requestPath(entry: ReplayEntry | undefined, fallback: string): string {
-  const candidate = entry?.request.path.trim()
-  return candidate === undefined || candidate === '' ? fallback : candidate
-}
-
 function baseHeaders(
   target: ExecutionTarget,
   executionId: string,
@@ -69,11 +67,9 @@ function baseHeaders(
     'user-agent': 'mimicai-executor/0.1',
     'x-mimicai-execution-id': executionId,
     'x-mimicai-protocol': target.protocol,
-    ...(target.profileName === null ? {} : { [MIMICAI_PROFILE_HEADER]: target.profileName }),
     ...buildProtocolHeaders(target.protocol, {
       apiKey: target.apiKey,
       streaming: target.streaming,
-      protocolConfig: target.protocolConfig,
     }),
   }
 }
@@ -84,45 +80,39 @@ function payloadForTarget(
   index: number,
 ): { path: string; body: Record<string, unknown>; entry: ReplayEntry | null } {
   const entry = entries.length === 0 ? null : entries[index % entries.length] ?? null
-  const path = requestPath(entry ?? undefined, target.path)
   const payload = buildTaskRequest(target.protocol, {
-    path,
     model: target.model,
     streaming: target.streaming,
     prompt: target.prompt,
     index,
     sourceBody: entry === null ? null : bodyRecord(entry.request.body),
-    protocolConfig: target.protocolConfig,
+    recordedPath: entry?.request.path ?? null,
   })
   return { ...payload, entry }
 }
 
-function usageOfResponse(streaming: boolean, text: string): {
-  readonly usage: Usage | null
+function usageOfResponse(protocol: string, streaming: boolean, text: string): {
+  readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
   readonly fallbackText: string
 } {
+  const stream = streaming ? parseSseText(text) : undefined
+  let body: unknown
   if (!streaming) {
     try {
-      const payload = JSON.parse(text) as unknown
-      return { usage: extractUsageDeep(payload), fallbackText: text }
+      body = JSON.parse(text) as unknown
     } catch {
-      return { usage: null, fallbackText: text }
+      body = undefined
     }
   }
-
-  let usage: Usage | null = null
-  const textParts: string[] = []
-  for (const event of parseSseText(text)) {
-    if (event.data.trim() === '[DONE]') continue
-    try {
-      const payload = JSON.parse(event.data) as unknown
-      usage = mergeUsage(usage, extractUsageDeep(payload))
-      textParts.push(event.data)
-    } catch {
-      textParts.push(event.data)
-    }
+  const observation = parseProtocolResponse(protocol, {
+    streaming,
+    ...(body === undefined ? {} : { body }),
+    ...(stream === undefined ? {} : { stream }),
+  })
+  return {
+    usage: observation.usage,
+    fallbackText: observation.text || text,
   }
-  return { usage, fallbackText: textParts.join('\n') }
 }
 
 export function simulatedLatencyMs(input: {
@@ -153,7 +143,9 @@ export async function executeFormalRequest(input: {
   const headers = {
     ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
     [MIMICAI_LATENCY_HEADER]: String(target.expectedLatencyMs),
+    [MIMICAI_LATENCY_JITTER_HEADER]: String(target.expectedLatencyJitter),
     [MIMICAI_GENERATION_SPEED_HEADER]: String(target.expectedGenerationSpeed),
+    [MIMICAI_GENERATION_SPEED_JITTER_HEADER]: String(target.expectedGenerationSpeedJitter),
     ...(payload.entry === null
       ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
       : { 'x-mimicai-cassette': payload.entry.cassetteName }),
@@ -190,15 +182,20 @@ export async function executeFormalRequest(input: {
     const ok = statusCode >= 200 && statusCode < 300
     const latencyMs = target.streaming ? firstChunkMs ?? totalMs : totalMs
     const { usage, fallbackText } = ok
-      ? usageOfResponse(target.streaming, text)
+      ? usageOfResponse(target.protocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
+    const requestText = inspectProtocolRequest(target.protocol, {
+      path: payload.path,
+      body: payload.body,
+    }).text
+    const inputTokens = ok ? usage?.inputTokens ?? estimateTokens(requestText) : null
     const outputTokens = ok ? usage?.outputTokens ?? estimateTokens(fallbackText) : null
-    const generationMs = target.streaming && latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
+    const generationMs = latencyMs !== null ? Math.max(0, totalMs - latencyMs) : 0
     const generationSpeed = target.streaming && ok && outputTokens !== null && generationMs > 0
       ? round(outputTokens / (generationMs / 1000), 3)
       : null
-    const throughputSpeed = ok && outputTokens !== null && totalMs > 0
-      ? round(outputTokens / (totalMs / 1000), 3)
+    const throughputSpeed = ok && inputTokens !== null && outputTokens !== null && generationMs > 0
+      ? round((inputTokens + outputTokens) / (generationMs / 1000), 3)
       : null
     const simulatedLatency = ok
       ? simulatedLatencyMs({
@@ -225,6 +222,7 @@ export async function executeFormalRequest(input: {
       baselineLatencyMs,
       gatewayLatencyMs,
       totalMs,
+      inputTokens,
       outputTokens,
       generationSpeed,
       throughputSpeed,
@@ -254,6 +252,7 @@ export async function executeFormalRequest(input: {
       baselineLatencyMs,
       gatewayLatencyMs: null,
       totalMs: Math.max(0, Math.round(performance.now() - started)),
+      inputTokens: null,
       outputTokens: null,
       generationSpeed: null,
       throughputSpeed: null,
@@ -277,11 +276,10 @@ export async function executeBaselineRequest(input: {
   readonly dispatcher: Dispatcher
 }): Promise<ExecutedRequest> {
   const { target, entries, executionId, signal, dispatcher } = input
-  const formalPath = requestPath(entries[0], target.path)
   const payload = buildBaselineRequest(target.protocol, {
-    path: formalPath,
     model: target.model,
     streaming: target.streaming,
+    recordedPath: entries[0]?.request.path ?? null,
   })
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
@@ -322,6 +320,7 @@ export async function executeBaselineRequest(input: {
       baselineLatencyMs: null,
       gatewayLatencyMs: null,
       totalMs: durationMs,
+      inputTokens: null,
       outputTokens: null,
       generationSpeed: null,
       throughputSpeed: null,
@@ -347,6 +346,7 @@ export async function executeBaselineRequest(input: {
       baselineLatencyMs: null,
       gatewayLatencyMs: null,
       totalMs: Math.max(0, Math.round(performance.now() - started)),
+      inputTokens: null,
       outputTokens: null,
       generationSpeed: null,
       throughputSpeed: null,

@@ -25,7 +25,7 @@ data/
 
 ## 官方负载矩阵
 
-仓库随版本提供 24 个官方数据集：4 个协议基础样例，以及 `openai-chat`、`openai-responses`、`anthropic-messages`、`google-gemini` 各 5 个标准负载场景。
+仓库随版本提供 32 个官方数据集：4 个协议基础样例，以及 `openai-chat`、`openai-responses`、`anthropic-messages`、`google-gemini` 各 7 个标准负载场景。
 
 | 后缀 | 用途 |
 | --- | --- |
@@ -34,6 +34,8 @@ data/
 | `output-1k` | 小输入配约 1K 输出 tokens，观察流式转发和背压 |
 | `balanced` | 中等输入输出，覆盖常见业务流量 |
 | `heavy` | 约 64 KB 输入配约 2K 输出 tokens，覆盖双向高负载 |
+| `agent-cache` | P50 级长上下文工具会话，覆盖缓存命中、并行工具调用和工具结果历史 |
+| `agent-heavy` | P95 级长上下文尾负载，覆盖大请求体与高事件密度流式响应 |
 
 标准负载矩阵由 `scripts/generate-official-datasets.mjs` 生成。需要调整统一规模和计时基线时，先修改生成器再执行：
 
@@ -43,7 +45,7 @@ pnpm run data:build
 pnpm run data:check
 ```
 
-不要手工编辑生成出的 20 个标准场景文件，避免内容与生成器、索引统计不一致。
+不要手工编辑生成出的 28 个标准场景文件，避免内容与生成器、索引统计不一致。
 
 ## 更新流程
 

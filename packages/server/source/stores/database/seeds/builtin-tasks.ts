@@ -1,6 +1,7 @@
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
+import { BUILTIN_SELF_TEST_CASSETTE_ID } from './builtin-cassettes'
 import { BUILTIN_GATEWAY_ID } from './builtin-gateways'
 
 export const BUILTIN_SELF_TEST_TASK_ID = 'self-test'
@@ -10,27 +11,39 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
   environments: ALL_SEED_ENVIRONMENTS,
   deps: ['builtin-cassettes', 'builtin-gateways', 'timing-profiles'],
   async load(db) {
+    const [cassette, endpoint, profile] = await Promise.all([
+      db.cassette.findUniqueOrThrow({ where: { name: BUILTIN_SELF_TEST_CASSETTE_ID } }),
+      db.gatewayEndpoint.findUniqueOrThrow({
+        where: {
+          gatewayEndpointProtocolKey: {
+            gatewayId: BUILTIN_GATEWAY_ID,
+            protocol: 'openai-chat',
+          },
+        },
+      }),
+      db.timingProfile.findUniqueOrThrow({ where: { name: 'fast' } }),
+    ])
     const data = {
       name: 'MimicAI 自测',
-      description: '验证 MimicAI 数据面、基础延迟探测与自测报告链路。',
-      gatewayId: BUILTIN_GATEWAY_ID,
+      description: '使用真实 Agent 会话验证 MimicAI 数据面、基础延迟探测与完整报告链路，单次运行约 25 秒。',
+      gatewayEndpointId: endpoint.id,
       builtIn: true,
-      protocol: 'openai-chat',
-      protocolConfig: {},
       model: 'mimicai-demo',
-      path: '/v1/chat/completions',
       prompt: null,
-      cassetteName: 'openai-chat-tiny',
-      profileName: 'fast',
+      cassetteId: cassette.id,
+      timingProfileId: profile.id,
       streaming: true,
-      concurrency: 2,
-      totalRequests: 4,
+      concurrency: 4,
+      turbo: false,
+      requestsPerStage: 20,
       warmupRequests: 1,
       timeoutMs: 120_000,
-      expectedLatencyMs: 300,
-      expectedGenerationSpeed: 80,
+      expectedLatencyMs: profile.latencyMs,
+      expectedLatencyJitter: profile.latencyJitter,
+      expectedGenerationSpeed: profile.generationSpeed,
+      expectedGenerationSpeedJitter: profile.generationSpeedJitter,
       baselineRequests: 2,
-      mode: 'manual',
+      mode: 'manual' as const,
       cron: null,
       enabled: true,
       nextRunTime: null,

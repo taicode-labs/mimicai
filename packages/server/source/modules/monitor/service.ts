@@ -12,7 +12,6 @@ import {
   executeBaselineRequest,
   executeFormalRequest,
   resolveExecutionPath,
-  resolveExecutionProtocol,
 } from '@modules/execution'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
@@ -20,7 +19,6 @@ import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
-import { getProtocolAdapter } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -41,7 +39,24 @@ const DAY_MS = 86_400_000
 const SAMPLE_PREVIEW_LIMIT = 200
 
 const monitorInclude = {
-  gateway: { select: { name: true } },
+  gatewayEndpoint: {
+    select: {
+      id: true,
+      protocol: true,
+      gateway: { select: { id: true, name: true } },
+    },
+  },
+  cassette: {
+    select: {
+      id: true,
+      name: true,
+      protocol: true,
+      requestPath: true,
+    },
+  },
+  timingProfile: {
+    select: { id: true, name: true },
+  },
 } as const
 
 const metricSelect = {
@@ -50,6 +65,7 @@ const metricSelect = {
   latencyMs: true,
   gatewayLatencyMs: true,
   totalMs: true,
+  inputTokens: true,
   outputTokens: true,
   generationSpeed: true,
   throughputSpeed: true,
@@ -63,12 +79,6 @@ const metricSelect = {
 type MonitorRow = Prisma.MonitorGetPayload<{ include: typeof monitorInclude }>
 type MonitorSampleRow = Prisma.MonitorSampleGetPayload<Record<string, never>>
 type MetricRow = MonitorSampleMetricRow & { readonly errorCode: string | null }
-
-function asRecord(value: Prisma.JsonValue): Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {}
-}
 
 function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -90,25 +100,34 @@ function nextGridTime(previous: Date, now: Date, intervalMs: number): Date {
 }
 
 function toView(row: MonitorRow): MonitorView {
+  const path = resolveExecutionPath(row.gatewayEndpoint.protocol, {
+    model: row.model,
+    streaming: row.streaming,
+    recordedPath: row.cassette?.requestPath ?? null,
+  })
   return {
     id: row.id,
     name: row.name,
     description: row.description,
-    gatewayId: row.gatewayId,
-    gatewayName: row.gateway.name,
-    protocol: row.protocol,
-    protocolConfig: asRecord(row.protocolConfig),
+    gatewayEndpointId: row.gatewayEndpointId,
+    gatewayId: row.gatewayEndpoint.gateway.id,
+    gatewayName: row.gatewayEndpoint.gateway.name,
+    protocol: row.gatewayEndpoint.protocol,
     model: row.model,
-    path: row.path,
+    path,
     prompt: row.prompt,
-    cassetteName: row.cassetteName,
-    profileName: row.profileName,
+    cassetteId: row.cassetteId,
+    cassetteName: row.cassette?.name ?? null,
+    timingProfileId: row.timingProfileId,
+    timingProfileName: row.timingProfile?.name ?? null,
     streaming: row.streaming,
     intervalMs: row.intervalMs,
     windowDays: row.windowDays,
     timeoutMs: row.timeoutMs,
     expectedLatencyMs: row.expectedLatencyMs,
+    expectedLatencyJitter: row.expectedLatencyJitter,
     expectedGenerationSpeed: row.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: row.expectedGenerationSpeedJitter,
     baselineRequests: row.baselineRequests,
     baselineRefreshSamples: row.baselineRefreshSamples,
     baselineLatencyMs: row.baselineLatencyMs,
@@ -176,28 +195,54 @@ export function createMonitorService(
   async function resolveExpectations(
     body: Pick<
       Partial<CreateMonitorBody>,
-      'profileName' | 'expectedLatencyMs' | 'expectedGenerationSpeed'
+      | 'timingProfileId'
+      | 'expectedLatencyMs'
+      | 'expectedLatencyJitter'
+      | 'expectedGenerationSpeed'
+      | 'expectedGenerationSpeedJitter'
     >,
     existing?: MonitorRow,
-  ): Promise<{ expectedLatencyMs: number; expectedGenerationSpeed: number }> {
-    let expectedLatencyMs = body.expectedLatencyMs ?? existing?.expectedLatencyMs
-    let expectedGenerationSpeed = body.expectedGenerationSpeed ?? existing?.expectedGenerationSpeed
-    if (body.profileName !== undefined && body.profileName !== '') {
-      const profile = await profiles.find(body.profileName)
-      if (profile === null) {
-        throw new UserError('TIMING_PROFILE_NOT_FOUND', { name: body.profileName }, `时延预设「${body.profileName}」不存在`)
-      }
-      expectedLatencyMs = body.expectedLatencyMs ?? profile.latencyMs
-      expectedGenerationSpeed = body.expectedGenerationSpeed ?? profile.generationSpeed
-    }
+  ): Promise<{
+    timingProfileId: string | null
+    expectedLatencyMs: number
+    expectedLatencyJitter: number
+    expectedGenerationSpeed: number
+    expectedGenerationSpeedJitter: number
+  }> {
+    const timingProfileId = body.timingProfileId === undefined
+      ? existing?.timingProfileId ?? null
+      : body.timingProfileId
+    const profile = timingProfileId === null ? null : await profiles.requireById(timingProfileId)
+    const profileChanged = body.timingProfileId !== undefined
+      && body.timingProfileId !== (existing?.timingProfileId ?? null)
+    const profileDefaults = profileChanged ? profile : null
     return {
-      expectedLatencyMs: expectedLatencyMs ?? 800,
-      expectedGenerationSpeed: expectedGenerationSpeed ?? 40,
+      timingProfileId,
+      expectedLatencyMs: body.expectedLatencyMs
+        ?? profileDefaults?.latencyMs
+        ?? existing?.expectedLatencyMs
+        ?? profile?.latencyMs
+        ?? 800,
+      expectedLatencyJitter: body.expectedLatencyJitter
+        ?? profileDefaults?.latencyJitter
+        ?? existing?.expectedLatencyJitter
+        ?? profile?.latencyJitter
+        ?? 0,
+      expectedGenerationSpeed: body.expectedGenerationSpeed
+        ?? profileDefaults?.generationSpeed
+        ?? existing?.expectedGenerationSpeed
+        ?? profile?.generationSpeed
+        ?? 40,
+      expectedGenerationSpeedJitter: body.expectedGenerationSpeedJitter
+        ?? profileDefaults?.generationSpeedJitter
+        ?? existing?.expectedGenerationSpeedJitter
+        ?? profile?.generationSpeedJitter
+        ?? 0,
     }
   }
 
-  async function resolveCassette(name: string | null) {
-    return name === null ? null : cassettes.get(name)
+  async function resolveCassette(cassetteId: string | null) {
+    return cassetteId === null ? null : cassettes.getById(cassetteId)
   }
 
   async function summaryFor(
@@ -283,38 +328,43 @@ export function createMonitorService(
   async function createMonitor(body: CreateMonitorBody): Promise<MonitorView> {
     const name = body.name.trim()
     await ensureNameAvailable(name)
-    const cassetteName = body.cassetteName?.trim() || null
-    const cassette = await resolveCassette(cassetteName)
+    const endpoint = await gateways.requireEndpointById(body.gatewayEndpointId)
+    const cassetteId = body.cassetteId ?? null
+    const cassette = await resolveCassette(cassetteId)
+    const protocol = endpoint.protocol
+    if (cassette !== null && cassette.protocol !== protocol) {
+      throw new UserError(
+        'PROTOCOL_CASSETTE_MISMATCH',
+        { protocol, cassetteProtocol: cassette.protocol },
+        '网关协议入口与测试数据协议不一致',
+      )
+    }
     const responseMode = body.streaming ?? true
-    const protocol = resolveExecutionProtocol({
-      bodyProtocol: body.protocol,
-      cassetteProtocol: cassette?.protocol,
-      path: body.path ?? cassette?.requestPath ?? '',
+    resolveExecutionPath(protocol, {
+      model: body.model.trim(),
+      streaming: responseMode,
+      recordedPath: cassette?.requestPath ?? null,
     })
-    const path = resolveExecutionPath(protocol, body.path ?? cassette?.requestPath ?? undefined, responseMode)
     const expectations = await resolveExpectations(body)
-    const gateway = await gateways.requireGateway(body.gatewayId)
-    await gateways.requireEndpoint(gateway.id, protocol)
     const enabled = body.enabled ?? false
 
     const row = await db.monitor.create({
       data: {
         name,
         description: body.description?.trim() || null,
-        gatewayId: gateway.id,
-        protocol,
-        protocolConfig: (body.protocolConfig ?? {}) as Prisma.InputJsonValue,
+        gatewayEndpointId: endpoint.gatewayEndpointId,
         model: body.model.trim(),
-        path,
         prompt: body.prompt ?? null,
-        cassetteName,
-        profileName: body.profileName?.trim() || null,
+        cassetteId,
+        timingProfileId: expectations.timingProfileId,
         streaming: responseMode,
         intervalMs: body.intervalMs ?? 60_000,
         windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
         timeoutMs: body.timeoutMs ?? 120_000,
         expectedLatencyMs: expectations.expectedLatencyMs,
+        expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
         baselineRequests: body.baselineRequests ?? 3,
         baselineRefreshSamples: body.baselineRefreshSamples ?? 100,
         enabled,
@@ -328,42 +378,33 @@ export function createMonitorService(
   async function updateMonitor(body: UpdateMonitorBody): Promise<MonitorView> {
     const existing = await requireMonitor(body.monitorId)
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
-    const cassetteName = body.cassetteName === undefined
-      ? existing.cassetteName
-      : body.cassetteName.trim() || null
-    const cassette = await resolveCassette(cassetteName)
+    const endpoint = await gateways.requireEndpointById(
+      body.gatewayEndpointId ?? existing.gatewayEndpointId,
+    )
+    const cassetteId = body.cassetteId === undefined ? existing.cassetteId : body.cassetteId
+    const cassette = await resolveCassette(cassetteId)
+    const protocol = endpoint.protocol
+    if (cassette !== null && cassette.protocol !== protocol) {
+      throw new UserError(
+        'PROTOCOL_CASSETTE_MISMATCH',
+        { protocol, cassetteProtocol: cassette.protocol },
+        '网关协议入口与测试数据协议不一致',
+      )
+    }
     const responseMode = body.streaming ?? existing.streaming
-    const protocol = resolveExecutionProtocol({
-      bodyProtocol: body.protocol,
-      cassetteProtocol: cassette?.protocol,
-      path: body.path ?? cassette?.requestPath ?? existing.path,
-      fallback: existing.protocol,
-    })
-    const protocolChanged = protocol !== existing.protocol
-    const fallbackPath = protocolChanged
-      ? getProtocolAdapter(protocol)?.descriptor.requestPaths[0]
-      : existing.path
-    const candidatePath = body.path
-      ?? (body.cassetteName !== undefined && cassette !== null
-        ? cassette.requestPath ?? fallbackPath
-        : fallbackPath)
-      ?? existing.path
-    const path = resolveExecutionPath(protocol, candidatePath, responseMode)
     const model = body.model?.trim() ?? existing.model
-    const gatewayId = body.gatewayId ?? existing.gatewayId
-    await gateways.requireEndpoint(gatewayId, protocol)
-    const expectations = await resolveExpectations({
-      profileName: body.profileName ?? existing.profileName ?? undefined,
-      expectedLatencyMs: body.expectedLatencyMs,
-      expectedGenerationSpeed: body.expectedGenerationSpeed,
-    }, existing)
+    resolveExecutionPath(protocol, {
+      model,
+      streaming: responseMode,
+      recordedPath: cassette?.requestPath ?? null,
+    })
+    const expectations = await resolveExpectations(body, existing)
     const enabled = body.enabled ?? existing.enabled
     const enabledNow = !existing.enabled && enabled
-    const targetChanged = gatewayId !== existing.gatewayId
-      || protocol !== existing.protocol
-      || path !== existing.path
+    const targetChanged = endpoint.gatewayEndpointId !== existing.gatewayEndpointId
+      || protocol !== existing.gatewayEndpoint.protocol
       || model !== existing.model
-      || cassetteName !== existing.cassetteName
+      || cassetteId !== existing.cassetteId
       || responseMode !== existing.streaming
     const baselineRequests = body.baselineRequests ?? existing.baselineRequests
     const resetBaseline = enabledNow
@@ -372,7 +413,7 @@ export function createMonitorService(
       || baselineRequests === 0
     const nextSampleTime = !enabled
       ? null
-      : enabledNow || body.enabled === true && existing.nextSampleTime === null
+      : enabledNow || targetChanged || existing.nextSampleTime === null
         ? new Date()
         : existing.nextSampleTime
 
@@ -381,14 +422,11 @@ export function createMonitorService(
       data: {
         ...(body.name === undefined ? {} : { name: body.name.trim() }),
         ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
-        gatewayId,
-        protocol,
-        ...(body.protocolConfig === undefined ? {} : { protocolConfig: body.protocolConfig as Prisma.InputJsonValue }),
+        gatewayEndpointId: endpoint.gatewayEndpointId,
         model,
-        path,
         ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
-        cassetteName,
-        ...(body.profileName === undefined ? {} : { profileName: body.profileName?.trim() || null }),
+        cassetteId,
+        timingProfileId: expectations.timingProfileId,
         streaming: responseMode,
         ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
         ...(body.windowDays === undefined
@@ -396,7 +434,9 @@ export function createMonitorService(
           : { windowDays: Math.min(body.windowDays, runtime.monitorRetentionDays) }),
         ...(body.timeoutMs === undefined ? {} : { timeoutMs: body.timeoutMs }),
         expectedLatencyMs: expectations.expectedLatencyMs,
+        expectedLatencyJitter: expectations.expectedLatencyJitter,
         expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
         baselineRequests,
         ...(body.baselineRefreshSamples === undefined
           ? {}
@@ -432,9 +472,12 @@ export function createMonitorService(
     })
   }
 
-  async function nextSequence(monitorId: string): Promise<number> {
+  async function nextSequence(
+    monitorId: string,
+    kind: 'baseline' | 'test',
+  ): Promise<number> {
     const latest = await db.monitorSample.findFirst({
-      where: { monitorId },
+      where: { monitorId, kind },
       orderBy: { sequence: 'desc' },
       select: { sequence: true },
     })
@@ -460,7 +503,7 @@ export function createMonitorService(
         finishedTime: result.finishedTime,
         method: result.method,
         path: result.path,
-        protocol: monitor.protocol,
+        protocol: monitor.gatewayEndpoint.protocol,
         model: monitor.model,
         streaming: monitor.streaming,
         requestBytes: result.requestBytes,
@@ -469,10 +512,13 @@ export function createMonitorService(
         ok: result.ok,
         latencyMs: result.latencyMs,
         expectedLatencyMs: kind === 'test' ? monitor.expectedLatencyMs : null,
+        expectedLatencyJitter: kind === 'test' ? monitor.expectedLatencyJitter : null,
         expectedGenerationSpeed: kind === 'test' ? monitor.expectedGenerationSpeed : null,
+        expectedGenerationSpeedJitter: kind === 'test' ? monitor.expectedGenerationSpeedJitter : null,
         baselineLatencyMs: result.baselineLatencyMs,
         gatewayLatencyMs: result.gatewayLatencyMs,
         totalMs: result.totalMs,
+        inputTokens: result.inputTokens,
         outputTokens: result.outputTokens,
         generationSpeed: result.generationSpeed,
         throughputSpeed: result.throughputSpeed,
@@ -483,23 +529,22 @@ export function createMonitorService(
   }
 
   async function resolveTarget(monitor: MonitorRow): Promise<ExecutionTarget> {
-    const connection = await gateways.resolveConnection(monitor.gatewayId, monitor.protocol)
+    const connection = await gateways.resolveEndpointConnection(monitor.gatewayEndpointId)
     return {
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,
       apiKey: connection.apiKey,
-      protocol: monitor.protocol,
-      protocolConfig: asRecord(monitor.protocolConfig),
+      protocol: connection.protocol,
       model: monitor.model,
-      path: monitor.path,
       prompt: monitor.prompt,
-      cassetteName: monitor.cassetteName,
-      profileName: monitor.profileName,
+      cassetteId: monitor.cassetteId,
       streaming: monitor.streaming,
       timeoutMs: monitor.timeoutMs,
       expectedLatencyMs: monitor.expectedLatencyMs,
+      expectedLatencyJitter: monitor.expectedLatencyJitter,
       expectedGenerationSpeed: monitor.expectedGenerationSpeed,
+      expectedGenerationSpeedJitter: monitor.expectedGenerationSpeedJitter,
     }
   }
 
@@ -556,7 +601,7 @@ export function createMonitorService(
       await recordTargetError(monitor, scheduledTime, scheduled, error)
       return
     }
-    const entries = monitor.cassetteName === null ? [] : cassettes.entriesOfCassette(monitor.cassetteName)
+    const entries = monitor.cassetteId === null ? [] : cassettes.entriesOfCassetteId(monitor.cassetteId)
     const executionId = `monitor:${monitor.id}`
     let baselineLatencyMs = monitor.baselineLatencyMs
     let samplesSinceBaseline = monitor.samplesSinceBaseline
@@ -577,7 +622,7 @@ export function createMonitorService(
             signal,
             dispatcher,
           })
-          const sequence = await nextSequence(monitor.id)
+          const sequence = await nextSequence(monitor.id, 'baseline')
           await persistSample({
             monitor,
             kind: 'baseline',
@@ -610,7 +655,7 @@ export function createMonitorService(
       baselineLatencyMs = null
     }
 
-    const formalSequence = await nextSequence(monitor.id)
+    const formalSequence = await nextSequence(monitor.id, 'test')
     const result = await executeFormalRequest({
       target,
       entries,

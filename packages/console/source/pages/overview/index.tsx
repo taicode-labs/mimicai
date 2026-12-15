@@ -1,100 +1,62 @@
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  ActivityIcon,
-  ArrowRightIcon,
-  BarChart3Icon,
-  CheckCircle2Icon,
-  DatabaseIcon,
-  ListChecksIcon,
+  ArrowDownIcon,
+  ArrowUpRightIcon,
+  CheckIcon,
+  ChevronDownIcon,
   PlayIcon,
+  PlusIcon,
   RadioTowerIcon,
   RefreshCwIcon,
   ServerIcon,
-  TimerIcon,
 } from 'lucide-react'
 
-import { useNavigate, useServiceState } from '@taicode/common-web/core'
-import { CopyButton, Stat, StatGroup, SurfaceCard } from '@taicode/common-web/components'
+import { useServiceState } from '@taicode/common-web/core'
+import { SurfaceCard } from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
-import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
+import { Alert, AlertDescription, AlertTitle, Badge, Button } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
-import { formatMs, formatPercent, formatSpeed } from '@root/format'
+import { StatusText } from '@root/base/status-text'
+import {
+  formatDate,
+  formatDuration,
+  formatMs,
+  formatNumber,
+  formatPercent,
+  formatSpeed,
+  isRunActive,
+  monitorStatusLabel,
+  runStatusLabel,
+  runTriggerLabel,
+  statusTone,
+} from '@root/format'
 import { useServices } from '@root/services/core'
 
-import type { MonitorView } from '@root/services/mimicai'
+import type { MonitorView, TestRunView } from '@root/services/mimicai'
 
-const UPSTREAM_ADDRESSES = [
-  {
-    label: '同一 Compose 网络',
-    value: 'http://mimicai:8451',
-    hint: '目标网关也运行在 Compose 中时使用',
-  },
-  {
-    label: '宿主机访问容器',
-    value: 'http://host.docker.internal:8451',
-    hint: '网关运行在宿主机或其他容器网络时使用',
-  },
-] as const
+const FLOW_NODE_CLASS = [
+  'group relative flex h-10 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-lg',
+  'bg-card px-3 text-left text-[14px] leading-5 font-medium text-foreground outline-none',
+  'shadow-[0_0_0_1px_var(--cf-line-overlay-strong),0_4px_6px_-1px_rgb(0_0_0/0.07),0_2px_4px_-2px_rgb(0_0_0/0.07)]',
+  'transition-colors hover:bg-(--cf-surface-hover) focus-visible:outline-2 focus-visible:outline-offset-2',
+  'dark:shadow-[0_0_0_1px_var(--cf-line-overlay-strong),0_4px_6px_-1px_rgb(0_0_0/0.28),0_2px_4px_-2px_rgb(0_0_0/0.24)]',
+].join(' ')
 
-const SETUP_STEPS = [
-  {
-    title: '创建目标网关',
-    description: '登记网关名称、加密 API Key 与各协议入口，并把网关自己的 AI 上游指向 MimicAI。',
-    links: [{ label: '管理网关', to: '/gateways' }],
-  },
-  {
-    title: '准备测试资源',
-    description: '安装内置、官方或上传的 cassette，并按需配置可复用的延迟、生成速度预设。',
-    links: [
-      { label: '测试数据', to: '/datasets' },
-      { label: '时延预设', to: '/profiles' },
-    ],
-  },
-  {
-    title: '创建测试任务',
-    description: '从已有网关中选择目标网关，再配置协议、模型、测试数据、负载与基础延迟探测。',
-    links: [{ label: '管理测试任务', to: '/tasks' }],
-  },
-  {
-    title: '运行并分析报告',
-    description: '手动运行或等待定时触发，MimicAI 会自动打开报告并持续刷新到任务结束。',
-    links: [{ label: '测试报告', to: '/reports' }],
-  },
-  {
-    title: '持续监控网关',
-    description: '按均匀间隔持续采样关键网关，滚动统计最近 n 天的成功率、网关延迟与速度。',
-    links: [{ label: '实时监控', to: '/monitors' }],
-  },
-] as const
+const FLOW_NODE_FRAME_CLASS = [
+  'w-full rounded-xl border border-(--cf-line-overlay-strong)',
+  'bg-(--cf-canvas-elevated) p-1',
+].join(' ')
 
-const FLOW_STEPS = [
-  {
-    title: '测试任务',
-    description: '按并发、请求数和协议向目标网关发起请求。',
-    icon: ListChecksIcon,
-  },
-  {
-    title: '目标网关',
-    description: '被测网关按真实转发链路请求上游。',
-    icon: ServerIcon,
-  },
-  {
-    title: 'MimicAI 回放',
-    description: '回放正式数据；基础探测复用同一协议入口。',
-    icon: ActivityIcon,
-  },
-  {
-    title: '延迟校正',
-    description: '逐请求扣除注入延迟与基础延迟 P50。',
-    icon: TimerIcon,
-  },
-  {
-    title: '实时报告',
-    description: '持续刷新曲线、请求明细与 Markdown / CSV 导出。',
-    icon: BarChart3Icon,
-  },
-] as const
+const FLOW_SERVICE_CLASS = [
+  'relative block w-full min-w-0 overflow-hidden rounded-lg bg-card outline-none',
+  'shadow-[0_0_0_1px_var(--cf-line-overlay),0_10px_15px_-3px_rgb(0_0_0/0.07),0_4px_6px_-4px_rgb(0_0_0/0.07)]',
+  'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2',
+  'dark:shadow-[0_0_0_1px_var(--cf-line-overlay),0_10px_15px_-3px_rgb(0_0_0/0.3),0_4px_6px_-4px_rgb(0_0_0/0.24)]',
+].join(' ')
+
+const FLOW_CANVAS_WIDTH = 958
+const FLOW_CANVAS_HEIGHT = 182
 
 function weightedAverage(
   monitors: readonly MonitorView[],
@@ -113,11 +75,694 @@ function weightedAverage(
   return totalWeight === 0 ? null : sum / totalWeight
 }
 
+function FlowCountBadge(props: {
+  readonly value: ReactNode
+  readonly emphasized?: boolean
+}) {
+  return (
+    <span
+      className={`flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded px-1 text-xs leading-none font-medium tabular-nums ${
+        props.emphasized
+          ? 'bg-neutral-500 text-white dark:bg-neutral-600 dark:text-neutral-50'
+          : 'bg-neutral-200 text-muted-foreground dark:bg-neutral-800'
+      }`}
+    >
+      {props.value}
+    </span>
+  )
+}
+
+function FlowInputNode(props: {
+  readonly to: string
+  readonly title: string
+  readonly count: ReactNode
+  readonly emphasized?: boolean
+  readonly className?: string
+}) {
+  return (
+    <div className={`${FLOW_NODE_FRAME_CLASS}${props.className ? ` ${props.className}` : ''}`}>
+      <RouterNavigationLink to={props.to} className={FLOW_NODE_CLASS}>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">{props.title}</span>
+          <FlowCountBadge value={props.count} emphasized={props.emphasized} />
+        </span>
+        <ChevronDownIcon
+          className="ml-auto size-4 shrink-0 text-muted-foreground/75"
+          aria-hidden="true"
+        />
+      </RouterNavigationLink>
+    </div>
+  )
+}
+
+function FlowStatusPill(props: {
+  readonly ready: boolean
+  readonly children: ReactNode
+}) {
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-2 py-0.5 text-xs leading-4 font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--cf-line-overlay)] ${
+        props.ready ? 'text-foreground' : 'text-muted-foreground'
+      }`}
+    >
+      {props.ready ? (
+        <span className="size-[7px] shrink-0 rounded-full bg-(--cf-success)" aria-hidden="true" />
+      ) : null}
+      {props.children}
+    </span>
+  )
+}
+
+function FlowGatewayNode(props: {
+  readonly loaded: boolean
+  readonly gatewayCount: number
+  readonly endpointCount: number
+  readonly configuredCount: number
+  readonly className?: string
+}) {
+  const hasEndpoints = props.loaded && props.endpointCount > 0
+  const hasCredentials = props.loaded
+    && props.gatewayCount > 0
+    && props.configuredCount === props.gatewayCount
+  const ready = hasEndpoints
+
+  return (
+    <div
+      className={`w-full rounded-xl border border-(--cf-line-overlay) bg-(--cf-canvas-elevated) p-1${
+        props.className ? ` ${props.className}` : ''
+      }`}
+    >
+      <RouterNavigationLink
+        to="/gateways"
+        aria-label="查看被测网关"
+        className={FLOW_SERVICE_CLASS}
+      >
+        <header className="flex h-10 items-center gap-1.5 px-2.5">
+          <ServerIcon className="size-4 shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium text-foreground">
+            被测网关
+          </p>
+          <span
+            className={`size-3.5 shrink-0 rounded-full border-[3px] ${
+              ready
+                ? 'border-[#dbeafe] bg-[#3b82f6] dark:border-[#1e3a8a]'
+                : 'border-neutral-200 bg-neutral-400 dark:border-neutral-700 dark:bg-neutral-600'
+            }`}
+            title={ready ? '网关已就绪' : '网关尚未就绪'}
+            aria-label={ready ? '网关已就绪' : '网关尚未就绪'}
+          />
+        </header>
+
+        <div className="overflow-hidden rounded-b-lg border-t border-(--cf-line)">
+          <section className="m-0 px-3 py-2.5">
+            <h3 className="mb-1 text-[14px] leading-[21px] font-medium text-muted-foreground">
+              配置状态
+            </h3>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[14px] leading-5 text-foreground">已配置接口</p>
+                <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
+                <FlowStatusPill ready={hasEndpoints}>
+                  {props.loaded ? props.endpointCount : '—'}
+                </FlowStatusPill>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[14px] leading-5 text-foreground">API Key（可选）</p>
+                <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
+                <FlowStatusPill ready={hasCredentials}>
+                  {props.loaded
+                    ? `${props.configuredCount}/${props.gatewayCount}`
+                    : '—'}
+                </FlowStatusPill>
+              </div>
+            </div>
+          </section>
+        </div>
+      </RouterNavigationLink>
+    </div>
+  )
+}
+
+function FlowOutputNode(props: {
+  readonly loaded: boolean
+  readonly reportCount: number
+  readonly latestReport: TestRunView | null
+  readonly className?: string
+}) {
+  return (
+    <div
+      className={`w-full rounded-xl border border-(--cf-line-overlay-strong) bg-(--cf-canvas-elevated) p-1 pb-0${
+        props.className ? ` ${props.className}` : ''
+      }`}
+    >
+      <RouterNavigationLink to="/reports" className={FLOW_NODE_CLASS}>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate">MimicAI 模拟上游</span>
+          <FlowCountBadge
+            value={props.loaded ? props.reportCount : '—'}
+            emphasized={props.loaded && props.reportCount > 0}
+          />
+        </span>
+        <ChevronDownIcon
+          className="ml-auto size-4 shrink-0 rotate-180 text-muted-foreground/75"
+          aria-hidden="true"
+        />
+      </RouterNavigationLink>
+
+      <div className="-mx-1 -mb-0.5 divide-y divide-(--cf-line) pt-0.5">
+        <section className="m-0 px-3 py-2.5">
+          <RouterNavigationLink
+            to="/tasks"
+            className="flex h-[22px] items-center justify-between gap-2 text-[15px] leading-[22px] text-muted-foreground no-underline hover:text-foreground hover:underline"
+          >
+            <span>新建测试任务</span>
+            <PlusIcon className="size-4 shrink-0" aria-hidden="true" />
+          </RouterNavigationLink>
+        </section>
+
+        <section className="m-0 px-3 py-2.5">
+          <h3 className="mb-1 text-[14px] leading-[21px] font-medium text-muted-foreground">
+            最近报告
+          </h3>
+          <div className="flex py-1">
+            {props.latestReport ? (
+              <RouterNavigationLink
+                to={`/reports/${props.latestReport.id}`}
+                className="block min-w-0 max-w-full truncate text-[14px] leading-5 font-medium text-foreground no-underline hover:underline"
+              >
+                {props.latestReport.taskName}
+              </RouterNavigationLink>
+            ) : (
+              <span className="truncate text-[14px] leading-5 text-muted-foreground">
+                {props.loaded ? '暂无测试报告' : '正在读取报告'}
+              </span>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function FlowCompactArrow() {
+  return (
+    <div className="flex justify-center py-0.5" aria-hidden="true">
+      <ArrowDownIcon className="size-4 text-(--cf-neutral-400)" />
+    </div>
+  )
+}
+
+function formatRelativeTime(value: string | null | undefined): string {
+  if (!value) return '尚未运行'
+  const timestamp = new Date(value).getTime()
+  if (Number.isNaN(timestamp)) return '-'
+
+  const elapsed = Date.now() - timestamp
+  if (elapsed < 0) return formatDate(value)
+  if (elapsed < 60_000) return '刚刚'
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)} 分钟前`
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)} 小时前`
+  return formatDate(value)
+}
+
+function SectionLink(props: {
+  readonly to: string
+  readonly children: ReactNode
+}) {
+  return (
+    <RouterNavigationLink
+      to={props.to}
+      className="inline-flex shrink-0 items-center gap-1 rounded-sm text-ui-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {props.children}
+      <ArrowUpRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
+    </RouterNavigationLink>
+  )
+}
+
+function PrimaryLink(props: {
+  readonly to: string
+  readonly children: ReactNode
+}) {
+  return (
+    <RouterNavigationLink
+      to={props.to}
+      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-(--radius-ui-md) bg-foreground px-3 text-ui-xs font-medium text-background outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      {props.children}
+      <ArrowUpRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
+    </RouterNavigationLink>
+  )
+}
+
+function OverviewMetric(props: {
+  readonly label: string
+  readonly value: ReactNode
+  readonly detail?: ReactNode
+}) {
+  return (
+    <div className="min-w-0 bg-card px-4 py-3.5">
+      <dt className="truncate text-ui-2xs font-medium text-muted-foreground">
+        {props.label}
+      </dt>
+      <dd className="mt-1 min-w-0">
+        <span className="block truncate text-ui-lg font-semibold tracking-[-0.01em] text-foreground tabular-nums">
+          {props.value}
+        </span>
+        {props.detail ? (
+          <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
+            {props.detail}
+          </span>
+        ) : null}
+      </dd>
+    </div>
+  )
+}
+
+function RecentRunsCard(props: {
+  readonly runs: readonly TestRunView[]
+  readonly loaded: boolean
+}) {
+  const sortedRuns = [...props.runs].sort((left, right) => {
+    const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
+    const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
+    return rightTime - leftTime
+  })
+  const focusRun = sortedRuns.find((run) => isRunActive(run.status)) ?? sortedRuns[0] ?? null
+  const otherRuns = focusRun === null
+    ? []
+    : sortedRuns.filter((run) => run.id !== focusRun.id).slice(0, 2)
+
+  return (
+    <SurfaceCard
+      title="最近测试"
+      description="最近一次运行结果与关键性能"
+      actions={<SectionLink to="/reports">全部报告</SectionLink>}
+      bodyClassName="p-0"
+      className="h-full"
+    >
+      {!props.loaded ? (
+        <div className="flex min-h-[228px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
+          正在读取测试报告...
+        </div>
+      ) : focusRun === null ? (
+        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
+            <PlayIcon className="size-4" aria-hidden="true" />
+          </span>
+          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">还没有测试报告</h3>
+          <p className="mt-1 max-w-[320px] text-ui-xs leading-5 text-muted-foreground">
+            <span className="block sm:inline">运行测试任务后，</span>
+            <span className="block sm:inline">这里会汇总成功率、延迟、生成速度和吞吐速度。</span>
+          </p>
+          <div className="mt-4">
+            <PrimaryLink to="/tasks">前往测试任务</PrimaryLink>
+          </div>
+        </div>
+      ) : (
+        <>
+          <RouterNavigationLink
+            to={`/reports/${focusRun.id}`}
+            className="group block min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <div className="flex min-w-0 items-start justify-between gap-4 px-4 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <StatusText
+                    tone={statusTone(focusRun.status)}
+                    emphasize={statusTone(focusRun.status) === 'danger'}
+                  >
+                    {runStatusLabel(focusRun.status)}
+                  </StatusText>
+                  {focusRun.summary.turbo?.enabled ? (
+                    <Badge variant="warning">Turbo</Badge>
+                  ) : null}
+                  <span className="text-ui-2xs text-muted-foreground">
+                    {runTriggerLabel(focusRun.trigger)}
+                    {' · '}
+                    {formatRelativeTime(focusRun.startedTime ?? focusRun.createdTime)}
+                  </span>
+                </div>
+                <h3 className="mt-2 truncate text-ui-lg font-semibold text-foreground transition-colors group-hover:text-foreground">
+                  {focusRun.taskName}
+                </h3>
+                <p className="mt-0.5 truncate text-ui-xs text-muted-foreground">
+                  {focusRun.gatewayName}
+                  {' · '}
+                  {focusRun.summary.total} 次测试请求
+                  {' · '}
+                  耗时 {formatDuration(focusRun.summary.durationMs)}
+                </p>
+              </div>
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors group-hover:bg-(--cf-surface-hover) group-hover:text-foreground">
+                <ArrowUpRightIcon className="size-4" aria-hidden="true" />
+              </span>
+            </div>
+
+            <dl className="grid grid-cols-2 gap-px border-t border-(--cf-line) bg-(--cf-line) sm:grid-cols-4">
+              <OverviewMetric
+                label="请求结果"
+                value={`${focusRun.summary.success} / ${focusRun.summary.total}`}
+                detail={focusRun.summary.total === 0
+                  ? '暂无正式请求'
+                  : `成功率 ${formatPercent(focusRun.summary.success / focusRun.summary.total)}`}
+              />
+              <OverviewMetric
+                label="平均吞吐速度"
+                value={formatSpeed(focusRun.summary.throughputSpeedAvg)}
+                detail={`请求吞吐 ${formatNumber(focusRun.summary.requestsPerSecond, 2)} req/s`}
+              />
+              <OverviewMetric
+                label="网关自身延迟"
+                value={formatMs(focusRun.summary.gatewayLatencyAvgMs)}
+                detail="已扣除模拟响应与基础探测"
+              />
+              <OverviewMetric
+                label="平均生成速度"
+                value={formatSpeed(focusRun.summary.generationSpeedAvg)}
+                detail="模型生成阶段速度"
+              />
+            </dl>
+
+            {focusRun.summary.turbo?.enabled ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5 text-ui-xs">
+                <span className="font-medium text-foreground">Turbo 阶梯压测</span>
+                <span className="text-muted-foreground">
+                  最大稳定并发
+                  {' '}
+                  <strong className="font-medium text-foreground tabular-nums">
+                    {focusRun.summary.turbo.maxStableConcurrency ?? '—'}
+                  </strong>
+                </span>
+                <span className="text-muted-foreground">
+                  峰值吞吐
+                  {' '}
+                  <strong className="font-medium text-foreground tabular-nums">
+                    {formatSpeed(focusRun.summary.turbo.peakThroughputSpeed)}
+                  </strong>
+                </span>
+              </div>
+            ) : null}
+          </RouterNavigationLink>
+
+          {otherRuns.length > 0 ? (
+            <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
+              {otherRuns.map((run) => (
+                <RouterNavigationLink
+                  key={run.id}
+                  to={`/reports/${run.id}`}
+                  className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <StatusText
+                    tone={statusTone(run.status)}
+                    emphasize={statusTone(run.status) === 'danger'}
+                    className="w-[64px] shrink-0"
+                  >
+                    {runStatusLabel(run.status)}
+                  </StatusText>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ui-xs font-medium text-foreground">
+                      {run.taskName}
+                    </span>
+                    <span className="block truncate text-ui-2xs text-muted-foreground">
+                      {run.gatewayName}
+                      {' · '}
+                      {formatRelativeTime(run.startedTime ?? run.createdTime)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right text-ui-xs font-medium text-foreground tabular-nums">
+                    {formatSpeed(run.summary.throughputSpeedAvg)}
+                  </span>
+                  <ArrowUpRightIcon
+                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                    aria-hidden="true"
+                  />
+                </RouterNavigationLink>
+              ))}
+            </div>
+          ) : null}
+        </>
+      )}
+    </SurfaceCard>
+  )
+}
+
+function monitorAttentionRank(monitor: MonitorView): number {
+  if (!monitor.enabled) return 4
+  const status = monitor.lastStatus?.toLowerCase()
+  if (status === 'failed' || status === 'error') return 0
+  if (status === null) return 2
+  if (status === 'success' || status === 'ok') return 1
+  return 3
+}
+
+function MonitorHealthCard(props: {
+  readonly monitors: readonly MonitorView[]
+  readonly loaded: boolean
+  readonly successCount: number
+  readonly sampleTotal: number
+  readonly successRate: number | null
+  readonly gatewayLatencyAverage: number | null
+}) {
+  const enabledMonitors = props.monitors.filter((monitor) => monitor.enabled)
+  const visibleMonitors = [...props.monitors]
+    .sort((left, right) => {
+      const rankDifference = monitorAttentionRank(left) - monitorAttentionRank(right)
+      if (rankDifference !== 0) return rankDifference
+      const leftTime = new Date(left.lastSampleTime ?? left.updatedTime).getTime()
+      const rightTime = new Date(right.lastSampleTime ?? right.updatedTime).getTime()
+      return rightTime - leftTime
+    })
+    .slice(0, 3)
+
+  return (
+    <SurfaceCard
+      title="实时监控"
+      description="持续采样与异常状态"
+      actions={<SectionLink to="/monitors">管理监控</SectionLink>}
+      bodyClassName="p-0"
+      className="h-full"
+    >
+      {!props.loaded ? (
+        <div className="flex min-h-[228px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
+          正在读取监控状态...
+        </div>
+      ) : props.monitors.length === 0 ? (
+        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
+            <RadioTowerIcon className="size-4" aria-hidden="true" />
+          </span>
+          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">持续监控尚未开始</h3>
+          <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
+            <span className="block sm:inline">启用后按固定间隔采样，持续记录</span>
+            <span className="block sm:inline">成功率、延迟与最近状态。</span>
+          </p>
+          <div className="mt-4">
+            <PrimaryLink to="/monitors">配置实时监控</PrimaryLink>
+          </div>
+        </div>
+      ) : enabledMonitors.length === 0 ? (
+        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
+            <RadioTowerIcon className="size-4" aria-hidden="true" />
+          </span>
+          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">暂时没有启用中的监控</h3>
+          <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
+            <span className="block sm:inline">
+              已有 {props.monitors.length} 个监控处于停用状态，
+            </span>
+            <span className="block sm:inline">启用后才会开始采样。</span>
+          </p>
+          <div className="mt-4">
+            <PrimaryLink to="/monitors">查看全部监控</PrimaryLink>
+          </div>
+        </div>
+      ) : (
+        <>
+          <dl className="grid grid-cols-1 gap-px bg-(--cf-line) sm:grid-cols-3">
+            <OverviewMetric
+              label="启用监控"
+              value={`${enabledMonitors.length} / ${props.monitors.length}`}
+              detail={`${enabledMonitors.length} 个正在持续采样`}
+            />
+            <OverviewMetric
+              label="采样成功率"
+              value={formatPercent(props.successRate)}
+              detail={props.sampleTotal === 0
+                ? '等待首次采样'
+                : `${props.successCount} / ${props.sampleTotal} 次成功`}
+            />
+            <OverviewMetric
+              label="平均网关延迟"
+              value={formatMs(props.gatewayLatencyAverage)}
+              detail="按成功样本加权"
+            />
+          </dl>
+
+          <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
+            {visibleMonitors.map((monitor) => {
+              const tone = monitor.enabled
+                ? monitor.lastStatus === null
+                  ? 'neutral'
+                  : statusTone(monitor.lastStatus)
+                : 'neutral'
+
+              return (
+                <RouterNavigationLink
+                  key={monitor.id}
+                  to={`/monitors/${monitor.id}`}
+                  className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-ui-xs font-medium text-foreground">
+                        {monitor.name}
+                      </span>
+                      <StatusText tone={tone} emphasize={tone === 'danger'}>
+                        {monitorStatusLabel(monitor.lastStatus, monitor.enabled)}
+                      </StatusText>
+                    </span>
+                    <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
+                      {monitor.gatewayName}
+                      {' · '}
+                      {monitor.model}
+                      {' · '}
+                      {formatRelativeTime(monitor.lastSampleTime)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block text-ui-xs font-medium text-foreground tabular-nums">
+                      {formatMs(monitor.summary.gatewayLatencyAvgMs)}
+                    </span>
+                    <span className="block text-ui-2xs text-muted-foreground tabular-nums">
+                      {monitor.summary.total === 0
+                        ? '暂无样本'
+                        : `${monitor.summary.success}/${monitor.summary.total} 成功`}
+                    </span>
+                  </span>
+                  <ArrowUpRightIcon
+                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                    aria-hidden="true"
+                  />
+                </RouterNavigationLink>
+              )
+            })}
+          </div>
+
+          {props.monitors.length > visibleMonitors.length ? (
+            <div className="border-t border-(--cf-line) px-4 py-2.5 text-right">
+              <SectionLink to="/monitors">
+                查看其余 {props.monitors.length - visibleMonitors.length} 个监控
+              </SectionLink>
+            </div>
+          ) : null}
+        </>
+      )}
+    </SurfaceCard>
+  )
+}
+
+function OnboardingCard(props: {
+  readonly gatewayComplete: boolean
+  readonly dataComplete: boolean
+  readonly validationComplete: boolean
+}) {
+  const steps = [
+    {
+      title: '接入被测网关',
+      detail: ['把网关的 AI 上游地址改为 MimicAI', '登记网关地址；需要时填写 API Key'],
+      action: props.gatewayComplete ? '查看网关' : '添加网关',
+      complete: props.gatewayComplete,
+      to: '/gateways',
+    },
+    {
+      title: '选择测试数据',
+      detail: ['安装现成数据，或上传真实请求与响应', 'MimicAI 会按这些数据返回模拟结果'],
+      action: props.dataComplete ? '管理数据' : '选择数据',
+      complete: props.dataComplete,
+      to: '/datasets',
+    },
+    {
+      title: '创建并运行测试',
+      detail: ['选择网关和测试数据，创建测试任务', '在报告里查看成功率、延迟和速度'],
+      action: props.validationComplete ? '新建任务' : '开始测试',
+      complete: props.validationComplete,
+      to: '/tasks',
+    },
+  ] as const
+  const completedCount = steps.filter((step) => step.complete).length
+  const allComplete = completedCount === steps.length
+
+  return (
+    <SurfaceCard
+      title="接入教程"
+      description="3 步开始测试你的网关"
+      bodyClassName="flex min-h-0 flex-1 flex-col p-0"
+      className="h-full"
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5">
+        <span className="text-ui-2xs text-muted-foreground">准备进度</span>
+        <span className="inline-flex items-center gap-1.5 text-ui-2xs font-medium text-foreground tabular-nums">
+          {allComplete ? (
+            <span className="size-1.5 rounded-full bg-(--cf-success)" aria-hidden="true" />
+          ) : null}
+          {allComplete ? '已就绪' : `已完成 ${completedCount} / ${steps.length}`}
+        </span>
+      </div>
+
+      <ol className="flex min-h-0 flex-1 flex-col divide-y divide-(--cf-line)">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex min-h-[72px] flex-1">
+            <RouterNavigationLink
+              to={step.to}
+              className="group flex h-full w-full min-w-0 items-center gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span
+                className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none tabular-nums ${
+                  step.complete
+                    ? 'bg-(--cf-success-soft) text-(--cf-success)'
+                    : 'bg-(--cf-surface-recessed) text-muted-foreground shadow-[0_0_0_1px_var(--cf-line)]'
+                }`}
+              >
+                {step.complete ? (
+                  <CheckIcon className="size-3" strokeWidth={2.5} aria-hidden="true" />
+                ) : (
+                  index + 1
+                )}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-ui-sm font-medium text-foreground">
+                  {step.title}
+                </span>
+                <span className="mt-1 block space-y-0.5 text-ui-xs leading-5 text-muted-foreground">
+                  {step.detail.map((line) => (
+                    <span key={line} className="block">
+                      {line}
+                    </span>
+                  ))}
+                </span>
+              </span>
+              <span className="shrink-0 text-ui-2xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                {step.action}
+              </span>
+              <ArrowUpRightIcon
+                className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                aria-hidden="true"
+              />
+            </RouterNavigationLink>
+          </li>
+        ))}
+      </ol>
+    </SurfaceCard>
+  )
+}
+
 export function OverviewPage() {
-  const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { monitors, gateways, tasks, reports, datasets } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
+  const [flowScale, setFlowScale] = useState(1)
+  const flowCanvasRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     void Promise.allSettled([
@@ -128,6 +773,21 @@ export function OverviewPage() {
       mimicaiService.loadDatasets(),
     ])
   }, [mimicaiService])
+
+  useLayoutEffect(() => {
+    const element = flowCanvasRef.current
+    if (element === null) return
+
+    const updateScale = () => {
+      if (element.clientWidth === 0) return
+      setFlowScale(Math.min(1, element.clientWidth / FLOW_CANVAS_WIDTH))
+    }
+
+    updateScale()
+    const observer = new ResizeObserver(updateScale)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
 
   async function refresh() {
     setRefreshing(true)
@@ -144,32 +804,49 @@ export function OverviewPage() {
     }
   }
 
-  const enabledMonitors = monitors.monitors.filter((monitor) => monitor.enabled)
   const sampleTotal = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.total, 0)
   const sampleSuccess = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.success, 0)
-  const sampleFailed = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.failed, 0)
   const monitorSuccessRate = sampleTotal === 0 ? null : sampleSuccess / sampleTotal
   const gatewayLatencyAverage = weightedAverage(
     monitors.monitors,
     (monitor) => monitor.summary.gatewayLatencyAvgMs,
     (monitor) => monitor.summary.success,
   )
-  const generationSpeedAverage = weightedAverage(
-    monitors.monitors,
-    (monitor) => monitor.summary.generationSpeedAvg,
-    (monitor) => monitor.summary.success,
-  )
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length
+  const gatewayCount = gateways.gateways.length
+  const endpointCount = gateways.gateways.reduce(
+    (sum, gateway) => sum + gateway.endpoints.length,
+    0,
+  )
+  const configuredGatewayCount = gateways.gateways.filter((gateway) => gateway.apiKeySet).length
+  const latestReport = [...reports.runs]
+    .sort((left, right) => {
+      const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
+      const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
+      return rightTime - leftTime
+    })[0] ?? null
   const hasPartialError = monitors.error !== null
     || gateways.error !== null
     || tasks.error !== null
     || reports.error !== null
     || datasets.error !== null
+  const gatewayReady = gateways.loaded && gatewayCount > 0 && endpointCount > 0
+  const flowDescription = !gateways.loaded
+    ? '正在读取网关设置。'
+    : gatewayCount === 0
+      ? '先在「网关管理」添加被测网关。'
+      : endpointCount === 0
+        ? '网关已添加，还需配置至少 1 个接口地址。'
+        : tasks.loaded && tasks.tasks.length === 0
+          ? '网关已就绪，创建一个测试任务即可开始。'
+          : `已有 ${gatewayCount} 个被测网关，配置了 ${endpointCount} 个接口。`
+  const dataReady = datasets.loaded && (installedDatasets ?? 0) > 0
+  const validationReady = reports.loaded && reports.runs.length > 0
 
   return (
     <ManageContent
       title="概览"
-      description="查看测试与实时监控状态，并快速把目标网关接入 MimicAI 测试链路。"
+      description="查看测试与监控结果，按步骤接入你的 AI 网关。"
       toolbar={(
         <Button
           type="button"
@@ -190,249 +867,194 @@ export function OverviewPage() {
         </Alert>
       ) : null}
 
-      <StatGroup columns={4}>
-        <Stat
-          label="启用监控"
-          value={monitors.loaded ? `${enabledMonitors.length}/${monitors.monitors.length}` : '-'}
-          hint={monitors.loaded
-            ? `${enabledMonitors.length} 个按固定间隔持续采样`
-            : '等待加载实时监控'}
-          icon={RadioTowerIcon}
-          onClick={() => navigate({ to: '/monitors' })}
-        />
-        <Stat
-          label="窗口内样本"
-          value={monitors.loaded ? sampleTotal : '-'}
-          hint={monitors.loaded
-            ? `成功 ${sampleSuccess} · 失败 ${sampleFailed}`
-            : '按各监控配置的窗口汇总'}
-          icon={ActivityIcon}
-          onClick={() => navigate({ to: '/monitors' })}
-        />
-        <Stat
-          label="监控成功率"
-          value={formatPercent(monitorSuccessRate)}
-          hint={sampleTotal === 0 ? '等待监控采样' : `最近 ${sampleTotal} 次正式采样`}
-          tone={sampleFailed > 0 ? 'warning' : sampleTotal > 0 ? 'success' : 'default'}
-          icon={CheckCircle2Icon}
-          onClick={() => navigate({ to: '/monitors' })}
-        />
-        <Stat
-          label="平均网关延迟"
-          value={formatMs(gatewayLatencyAverage)}
-          hint={sampleSuccess === 0
-            ? '等待成功样本'
-            : `加权生成速度 ${formatSpeed(generationSpeedAverage)}`}
-          icon={TimerIcon}
-          onClick={() => navigate({ to: '/monitors' })}
-        />
-      </StatGroup>
-
-      <SurfaceCard
-        title="接入自己的网关"
-        description="目标网关作为被测链路，MimicAI 作为固定节奏的上游"
-        bodyClassName="space-y-6 p-4 sm:p-5"
-      >
-        <section className="min-w-0 space-y-3">
-          <div>
-            <h3 className="text-ui-sm font-semibold text-foreground">MimicAI 如何完成一次测试</h3>
-            <p className="mt-0.5 text-ui-xs text-muted-foreground">
-              请求会完整经过目标网关；MimicAI 记录逐请求数据，并在报告和监控中扣除自身注入的延迟与基础链路耗时。
-            </p>
-          </div>
-
-          <ol className="grid gap-1.5 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-stretch lg:gap-2">
-            {FLOW_STEPS.map((step, index) => {
-              const Icon = step.icon
-              return (
-                <Fragment key={step.title}>
-                  <li className="min-w-0 rounded-(--radius-ui-md) bg-muted px-3 py-2.5">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                      <span className="min-w-0 truncate text-ui-xs font-semibold text-foreground">
-                        {step.title}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-ui-2xs leading-4 text-muted-foreground">
-                      {step.description}
-                    </p>
-                  </li>
-                  {index < FLOW_STEPS.length - 1 ? (
-                    <li aria-hidden="true" className="flex items-center justify-center text-muted-foreground">
-                      <ArrowRightIcon className="size-3.5 rotate-90 lg:rotate-0" />
-                    </li>
-                  ) : null}
-                </Fragment>
-              )
-            })}
-          </ol>
-
-          <div className="rounded-(--radius-ui-md) bg-muted/55 px-3 py-2.5 text-ui-xs leading-5 text-muted-foreground">
-            基础延迟探测不增加空接口：MimicAI 在正式协议入口收到{' '}
-            <code className="font-mono text-foreground">x-mimicai-baseline: 1</code>{' '}
-            后立即返回合法的最小响应，目标网关不需要额外适配路径。
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div className="min-w-0 rounded-(--radius-ui-md) bg-muted/40 px-3 py-2.5">
-              <div className="flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
-                <ListChecksIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                固定测试任务
-              </div>
-              <p className="mt-1 text-ui-2xs leading-4 text-muted-foreground">
-                按并发与固定请求数发起测试，逐请求实时落库，可导出 Markdown 报告与 CSV 原始数据。
-              </p>
+      {/* Dock the guide on wide screens; narrower screens stack it below the flow. */}
+      <div className="grid min-w-0 gap-3 min-[1520px]:grid-cols-[minmax(0,1fr)_380px] min-[1600px]:grid-cols-[minmax(0,1fr)_420px]">
+        <SurfaceCard
+          aria-label="测试链路"
+          title="测试链路"
+          description={flowDescription}
+          actions={(
+            <div className="flex items-center gap-3">
+              <StatusText tone={gatewayReady ? 'success' : gateways.loaded ? 'warning' : 'neutral'}>
+                {gatewayReady ? '网关已就绪' : gateways.loaded ? '等待配置' : '正在加载'}
+              </StatusText>
+              <SectionLink to="/gateways">管理网关</SectionLink>
             </div>
-            <div className="min-w-0 rounded-(--radius-ui-md) bg-muted/40 px-3 py-2.5">
-              <div className="flex items-center gap-1.5 text-ui-xs font-semibold text-foreground">
-                <RadioTowerIcon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                实时监控
-              </div>
-              <p className="mt-1 text-ui-2xs leading-4 text-muted-foreground">
-                按均匀时间网格持续发送单请求，滚动统计最近 n 天表现，不补发停机期间的积压请求。
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-          <section className="min-w-0 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-(--radius-ui-md) bg-muted text-muted-foreground">
-                <ServerIcon className="size-3.5" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-ui-sm font-semibold text-foreground">网关上游地址</h3>
-                <p className="text-ui-xs text-muted-foreground">将目标网关的上游 base URL 改为以下地址。</p>
-              </div>
-            </div>
-
-            <div className="divide-y divide-border rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/35">
-              {UPSTREAM_ADDRESSES.map((item) => (
-                <div key={item.label} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <div className="text-ui-2xs text-muted-foreground">{item.label}</div>
-                    <code className="mt-0.5 block truncate font-mono text-ui-sm font-medium text-foreground" title={item.value}>
-                      {item.value}
-                    </code>
-                    <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">{item.hint}</div>
-                  </div>
-                  <CopyButton
-                    value={item.value}
-                    iconOnly
-                    variant="ghost"
-                    size="icon-xs"
-                    label={`复制${item.label}地址`}
+          )}
+          bodyClassName="p-0"
+          className="h-full"
+        >
+          <div
+            className="group isolate min-w-0 px-4 py-4 min-[1440px]:min-h-[360px] min-[1440px]:py-12"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 46%, transparent) 1px, transparent 1.25px)',
+              backgroundSize: '18px 18px',
+              backgroundPosition: 'center',
+            }}
+          >
+            <div
+              ref={flowCanvasRef}
+              className="mx-auto hidden w-full max-w-[958px] min-[1440px]:block"
+            >
+              <div
+                className="relative mx-auto"
+                style={{
+                  width: FLOW_CANVAS_WIDTH * flowScale,
+                  height: FLOW_CANVAS_HEIGHT * flowScale,
+                }}
+              >
+                <div
+                  className="absolute top-0 left-0 h-[182px] w-[958px] origin-top-left"
+                  style={{ transform: `scale(${flowScale})` }}
+                >
+            <svg
+              className="pointer-events-none absolute inset-0 overflow-visible"
+              style={{ color: 'var(--cf-neutral-400)' }}
+              width={FLOW_CANVAS_WIDTH}
+              height={FLOW_CANVAS_HEIGHT}
+              viewBox={`0 0 ${FLOW_CANVAS_WIDTH} ${FLOW_CANVAS_HEIGHT}`}
+              fill="none"
+              aria-hidden="true"
+            >
+              <defs>
+                <marker
+                  id="overview-flow-arrow"
+                  markerWidth="8"
+                  markerHeight="8"
+                  refX="0"
+                  refY="4"
+                  orient="auto"
+                  markerUnits="userSpaceOnUse"
+                >
+                  <path
+                    d="M 0,1.5 Q 0,0 1.5,0 Q 3.5,1 5.8,3.2 Q 6.5,4 5.8,4.8 Q 3.5,7 1.5,8 Q 0,8 0,6.5 Z"
+                    fill="currentColor"
                   />
-                </div>
-              ))}
-            </div>
-          </section>
+                </marker>
+              </defs>
+              <path
+                d="M 252 21 L 306 21"
+                stroke="currentColor"
+                strokeWidth="2"
+                markerEnd="url(#overview-flow-arrow)"
+              />
+              <path
+                d="M 252 87 L 278 87 Q 286 87 286 79 L 286 29 Q 286 21 294 21 L 306 21"
+                stroke="currentColor"
+                strokeWidth="2"
+                markerEnd="url(#overview-flow-arrow)"
+              />
+              <path
+                d="M 252 153 L 278 153 Q 286 153 286 145 L 286 29 Q 286 21 294 21 L 306 21"
+                stroke="currentColor"
+                strokeWidth="2"
+                markerEnd="url(#overview-flow-arrow)"
+              />
+              <path
+                d="M 594 21 L 638 21"
+                stroke="currentColor"
+                strokeWidth="2"
+                markerEnd="url(#overview-flow-arrow)"
+              />
+            </svg>
 
-          <section className="min-w-0 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-(--radius-ui-md) bg-muted text-muted-foreground">
-                <PlayIcon className="size-3.5" />
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-ui-sm font-semibold text-foreground">测试任务指向网关</h3>
-                <p className="text-ui-xs text-muted-foreground">任务中的目标网关填写被测网关地址，而不是 MimicAI。</p>
+            <FlowInputNode
+              to="/tasks"
+              title="测试任务"
+              count={tasks.loaded ? tasks.tasks.length : '—'}
+              emphasized={tasks.loaded && tasks.tasks.length > 0}
+              className="absolute top-0 left-0 z-10 -mt-1 !w-[252px]"
+            />
+            <FlowInputNode
+              to="/monitors"
+              title="实时监控"
+              count={monitors.loaded ? monitors.monitors.length : '—'}
+              emphasized={monitors.loaded && monitors.monitors.length > 0}
+              className="absolute top-[66px] left-0 z-10 -mt-1 !w-[252px]"
+            />
+            <FlowInputNode
+              to="/datasets"
+              title="测试数据"
+              count={datasets.loaded ? (installedDatasets ?? 0) : '—'}
+              emphasized={datasets.loaded && (installedDatasets ?? 0) > 0}
+              className="absolute top-[132px] left-0 z-10 -mt-1 !w-[252px]"
+            />
+
+            <FlowGatewayNode
+              loaded={gateways.loaded}
+              gatewayCount={gatewayCount}
+              endpointCount={endpointCount}
+              configuredCount={configuredGatewayCount}
+              className="absolute top-0 left-[314px] z-10 -mt-1 !w-[280px]"
+            />
+
+            <FlowOutputNode
+              loaded={reports.loaded}
+              reportCount={reports.runs.length}
+              latestReport={latestReport}
+              className="absolute top-0 left-[646px] z-10 -mt-1 !w-[312px]"
+            />
+                </div>
               </div>
             </div>
 
-            <Alert variant="muted" className="h-auto">
-              <AlertTitle>转发约束</AlertTitle>
-              <AlertDescription>
-                保留 <code className="font-mono">x-mimicai-profile</code>、{' '}
-                <code className="font-mono">x-mimicai-cassette</code> 等请求头。基础延迟探测复用当前协议路径，
-                通过 <code className="font-mono">x-mimicai-baseline: 1</code> 立即返回合法最小响应，不需要额外的空接口。
-              </AlertDescription>
-            </Alert>
-          </section>
-        </div>
-
-        <section className="border-t border-border pt-5">
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-ui-sm font-semibold text-foreground">接入流程</h3>
-              <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                从接入网关到固定任务或持续监控，按步骤建立可重复的测试链路。
-              </p>
+            <div className="mx-auto grid w-full max-w-[360px] min-[1440px]:hidden">
+              <div className="grid gap-2">
+                <FlowInputNode
+                  to="/tasks"
+                  title="测试任务"
+                  count={tasks.loaded ? tasks.tasks.length : '—'}
+                  emphasized={tasks.loaded && tasks.tasks.length > 0}
+                />
+                <FlowInputNode
+                  to="/monitors"
+                  title="实时监控"
+                  count={monitors.loaded ? monitors.monitors.length : '—'}
+                  emphasized={monitors.loaded && monitors.monitors.length > 0}
+                />
+                <FlowInputNode
+                  to="/datasets"
+                  title="测试数据"
+                  count={datasets.loaded ? (installedDatasets ?? 0) : '—'}
+                  emphasized={datasets.loaded && (installedDatasets ?? 0) > 0}
+                />
+              </div>
+              <FlowCompactArrow />
+              <FlowGatewayNode
+                loaded={gateways.loaded}
+                gatewayCount={gatewayCount}
+                endpointCount={endpointCount}
+                configuredCount={configuredGatewayCount}
+              />
+              <FlowCompactArrow />
+              <FlowOutputNode
+                loaded={reports.loaded}
+                reportCount={reports.runs.length}
+                latestReport={latestReport}
+              />
             </div>
-            <Button asChild size="sm">
-              <RouterNavigationLink to="/tasks">
-                新建测试任务
-                <ArrowRightIcon />
-              </RouterNavigationLink>
-            </Button>
           </div>
+        </SurfaceCard>
 
-          <ol className="grid gap-x-5 gap-y-4 sm:grid-cols-2 xl:grid-cols-5">
-            {SETUP_STEPS.map((step, index) => (
-              <li key={step.title} className="min-w-0 border-t border-border pt-3">
-                <div className="flex items-center gap-2">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[0.6875rem] font-semibold text-muted-foreground">
-                    {index + 1}
-                  </span>
-                  <h4 className="min-w-0 truncate text-ui-sm font-medium text-foreground">{step.title}</h4>
-                </div>
-                <p className="mt-1.5 min-h-10 text-ui-xs leading-5 text-muted-foreground">{step.description}</p>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                  {step.links.map((link) => (
-                    <RouterNavigationLink
-                      key={link.to}
-                      to={link.to}
-                      className="inline-flex items-center gap-1 text-ui-xs font-medium text-(--cf-primary) outline-none transition-colors hover:underline focus-visible:rounded-(--radius-ui-xs) focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      {link.label}
-                      <ArrowRightIcon className="size-3" aria-hidden="true" />
-                    </RouterNavigationLink>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </SurfaceCard>
+        <OnboardingCard
+          gatewayComplete={gatewayReady}
+          dataComplete={dataReady}
+          validationComplete={validationReady}
+        />
+      </div>
 
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-ui-sm font-semibold text-foreground">测试资源</h2>
-          <p className="mt-0.5 text-ui-xs text-muted-foreground">点击指标进入对应的管理页面。</p>
-        </div>
-        <StatGroup columns={4}>
-          <Stat
-            label="目标网关"
-            value={gateways.loaded ? gateways.gateways.length : '-'}
-            hint="统一维护名称、协议入口与加密鉴权"
-            icon={ServerIcon}
-            onClick={() => navigate({ to: '/gateways' })}
-          />
-          <Stat
-            label="测试任务"
-            value={tasks.loaded ? tasks.tasks.length : '-'}
-            hint="已有任务"
-            icon={ListChecksIcon}
-            onClick={() => navigate({ to: '/tasks' })}
-          />
-          <Stat
-            label="测试报告"
-            value={reports.loaded ? reports.runs.length : '-'}
-            hint="历史运行"
-            icon={PlayIcon}
-            onClick={() => navigate({ to: '/reports' })}
-          />
-          <Stat
-            label="已安装数据"
-            value={datasets.loaded ? (installedDatasets ?? 0) : '-'}
-            hint={datasets.data === null
-              ? '等待加载'
-              : `共 ${datasets.data.list.length} 个可用 · 时延预设 ${tasks.profiles.length} 个`}
-            icon={DatabaseIcon}
-            onClick={() => navigate({ to: '/datasets' })}
-          />
-        </StatGroup>
-      </section>
+      <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
+        <RecentRunsCard runs={reports.runs} loaded={reports.loaded} />
+        <MonitorHealthCard
+          monitors={monitors.monitors}
+          loaded={monitors.loaded}
+          successCount={sampleSuccess}
+          sampleTotal={sampleTotal}
+          successRate={monitorSuccessRate}
+          gatewayLatencyAverage={gatewayLatencyAverage}
+        />
+      </div>
     </ManageContent>
   )
 }

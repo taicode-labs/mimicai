@@ -2,19 +2,21 @@ import { CopyIcon, ListChecksIcon, PencilIcon, PlayIcon, Trash2Icon } from 'luci
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
 import {
-  CassetteReference,
   GatewayReference,
   ProfileReference,
   ProtocolReference,
 } from '@root/base/reference'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { StatusText } from '@root/base/status-text'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
+import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
 import { Badge } from '@taicode/common-web/ui'
 
 import {
   formatDate,
   formatDuration,
   formatMs,
+  formatPercent,
   formatSpeed,
   runStatusLabel,
   statusTone,
@@ -58,25 +60,37 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 200,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[230px] flex-col items-start gap-1">
-          <div className="flex min-w-0 max-w-full items-center gap-1.5">
-            <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
-            {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
-            {row.enabled ? null : <Badge variant="secondary" className="shrink-0">已停用</Badge>}
-          </div>
-          <div className="flex min-w-0 items-center gap-1.5 text-ui-xs text-muted-foreground">
-            {row.lastRunStatus === null ? (
-              <span>尚未运行</span>
-            ) : (
-              <StatusText tone={statusTone(row.lastRunStatus)}>
-                {runStatusLabel(row.lastRunStatus)}
-              </StatusText>
-            )}
-            <span aria-hidden="true">·</span>
-            <span>{taskModeLabel(row.mode)}</span>
-          </div>
+        <div className="flex min-w-0 max-w-[230px] items-center gap-1.5">
+          <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
+          {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
+          {row.turbo ? <Badge variant="warning" className="shrink-0">Turbo</Badge> : null}
+          {row.enabled ? null : <Badge variant="outline" className="shrink-0">已停用</Badge>}
         </div>
       ),
+    },
+    {
+      key: 'mode',
+      header: '模式',
+      minWidth: 92,
+      sortValue: (row) => row.mode,
+      cell: (row) => (
+        <Badge variant={row.mode === 'cron' ? 'info' : row.mode === 'once' ? 'outline' : 'default'}>
+          {taskModeLabel(row.mode)}
+        </Badge>
+      ),
+    },
+    {
+      key: 'status',
+      header: '完成状态',
+      minWidth: 100,
+      sortValue: (row) => row.lastRunStatus ?? '',
+      cell: (row) => row.lastRunStatus === null
+        ? <StatusText tone="neutral">尚未运行</StatusText>
+        : (
+            <StatusText tone={statusTone(row.lastRunStatus)}>
+              {runStatusLabel(row.lastRunStatus)}
+            </StatusText>
+          ),
     },
     {
       key: 'target',
@@ -94,41 +108,59 @@ export function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      key: 'request',
-      header: '请求配置',
-      minWidth: 242,
-      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
+      key: 'protocol',
+      header: '协议',
+      minWidth: 186,
+      sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
-          <div className="flex min-w-0 max-w-[290px] flex-col items-start gap-1">
-            <ProtocolReference
-              protocol={row.protocol}
-              label={protocol?.title}
-              fields={[
-                { label: '模型', value: row.model, mono: true },
+          <ProtocolReference
+            protocol={row.protocol}
+            label={protocol?.title}
+          />
+        )
+      },
+    },
+    {
+      key: 'request',
+      header: '请求配置',
+      minWidth: 104,
+      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
+      cell: (row) => {
+        const requestDefinition = JSON.stringify({
+          model: row.model,
+          stream: row.streaming,
+          prompt: row.prompt,
+          cassette: row.cassetteName,
+        }, null, 2)
+        return (
+          <ReferenceTag
+            neutral
+            mono
+            aria-label={`查看 ${row.name} 的请求配置`}
+            className="h-7 border border-border/70 px-2 transition-colors hover:border-foreground/20 hover:bg-background"
+            detail={{
+              title: row.model,
+              description: '当前任务的模型与请求参数',
+              widthClassName: 'w-96',
+              fields: [
                 { label: '请求路径', value: row.path, mono: true },
                 { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
                 { label: '测试数据', value: row.cassetteName ?? '通用 Prompt', mono: row.cassetteName !== null },
-              ]}
-            />
-            <div className="flex min-w-0 max-w-full items-center gap-1.5">
-              <span
-                className="min-w-0 flex-1 truncate font-mono text-ui-xs text-muted-foreground"
-                title={row.model}
-              >
-                {row.model}
-              </span>
-              <span className="h-3 w-px shrink-0 bg-border" aria-hidden="true" />
-              <div className="max-w-[144px] min-w-0 shrink-0">
-                {row.cassetteName === null ? (
-                  <span className="text-ui-xs text-muted-foreground">通用 Prompt</span>
-                ) : (
-                  <CassetteReference name={row.cassetteName} />
-                )}
-              </div>
-            </div>
-          </div>
+              ],
+              content: (
+                <div>
+                  <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+                  <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
+                    {requestDefinition}
+                  </pre>
+                </div>
+              ),
+            }}
+          >
+            {'{...}'}
+          </ReferenceTag>
         )
       },
     },
@@ -136,15 +168,17 @@ export function TaskTable(props: TaskTableProps) {
       key: 'profile',
       header: '时延预设',
       minWidth: 132,
-      sortValue: (row) => row.profileName ?? '',
-      cell: (row) => row.profileName === null
+      sortValue: (row) => row.timingProfileName ?? '',
+      cell: (row) => row.timingProfileName === null
         ? <span className="text-ui-xs text-muted-foreground">自定义</span>
         : (
             <ProfileReference
-              name={row.profileName}
+              name={row.timingProfileName}
               fields={[
                 { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
+                { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
                 { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed) },
+                { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
               ]}
             />
           ),
@@ -154,14 +188,24 @@ export function TaskTable(props: TaskTableProps) {
       header: '负载',
       align: 'right',
       minWidth: 124,
-      sortValue: (row) => row.totalRequests,
+      sortValue: (row) => row.requestsPerStage,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap">
-          <span className="font-mono text-ui-xs">
-            {row.concurrency} 并发 · {row.totalRequests} 次
-          </span>
-          <span className="text-ui-xs text-muted-foreground">预热 {row.warmupRequests}</span>
-        </div>
+        <ReferenceTag
+          neutral
+          detail={{
+            title: row.turbo ? 'Turbo 阶梯负载' : '固定并发负载',
+            description: row.turbo
+              ? '从起始并发逐级翻倍，吞吐下降或出现失败时停止。'
+              : '按固定并发执行全部正式请求。',
+            fields: [
+              { label: row.turbo ? '起始并发' : '并发数', value: `${row.concurrency}` },
+              { label: row.turbo ? '每级请求' : '总请求数', value: `${row.requestsPerStage} 次` },
+              { label: '预热请求', value: `${row.warmupRequests} 次` },
+            ],
+          }}
+        >
+          {row.turbo ? `${row.concurrency} 起` : `${row.concurrency} 并发`}
+        </ReferenceTag>
       ),
     },
     {

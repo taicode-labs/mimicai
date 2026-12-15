@@ -3,21 +3,22 @@ import { join } from 'node:path'
 
 import { resolveDataDirectory } from '@helpers/data-directory'
 import { sha256Buffer } from '@helpers/dataset'
-import { requestModel } from '@helpers/matcher'
 import { formatSseEvents } from '@helpers/sse'
 import { parseImportEntries } from '@modules/cassette/schema'
 import type { Prisma } from '@prisma/generated/client'
 import type { RuntimeEnv } from '@root/configs/runtime'
+import { requireProtocolAdapter } from '@root/protocols'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
 
-const BUILTIN_CASSETTE_ID = 'openai-chat-tiny'
+export const BUILTIN_SELF_TEST_CASSETTE_ID = 'openai-chat-agent-cache'
 
 /**
- * 自测任务依赖的极小 cassette。
+ * 自测任务依赖的均衡 cassette。
  *
- * 数据来自官方仓库的 `openai-chat-tiny`，避免把请求与响应内容复制进服务源码。
+ * 使用真实 Agent 会话数据，避免把请求与响应内容复制进服务源码，同时给内置任务提供
+ * 足够长的响应生成阶段。
  */
 export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
   name: 'builtin-cassettes',
@@ -37,15 +38,15 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
         sha256: string
       }>
     }
-    const catalogEntry = index.datasets?.find((item) => item.id === BUILTIN_CASSETTE_ID)
+    const catalogEntry = index.datasets?.find((item) => item.id === BUILTIN_SELF_TEST_CASSETTE_ID)
     if (catalogEntry === undefined) {
-      throw new Error(`内置数据索引缺少 ${BUILTIN_CASSETTE_ID}`)
+      throw new Error(`内置数据索引缺少 ${BUILTIN_SELF_TEST_CASSETTE_ID}`)
     }
 
     const bytes = await readFile(join(dataDir, catalogEntry.file))
     const checksum = sha256Buffer(bytes)
     if (checksum !== catalogEntry.sha256.toLowerCase()) {
-      throw new Error(`内置数据 ${BUILTIN_CASSETTE_ID} 校验失败`)
+      throw new Error(`内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 校验失败`)
     }
 
     const file = JSON.parse(bytes.toString('utf8')) as {
@@ -60,13 +61,34 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
       || file.protocol !== catalogEntry.protocol
       || file.version !== catalogEntry.version
     ) {
-      throw new Error(`内置数据 ${BUILTIN_CASSETTE_ID} 的元数据与索引不一致`)
+      throw new Error(`内置数据 ${BUILTIN_SELF_TEST_CASSETTE_ID} 的元数据与索引不一致`)
     }
 
     const parsed = parseImportEntries(file.entries)
-    const models = [...new Set(parsed
-      .map((entry) => requestModel(entry.request.body))
-      .filter((model): model is string => model !== null))]
+    const adapter = requireProtocolAdapter(file.protocol)
+    const enriched = parsed.map((entry) => {
+      const request = adapter.inspectRequest({
+        path: entry.request.path,
+        body: entry.request.body,
+        ...(entry.request.headers === undefined ? {} : { headers: entry.request.headers }),
+      })
+      const response = adapter.parseResponse({
+        streaming: entry.response.stream !== undefined,
+        ...(entry.response.body === undefined ? {} : { body: entry.response.body }),
+        ...(entry.response.stream === undefined ? {} : { stream: entry.response.stream }),
+      })
+      return {
+        ...entry,
+        sessionId: entry.sessionId ?? request.sessionId,
+        usage: entry.usage ?? response.usage,
+        requestModel: request.model,
+      }
+    })
+    const models = [...new Set(
+      enriched
+        .map((entry) => entry.requestModel)
+        .filter((model): model is string => model !== null),
+    )]
     const requestBytes = parsed.reduce((largest, entry) => Math.max(
       largest,
       Buffer.byteLength(
@@ -92,14 +114,14 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
       const data = {
         name: catalogEntry.name,
         description,
-        source: 'builtin',
+        source: 'builtin' as const,
         protocol: catalogEntry.protocol,
         version: catalogEntry.version,
         sha256: checksum,
         requestPath: parsed[0]?.request.path ?? null,
         requestBytes,
         responseBytes,
-        entryCount: parsed.length,
+        entryCount: enriched.length,
         models,
       }
 
@@ -117,13 +139,13 @@ export const builtInCassettesSeed = defineStoreSeed<Database, RuntimeEnv>({
       }
 
       await tx.cassetteEntry.createMany({
-        data: parsed.map((entry, sequence) => ({
+        data: enriched.map((entry, sequence) => ({
           cassetteId,
           sequence,
           sessionId: entry.sessionId,
           requestMethod: entry.request.method,
           requestPath: entry.request.path,
-          requestModel: requestModel(entry.request.body),
+          requestModel: entry.requestModel,
           requestHeaders: (entry.request.headers ?? null) as Prisma.InputJsonValue,
           requestBody: entry.request.body as Prisma.InputJsonValue,
           responseStatus: entry.response.status,

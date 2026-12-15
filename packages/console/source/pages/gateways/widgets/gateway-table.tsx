@@ -2,16 +2,17 @@ import { NetworkIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
 import { DataTable, type DataTableColumn } from '@root/base/data-table'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
 
 import { formatDate } from '@root/format'
 
-import type { GatewayView } from '@root/services/mimicai'
+import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
 
 interface GatewayTableProps {
   readonly gateways: readonly GatewayView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly loading: boolean
   readonly onEdit: (gateway: GatewayView) => void
@@ -20,7 +21,8 @@ interface GatewayTableProps {
 }
 
 export function GatewayTable(props: GatewayTableProps) {
-  const { gateways, totalCount, loading, onEdit, onDelete, onCreate } = props
+  const { gateways, protocols, totalCount, loading, onEdit, onDelete, onCreate } = props
+  const protocolOrder = new Map(protocols.map((protocol, index) => [protocol.id, index]))
 
   const columns: readonly DataTableColumn<GatewayView>[] = [
     {
@@ -35,9 +37,11 @@ export function GatewayTable(props: GatewayTableProps) {
             description={row.description ?? '目标网关引用'}
             fields={[
               { label: '网关标识', value: row.id, mono: true },
-              { label: '协议数量', value: `${row.endpoints.length} 个` },
-              { label: 'API Key', value: row.apiKeySet ? '已配置（不可读取）' : '未配置' },
-              { label: '引用任务', value: `${row.taskCount} 个` },
+              {
+                label: 'MimicAI 上游',
+                value: row.mimicaiBaseUrl ?? '未配置',
+                mono: row.mimicaiBaseUrl !== null,
+              },
             ]}
           />
           {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
@@ -46,35 +50,66 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'endpoints',
-      header: '协议入口',
-      minWidth: 260,
+      header: '支持的协议',
+      minWidth: 340,
       sortValue: (row) => row.endpoints.map((item) => item.protocol).join(','),
       cell: (row) => (
-        <div className="flex max-w-[360px] flex-wrap gap-1.5">
-          {row.endpoints.map((endpoint) => (
-            <ProtocolReference
-              key={endpoint.protocol}
-              protocol={endpoint.protocol}
-              fields={[{ label: '请求地址', value: endpoint.baseUrl, mono: true }]}
-            />
-          ))}
+        <div className="flex max-w-[430px] flex-col items-start gap-1.5">
+          {[...row.endpoints]
+            .sort((left, right) => (
+              (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
+              - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
+            ))
+            .map((endpoint) => (
+              <ProtocolReference
+                key={endpoint.protocol}
+                protocol={endpoint.protocol}
+                fields={[{ label: '请求地址', value: endpoint.baseUrl, mono: true }]}
+              />
+            ))}
         </div>
       ),
     },
     {
+      key: 'model',
+      header: '默认模型',
+      minWidth: 170,
+      sortValue: (row) => row.defaultModel ?? '',
+      cell: (row) => row.defaultModel === null ? (
+        <Badge variant="outline">未配置</Badge>
+      ) : (
+        <span
+          className="block max-w-[180px] truncate font-mono text-ui-xs text-foreground/80"
+          title={row.defaultModel}
+        >
+          {row.defaultModel}
+        </span>
+      ),
+    },
+    {
       key: 'status',
-      header: '接入状态',
-      minWidth: 150,
-      sortValue: (row) => `${row.apiKeySet ? '1' : '0'}:${row.taskCount}`,
+      header: 'API Key',
+      minWidth: 108,
+      sortValue: (row) => row.apiKeySet ? '1' : '0',
       cell: (row) => (
-        <div className="flex min-w-0 flex-col items-start gap-0.5">
-          <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
-            API Key {row.apiKeySet ? '已配置' : '未配置'}
-          </StatusText>
-          <span className="text-ui-xs text-muted-foreground">
-            {row.taskCount} 个任务引用
-          </span>
-        </div>
+        <Badge variant={row.apiKeySet ? 'success' : 'default'}>
+          {row.apiKeySet ? '已配置' : '未配置'}
+        </Badge>
+      ),
+    },
+    {
+      key: 'upstream',
+      header: 'MimicAI 上游',
+      minWidth: 210,
+      defaultHidden: true,
+      sortValue: (row) => row.mimicaiBaseUrl ?? '',
+      cell: (row) => (
+        <span
+          className="block max-w-[220px] truncate font-mono text-ui-xs text-muted-foreground"
+          title={row.mimicaiBaseUrl ?? undefined}
+        >
+          {row.mimicaiBaseUrl ?? '未配置'}
+        </span>
       ),
     },
     {

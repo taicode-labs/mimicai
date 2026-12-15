@@ -1,12 +1,17 @@
+import type { AddressInfo } from 'node:net'
+
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
 describe('encrypted gateway management', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
+  let baseUrl = ''
 
   beforeAll(async () => {
     testApp = await createTestApp()
+    await testApp.app.listen({ port: 0, host: '127.0.0.1' })
+    baseUrl = `http://127.0.0.1:${(testApp.app.server.address() as AddressInfo).port}`
   })
 
   beforeEach(async () => {
@@ -26,6 +31,8 @@ describe('encrypted gateway management', () => {
         name: 'HK 主网关',
         description: '生产链路压测',
         apiKey: secret,
+        mimicaiBaseUrl: 'http://mimicai:8451/',
+        defaultModel: 'mimicai-demo',
         endpoints: [
           { protocol: 'openai-chat', baseUrl: 'https://gateway.example.com/' },
           { protocol: 'anthropic-messages', baseUrl: 'https://gateway.example.com/anthropic' },
@@ -37,8 +44,10 @@ describe('encrypted gateway management', () => {
     expect(view).toMatchObject({
       name: 'HK 主网关',
       apiKeySet: true,
+      mimicaiBaseUrl: 'http://mimicai:8451',
+      defaultModel: 'mimicai-demo',
       endpoints: expect.arrayContaining([
-        { protocol: 'openai-chat', baseUrl: 'https://gateway.example.com' },
+        expect.objectContaining({ protocol: 'openai-chat', baseUrl: 'https://gateway.example.com' }),
       ]),
     })
     expect(view).not.toHaveProperty('apiKey')
@@ -62,10 +71,25 @@ describe('encrypted gateway management', () => {
     const updated = await testApp.app.inject({
       method: 'POST',
       url: '/gateway/update',
-      payload: { gatewayId: view.id, description: '更新描述' },
+      payload: {
+        gatewayId: view.id,
+        description: '更新描述',
+        mimicaiBaseUrl: 'http://host.docker.internal:8451/',
+        defaultModel: 'mimicai-regression',
+      },
     })
     expect(updated.statusCode).toBe(200)
-    expect(updated.json<{ data: { apiKeySet: boolean } }>().data.apiKeySet).toBe(true)
+    expect(updated.json<{
+      data: {
+        apiKeySet: boolean
+        mimicaiBaseUrl: string
+        defaultModel: string
+      }
+    }>().data).toMatchObject({
+      apiKeySet: true,
+      mimicaiBaseUrl: 'http://host.docker.internal:8451',
+      defaultModel: 'mimicai-regression',
+    })
 
     const cleared = await testApp.app.inject({
       method: 'POST',
@@ -85,48 +109,65 @@ describe('encrypted gateway management', () => {
         endpoints: [{ protocol: 'openai-chat', baseUrl: 'http://gateway.test' }],
       },
     })
-    const gatewayId = gateway.json<{ data: { id: string } }>().data.id
+    const gatewayView = gateway.json<{
+      data: { id: string; endpoints: Array<{ id: string; protocol: string }> }
+    }>().data
+    const gatewayId = gatewayView.id
+    const endpointId = gatewayView.endpoints
+      .find((endpoint) => endpoint.protocol === 'openai-chat')?.id
+    expect(endpointId).toBeTruthy()
 
     const missing = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
       payload: {
         name: 'missing-gateway',
-        gatewayId: 'does-not-exist',
-        protocol: 'openai-chat',
+        gatewayEndpointId: 'does-not-exist',
         model: 'demo',
       },
     })
     expect(missing.statusCode).toBe(400)
+    expect(missing.body).toContain('GATEWAY_ENDPOINT_NOT_FOUND')
 
     const unsupported = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
       payload: {
         name: 'unsupported-protocol',
-        gatewayId,
-        protocol: 'anthropic-messages',
+        gatewayEndpointId: endpointId,
         model: 'demo',
-        path: '/v1/messages',
       },
     })
-    expect(unsupported.statusCode).toBe(400)
+    expect(unsupported.statusCode).toBe(200)
 
     const task = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
       payload: {
         name: 'gateway-reference',
-        gatewayId,
-        protocol: 'openai-chat',
+        gatewayEndpointId: endpointId,
         model: 'demo',
       },
     })
     expect(task.statusCode).toBe(200)
-    expect(task.json<{ data: { gatewayId: string; gatewayName: string } }>().data).toMatchObject({
+    expect(task.json<{
+      data: { gatewayEndpointId: string; gatewayId: string; gatewayName: string }
+    }>().data).toMatchObject({
+      gatewayEndpointId: endpointId,
       gatewayId,
       gatewayName: 'OpenAI only',
     })
+
+    const removeEndpoint = await testApp.app.inject({
+      method: 'POST',
+      url: '/gateway/update',
+      payload: {
+        gatewayId,
+        endpoints: [{ protocol: 'anthropic-messages', baseUrl: 'http://gateway.test' }],
+      },
+    })
+    expect(removeEndpoint.statusCode).toBe(400)
+    expect(removeEndpoint.body).toContain('GATEWAY_ENDPOINT_IN_USE')
 
     const blocked = await testApp.app.inject({
       method: 'POST',
@@ -135,5 +176,39 @@ describe('encrypted gateway management', () => {
     })
     expect(blocked.statusCode).toBe(400)
     expect(blocked.body).toContain('GATEWAY_IN_USE')
+  })
+
+  it('tests the MimicAI upstream and the complete target gateway chain', async () => {
+    const response = await testApp.app.inject({
+      method: 'POST',
+      url: '/gateway/test',
+      payload: {
+        mimicaiBaseUrl: baseUrl,
+        model: 'mimicai-demo',
+        protocol: 'openai-chat',
+        baseUrl,
+        apiKey: 'sk-local-gateway',
+      },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json<{
+      data: {
+        ok: boolean
+        mimicai: { ok: boolean; statusCode: number }
+        gateway: { ok: boolean; mimicaiDetected: boolean; statusCode: number }
+      }
+    }>().data).toMatchObject({
+      ok: true,
+      mimicai: {
+        ok: true,
+        statusCode: 200,
+      },
+      gateway: {
+        ok: true,
+        mimicaiDetected: true,
+        statusCode: 200,
+      },
+    })
   })
 })

@@ -1,21 +1,21 @@
 import { randomUUID } from 'node:crypto'
 
 import type { MatchResult } from '@helpers/matcher'
-import { requestModel, requestSessionId, requestStream } from '@helpers/matcher'
 import { resolveTiming } from '@helpers/timing'
 import type { ReplayEntry } from '@helpers/types'
-import { extractResponseText } from '@helpers/usage'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
 import { runtimeConfig } from '@root/configs'
 import {
-  buildSyntheticResponse,
+  getProtocolAdapter,
   inferProtocolFromPath,
   isSyntheticRequest,
   MIMICAI_GENERATION_SPEED_HEADER,
+  MIMICAI_GENERATION_SPEED_JITTER_HEADER,
   MIMICAI_LATENCY_HEADER,
+  MIMICAI_LATENCY_JITTER_HEADER,
   MIMICAI_PROFILE_HEADER,
 } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
@@ -78,6 +78,11 @@ function positiveNumber(value: string | undefined): number | undefined {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
 }
 
+function fractionNumber(value: string | undefined): number | undefined {
+  const parsed = positiveNumber(value)
+  return parsed === undefined ? undefined : Math.min(1, parsed)
+}
+
 function errorBody(code: string, message: string): string {
   return JSON.stringify({
     error: {
@@ -102,8 +107,6 @@ export function createReplayService(
 
   async function begin(input: ReplayBeginInput): Promise<ReplayBeginResult> {
     const requestId = randomUUID()
-    const model = requestModel(input.body)
-    const streaming = requestStream(input.body, input.headers)
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
     const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
@@ -111,7 +114,47 @@ export function createReplayService(
       ?? header(input.headers, 'x-mimicai-protocol')
       ?? inferProtocolFromPath(input.path)?.id
       ?? null
-    const sessionId = queryValue(input.query, 'session') ?? requestSessionId({ method: input.method, path: input.path, body: input.body, headers: input.headers })
+    if (protocolHint === null) {
+      const message = '无法从请求路径推断协议，且请求未指定已注册协议'
+      return {
+        ok: false,
+        requestId,
+        path: input.path,
+        protocol: null,
+        status: 400,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: errorBody('PROTOCOL_REQUIRED', message),
+        code: 'PROTOCOL_REQUIRED',
+        message,
+        model: null,
+        streaming: false,
+      }
+    }
+    const adapter = getProtocolAdapter(protocolHint)
+    if (adapter === null) {
+      const message = `协议「${protocolHint}」尚未在代码中注册 ProtocolAdapter`
+      return {
+        ok: false,
+        requestId,
+        path: input.path,
+        protocol: protocolHint,
+        status: 400,
+        headers: { 'content-type': 'application/json; charset=utf-8' },
+        body: errorBody('UNSUPPORTED_PROTOCOL', message),
+        code: 'UNSUPPORTED_PROTOCOL',
+        message,
+        model: null,
+        streaming: false,
+      }
+    }
+    const observation = adapter.inspectRequest({
+      path: input.path,
+      body: input.body,
+      headers: input.headers,
+    })
+    const model = observation.model
+    const streaming = observation.streaming
+    const sessionId = queryValue(input.query, 'session') ?? observation.sessionId ?? undefined
 
     const profileName = queryValue(input.query, 'profile') ?? header(input.headers, MIMICAI_PROFILE_HEADER)
     const profile = profileName === undefined ? null : await profiles.find(profileName)
@@ -137,57 +180,38 @@ export function createReplayService(
     const generationSpeedOverride = positiveNumber(
       queryValue(input.query, 'generation_speed') ?? header(input.headers, MIMICAI_GENERATION_SPEED_HEADER),
     )
-    const overrides = latencyOverride === undefined && generationSpeedOverride === undefined
+    const latencyJitterOverride = fractionNumber(
+      queryValue(input.query, 'latency_jitter') ?? header(input.headers, MIMICAI_LATENCY_JITTER_HEADER),
+    )
+    const generationSpeedJitterOverride = fractionNumber(
+      queryValue(input.query, 'generation_speed_jitter')
+      ?? header(input.headers, MIMICAI_GENERATION_SPEED_JITTER_HEADER),
+    )
+    const overrides = latencyOverride === undefined
+      && generationSpeedOverride === undefined
+      && latencyJitterOverride === undefined
+      && generationSpeedJitterOverride === undefined
       ? undefined
       : {
           ...(latencyOverride === undefined ? {} : { latencyMs: latencyOverride }),
           ...(generationSpeedOverride === undefined ? {} : { generationSpeed: generationSpeedOverride }),
+          ...(latencyJitterOverride === undefined ? {} : { latencyJitter: latencyJitterOverride }),
+          ...(generationSpeedJitterOverride === undefined
+            ? {}
+            : { generationSpeedJitter: generationSpeedJitterOverride }),
         }
 
     if (synthetic) {
-      if (protocolHint === null) {
-        const message = '无法从请求路径推断协议，不能合成通用 Prompt 回放'
-        return {
-          ok: false,
-          requestId,
-          path: input.path,
-          protocol: null,
-          status: 400,
-          headers: {
-            'content-type': 'application/json; charset=utf-8',
-            'x-mimicai-request-id': requestId,
-          },
-          body: errorBody('PROTOCOL_REQUIRED', message),
-          code: 'PROTOCOL_REQUIRED',
-          message,
-          model,
-          streaming,
-        }
-      }
-      const reply = buildSyntheticResponse(protocolHint, {
+      const reply = adapter.buildSyntheticResponse({
         path: input.path,
         body: input.body,
         headers: input.headers,
       })
-      if (reply === null) {
-        const message = `协议「${protocolHint}」未注册通用回放适配器`
-        return {
-          ok: false,
-          requestId,
-          path: input.path,
-          protocol: protocolHint,
-          status: 400,
-          headers: {
-            'content-type': 'application/json; charset=utf-8',
-            'x-mimicai-request-id': requestId,
-          },
-          body: errorBody('UNSUPPORTED_PROTOCOL', message),
-          code: 'UNSUPPORTED_PROTOCOL',
-          message,
-          model,
-          streaming,
-        }
-      }
+      const replyObservation = adapter.parseResponse({
+        streaming: reply.stream !== undefined,
+        ...(reply.body === undefined ? {} : { body: reply.body }),
+        ...(reply.stream === undefined ? {} : { stream: reply.stream }),
+      })
       const timing = resolveTiming({
         profile: profile === null ? null : {
           name: profile.name,
@@ -204,7 +228,7 @@ export function createReplayService(
           generationSpeedJitter: 0,
         },
         usage: reply.usage,
-        fallbackText: extractResponseText(reply.body),
+        fallbackText: replyObservation.text,
         seed: `synthetic:${protocolHint}`,
       })
       const plan = buildReplayPlan({
@@ -216,8 +240,6 @@ export function createReplayService(
           ...(reply.stream === undefined ? {} : { stream: reply.stream }),
           usage: reply.usage,
         },
-        requestPath: input.path,
-        requestBody: input.body,
         requestId,
         stream: streaming,
         timing,
@@ -287,7 +309,11 @@ export function createReplayService(
         generationSpeedJitter: 0,
       },
       usage: match.entry.usage,
-      fallbackText: extractResponseText(match.entry.response.body),
+      fallbackText: adapter.parseResponse({
+        streaming: match.entry.response.stream !== undefined,
+        ...(match.entry.response.body === undefined ? {} : { body: match.entry.response.body }),
+        ...(match.entry.response.stream === undefined ? {} : { stream: match.entry.response.stream }),
+      }).text,
       seed: match.entry.id,
     })
 
@@ -295,8 +321,6 @@ export function createReplayService(
     try {
       plan = buildReplayPlan({
         source: { kind: 'cassette', entry: match.entry },
-        requestPath: input.path,
-        requestBody: input.body,
         requestId,
         stream: streaming,
         timing,

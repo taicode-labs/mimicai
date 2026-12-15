@@ -44,6 +44,8 @@ export function GatewaysPage() {
     return gateways.gateways.filter((gateway) => [
       gateway.name,
       gateway.description ?? '',
+      gateway.mimicaiBaseUrl ?? '',
+      gateway.defaultModel ?? '',
       ...gateway.endpoints.flatMap((endpoint) => [endpoint.protocol, endpoint.baseUrl]),
     ].some((value) => value.toLocaleLowerCase().includes(needle)))
   }, [gateways.gateways, keyword])
@@ -107,7 +109,7 @@ export function GatewaysPage() {
   return (
     <ManageContent
       title="网关管理"
-      description="集中维护被测网关的名称、API Key 与各协议请求地址；创建测试任务时直接选择已有网关。"
+      description="维护被测网关的 MimicAI 上游、默认模型、API Key 与协议入口；创建任务时直接选择已有网关。"
       filters={(
         <FilterBar
           fields={fields}
@@ -155,6 +157,7 @@ export function GatewaysPage() {
 
       <GatewayTable
         gateways={filtered}
+        protocols={gateways.protocols}
         totalCount={gateways.gateways.length}
         loading={gateways.loading}
         onEdit={openEdit}
@@ -172,6 +175,7 @@ export function GatewaysPage() {
           if (!open) setEditing(null)
         }}
         onSubmit={save}
+        onTestConnection={(input) => mimicaiService.testGatewayConnection(input)}
       />
 
       <ConfirmDialog

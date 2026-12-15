@@ -69,7 +69,17 @@ export const protocolPlugin = definePlugin({
         const headers = request.headers as Record<string, string | string[] | undefined>
 
         if (isBaselineProbe(headers)) {
-          const baseline = buildBaselineResponse(inferProtocolFromPath(path)?.id ?? null, {
+          const protocol = inferProtocolFromPath(path)
+          if (protocol === null) {
+            reply.status(404).send({
+              error: {
+                code: 'UNSUPPORTED_PROTOCOL',
+                message: `没有为路径「${path}」注册协议适配器`,
+              },
+            })
+            return
+          }
+          const baseline = buildBaselineResponse(protocol.id, {
             path,
             body,
             headers,

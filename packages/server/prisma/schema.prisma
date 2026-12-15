@@ -7,80 +7,127 @@ datasource db {
   provider = "postgresql"
 }
 
+enum CassetteSource {
+  builtin
+  official
+  upload
+}
+
+enum TaskMode {
+  manual
+  once
+  cron
+}
+
+enum RunTrigger {
+  manual
+  schedule
+}
+
+enum RunStatus {
+  Pending
+  Running
+  Success
+  Failed
+  Cancelled
+}
+
+enum RunRequestPhase {
+  baseline
+  warmup
+  test
+}
+
+enum MonitorSampleKind {
+  baseline
+  test
+}
+
+enum MonitorStatus {
+  Success
+  Failed
+  Error
+}
+
 /// 一组可回放的请求/响应录制
 model Cassette {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  description String?
-  source      String?
-  protocol    String   @default("openai-chat")
-  version     String   @default("1.0.0")
-  sha256      String?
-  requestPath String?
-  requestBytes Int     @default(0)
-  responseBytes Int    @default(0)
-  entryCount  Int      @default(0)
-  models      String[] @default([])
-  createdTime DateTime @default(now())
-  updatedTime DateTime @default(now()) @updatedAt
+  id            String          @id @default(uuid())
+  name          String          @unique
+  description   String?
+  source        CassetteSource?
+  protocol      String          @default("openai-chat")
+  version       String          @default("1.0.0")
+  sha256        String?
+  requestPath   String?
+  requestBytes  Int             @default(0)
+  responseBytes Int             @default(0)
+  entryCount    Int             @default(0)
+  models        String[]        @default([])
+  createdTime   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedTime   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
 
-  entries CassetteEntry[]
+  entries  CassetteEntry[]
+  tasks    TestTask[]
+  monitors Monitor[]
 
-  @@index([protocol])
+  @@index([protocol], name: "cassetteProtocolIndex")
 }
 
 /// 单次调用：请求、响应、usage 与录制时延
 model CassetteEntry {
-  id               String   @id @default(uuid())
-  cassetteId       String
-  cassette         Cassette @relation(fields: [cassetteId], references: [id], onDelete: Cascade)
-  sequence         Int
-  sessionId        String?
-  requestMethod    String   @default("POST")
-  requestPath      String
-  requestModel     String?
-  requestHeaders   Json?
-  requestBody      Json
-  responseStatus   Int      @default(200)
-  responseHeaders  Json?
-  responseBody     Json?
-  responseStream   Json?
-  usage            Json?
-  timing           Json?
-  tags             String[] @default([])
-  createdTime      DateTime @default(now())
+  id              String   @id @default(uuid())
+  cassetteId      String
+  cassette        Cassette @relation(fields: [cassetteId], references: [id], onDelete: Cascade)
+  sequence        Int
+  sessionId       String?
+  requestMethod   String   @default("POST")
+  requestPath     String
+  requestModel    String?
+  requestHeaders  Json?
+  requestBody     Json
+  responseStatus  Int      @default(200)
+  responseHeaders Json?
+  responseBody    Json?
+  responseStream  Json?
+  usage           Json?
+  timing          Json?
+  tags            String[] @default([])
+  createdTime     DateTime @default(now()) @db.Timestamptz(3)
 
-  @@unique([cassetteId, sequence])
-  @@index([cassetteId, requestPath, requestModel])
-  @@index([sessionId])
+  @@unique([cassetteId, sequence], name: "cassetteEntrySequenceKey")
+  @@index([cassetteId, requestPath, requestModel], name: "cassetteEntryRequestIndex")
+  @@index([sessionId], name: "cassetteEntrySessionIndex")
 }
 
 /// 命名时延预设：延迟 / 速度及其抖动比例
 model TimingProfile {
-  id                     String   @id @default(uuid())
-  name                   String   @unique
-  description            String?
-  latencyMs              Int
-  generationSpeed        Float
-  latencyJitter          Float    @default(0)
-  generationSpeedJitter  Float    @default(0)
-  createdTime            DateTime @default(now())
-  updatedTime            DateTime @default(now()) @updatedAt
+  id                    String   @id @default(uuid())
+  name                  String   @unique
+  description           String?
+  latencyMs             Int
+  generationSpeed       Float
+  latencyJitter         Float    @default(0)
+  generationSpeedJitter Float    @default(0)
+  createdTime           DateTime @default(now()) @db.Timestamptz(3)
+  updatedTime           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  tasks    TestTask[]
+  monitors Monitor[]
 }
 
 /// 被测 AI 网关：统一保存鉴权密文和各协议入口地址
 model Gateway {
-  id                String   @id @default(uuid())
-  name              String   @unique
-  description       String?
-  apiKeyCiphertext  String?
-  builtIn           Boolean  @default(false)
-  createdTime       DateTime @default(now())
-  updatedTime       DateTime @default(now()) @updatedAt
+  id               String   @id @default(uuid())
+  name             String   @unique
+  description      String?
+  apiKeyCiphertext String?
+  mimicaiBaseUrl   String?
+  defaultModel     String?
+  builtIn          Boolean  @default(false)
+  createdTime      DateTime @default(now()) @db.Timestamptz(3)
+  updatedTime      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   endpoints GatewayEndpoint[]
-  tasks     TestTask[]
-  monitors  Monitor[]
   runs      TestRun[]
 }
 
@@ -88,186 +135,206 @@ model Gateway {
 model GatewayEndpoint {
   id          String   @id @default(uuid())
   gatewayId   String
-  gateway     Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Cascade)
+  gateway     Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   protocol    String
   baseUrl     String
-  createdTime DateTime @default(now())
-  updatedTime DateTime @default(now()) @updatedAt
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+  updatedTime DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
-  @@unique([gatewayId, protocol])
-  @@index([protocol])
+  tasks    TestTask[]
+  monitors Monitor[]
+
+  @@unique([gatewayId, protocol], name: "gatewayEndpointProtocolKey")
+  @@index([protocol], name: "gatewayEndpointProtocolIndex")
 }
 
 /// 压测任务：目标网关的上游指向 MimicAI
 model TestTask {
-  id                      String    @id @default(uuid())
-  name                    String    @unique
-  description             String?
-  gatewayId               String
-  gateway                 Gateway   @relation(fields: [gatewayId], references: [id], onDelete: Restrict)
-  builtIn                 Boolean   @default(false)
-  protocol                String    @default("openai-chat")
-  /// 协议专属请求参数；稳定的网关、模型与负载字段保留强类型列
-  protocolConfig          Json      @default("{}")
-  model                   String
-  path                    String    @default("/v1/chat/completions")
-  prompt                  String?
-  cassetteName            String?
-  profileName             String?
-  streaming               Boolean   @default(true)
-  concurrency             Int       @default(1)
-  totalRequests           Int       @default(10)
-  warmupRequests          Int       @default(0)
-  timeoutMs               Int       @default(120000)
-  expectedLatencyMs       Int
-  expectedGenerationSpeed Float
-  baselineRequests        Int       @default(5)
-  mode                    String    @default("manual")
-  cron                    String?
-  enabled                 Boolean   @default(true)
-  nextRunTime             DateTime?
-  lastRunTime             DateTime?
-  createdTime             DateTime  @default(now())
-  updatedTime             DateTime  @default(now()) @updatedAt
+  id                            String          @id @default(uuid())
+  name                          String          @unique
+  description                   String?
+  gatewayEndpointId             String
+  gatewayEndpoint               GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  builtIn                       Boolean         @default(false)
+  model                         String
+  prompt                        String?
+  cassetteId                    String?
+  cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  /// 时延预设仅记录配置来源；执行使用下方完整快照
+  timingProfileId               String?
+  timingProfile                 TimingProfile?  @relation(fields: [timingProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  streaming                     Boolean         @default(true)
+  concurrency                   Int             @default(1)
+  /// 阶梯并发模式：逐级增加并发，直到吞吐下降或出现失败
+  turbo                         Boolean         @default(false)
+  /// 每个并发级别执行的请求数；固定并发模式只有一个级别
+  requestsPerStage              Int             @default(10)
+  warmupRequests                Int             @default(0)
+  timeoutMs                     Int             @default(120000)
+  expectedLatencyMs             Int
+  expectedLatencyJitter         Float           @default(0)
+  expectedGenerationSpeed       Float
+  expectedGenerationSpeedJitter Float           @default(0)
+  baselineRequests              Int             @default(5)
+  mode                          TaskMode        @default(manual)
+  cron                          String?
+  enabled                       Boolean         @default(true)
+  nextRunTime                   DateTime?       @db.Timestamptz(3)
+  lastRunTime                   DateTime?       @db.Timestamptz(3)
+  createdTime                   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedTime                   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
 
   runs TestRun[]
 
-  @@index([enabled, nextRunTime])
-  @@index([gatewayId])
+  @@index([enabled, nextRunTime], name: "testTaskEnabledNextRunIndex")
+  @@index([gatewayEndpointId], name: "testTaskGatewayEndpointIndex")
+  @@index([cassetteId], name: "testTaskCassetteIndex")
+  @@index([timingProfileId], name: "testTaskTimingProfileIndex")
 }
 
 /// 持续监控：按固定时间网格向目标网关发送单请求，并保存最近 n 天的样本
 model Monitor {
-  id                      String   @id @default(uuid())
-  name                    String   @unique
-  description             String?
-  gatewayId               String
-  gateway                 Gateway  @relation(fields: [gatewayId], references: [id], onDelete: Restrict)
-  protocol                String   @default("openai-chat")
-  protocolConfig          Json     @default("{}")
-  model                   String
-  path                    String   @default("/v1/chat/completions")
-  prompt                  String?
-  cassetteName            String?
-  profileName             String?
-  streaming               Boolean  @default(true)
-  intervalMs              Int      @default(60000)
-  windowDays              Int      @default(7)
-  timeoutMs               Int      @default(120000)
-  expectedLatencyMs       Int
-  expectedGenerationSpeed Float
-  baselineRequests        Int      @default(3)
-  baselineRefreshSamples  Int      @default(100)
-  baselineLatencyMs       Int?
-  samplesSinceBaseline    Int      @default(0)
-  enabled                 Boolean  @default(false)
-  nextSampleTime          DateTime?
-  lastSampleTime          DateTime?
-  lastStatus              String?
-  lastErrorCode           String?
-  createdTime             DateTime @default(now())
-  updatedTime             DateTime @default(now()) @updatedAt
+  id                            String          @id @default(uuid())
+  name                          String          @unique
+  description                   String?
+  gatewayEndpointId             String
+  gatewayEndpoint               GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  model                         String
+  prompt                        String?
+  cassetteId                    String?
+  cassette                      Cassette?       @relation(fields: [cassetteId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  /// 时延预设仅记录配置来源；执行使用下方完整快照
+  timingProfileId               String?
+  timingProfile                 TimingProfile?  @relation(fields: [timingProfileId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  streaming                     Boolean         @default(true)
+  intervalMs                    Int             @default(60000)
+  windowDays                    Int             @default(7)
+  timeoutMs                     Int             @default(120000)
+  expectedLatencyMs             Int
+  expectedLatencyJitter         Float           @default(0)
+  expectedGenerationSpeed       Float
+  expectedGenerationSpeedJitter Float           @default(0)
+  baselineRequests              Int             @default(3)
+  baselineRefreshSamples        Int             @default(100)
+  baselineLatencyMs             Int?
+  samplesSinceBaseline          Int             @default(0)
+  enabled                       Boolean         @default(false)
+  nextSampleTime                DateTime?       @db.Timestamptz(3)
+  lastSampleTime                DateTime?       @db.Timestamptz(3)
+  lastStatus                    MonitorStatus?
+  lastErrorCode                 String?
+  createdTime                   DateTime        @default(now()) @db.Timestamptz(3)
+  updatedTime                   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
 
   samples MonitorSample[]
 
-  @@index([enabled, nextSampleTime])
-  @@index([gatewayId])
+  @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
+  @@index([gatewayEndpointId], name: "monitorGatewayEndpointIndex")
+  @@index([cassetteId], name: "monitorCassetteIndex")
+  @@index([timingProfileId], name: "monitorTimingProfileIndex")
 }
 
 /// 实时监控中的基础探测和正式样本
 model MonitorSample {
-  id                      String   @id @default(uuid())
-  monitorId               String
-  monitor                 Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
-  kind                    String
-  sequence                Int
-  scheduledTime           DateTime
-  startedTime             DateTime
-  finishedTime            DateTime
-  method                  String   @default("POST")
-  path                    String
-  protocol                String
-  model                   String
-  streaming               Boolean  @default(false)
-  requestBytes            Int      @default(0)
-  responseBytes           Int      @default(0)
-  statusCode              Int?
-  ok                      Boolean
-  latencyMs               Int?
-  expectedLatencyMs       Int?
-  expectedGenerationSpeed Float?
-  baselineLatencyMs       Int?
-  gatewayLatencyMs        Int?
-  totalMs                 Int
-  outputTokens            Int?
-  generationSpeed         Float?
-  throughputSpeed         Float?
-  errorCode               String?
-  details                 Json?
+  id                            String            @id @default(uuid())
+  monitorId                     String
+  monitor                       Monitor           @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  kind                          MonitorSampleKind
+  sequence                      Int
+  scheduledTime                 DateTime          @db.Timestamptz(3)
+  startedTime                   DateTime          @db.Timestamptz(3)
+  finishedTime                  DateTime          @db.Timestamptz(3)
+  method                        String            @default("POST")
+  path                          String
+  protocol                      String
+  model                         String
+  streaming                     Boolean           @default(false)
+  inputTokens                   Int?
+  requestBytes                  Int               @default(0)
+  responseBytes                 Int               @default(0)
+  statusCode                    Int?
+  ok                            Boolean
+  latencyMs                     Int?
+  expectedLatencyMs             Int?
+  expectedLatencyJitter         Float?
+  expectedGenerationSpeed       Float?
+  expectedGenerationSpeedJitter Float?
+  baselineLatencyMs             Int?
+  gatewayLatencyMs              Int?
+  totalMs                       Int
+  outputTokens                  Int?
+  generationSpeed               Float?
+  throughputSpeed               Float?
+  errorCode                     String?
+  details                       Json?
 
-  @@unique([monitorId, sequence])
-  @@index([monitorId, kind, startedTime])
-  @@index([startedTime])
+  @@unique([monitorId, kind, sequence], name: "monitorSampleKindSequenceKey")
+  @@index([monitorId, kind, startedTime], name: "monitorSampleKindStartedIndex")
+  @@index([monitorId, startedTime], name: "monitorSampleStartedIndex")
+  @@index([startedTime], name: "monitorSampleGlobalStartedIndex")
 }
 
 /// 一次压测执行及其报告
 model TestRun {
-  id           String    @id @default(uuid())
+  id           String     @id @default(uuid())
   taskId       String?
-  task         TestTask? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  task         TestTask?  @relation(fields: [taskId], references: [id], onDelete: SetNull)
   taskName     String
   gatewayId    String?
-  gateway      Gateway?  @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
-  gatewayName  String    @default("")
-  trigger      String    @default("manual")
-  status       String    @default("Pending")
-  startedTime  DateTime?
-  finishedTime DateTime?
+  gateway      Gateway?   @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
+  gatewayName  String     @default("")
+  trigger      RunTrigger @default(manual)
+  status       RunStatus  @default(Pending)
+  startedTime  DateTime?  @db.Timestamptz(3)
+  finishedTime DateTime?  @db.Timestamptz(3)
   config       Json
   errorMessage String?
-  createdTime  DateTime  @default(now())
+  createdTime  DateTime   @default(now()) @db.Timestamptz(3)
 
   requests TestRunRequest[]
 
-  @@index([createdTime])
-  @@index([status])
-  @@index([taskId])
-  @@index([gatewayId])
+  @@index([createdTime], name: "testRunCreatedTimeIndex")
+  @@index([status], name: "testRunStatusIndex")
+  @@index([taskId, createdTime], name: "testRunTaskCreatedTimeIndex")
+  @@index([gatewayId], name: "testRunGatewayIndex")
 }
 
 /// 测试任务执行期间逐条持久化的基础探测、预热与正式请求
 model TestRunRequest {
-  id                      String   @id @default(uuid())
-  runId                   String
-  run                     TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
-  phase                   String
-  sequence                Int
-  offsetMs                Int
-  startedTime             DateTime
-  finishedTime            DateTime
-  method                  String   @default("POST")
-  path                    String
-  protocol                String?
-  model                   String?
-  streaming               Boolean  @default(false)
-  requestBytes            Int      @default(0)
-  responseBytes           Int      @default(0)
-  statusCode              Int?
-  ok                      Boolean
-  latencyMs               Int?
-  expectedLatencyMs       Int?
-  expectedGenerationSpeed Float?
-  baselineLatencyMs       Int?
-  gatewayLatencyMs        Int?
-  totalMs                 Int
-  outputTokens            Int?
-  generationSpeed         Float?
-  throughputSpeed         Float?
-  errorCode               String?
-  details                 Json?
+  id                            String          @id @default(uuid())
+  runId                         String
+  run                           TestRun         @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  phase                         RunRequestPhase
+  sequence                      Int
+  offsetMs                      Int
+  startedTime                   DateTime        @db.Timestamptz(3)
+  finishedTime                  DateTime        @db.Timestamptz(3)
+  method                        String          @default("POST")
+  path                          String
+  protocol                      String?
+  model                         String?
+  streaming                     Boolean         @default(false)
+  concurrency                   Int?
+  requestBytes                  Int             @default(0)
+  responseBytes                 Int             @default(0)
+  statusCode                    Int?
+  ok                            Boolean
+  latencyMs                     Int?
+  expectedLatencyMs             Int?
+  expectedLatencyJitter         Float?
+  expectedGenerationSpeed       Float?
+  expectedGenerationSpeedJitter Float?
+  baselineLatencyMs             Int?
+  gatewayLatencyMs              Int?
+  totalMs                       Int
+  inputTokens                   Int?
+  outputTokens                  Int?
+  generationSpeed               Float?
+  throughputSpeed               Float?
+  errorCode                     String?
+  details                       Json?
 
-  @@unique([runId, phase, sequence])
-  @@index([runId, phase, sequence])
-  @@index([runId, startedTime])
-  @@index([runId, ok])
+  @@unique([runId, phase, sequence], name: "testRunRequestSequenceKey")
+  @@index([runId, startedTime], name: "testRunRequestStartedTimeIndex")
+  @@index([runId, ok], name: "testRunRequestOkIndex")
 }

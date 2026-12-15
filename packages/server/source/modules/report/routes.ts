@@ -1,3 +1,4 @@
+import { RunStatusSchema } from '@modules/runner/schema'
 import { defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
@@ -25,7 +26,7 @@ export const reportRoutes = [
         limit: z.number().int().min(1).max(200).optional(),
         taskId: z.string().optional(),
         gatewayId: z.string().optional(),
-        status: z.string().optional(),
+        status: RunStatusSchema.optional(),
       }),
     },
     response: z.object({ list: z.array(TestRunViewSchema) }),

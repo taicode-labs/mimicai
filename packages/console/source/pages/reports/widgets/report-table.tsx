@@ -1,8 +1,9 @@
 import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 
-import { DataTable, type DataTableColumn } from '@root/base/data-table'
+import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { GatewayReference } from '@root/base/reference'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { StatusText } from '@root/base/status-text'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { Badge } from '@taicode/common-web/ui'
 
@@ -43,13 +44,21 @@ export function ReportTable(props: ReportTableProps) {
           <span className="min-w-0 truncate font-medium" title={row.taskName}>
             {row.taskName}
           </span>
-          <Badge
-            variant={row.trigger === 'schedule' || row.trigger === 'scheduled' ? 'info' : 'secondary'}
-            className="shrink-0"
-          >
-            {runTriggerLabel(row.trigger)}
-          </Badge>
+          {row.config.turbo === true ? (
+            <Badge variant="warning" className="shrink-0">Turbo</Badge>
+          ) : null}
         </div>
+      ),
+    },
+    {
+      key: 'trigger',
+      header: '触发模式',
+      minWidth: 104,
+      sortValue: (row) => row.trigger,
+      cell: (row) => (
+        <Badge variant={row.trigger.toLocaleLowerCase() === 'manual' ? 'default' : 'info'}>
+          {runTriggerLabel(row.trigger)}
+        </Badge>
       ),
     },
     {
@@ -62,7 +71,6 @@ export function ReportTable(props: ReportTableProps) {
           name={row.gatewayName}
           fields={[
             { label: '网关标识', value: row.gatewayId ?? '—', mono: row.gatewayId !== null },
-            { label: '触发方式', value: runTriggerLabel(row.trigger) },
             { label: '报告编号', value: row.id, mono: true },
           ]}
         />
@@ -83,54 +91,47 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'latency',
-      header: '延迟',
+      header: '网关延迟 P50',
       align: 'right',
       minWidth: 152,
       sortValue: (row) => row.summary.gatewayLatencyP50Ms ?? row.summary.latencyP50Ms,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs">
-          <span title="扣除基础延迟后的网关延迟 P50">
-            网关 {formatMs(row.summary.gatewayLatencyP50Ms)}
-          </span>
-          <span className="text-muted-foreground" title="未扣除基础延迟的原始延迟 P50">
-            原始 {formatMs(row.summary.latencyP50Ms)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatMs(row.summary.gatewayLatencyP50Ms)}
+          detail={`原始 ${formatMs(row.summary.latencyP50Ms)}`}
+          title="扣除 MimicAI 模拟耗时与基础延迟后的网关延迟 P50"
+          detailTitle="未扣除基础延迟的原始延迟 P50"
+        />
       ),
     },
     {
       key: 'speed',
-      header: '速度',
+      header: '生成速度',
       align: 'right',
       minWidth: 160,
       sortValue: (row) => row.summary.generationSpeedAvg,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap text-ui-xs">
-          <span className="font-mono" title="平均生成速度">
-            生成 {formatSpeed(row.summary.generationSpeedAvg)}
-          </span>
-          <span className="font-mono text-muted-foreground" title="平均吞吐速度">
-            吞吐 {formatSpeed(row.summary.throughputSpeedAvg)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatSpeed(row.summary.generationSpeedAvg)}
+          detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg)}`}
+          title="平均生成速度"
+          detailTitle="平均吞吐速度"
+        />
       ),
     },
     {
       key: 'execution',
-      header: '执行',
+      header: '成功率 / 耗时',
       align: 'right',
       minWidth: 152,
       sortValue: (row) => row.summary.total === 0 ? null : row.summary.success / row.summary.total,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap text-ui-xs">
-          <span className="font-mono">
-            成功 {row.summary.success}/{row.summary.total}
-            {row.summary.total === 0 ? '' : ` · ${formatPercent(row.summary.success / row.summary.total)}`}
-          </span>
-          <span className="font-mono text-muted-foreground">
-            耗时 {formatDuration(row.summary.durationMs)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={row.summary.total === 0
+            ? '—'
+            : formatPercent(row.summary.success / row.summary.total)}
+          detail={`${row.summary.success}/${row.summary.total} 成功 · ${formatDuration(row.summary.durationMs)}`}
+        />
       ),
     },
     {
@@ -172,7 +173,7 @@ export function ReportTable(props: ReportTableProps) {
       cell: (row) => <span className="font-mono">{formatMs(row.summary.totalP95Ms)}</span>,
     },
     {
-      key: 'totalRequests',
+      key: 'requestCount',
       header: '全部请求',
       align: 'right',
       minWidth: 88,

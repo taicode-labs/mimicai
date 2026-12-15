@@ -3,7 +3,6 @@ import { useEffect } from 'react'
 import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import { ManageLayout } from '@root/base/layout/manage/layout'
-import { AboutPage } from '@root/pages/about'
 import { DatasetsPage } from '@root/pages/datasets'
 import { GatewaysPage } from '@root/pages/gateways'
 import { MonitorDetailPage } from '@root/pages/monitors/detail'
@@ -85,11 +84,6 @@ export const routes = [
         path: 'profiles',
         title: '时延预设',
         component: ProfilesPage,
-      }),
-      defineRoute({
-        path: 'about',
-        title: '关于我们',
-        component: AboutPage,
       }),
     ],
   }),

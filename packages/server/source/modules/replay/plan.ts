@@ -1,7 +1,7 @@
 import { UserError } from '@errors'
-import { collapseStream, formatSseEvents, isDoneEvent, streamHasUsage, synthesizeStream } from '@helpers/sse'
-import { eventWeight } from '@helpers/sse'
+import { formatSseEvents } from '@helpers/sse'
 import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@helpers/types'
+import { requireProtocolAdapter } from '@root/protocols'
 
 export interface PlannedEvent {
   atMs: number
@@ -35,8 +35,6 @@ export type ReplayPlanSource =
 
 export interface PlanInput {
   source: ReplayPlanSource
-  requestPath: string
-  requestBody: unknown
   requestId: string
   stream: boolean
   timing: TimingResolution
@@ -64,48 +62,20 @@ function filteredHeaders(headers: Record<string, string> | undefined): Record<st
   )
 }
 
-function usagePayload(usage: Usage): Record<string, number> {
-  return {
-    prompt_tokens: usage.inputTokens ?? 0,
-    completion_tokens: usage.outputTokens ?? 0,
-    total_tokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-  }
-}
-
-function usageEvent(events: readonly SseEvent[], usage: Usage): SseEvent | null {
-  if (!events.some((event) => !isDoneEvent(event) && event.data.includes('"choices"'))) return null
-  const template = events
-    .map((event) => {
-      try {
-        return JSON.parse(event.data) as Record<string, unknown>
-      } catch {
-        return null
-      }
-    })
-    .find((payload) => payload !== null && payload.id !== undefined && payload.object !== undefined)
-
-  return {
-    data: JSON.stringify({
-      id: template?.id ?? 'chatcmpl-mimicai',
-      object: 'chat.completion.chunk',
-      created: template?.created ?? Math.floor(Date.now() / 1000),
-      ...(typeof template?.model === 'string' ? { model: template.model } : {}),
-      choices: [],
-      usage: usagePayload(usage),
-    }),
-  }
-}
-
 /**
  * 按累计 token 权重把 SSE 事件铺到 [延迟, 延迟 + 生成阶段] 上。
  *
  * 权重只用于分配时间，不会改变最终发送的 usage；固定生成速度的含义是
  * 「生成阶段时长 = output_tokens / generation_speed」，每个分片落在其累计占比的位置。
  */
-export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolution): PlannedEvent[] {
+export function scheduleEvents(
+  events: readonly SseEvent[],
+  timing: TimingResolution,
+  weightOf: (event: SseEvent) => number,
+): PlannedEvent[] {
   if (events.length === 0) return []
 
-  const weights = events.map((event) => eventWeight(event))
+  const weights = events.map(weightOf)
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
   // 首帧固定落在延迟点；它的权重仍要计入累计，否则后续零权重帧
   //（例如 usage / [DONE]）会全部挤在延迟点，生成阶段被压缩成 0。
@@ -128,21 +98,11 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
   })
 }
 
-function withUsageFrame(events: SseEvent[], usage: Usage | null, path: string): SseEvent[] {
-  if (usage === null || usage.outputTokens === undefined) return events
-  if (path.includes('/messages')) return events
-  if (streamHasUsage(events)) return events
-  const frame = usageEvent(events, usage)
-  if (frame === null) return events
-  const doneIndex = events.findIndex(isDoneEvent)
-  if (doneIndex < 0) return [...events, frame]
-  return [...events.slice(0, doneIndex), frame, ...events.slice(doneIndex)]
-}
-
 export function buildReplayPlan(input: PlanInput): ReplayPlan {
   const { source, timing } = input
   const entry = source.kind === 'cassette' ? source.entry : null
   const protocol = source.kind === 'cassette' ? source.entry.protocol : source.protocol
+  const adapter = requireProtocolAdapter(protocol)
   const status = source.kind === 'cassette' ? source.entry.response.status : source.status
   const responseBody = source.kind === 'cassette' ? source.entry.response.body : source.body
   const responseStream = source.kind === 'cassette' ? source.entry.response.stream : source.stream
@@ -165,7 +125,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
 
   if (!input.stream) {
     const body = responseBody
-      ?? (responseStream === undefined ? undefined : collapseStream(responseStream))
+      ?? (responseStream === undefined ? undefined : adapter.collapseStream(responseStream))
     if (body === undefined || body === null) {
       throw new UserError(
         'STREAM_RECORDING_ONLY',
@@ -185,11 +145,12 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
     }
   }
 
-  const sourceEvents = responseStream === undefined
-    ? synthesizeStream(input.requestPath, responseBody, usage)
-    : [...responseStream]
-  const events = withUsageFrame(sourceEvents, usage, input.requestPath)
-  const planned = scheduleEvents(events, timing)
+  const events = adapter.prepareSseResponse(
+    responseStream === undefined
+      ? { body: responseBody, usage }
+      : { stream: responseStream, usage },
+  )
+  const planned = scheduleEvents(events, timing, (event) => adapter.sseEventWeight(event))
 
   return {
     mode: 'sse',

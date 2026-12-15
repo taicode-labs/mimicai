@@ -1,6 +1,5 @@
 export {
   resolveExecutionPath,
-  resolveExecutionProtocol,
 } from './configuration'
 export {
   executeBaselineRequest,

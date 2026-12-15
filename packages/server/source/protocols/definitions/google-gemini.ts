@@ -1,22 +1,119 @@
 import type { Usage } from '@helpers/types'
+import type { SseEvent } from '@helpers/types'
 
 import {
+  fallbackPrompt,
+  isRecord,
   jsonResponse,
-  modelFromBaseline,
-  requestIsStreaming,
+  mergeParsedUsage,
+  numberField,
+  requestPath,
+  requestSessionId,
+  responseModel,
+  sseEventRecord,
+  sseLengthWeight,
+  ssePayloads,
   sseResponse,
+  standardPathVariants,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
+  unparsedSseWeight,
+  usageFromNumbers,
   withGeminiModel,
 } from '../shared'
-import type { ProtocolAdapter, ProtocolDescriptor } from '../types'
+import type {
+  BaselineInput,
+  ProtocolAdapter,
+  ProtocolDescriptor,
+  ProtocolPathInput,
+  ProtocolRequestInput,
+  ProtocolResponseInput,
+  ProtocolSseResponseInput,
+} from '../types'
 
 export const googleGeminiProtocol: ProtocolDescriptor = {
   id: 'google-gemini',
   title: 'Google Gemini',
   description: 'Gemini generateContent / streamGenerateContent 协议。',
   requestPaths: ['/v1beta/models'],
+  endpointPathTemplate: '/v1beta/models/{model}:streamGenerateContent',
+}
+
+function resolveGeminiPath(input: ProtocolPathInput): string {
+  return withGeminiModel(
+    requestPath(input, googleGeminiProtocol.requestPaths[0]),
+    input.model,
+    input.streaming,
+  )
+}
+
+function modelFromPath(path: string): string | null {
+  const matched = path.match(/\/models\/([^/:?]+)/)
+  return matched === null ? null : decodeURIComponent(matched[1])
+}
+
+function responseModelFor(input: BaselineInput): string {
+  return modelFromPath(input.path) ?? responseModel(input)
+}
+
+function partsText(parts: unknown): string {
+  if (!Array.isArray(parts)) return ''
+  return parts
+    .map((part) => (isRecord(part) && typeof part.text === 'string' ? part.text : ''))
+    .join('')
+}
+
+function contentsText(body: unknown): string {
+  if (!isRecord(body) || !Array.isArray(body.contents)) return ''
+  return body.contents
+    .map((content) => {
+      if (!isRecord(content)) return ''
+      const role = typeof content.role === 'string' ? content.role : ''
+      return `${role}:${partsText(content.parts)}`
+    })
+    .join('\n')
+}
+
+function lastUserText(body: unknown): string {
+  if (!isRecord(body) || !Array.isArray(body.contents)) return ''
+  for (let index = body.contents.length - 1; index >= 0; index -= 1) {
+    const content = body.contents[index]
+    if (!isRecord(content) || (content.role !== undefined && content.role !== 'user')) continue
+    const text = partsText(content.parts)
+    if (text !== '') return text
+  }
+  return ''
+}
+
+function inspectRequest(input: ProtocolRequestInput) {
+  const path = input.path.split('?')[0]
+  return {
+    model: modelFromPath(path),
+    streaming: path.includes(':streamGenerateContent'),
+    text: contentsText(input.body),
+    lastUserText: lastUserText(input.body),
+    sessionId: requestSessionId(input),
+  }
+}
+
+function usageFrom(source: unknown): Usage | null {
+  const record = isRecord(source) ? source : null
+  return usageFromNumbers({
+    inputTokens: numberField(record, 'promptTokenCount'),
+    outputTokens: numberField(record, 'candidatesTokenCount'),
+    totalTokens: numberField(record, 'totalTokenCount'),
+  })
+}
+
+function responseText(body: unknown): string {
+  if (!isRecord(body) || !Array.isArray(body.candidates)) return ''
+  return body.candidates
+    .map((candidate) => {
+      if (!isRecord(candidate) || !isRecord(candidate.content)) return ''
+      return partsText(candidate.content.parts)
+    })
+    .join('')
 }
 
 function responseBody(model: string, text: string, usage: Usage): Record<string, unknown> {
@@ -34,41 +131,189 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
   }
 }
 
+function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; text: string } {
+  if (input.streaming && input.stream !== undefined) {
+    let usage: Usage | null = null
+    const text: string[] = []
+    for (const item of ssePayloads(input.stream)) {
+      if (!isRecord(item.payload)) continue
+      usage = mergeParsedUsage(usage, usageFrom(item.payload.usageMetadata))
+      const chunk = responseText(item.payload)
+      if (chunk !== '') text.push(chunk)
+    }
+    return { usage, text: text.join('') }
+  }
+
+  const root = isRecord(input.body) ? input.body : null
+  return {
+    usage: usageFrom(root?.usageMetadata),
+    text: responseText(input.body),
+  }
+}
+
+function usageMetadata(usage: Usage | null): Record<string, number> | null {
+  if (usage === null) return null
+  return {
+    promptTokenCount: usage.inputTokens ?? 0,
+    candidatesTokenCount: usage.outputTokens ?? 0,
+    totalTokenCount: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+  }
+}
+
+function withGeminiUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
+  const nextEvents = [...events]
+  if (usage?.outputTokens === undefined) return nextEvents
+  if (nextEvents.some((event) => sseEventRecord(event)?.usageMetadata != null)) return nextEvents
+
+  let candidateIndex = -1
+  for (let index = nextEvents.length - 1; index >= 0; index -= 1) {
+    const payload = sseEventRecord(nextEvents[index])
+    if (payload !== null && Array.isArray(payload.candidates)) {
+      candidateIndex = index
+      break
+    }
+  }
+  const metadata = usageMetadata(usage)
+  if (candidateIndex < 0) {
+    return [...nextEvents, { data: JSON.stringify({ usageMetadata: metadata }) }]
+  }
+  return nextEvents.map((event, index) => {
+    if (index !== candidateIndex) return event
+    const payload = sseEventRecord(event)
+    if (payload === null) return event
+    return {
+      ...event,
+      data: JSON.stringify({ ...payload, usageMetadata: metadata }),
+    }
+  })
+}
+
+function bodyToSse(body: unknown, usage: Usage | null): SseEvent[] {
+  const root = isRecord(body) ? body : null
+  if (root === null) {
+    return [{ data: typeof body === 'string' ? body : JSON.stringify(body) }]
+  }
+
+  const candidates = Array.isArray(root.candidates) ? root.candidates : []
+  const candidate = isRecord(candidates[0]) ? candidates[0] : {}
+  const text = responseText(root)
+  const base = typeof root.modelVersion === 'string'
+    ? { modelVersion: root.modelVersion }
+    : {}
+  const metadata = root.usageMetadata !== undefined && root.usageMetadata !== null
+    ? root.usageMetadata
+    : usageMetadata(usage)
+
+  return [
+    {
+      data: JSON.stringify({
+        ...base,
+        candidates: [{
+          content: { role: 'model', parts: [{ text }] },
+        }],
+      }),
+    },
+    {
+      data: JSON.stringify({
+        ...base,
+        candidates: [{
+          content: { role: 'model', parts: [{ text: '' }] },
+          finishReason: typeof candidate.finishReason === 'string'
+            ? candidate.finishReason
+            : 'STOP',
+        }],
+        ...(metadata === null || metadata === undefined ? {} : { usageMetadata: metadata }),
+      }),
+    },
+  ]
+}
+
+function collapseGeminiStream(events: readonly SseEvent[]): unknown {
+  let last: Record<string, unknown> | null = null
+  let template: Record<string, unknown> | null = null
+  let text = ''
+  let finishReason: string | null = null
+  let metadata: unknown
+
+  for (const event of events) {
+    const payload = sseEventRecord(event)
+    if (payload === null) continue
+    last = payload
+    if (payload.usageMetadata !== undefined) metadata = payload.usageMetadata
+    if (!Array.isArray(payload.candidates)) continue
+
+    template = { ...payload }
+    const candidate = isRecord(payload.candidates[0]) ? payload.candidates[0] : null
+    if (candidate === null) continue
+    if (isRecord(candidate.content)) text += partsText(candidate.content.parts)
+    if (typeof candidate.finishReason === 'string') finishReason = candidate.finishReason
+  }
+
+  if (template === null) return last
+  return {
+    ...template,
+    candidates: [{
+      content: { role: 'model', parts: [{ text }] },
+      ...(finishReason === null ? {} : { finishReason }),
+    }],
+    ...(metadata === undefined ? {} : { usageMetadata: metadata }),
+  }
+}
+
+function geminiSseEventWeight(event: SseEvent): number {
+  const payload = sseEventRecord(event)
+  if (payload === null) return unparsedSseWeight(event)
+  if (!Array.isArray(payload.candidates)) return 0
+  let length = 0
+  for (const candidate of payload.candidates) {
+    if (!isRecord(candidate) || !isRecord(candidate.content)) continue
+    for (const part of Array.isArray(candidate.content.parts) ? candidate.content.parts : []) {
+      if (isRecord(part) && typeof part.text === 'string') length += part.text.length
+    }
+  }
+  return sseLengthWeight(length)
+}
+
 export const googleGeminiAdapter: ProtocolAdapter = {
   descriptor: googleGeminiProtocol,
 
-  normalizePath(path, streaming) {
-    const matched = path.match(/\/models\/([^/:?]+)/)
-    if (matched === null) return path
-    return withGeminiModel(path, decodeURIComponent(matched[1]), streaming)
+  resolvePath: resolveGeminiPath,
+
+  matchPathVariants(path) {
+    const normalized = path.split('?')[0].replace(/(?::generateContent|:streamGenerateContent)$/, ':generateContent')
+    return standardPathVariants(normalized)
   },
 
+  inspectRequest,
+
+  parseResponse,
+
+  prepareSseResponse(input: ProtocolSseResponseInput) {
+    if (input.stream !== undefined) return withGeminiUsage(input.stream, input.usage)
+    return bodyToSse(input.body, input.usage)
+  },
+
+  collapseStream: collapseGeminiStream,
+
+  sseEventWeight: geminiSseEventWeight,
+
   buildTaskRequest(input) {
-    const path = withGeminiModel(input.path, input.model, input.streaming)
-    if (input.sourceBody !== null) {
-      return {
-        path,
-        body: {
-          ...input.sourceBody,
-          ...input.protocolConfig,
-        },
-      }
-    }
     return {
-      path,
-      body: {
-        ...input.protocolConfig,
-        contents: [{
-          role: 'user',
-          parts: [{ text: input.prompt?.trim() || `mimicai benchmark #${input.index + 1}` }],
-        }],
-      },
+      path: resolveGeminiPath(input),
+      body: input.sourceBody === null
+        ? {
+            contents: [{
+              role: 'user',
+              parts: [{ text: fallbackPrompt(input) }],
+            }],
+          }
+        : input.sourceBody,
     }
   },
 
   buildBaselineRequest(input) {
     return {
-      path: withGeminiModel(input.path, input.model, input.streaming),
+      path: resolveGeminiPath(input),
       body: {
         contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
       },
@@ -77,19 +322,20 @@ export const googleGeminiAdapter: ProtocolAdapter = {
 
   buildBaselineResponse(input) {
     const body = responseBody(
-      modelFromBaseline(input),
+      responseModelFor(input),
       'ok',
       { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
     )
-    if (!requestIsStreaming(input)) return jsonResponse(body)
+    if (!inspectRequest(input).streaming) return jsonResponse(body)
     return sseResponse([{ data: JSON.stringify(body) }])
   },
 
   buildSyntheticResponse(input) {
-    const model = modelFromBaseline(input)
-    const usage = syntheticUsage(input)
+    const model = responseModelFor(input)
+    const request = inspectRequest(input)
+    const usage = syntheticUsage(request.text)
     const body = responseBody(model, SYNTHETIC_OUTPUT_TEXT, usage)
-    if (!requestIsStreaming(input)) return { status: 200, body, usage }
+    if (!request.streaming) return { status: 200, body, usage }
     return {
       status: 200,
       usage,

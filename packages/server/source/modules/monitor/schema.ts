@@ -1,57 +1,59 @@
-import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
-
-export const MonitorProtocolConfigSchema = z.record(z.string(), z.unknown())
 
 const MonitorEditableShape = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional(),
-  gatewayId: z.string().min(1),
-  protocol: ProtocolIdSchema.optional(),
-  protocolConfig: MonitorProtocolConfigSchema.optional(),
+  gatewayEndpointId: z.string().min(1),
   model: z.string().trim().min(1).max(200),
-  path: z.string().trim().min(1).max(300).optional(),
   prompt: z.string().max(20_000).optional(),
-  cassetteName: z.string().max(120).optional(),
-  profileName: z.string().max(80).optional(),
+  cassetteId: z.string().min(1).nullable().optional(),
+  timingProfileId: z.string().min(1).nullable().optional(),
   streaming: z.boolean().optional(),
   intervalMs: z.number().int().min(1000).max(86_400_000).optional(),
   windowDays: z.number().int().min(1).max(365).optional(),
   timeoutMs: z.number().int().min(1000).max(600_000).optional(),
   expectedLatencyMs: z.number().int().min(0).max(600_000).optional(),
+  expectedLatencyJitter: z.number().min(0).max(1).optional(),
   expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
+  expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
   baselineRequests: z.number().int().min(0).max(100).optional(),
   baselineRefreshSamples: z.number().int().min(1).max(10_000).optional(),
   enabled: z.boolean().optional(),
 }
 
-export const CreateMonitorBodySchema = z.object(MonitorEditableShape)
+export const CreateMonitorBodySchema = z.object(MonitorEditableShape).strict()
 export type CreateMonitorBody = z.infer<typeof CreateMonitorBodySchema>
 
 export const UpdateMonitorBodySchema = z.object(MonitorEditableShape)
   .partial()
   .extend({ monitorId: z.string().min(1) })
+  .strict()
 export type UpdateMonitorBody = z.infer<typeof UpdateMonitorBodySchema>
 
 export const MonitorViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
+  gatewayEndpointId: z.string(),
   gatewayId: z.string(),
   gatewayName: z.string(),
   protocol: z.string(),
-  protocolConfig: MonitorProtocolConfigSchema,
   model: z.string(),
+  /// 由当前代码适配器解析出的展示值，不落监控定义表。
   path: z.string(),
   prompt: z.string().nullable(),
+  cassetteId: z.string().nullable(),
   cassetteName: z.string().nullable(),
-  profileName: z.string().nullable(),
+  timingProfileId: z.string().nullable(),
+  timingProfileName: z.string().nullable(),
   streaming: z.boolean(),
   intervalMs: z.number().int(),
   windowDays: z.number().int(),
   timeoutMs: z.number().int(),
   expectedLatencyMs: z.number().int(),
+  expectedLatencyJitter: z.number(),
   expectedGenerationSpeed: z.number(),
+  expectedGenerationSpeedJitter: z.number(),
   baselineRequests: z.number().int(),
   baselineRefreshSamples: z.number().int(),
   baselineLatencyMs: z.number().int().nullable(),
@@ -59,7 +61,7 @@ export const MonitorViewSchema = z.object({
   enabled: z.boolean(),
   nextSampleTime: z.string().nullable(),
   lastSampleTime: z.string().nullable(),
-  lastStatus: z.string().nullable(),
+  lastStatus: z.enum(['Success', 'Failed', 'Error']).nullable(),
   lastErrorCode: z.string().nullable(),
   createdTime: z.string(),
   updatedTime: z.string(),
@@ -88,7 +90,9 @@ export const MonitorWindowSummarySchema = z.object({
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAvg: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
+  inputTokens: z.number().int(),
   outputTokens: z.number().int(),
+  totalTokens: z.number().int(),
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
 })
@@ -137,10 +141,13 @@ export const MonitorSampleViewSchema = z.object({
   ok: z.boolean(),
   latencyMs: z.number().int().nullable(),
   expectedLatencyMs: z.number().int().nullable(),
+  expectedLatencyJitter: z.number().nullable(),
   expectedGenerationSpeed: z.number().nullable(),
+  expectedGenerationSpeedJitter: z.number().nullable(),
   baselineLatencyMs: z.number().int().nullable(),
   gatewayLatencyMs: z.number().int().nullable(),
   totalMs: z.number().int(),
+  inputTokens: z.number().int().nullable(),
   outputTokens: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),

@@ -30,7 +30,7 @@ MimicAI 是一个部署在 AI 网关上游位置的录制回放模拟器，也�
 | 延迟 | `latencyMs` | 流式请求从发出到收到第一段非空响应的耗时；非流式请求为完整响应到达的耗时。 |
 | 总耗时 | `totalMs` | 请求从发出到响应完全读取的耗时。 |
 | 生成速度 | `generationSpeed` | 流式成功请求的 `outputTokens / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
-| 吞吐速度 | `throughputSpeed` | 成功请求的 `outputTokens / 请求总耗时秒数`，用于端到端比较。 |
+| 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputTokens + outputTokens) / 生成阶段秒数`，用于衡量排除首段延迟后的 token 处理速度。 |
 | 模拟延迟 | `simulatedLatencyMs` | MimicAI 按任务或监控配置主动注入的延迟，保存在请求 `details`。 |
 | 基础延迟 | `baselineLatencyMs` | 同协议最小合法探测经过目标网关的往返耗时；默认取当前探测批次的 P50。 |
 | 网关延迟 | `gatewayLatencyMs` | 扣除 MimicAI 模拟延迟和基础延迟后的目标网关校正延迟。 |
@@ -58,14 +58,14 @@ generationSpeed =
     : null
 
 throughputSpeed =
-  outputTokens != null && totalMs > 0
-    ? round(outputTokens / (totalMs / 1000), 3)
+  inputTokens != null && outputTokens != null && totalMs > latencyMs
+    ? round((inputTokens + outputTokens) / ((totalMs - latencyMs) / 1000), 3)
     : null
 ```
 
 - 缺少 `baselineP50Ms` 时按 `0` 校正，并在详情中标注基础探测缺失。
-- 非流式请求的 `latencyMs` 等于 `totalMs`，生成速度保持空值，吞吐速度仍按端到端结果计算。
-- `outputTokens` 优先来自录制或协议响应中的 usage；缺少 usage 时按响应文本估算。
+- 非流式请求的 `latencyMs` 等于 `totalMs`，没有独立的生成阶段，因此生成速度与吞吐速度均为空。
+- `inputTokens` 与 `outputTokens` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
 - 失败请求不计算网关延迟与速度，保留错误码、请求/响应大小、总耗时和诊断 `details`。
 - 原始延迟与校正后网关延迟始终同时保存，便于审计校正过程。
 
@@ -131,7 +131,6 @@ packages/server/source/
 - `/reports`、`/reports/:runId`：报告列表与运行中可实时查看的独立报告页。
 - `/datasets`：按协议管理、安装、刷新、上传测试数据。
 - `/profiles`：时延预设。
-- `/about`：作者、组织、版本、许可、仓库与技术栈。
 
 ## 4. 统一请求执行抽象
 
@@ -146,27 +145,26 @@ interface ExecutionTarget {
   gatewayBaseUrl: string
   apiKey: string
   protocol: string
-  protocolConfig: Record<string, unknown>
   model: string
-  path: string
   prompt: string | null
-  cassetteName: string | null
-  profileName: string | null
+  cassetteId: string | null
   streaming: boolean
   timeoutMs: number
   expectedLatencyMs: number
+  expectedLatencyJitter: number
   expectedGenerationSpeed: number
+  expectedGenerationSpeedJitter: number
 }
 ```
 
-`ExecutionTarget` 是单次请求的中性快照。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。`expectedLatencyMs` 与 `expectedGenerationSpeed` 是本次执行的节奏期望来源；执行器会在每条正式请求上通过 `x-mimicai-latency-ms` 与 `x-mimicai-generation-speed` 显式发送它们，确保自定义值或修改后的时延预设同时作用于模拟上游和报告扣减，而不是数据面继续使用默认节奏。
+`ExecutionTarget` 是单次请求的中性快照。配置关联使用稳定 ID，名称只用于界面展示与历史快照。协议由 `gatewayEndpointId` 对应的入口解析，路径与请求体由该协议的代码适配器生成；任务和监控定义都不保存自由路径。`apiKey` 只存在于执行期内存，不写入 `TestRun.config`、报告、日志或导出。期望延迟、生成速度及其抖动比例是本次执行的节奏来源；执行器会在每条正式请求上通过对应 `x-mimicai-*` 请求头显式发送它们，确保自定义值或修改后的时延预设同时作用于模拟上游和报告扣减，而不是数据面继续使用默认节奏。
 
 统一执行结果 `ExecutedRequest` 包含：
 
 - 时间：`startedTime`、`finishedTime`；
 - 请求：`method`、`path`、`requestBytes`；
 - 响应：`statusCode`、`responseBytes`、`ok`、`errorCode`；
-- 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`outputTokens`、`generationSpeed`、`throughputSpeed`；
+- 指标：`latencyMs`、`totalMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`inputTokens`、`outputTokens`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
 - 扩展诊断：`details`。
 
 ### 回放来源与协议合成
@@ -185,7 +183,7 @@ interface ExecutionTarget {
 3. 执行 `baselineRequests` 次同协议基础探测，逐条写入 `TestRunRequest(phase=baseline)`。
 4. 以成功基础探测 P50 作为本运行 `baselineLatencyMs`。
 5. 顺序执行 `warmupRequests` 条预热，写入 `phase=warmup`。
-6. 使用 `concurrency` 个 worker 拉取 `totalRequests` 条正式请求，写入 `phase=test`。
+6. 固定并发模式使用 `concurrency` 个 worker 执行 `requestsPerStage` 条正式请求；Turbo 模式从 `concurrency` 开始，每级并发翻倍（不超过 `requestsPerStage` 且最高 200），每级执行 `requestsPerStage` 条请求，当任一级出现失败或平均吞吐速度低于上一级时停止。
 7. 每个请求完成后立即落库，报告按需聚合，不等待最终汇总结果。
 8. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
@@ -219,7 +217,13 @@ x-mimicai-baseline: 1
 ```ts
 interface ProtocolAdapter {
   readonly descriptor: ProtocolDescriptor
-  normalizePath(path: string, streaming: boolean): string
+  resolvePath(input: ProtocolPathInput): string
+  matchPathVariants(path: string): readonly string[]
+  inspectRequest(input: ProtocolRequestInput): ProtocolRequestObservation
+  parseResponse(input: ProtocolResponseInput): ProtocolResponseObservation
+  prepareSseResponse(input: ProtocolSseResponseInput): SseEvent[]
+  collapseStream(events: readonly SseEvent[]): unknown
+  sseEventWeight(event: SseEvent): number
   buildTaskRequest(input: TaskRequestInput): TaskRequest
   buildBaselineRequest(input: BaselineRequestInput): BaselineRequest
   buildBaselineResponse(input: BaselineInput): BaselineResponse
@@ -238,8 +242,14 @@ interface ProtocolAdapter {
 当前能力：
 
 - `ProtocolDescriptor` 提供协议 ID、标题、说明与标准入口路径；
-- `normalizePath()` 归一化流式与非流式路径；
-- `buildTaskRequest()` 合并录制请求与 `protocolConfig`；
+- `resolvePath()` 根据模型、流式方式与录制路径生成正式请求路径；
+- `matchPathVariants()` 声明同一协议下可互相匹配的路径变体；
+- `inspectRequest()` 识别模型、流式方式、请求文本、最后一条用户消息与会话 ID；
+- `parseResponse()` 解析该协议的 usage 与响应文本；
+- `prepareSseResponse()` 把非流式响应转换为该协议的 SSE，或在录制流缺少 usage 时按协议补齐；
+- `collapseStream()` 把该协议的 SSE 折叠回非流式响应；
+- `sseEventWeight()` 按该协议的增量事件结构计算回放调度权重；
+- `buildTaskRequest()` 只使用中性的模型、流式方式、Prompt 与可选录制请求体；
 - `buildRequestHeaders()` 生成协议对应的 API Key 鉴权头；
 - `buildBaselineRequest()` 与 `buildBaselineResponse()` 生成最小合法探测报文；
 - `buildSyntheticResponse()` 为通用 Prompt 生成符合协议的合法 JSON 或 SSE 响应与 usage。
@@ -248,14 +258,15 @@ interface ProtocolAdapter {
 
 1. 在 `protocols/definitions/` 实现 `ProtocolAdapter`。
 2. 登记到 `BUILTIN_ADAPTERS`。
-3. 添加请求构造、鉴权、最小探测响应、通用合成响应和协议路径测试。
+3. 添加请求识别、请求构造、响应解析、SSE 转换/折叠/权重、鉴权、最小探测响应、通用合成响应和协议路径测试。
 4. 添加对应测试数据并执行 `pnpm run data:build`。
 
 约束：
 
 - `data/index.json` 不能声明新协议，只能引用已注册协议 ID；
 - 用户上传的 cassette 必须声明或推断到已注册协议；
-- `resolveExecutionProtocol()` 遇到未注册协议直接拒绝；
+- 任务、监控与网关入口遇到未注册协议直接拒绝，不保留 fallback；
+- 公共回放层只负责 SSE framing，不能识别或猜测任何供应商的响应结构；
 - 任务、监控、执行器、报告和控制台不按供应商编写分叉条件。
 
 ## 7. 调度与实时监控
@@ -278,14 +289,14 @@ interface ProtocolAdapter {
 
 `Monitor` 保存配置与调度游标：
 
-- 目标：`gatewayId`、`protocol`、`protocolConfig`、`model`、`path`；
-- 请求：`prompt`、`cassetteName`、`profileName`、`streaming`；
+- 目标：`gatewayEndpointId`、`model`；协议、网关与请求路径由入口关系及代码适配器解析；
+- 请求：`prompt`、`cassetteId`、`timingProfileId`、`streaming`；
 - 节奏：`intervalMs`、`windowDays`、`timeoutMs`；
-- 期望信息：`expectedLatencyMs`、`expectedGenerationSpeed`；
+- 期望信息：`expectedLatencyMs`、`expectedLatencyJitter`、`expectedGenerationSpeed`、`expectedGenerationSpeedJitter`；
 - 基础探测：`baselineRequests`、`baselineRefreshSamples`、`baselineLatencyMs`、`samplesSinceBaseline`；
 - 调度状态：`enabled`、`nextSampleTime`、`lastSampleTime`、`lastStatus`、`lastErrorCode`。
 
-`MonitorSample` 保存每个基础探测和正式样本，包括周期、开始/结束时间、协议、模型、路径、字节数、状态码、`latencyMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`totalMs`、usage、速度、错误码和 `details`。
+`MonitorSample` 保存每个基础探测和正式样本，包括类型、各自独立的顺序号、计划/开始/结束时间、协议、模型、路径、字节数、状态码、`latencyMs`、`baselineLatencyMs`、`gatewayLatencyMs`、`totalMs`、usage、速度、错误码和 `details`。基础探测与正式样本分别从 `0` 编号，既保持界面可读，也避免基础探测数影响 cassette 轮转位置。
 
 ### 固定网格调度
 
@@ -305,7 +316,7 @@ next = previousGrid + interval
 3. 服务启动时，把已启用但错过游标的监控对齐到当前时间，不补发停机期间样本。
 4. 手动“立即采样”只执行一次即时作业，不移动已启用的自动网格。
 5. 停用后不再自动采样，重新启用会把下一次采样对齐到当前时间并重置基线。
-6. 修改目标、协议、路径、模型、cassette、流式方式或基础探测次数时，重置旧基线；已有历史样本不改写。
+6. 修改目标入口、模型、cassette、流式方式或基础探测次数时，重置旧基线；已有历史样本不改写。
 7. 监控与任务一样支持通用 Prompt；未选择 cassette 时按当前协议合成合法响应并应用监控配置的期望节奏。
 
 ### 监控基础探测
@@ -366,6 +377,7 @@ next = previousGrid + interval
 - 基础探测曲线；
 - 原始延迟、网关真实延迟与基础延迟参考；
 - 生成速度与吞吐速度；
+- Turbo 阶梯压测的逐级并发、吞吐变化、最大稳定并发与停止原因；
 - 正式请求、预热请求和基础探测的逐条明细；
 - 延迟校正公式与失败原因。
 
@@ -410,10 +422,10 @@ data/
 
 ### 官方数据矩阵
 
-当前官方索引版本为 `2026.12.14`，包含 24 个数据集：
+当前官方索引版本为 `2026.12.15`，包含 32 个数据集：
 
 - 4 种协议各 1 个 `demo`；
-- 4 种协议各 5 个标准负载场景：`tiny`、`prompt-32k`、`output-1k`、`balanced`、`heavy`。
+- 4 种协议各 7 个标准负载场景：`tiny`、`prompt-32k`、`output-1k`、`balanced`、`heavy`、`agent-cache`、`agent-heavy`。
 
 标准负载矩阵由 `scripts/generate-official-datasets.mjs` 生成，`scripts/dataset-index.ts` 重建索引并在 CI 执行 `data:check`。
 
@@ -434,31 +446,34 @@ data/
 | 模型 | 职责 | 关键约束 |
 | --- | --- | --- |
 | `Cassette` | 回放数据集 | `name` 唯一，记录协议、版本、哈希、大小、模型与条目数 |
-| `CassetteEntry` | 单次请求/响应录制 | `(cassetteId, sequence)` 唯一 |
-| `TimingProfile` | 可复用延迟与生成速度预设 | `name` 唯一 |
+| `CassetteEntry` | 单次请求/响应录制 | `(cassetteId, sequence)` 唯一；随 cassette 删除级联 |
+| `TimingProfile` | 可复用延迟、生成速度及抖动预设 | `name` 唯一 |
 | `Gateway` | 被测目标网关 | `name` 唯一，API Key 只保存密文 |
 | `GatewayEndpoint` | 某网关在某协议下的入口 | `(gatewayId, protocol)` 唯一；随网关删除级联 |
-| `TestTask` | 测试任务定义 | `gatewayId` 使用 `Restrict`；Cron 与模式字段明确 |
-| `TestRun` | 单次运行快照与生命周期 | 保存 `config`、状态、开始/结束时间和错误信息 |
+| `TestTask` | 测试任务定义 | `gatewayEndpointId`、`cassetteId` 使用 `Restrict`，`timingProfileId` 使用 `SetNull`；`mode` 与 `turbo` 分离调度和加压语义 |
+| `TestRun` | 单次运行快照与生命周期 | `config` 固化目标、请求和负载；`taskId`、`gatewayId` 仅作历史筛选且删除后置空 |
 | `TestRunRequest` | 运行内逐请求事实 | `(runId, phase, sequence)` 唯一，保存阶段与校正前后指标 |
-| `Monitor` | 持续监控定义与游标 | `gatewayId` 使用 `Restrict`；`enabled/nextSampleTime` 用于调度 |
-| `MonitorSample` | 监控基础探测与正式样本 | `(monitorId, sequence)` 唯一；随监控定义删除级联 |
+| `Monitor` | 持续监控定义与游标 | 与 `TestTask` 使用同一套入口/数据/预设外键策略；`enabled/nextSampleTime` 用于调度 |
+| `MonitorSample` | 监控基础探测与正式样本 | `(monitorId, kind, sequence)` 唯一；随监控定义删除级联 |
+
+有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`。任务与监控只通过 ID 引用可复用配置；接口解析名称用于展示，运行快照再固化当时的名称与参数。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
 
 ### 索引设计
 
 - `GatewayEndpoint(protocol)`：按协议能力筛选网关。
-- `TestTask(enabled, nextRunTime)`：到期任务查询。
-- `TestTask(gatewayId)`、`Monitor(gatewayId)`：引用关系与网关删除检查。
-- `TestRun(createdTime)`、`TestRun(status)`、`TestRun(taskId)`、`TestRun(gatewayId)`：报告列表与过滤。
-- `TestRunRequest(runId, phase, sequence)`：分阶段明细顺序。
+- `Cassette(protocol)`、`CassetteEntry(cassetteId, requestPath, requestModel)`、`CassetteEntry(sessionId)`：数据筛选与回放匹配。
+- `TestTask(enabled, nextRunTime)`、`Monitor(enabled, nextSampleTime)`：到期调度查询。
+- `TestTask` / `Monitor` 的 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 索引：外键校验与引用计数。
+- `TestRun(createdTime)`、`TestRun(status)`、`TestRun(taskId, createdTime)`、`TestRun(gatewayId)`：报告列表、过滤与按任务分页。
+- `TestRunRequest(runId, phase, sequence)` 唯一键：分阶段明细顺序与幂等落库。
 - `TestRunRequest(runId, startedTime)`、`TestRunRequest(runId, ok)`：报告时间线与成功统计。
-- `Monitor(enabled, nextSampleTime)`：监控到期调度。
-- `MonitorSample(monitorId, kind, startedTime)`：滚动窗口、趋势与基线查询。
+- `MonitorSample(monitorId, kind, sequence)` 唯一键：各类型样本顺序与幂等落库。
+- `MonitorSample(monitorId, kind, startedTime)`、`MonitorSample(monitorId, startedTime)`：滚动窗口、趋势、基线与详情查询。
 - `MonitorSample(startedTime)`：留存期批量清理。
 
 ### 扩展规则
 
-1. **协议不新增表**：新协议只新增 `ProtocolAdapter`，协议特定请求参数继续落在 `protocolConfig`，响应差异放在 `details`。
+1. **协议不新增表**：新协议只新增并登记 `ProtocolAdapter`；数据库只保存协议 ID、中性执行定义与逐请求事实，不保存协议参数或自由路径。
 2. **跨协议指标保持中性**：新增模型能力时，优先复用 `latencyMs`、`generationSpeed`、`throughputSpeed`、`outputTokens` 与 `details`，不为供应商新增同义列。
 3. **任务与监控分域**：新增周期/调度语义时先判断是否属于现有领域；若语义不同，新建领域模型，不向 `TestTask` 堆叠模式字符串。
 4. **事实先落明细**：请求和样本逐条持久化，报告与监控按索引查询；不先引入需要双写一致性的汇总表。
@@ -536,19 +551,20 @@ data/
 - 「下一步」只校验当前步骤字段。
 - 最终提交校验全部字段；若失败，自动切到首个含错误字段的步骤并聚焦错误项。
 - 网关、协议、模型、测试数据、时延预设联动时自动清理不兼容选择。
-- 新建任务或监控时，默认协议优先选择当前网关支持的 `openai-chat`；若不支持，再取该网关的第一个协议入口，切换网关时同样遵循此规则。
+- 新建任务或监控时直接选择一个「网关 + 协议入口」；默认优先包含 `openai-chat` 的第一个网关，否则选择第一个可用入口。
+- 提交时只发送 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 等稳定 ID；协议、网关和名称由服务端解析，不在请求体里重复传递。
 - 详情页后台轮询只替换只读数据快照，不重新初始化已打开的编辑表单；仅在弹窗打开、关闭或编辑目标变化时重置步骤与字段，避免后台刷新打断用户输入。
 
 ### 导航与页面职责
 
-- 侧栏分组：工作台、测试、资源；底部单独提供「关于我们」。
+- 侧栏分组：工作台、测试、资源；底部单独提供 GitHub「开源仓库」外链。
 - 概览承载指标、接入说明与流程图，是首次打开默认页。
 - 网关管理与任务管理分离；测试任务只能选已有网关。
 - 任务运行后自动进入对应报告页。
 - 报告是独立详情页，运行中自动刷新。
 - 实时监控是独立条目，详情页在启用时自动刷新。
 - 请求观测页及其导航、路由和 API 已移除，不保留空壳入口。
-- 关于我们展示作者、组织、版本、开源许可、仓库链接、技术栈与部署方式。
+- 关于项目页面不单独占路由，作者、版本、许可与技术栈信息保留在仓库中，控制台只提供直达入口。
 
 ## 13. 需求追踪矩阵
 
@@ -569,12 +585,12 @@ data/
 | 13 | 官方测试数据仓库带索引、版本与校验 | 数据仓库 | `data/index.json`、`data/protocols/*/*/*/cassette.json`、`scripts/dataset-index.ts` |
 | 14 | 官方仓库地址可配置且默认指向本仓库 | 数据仓库 | `DEFAULT_OFFICIAL_DATASET_URL`、`MIMICAI_OFFICIAL_DATASET_URL`、Compose |
 | 15 | 支持内置安装、官方刷新和用户上传 | 数据仓库 | `/dataset/*`、`DatasetService`、数据集上传弹窗 |
-| 16 | 不同协议提供不同请求/响应大小的数据矩阵 | 数据仓库 | 4 协议 × 6 数据集，共 24 个；`scripts/generate-official-datasets.mjs` |
+| 16 | 不同协议提供不同请求/响应大小的数据矩阵 | 数据仓库 | 4 协议 × 8 数据集，共 32 个；`scripts/generate-official-datasets.mjs` |
 | 17 | 协议扩展是代码扩展，不是无代码配置 | 协议扩展 | `BUILTIN_ADAPTERS`、`ProtocolAdapter`、注册表校验 |
 | 18 | 网关可命名并集中管理 API Key 与协议入口 | 网关管理 | `Gateway`、`GatewayEndpoint`、`/gateway/*`、`/gateways` |
 | 19 | 每个网关统一保存 API Key，各协议分别配置地址 | 网关管理 | `Gateway.apiKeyCiphertext`、`GatewayEndpoint` |
 | 20 | API Key 必须加密且不存在任何读取接口 | 安全与部署 | AES-256-GCM、`apiKeySet`、`GatewayService.resolveConnection()`、网关测试 |
-| 21 | 新建任务只能选择已有网关 | 任务管理 | `TestTask.gatewayId`、任务表单网关下拉、`requireEndpoint()` |
+| 21 | 新建任务只能选择已有网关 | 任务管理 | `TestTask.gatewayEndpointId`、任务表单协议入口下拉、`requireEndpointById()` |
 | 22 | 支持手动、单次和 Cron 定时任务 | 任务调度 | `TestTask.mode/cron/nextRunTime`、调度器、任务测试 |
 | 23 | 系统始终内置一个自测任务 | 种子与测试 | `builtin-tasks`、`builtin-gateways`、`builtin-cassettes`、`builtin.test.ts` |
 | 24 | 支持基于当前任务复制创建新任务 | 任务管理 | 任务复制入口、独立副本名称、定时副本默认停用 |
@@ -590,8 +606,8 @@ data/
 | 34 | 报告支持 Markdown 和详细 CSV 导出 | 报告导出 | `/test/run/export`、「导出报告」下拉菜单 |
 | 35 | 手动标签放在报告名称后 | 控制台表格 | `ReportTable` 名称行内标签 |
 | 36 | 指标统一命名为延迟、生成速度、吞吐速度 | 数据库与接口 | Prisma schema、schema、OpenAPI、导出、UI 统一字段 |
-| 37 | 数据库按最终状态重新建模，避免页面与底层语义错位 | 数据库设计 | 当前模型与 API 仅暴露最终语义；已发布 migration 只前进 |
-| 38 | 数据库为未来协议与模型扩展留出抽象 | 数据库演进 | `protocolConfig`、`details`、中性指标列、独立领域表 |
+| 37 | 数据库按最终状态重新建模，避免页面与底层语义错位 | 数据库设计 | 任务/监控使用入口、cassette、预设外键；有限状态使用数据库枚举；时间统一 `TIMESTAMPTZ(3)` |
+| 38 | 数据库只保存中性定义，协议能力通过代码横向扩展 | 数据库演进 | `GatewayEndpoint.protocol`、代码中登记的 `ProtocolAdapter`、中性指标列、逐请求事实表 |
 | 39 | 任务执行与协议处理做好统一抽象 | 执行架构 | `ExecutionTarget`、`ExecutedRequest`、统一 executor、`ProtocolAdapter` |
 | 40 | 表格不应把大量静态文本堆在一起 | 控制台表格 | common `DataTable`、列设置/固定、详情列、截断与格式化 |
 | 41 | 可交互字段遵守 common 交互标签规则 | 控制台引用 | `ReferenceTag`、`GatewayReference`、`ProtocolReference`、`DatasetReference`、`ProfileReference` |
@@ -599,7 +615,7 @@ data/
 | 43 | 侧栏名称应为「时延预设」 | 信息架构 | `/profiles` 导航、页面标题、文档 |
 | 44 | 主题名不使用第三方品牌词 | 主题设置 | 主题显示为 `Neutral`、`Blue` |
 | 45 | 主题弹窗过宽、恢复默认位置尴尬 | 主题设置 | 紧凑宽度、仅在非默认主题时显示底部操作 |
-| 46 | 添加关于我们并展示作者与仓库信息 | 控制台 | `/about`、`project-info.ts`、版本与依赖栈 |
+| 46 | 项目说明不单独占页面，侧栏直达开源仓库 | 控制台 | 侧栏「开源仓库」外链、`project-info.ts` |
 | 47 | 新增实时监控，均匀采样并统计最近 `n` 天 | 实时监控 | `Monitor`、`MonitorSample`、固定网格调度、滚动窗口 API |
 | 48 | 实时监控应有独立列表与趋势详情 | 控制台 | `/monitors`、`/monitors/:monitorId`、监控图表与样本表 |
 | 49 | 实时监控支持启停、编辑、立即采样与删除 | 监控管理 | `/test/monitor/*`、监控控制器与确认弹窗 |
@@ -609,8 +625,15 @@ data/
 | 53 | 前面全部需求逐项复核并沉淀为设计文档，每个独立部分单独提交 | 文档与交付规范 | `docs/architecture.md`、需求矩阵、按功能拆分的 Git 提交 |
 | 54 | 不选择测试数据时，通用 Prompt 也必须可用 | 回放来源与协议合成 | `buildSyntheticResponse()`、`x-mimicai-synthetic: 1`、`synthetic-replay.test.ts` |
 | 55 | 任务和监控配置的期望节奏必须真实作用于模拟数据面 | 统一请求执行 | 执行器显式发送 `x-mimicai-latency-ms`、`x-mimicai-generation-speed`；合成回放端到端测试校验延迟与生成速度 |
-| 56 | 新建任务和监控应优先生成可直接使用的协议默认值 | 控制台分步表单 | `gatewayDefaultProtocol()`：优先 `openai-chat`，否则第一个网关入口 |
+| 56 | 新建任务和监控应优先生成可直接使用的协议默认值 | 控制台分步表单 | `defaultGatewayEndpoint()`：优先包含 `openai-chat` 的第一个网关，否则第一个可用入口 |
 | 57 | 后台轮询不得重置已打开的编辑表单或打断用户输入 | 控制台异步刷新 | 监控弹窗仅按打开状态与编辑目标初始化，详情轮询保留当前步骤与字段 |
+| 58 | 吞吐速度应包含输入与输出 token，并扣除首段延迟 | 指标语义 | `inputTokens`、`throughputSpeed`、报告与监控统计 |
+| 59 | 测试任务支持 Turbo 阶梯压测以找出最大负载能力 | 压测执行 | `TestTask.turbo`、阶梯并发执行、停止判定与 Turbo 报告汇总 |
+| 60 | 任务、监控通过稳定 ID 引用可复用配置，不保存脆弱名称关系 | 数据库设计 | `gatewayEndpointId`、`cassetteId`、`timingProfileId` 外键；名称仅作为视图或运行快照 |
+| 61 | 任务与监控表格拆分协议、请求参数和状态 | 控制台表格 | 协议独立列、请求配置 `{...}` 展开、完成状态独立列 |
+| 62 | 报告与监控图表合并同类指标并允许点击图例切换系列 | 控制台图表 | `InteractiveChartLegend`、合并延迟/速度图表、成功率图表 |
+| 63 | 基础探测与正式样本的顺序号互不干扰 | 监控事实模型 | `MonitorSample(monitorId, kind, sequence)` 唯一，按类型独立编号 |
+| 64 | 网关、任务和监控分步表单复用同一套步骤导航和完成态语义 | 控制台表单 | 共享 `FormStepNavigation`，仅真实校验通过的步骤显示完成 |
 
 ## 14. 交付验证基线
 
@@ -637,7 +660,7 @@ docker compose config --quiet
 
 - [ ] 新主动请求优先复用 `ExecutionTarget`、统一执行器和协议适配器。
 - [ ] 新协议只增代码实现、测试与数据，不进入数据库配置表。
-- [ ] 新指标优先使用中性语义；协议专有信息放入 `protocolConfig` 或 `details`。
+- [ ] 新指标优先使用中性语义；协议专有行为放入 `ProtocolAdapter`，执行诊断事实放入 `details`。
 - [ ] 任务、监控和报告各自保持清晰领域边界，不用模式字符串硬塞进同表。
 - [ ] 逐请求和监控样本先落事实，再按索引聚合；不提前引入双写汇总。
 - [ ] 已发布 migration 不改写，结构变化使用新 migration。

@@ -3,7 +3,6 @@ import {
   BarChart3,
   Database,
   Gauge,
-  Info,
   LayoutDashboard,
   ListChecks,
   Network,
@@ -46,11 +45,6 @@ export const navigationGroups: readonly NavigationGroup[] = [
 
 const COMMAND_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
   ...navigationGroups,
-  {
-    items: [
-      { title: '关于我们', url: '/about', icon: Info },
-    ],
-  },
 ]
 
 export function useNavigationCommands(): readonly CommandPaletteAction[] {

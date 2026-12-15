@@ -6,15 +6,16 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 
-import { DataTable, type DataTableColumn } from '@root/base/data-table'
+import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import {
-  CassetteReference,
   GatewayReference,
   ProfileReference,
   ProtocolReference,
 } from '@root/base/reference'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { StatusText } from '@root/base/status-text'
+import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
+import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
 import { Switch } from '@taicode/common-web/ui'
 
 import {
@@ -96,41 +97,89 @@ export function MonitorTable(props: MonitorTableProps) {
       ),
     },
     {
-      key: 'request',
-      header: '协议与请求',
-      minWidth: 232,
-      sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
+      key: 'protocol',
+      header: '协议',
+      minWidth: 186,
+      sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
-          <div className="flex min-w-0 max-w-[280px] flex-col items-start gap-1">
-            <ProtocolReference
-              protocol={row.protocol}
-              label={protocol?.title}
-              fields={[
+          <ProtocolReference
+            protocol={row.protocol}
+            label={protocol?.title}
+            fields={[
+              { label: '请求路径', value: row.path, mono: true },
+              { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
+            ]}
+          />
+        )
+      },
+    },
+    {
+      key: 'request',
+      header: '请求配置',
+      minWidth: 112,
+      sortValue: (row) => `${row.model}:${row.cassetteName ?? ''}`,
+      cell: (row) => {
+        const requestDefinition = JSON.stringify({
+          model: row.model,
+          stream: row.streaming,
+          prompt: row.prompt,
+          cassette: row.cassetteName,
+        }, null, 2)
+        return (
+          <ReferenceTag
+            neutral
+            mono
+            aria-label={`查看监控 ${row.name} 的请求配置`}
+            className="h-7 border border-border/70 px-2 transition-colors hover:border-foreground/20 hover:bg-background"
+            detail={{
+              title: row.model,
+              description: '当前监控的模型、请求内容与参数',
+              widthClassName: 'w-96',
+              fields: [
                 { label: '模型', value: row.model, mono: true },
                 { label: '请求路径', value: row.path, mono: true },
                 { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-                { label: '测试数据', value: row.cassetteName ?? '通用 Prompt', mono: row.cassetteName !== null },
-                { label: '时延预设', value: row.profileName ?? '自定义', mono: row.profileName !== null },
-              ]}
-            />
-            <div className="flex min-w-0 max-w-full items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate font-mono text-ui-xs text-muted-foreground" title={row.model}>
-                {row.model}
-              </span>
-              {row.cassetteName === null ? null : (
-                <>
-                  <span className="h-3 w-px shrink-0 bg-border" aria-hidden="true" />
-                  <div className="max-w-[112px] min-w-0 shrink-0">
-                    <CassetteReference name={row.cassetteName} />
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+                {
+                  label: '测试数据',
+                  value: row.cassetteName ?? '通用 Prompt',
+                  mono: row.cassetteName !== null,
+                },
+              ],
+              content: (
+                <div>
+                  <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+                  <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
+                    {requestDefinition}
+                  </pre>
+                </div>
+              ),
+            }}
+          >
+            {'{...}'}
+          </ReferenceTag>
         )
       },
+    },
+    {
+      key: 'profile',
+      header: '时延预设',
+      minWidth: 132,
+      sortValue: (row) => row.timingProfileName ?? '',
+      cell: (row) => row.timingProfileName === null
+        ? <span className="text-ui-xs text-muted-foreground">自定义</span>
+        : (
+            <ProfileReference
+              name={row.timingProfileName}
+              fields={[
+                { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
+                { label: '延迟抖动', value: formatPercent(row.expectedLatencyJitter) },
+                { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed) },
+                { label: '速度抖动', value: formatPercent(row.expectedGenerationSpeedJitter) },
+              ]}
+            />
+          ),
     },
     {
       key: 'status',
@@ -154,7 +203,7 @@ export function MonitorTable(props: MonitorTableProps) {
             </div>
             {row.lastErrorCode === null ? null : (
               <span
-                className="block max-w-[160px] truncate font-mono text-ui-2xs text-destructive"
+                className="block max-w-[160px] truncate font-mono text-ui-xs text-destructive"
                 title={row.lastErrorCode}
               >
                 {row.lastErrorCode}
@@ -171,44 +220,42 @@ export function MonitorTable(props: MonitorTableProps) {
       minWidth: 120,
       sortValue: (row) => row.summary.successRate,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs">
-          <span>{row.summary.total === 0 ? '-' : formatPercent(row.summary.successRate)}</span>
-          <span className="text-ui-2xs text-muted-foreground">
-            {row.summary.success}/{row.summary.total} · 失败 {row.summary.failed}
-          </span>
-        </div>
+        <TableMetricCell
+          value={row.summary.total === 0 ? '—' : formatPercent(row.summary.successRate)}
+          detail={row.summary.total === 0
+            ? '暂无样本'
+            : `成功 ${row.summary.success} · 失败 ${row.summary.failed}`}
+        />
       ),
     },
     {
       key: 'latency',
-      header: '网关延迟',
+      header: '网关延迟 P50',
       align: 'right',
       minWidth: 150,
       sortValue: (row) => row.summary.gatewayLatencyP50Ms ?? row.summary.latencyP50Ms,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs">
-          <span title="扣除模拟耗时与基础延迟后的网关延迟 P50">
-            P50 {formatMs(row.summary.gatewayLatencyP50Ms)}
-          </span>
-          <span className="text-ui-2xs text-muted-foreground" title="原始延迟 P50 / 基础延迟 P50">
-            原始 {formatMs(row.summary.latencyP50Ms)} · 基础 {formatMs(row.summary.baselineP50Ms)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatMs(row.summary.gatewayLatencyP50Ms)}
+          detail={`原始 ${formatMs(row.summary.latencyP50Ms)} · 基础 ${formatMs(row.summary.baselineP50Ms)}`}
+          title="扣除模拟耗时与基础延迟后的网关延迟 P50"
+          detailTitle="原始延迟 P50 / 基础延迟 P50"
+        />
       ),
     },
     {
       key: 'speed',
-      header: '速度',
+      header: '生成速度',
       align: 'right',
       minWidth: 160,
       sortValue: (row) => row.summary.generationSpeedAvg,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs">
-          <span title="平均生成速度">生成 {formatSpeed(row.summary.generationSpeedAvg)}</span>
-          <span className="text-ui-2xs text-muted-foreground" title="平均吞吐速度">
-            吞吐 {formatSpeed(row.summary.throughputSpeedAvg)}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatSpeed(row.summary.generationSpeedAvg)}
+          detail={`吞吐 ${formatSpeed(row.summary.throughputSpeedAvg)}`}
+          title="平均生成速度"
+          detailTitle="平均吞吐速度"
+        />
       ),
     },
     {
@@ -231,24 +278,6 @@ export function MonitorTable(props: MonitorTableProps) {
       cell: (row) => <IdCell value={row.id} />,
     },
     {
-      key: 'profile',
-      header: '时延预设',
-      minWidth: 132,
-      defaultHidden: true,
-      sortValue: (row) => row.profileName ?? '',
-      cell: (row) => row.profileName === null
-        ? <span className="text-ui-xs text-muted-foreground">自定义</span>
-        : (
-            <ProfileReference
-              name={row.profileName}
-              fields={[
-                { label: '期望延迟', value: formatMs(row.expectedLatencyMs) },
-                { label: '期望生成速度', value: formatSpeed(row.expectedGenerationSpeed) },
-              ]}
-            />
-          ),
-    },
-    {
       key: 'baseline',
       header: '当前基线',
       align: 'right',
@@ -256,14 +285,12 @@ export function MonitorTable(props: MonitorTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.baselineLatencyMs,
       cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-2xs">
-          <span>{formatMs(row.baselineLatencyMs)}</span>
-          <span className="text-muted-foreground">
-            {row.baselineRequests === 0
-              ? '未配置探测'
-              : `已复用 ${row.samplesSinceBaseline}/${row.baselineRefreshSamples}`}
-          </span>
-        </div>
+        <TableMetricCell
+          value={formatMs(row.baselineLatencyMs)}
+          detail={row.baselineRequests === 0
+            ? '未配置探测'
+            : `已复用 ${row.samplesSinceBaseline}/${row.baselineRefreshSamples}`}
+        />
       ),
     },
     {

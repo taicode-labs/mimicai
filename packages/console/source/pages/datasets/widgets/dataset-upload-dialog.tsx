@@ -227,7 +227,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
               onChange={(event) => { void selectFile(event.target.files?.[0]) }}
             />
             {parsedFile === null ? null : (
-              <p className="text-ui-2xs text-muted-foreground">
+              <p className="text-ui-xs text-muted-foreground">
                 已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录
                 {parsedFile.protocol === undefined ? '' : `，协议 ${parsedFile.protocol}`}
                 {parsedFile.version === undefined ? '' : `，版本 v${parsedFile.version}`}。

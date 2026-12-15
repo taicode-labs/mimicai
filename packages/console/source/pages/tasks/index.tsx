@@ -61,7 +61,7 @@ export function TasksPage() {
         task.model,
         task.protocol,
         task.cassetteName ?? '',
-        task.profileName ?? '',
+        task.timingProfileName ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
   }, [keyword, mode, tasks.tasks])

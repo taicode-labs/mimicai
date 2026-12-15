@@ -37,7 +37,7 @@ describe('dataset management', () => {
         }>
       }
     }>()
-    expect(body.data.list).toHaveLength(24)
+    expect(body.data.list).toHaveLength(32)
     expect(body.data.list.map((item) => item.name)).toContain('openai-chat-demo')
     expect(body.data.list.map((item) => item.name)).toEqual(expect.arrayContaining([
       'openai-responses-demo',
@@ -48,9 +48,17 @@ describe('dataset management', () => {
       'openai-chat-output-1k',
       'openai-chat-balanced',
       'openai-chat-heavy',
+      'openai-chat-agent-cache',
+      'openai-chat-agent-heavy',
       'openai-responses-heavy',
+      'openai-responses-agent-cache',
+      'openai-responses-agent-heavy',
       'anthropic-messages-heavy',
+      'anthropic-messages-agent-cache',
+      'anthropic-messages-agent-heavy',
       'google-gemini-heavy',
+      'google-gemini-agent-cache',
+      'google-gemini-agent-heavy',
     ]))
     expect(body.data.protocols.map((item) => item.id)).toEqual([
       'openai-chat',
@@ -69,11 +77,19 @@ describe('dataset management', () => {
       const prompt = body.data.list.find((item) => item.name === `${protocol}-prompt-32k`)
       const output = body.data.list.find((item) => item.name === `${protocol}-output-1k`)
       const heavy = body.data.list.find((item) => item.name === `${protocol}-heavy`)
+      const agentCache = body.data.list.find((item) => item.name === `${protocol}-agent-cache`)
+      const agentHeavy = body.data.list.find((item) => item.name === `${protocol}-agent-heavy`)
       expect(tiny?.requestBytes).toBeLessThan(1024)
       expect(prompt?.requestBytes).toBeGreaterThan(32 * 1024)
       expect(output?.responseBytes).toBeGreaterThan(4000)
       expect(heavy?.requestBytes).toBeGreaterThan(64 * 1024)
       expect(heavy?.responseBytes).toBeGreaterThan(output?.responseBytes ?? 0)
+      expect(agentCache?.requestBytes).toBeGreaterThan(400 * 1024)
+      expect(agentCache?.responseBytes).toBeGreaterThan(24 * 1024)
+      expect(agentHeavy?.requestBytes).toBeGreaterThan(750 * 1024)
+      expect(agentHeavy?.responseBytes).toBeGreaterThan(90 * 1024)
+      expect(agentHeavy?.requestBytes).toBeGreaterThan(agentCache?.requestBytes ?? 0)
+      expect(agentHeavy?.responseBytes).toBeGreaterThan(agentCache?.responseBytes ?? 0)
     }
   })
 

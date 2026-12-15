@@ -71,7 +71,7 @@ export function MonitorsPage() {
         monitor.protocol,
         monitor.path,
         monitor.cassetteName ?? '',
-        monitor.profileName ?? '',
+        monitor.timingProfileName ?? '',
         monitor.lastErrorCode ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
