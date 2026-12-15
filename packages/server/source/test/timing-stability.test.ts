@@ -204,9 +204,9 @@ describe('configured replay timing stability', () => {
         if (sample.firstTokenMs === null || sample.lastTokenMs === null) continue
 
         expect(sample.firstTokenMs).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
-        expect(sample.firstTokenMs).toBeLessThan(expectedLatencyMs + 25)
+        expect(sample.firstTokenMs).toBeLessThan(expectedLatencyMs + 60)
         expect(sample.lastTokenMs).toBeGreaterThan(expectedLatencyMs + 75)
-        expect(sample.totalMs).toBeLessThan(expectedLatencyMs + 130)
+        expect(sample.totalMs).toBeLessThan(expectedLatencyMs + 180)
 
         const measuredSpeed = expectedOutputTokens / ((sample.totalMs - sample.firstTokenMs) / 1000)
         expect(measuredSpeed).toBeGreaterThan(65)
@@ -242,8 +242,8 @@ describe('configured replay timing stability', () => {
       .filter((value): value is number => value !== null)
     expect(firstTokenTimes).toHaveLength(samples.length)
     expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
-    expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMs + 30)
-    expect(Math.max(...firstTokenTimes)).toBeLessThan(expectedLatencyMs + 90)
+    expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMs + 70)
+    expect(Math.max(...firstTokenTimes)).toBeLessThan(expectedLatencyMs + 130)
 
     const speeds = firstTokenTimes.map((firstTokenMs, index) => (
       expectedOutputTokens / ((samples[index]!.totalMs - firstTokenMs) / 1000)

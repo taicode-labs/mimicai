@@ -4,19 +4,25 @@ import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@helpers/ty
 import { requireProtocolAdapter } from '@root/protocols'
 
 export interface PlannedEvent {
-  atMs: number
-  frame: string
+  readonly atMs: number
+  readonly frame: string
 }
 
 export interface ReplayPlan {
-  mode: 'sse' | 'json'
-  status: number
-  headers: Record<string, string>
-  events: PlannedEvent[]
-  body?: string
-  timing: TimingResolution
-  source: 'cassette' | 'synthetic'
-  entry: ReplayEntry | null
+  readonly mode: 'sse' | 'json'
+  readonly status: number
+  readonly headers: Record<string, string>
+  readonly events: readonly PlannedEvent[]
+  readonly body?: string
+  readonly source: 'cassette' | 'synthetic'
+}
+
+export interface ReplayPlanPayload extends ReplayPlan {
+  readonly protocol: string
+  readonly streaming: boolean
+  readonly model: string | null
+  readonly inputUnits: number | null
+  readonly outputUnits: number
 }
 
 export type ReplayPlanSource =
@@ -38,6 +44,15 @@ export interface PlanInput {
   requestId: string
   stream: boolean
   timing: TimingResolution
+}
+
+export interface ReplayPlanPayloadInput {
+  readonly plan: ReplayPlan
+  readonly protocol: string
+  readonly streaming: boolean
+  readonly model: string | null
+  readonly usage: Usage | null
+  readonly timing: TimingResolution
 }
 
 const HOP_HEADERS = new Set([
@@ -90,7 +105,7 @@ export function scheduleEvents(
     }))
   }
 
-  // TTFT 的定义是首个内容单元到达时间。定义之前的元数据帧（例如
+  // 延迟指标的定义是首个内容单元到达时间。定义之前的元数据帧（例如
   // response.created / message_start）与首个内容单元一起落在延迟点，避免
   // “首包准点、首个内容单元迟到”。
   const firstUnitWeight = weights[firstUnitIndex] ?? 0
@@ -158,9 +173,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
       headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
       events: [{ atMs: timing.totalMs, frame: '' }],
       body: JSON.stringify(body),
-      timing,
       source: source.kind,
-      entry,
     }
   }
 
@@ -182,8 +195,19 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
       'x-accel-buffering': 'no',
     },
     events: planned,
-    timing,
     source: source.kind,
-    entry,
+  }
+}
+
+export function toReplayPlanPayload(input: ReplayPlanPayloadInput): ReplayPlanPayload {
+  return {
+    ...input.plan,
+    headers: { ...input.plan.headers },
+    events: input.plan.events.map((event) => ({ ...event })),
+    protocol: input.protocol,
+    streaming: input.streaming,
+    model: input.model,
+    inputUnits: input.usage?.inputUnits ?? null,
+    outputUnits: input.timing.outputUnits,
   }
 }

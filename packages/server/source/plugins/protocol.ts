@@ -1,5 +1,7 @@
-import { performance } from 'node:perf_hooks'
-
+import {
+  createSystemMonotonicClock,
+  type MonotonicClock,
+} from '@modules/measurement'
 import { replayService } from '@modules/replay/service'
 import {
   buildBaselineResponse,
@@ -9,11 +11,18 @@ import {
 } from '@root/protocols'
 import { definePlugin, routerSchema } from '@taicode/common-server'
 
-async function waitUntil(deadline: number): Promise<void> {
+const clock = createSystemMonotonicClock()
+
+async function waitUntil(deadlineMs: number, monotonicClock: MonotonicClock): Promise<void> {
   for (;;) {
-    const remaining = deadline - performance.now()
+    const remaining = deadlineMs - monotonicClock.now().monotonicMs
     if (remaining <= 0) return
-    await new Promise((resolve) => setTimeout(resolve, remaining))
+    if (remaining > 28) {
+      // Windows 的默认定时器粒度约为 16ms；提前醒来后在事件循环内轮询到截止点。
+      await new Promise((resolve) => setTimeout(resolve, remaining - 20))
+      continue
+    }
+    await new Promise((resolve) => setImmediate(resolve))
   }
 }
 
@@ -94,7 +103,7 @@ export const protocolPlugin = definePlugin({
           return
         }
 
-        const startedAt = performance.now()
+        const startedAt = clock.now().monotonicMs
         const result = await ctx.services.replay.begin({
           method: request.method,
           path,
@@ -109,11 +118,24 @@ export const protocolPlugin = definePlugin({
         }
 
         const plan = result.plan
+        const planId = result.simulationPlanId
 
         if (plan.mode === 'json') {
-          const wait = plan.events[0]?.atMs ?? 0
-          if (wait > 0) await waitUntil(startedAt + wait)
-          reply.status(plan.status).headers(plan.headers).send(plan.body)
+          let completed = false
+          try {
+            const wait = plan.events[0]?.atMs ?? 0
+            if (wait > 0) await waitUntil(startedAt + wait, clock)
+            reply.status(plan.status).headers(plan.headers).send(plan.body)
+            completed = true
+          } finally {
+            if (planId !== null) {
+              ctx.services.replay.completePlan({
+                planId,
+                ok: completed,
+                ...(completed ? {} : { failureCode: 'PLAN_EXECUTION_FAILED' }),
+              })
+            }
+          }
           return
         }
 
@@ -128,12 +150,17 @@ export const protocolPlugin = definePlugin({
         }
         request.raw.on('close', onClose)
 
+        let streamCompleted = false
+        let streamFailureCode: string | undefined
         try {
           for (let index = 0; index < plan.events.length;) {
             const event = plan.events[index]
             if (event === undefined) break
-            await waitUntil(startedAt + event.atMs)
-            if (aborted || raw.destroyed) break
+            await waitUntil(startedAt + event.atMs, clock)
+            if (aborted || raw.destroyed) {
+              streamFailureCode = 'CLIENT_ABORTED'
+              break
+            }
 
             let frames = event.frame
             index += 1
@@ -143,11 +170,28 @@ export const protocolPlugin = definePlugin({
             }
 
             const ok = await writeAsync(raw, frames)
-            if (!ok) break
+            if (!ok) {
+              streamFailureCode = 'STREAM_WRITE_FAILED'
+              break
+            }
           }
+          if (!aborted && !raw.destroyed && streamFailureCode === undefined) {
+            streamCompleted = true
+          }
+        } catch {
+          streamFailureCode = 'PLAN_EXECUTION_FAILED'
         } finally {
           request.raw.off('close', onClose)
           if (!raw.destroyed) raw.end()
+          if (planId !== null) {
+            ctx.services.replay.completePlan({
+              planId,
+              ok: streamCompleted,
+              ...(streamCompleted
+                ? {}
+                : { failureCode: streamFailureCode ?? 'PLAN_EXECUTION_FAILED' }),
+            })
+          }
         }
         },
       })

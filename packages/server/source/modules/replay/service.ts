@@ -1,14 +1,25 @@
 import { randomUUID } from 'node:crypto'
 
-import type { MatchResult } from '@helpers/matcher'
 import { resolveTiming } from '@helpers/timing'
-import type { ReplayEntry } from '@helpers/types'
+import type { TimingResolution, Usage } from '@helpers/types'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type { ProfileService } from '@modules/profile/service'
 import { profileService } from '@modules/profile/service'
+import type {
+  SimulationPlan,
+  SimulationPlanRegistry,
+  SimulationPlanStatus,
+  SimulationPlanTiming,
+  SimulationRequestBinding,
+} from '@modules/simulation'
+import {
+  createSimulationPlanRegistry,
+  digestJson,
+} from '@modules/simulation'
 import { runtimeConfig } from '@root/configs'
 import {
+  extractProtocolPlanId,
   getProtocolAdapter,
   inferProtocolFromPath,
   isSyntheticRequest,
@@ -20,47 +31,92 @@ import {
 } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
-import type { ReplayPlan } from './plan'
-import { buildReplayPlan } from './plan'
+import type { ReplayPlan, ReplayPlanPayload } from './plan'
+import {
+  buildReplayPlan,
+  toReplayPlanPayload,
+} from './plan'
 
 export type ReplayService = ReturnType<typeof createReplayService>
 
 export interface ReplayBeginInput {
-  method: string
-  path: string
-  body: unknown
-  headers: Record<string, string | string[] | undefined>
-  query: Record<string, string | undefined>
+  readonly method: string
+  readonly path: string
+  readonly body: unknown
+  readonly headers: Record<string, string | string[] | undefined>
+  readonly query: Record<string, string | undefined>
 }
 
+export interface ReplayPrepareInput extends ReplayBeginInput {
+  readonly planId: string
+  readonly specDigest: string
+  readonly seed: string
+  readonly ttlMs?: number
+}
+
+export interface ReplayPrepareSuccess {
+  readonly ok: true
+  readonly planId: string
+  readonly protocol: string
+  readonly source: 'cassette' | 'synthetic'
+  readonly streaming: boolean
+  readonly model: string | null
+  readonly timing: SimulationPlanTiming
+  readonly expiresAtMs: number
+}
+
+export interface ReplayPrepareFailure {
+  readonly ok: false
+  readonly status: number
+  readonly code: string
+  readonly message: string
+}
+
+export type ReplayPrepareResult = ReplayPrepareSuccess | ReplayPrepareFailure
+
 export interface ReplaySuccess {
-  ok: true
-  requestId: string
-  path: string
-  protocol: string
-  source: 'cassette' | 'synthetic'
-  entry: ReplayEntry | null
-  match: MatchResult | null
-  plan: ReplayPlan
-  streaming: boolean
-  model: string | null
+  readonly ok: true
+  readonly requestId: string
+  readonly path: string
+  readonly protocol: string
+  readonly source: 'cassette' | 'synthetic'
+  readonly plan: ReplayPlan
+  readonly streaming: boolean
+  readonly model: string | null
+  readonly simulationPlanId: string | null
+  readonly calibrated: boolean
 }
 
 export interface ReplayFailure {
-  ok: false
-  requestId: string
-  path: string
-  protocol: string | null
-  status: number
-  headers: Record<string, string>
-  body: string
-  code: string
-  message: string
-  model: string | null
-  streaming: boolean
+  readonly ok: false
+  readonly requestId: string
+  readonly path: string
+  readonly protocol: string | null
+  readonly status: number
+  readonly headers: Record<string, string>
+  readonly body: string
+  readonly code: string
+  readonly message: string
+  readonly model: string | null
+  readonly streaming: boolean
 }
 
 export type ReplayBeginResult = ReplaySuccess | ReplayFailure
+
+interface ResolvedReplaySuccess {
+  readonly ok: true
+  readonly requestId: string
+  readonly path: string
+  readonly protocol: string
+  readonly source: 'cassette' | 'synthetic'
+  readonly plan: ReplayPlan
+  readonly timing: TimingResolution
+  readonly usage: Usage | null
+  readonly streaming: boolean
+  readonly model: string | null
+}
+
+type ResolvedReplay = ResolvedReplaySuccess | ReplayFailure
 
 function header(headers: ReplayBeginInput['headers'], name: string): string | undefined {
   const value = headers[name] ?? headers[name.toLowerCase()]
@@ -98,6 +154,130 @@ function errorBody(code: string, message: string): string {
   })
 }
 
+function failure(input: {
+  readonly requestId: string
+  readonly path: string
+  readonly protocol: string | null
+  readonly status: number
+  readonly code: string
+  readonly message: string
+  readonly model: string | null
+  readonly streaming: boolean
+}): ReplayFailure {
+  return {
+    ok: false,
+    requestId: input.requestId,
+    path: input.path,
+    protocol: input.protocol,
+    status: input.status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'x-mimicai-request-id': input.requestId,
+    },
+    body: errorBody(input.code, input.message),
+    code: input.code,
+    message: input.message,
+    model: input.model,
+    streaming: input.streaming,
+  }
+}
+
+function planClaimFailure(
+  input: ReplayBeginInput,
+  details: {
+    readonly requestId: string
+    readonly protocol: string
+    readonly model: string | null
+    readonly streaming: boolean
+    readonly code: string
+  },
+): ReplayFailure {
+  const status = details.code === 'PLAN_NOT_FOUND'
+    ? 404
+    : details.code === 'PLAN_EXPIRED'
+      ? 410
+      : 409
+  const messages: Record<string, string> = {
+    PLAN_NOT_FOUND: '请求关联的模拟计划不存在',
+    PLAN_EXPIRED: '请求关联的模拟计划已过期',
+    PLAN_ALREADY_USED: '请求关联的模拟计划已被使用',
+    PLAN_BINDING_MISMATCH: '请求内容与模拟计划绑定的请求不一致',
+    PLAN_INTEGRITY_INVALID: '模拟计划完整性校验失败',
+    PLAN_INVALIDATED: '模拟计划已失效',
+  }
+  return failure({
+    requestId: details.requestId,
+    path: input.path,
+    protocol: details.protocol,
+    status,
+    code: details.code,
+    message: messages[details.code] ?? '模拟计划不可执行',
+    model: details.model,
+    streaming: details.streaming,
+  })
+}
+
+function requestBinding(
+  input: ReplayBeginInput,
+  protocol: string,
+  streaming: boolean,
+): SimulationRequestBinding {
+  return {
+    protocol,
+    method: input.method.toUpperCase(),
+    path: input.path,
+    streaming,
+    requestDigest: digestJson(input.body),
+  }
+}
+
+function simulationTiming(resolved: ResolvedReplaySuccess): SimulationPlanTiming {
+  return {
+    latencyMs: resolved.timing.latencyMs,
+    generationSpeed: resolved.timing.generationSpeed,
+    generationDurationMs: resolved.timing.generationMs,
+    totalDurationMs: resolved.timing.totalMs,
+    inputUnits: resolved.usage?.inputUnits ?? null,
+    outputUnits: resolved.timing.outputUnits,
+  }
+}
+
+function withPlanHeaders(
+  plan: ReplayPlan,
+  input: {
+    readonly planId: string | null
+    readonly calibrated: boolean
+  },
+): ReplayPlan {
+  return {
+    ...plan,
+    headers: {
+      ...plan.headers,
+      'x-mimicai-planned': input.calibrated ? '1' : '0',
+      ...(input.planId === null ? {} : { 'x-mimicai-plan-id': input.planId }),
+    },
+  }
+}
+
+function claimedPlanResponse(
+  input: ReplayBeginInput,
+  plan: SimulationPlan<ReplayPlanPayload>,
+): ReplaySuccess {
+  const payload = plan.payload
+  return {
+    ok: true,
+    requestId: payload.headers['x-mimicai-request-id'] ?? plan.id,
+    path: input.path,
+    protocol: payload.protocol,
+    source: payload.source,
+    plan: payload,
+    streaming: payload.streaming,
+    model: payload.model,
+    simulationPlanId: plan.id,
+    calibrated: true,
+  }
+}
+
 export function createReplayService(
   runtime: {
     defaultLatencyMs: number
@@ -109,9 +289,16 @@ export function createReplayService(
   profiles: ProfileService,
 ) {
   const cursors = new Map<string, number>()
+  const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
 
-  async function begin(input: ReplayBeginInput): Promise<ReplayBeginResult> {
-    const requestId = randomUUID()
+  async function resolveReplay(
+    input: ReplayBeginInput,
+    options: {
+      readonly requestId: string
+      readonly seed: string | null
+    },
+  ): Promise<ResolvedReplay> {
+    const { requestId, seed } = options
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
     const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
@@ -120,37 +307,29 @@ export function createReplayService(
       ?? inferProtocolFromPath(input.path)?.id
       ?? null
     if (protocolHint === null) {
-      const message = '无法从请求路径推断协议，且请求未指定已注册协议'
-      return {
-        ok: false,
+      return failure({
         requestId,
         path: input.path,
         protocol: null,
         status: 400,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: errorBody('PROTOCOL_REQUIRED', message),
         code: 'PROTOCOL_REQUIRED',
-        message,
+        message: '无法从请求路径推断协议，且请求未指定已注册协议',
         model: null,
         streaming: false,
-      }
+      })
     }
     const adapter = getProtocolAdapter(protocolHint)
     if (adapter === null) {
-      const message = `协议「${protocolHint}」尚未在代码中注册 ProtocolAdapter`
-      return {
-        ok: false,
+      return failure({
         requestId,
         path: input.path,
         protocol: protocolHint,
         status: 400,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: errorBody('UNSUPPORTED_PROTOCOL', message),
         code: 'UNSUPPORTED_PROTOCOL',
-        message,
+        message: `协议「${protocolHint}」尚未在代码中注册 ProtocolAdapter`,
         model: null,
         streaming: false,
-      }
+      })
     }
     const observation = adapter.inspectRequest({
       path: input.path,
@@ -164,19 +343,16 @@ export function createReplayService(
     const profileName = queryValue(input.query, 'profile') ?? header(input.headers, MIMICAI_PROFILE_HEADER)
     const profile = profileName === undefined ? null : await profiles.find(profileName)
     if (profileName !== undefined && profile === null) {
-      return {
-        ok: false,
+      return failure({
         requestId,
         path: input.path,
         protocol: protocolHint,
         status: 404,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-        body: errorBody('TIMING_PROFILE_NOT_FOUND', `时延预设「${profileName}」不存在`),
         code: 'TIMING_PROFILE_NOT_FOUND',
         message: `时延预设「${profileName}」不存在`,
         model,
         streaming,
-      }
+      })
     }
 
     const latencyOverride = nonNegativeNumber(
@@ -234,7 +410,7 @@ export function createReplayService(
         },
         usage: reply.usage,
         fallbackText: replyObservation.text,
-        seed: `synthetic:${protocolHint}`,
+        seed: seed ?? `synthetic:${protocolHint}`,
       })
       const plan = buildReplayPlan({
         source: {
@@ -255,9 +431,9 @@ export function createReplayService(
         path: input.path,
         protocol: protocolHint,
         source: 'synthetic',
-        entry: null,
-        match: null,
         plan,
+        timing,
+        usage: reply.usage,
         streaming,
         model,
       }
@@ -279,20 +455,16 @@ export function createReplayService(
     )
 
     if (match === null) {
-      const message = '没有匹配到可回放的录制条目'
-      return {
-        ok: false,
+      return failure({
         requestId,
         path: input.path,
         protocol: protocolHint,
         status: 404,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'x-mimicai-request-id': requestId },
-        body: errorBody('NO_MATCHING_ENTRY', message),
         code: 'NO_MATCHING_ENTRY',
-        message,
+        message: '没有匹配到可回放的录制条目',
         model,
         streaming,
-      }
+      })
     }
 
     if (sessionId !== undefined) cursors.set(sessionKey, match.entry.sequence)
@@ -319,7 +491,7 @@ export function createReplayService(
         ...(match.entry.response.body === undefined ? {} : { body: match.entry.response.body }),
         ...(match.entry.response.stream === undefined ? {} : { stream: match.entry.response.stream }),
       }).text,
-      seed: match.entry.id,
+      seed: seed ?? match.entry.id,
     })
 
     let plan: ReplayPlan
@@ -331,20 +503,16 @@ export function createReplayService(
         timing,
       })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      return {
-        ok: false,
+      return failure({
         requestId,
         path: input.path,
         protocol: protocolHint,
         status: 409,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'x-mimicai-request-id': requestId },
-        body: errorBody('STREAM_RECORDING_ONLY', message),
         code: 'STREAM_RECORDING_ONLY',
-        message,
+        message: error instanceof Error ? error.message : String(error),
         model,
         streaming,
-      }
+      })
     }
 
     return {
@@ -353,17 +521,150 @@ export function createReplayService(
       path: input.path,
       protocol: match.entry.protocol,
       source: 'cassette',
-      entry: match.entry,
-      match,
       plan,
+      timing,
+      usage: match.entry.usage,
       streaming,
       model,
     }
   }
 
+  async function prepare(input: ReplayPrepareInput): Promise<ReplayPrepareResult> {
+    const planId = input.planId.trim()
+    if (planId === '') throw new RangeError('模拟计划 ID 不能为空')
+
+    const resolved = await resolveReplay(input, {
+      requestId: planId,
+      seed: input.seed,
+    })
+    if (!resolved.ok) {
+      return {
+        ok: false,
+        status: resolved.status,
+        code: resolved.code,
+        message: resolved.message,
+      }
+    }
+
+    const payload = toReplayPlanPayload({
+      plan: withPlanHeaders(resolved.plan, { planId, calibrated: true }),
+      protocol: resolved.protocol,
+      streaming: resolved.streaming,
+      model: resolved.model,
+      usage: resolved.usage,
+      timing: resolved.timing,
+    })
+    const timing = simulationTiming(resolved)
+    const prepared = planRegistry.prepare<ReplayPlanPayload>({
+      id: planId,
+      specDigest: input.specDigest,
+      binding: requestBinding(input, resolved.protocol, resolved.streaming),
+      timing,
+      payload,
+      seed: input.seed,
+      ...(input.ttlMs === undefined ? {} : { ttlMs: input.ttlMs }),
+    })
+    if (!prepared.ok) {
+      return {
+        ok: false,
+        status: 409,
+        code: prepared.code,
+        message: '模拟计划 ID 已存在',
+      }
+    }
+
+    return {
+      ok: true,
+      planId,
+      protocol: resolved.protocol,
+      source: resolved.source,
+      streaming: resolved.streaming,
+      model: resolved.model,
+      timing,
+      expiresAtMs: prepared.plan.expiresAtMs,
+    }
+  }
+
+  async function begin(input: ReplayBeginInput): Promise<ReplayBeginResult> {
+    const protocolHint = inferProtocolFromPath(input.path)?.id
+      ?? queryValue(input.query, 'protocol')
+      ?? header(input.headers, 'x-mimicai-protocol')
+      ?? null
+    const adapter = protocolHint === null ? null : getProtocolAdapter(protocolHint)
+    if (protocolHint !== null && adapter !== null) {
+      const planId = extractProtocolPlanId(protocolHint, {
+        path: input.path,
+        body: input.body,
+        headers: input.headers,
+      })
+      if (planId !== null) {
+        const observation = adapter.inspectRequest({
+          path: input.path,
+          body: input.body,
+          headers: input.headers,
+        })
+        const claimed = planRegistry.claim<ReplayPlanPayload>(
+          planId,
+          requestBinding(input, protocolHint, observation.streaming),
+        )
+        if (!claimed.ok) {
+          return planClaimFailure(input, {
+            requestId: planId,
+            protocol: protocolHint,
+            model: observation.model,
+            streaming: observation.streaming,
+            code: claimed.code,
+          })
+        }
+        return claimedPlanResponse(input, claimed.plan)
+      }
+    }
+
+    const requestId = randomUUID()
+    const resolved = await resolveReplay(input, {
+      requestId,
+      seed: null,
+    })
+    if (!resolved.ok) return resolved
+    return {
+      ok: true,
+      requestId: resolved.requestId,
+      path: resolved.path,
+      protocol: resolved.protocol,
+      source: resolved.source,
+      plan: withPlanHeaders(resolved.plan, { planId: null, calibrated: false }),
+      streaming: resolved.streaming,
+      model: resolved.model,
+      simulationPlanId: null,
+      calibrated: false,
+    }
+  }
+
+  function completePlan(input: {
+    readonly planId: string
+    readonly ok: boolean
+    readonly failureCode?: string
+  }): boolean {
+    return planRegistry.complete({
+      id: input.planId,
+      ok: input.ok,
+      completedAtMs: Date.now(),
+      ...(input.failureCode === undefined ? {} : { failureCode: input.failureCode }),
+    })
+  }
+
+  function planStatus(planId: string): SimulationPlanStatus | null {
+    return planRegistry.status(planId)
+  }
+
   return {
+    prepare,
     begin,
-    async dispose() {},
+    completePlan,
+    planStatus,
+    async dispose() {
+      planRegistry.prune(Date.now())
+    },
   }
 }
 
