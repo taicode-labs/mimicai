@@ -32,6 +32,7 @@ import { mergeClassNames } from '@taicode/common-web/utils/merge-class-names'
 import {
   cassetteRequestPath,
   composeRequestUrl,
+  gatewayDefaultProtocol,
   parseProtocolConfig,
   protocolDefaultPath,
   validateInteger,
@@ -356,9 +357,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       return
     }
     const initialGateway = gateways[0]
-    const initialProtocol = initialGateway?.endpoints[0]?.protocol
-      ?? protocols[0]?.id
-      ?? EMPTY_TASK.protocol
+    const initialProtocol = gatewayDefaultProtocol(
+      initialGateway,
+      protocols[0]?.id ?? EMPTY_TASK.protocol,
+    )
     const descriptor = protocols.find((item) => item.id === initialProtocol)
     form.reset({
       ...EMPTY_TASK,
@@ -433,7 +435,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     const currentProtocol = form.getValues('protocol')
     const compatible = nextGateway.endpoints.some((endpoint) => endpoint.protocol === currentProtocol)
     if (!compatible) {
-      const nextProtocol = nextGateway.endpoints[0]?.protocol ?? ''
+      const nextProtocol = gatewayDefaultProtocol(nextGateway, currentProtocol)
       changeProtocol(nextProtocol)
     } else if (
       selectedCassette !== undefined
@@ -826,7 +828,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       onChange={(event) => changeCassette(event.target.value)}
                       aria-label="测试数据"
                     >
-                      <NativeSelectOption value="">不使用（通用 Prompt）</NativeSelectOption>
+                      <NativeSelectOption value="">通用 Prompt（协议合成）</NativeSelectOption>
                       {missingCassette ? (
                         <NativeSelectOption value={cassetteName}>{cassetteName}（不可用）</NativeSelectOption>
                       ) : null}
@@ -841,7 +843,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       ))}
                     </NativeSelect>
                     <p className="text-ui-2xs text-muted-foreground">
-                      {editing ? '留空保持当前选择。' : '选择后自动带入模型与协议路径，并循环发送原始请求。'}
+                      {editing
+                        ? '留空保持当前选择；通用 Prompt 会按协议构造请求并合成合法响应。'
+                        : '选择后自动带入模型与协议路径并循环发送录制请求；未选择时按协议构造请求并合成合法响应。'}
                     </p>
                   </Field>
 
@@ -879,7 +883,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       {...form.register('prompt')}
                     />
                     <p className="text-ui-2xs text-muted-foreground">
-                      留空时按所选协议生成一条默认请求。
+                      留空时按所选协议生成一条默认请求，并由 MimicAI 返回合法的合成响应。
                     </p>
                     <FieldError errors={[errors.prompt]} />
                   </Field>

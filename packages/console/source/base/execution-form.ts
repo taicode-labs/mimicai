@@ -1,4 +1,4 @@
-import type { DatasetProtocol } from '@root/services/mimicai'
+import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
 
 export function validateInteger(
   value: string,
@@ -47,6 +47,16 @@ export function protocolDefaultPath(
   const normalizedModel = model.trim() || 'mimicai-demo'
   const action = streaming ? ':streamGenerateContent' : ':generateContent'
   return `${base.replace(/\/+$/, '')}/${encodeURIComponent(normalizedModel)}${action}`
+}
+
+export function gatewayDefaultProtocol(
+  gateway: GatewayView | undefined,
+  fallback: string,
+): string {
+  if (gateway === undefined) return fallback
+  return gateway.endpoints.find((endpoint) => endpoint.protocol === 'openai-chat')?.protocol
+    ?? gateway.endpoints[0]?.protocol
+    ?? fallback
 }
 
 export function cassetteRequestPath(

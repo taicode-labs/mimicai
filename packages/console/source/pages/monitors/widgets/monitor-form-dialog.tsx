@@ -32,6 +32,7 @@ import { mergeClassNames } from '@taicode/common-web/utils/merge-class-names'
 import {
   cassetteRequestPath,
   composeRequestUrl,
+  gatewayDefaultProtocol,
   parseProtocolConfig,
   protocolDefaultPath,
   validateInteger,
@@ -300,9 +301,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       return
     }
     const initialGateway = gateways[0]
-    const initialProtocol = initialGateway?.endpoints[0]?.protocol
-      ?? protocols[0]?.id
-      ?? EMPTY_MONITOR.protocol
+    const initialProtocol = gatewayDefaultProtocol(
+      initialGateway,
+      protocols[0]?.id ?? EMPTY_MONITOR.protocol,
+    )
     const descriptor = protocols.find((item) => item.id === initialProtocol)
     form.reset({
       ...EMPTY_MONITOR,
@@ -375,7 +377,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     const currentProtocol = form.getValues('protocol')
     const compatible = nextGateway.endpoints.some((endpoint) => endpoint.protocol === currentProtocol)
     if (!compatible) {
-      changeProtocol(nextGateway.endpoints[0]?.protocol ?? '')
+      changeProtocol(gatewayDefaultProtocol(nextGateway, currentProtocol))
     } else if (
       selectedCassette !== undefined
       && !nextGateway.endpoints.some((endpoint) => endpoint.protocol === selectedCassette.protocol)
@@ -757,7 +759,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       aria-label="测试数据"
                       onChange={(event) => changeCassette(event.target.value)}
                     >
-                      <NativeSelectOption value="">不使用（通用 Prompt）</NativeSelectOption>
+                      <NativeSelectOption value="">通用 Prompt（协议合成）</NativeSelectOption>
                       {missingCassette ? (
                         <NativeSelectOption value={cassetteName}>{cassetteName}（不可用）</NativeSelectOption>
                       ) : null}
@@ -772,7 +774,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       ))}
                     </NativeSelect>
                     <p className="text-ui-2xs text-muted-foreground">
-                      选择后自动带入模型与协议路径，并按顺序循环发送录制请求。
+                      选择后自动带入模型与协议路径并循环发送录制请求；未选择时按协议构造请求并合成合法响应。
                     </p>
                   </Field>
 
@@ -809,7 +811,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       placeholder="mimicai monitor"
                       {...form.register('prompt')}
                     />
-                    <p className="text-ui-2xs text-muted-foreground">留空时按所选协议生成一条默认请求。</p>
+                    <p className="text-ui-2xs text-muted-foreground">
+                      留空时按所选协议生成一条默认请求，并由 MimicAI 返回合法的合成响应。
+                    </p>
                     <FieldError errors={[errors.prompt]} />
                   </Field>
                 ) : (
