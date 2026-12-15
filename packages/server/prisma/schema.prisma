@@ -66,9 +66,8 @@ model DatasetRevision {
   models         String[]      @default([])
   createdTime    DateTime      @default(now()) @db.Timestamptz(3)
 
-  entries  DatasetEntry[]
-  tasks    TestTask[]
-  monitors Monitor[]
+  entries         DatasetEntry[]
+  experimentSpecs ExperimentSpec[]
 
   @@unique([datasetId, revisionNumber], name: "datasetRevisionNumberKey")
   @@unique([datasetId, version], name: "datasetRevisionVersionKey")
@@ -115,8 +114,45 @@ model TimingPreset {
   createdTime           DateTime @default(now()) @db.Timestamptz(3)
   updatedTime           DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
+}
+
+/// 版本化、不可变的完整实验规格；任务和监控只引用当前版本
+model ExperimentSpec {
+  id                             String          @id @default(uuid())
+  lineageId                      String          @default(uuid())
+  version                        Int
+  digest                         String
+  gatewayEndpointId              String
+  gatewayEndpoint                GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  model                          String
+  prompt                         String?
+  datasetRevisionId              String?
+  datasetRevision                DatasetRevision? @relation(fields: [datasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  timingPresetId                 String?
+  timingPresetName               String?
+  streaming                      Boolean         @default(true)
+  concurrency                    Int             @default(1)
+  turbo                          Boolean         @default(false)
+  requestsPerStage               Int             @default(10)
+  warmupRequests                 Int             @default(0)
+  timeoutMs                      Int             @default(120000)
+  expectedLatencyMs              Int
+  expectedLatencyJitter          Float           @default(0)
+  expectedGenerationSpeed        Float
+  expectedGenerationSpeedJitter Float           @default(0)
+  baselineRequests               Int             @default(1)
+  connectionMode                 String          @default("shared-agent")
+  createdTime                    DateTime        @default(now()) @db.Timestamptz(3)
+
   tasks    TestTask[]
   monitors Monitor[]
+  runs     ExperimentRun[]
+
+  @@unique([lineageId, version], name: "experimentSpecLineageVersionKey")
+  @@unique([lineageId, digest], name: "experimentSpecLineageDigestKey")
+  @@index([gatewayEndpointId], name: "experimentSpecGatewayEndpointIndex")
+  @@index([datasetRevisionId], name: "experimentSpecDatasetRevisionIndex")
+  @@index([digest], name: "experimentSpecDigestIndex")
 }
 
 /// 被测 AI 网关：统一保存鉴权密文和各协议入口地址
@@ -132,7 +168,6 @@ model Gateway {
   updatedTime      DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
   endpoints GatewayEndpoint[]
-  runs      TestRun[]
 }
 
 /// 网关在某个已注册协议下的请求入口
@@ -145,8 +180,7 @@ model GatewayEndpoint {
   createdTime DateTime @default(now()) @db.Timestamptz(3)
   updatedTime DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 
-  tasks    TestTask[]
-  monitors Monitor[]
+  experimentSpecs ExperimentSpec[]
 
   @@unique([gatewayId, protocol], name: "gatewayEndpointProtocolKey")
   @@index([protocol], name: "gatewayEndpointProtocolIndex")
@@ -154,87 +188,48 @@ model GatewayEndpoint {
 
 /// 压测任务：目标网关的上游指向 MimicAI
 model TestTask {
-  id                            String          @id @default(uuid())
-  name                          String          @unique
-  description                   String?
-  gatewayEndpointId             String
-  gatewayEndpoint               GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  builtIn                       Boolean         @default(false)
-  model                         String
-  prompt                        String?
-  datasetRevisionId             String?
-  datasetRevision               DatasetRevision? @relation(fields: [datasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  /// 时延预设仅记录配置来源；执行使用下方完整快照
-  timingPresetId                String?
-  timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  streaming                     Boolean         @default(true)
-  concurrency                   Int             @default(1)
-  /// 阶梯并发模式：逐级增加并发，直到吞吐下降或出现失败
-  turbo                         Boolean         @default(false)
-  /// 每个并发级别执行的请求数；固定并发模式只有一个级别
-  requestsPerStage              Int             @default(10)
-  warmupRequests                Int             @default(0)
-  timeoutMs                     Int             @default(120000)
-  expectedLatencyMs             Int
-  expectedLatencyJitter         Float           @default(0)
-  expectedGenerationSpeed       Float
-  expectedGenerationSpeedJitter Float           @default(0)
-  baselineRequests              Int             @default(1)
-  mode                          TaskMode        @default(manual)
-  cron                          String?
-  enabled                       Boolean         @default(true)
-  nextRunTime                   DateTime?       @db.Timestamptz(3)
-  lastRunTime                   DateTime?       @db.Timestamptz(3)
-  createdTime                   DateTime        @default(now()) @db.Timestamptz(3)
-  updatedTime                   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+  id               String         @id @default(uuid())
+  name             String         @unique
+  description      String?
+  experimentSpecId String
+  experimentSpec ExperimentSpec @relation(fields: [experimentSpecId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  builtIn          Boolean        @default(false)
+  mode             TaskMode       @default(manual)
+  cron             String?
+  enabled          Boolean        @default(true)
+  nextRunTime      DateTime?      @db.Timestamptz(3)
+  lastRunTime      DateTime?      @db.Timestamptz(3)
+  createdTime      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedTime      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
 
-  runs TestRun[]
+  runs ExperimentRun[]
 
   @@index([enabled, nextRunTime], name: "testTaskEnabledNextRunIndex")
-  @@index([gatewayEndpointId], name: "testTaskGatewayEndpointIndex")
-  @@index([datasetRevisionId], name: "testTaskDatasetRevisionIndex")
-  @@index([timingPresetId], name: "testTaskTimingPresetIndex")
+  @@index([experimentSpecId], name: "testTaskExperimentSpecIndex")
 }
 
 /// 持续监控：按固定时间网格向目标网关发送单请求，并保存最近 n 天的样本
 model Monitor {
-  id                            String          @id @default(uuid())
-  name                          String          @unique
-  description                   String?
-  gatewayEndpointId             String
-  gatewayEndpoint               GatewayEndpoint @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  model                         String
-  prompt                        String?
-  datasetRevisionId             String?
-  datasetRevision               DatasetRevision? @relation(fields: [datasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  /// 时延预设仅记录配置来源；执行使用下方完整快照
-  timingPresetId                String?
-  timingPreset                  TimingPreset?  @relation(fields: [timingPresetId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  streaming                     Boolean         @default(true)
-  intervalMs                    Int             @default(60000)
-  windowDays                    Int             @default(7)
-  timeoutMs                     Int             @default(120000)
-  expectedLatencyMs             Int
-  expectedLatencyJitter         Float           @default(0)
-  expectedGenerationSpeed       Float
-  expectedGenerationSpeedJitter Float           @default(0)
-  baselineRequests              Int             @default(1)
-  baselineLatencyMs             Int?
-  enabled                       Boolean         @default(false)
-  nextSampleTime                DateTime?       @db.Timestamptz(3)
-  lastSampleTime                DateTime?       @db.Timestamptz(3)
-  lastStatus                    MonitorStatus?
-  lastErrorCode                 String?
-  createdTime                   DateTime        @default(now()) @db.Timestamptz(3)
-  updatedTime                   DateTime        @default(now()) @updatedAt @db.Timestamptz(3)
+  id               String         @id @default(uuid())
+  name             String         @unique
+  description      String?
+  experimentSpecId String
+  experimentSpec   ExperimentSpec @relation(fields: [experimentSpecId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  intervalMs       Int            @default(60000)
+  windowDays       Int            @default(7)
+  enabled          Boolean        @default(false)
+  nextSampleTime   DateTime?      @db.Timestamptz(3)
+  lastSampleTime   DateTime?      @db.Timestamptz(3)
+  lastStatus       MonitorStatus?
+  lastErrorCode    String?
+  createdTime      DateTime       @default(now()) @db.Timestamptz(3)
+  updatedTime      DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
 
   baselineSamples MonitorBaselineSample[]
   testSamples     MonitorTestSample[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
-  @@index([gatewayEndpointId], name: "monitorGatewayEndpointIndex")
-  @@index([datasetRevisionId], name: "monitorDatasetRevisionIndex")
-  @@index([timingPresetId], name: "monitorTimingPresetIndex")
+  @@index([experimentSpecId], name: "monitorExperimentSpecIndex")
 }
 
 /// 实时监控的基础探测：只描述链路往返，不承载生成阶段指标
@@ -303,38 +298,39 @@ model MonitorTestSample {
   @@index([startedTime], name: "monitorTestSampleGlobalStartedIndex")
 }
 
-/// 一次压测执行及其报告
-model TestRun {
-  id           String     @id @default(uuid())
-  taskId       String?
-  task         TestTask?  @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  taskName     String
-  gatewayId    String?
-  gateway      Gateway?   @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
-  gatewayName  String     @default("")
-  trigger      RunTrigger @default(manual)
-  status       RunStatus  @default(Pending)
-  startedTime  DateTime?  @db.Timestamptz(3)
-  finishedTime DateTime?  @db.Timestamptz(3)
-  config       Json
-  errorMessage String?
-  createdTime  DateTime   @default(now()) @db.Timestamptz(3)
+/// 一次实验执行；固定引用实验规格版本和实际执行环境快照
+model ExperimentRun {
+  id                     String         @id @default(uuid())
+  taskId                 String?
+  task                   TestTask?      @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  taskName               String
+  experimentSpecId       String
+  experimentSpec         ExperimentSpec @relation(fields: [experimentSpecId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  environment            Json
+  environmentFingerprint String
+  trigger                RunTrigger     @default(manual)
+  status                 RunStatus      @default(Pending)
+  startedTime            DateTime?      @db.Timestamptz(3)
+  finishedTime           DateTime?      @db.Timestamptz(3)
+  errorMessage           String?
+  createdTime            DateTime       @default(now()) @db.Timestamptz(3)
 
   baselineRequests TestRunBaselineRequest[]
   warmupRequests   TestRunWarmupRequest[]
   testRequests     TestRunTestRequest[]
 
-  @@index([createdTime], name: "testRunCreatedTimeIndex")
-  @@index([status], name: "testRunStatusIndex")
-  @@index([taskId, createdTime], name: "testRunTaskCreatedTimeIndex")
-  @@index([gatewayId], name: "testRunGatewayIndex")
+  @@index([createdTime], name: "experimentRunCreatedTimeIndex")
+  @@index([status], name: "experimentRunStatusIndex")
+  @@index([taskId, createdTime], name: "experimentRunTaskCreatedTimeIndex")
+  @@index([experimentSpecId], name: "experimentRunSpecIndex")
+  @@index([environmentFingerprint], name: "experimentRunEnvironmentIndex")
 }
 
 /// 测试运行的基础探测：只用于计算链路基线
 model TestRunBaselineRequest {
   id            String   @id @default(uuid())
   runId         String
-  run           TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  run           ExperimentRun @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   sequence      Int
   offsetMs      Int
   startedTime   DateTime @db.Timestamptz(3)
@@ -362,7 +358,7 @@ model TestRunBaselineRequest {
 model TestRunWarmupRequest {
   id                String   @id @default(uuid())
   runId             String
-  run               TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  run               ExperimentRun @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   sequence          Int
   offsetMs          Int
   startedTime       DateTime @db.Timestamptz(3)
@@ -396,7 +392,7 @@ model TestRunWarmupRequest {
 model TestRunTestRequest {
   id                            String   @id @default(uuid())
   runId                         String
-  run                           TestRun  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  run                           ExperimentRun @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   sequence                      Int
   offsetMs                      Int
   startedTime                   DateTime @db.Timestamptz(3)

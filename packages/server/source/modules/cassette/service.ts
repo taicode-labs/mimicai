@@ -445,7 +445,18 @@ export function createCassetteService(db: Database) {
       include: {
         revisions: {
           select: {
-            _count: { select: { tasks: true, monitors: true } },
+            _count: { select: { experimentSpecs: true } },
+            experimentSpecs: {
+              where: {
+                OR: [
+                  { tasks: { some: {} } },
+                  { monitors: { some: {} } },
+                ],
+              },
+              select: {
+                _count: { select: { tasks: true, monitors: true } },
+              },
+            },
           },
         },
       },
@@ -453,13 +464,29 @@ export function createCassetteService(db: Database) {
     if (dataset === null) {
       throw new UserError('CASSETTE_NOT_FOUND', { name }, `测试数据集「${name}」不存在`)
     }
-    const taskCount = dataset.revisions.reduce((sum, revision) => sum + revision._count.tasks, 0)
-    const monitorCount = dataset.revisions.reduce((sum, revision) => sum + revision._count.monitors, 0)
-    if (taskCount + monitorCount > 0) {
+    const taskCount = dataset.revisions.reduce(
+      (sum, revision) => sum + revision.experimentSpecs.reduce(
+        (count, spec) => count + spec._count.tasks,
+        0,
+      ),
+      0,
+    )
+    const monitorCount = dataset.revisions.reduce(
+      (sum, revision) => sum + revision.experimentSpecs.reduce(
+        (count, spec) => count + spec._count.monitors,
+        0,
+      ),
+      0,
+    )
+    const specCount = dataset.revisions.reduce(
+      (sum, revision) => sum + revision._count.experimentSpecs,
+      0,
+    )
+    if (specCount > 0) {
       throw new UserError(
         'CASSETTE_IN_USE',
-        { cassetteId: dataset.id, taskCount, monitorCount },
-        `测试数据集「${dataset.name}」仍被 ${taskCount} 个测试任务和 ${monitorCount} 个实时监控引用`,
+        { cassetteId: dataset.id, taskCount, monitorCount, specCount },
+        `测试数据集「${dataset.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${specCount} 个实验规格（含历史版本）引用`,
       )
     }
     await db.dataset.delete({ where: { id: dataset.id } })

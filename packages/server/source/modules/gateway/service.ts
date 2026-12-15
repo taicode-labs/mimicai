@@ -31,12 +31,23 @@ export type GatewayService = ReturnType<typeof createGatewayService>
 
 const gatewayInclude = {
   endpoints: {
-    orderBy: { protocol: 'asc' as const },
+    orderBy: { protocol: 'asc' },
     include: {
-      _count: { select: { tasks: true, monitors: true } },
+      _count: { select: { experimentSpecs: true } },
+      experimentSpecs: {
+        where: {
+          OR: [
+            { tasks: { some: {} } },
+            { monitors: { some: {} } },
+          ],
+        },
+        select: {
+          _count: { select: { tasks: true, monitors: true } },
+        },
+      },
     },
   },
-} as const
+} satisfies Prisma.GatewayInclude
 
 type GatewayRow = Prisma.GatewayGetPayload<{ include: typeof gatewayInclude }>
 
@@ -120,9 +131,26 @@ function endpointViews(row: GatewayRow): GatewayEndpointView[] {
   }))
 }
 
+function usageOf(row: GatewayRow): {
+  taskCount: number
+  monitorCount: number
+  specCount: number
+} {
+  return row.endpoints.reduce((usage, endpoint) => ({
+    taskCount: usage.taskCount + endpoint.experimentSpecs.reduce(
+      (count, spec) => count + spec._count.tasks,
+      0,
+    ),
+    monitorCount: usage.monitorCount + endpoint.experimentSpecs.reduce(
+      (count, spec) => count + spec._count.monitors,
+      0,
+    ),
+    specCount: usage.specCount + endpoint._count.experimentSpecs,
+  }), { taskCount: 0, monitorCount: 0, specCount: 0 })
+}
+
 function toView(row: GatewayRow): GatewayView {
-  const taskCount = row.endpoints.reduce((count, endpoint) => count + endpoint._count.tasks, 0)
-  const monitorCount = row.endpoints.reduce((count, endpoint) => count + endpoint._count.monitors, 0)
+  const { taskCount, monitorCount } = usageOf(row)
   return {
     id: row.id,
     name: row.name,
@@ -247,9 +275,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         )
         const incomingProtocols = new Set(endpoints.map((endpoint) => endpoint.protocol))
         const removed = existing.endpoints.filter((endpoint) => !incomingProtocols.has(endpoint.protocol))
-        const inUse = removed.filter((endpoint) => (
-          endpoint._count.tasks + endpoint._count.monitors > 0
-        ))
+        const inUse = removed.filter((endpoint) => endpoint._count.experimentSpecs > 0)
         if (inUse.length > 0) {
           throw new UserError(
             'GATEWAY_ENDPOINT_IN_USE',
@@ -257,7 +283,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
               gatewayId: existing.id,
               protocols: inUse.map((endpoint) => endpoint.protocol),
             },
-            `协议入口「${inUse.map((endpoint) => endpoint.protocol).join('、')}」仍被任务或监控引用，不能移除`,
+            `协议入口「${inUse.map((endpoint) => endpoint.protocol).join('、')}」仍被任务、监控或历史实验规格引用，不能移除`,
           )
         }
 
@@ -293,17 +319,17 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可删除')
     }
-    const taskCount = existing.endpoints.reduce((count, endpoint) => count + endpoint._count.tasks, 0)
-    const monitorCount = existing.endpoints.reduce((count, endpoint) => count + endpoint._count.monitors, 0)
-    if (taskCount + monitorCount > 0) {
+    const { taskCount, monitorCount, specCount } = usageOf(existing)
+    if (specCount > 0) {
       throw new UserError(
         'GATEWAY_IN_USE',
         {
           gatewayId: existing.id,
           taskCount,
           monitorCount,
+          specCount,
         },
-        `网关「${existing.name}」仍被 ${taskCount} 个测试任务和 ${monitorCount} 个实时监控引用，请先复制或删除相关配置`,
+        `网关「${existing.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${specCount} 个实验规格（含历史版本）引用，请先删除相关配置`,
       )
     }
     await db.gateway.delete({ where: { id: existing.id } })

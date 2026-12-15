@@ -17,6 +17,11 @@ import {
   executeFormalRequest,
   resolveExecutionPath,
 } from '@modules/execution'
+import type { ExperimentSpecInput } from '@modules/experiment'
+import {
+  ensureExperimentSpec,
+  pruneExperimentSpecLineage,
+} from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import {
@@ -51,23 +56,24 @@ const DAY_MS = 86_400_000
 const SAMPLE_PREVIEW_LIMIT = 200
 
 const monitorInclude = {
-  gatewayEndpoint: {
-    select: {
-      id: true,
-      protocol: true,
-      gateway: { select: { id: true, name: true } },
+  experimentSpec: {
+    include: {
+      gatewayEndpoint: {
+        select: {
+          id: true,
+          protocol: true,
+          gateway: { select: { id: true, name: true } },
+        },
+      },
+      datasetRevision: {
+        select: {
+          id: true,
+          protocol: true,
+          requestPath: true,
+          dataset: { select: { name: true } },
+        },
+      },
     },
-  },
-  datasetRevision: {
-    select: {
-      id: true,
-      protocol: true,
-      requestPath: true,
-      dataset: { select: { name: true } },
-    },
-  },
-  timingPreset: {
-    select: { id: true, name: true },
   },
 } as const
 
@@ -168,35 +174,36 @@ function observationDetails(result: ExecutedRequest, includesPlan: boolean): Rec
 }
 
 function toView(row: MonitorRow): MonitorView {
-  const path = resolveExecutionPath(row.gatewayEndpoint.protocol, {
-    model: row.model,
-    streaming: row.streaming,
-    recordedPath: row.datasetRevision?.requestPath ?? null,
+  const spec = row.experimentSpec
+  const path = resolveExecutionPath(spec.gatewayEndpoint.protocol, {
+    model: spec.model,
+    streaming: spec.streaming,
+    recordedPath: spec.datasetRevision?.requestPath ?? null,
   })
   return {
     id: row.id,
     name: row.name,
     description: row.description,
-    gatewayEndpointId: row.gatewayEndpointId,
-    gatewayId: row.gatewayEndpoint.gateway.id,
-    gatewayName: row.gatewayEndpoint.gateway.name,
-    protocol: row.gatewayEndpoint.protocol,
-    model: row.model,
+    gatewayEndpointId: spec.gatewayEndpointId,
+    gatewayId: spec.gatewayEndpoint.gateway.id,
+    gatewayName: spec.gatewayEndpoint.gateway.name,
+    protocol: spec.gatewayEndpoint.protocol,
+    model: spec.model,
     path,
-    prompt: row.prompt,
-    cassetteId: row.datasetRevisionId,
-    cassetteName: row.datasetRevision?.dataset.name ?? null,
-    timingProfileId: row.timingPresetId,
-    timingProfileName: row.timingPreset?.name ?? null,
-    streaming: row.streaming,
+    prompt: spec.prompt,
+    cassetteId: spec.datasetRevisionId,
+    cassetteName: spec.datasetRevision?.dataset.name ?? null,
+    timingProfileId: spec.timingPresetId,
+    timingProfileName: spec.timingPresetName,
+    streaming: spec.streaming,
     intervalMs: row.intervalMs,
     windowDays: row.windowDays,
-    timeoutMs: row.timeoutMs,
-    expectedLatencyMs: row.expectedLatencyMs,
-    expectedLatencyJitter: row.expectedLatencyJitter,
-    expectedGenerationSpeed: row.expectedGenerationSpeed,
-    expectedGenerationSpeedJitter: row.expectedGenerationSpeedJitter,
-    baselineRequests: row.baselineRequests,
+    timeoutMs: spec.timeoutMs,
+    expectedLatencyMs: spec.expectedLatencyMs,
+    expectedLatencyJitter: spec.expectedLatencyJitter,
+    expectedGenerationSpeed: spec.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: spec.expectedGenerationSpeedJitter,
+    baselineRequests: spec.baselineRequests,
     enabled: row.enabled,
     nextSampleTime: row.nextSampleTime?.toISOString() ?? null,
     lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
@@ -204,6 +211,29 @@ function toView(row: MonitorRow): MonitorView {
     lastErrorCode: row.lastErrorCode,
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
+  }
+}
+
+function experimentInputOf(spec: MonitorRow['experimentSpec']): ExperimentSpecInput {
+  return {
+    gatewayEndpointId: spec.gatewayEndpointId,
+    model: spec.model,
+    prompt: spec.prompt,
+    datasetRevisionId: spec.datasetRevisionId,
+    timingPresetId: spec.timingPresetId,
+    timingPresetName: spec.timingPresetName,
+    streaming: spec.streaming,
+    concurrency: spec.concurrency,
+    turbo: spec.turbo,
+    requestsPerStage: spec.requestsPerStage,
+    warmupRequests: spec.warmupRequests,
+    timeoutMs: spec.timeoutMs,
+    expectedLatencyMs: spec.expectedLatencyMs,
+    expectedLatencyJitter: spec.expectedLatencyJitter,
+    expectedGenerationSpeed: spec.expectedGenerationSpeed,
+    expectedGenerationSpeedJitter: spec.expectedGenerationSpeedJitter,
+    baselineRequests: spec.baselineRequests,
+    connectionMode: spec.connectionMode as ExperimentSpecInput['connectionMode'],
   }
 }
 
@@ -319,8 +349,9 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     }
   }
 
-  async function resolveExpectations(body: Pick<Partial<CreateMonitorBody>, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: MonitorRow): Promise<{
+  async function resolveExpectations(body: Pick<Partial<CreateMonitorBody>, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: ExperimentSpecInput): Promise<{
     timingProfileId: string | null
+    timingPresetName: string | null
     expectedLatencyMs: number
     expectedLatencyJitter: number
     expectedGenerationSpeed: number
@@ -329,12 +360,17 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     const timingProfileId = body.timingProfileId === undefined
       ? existing?.timingPresetId ?? null
       : body.timingProfileId
-    const profile = timingProfileId === null ? null : await profiles.requireById(timingProfileId)
+    const profile = body.timingProfileId === undefined || timingProfileId === null
+      ? null
+      : await profiles.requireById(timingProfileId)
     const profileChanged = body.timingProfileId !== undefined
       && body.timingProfileId !== (existing?.timingPresetId ?? null)
     const profileDefaults = profileChanged ? profile : null
     return {
       timingProfileId,
+      timingPresetName: body.timingProfileId === null
+        ? null
+        : profile?.name ?? existing?.timingPresetName ?? null,
       expectedLatencyMs: body.expectedLatencyMs
         ?? profileDefaults?.latencyMs
         ?? existing?.expectedLatencyMs
@@ -524,29 +560,41 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     })
     const expectations = await resolveExpectations(body)
     const enabled = body.enabled ?? false
+    const experimentInput: ExperimentSpecInput = {
+      gatewayEndpointId: endpoint.gatewayEndpointId,
+      model: body.model.trim(),
+      prompt: body.prompt ?? null,
+      datasetRevisionId: cassetteId,
+      timingPresetId: expectations.timingProfileId,
+      timingPresetName: expectations.timingPresetName,
+      streaming: responseMode,
+      concurrency: 1,
+      turbo: false,
+      requestsPerStage: 1,
+      warmupRequests: 0,
+      timeoutMs: body.timeoutMs ?? 120_000,
+      expectedLatencyMs: expectations.expectedLatencyMs,
+      expectedLatencyJitter: expectations.expectedLatencyJitter,
+      expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+      expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
+      baselineRequests: body.baselineRequests ?? 3,
+      connectionMode: 'shared-agent',
+    }
 
-    const row = await db.monitor.create({
-      data: {
-        name,
-        description: body.description?.trim() || null,
-        gatewayEndpointId: endpoint.gatewayEndpointId,
-        model: body.model.trim(),
-        prompt: body.prompt ?? null,
-        datasetRevisionId: cassetteId,
-        timingPresetId: expectations.timingProfileId,
-        streaming: responseMode,
-        intervalMs: body.intervalMs ?? 60_000,
-        windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
-        timeoutMs: body.timeoutMs ?? 120_000,
-        expectedLatencyMs: expectations.expectedLatencyMs,
-        expectedLatencyJitter: expectations.expectedLatencyJitter,
-        expectedGenerationSpeed: expectations.expectedGenerationSpeed,
-        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        baselineRequests: body.baselineRequests ?? 3,
-        enabled,
-        nextSampleTime: enabled ? new Date() : null,
-      },
-      include: monitorInclude,
+    const row = await db.$transaction(async (tx) => {
+      const spec = await ensureExperimentSpec(tx, experimentInput)
+      return tx.monitor.create({
+        data: {
+          name,
+          description: body.description?.trim() || null,
+          experimentSpecId: spec.id,
+          intervalMs: body.intervalMs ?? 60_000,
+          windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
+          enabled,
+          nextSampleTime: enabled ? new Date() : null,
+        },
+        include: monitorInclude,
+      })
     })
     return toView(row)
   }
@@ -554,10 +602,11 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   async function updateMonitor(body: UpdateMonitorInput): Promise<MonitorView> {
     const existing = await requireMonitor(body.monitorId)
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
+    const current = existing.experimentSpec
     const endpoint = await gateways.requireEndpointById(
-      body.gatewayEndpointId ?? existing.gatewayEndpointId,
+      body.gatewayEndpointId ?? current.gatewayEndpointId,
     )
-    const cassetteId = body.cassetteId === undefined ? existing.datasetRevisionId : body.cassetteId
+    const cassetteId = body.cassetteId === undefined ? current.datasetRevisionId : body.cassetteId
     const cassette = await resolveCassette(cassetteId)
     const protocol = endpoint.protocol
     if (cassette !== null && cassette.protocol !== protocol) {
@@ -567,62 +616,79 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         '网关协议入口与测试数据协议不一致',
       )
     }
-    const responseMode = body.streaming ?? existing.streaming
-    const model = body.model?.trim() ?? existing.model
+    const responseMode = body.streaming ?? current.streaming
+    const model = body.model?.trim() ?? current.model
     resolveExecutionPath(protocol, {
       model,
       streaming: responseMode,
       recordedPath: cassette?.requestPath ?? null,
     })
-    const expectations = await resolveExpectations(body, existing)
+    const currentInput = experimentInputOf(current)
+    const expectations = await resolveExpectations(body, currentInput)
     const enabled = body.enabled ?? existing.enabled
     const enabledNow = !existing.enabled && enabled
-    const targetChanged = endpoint.gatewayEndpointId !== existing.gatewayEndpointId
-      || protocol !== existing.gatewayEndpoint.protocol
-      || model !== existing.model
-      || cassetteId !== existing.datasetRevisionId
-      || responseMode !== existing.streaming
-    const baselineRequests = body.baselineRequests ?? existing.baselineRequests
+    const targetChanged = endpoint.gatewayEndpointId !== current.gatewayEndpointId
+      || protocol !== current.gatewayEndpoint.protocol
+      || model !== current.model
+      || cassetteId !== current.datasetRevisionId
+      || responseMode !== current.streaming
     const nextSampleTime = !enabled
       ? null
       : enabledNow || targetChanged || existing.nextSampleTime === null
         ? new Date()
         : existing.nextSampleTime
+    const experimentInput: ExperimentSpecInput = {
+      gatewayEndpointId: endpoint.gatewayEndpointId,
+      model,
+      prompt: body.prompt === undefined ? current.prompt : body.prompt ?? null,
+      datasetRevisionId: cassetteId,
+      timingPresetId: expectations.timingProfileId,
+      timingPresetName: expectations.timingPresetName,
+      streaming: responseMode,
+      concurrency: current.concurrency,
+      turbo: current.turbo,
+      requestsPerStage: current.requestsPerStage,
+      warmupRequests: current.warmupRequests,
+      timeoutMs: body.timeoutMs ?? current.timeoutMs,
+      expectedLatencyMs: expectations.expectedLatencyMs,
+      expectedLatencyJitter: expectations.expectedLatencyJitter,
+      expectedGenerationSpeed: expectations.expectedGenerationSpeed,
+      expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
+      baselineRequests: body.baselineRequests ?? current.baselineRequests,
+      connectionMode: current.connectionMode as ExperimentSpecInput['connectionMode'],
+    }
 
-    const row = await db.monitor.update({
-      where: { id: existing.id },
-      data: {
-        ...(body.name === undefined ? {} : { name: body.name.trim() }),
-        ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
-        gatewayEndpointId: endpoint.gatewayEndpointId,
-        model,
-        ...(body.prompt === undefined ? {} : { prompt: body.prompt ?? null }),
-        datasetRevisionId: cassetteId,
-        timingPresetId: expectations.timingProfileId,
-        streaming: responseMode,
-        ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
-        ...(body.windowDays === undefined
-          ? {}
-          : { windowDays: Math.min(body.windowDays, runtime.monitorRetentionDays) }),
-        ...(body.timeoutMs === undefined ? {} : { timeoutMs: body.timeoutMs }),
-        expectedLatencyMs: expectations.expectedLatencyMs,
-        expectedLatencyJitter: expectations.expectedLatencyJitter,
-        expectedGenerationSpeed: expectations.expectedGenerationSpeed,
-        expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-        baselineRequests,
-        enabled,
-        nextSampleTime,
-      },
-      include: monitorInclude,
+    const row = await db.$transaction(async (tx) => {
+      const spec = await ensureExperimentSpec(tx, experimentInput, {
+        lineageId: current.lineageId,
+      })
+      return tx.monitor.update({
+        where: { id: existing.id },
+        data: {
+          ...(body.name === undefined ? {} : { name: body.name.trim() }),
+          ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
+          experimentSpecId: spec.id,
+          ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
+          ...(body.windowDays === undefined
+            ? {}
+            : { windowDays: Math.min(body.windowDays, runtime.monitorRetentionDays) }),
+          enabled,
+          nextSampleTime,
+        },
+        include: monitorInclude,
+      })
     })
     return toView(row)
   }
 
   async function removeMonitor(monitorId: string): Promise<boolean> {
-    await requireMonitor(monitorId)
+    const monitor = await requireMonitor(monitorId)
     const controller = controllers.get(monitorId)
     controller?.abort()
-    await db.monitor.delete({ where: { id: monitorId } })
+    await db.$transaction(async (tx) => {
+      await tx.monitor.delete({ where: { id: monitorId } })
+      await pruneExperimentSpecLineage(tx, monitor.experimentSpec.lineageId)
+    })
     return true
   }
 
@@ -655,6 +721,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
 
   async function persistBaselineSample(input: PersistMonitorSampleInput): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
+    const spec = monitor.experimentSpec
     await db.monitorBaselineSample.create({
       data: {
         monitorId: monitor.id,
@@ -664,9 +731,9 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         finishedTime: result.finishedTime,
         method: result.method,
         path: result.path,
-        protocol: monitor.gatewayEndpoint.protocol,
-        model: monitor.model,
-        streaming: monitor.streaming,
+        protocol: spec.gatewayEndpoint.protocol,
+        model: spec.model,
+        streaming: spec.streaming,
         requestBytes: result.requestBytes,
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
@@ -681,6 +748,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
 
   async function persistTestSample(input: PersistMonitorSampleInput): Promise<void> {
     const { monitor, sequence, scheduledTime, result, details } = input
+    const spec = monitor.experimentSpec
     await db.monitorTestSample.create({
       data: {
         monitorId: monitor.id,
@@ -690,9 +758,9 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         finishedTime: result.finishedTime,
         method: result.method,
         path: result.path,
-        protocol: monitor.gatewayEndpoint.protocol,
-        model: monitor.model,
-        streaming: monitor.streaming,
+        protocol: spec.gatewayEndpoint.protocol,
+        model: spec.model,
+        streaming: spec.streaming,
         requestBytes: result.requestBytes,
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
@@ -710,23 +778,24 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   }
 
   async function resolveTarget(monitor: MonitorRow): Promise<ExecutionTarget> {
-    const connection = await gateways.resolveEndpointConnection(monitor.gatewayEndpointId)
+    const spec = monitor.experimentSpec
+    const connection = await gateways.resolveEndpointConnection(spec.gatewayEndpointId)
     return {
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,
       apiKey: connection.apiKey,
       protocol: connection.protocol,
-      model: monitor.model,
-      prompt: monitor.prompt,
-      cassetteId: monitor.datasetRevisionId,
-      streaming: monitor.streaming,
-      timeoutMs: monitor.timeoutMs,
+      model: spec.model,
+      prompt: spec.prompt,
+      cassetteId: spec.datasetRevisionId,
+      streaming: spec.streaming,
+      timeoutMs: spec.timeoutMs,
       timing: {
-        latencyMs: monitor.expectedLatencyMs,
-        generationSpeed: monitor.expectedGenerationSpeed,
-        latencyJitter: monitor.expectedLatencyJitter,
-        generationSpeedJitter: monitor.expectedGenerationSpeedJitter,
+        latencyMs: spec.expectedLatencyMs,
+        generationSpeed: spec.expectedGenerationSpeed,
+        latencyJitter: spec.expectedLatencyJitter,
+        generationSpeedJitter: spec.expectedGenerationSpeedJitter,
       },
     }
   }
@@ -769,19 +838,20 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       await recordTargetError(monitor, scheduledTime, scheduled, error)
       return
     }
-    const entries = monitor.datasetRevisionId === null
+    const spec = monitor.experimentSpec
+    const entries = spec.datasetRevisionId === null
       ? []
-      : cassettes.entriesOfCassetteId(monitor.datasetRevisionId)
+      : cassettes.entriesOfCassetteId(spec.datasetRevisionId)
     const executionId = `monitor:${monitor.id}`
     let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
-    const baselineRequests = monitor.baselineRequests
+    const baselineRequests = spec.baselineRequests
     const formalSequence = await nextSequence(monitor.id, 'test')
     const context: ObservationContext = {
       phase: 'monitor',
       batchId: `${monitor.id}:sample:${formalSequence}`,
       stage: scheduled ? 'scheduled' : 'manual',
       concurrency: 1,
-      connectionMode: 'shared-agent',
+      connectionMode: spec.connectionMode as ObservationContext['connectionMode'],
     }
     let baselineSuccessfulCount = 0
     let baselineFailedCount = 0

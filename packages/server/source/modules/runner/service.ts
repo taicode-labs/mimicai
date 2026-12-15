@@ -20,6 +20,7 @@ import {
   elapsedMonotonic,
 } from '@modules/measurement'
 import { replayService } from '@modules/replay/service'
+import { digestJson } from '@modules/simulation'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -49,11 +50,12 @@ export interface RunnerTaskSnapshot extends ExecutionTarget {
 }
 
 async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<RunnerTaskSnapshot> {
-  const connection = await gateways.resolveEndpointConnection(task.gatewayEndpointId)
+  const spec = task.experimentSpec
+  const connection = await gateways.resolveEndpointConnection(spec.gatewayEndpointId)
   const path = resolveExecutionPath(connection.protocol, {
-    model: task.model,
-    streaming: task.streaming,
-    recordedPath: task.datasetRevision?.requestPath ?? null,
+    model: spec.model,
+    streaming: spec.streaming,
+    recordedPath: spec.datasetRevision?.requestPath ?? null,
   })
   return {
     id: task.id,
@@ -64,26 +66,26 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<Runn
     gatewayBaseUrl: connection.baseUrl,
     apiKey: connection.apiKey,
     protocol: connection.protocol,
-    model: task.model,
+    model: spec.model,
     path,
-    prompt: task.prompt,
-    cassetteId: task.datasetRevisionId,
-    cassetteName: task.datasetRevision?.dataset.name ?? null,
-    timingProfileId: task.timingPresetId,
-    timingProfileName: task.timingPreset?.name ?? null,
-    streaming: task.streaming,
-    concurrency: task.concurrency,
-    turbo: task.turbo,
-    requestsPerStage: task.requestsPerStage,
-    warmupRequests: task.warmupRequests,
-    timeoutMs: task.timeoutMs,
+    prompt: spec.prompt,
+    cassetteId: spec.datasetRevisionId,
+    cassetteName: spec.datasetRevision?.dataset.name ?? null,
+    timingProfileId: spec.timingPresetId,
+    timingProfileName: spec.timingPresetName,
+    streaming: spec.streaming,
+    concurrency: spec.concurrency,
+    turbo: spec.turbo,
+    requestsPerStage: spec.requestsPerStage,
+    warmupRequests: spec.warmupRequests,
+    timeoutMs: spec.timeoutMs,
     timing: {
-      latencyMs: task.expectedLatencyMs,
-      generationSpeed: task.expectedGenerationSpeed,
-      latencyJitter: task.expectedLatencyJitter,
-      generationSpeedJitter: task.expectedGenerationSpeedJitter,
+      latencyMs: spec.expectedLatencyMs,
+      generationSpeed: spec.expectedGenerationSpeed,
+      latencyJitter: spec.expectedLatencyJitter,
+      generationSpeedJitter: spec.expectedGenerationSpeedJitter,
     },
-    baselineRequests: task.baselineRequests,
+    baselineRequests: spec.baselineRequests,
   }
 }
 
@@ -239,13 +241,13 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   }
 
   async function executeRun(runId: string, target: RunnerTaskSnapshot): Promise<void> {
-    const run = await db.testRun.findUnique({ where: { id: runId } })
+    const run = await db.experimentRun.findUnique({ where: { id: runId } })
     if (run === null || run.status !== 'Pending') return
 
     const controller = new AbortController()
     controllers.set(runId, controller)
     const startedTime = new Date()
-    const transitioned = await db.testRun.updateMany({
+    const transitioned = await db.experimentRun.updateMany({
       where: { id: runId, status: 'Pending' },
       data: { status: 'Running', startedTime },
     })
@@ -409,7 +411,7 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         : formalSuccess > 0
           ? 'Success'
           : 'Failed'
-      await db.testRun.update({
+      await db.experimentRun.update({
         where: { id: runId },
         data: {
           status,
@@ -418,7 +420,7 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         },
       })
     } catch (error) {
-      await db.testRun.update({
+      await db.experimentRun.update({
         where: { id: runId },
         data: {
           status: 'Failed',
@@ -446,15 +448,16 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
     const snapshot = await snapshotOf(task, gateways)
-    const run = await db.testRun.create({
+    const environment = configSnapshot(snapshot)
+    const run = await db.experimentRun.create({
       data: {
         taskId: task.id,
         taskName: task.name,
-        gatewayId: snapshot.gatewayId,
-        gatewayName: snapshot.gatewayName,
+        experimentSpecId: task.experimentSpecId,
+        environment: environment as unknown as Prisma.InputJsonValue,
+        environmentFingerprint: digestJson(environment),
         trigger,
         status: 'Pending',
-        config: configSnapshot(snapshot) as unknown as Prisma.InputJsonValue,
       },
     })
     track(run.id, snapshot)
@@ -466,11 +469,11 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   }
 
   async function cancelRun(runId: string): Promise<boolean> {
-    const run = await db.testRun.findUnique({ where: { id: runId }, select: { status: true } })
+    const run = await db.experimentRun.findUnique({ where: { id: runId }, select: { status: true } })
     if (run === null) throw new UserError('TEST_RUN_NOT_FOUND', { runId })
     if (run.status !== 'Pending' && run.status !== 'Running') return false
 
-    const pendingCancelled = await db.testRun.updateMany({
+    const pendingCancelled = await db.experimentRun.updateMany({
       where: { id: runId, status: 'Pending' },
       data: { status: 'Cancelled', finishedTime: new Date() },
     })
@@ -483,7 +486,7 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   }
 
   async function reconcileInterruptedRuns(): Promise<void> {
-    await db.testRun.updateMany({
+    await db.experimentRun.updateMany({
       where: { status: { in: ['Pending', 'Running'] } },
       data: {
         status: 'Failed',

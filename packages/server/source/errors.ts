@@ -16,7 +16,12 @@ export const UserError = BaseUserError.define({
   'CASSETTE_NOT_FOUND': {} as { id?: string; name?: string },
   'CASSETTE_ENTRY_NOT_FOUND': {} as { entryId: string },
   'CASSETTE_EXISTS': {} as { name: string },
-  'CASSETTE_IN_USE': {} as { cassetteId: string; taskCount: number; monitorCount: number },
+  'CASSETTE_IN_USE': {} as {
+    cassetteId: string
+    taskCount: number
+    monitorCount: number
+    specCount: number
+  },
   'INVALID_CASSETTE_ENTRY': {} as { index?: string; requestId?: string; issues?: string[] },
 
   // 数据集
@@ -34,7 +39,12 @@ export const UserError = BaseUserError.define({
   'GATEWAY_PROTOCOL_DUPLICATE': {} as { protocol: string },
   'GATEWAY_NAME_EXISTS': {} as { name: string },
   'GATEWAY_ENDPOINT_IN_USE': {} as { gatewayId: string; protocols: string[] },
-  'GATEWAY_IN_USE': {} as { gatewayId: string; taskCount: number; monitorCount: number },
+  'GATEWAY_IN_USE': {} as {
+    gatewayId: string
+    taskCount: number
+    monitorCount: number
+    specCount: number
+  },
   'GATEWAY_SECRET_UNAVAILABLE': {} as { gatewayId: string },
   'BUILT_IN_GATEWAY_READ_ONLY': {} as { gatewayId: string },
 

@@ -1,3 +1,5 @@
+import { ensureExperimentSpec } from '@modules/experiment/persistence'
+import { digestJson } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -142,66 +144,103 @@ describe('realtime report and export', () => {
 
   async function seedReport(): Promise<string> {
     const startedAt = new Date('2026-12-14T08:00:00.000Z')
-    const run = await testApp.stores.database.testRun.create({
+    const database = testApp.stores.database
+    await database.gateway.create({
       data: {
-        taskName: '实时报告验收',
-        trigger: 'manual',
-        status: 'Running',
-        startedTime: startedAt,
-        config: {
-          version: 1,
-          gatewayId: 'gateway-report',
-          gatewayName: '报告测试网关',
-          gatewayEndpointId: 'gateway-report-openai-chat',
-          gatewayBaseUrl: 'http://gateway.test',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          path: '/v1/chat/completions',
-          prompt: null,
-          cassetteId: null,
-          cassetteName: null,
-          timingProfileId: null,
-          timingProfileName: null,
-          streaming: true,
-          concurrency: 2,
-          turbo: false,
-          requestsPerStage: 10,
-          warmupRequests: 0,
-          timeoutMs: 120_000,
-          expectedLatencyMs: 40,
-          expectedLatencyJitter: 0,
-          expectedGenerationSpeed: 12.5,
-          expectedGenerationSpeedJitter: 0,
-          baselineRequests: 0,
+        id: 'gateway-report',
+        name: '报告测试网关',
+        endpoints: {
+          create: {
+            id: 'gateway-report-openai-chat',
+            protocol: 'openai-chat',
+            baseUrl: 'http://gateway.test',
+          },
         },
       },
     })
+    const spec = await ensureExperimentSpec(database, {
+      gatewayEndpointId: 'gateway-report-openai-chat',
+      model: 'mimicai-demo',
+      prompt: null,
+      datasetRevisionId: null,
+      timingPresetId: null,
+      timingPresetName: null,
+      streaming: true,
+      concurrency: 2,
+      turbo: false,
+      requestsPerStage: 10,
+      warmupRequests: 0,
+      timeoutMs: 120_000,
+      expectedLatencyMs: 40,
+      expectedLatencyJitter: 0,
+      expectedGenerationSpeed: 12.5,
+      expectedGenerationSpeedJitter: 0,
+      baselineRequests: 0,
+      connectionMode: 'shared-agent',
+    })
+    const environment = {
+      version: 1,
+      gatewayId: 'gateway-report',
+      gatewayName: '报告测试网关',
+      gatewayEndpointId: 'gateway-report-openai-chat',
+      gatewayBaseUrl: 'http://gateway.test',
+      protocol: 'openai-chat',
+      model: 'mimicai-demo',
+      path: '/v1/chat/completions',
+      prompt: null,
+      cassetteId: null,
+      cassetteName: null,
+      timingProfileId: null,
+      timingProfileName: null,
+      streaming: true,
+      concurrency: 2,
+      turbo: false,
+      requestsPerStage: 10,
+      warmupRequests: 0,
+      timeoutMs: 120_000,
+      expectedLatencyMs: 40,
+      expectedLatencyJitter: 0,
+      expectedGenerationSpeed: 12.5,
+      expectedGenerationSpeedJitter: 0,
+      baselineRequests: 0,
+    } as const
+    const run = await database.experimentRun.create({
+      data: {
+        taskName: '实时报告验收',
+        experimentSpecId: spec.id,
+        environment,
+        environmentFingerprint: digestJson(environment),
+        trigger: 'manual',
+        status: 'Running',
+        startedTime: startedAt,
+      },
+    })
     await Promise.all([
-      testApp.stores.database.testRunBaselineRequest.createMany({
+      database.testRunBaselineRequest.createMany({
         data: [10, 12, 11].map((totalMs, sequence) => ({
-            runId: run.id,
-            sequence,
-            offsetMs: sequence * 30,
-            startedTime: new Date(startedAt.getTime() + sequence * 30),
-            finishedTime: new Date(startedAt.getTime() + sequence * 30 + totalMs),
-            path: '/v1/chat/completions',
-            protocol: 'openai-chat',
-            model: 'mimicai-demo',
-            streaming: true,
-            ok: true,
-            statusCode: 200,
-            latencyMs: totalMs,
-            totalMs,
-            details: {
-              observationContext: {
-                ...observationContext,
-                batchId: 'baseline-batch',
-                requestDigest: `sha256-baseline-${sequence}`,
-              },
+          runId: run.id,
+          sequence,
+          offsetMs: sequence * 30,
+          startedTime: new Date(startedAt.getTime() + sequence * 30),
+          finishedTime: new Date(startedAt.getTime() + sequence * 30 + totalMs),
+          path: '/v1/chat/completions',
+          protocol: 'openai-chat',
+          model: 'mimicai-demo',
+          streaming: true,
+          ok: true,
+          statusCode: 200,
+          latencyMs: totalMs,
+          totalMs,
+          details: {
+            observationContext: {
+              ...observationContext,
+              batchId: 'baseline-batch',
+              requestDigest: `sha256-baseline-${sequence}`,
             },
-          })),
+          },
+        })),
       }),
-      testApp.stores.database.testRunWarmupRequest.createMany({
+      database.testRunWarmupRequest.createMany({
         data: [{
           runId: run.id,
           sequence: 0,
@@ -228,7 +267,7 @@ describe('realtime report and export', () => {
           },
         }],
       }),
-      testApp.stores.database.testRunTestRequest.createMany({
+      database.testRunTestRequest.createMany({
         data: [
           {
             runId: run.id,

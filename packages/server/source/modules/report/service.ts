@@ -98,13 +98,11 @@ interface RunViewSource {
   id: string
   taskId: string | null
   taskName: string
-  gatewayId: string | null
-  gatewayName: string
   trigger: RunTrigger
   status: RunStatus
   startedTime: Date | null
   finishedTime: Date | null
-  config: Prisma.JsonValue
+  environment: Prisma.JsonValue
   errorMessage: string | null
   createdTime: Date
 }
@@ -676,18 +674,18 @@ export function createReportService(db: Database) {
     return result
   }
 
-  function viewOf(run: RunViewSource, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunView {
+  function viewOf(run: RunViewSource, config: RunConfig, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunView {
     return {
       id: run.id,
       taskId: run.taskId,
       taskName: run.taskName,
-      gatewayId: run.gatewayId,
-      gatewayName: run.gatewayName,
+      gatewayId: config.gatewayId,
+      gatewayName: config.gatewayName,
       trigger: run.trigger,
       status: run.status,
       startedTime: run.startedTime?.toISOString() ?? null,
       finishedTime: run.finishedTime?.toISOString() ?? null,
-      config: parseRunConfig(run.config),
+      config,
       summary,
       errorMessage: run.errorMessage,
       createdTime: run.createdTime.toISOString(),
@@ -698,9 +696,15 @@ export function createReportService(db: Database) {
   async function listRuns(
     options: QueryTestRunBody,
   ): Promise<{ total: number; list: TestRunView[] }> {
-    const where = {
+    const where: Prisma.ExperimentRunWhereInput = {
       ...(options.filter.taskId === undefined ? {} : { taskId: options.filter.taskId }),
-      ...(options.filter.gatewayId === undefined ? {} : { gatewayId: options.filter.gatewayId }),
+      ...(options.filter.gatewayId === undefined
+        ? {}
+        : {
+            experimentSpec: {
+              gatewayEndpoint: { gatewayId: options.filter.gatewayId },
+            },
+          }),
       ...(options.filter.status === undefined ? {} : { status: options.filter.status }),
     }
     const requestedOrder = (options.sort ?? [{ key: 'createdTime' as const, order: 'DESC' as const }])
@@ -709,11 +713,11 @@ export function createReportService(db: Database) {
     const orderBy = [
       ...requestedOrder,
       { id: tieBreakerOrder },
-    ] as Prisma.TestRunOrderByWithRelationInput[]
+    ] as Prisma.ExperimentRunOrderByWithRelationInput[]
     const skip = (options.paging.index - 1) * options.paging.size
     const [total, runs] = await Promise.all([
-      db.testRun.count({ where }),
-      db.testRun.findMany({
+      db.experimentRun.count({ where }),
+      db.experimentRun.findMany({
         where,
         orderBy,
         skip,
@@ -722,13 +726,11 @@ export function createReportService(db: Database) {
           id: true,
           taskId: true,
           taskName: true,
-          gatewayId: true,
-          gatewayName: true,
           trigger: true,
           status: true,
           startedTime: true,
           finishedTime: true,
-          config: true,
+          environment: true,
           errorMessage: true,
           createdTime: true,
         },
@@ -737,10 +739,10 @@ export function createReportService(db: Database) {
     const ids = runs.map((run) => run.id)
     const [counts, groupedRows] = await Promise.all([requestCounts(ids), metricRows(ids)])
     const list = runs.map((run) => {
-      const config = parseRunConfig(run.config)
+      const config = parseRunConfig(run.environment)
       const rows = groupedRows.get(run.id) ?? []
       const analysis = analysisOf(rows)
-      return viewOf(run, summarizeFor(config, rows, analysis), counts.get(run.id) ?? {
+      return viewOf(run, config, summarizeFor(config, rows, analysis), counts.get(run.id) ?? {
         requestCount: 0,
         formalRequestCount: 0,
         baselineRequestCount: 0,
@@ -751,14 +753,14 @@ export function createReportService(db: Database) {
   }
 
   async function requireRun(runId: string) {
-    const run = await db.testRun.findUnique({ where: { id: runId } })
+    const run = await db.experimentRun.findUnique({ where: { id: runId } })
     if (run === null) throw new UserError('TEST_RUN_NOT_FOUND', { runId })
     return run
   }
 
   async function getRun(runId: string): Promise<TestRunDetail> {
     const run = await requireRun(runId)
-    const config = parseRunConfig(run.config)
+    const config = parseRunConfig(run.environment)
     const [groupedMetrics, countsByRun, baseline, warmup, test] = await Promise.all([
       metricRows([runId]),
       requestCounts([runId]),
@@ -801,7 +803,7 @@ export function createReportService(db: Database) {
         || left.sequence - right.sequence
       ))
     return {
-      ...viewOf(run, summarizeFor(config, metrics, analysis), counts),
+      ...viewOf(run, config, summarizeFor(config, metrics, analysis), counts),
       requests: previewRows,
     }
   }
@@ -821,7 +823,7 @@ export function createReportService(db: Database) {
     content: string
   }> {
     const run = await requireRun(body.runId)
-    const config = parseRunConfig(run.config)
+    const config = parseRunConfig(run.environment)
     const sources = await allRequestSources(body.runId)
     const metrics = [
       ...sources.baseline.map((row) => metricRowOf(row, 'baseline')),
@@ -839,7 +841,7 @@ export function createReportService(db: Database) {
       )),
     ]
     const summary = summarizeFor(config, metrics, analysis)
-    const view = viewOf(run, summary, phaseCounts(rows))
+    const view = viewOf(run, config, summary, phaseCounts(rows))
     const suffix = run.id.slice(0, 8)
     if (body.format === 'csv') {
       return {

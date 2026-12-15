@@ -29,13 +29,11 @@ const validConfig = {
 } as const
 
 describe('parseRunConfig', () => {
-  it('ignores the removed protocolConfig field in historical snapshots', () => {
-    const parsed = parseRunConfig({
+  it('rejects the removed protocolConfig field in snapshots', () => {
+    expect(() => parseRunConfig({
       ...validConfig,
       protocolConfig: {},
-    })
-
-    expect(parsed).toEqual(validConfig)
+    })).toThrow('测试运行配置快照不符合当前 schema')
   })
 
   it('continues to reject unknown configuration fields', () => {
