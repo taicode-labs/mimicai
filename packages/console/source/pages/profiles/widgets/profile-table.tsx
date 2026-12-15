@@ -9,8 +9,8 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import { ProfileReference } from '@root/base/reference'
+import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell } from '@taicode/common-web/components'
-import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { formatDate } from '@taicode/common-base/datetime'
 import { formatMs, formatPercent } from '@taicode/common-base/format'
 
@@ -69,19 +69,23 @@ function ProfileMobileItem(props: ProfileMobileItemProps) {
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
           更新于 {formatDate(profile.updatedTime)}
         </span>
-        <ListActions>
-          <ListAction
-            icon={<PencilIcon />}
-            label="编辑"
-            onClick={() => props.onEdit(profile)}
-          />
-          <ListAction
-            icon={<Trash2Icon />}
-            label="删除"
-            tone="danger"
-            onClick={() => props.onDelete(profile)}
-          />
-        </ListActions>
+        <TableRowActions
+          menuLabel={`更多预设操作：${profile.name}`}
+          primary={{
+            icon: <PencilIcon />,
+            label: '编辑',
+            onClick: () => props.onEdit(profile),
+          }}
+          actions={[
+            {
+              key: 'delete',
+              icon: <Trash2Icon />,
+              label: '删除',
+              tone: 'danger',
+              onClick: () => props.onDelete(profile),
+            },
+          ]}
+        />
       </MobileListFooter>
     </article>
   )
@@ -165,19 +169,23 @@ export function ProfileTable(props: ProfileTableProps) {
       draggable: false,
       pinRight: true,
       cell: (row) => (
-        <ListActions>
-          <ListAction
-            icon={<PencilIcon />}
-            label="编辑"
-            onClick={() => onEdit(row)}
-          />
-          <ListAction
-            icon={<Trash2Icon />}
-            label="删除"
-            tone="danger"
-            onClick={() => onDelete(row)}
-          />
-        </ListActions>
+        <TableRowActions
+          menuLabel={`更多预设操作：${row.name}`}
+          primary={{
+            icon: <PencilIcon />,
+            label: '编辑',
+            onClick: () => onEdit(row),
+          }}
+          actions={[
+            {
+              key: 'delete',
+              icon: <Trash2Icon />,
+              label: '删除',
+              tone: 'danger',
+              onClick: () => onDelete(row),
+            },
+          ]}
+        />
       ),
     },
   ]
