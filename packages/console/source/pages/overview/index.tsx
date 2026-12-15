@@ -15,18 +15,24 @@ import {
   ZapIcon,
 } from 'lucide-react'
 
-import { useServiceState } from '@taicode/common-web/core'
+import {
+  useCore,
+  useNavigate,
+  useServiceState,
+} from '@taicode/common-web/core'
 import {
   Stat,
   StatGroup,
   StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
+import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
 import {
   formatRelativeTime as formatRelativeTimeLabel,
 } from '@taicode/common-base/datetime'
+import { getErrorMessage } from '@taicode/common-base/error'
 import {
   formatDuration,
   formatMs,
@@ -701,6 +707,9 @@ interface OnboardingCardProps {
   readonly gatewayComplete: boolean
   readonly dataComplete: boolean
   readonly validationComplete: boolean
+  readonly selfTestAvailable: boolean
+  readonly selfTestRunning: boolean
+  readonly onRunSelfTest: () => void
 }
 
 function OnboardingCard(props: OnboardingCardProps) {
@@ -791,14 +800,42 @@ function OnboardingCard(props: OnboardingCardProps) {
           </li>
         ))}
       </ol>
+
+      <div className="border-t border-(--cf-line) p-3">
+        <div className="grid gap-2 sm:grid-cols-2 min-[1520px]:grid-cols-1">
+          <LoadingButton
+            as={Button}
+            type="button"
+            size="sm"
+            className="w-full"
+            loading={props.selfTestRunning}
+            loadingText="正在启动..."
+            disabled={!props.selfTestAvailable}
+            title={props.selfTestAvailable ? undefined : '内置自测任务尚未就绪'}
+            onClick={props.onRunSelfTest}
+          >
+            <PlayIcon aria-hidden="true" />
+            运行内置自测
+          </LoadingButton>
+          <Button asChild variant="outline" size="sm" className="w-full">
+            <RouterNavigationLink to="/tasks">
+              <PlusIcon aria-hidden="true" />
+              创建测试任务
+            </RouterNavigationLink>
+          </Button>
+        </div>
+      </div>
     </SurfaceCard>
   )
 }
 
 export function OverviewPage() {
+  const { toaster } = useCore()
+  const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { monitors, gateways, tasks, reports, datasets } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
+  const [selfTestRunning, setSelfTestRunning] = useState(false)
   const [flowScale, setFlowScale] = useState(1)
   const flowCanvasRef = useRef<HTMLDivElement>(null)
 
@@ -842,6 +879,25 @@ export function OverviewPage() {
     }
   }
 
+  const builtInTask = tasks.tasks.find((task) => task.builtIn) ?? null
+
+  async function runSelfTest() {
+    if (builtInTask === null || selfTestRunning) return
+    setSelfTestRunning(true)
+    try {
+      const result = await mimicaiService.runTask(builtInTask.id)
+      toaster.success('内置自测已开始，正在打开测试报告')
+      navigate({
+        to: '/reports/:runId',
+        params: { runId: result.runId },
+      })
+    } catch (cause) {
+      toaster.error(getErrorMessage(cause))
+    } finally {
+      setSelfTestRunning(false)
+    }
+  }
+
   const sampleTotal = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.total, 0)
   const sampleFailed = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.failed, 0)
   const gatewayLatencyAverage = weightedAverage(
@@ -882,7 +938,8 @@ export function OverviewPage() {
           : `已有 ${gatewayCount} 个被测网关，配置了 ${endpointCount} 个接口。`
   const dataReady = datasets.loaded && (installedDatasets ?? 0) > 0
   const validationReady = reports.loaded && reports.runs.length > 0
-  const workspaceReady = gatewayReady && dataReady
+  const workspaceReady = gatewayReady && dataReady && validationReady
+  const selfTestAvailable = tasks.loaded && builtInTask !== null
   const runningCount = reports.runs.filter((run) => isRunActive(run.status)).length
   const enabledMonitorCount = monitors.monitors.filter((monitor) => monitor.enabled).length
   const attentionMonitorCount = monitors.monitors.filter((monitor) => {
@@ -896,7 +953,7 @@ export function OverviewPage() {
       title="概览"
       description={workspaceReady
         ? '查看当前运行、最近结果和持续监控。'
-        : '完成接入配置后，从这里持续查看测量结果。'}
+        : '完成接入配置并运行一次测试后，从这里持续查看测量结果。'}
       toolbar={(
         <Button
           type="button"
@@ -1121,25 +1178,11 @@ export function OverviewPage() {
               gatewayComplete={gatewayReady}
               dataComplete={dataReady}
               validationComplete={validationReady}
+              selfTestAvailable={selfTestAvailable}
+              selfTestRunning={selfTestRunning}
+              onRunSelfTest={() => { void runSelfTest() }}
             />
           </div>
-
-          {reports.loaded && monitors.loaded ? (
-            <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-              <RecentRunsCard
-                runs={reports.runs}
-                protocols={tasks.protocols}
-                loaded={reports.loaded}
-              />
-              <MonitorHealthCard
-                monitors={monitors.monitors}
-                loaded={monitors.loaded}
-                failedCount={sampleFailed}
-                sampleTotal={sampleTotal}
-                gatewayLatencyAverage={gatewayLatencyAverage}
-              />
-            </div>
-          ) : null}
         </>
       )}
     </ManageContent>
