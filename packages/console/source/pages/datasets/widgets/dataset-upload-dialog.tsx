@@ -55,7 +55,7 @@ interface DatasetUploadDialogProps {
 const BASE_VALUES: DatasetUploadValues = {
   name: '',
   description: '',
-  protocol: 'openai-chat',
+  protocol: '',
   version: '1.0.0',
   replace: false,
 }
@@ -117,7 +117,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
     if (!open) return
     form.reset({
       ...BASE_VALUES,
-      protocol: protocols[0]?.id ?? BASE_VALUES.protocol,
+      protocol: protocols[0]?.id ?? '',
     })
     setParsedFile(null)
     setSubmitError(null)
@@ -237,14 +237,15 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
               <Label htmlFor="dataset-protocol">协议</Label>
               <NativeSelect
                 id="dataset-protocol"
+                disabled={protocols.length === 0}
                 aria-invalid={errors.protocol !== undefined}
                 {...form.register('protocol', {
                   validate: (value) => value.trim() !== '' || '请选择协议',
                 })}
               >
-                {protocols.length === 0 ? (
-                  <NativeSelectOption value="openai-chat">OpenAI Chat Completions</NativeSelectOption>
-                ) : null}
+                <NativeSelectOption value="">
+                  {protocols.length === 0 ? '暂无已注册协议' : '请选择协议'}
+                </NativeSelectOption>
                 {protocols.map((item) => (
                   <NativeSelectOption key={item.id} value={item.id}>
                     {item.title} · {item.id}

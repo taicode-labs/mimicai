@@ -1,5 +1,7 @@
 import type { GatewayView } from '@root/services/mimicai'
 
+type GatewayEndpoint = GatewayView['endpoints'][number]
+
 export function validateInteger(value: string, label: string, min: number, max: number): true | string {
   const parsed = Number(value)
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
@@ -8,16 +10,21 @@ export function validateInteger(value: string, label: string, min: number, max: 
   return true
 }
 
+export function preferredGatewayEndpoint(gateway: GatewayView, preferredProtocols: readonly (string | null | undefined)[]): GatewayEndpoint | null {
+  for (const protocol of preferredProtocols) {
+    if (protocol === null || protocol === undefined || protocol === '') continue
+    const endpoint = gateway.endpoints.find((item) => item.protocol === protocol)
+    if (endpoint !== undefined) return endpoint
+  }
+  return gateway.endpoints[0] ?? null
+}
+
 export function defaultGatewayEndpoint(
   gateways: readonly GatewayView[],
 ): { gateway: GatewayView; endpoint: GatewayView['endpoints'][number] } | null {
-  const candidates = gateways.filter((gateway) => gateway.endpoints.length > 0)
-  const gateway = candidates.find((item) => (
-    item.endpoints.some((endpoint) => endpoint.protocol === 'openai-chat')
-  )) ?? candidates[0]
+  const gateway = gateways.find((item) => item.endpoints.length > 0)
   if (gateway === undefined) return null
-  const endpoint = gateway.endpoints.find((item) => item.protocol === 'openai-chat')
-    ?? gateway.endpoints[0]
-  if (endpoint === undefined) return null
+  const endpoint = preferredGatewayEndpoint(gateway, [])
+  if (endpoint === null) return null
   return { gateway, endpoint }
 }

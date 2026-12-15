@@ -35,6 +35,7 @@ import {
 } from '@root/base/experiment-steps'
 import {
   defaultGatewayEndpoint,
+  preferredGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
 import {
@@ -489,15 +490,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       form.setValue('gatewayEndpointId', '', { shouldDirty: true, shouldValidate: true })
       return
     }
-    const selectedCassetteProtocol = selectedCassette?.protocol
-    const nextEndpoint = nextGateway.endpoints.find(
-      (endpoint) => endpoint.protocol === selectedCassetteProtocol,
-    ) ?? nextGateway.endpoints.find(
-      (endpoint) => endpoint.protocol === selectedEndpoint?.protocol,
-    ) ?? nextGateway.endpoints.find(
-      (endpoint) => endpoint.protocol === 'openai-chat',
-    ) ?? nextGateway.endpoints[0]
-    if (nextEndpoint !== undefined) changeEndpoint(nextEndpoint.id)
+    const nextEndpoint = preferredGatewayEndpoint(nextGateway, [
+      selectedCassette?.protocol,
+      selectedEndpoint?.protocol,
+    ])
+    if (nextEndpoint !== null) changeEndpoint(nextEndpoint.id)
   }
 
   const changeModel = (value: string) => {
