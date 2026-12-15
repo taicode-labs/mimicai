@@ -1,11 +1,12 @@
 import type React from 'react'
-import { useEffect } from 'react'
-import { GithubIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { InfoIcon } from 'lucide-react'
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
+  SidebarMenuButton,
   ColorThemeSwitcher,
   ThemeSwitcher,
   useSidebar,
@@ -15,7 +16,7 @@ import { CommandPaletteTrigger } from '@taicode/common-web/components/command-pa
 import { ManageSidebarNavigation } from '@taicode/common-web/components/manage-sidebar-navigation'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 
-import { PROJECT_INFO } from '@root/project-info'
+import { AboutDialog } from '@root/base/about-dialog'
 
 import { navigationGroups } from './navigation'
 
@@ -23,6 +24,7 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
   const { ...props } = params
   const pathname = useRoutePath()
   const { isMobile, setOpenMobile } = useSidebar()
+  const [aboutOpen, setAboutOpen] = useState(false)
 
   useEffect(() => {
     if (isMobile) setOpenMobile(false)
@@ -50,15 +52,15 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
         />
       </SidebarContent>
       <SidebarFooter className="gap-2 border-t border-sidebar-border px-2 py-2.5">
-        <a
-          href={PROJECT_INFO.repository}
-          target="_blank"
-          rel="noreferrer"
-          className="flex h-8 items-center gap-2 rounded-(--radius-ui-md) px-2 text-ui-xs font-medium text-muted-foreground outline-none transition-colors duration-(--motion-fast) hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        <SidebarMenuButton
+          type="button"
+          size="sm"
+          className="text-muted-foreground"
+          onClick={() => setAboutOpen(true)}
         >
-          <GithubIcon className="size-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 truncate">开源仓库</span>
-        </a>
+          <InfoIcon aria-hidden="true" />
+          <span className="min-w-0 truncate">关于 MimicAI</span>
+        </SidebarMenuButton>
         {isMobile ? (
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-ui-xs font-medium text-muted-foreground">外观</span>
@@ -69,6 +71,7 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
           </div>
         ) : null}
       </SidebarFooter>
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     </Sidebar>
   )
 }
