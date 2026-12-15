@@ -1,4 +1,4 @@
-import type { ObservationAttributionUnit } from '@modules/measurement'
+import type { AttributionSummary } from '@modules/measurement'
 
 import { average, percentile } from './stats'
 
@@ -65,9 +65,7 @@ export interface RunSummaryMetrics {
   generationSpeedP50: number | null
   throughputSpeedAvg: number | null
   throughputSpeedP50: number | null
-  attribution: {
-    readonly units: readonly ObservationAttributionUnit[]
-  }
+  attribution: AttributionSummary
   turbo: TurboSummaryMetrics | null
 }
 
@@ -79,9 +77,7 @@ interface SummarizeTurboStagesExpectations {
 interface SummarizeRunRequestsExpectations {
   readonly turbo: boolean
   readonly turboRequestsPerStage: number
-  readonly attribution: {
-    readonly units: readonly ObservationAttributionUnit[]
-  }
+  readonly attribution: AttributionSummary
 }
 
 function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequestMetricRow) => number | null): number[] {

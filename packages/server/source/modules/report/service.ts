@@ -6,9 +6,12 @@ import {
 } from '@helpers/benchmark'
 import type {
   AttributedObservation,
+  DurationDistribution,
   ObservationAnalysis,
   ObservationAttributionUnit,
+  RatioDistribution,
 } from '@modules/measurement'
+import { summarizeObservationAnalysis } from '@modules/measurement'
 import {
   observationApiDetails,
   refreshRunAnalysis,
@@ -141,9 +144,7 @@ function summarizeFor(config: RunConfig, rows: readonly RunRequestMetricRow[], a
   return summarizeRunRequests(rows, {
     turbo: config.turbo,
     turboRequestsPerStage: config.requestsPerStage,
-    attribution: {
-      units: analysis.units,
-    },
+    attribution: summarizeObservationAnalysis(analysis),
   })
 }
 
@@ -183,6 +184,26 @@ function percentMetric(value: number | null): string {
   return value === null ? '-' : `${(value * 100).toFixed(2)}%`
 }
 
+function decimalMetric(value: number | null, suffix = ''): string {
+  return value === null ? '-' : `${value.toFixed(2)}${suffix}`
+}
+
+function durationDistributionText(distribution: DurationDistribution): string {
+  return [
+    decimalMetric(distribution.averageMs, ' ms'),
+    decimalMetric(distribution.p50Ms, ' ms'),
+    decimalMetric(distribution.p95Ms, ' ms'),
+  ].join(' / ')
+}
+
+function ratioDistributionText(distribution: RatioDistribution): string {
+  return [
+    percentMetric(distribution.average),
+    percentMetric(distribution.p50),
+    percentMetric(distribution.p95),
+  ].join(' / ')
+}
+
 function durationEstimateText(unit: ObservationAttributionUnit): string {
   const estimate = unit.result.gatewayLatency
   if (estimate === null) return '-'
@@ -208,6 +229,13 @@ function unitReasonsText(unit: ObservationAttributionUnit): string {
   if (unit.result.validityReasons.length === 0) return '-'
   return unit.result.validityReasons
     .map((reason) => `${reason.severity}:${reason.code}`)
+    .join('; ')
+}
+
+function summaryReasonsText(summary: RunSummaryMetrics['attribution']): string {
+  if (summary.validityReasons.length === 0) return '-'
+  return summary.validityReasons
+    .map((reason) => `${reason.severity}:${reason.code}:${reason.message}`)
     .join('; ')
 }
 
@@ -258,7 +286,9 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
   const latencyLabel = config.streaming
     ? measurement.streamingLatencyLabel
     : measurement.latencyLabel
-  const units = summary.attribution.units
+  const attribution = summary.attribution
+  const units = attribution.units
+  const planSpeedSuffix = ` ${measurement.usageUnit}/s`
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
     '',
@@ -296,11 +326,28 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '归因只读取实际执行的不可变 SimulationPlan 与观测事实，不读取任务配置中的期望值。',
     '',
+    '### 归因摘要',
+    '',
+    '| 项目 | 均值 / P50 / P95 |',
+    '| --- | --- |',
+    markdownRow('有效性', validityLabel(attribution.validity)),
+    markdownRow('无效或降级原因', summaryReasonsText(attribution)),
+    markdownRow('带符号网关延迟', durationDistributionText(attribution.gatewayLatency)),
+    markdownRow('生成速度损失', ratioDistributionText(attribution.generationSpeedLoss)),
+    markdownRow('吞吐速度损失', ratioDistributionText(attribution.throughputSpeedLoss)),
+    markdownRow(
+      '实际计划均值',
+      `延迟 ${decimalMetric(attribution.plan.latencyAvgMs, ' ms')}，生成速度 ${decimalMetric(attribution.plan.generationSpeedAvg, planSpeedSuffix)}，吞吐速度 ${decimalMetric(attribution.plan.throughputSpeedAvg, planSpeedSuffix)}`,
+    ),
+    markdownRow('方法版本', attribution.methodologyVersion ?? '-'),
+    '',
   ]
   if (units.length === 0) {
     lines.push('当前没有可归因的正式请求。', '')
   } else {
     lines.push(
+      '### 实验单元',
+      '',
       '| 实验单元 | 阶段与请求形状 | 状态 | 带符号网关延迟与 95% CI | 生成速度损失 | 吞吐速度损失 | 样本 | 原因 | 方法版本 |',
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [

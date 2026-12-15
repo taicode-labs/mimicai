@@ -1,5 +1,4 @@
 import {
-  analysisValidityOf,
   analyzeObservations,
   type AttributedObservation,
   experimentUnitKey,
@@ -9,6 +8,7 @@ import {
   type ObservationContextFact,
   type ObservationPlanFact,
   type ObservationPlanTiming,
+  summarizeObservationAnalysis,
 } from '@modules/measurement'
 import { digestJson as digestOf } from '@modules/simulation'
 import type {
@@ -243,10 +243,6 @@ function validityOf(value: AttributedObservation['validity']): AnalysisValidity 
   return 'Invalid'
 }
 
-function aggregateValidity(analysis: ObservationAnalysis, formalIds: readonly string[]): AnalysisValidity {
-  return validityOf(analysisValidityOf(analysis, formalIds))
-}
-
 function resultInput(subject: AnalysisSubject, result: AttributionResultInput): StoredAnalysisInput {
   const latency = result.gatewayLatency
   const generation = result.speedLoss.generation
@@ -280,29 +276,29 @@ function resultInput(subject: AnalysisSubject, result: AttributionResultInput): 
 type AttributionResultInput = ObservationAttributionUnit['result']
 
 function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis, rows: readonly ObservationAnalysisRow[]): StoredAnalysisInput {
-  const methodologyVersion = analysis.units[0]?.result.methodologyVersion ?? DEFAULT_METHODOLOGY_VERSION
-  const validity = aggregateValidity(
-    analysis,
-    rows.filter((row) => row.kind === 'formal').map((row) => row.id),
-  )
+  const summary = summarizeObservationAnalysis(analysis)
+  const methodologyVersion = summary.methodologyVersion ?? DEFAULT_METHODOLOGY_VERSION
   return {
     ...subject,
     methodologyVersion,
-    validity,
-    validityReasons: analysis.units.flatMap((unit) => unit.result.validityReasons) as unknown as Prisma.InputJsonValue,
-    gatewayLatencyMs: null,
+    validity: validityOf(summary.validity),
+    validityReasons: summary.validityReasons as unknown as Prisma.InputJsonValue,
+    gatewayLatencyMs: summary.gatewayLatency.averageMs,
     gatewayLatencyLowerMs: null,
     gatewayLatencyUpperMs: null,
     gatewayLatencyStandardErrorMs: null,
     gatewayLatencyConfidenceLevel: null,
-    formalSampleSize: rows.filter((row) => row.kind === 'formal').length,
-    baselineSampleSize: rows.filter((row) => row.kind === 'baseline').length,
+    formalSampleSize: summary.gatewayLatency.sampleSize,
+    baselineSampleSize: analysis.units.reduce(
+      (sum, unit) => sum + unit.result.counts.baselineUsable,
+      0,
+    ),
     baselineMeanMs: null,
     baselineDispersionMs: null,
-    generationSpeedLoss: null,
+    generationSpeedLoss: summary.generationSpeedLoss.average,
     generationSpeedLossLower: null,
     generationSpeedLossUpper: null,
-    throughputSpeedLoss: null,
+    throughputSpeedLoss: summary.throughputSpeedLoss.average,
     throughputSpeedLossLower: null,
     throughputSpeedLossUpper: null,
     counts: {
@@ -310,13 +306,7 @@ function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis,
       baselineTotal: rows.filter((row) => row.kind === 'baseline').length,
       units: analysis.units.length,
     } as unknown as Prisma.InputJsonValue,
-    result: {
-      units: analysis.units.map((unit) => ({
-        key: unit.key,
-        context: unit.context,
-        result: unit.result,
-      })),
-    } as unknown as Prisma.InputJsonValue,
+    result: summary as unknown as Prisma.InputJsonValue,
     computedAt: new Date(),
   }
 }
@@ -404,7 +394,6 @@ export async function refreshMonitorAnalysis(db: Database, monitorId: string, wi
   const analysis = analyzeObservations(rows)
   const methodologyVersion = analysis.units[0]?.result.methodologyVersion
     ?? DEFAULT_METHODOLOGY_VERSION
-  const single = analysis.units.length === 1 ? analysis.units[0] : undefined
   const subject = {
     subjectKind: 'MonitorWindow' as const,
     subjectId: monitorId,
@@ -416,9 +405,7 @@ export async function refreshMonitorAnalysis(db: Database, monitorId: string, wi
     windowEnd,
     inputDigest: inputDigestOf('MonitorWindow', monitorId, methodologyVersion, rows),
   }
-  const stored = single === undefined
-    ? aggregateInput(subject, analysis, rows)
-    : resultInput(subject, single.result)
+  const stored = aggregateInput(subject, analysis, rows)
 
   await db.analysisResult.createMany({
     data: [stored],

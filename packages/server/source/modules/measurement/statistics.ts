@@ -50,6 +50,26 @@ export interface MeanConfidenceInterval {
   readonly degreesOfFreedom: number
 }
 
+export function average(values: readonly number[]): number | null {
+  assertFiniteValues(values)
+  if (values.length === 0) return null
+  return values.reduce((sum, value) => sum + value, 0) / values.length
+}
+
+export function percentile(values: readonly number[], fraction: number): number | null {
+  assertFiniteValues(values)
+  if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) {
+    throw new RangeError('分位比例必须在 0 到 1 之间')
+  }
+  if (values.length === 0) return null
+  const sorted = [...values].sort((left, right) => left - right)
+  const index = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil(fraction * sorted.length) - 1),
+  )
+  return sorted[index] ?? null
+}
+
 function assertFiniteValues(values: readonly number[]): void {
   if (values.some((value) => !Number.isFinite(value))) {
     throw new RangeError('统计样本必须全部为有限数字')

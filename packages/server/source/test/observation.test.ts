@@ -306,6 +306,48 @@ describe('unified observation persistence', () => {
       refreshRunAnalysis(database, run.id),
     ])
     expect(await database.analysisResult.count({ where: { runId: run.id } })).toBe(2)
+    const aggregate = await database.analysisResult.findFirstOrThrow({
+      where: { runId: run.id, subjectKind: 'Run' },
+    })
+    const aggregateResult = aggregate.result as {
+      validity: string
+      methodologyVersion: string
+      gatewayLatency: {
+        sampleSize: number
+        averageMs: number
+        p50Ms: number
+        p95Ms: number
+      }
+      generationSpeedLoss: { sampleSize: number }
+      throughputSpeedLoss: { sampleSize: number }
+      plan: {
+        sampleSize: number
+        latencyAvgMs: number
+        generationSpeedAvg: number
+        throughputSpeedAvg: number
+      }
+    }
+    expect(aggregateResult).toMatchObject({
+      validity: 'valid',
+      methodologyVersion: 'mimicai-attribution-v1',
+      gatewayLatency: {
+        sampleSize: 3,
+        averageMs: 9.125,
+        p50Ms: 9.125,
+        p95Ms: 10.375,
+      },
+      generationSpeedLoss: { sampleSize: 3 },
+      throughputSpeedLoss: { sampleSize: 3 },
+      plan: {
+        sampleSize: 3,
+        latencyAvgMs: 100.25,
+      },
+    })
+    expect(aggregateResult.plan.generationSpeedAvg).toBeCloseTo(100.025, 10)
+    expect(aggregateResult.plan.throughputSpeedAvg).toBeCloseTo(
+      150 / (999.75 / 1000),
+      10,
+    )
 
     const firstFormal = await database.observation.findFirstOrThrow({
       where: { runId: run.id, phase: 'Formal', sequence: 0 },

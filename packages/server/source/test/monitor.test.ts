@@ -22,6 +22,33 @@ interface MonitorDetailResponse {
       baselineSuccess: number
       baselineP50Ms: number | null
       attribution: {
+        validity: 'valid' | 'degraded' | 'invalid'
+        validityReasons: Array<{ code: string }>
+        methodologyVersion: string | null
+        gatewayLatency: {
+          sampleSize: number
+          averageMs: number | null
+          p50Ms: number | null
+          p95Ms: number | null
+        }
+        generationSpeedLoss: {
+          sampleSize: number
+          average: number | null
+          p50: number | null
+          p95: number | null
+        }
+        throughputSpeedLoss: {
+          sampleSize: number
+          average: number | null
+          p50: number | null
+          p95: number | null
+        }
+        plan: {
+          sampleSize: number
+          latencyAvgMs: number | null
+          generationSpeedAvg: number | null
+          throughputSpeedAvg: number | null
+        }
         units: Array<{
           result: {
             validity: 'valid' | 'degraded' | 'invalid'
@@ -48,6 +75,12 @@ interface MonitorDetailResponse {
     buckets: Array<{
       total: number
       baselineP50Ms: number | null
+      attribution: {
+        validity: 'valid' | 'degraded' | 'invalid'
+        gatewayLatency: {
+          sampleSize: number
+        }
+      }
     }>
     errors: Array<{ code: string; count: number }>
     samples: Array<{
@@ -502,6 +535,60 @@ describe('realtime gateway monitors', () => {
       .toBeCloseTo(0.25, 6)
     expect(detail.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(0.4, 6)
+    expect(detail.summary.attribution).toMatchObject({
+      validity: 'valid',
+      validityReasons: [],
+      methodologyVersion: 'mimicai-attribution-v1',
+      gatewayLatency: {
+        sampleSize: 3,
+        averageMs: 25,
+        p50Ms: 25,
+        p95Ms: 26,
+      },
+      generationSpeedLoss: {
+        sampleSize: 3,
+      },
+      throughputSpeedLoss: {
+        sampleSize: 3,
+      },
+      plan: {
+        sampleSize: 4,
+        latencyAvgMs: 25,
+        generationSpeedAvg: 20,
+        throughputSpeedAvg: 20,
+      },
+    })
+    expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.25, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.25, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.25, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(0.4, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(0.4, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(0.4, 10)
+    const storedWindow = await testApp.stores.database.analysisResult.findFirstOrThrow({
+      where: { monitorId, subjectKind: 'MonitorWindow' },
+    })
+    expect(storedWindow).toMatchObject({
+      validity: 'Valid',
+      methodologyVersion: 'mimicai-attribution-v1',
+      gatewayLatencyMs: 25,
+      formalSampleSize: 3,
+      baselineSampleSize: 3,
+      result: {
+        validity: 'valid',
+        gatewayLatency: {
+          sampleSize: 3,
+          averageMs: 25,
+        },
+        plan: {
+          sampleSize: 4,
+          latencyAvgMs: 25,
+          generationSpeedAvg: 20,
+          throughputSpeedAvg: 20,
+        },
+      },
+    })
+    expect(storedWindow.generationSpeedLoss).toBeCloseTo(0.25, 10)
+    expect(storedWindow.throughputSpeedLoss).toBeCloseTo(0.4, 10)
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     const formalSamples = detail.samples.filter((sample) => sample.kind === 'test')
     expect(formalSamples.map((sample) => sample.attribution?.gatewayLatencyMs)).toEqual([
@@ -513,6 +600,11 @@ describe('realtime gateway monitors', () => {
     expect(formalSamples[1]?.attribution?.validity).toBe('valid')
     expect(detail.samples).toHaveLength(7)
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
+    expect(detail.buckets.some((bucket) => (
+      bucket.total === 0
+      && bucket.attribution.validity === 'invalid'
+      && bucket.attribution.gatewayLatency.sampleSize === 0
+    ))).toBe(true)
   })
 
   it('probes before every sample and preserves baseline and immutable plan facts', async () => {

@@ -14,6 +14,7 @@ import {
   elapsedMonotonic,
   experimentUnitKey,
   meanConfidenceInterval,
+  summarizeObservationAnalysis,
 } from '@modules/measurement'
 import { describe, expect, it } from 'vitest'
 
@@ -509,5 +510,161 @@ describe('observation attribution analysis', () => {
     expect(analysis.units[0]?.result.speedLoss.generation?.sampleSize).toBe(3)
     expect(analysis.units[0]?.result.speedLoss.throughput).toBeNull()
     expect(analysis.observations.get('formal-1')?.throughputSpeedLoss).toBeNull()
+  })
+
+  it('summarizes signed attribution and actual plan values without truncation', () => {
+    const analysis = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 12),
+      baselineRow('baseline-3', 11),
+      formalRow('formal-1', 100, 120, 220),
+      formalRow('formal-2', 95, 110, 220),
+      formalRow('formal-3', 98, 115, 230),
+    ], { computedAt: '2026-12-15T00:00:00.000Z' })
+
+    const summary = summarizeObservationAnalysis(analysis)
+
+    expect(summary.validity).toBe('valid')
+    expect(summary.validityReasons).toEqual([])
+    expect(summary.methodologyVersion).toBe('mimicai-attribution-v1')
+    expect(summary.units).toHaveLength(1)
+    expect(summary.gatewayLatency.sampleSize).toBe(3)
+    expect(summary.gatewayLatency.averageMs).toBeCloseTo(-40 / 3, 10)
+    expect(summary.gatewayLatency.p50Ms).toBe(-13)
+    expect(summary.gatewayLatency.p95Ms).toBe(-11)
+    expect(summary.generationSpeedLoss.sampleSize).toBe(3)
+    expect(summary.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
+    expect(summary.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
+    expect(summary.generationSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(summary.throughputSpeedLoss.sampleSize).toBe(3)
+    expect(summary.throughputSpeedLoss.average).toBeCloseTo(-0.35 / 3, 10)
+    expect(summary.throughputSpeedLoss.p50).toBeCloseTo(-0.1, 10)
+    expect(summary.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(summary.plan).toEqual({
+      sampleSize: 3,
+      latencyAvgMs: 100,
+      generationSpeedAvg: 100,
+      throughputSpeedAvg: 200,
+    })
+  })
+
+  it('keeps invalid units visible while excluding them from summary distributions', () => {
+    const invalidContext = {
+      ...experimentContext,
+      requestShapeDigest: 'sha256-other-shape',
+    }
+    const mismatchedPlan: ObservationPlanFact = {
+      ...simulationPlan,
+      protocol: 'anthropic-messages',
+    }
+    const analysis = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 12),
+      baselineRow('baseline-3', 11),
+      formalRow('formal-1', 100, 120, 220),
+      formalRow('formal-2', 95, 110, 220),
+      formalRow('formal-3', 98, 115, 230),
+      formalRow('formal-invalid', 80, 90, 180, invalidContext, mismatchedPlan),
+    ])
+
+    const summary = summarizeObservationAnalysis(analysis)
+
+    expect(summary.validity).toBe('invalid')
+    expect(summary.units).toHaveLength(2)
+    expect(summary.gatewayLatency.sampleSize).toBe(3)
+    expect(summary.gatewayLatency.averageMs).toBeCloseTo(-40 / 3, 10)
+    expect(summary.generationSpeedLoss.sampleSize).toBe(3)
+    expect(summary.throughputSpeedLoss.sampleSize).toBe(3)
+    expect(summary.plan.sampleSize).toBe(3)
+    expect(summary.validityReasons.map((reason) => reason.code)).toEqual(
+      expect.arrayContaining([
+        'PLAN_ASSOCIATION_INVALID',
+        'PLAN_PROTOCOL_MISMATCH',
+        'INSUFFICIENT_BASELINE_SAMPLES',
+        'INSUFFICIENT_FORMAL_SAMPLES',
+      ]),
+    )
+    expect(new Set(
+      summary.validityReasons.map((reason) => (
+        `${reason.severity}:${reason.code}:${reason.message}`
+      )),
+    ).size).toBe(summary.validityReasons.length)
+  })
+
+  it('handles degraded, empty, and mixed-methodology analyses explicitly', () => {
+    const base = analyzeObservations([
+      baselineRow('baseline-1', 10),
+      baselineRow('baseline-2', 11),
+      baselineRow('baseline-3', 12),
+      formalRow('formal-1', 110, 100, 200),
+      formalRow('formal-2', 110, 100, 200),
+      formalRow('formal-3', 110, 100, 200),
+    ])
+    const unit = base.units[0]!
+    const warning = {
+      code: 'TIMER_DRIFT_WARNING',
+      severity: 'warning' as const,
+      message: '定时漂移接近策略上限',
+    }
+    const degraded = summarizeObservationAnalysis({
+      units: [{
+        ...unit,
+        result: {
+          ...unit.result,
+          validity: 'degraded',
+          validityReasons: [warning],
+        },
+      }],
+      observations: new Map(
+        [...base.observations].map(([id, observation]) => [
+          id,
+          {
+            ...observation,
+            validity: 'degraded' as const,
+            validityReasons: [warning],
+          },
+        ]),
+      ),
+    })
+    expect(degraded.validity).toBe('degraded')
+    expect(degraded.gatewayLatency.sampleSize).toBe(3)
+    expect(degraded.validityReasons).toEqual([warning])
+
+    const empty = summarizeObservationAnalysis(analyzeObservations([]))
+    expect(empty).toMatchObject({
+      validity: 'invalid',
+      methodologyVersion: null,
+      gatewayLatency: {
+        sampleSize: 0,
+        averageMs: null,
+        p50Ms: null,
+        p95Ms: null,
+      },
+    })
+    expect(empty.validityReasons.map((reason) => reason.code)).toContain(
+      'NO_FORMAL_OBSERVATIONS',
+    )
+
+    const mixed = summarizeObservationAnalysis({
+      ...base,
+      units: [
+        unit,
+        {
+          ...unit,
+          key: `${unit.key}:v2`,
+          result: {
+            ...unit.result,
+            methodologyVersion: 'mimicai-attribution-v2',
+          },
+        },
+      ],
+    })
+    expect(mixed.validity).toBe('invalid')
+    expect(mixed.methodologyVersion).toBeNull()
+    expect(mixed.gatewayLatency.sampleSize).toBe(0)
+    expect(mixed.plan.sampleSize).toBe(0)
+    expect(mixed.validityReasons.map((reason) => reason.code)).toContain(
+      'MIXED_METHODOLOGY_VERSIONS',
+    )
   })
 })

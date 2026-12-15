@@ -1,12 +1,16 @@
 import { digestJson } from '@modules/simulation'
 
 import { attributeMeasurement } from './attribution'
+import { average, percentile } from './statistics'
 import type {
+  AttributionPlanSummary,
   AttributionResult,
   BaselineObservation,
+  DurationDistribution,
   FormalObservation,
   MeasurementIssue,
   MeasurementValidity,
+  RatioDistribution,
   SpeedMetric,
   ValidityReason,
 } from './types'
@@ -80,6 +84,17 @@ export interface ObservationAttributionUnit {
   readonly key: string
   readonly context: ExperimentUnitContext | null
   readonly result: AttributionResult
+}
+
+export interface AttributionSummary {
+  readonly validity: MeasurementValidity
+  readonly validityReasons: readonly ValidityReason[]
+  readonly methodologyVersion: string | null
+  readonly units: readonly ObservationAttributionUnit[]
+  readonly gatewayLatency: DurationDistribution
+  readonly generationSpeedLoss: RatioDistribution
+  readonly throughputSpeedLoss: RatioDistribution
+  readonly plan: AttributionPlanSummary
 }
 
 export interface ObservationAnalysis {
@@ -349,4 +364,124 @@ export function analysisValidityOf(analysis: ObservationAnalysis, ids: readonly 
   if (formal.some((item) => item.validity === 'invalid')) return 'invalid'
   if (formal.some((item) => item.validity === 'degraded')) return 'degraded'
   return 'valid'
+}
+
+function numericValues(values: readonly (number | null)[]): number[] {
+  return values.filter((value): value is number => (
+    value !== null && Number.isFinite(value)
+  ))
+}
+
+function durationDistribution(values: readonly (number | null)[]): DurationDistribution {
+  const samples = numericValues(values)
+  return {
+    sampleSize: samples.length,
+    averageMs: average(samples),
+    p50Ms: percentile(samples, 0.5),
+    p95Ms: percentile(samples, 0.95),
+  }
+}
+
+function ratioDistribution(values: readonly (number | null)[]): RatioDistribution {
+  const samples = numericValues(values)
+  return {
+    sampleSize: samples.length,
+    average: average(samples),
+    p50: percentile(samples, 0.5),
+    p95: percentile(samples, 0.95),
+  }
+}
+
+function deduplicatedReasons(reasons: readonly MeasurementIssue[]): ValidityReason[] {
+  const values = new Map<string, ValidityReason>()
+  for (const reason of reasons) {
+    const message = reason.message ?? reason.code
+    const key = `${reason.severity}:${reason.code}:${message}`
+    if (!values.has(key)) {
+      values.set(key, { ...reason, message })
+    }
+  }
+  return [...values.values()].sort((left, right) => (
+    (left.severity === right.severity ? 0 : left.severity === 'error' ? -1 : 1)
+    || left.code.localeCompare(right.code)
+    || left.message.localeCompare(right.message)
+  ))
+}
+
+/**
+ * 将同一分析结果压缩为 API 与导出共用的只读摘要。
+ *
+ * 分布只统计有效性不是 invalid 的正式观测；无效实验单元仍保留在 units 中，
+ * 供诊断使用，但不能污染可信分布。所有带符号值保持原值，不做非负截断。
+ */
+export function summarizeObservationAnalysis(analysis: ObservationAnalysis): AttributionSummary {
+  const reasons: MeasurementIssue[] = analysis.units.flatMap(
+    (unit) => unit.result.validityReasons,
+  )
+  const observations = [...analysis.observations.values()]
+  const methodologyVersions = [...new Set(
+    analysis.units.map((unit) => unit.result.methodologyVersion),
+  )].sort()
+  const comparableObservations = methodologyVersions.length > 1
+    ? []
+    : observations.filter((item) => item.validity !== 'invalid')
+
+  if (observations.length === 0) {
+    reasons.push({
+      code: 'NO_FORMAL_OBSERVATIONS',
+      severity: 'error',
+      message: '没有正式请求观测',
+    })
+  }
+  if (methodologyVersions.length > 1) {
+    reasons.push({
+      code: 'MIXED_METHODOLOGY_VERSIONS',
+      severity: 'error',
+      message: `分析结果混合了多个归因方法版本：${methodologyVersions.join(', ')}`,
+    })
+  }
+
+  const validityReasons = deduplicatedReasons(reasons)
+  const hasInvalidUnit = analysis.units.some((unit) => unit.result.validity === 'invalid')
+  const hasDegradedUnit = analysis.units.some((unit) => unit.result.validity === 'degraded')
+  const validity: MeasurementValidity = (
+    observations.length === 0
+    || methodologyVersions.length > 1
+    || hasInvalidUnit
+    || validityReasons.some((reason) => reason.severity === 'error')
+  )
+    ? 'invalid'
+    : hasDegradedUnit || validityReasons.some((reason) => reason.severity === 'warning')
+      ? 'degraded'
+      : 'valid'
+
+  return {
+    validity,
+    validityReasons,
+    methodologyVersion: methodologyVersions.length === 1
+      ? methodologyVersions[0] ?? null
+      : null,
+    units: analysis.units,
+    gatewayLatency: durationDistribution(
+      comparableObservations.map((item) => item.gatewayLatencyMs),
+    ),
+    generationSpeedLoss: ratioDistribution(
+      comparableObservations.map((item) => item.generationSpeedLoss),
+    ),
+    throughputSpeedLoss: ratioDistribution(
+      comparableObservations.map((item) => item.throughputSpeedLoss),
+    ),
+    plan: {
+      sampleSize: comparableObservations.length,
+      latencyAvgMs: average(numericValues(
+        comparableObservations.map((item) => item.plannedLatencyMs),
+      )),
+      generationSpeedAvg: average(numericValues(
+        comparableObservations.map((item) => item.plannedGenerationSpeed),
+      )),
+      throughputSpeedAvg: average(numericValues(
+        comparableObservations.map((item) => item.plannedThroughputSpeed),
+      )),
+    },
+  }
 }

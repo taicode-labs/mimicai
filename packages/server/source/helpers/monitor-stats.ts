@@ -1,11 +1,12 @@
 import {
   analyzeObservations,
+  type AttributionSummary,
   type MeasurementIssue,
   type ObservationAnalysis,
   type ObservationAnalysisRow,
-  type ObservationAttributionUnit,
   type ObservationContextFact,
   type ObservationPlanFact,
+  summarizeObservationAnalysis,
 } from '@modules/measurement'
 
 import { average, percentile } from './stats'
@@ -56,9 +57,7 @@ export interface MonitorSummaryMetrics {
   totalUnits: number
   requestBytes: number
   responseBytes: number
-  attribution: {
-    readonly units: readonly ObservationAttributionUnit[]
-  }
+  attribution: AttributionSummary
 }
 
 export interface MonitorBucketMetrics {
@@ -73,9 +72,7 @@ export interface MonitorBucketMetrics {
   latencyAvgMs: number | null
   generationSpeedAvg: number | null
   throughputSpeedAvg: number | null
-  attribution: {
-    readonly units: readonly ObservationAttributionUnit[]
-  }
+  attribution: AttributionSummary
 }
 
 const HOUR_MS = 3_600_000
@@ -153,9 +150,7 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     totalUnits: inputUnits + outputUnits,
     requestBytes: formal.reduce((sum, row) => sum + row.requestBytes, 0),
     responseBytes: formal.reduce((sum, row) => sum + row.responseBytes, 0),
-    attribution: {
-      units: resolvedAnalysis.units,
-    },
+    attribution: summarizeObservationAnalysis(resolvedAnalysis),
   }
 }
 

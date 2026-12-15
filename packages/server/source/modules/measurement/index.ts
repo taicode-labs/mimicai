@@ -1,5 +1,6 @@
 export type {
   AttributedObservation,
+  AttributionSummary,
   ExperimentUnitContext,
   ObservationAnalysis,
   ObservationAnalysisRow,
@@ -13,6 +14,7 @@ export {
   analyzeObservations,
   experimentUnitKey,
   projectObservationAttribution,
+  summarizeObservationAnalysis,
 } from './analysis'
 export {
   attributeMeasurement,
@@ -26,26 +28,33 @@ export {
 } from './clock'
 export {
   AttributedObservationSchema,
+  AttributionPlanSummarySchema,
   AttributionResultSchema,
   AttributionSummarySchema,
+  DurationDistributionSchema,
   DurationEstimateSchema,
   ExperimentUnitContextSchema,
   MeasurementIssueSchema,
   ObservationAttributionUnitSchema,
+  RatioDistributionSchema,
   RatioEstimateSchema,
   ValidityReasonSchema,
 } from './schema'
 export {
+  average,
   meanConfidenceInterval,
+  percentile,
   summarizeSamples,
 } from './statistics'
 export type {
   AttributionCounts,
   AttributionInput,
+  AttributionPlanSummary,
   AttributionPolicy,
   AttributionResult,
   BaselineObservation,
   ClockAnchor,
+  DurationDistribution,
   DurationEstimate,
   FormalObservation,
   MeasurementIssue,
@@ -54,6 +63,7 @@ export type {
   MonotonicClock,
   MonotonicDuration,
   MonotonicInstant,
+  RatioDistribution,
   RatioEstimate,
   SpeedLossEstimates,
   SpeedMetric,

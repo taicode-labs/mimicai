@@ -88,6 +88,34 @@ export const AttributedObservationSchema = z.object({
   methodologyVersion: z.string(),
 })
 
+export const DurationDistributionSchema = z.object({
+  sampleSize: z.number().int(),
+  averageMs: z.number().nullable(),
+  p50Ms: z.number().nullable(),
+  p95Ms: z.number().nullable(),
+})
+
+export const RatioDistributionSchema = z.object({
+  sampleSize: z.number().int(),
+  average: z.number().nullable(),
+  p50: z.number().nullable(),
+  p95: z.number().nullable(),
+})
+
+export const AttributionPlanSummarySchema = z.object({
+  sampleSize: z.number().int(),
+  latencyAvgMs: z.number().nullable(),
+  generationSpeedAvg: z.number().nullable(),
+  throughputSpeedAvg: z.number().nullable(),
+})
+
 export const AttributionSummarySchema = z.object({
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  validityReasons: z.array(ValidityReasonSchema).readonly(),
+  methodologyVersion: z.string().nullable(),
   units: z.array(ObservationAttributionUnitSchema).readonly(),
+  gatewayLatency: DurationDistributionSchema,
+  generationSpeedLoss: RatioDistributionSchema,
+  throughputSpeedLoss: RatioDistributionSchema,
+  plan: AttributionPlanSummarySchema,
 })

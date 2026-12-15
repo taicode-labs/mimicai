@@ -84,6 +84,27 @@ export interface AttributionResult {
   readonly speedLoss: SpeedLossEstimates
 }
 
+export interface DurationDistribution {
+  readonly sampleSize: number
+  readonly averageMs: number | null
+  readonly p50Ms: number | null
+  readonly p95Ms: number | null
+}
+
+export interface RatioDistribution {
+  readonly sampleSize: number
+  readonly average: number | null
+  readonly p50: number | null
+  readonly p95: number | null
+}
+
+export interface AttributionPlanSummary {
+  readonly sampleSize: number
+  readonly latencyAvgMs: number | null
+  readonly generationSpeedAvg: number | null
+  readonly throughputSpeedAvg: number | null
+}
+
 export interface AttributionPolicy {
   readonly version: string
   readonly minimumFormalSamples: number

@@ -28,6 +28,33 @@ interface ReportResponse {
       generationSpeedAvg: number | null
       throughputSpeedAvg: number | null
       attribution: {
+        validity: 'valid' | 'degraded' | 'invalid'
+        validityReasons: Array<{ code: string }>
+        methodologyVersion: string | null
+        gatewayLatency: {
+          sampleSize: number
+          averageMs: number | null
+          p50Ms: number | null
+          p95Ms: number | null
+        }
+        generationSpeedLoss: {
+          sampleSize: number
+          average: number | null
+          p50: number | null
+          p95: number | null
+        }
+        throughputSpeedLoss: {
+          sampleSize: number
+          average: number | null
+          p50: number | null
+          p95: number | null
+        }
+        plan: {
+          sampleSize: number
+          latencyAvgMs: number | null
+          generationSpeedAvg: number | null
+          throughputSpeedAvg: number | null
+        }
         units: Array<{
           key: string
           result: {
@@ -413,6 +440,35 @@ describe('realtime report and export', () => {
       .toBeCloseTo(-0.15, 6)
     expect(report.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(-0.2, 6)
+    expect(report.summary.attribution).toMatchObject({
+      validity: 'valid',
+      validityReasons: [],
+      methodologyVersion: 'mimicai-attribution-v1',
+      gatewayLatency: {
+        sampleSize: 3,
+        averageMs: -21,
+        p50Ms: -21,
+        p95Ms: -16,
+      },
+      generationSpeedLoss: {
+        sampleSize: 3,
+      },
+      throughputSpeedLoss: {
+        sampleSize: 3,
+      },
+      plan: {
+        sampleSize: 4,
+        latencyAvgMs: 100,
+        generationSpeedAvg: 100,
+        throughputSpeedAvg: 100,
+      },
+    })
+    expect(report.summary.attribution.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(-0.2, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(-0.2, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
     const formal = report.requests.filter((request) => request.phase === 'test')
     expect(formal.map((request) => request.attribution?.gatewayLatencyMs)).toEqual([
       -16,
@@ -447,6 +503,11 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('## 指标明细')
     expect(markdownData.content).toContain('## 网关归因')
     expect(markdownData.content).toContain('归因只读取实际执行的不可变 SimulationPlan')
+    expect(markdownData.content).toContain('### 归因摘要')
+    expect(markdownData.content).toContain('-21.00 ms / -21.00 ms / -16.00 ms')
+    expect(markdownData.content).toContain('-15.00% / -15.00% / -10.00%')
+    expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 100.00 token/s')
+    expect(markdownData.content).toContain('mimicai-attribution-v1')
     expect(markdownData.content).toContain('-21.00 ms')
     expect(markdownData.content).toContain('95% CI')
     expect(markdownData.content).toContain('-15.00%')
