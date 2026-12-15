@@ -71,7 +71,6 @@ import { ManageContent } from '@root/base/layout/manage/layout'
 import {
   GatewayReference,
   ProtocolReference,
-  protocolLabel,
 } from '@root/base/reference'
 import {
   formatOptionalDateTime,
@@ -303,7 +302,7 @@ interface ReportHeroProps {
   readonly detail: TestRunDetail
   readonly failures: readonly FailureGroup[]
   readonly labels: MeasurementLabels
-  readonly selectedProtocolTitle: string | null
+  readonly protocolTitle: string
 }
 
 function ReportHero(props: ReportHeroProps) {
@@ -360,7 +359,7 @@ function ReportHero(props: ReportHeroProps) {
         </span>
         <ProtocolReference
           protocol={detail.config.protocol}
-          label={props.selectedProtocolTitle ?? protocolLabel(detail.config.protocol)}
+          label={props.protocolTitle}
           fields={[
             { label: '模型', value: detail.config.model, mono: true },
             { label: '请求路径', value: detail.config.path, mono: true },
@@ -540,7 +539,7 @@ interface ReportAnalysisProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
   readonly failures: readonly FailureGroup[]
-  readonly selectedProtocolTitle: string | null
+  readonly protocolTitle: string
 }
 
 function ReportAnalysis(props: ReportAnalysisProps) {
@@ -552,7 +551,7 @@ function ReportAnalysis(props: ReportAnalysisProps) {
         detail={detail}
         failures={props.failures}
         labels={labels}
-        selectedProtocolTitle={props.selectedProtocolTitle}
+        protocolTitle={props.protocolTitle}
       />
 
       <KeyReadings detail={detail} labels={labels} />
@@ -954,7 +953,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   ))
   const labels = measurementLabels(selectedProtocol, detail?.config.streaming ?? true)
   const protocolTitle = selectedProtocol?.title
-    ?? (detail === null ? '—' : protocolLabel(detail.config.protocol))
+    ?? (detail === null ? '—' : detail.config.protocol)
   const failures = detail === null ? [] : formalFailureGroups(detail.requests)
 
   return (
@@ -1052,7 +1051,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             detail={detail}
             labels={labels}
             failures={failures}
-            selectedProtocolTitle={protocolTitle}
+            protocolTitle={protocolTitle}
           />
 
           <ReportRequestTable
@@ -1060,6 +1059,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             totalCount={detail.requestCount}
             loading={loading || refreshing}
             labels={labels}
+            protocolTitle={protocolTitle}
           />
 
           <SupplementalData

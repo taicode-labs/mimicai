@@ -14,17 +14,6 @@ const PROTOCOL_ICON_PATHS: Readonly<Record<string, string>> = {
   'google-gemini': 'M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81',
 }
 
-const PROTOCOL_LABELS: Readonly<Record<string, string>> = {
-  'openai-chat': 'OpenAI Chat Completions',
-  'openai-responses': 'OpenAI Responses',
-  'anthropic-messages': 'Anthropic Messages',
-  'google-gemini': 'Google Gemini',
-}
-
-export function protocolLabel(protocol: string): string {
-  return PROTOCOL_LABELS[protocol] ?? protocol
-}
-
 interface ProtocolBrandIconProps {
   readonly protocol: string
 }
@@ -75,7 +64,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     fields = [],
     iconOnly = false,
   } = props
-  const display = label ?? protocolLabel(protocol)
+  const display = label ?? protocol
   const detail = {
     title: display,
     description,
@@ -131,7 +120,7 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
     (props.protocols ?? []).map((protocol) => [protocol.id, protocol.title]),
   )
   const names = endpoints.map((endpoint) => (
-    protocolById.get(endpoint.protocol) ?? protocolLabel(endpoint.protocol)
+    protocolById.get(endpoint.protocol) ?? endpoint.protocol
   ))
 
   return (
@@ -152,7 +141,7 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
                 <ProtocolIconBadge protocol={endpoint.protocol} className="size-7" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-ui-xs font-medium text-foreground">
-                    {protocolById.get(endpoint.protocol) ?? protocolLabel(endpoint.protocol)}
+                    {protocolById.get(endpoint.protocol) ?? endpoint.protocol}
                   </div>
                   <div
                     className="truncate font-mono text-ui-2xs text-muted-foreground"
@@ -214,7 +203,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
   const cassetteLabel = props.cassetteName ?? '通用 Prompt'
   const protocolDisplay = props.protocol === undefined
     ? null
-    : props.protocolTitle ?? protocolLabel(props.protocol)
+    : props.protocolTitle ?? props.protocol
   const hasBrandIcon = props.protocol !== undefined && PROTOCOL_ICON_PATHS[props.protocol] !== undefined
   const requestDefinition = JSON.stringify({
     model: props.model,
@@ -297,7 +286,7 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
   const model = props.model ?? '未知模型'
   const protocolDisplay = props.protocol === null
     ? null
-    : props.protocolTitle ?? protocolLabel(props.protocol)
+    : props.protocolTitle ?? props.protocol
   const hasBrandIcon = props.protocol !== null && PROTOCOL_ICON_PATHS[props.protocol] !== undefined
   const title = protocolDisplay === null ? model : `${protocolDisplay} · ${model}`
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
@@ -408,7 +397,7 @@ interface ExperimentReferenceProps {
 }
 
 export function ExperimentReference(props: ExperimentReferenceProps) {
-  const protocolDisplay = props.protocolTitle ?? protocolLabel(props.protocol)
+  const protocolDisplay = props.protocolTitle ?? props.protocol
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
   const cassetteLabel = props.cassetteName ?? '通用 Prompt'
   const profileLabel = props.profileName ?? '自定义节奏'

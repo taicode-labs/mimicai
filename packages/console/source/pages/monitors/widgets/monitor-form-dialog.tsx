@@ -721,7 +721,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                             <div>{selectedCassette.description}</div>
                           )}
                           <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
-                            <span>协议 {selectedCassette.protocol}</span>
+                            <span>
+                              协议 {protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol}
+                            </span>
                             <span>请求 {formatBytes(selectedCassette.requestBytes)}</span>
                             <span>响应 {formatBytes(selectedCassette.responseBytes)}</span>
                             <span>{selectedCassette.entryCount} 条请求</span>
@@ -946,7 +948,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       <ExperimentSummaryRow label="请求内容">
                         {cassetteId === ''
                           ? '通用 Prompt'
-                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${selectedCassette.protocol} v${selectedCassette.version}`}`}
+                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol} v${selectedCassette.version}`}`}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="响应方式">
                         {streaming ? 'SSE 流式' : 'JSON 非流式'}

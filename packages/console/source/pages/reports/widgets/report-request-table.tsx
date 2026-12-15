@@ -29,6 +29,7 @@ interface ReportRequestTableProps {
   readonly totalCount: number
   readonly loading: boolean
   readonly labels: MeasurementLabels
+  readonly protocolTitle?: string | null
 }
 
 function phaseLabel(phase: RunSample['phase']): string {
@@ -46,10 +47,11 @@ function phaseTone(phase: RunSample['phase']): 'info' | 'warning' | 'neutral' {
 interface RequestMobileItemProps {
   readonly request: RunSample
   readonly labels: MeasurementLabels
+  readonly protocolTitle?: string | null
 }
 
 function RequestMobileItem(props: RequestMobileItemProps) {
-  const { request, labels } = props
+  const { request, labels, protocolTitle } = props
   const resultCode = request.ok
     ? `HTTP ${request.statusCode ?? '—'}`
     : request.errorCode ?? `HTTP ${request.statusCode ?? '—'}`
@@ -86,6 +88,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
         <ObservedRequestReference
           ariaLabel={`查看${phaseLabel(request.phase)}第 ${request.sequence + 1} 条请求的请求配置`}
           protocol={request.protocol}
+          protocolTitle={protocolTitle}
           model={request.model}
           method={request.method}
           path={request.path}
@@ -158,7 +161,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
 }
 
 export function ReportRequestTable(props: ReportRequestTableProps) {
-  const { requests, totalCount, loading } = props
+  const { requests, totalCount, loading, protocolTitle } = props
 
   const columns: readonly DataTableColumn<RunSample>[] = [
     {
@@ -178,6 +181,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
           <ObservedRequestReference
             ariaLabel={`查看${phaseLabel(row.phase)}第 ${row.sequence + 1} 条请求的请求配置`}
             protocol={row.protocol}
+            protocolTitle={row.protocol === null ? null : protocolTitle}
             model={row.model}
             method={row.method}
             path={row.path}
@@ -229,6 +233,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         : (
             <ProtocolReference
               protocol={row.protocol}
+              label={protocolTitle}
               fields={[
                 { label: '请求路径', value: row.path, mono: true },
                 { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -460,7 +465,11 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       mobile={{
         label: '请求明细',
         renderItem: (request) => (
-          <RequestMobileItem request={request} labels={props.labels} />
+          <RequestMobileItem
+            request={request}
+            labels={props.labels}
+            protocolTitle={request.protocol === null ? null : protocolTitle}
+          />
         ),
       }}
       loading={loading}

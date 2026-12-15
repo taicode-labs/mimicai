@@ -50,10 +50,11 @@ interface SampleMobileItemProps {
   readonly sample: MonitorSample
   readonly baselineMode: boolean
   readonly labels: MeasurementLabels
+  readonly protocolTitle?: string | null
 }
 
 function SampleMobileItem(props: SampleMobileItemProps) {
-  const { sample, baselineMode, labels } = props
+  const { sample, baselineMode, labels, protocolTitle } = props
   const resultCode = sampleResultCode(sample)
 
   return (
@@ -88,6 +89,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
         <ObservedRequestReference
           ariaLabel={`查看${kindLabel(sample.kind)}第 ${sample.sequence + 1} 条样本的请求配置`}
           protocol={sample.protocol}
+          protocolTitle={protocolTitle}
           model={sample.model}
           method={sample.method}
           path={sample.path}
@@ -174,7 +176,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
   )
 }
 
-function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readonly DataTableColumn<MonitorSample>[] {
+function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protocolTitle?: string | null): readonly DataTableColumn<MonitorSample>[] {
   const columns: DataTableColumn<MonitorSample>[] = [
     {
       key: 'sample',
@@ -191,6 +193,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
             <ObservedRequestReference
               ariaLabel={`查看${kindLabel(row.kind)}第 ${row.sequence + 1} 条样本的请求配置`}
               protocol={row.protocol}
+              protocolTitle={protocolTitle}
               model={row.model}
               method={row.method}
               path={row.path}
@@ -382,6 +385,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
       cell: (row) => (
         <ProtocolReference
           protocol={row.protocol}
+          label={protocolTitle}
           fields={[
             { label: '请求路径', value: row.path, mono: true },
             { label: '模型', value: row.model, mono: true },
@@ -434,10 +438,11 @@ interface SampleTableProps {
   readonly baselineMode: boolean
   readonly emptyDescription: string
   readonly labels: MeasurementLabels
+  readonly protocolTitle?: string | null
 }
 
 function SampleTable(props: SampleTableProps) {
-  const columns = sampleColumns(props.baselineMode, props.labels)
+  const columns = sampleColumns(props.baselineMode, props.labels, props.protocolTitle)
   return (
     <DataTable
       storageKey={props.storageKey}
@@ -451,6 +456,7 @@ function SampleTable(props: SampleTableProps) {
             sample={sample}
             baselineMode={props.baselineMode}
             labels={props.labels}
+            protocolTitle={props.protocolTitle}
           />
         ),
       }}
@@ -471,10 +477,11 @@ interface MonitorSampleTableProps {
   readonly detail: MonitorDetail
   readonly labels: MeasurementLabels
   readonly refreshing: boolean
+  readonly protocolTitle?: string | null
 }
 
 export function MonitorSampleTable(props: MonitorSampleTableProps) {
-  const { detail, labels, refreshing } = props
+  const { detail, labels, refreshing, protocolTitle } = props
   const formal = latestSamples(detail.samples.filter((sample) => sample.kind === 'test'))
   const baseline = latestSamples(detail.baselineSamples)
 
@@ -506,6 +513,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
           loading={refreshing}
           baselineMode={false}
           labels={labels}
+          protocolTitle={protocolTitle}
           emptyDescription="监控启用后会按固定间隔写入正式样本，并展示网关额外延迟、生成速度与吞吐速度。"
         />
       </TabsContent>
@@ -517,6 +525,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
           loading={refreshing}
           baselineMode
           labels={labels}
+          protocolTitle={protocolTitle}
           emptyDescription="启用监控后，每个采样批次开始前都会执行一次同协议基础探测。"
         />
       </TabsContent>

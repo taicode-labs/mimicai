@@ -358,7 +358,12 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
           <ErrorDistribution detail={detail} />
 
-          <MonitorSampleTable detail={detail} labels={labels} refreshing={loading || refreshing} />
+          <MonitorSampleTable
+            detail={detail}
+            labels={labels}
+            refreshing={loading || refreshing}
+            protocolTitle={selectedProtocol?.title}
+          />
 
           <SurfaceCard
             title="采样配置"
@@ -369,7 +374,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">目标与模型</dt>
                 <dd className="mt-1 break-all font-mono text-ui-xs text-foreground">
-                  {detail.gatewayName} · {detail.protocol} · {detail.model}
+                  {detail.gatewayName} · {selectedProtocol?.title ?? detail.protocol} · {detail.model}
                 </dd>
               </div>
               <div className="min-w-0">
