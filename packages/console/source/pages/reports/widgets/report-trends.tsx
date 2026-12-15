@@ -15,6 +15,7 @@ import {
   type ChartLegendSeries,
 } from '@taicode/common-web/ui'
 
+import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import type { MeasurementLabels } from '@root/measurement'
 import type { RunSample } from '@root/services/mimicai'
 
@@ -115,6 +116,21 @@ export function ReportTrends(props: ReportTrendsProps) {
     { key: 'expectedGenerationSpeed' },
     { key: 'throughputSpeed' },
   ]
+  const scope = `${data.length} 条正式请求`
+  const latencyChartLabel = describeVisibleChartSeries({
+    title: '延迟损耗图',
+    scope,
+    series: latencySeries,
+    config: latencyConfig,
+    isVisible: latencyVisibility.isVisible,
+  })
+  const speedChartLabel = describeVisibleChartSeries({
+    title: '速度损耗图',
+    scope,
+    series: speedSeries,
+    config: speedConfig,
+    isVisible: speedVisibility.isVisible,
+  })
 
   return (
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
@@ -131,7 +147,12 @@ export function ReportTrends(props: ReportTrendsProps) {
               hiddenKeys={latencyVisibility.hiddenKeys}
               onToggle={latencyVisibility.toggle}
             />
-            <ChartContainer config={latencyConfig} className="aspect-auto h-[248px] w-full">
+            <ChartContainer
+              config={latencyConfig}
+              className="aspect-auto h-[248px] w-full"
+              role="img"
+              aria-label={latencyChartLabel}
+            >
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
                 <ChartGrid />
                 <XAxis
@@ -210,7 +231,12 @@ export function ReportTrends(props: ReportTrendsProps) {
               hiddenKeys={speedVisibility.hiddenKeys}
               onToggle={speedVisibility.toggle}
             />
-            <ChartContainer config={speedConfig} className="aspect-auto h-[248px] w-full">
+            <ChartContainer
+              config={speedConfig}
+              className="aspect-auto h-[248px] w-full"
+              role="img"
+              aria-label={speedChartLabel}
+            >
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
                 <ChartGrid />
                 <XAxis

@@ -15,6 +15,7 @@ import {
   type ChartLegendSeries,
 } from '@taicode/common-web/ui'
 
+import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import type { MeasurementLabels } from '@root/measurement'
 import type { MonitorDetail } from '@root/services/mimicai'
 
@@ -139,6 +140,21 @@ export function MonitorCharts(props: MonitorChartsProps) {
     const index = data.findIndex((item) => item.label === String(value))
     return index < 0 ? String(value) : formatBucketTooltip(data[index]?.startTime ?? '', detail.analysisWindowDays)
   }
+  const scope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶`
+  const latencyChartLabel = describeVisibleChartSeries({
+    title: '延迟损耗图',
+    scope,
+    series: latencySeries,
+    config: latencyConfig,
+    isVisible: latencyVisibility.isVisible,
+  })
+  const speedChartLabel = describeVisibleChartSeries({
+    title: '速度损耗图',
+    scope,
+    series: speedSeries,
+    config: speedConfig,
+    isVisible: speedVisibility.isVisible,
+  })
 
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -155,7 +171,12 @@ export function MonitorCharts(props: MonitorChartsProps) {
               hiddenKeys={latencyVisibility.hiddenKeys}
               onToggle={latencyVisibility.toggle}
             />
-            <ChartContainer config={latencyConfig} className="aspect-auto h-[248px] w-full">
+            <ChartContainer
+              config={latencyConfig}
+              className="aspect-auto h-[248px] w-full"
+              role="img"
+              aria-label={latencyChartLabel}
+            >
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
                 <ChartGrid />
                 <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
@@ -222,7 +243,12 @@ export function MonitorCharts(props: MonitorChartsProps) {
               hiddenKeys={speedVisibility.hiddenKeys}
               onToggle={speedVisibility.toggle}
             />
-            <ChartContainer config={speedConfig} className="aspect-auto h-[248px] w-full">
+            <ChartContainer
+              config={speedConfig}
+              className="aspect-auto h-[248px] w-full"
+              role="img"
+              aria-label={speedChartLabel}
+            >
               <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
                 <ChartGrid />
                 <XAxis dataKey="label" tick={chartAxisTick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
