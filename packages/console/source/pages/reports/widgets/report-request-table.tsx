@@ -14,12 +14,9 @@ import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatBytes,
   formatMs,
-  formatNumber,
-  formatPercent,
 } from '@taicode/common-base/format'
 
 import { formatSpeed } from '@root/format'
-import { gatewayTotalLossMs, speedLossRatio } from '@root/gateway-loss'
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { RunSample } from '@root/services/mimicai'
@@ -50,8 +47,6 @@ interface RequestMobileItemProps {
 
 function RequestMobileItem(props: RequestMobileItemProps) {
   const { request, labels } = props
-  const speedLoss = speedLossRatio(request.generationSpeed, request.expectedGenerationSpeed)
-  const totalLoss = gatewayTotalLossMs(request)
   const resultCode = request.ok
     ? `HTTP ${request.statusCode ?? '—'}`
     : request.errorCode ?? `HTTP ${request.statusCode ?? '—'}`
@@ -102,7 +97,6 @@ function RequestMobileItem(props: RequestMobileItemProps) {
           <MobileMetric
             label="基础延迟"
             value={formatMs(request.latencyMs)}
-            detail={`总耗时 ${formatMs(request.totalMs)}`}
             mono
           />
         ) : (
@@ -113,37 +107,28 @@ function RequestMobileItem(props: RequestMobileItemProps) {
             mono
           />
         )}
-        {request.phase === 'baseline' ? (
-          <MobileMetric
-            label="生成速度"
-            value={formatSpeed(request.generationSpeed, labels.speedUnit)}
-            mono
-          />
-        ) : (
-          <MobileMetric
-            label="速度折损"
-            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
-            detail={speedLoss === null
-              ? '暂无速度基准'
-              : `${formatNumber(request.generationSpeed, 1)} / ${formatNumber(request.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            mono
-          />
-        )}
         <MobileMetric
-          label={request.phase === 'baseline' ? '总耗时' : '额外总耗时'}
-          value={request.phase === 'baseline'
-            ? formatMs(request.totalMs)
-            : totalLoss === null
-              ? '—'
-              : formatMs(totalLoss)}
-          detail={request.phase === 'baseline' || totalLoss === null
+          label="生成速度"
+          value={formatSpeed(request.generationSpeed, labels.speedUnit)}
+          detail={request.phase === 'baseline' || request.expectedGenerationSpeed === null
             ? undefined
-            : `总耗时 ${formatMs(request.totalMs)}`}
+            : `模拟基准 ${formatSpeed(request.expectedGenerationSpeed, labels.speedUnit)}`}
+          mono
+        />
+        <MobileMetric
+          label="吞吐速度"
+          value={formatSpeed(request.throughputSpeed, labels.speedUnit)}
+          mono
+        />
+        <MobileMetric
+          label="总耗时"
+          value={formatMs(request.totalMs)}
           mono
         />
         <MobileMetric
           label="请求 → 响应"
           value={`${formatBytes(request.requestBytes)} → ${formatBytes(request.responseBytes)}`}
+          wide
           mono
         />
       </MobileMetricGrid>
@@ -287,58 +272,58 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <TableMetricCell
           value={formatMs(row.gatewayLatencyMs)}
           detail={`实测 ${formatMs(row.latencyMs)}`}
-          title="网关额外延迟 = 实测延迟 − 模拟耗时 − 基础探测"
+          title="服务端返回的网关额外延迟；已扣除模拟耗时与基础探测"
           detailTitle={`实测${props.labels.latencyLabel}`}
         />
       ),
     },
     {
       key: 'speed',
-      header: '速度折损',
+      header: '生成速度',
       align: 'right',
-      minWidth: 208,
-      sortValue: (row) => speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed),
+      minWidth: 158,
+      sortValue: (row) => row.generationSpeed,
       filterValue: (row) => [
         formatSpeed(row.generationSpeed, props.labels.speedUnit),
         formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit),
-        formatSpeed(row.throughputSpeed, props.labels.speedUnit),
       ].join(' '),
-      cell: (row) => {
-        const speedLoss = speedLossRatio(
-          row.generationSpeed,
-          row.expectedGenerationSpeed,
-        )
-        if (speedLoss === null) {
-          return <TableMetricCell value="—" detail="暂无速度基准" />
-        }
-        return (
-          <TableMetricCell
-            value={formatPercent(speedLoss)}
-            detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${props.labels.speedUnit}`}
-            title="根据模拟基准速度与实测生成速度计算"
-            detailTitle={`实测 ${formatSpeed(row.generationSpeed, props.labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}`}
-          />
-        )
-      },
+      cell: (row) => (
+        <TableMetricCell
+          value={formatSpeed(row.generationSpeed, props.labels.speedUnit)}
+          detail={row.phase === 'baseline' || row.expectedGenerationSpeed === null
+            ? undefined
+            : `基准 ${formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}`}
+          title={row.phase === 'baseline'
+            ? '基础探测不计算生成速度'
+            : '本次请求的实测生成速度'}
+          detailTitle="模拟基准生成速度"
+        />
+      ),
+    },
+    {
+      key: 'throughputSpeed',
+      header: '吞吐速度',
+      align: 'right',
+      minWidth: 132,
+      sortValue: (row) => row.throughputSpeed,
+      filterValue: (row) => formatSpeed(row.throughputSpeed, props.labels.speedUnit),
+      cell: (row) => (
+        <TableMetricCell
+          value={formatSpeed(row.throughputSpeed, props.labels.speedUnit)}
+          title={row.phase === 'baseline'
+            ? '基础探测不计算吞吐速度'
+            : '本次请求的实测吞吐速度'}
+        />
+      ),
     },
     {
       key: 'total',
-      header: '额外总耗时',
+      header: '总耗时',
       align: 'right',
-      minWidth: 120,
-      sortValue: (row) => gatewayTotalLossMs(row),
-      filterValue: (row) => `${formatMs(row.totalMs)} ${formatMs(gatewayTotalLossMs(row))}`,
-      cell: (row) => {
-        const totalLoss = gatewayTotalLossMs(row)
-        return (
-          <TableMetricCell
-            value={totalLoss === null ? '—' : formatMs(totalLoss)}
-            detail={totalLoss === null ? undefined : `总耗时 ${formatMs(row.totalMs)}`}
-            title="相对模拟上游基线的额外总耗时，已扣除基础探测"
-            detailTitle="本次请求的实际总耗时"
-          />
-        )
-      },
+      minWidth: 104,
+      sortValue: (row) => row.totalMs,
+      filterValue: (row) => formatMs(row.totalMs),
+      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
     },
     {
       key: 'details',
@@ -405,7 +390,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     },
     {
       key: 'expected',
-      header: '期望延迟 / 速度',
+      header: '模拟基准延迟 / 速度',
       align: 'right',
       minWidth: 150,
       defaultHidden: true,
@@ -451,9 +436,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
 
   return (
     <DataTable
-      storageKey="report-requests-v2"
+      storageKey="report-requests-v3"
       title="请求明细"
-      description={`共 ${totalCount} 条请求；正式样本重点展示网关额外延迟、速度折损与额外总耗时`}
+      description={`共 ${totalCount} 条请求；展示阶段、结果、网关额外延迟、生成与吞吐速度及总耗时`}
       columns={columns}
       rows={requests}
       rowKey={(row) => row.id}

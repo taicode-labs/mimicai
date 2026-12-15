@@ -77,7 +77,6 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
-import { speedLossRatio } from '@root/gateway-loss'
 import { measurementLabels, type MeasurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
@@ -149,7 +148,7 @@ function failureSummary(groups: readonly FailureGroup[]): string {
   return parts.join('，')
 }
 
-function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): ReportOutcome {
+function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], labels: MeasurementLabels): ReportOutcome {
   const { summary } = detail
   const status = detail.status.toLowerCase()
   const failureText = failureSummary(failures)
@@ -191,7 +190,7 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
       : ''
     const copy = summary.success === 0
       ? `已记录 ${summary.total} 条正式请求，均未成功：${failureText}。${baselineNote}`.trim()
-      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.failed / summary.total)}。${failureText}。${baselineNote}`.trim()
+      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。${failureText}。${baselineNote}`.trim()
     return {
       title: summary.success === 0 ? '未获得有效样本' : '发现失败请求',
       summary: copy,
@@ -221,27 +220,26 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   if (summary.total === 0) {
     return {
       title: '没有正式样本',
-      summary: '正式请求阶段未写入样本，无法计算网关损耗指标。',
+      summary: '正式请求阶段未写入样本，无法计算网关额外延迟与速度指标。',
       tone: 'warning',
       icon: Clock3Icon,
     }
   }
 
-  const speedLoss = speedLossRatio(
-    summary.generationSpeedAvg,
-    summary.expectedGenerationSpeed,
-  )
   const evidence = [
     summary.gatewayLatencyP50Ms === null
       ? null
       : `网关额外延迟 P50 ${formatMs(summary.gatewayLatencyP50Ms)}`,
-    speedLoss === null
+    summary.generationSpeedAvg === null
       ? null
-      : `生成速度折损 ${formatPercent(speedLoss)}`,
+      : `生成速度 ${formatSpeed(summary.generationSpeedAvg, labels.speedUnit)}`,
+    summary.throughputSpeedAvg === null
+      ? null
+      : `吞吐速度 ${formatSpeed(summary.throughputSpeedAvg, labels.speedUnit)}`,
   ].filter((item): item is string => item !== null)
 
   return {
-    title: '网关损耗测量已完成',
+    title: '网关性能测量已完成',
     summary: `已完成 ${summary.total} 条正式请求采样${
       evidence.length === 0 ? '' : `，${evidence.join('，')}`
     }。`,
@@ -300,12 +298,13 @@ function FailureCodeList(props: FailureCodeListProps) {
 interface ReportHeroProps {
   readonly detail: TestRunDetail
   readonly failures: readonly FailureGroup[]
+  readonly labels: MeasurementLabels
   readonly selectedProtocolTitle: string | null
 }
 
 function ReportHero(props: ReportHeroProps) {
   const { detail } = props
-  const outcome = outcomeFor(detail, props.failures)
+  const outcome = outcomeFor(detail, props.failures, props.labels)
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
   const timeLabel = detail.finishedTime !== null
@@ -317,7 +316,7 @@ function ReportHero(props: ReportHeroProps) {
   return (
     <SurfaceCard
       title="测试概览"
-      description={`${runTriggerLabel(detail.trigger)}触发 · 网关损耗测量`}
+      description={`${runTriggerLabel(detail.trigger)}触发 · 网关性能测量`}
       actions={(
         <div className="flex items-center gap-3">
           {timeLabel === null ? null : (
@@ -395,11 +394,6 @@ interface KeyReadingsProps {
 
 function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
-  const speedLoss = speedLossRatio(
-    summary.generationSpeedAvg,
-    summary.expectedGenerationSpeed,
-  )
-  const failureRate = summary.total === 0 ? null : summary.failed / summary.total
   const gatewayLatencyHint = [
     summary.gatewayLatencyAvgMs === null
       ? null
@@ -408,13 +402,16 @@ function KeyReadings(props: KeyReadingsProps) {
       ? null
       : `P95 ${formatMs(summary.gatewayLatencyP95Ms)}`,
   ].filter((item): item is string => item !== null).join(' · ')
-  const speedHint = summary.generationSpeedAvg === null
-    ? '当前没有可用的速度样本'
-    : `实测均值 ${formatSpeed(summary.generationSpeedAvg, props.labels.speedUnit)} · 基准 ${formatSpeed(summary.expectedGenerationSpeed, props.labels.speedUnit)}`
+  const generationSpeedHint = summary.generationSpeedAvg === null
+    ? '当前没有可用的生成速度样本'
+    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displaySpeed(summary.expectedGenerationSpeed, props.labels.speedUnit)}`
+  const throughputSpeedHint = summary.throughputSpeedAvg === null
+    ? '当前没有可用的吞吐速度样本'
+    : `P50 ${displaySpeed(summary.throughputSpeedP50, props.labels.speedUnit)}`
 
   return (
-    <section aria-label="网关损耗" className="min-w-0">
-      <StatGroup columns={3}>
+    <section aria-label="网关测量结论" className="min-w-0">
+      <StatGroup columns={4}>
         <Stat
           icon={TimerIcon}
           label="网关额外延迟 P50"
@@ -423,9 +420,15 @@ function KeyReadings(props: KeyReadingsProps) {
         />
         <Stat
           icon={ZapIcon}
-          label="生成速度折损"
-          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
-          hint={speedHint}
+          label="生成速度"
+          value={displaySpeed(summary.generationSpeedAvg, props.labels.speedUnit)}
+          hint={generationSpeedHint}
+        />
+        <Stat
+          icon={ActivityIcon}
+          label="吞吐速度"
+          value={displaySpeed(summary.throughputSpeedAvg, props.labels.speedUnit)}
+          hint={throughputSpeedHint}
         />
         <Stat
           icon={TriangleAlertIcon}
@@ -433,7 +436,7 @@ function KeyReadings(props: KeyReadingsProps) {
           value={`${summary.failed} 条`}
           hint={summary.total === 0
             ? '暂无正式请求'
-            : `失败率 ${formatPercent(failureRate)} · 共 ${summary.total} 条`}
+            : `失败率 ${formatPercent(summary.errorRate)} · 共 ${summary.total} 条`}
           tone={summary.failed > 0 ? 'warning' : 'default'}
         />
       </StatGroup>
@@ -545,6 +548,7 @@ function ReportAnalysis(props: ReportAnalysisProps) {
       <ReportHero
         detail={detail}
         failures={props.failures}
+        labels={labels}
         selectedProtocolTitle={props.selectedProtocolTitle}
       />
 
@@ -601,14 +605,6 @@ interface DetailedMetricsProps {
 
 function DetailedMetrics(props: DetailedMetricsProps) {
   const { summary, labels } = props
-  const speedLossAvg = speedLossRatio(
-    summary.generationSpeedAvg,
-    summary.expectedGenerationSpeed,
-  )
-  const speedLossP50 = speedLossRatio(
-    summary.generationSpeedP50,
-    summary.expectedGenerationSpeed,
-  )
 
   return (
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
@@ -621,15 +617,13 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: '失败请求', value: summary.failed },
           {
             label: '失败率',
-            value: displayPercent(summary.total === 0 ? null : summary.failed / summary.total),
+            value: displayPercent(summary.total === 0 ? null : summary.errorRate),
           },
         ]}
       />
       <MetricGroup
-        title="速度与折损"
+        title="生成与吞吐速度"
         rows={[
-          { label: '速度折损平均', value: displayPercent(speedLossAvg) },
-          { label: '速度折损 P50', value: displayPercent(speedLossP50) },
           {
             label: '生成速度平均',
             value: displaySpeed(summary.generationSpeedAvg, labels.speedUnit),
@@ -637,6 +631,10 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           {
             label: '生成速度 P50',
             value: displaySpeed(summary.generationSpeedP50, labels.speedUnit),
+          },
+          {
+            label: '模拟基准生成速度',
+            value: displaySpeed(summary.expectedGenerationSpeed, labels.speedUnit),
           },
           {
             label: '吞吐速度平均',
@@ -676,9 +674,9 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
-          { label: '期望首包延迟', value: displayMs(summary.expectedLatencyMs) },
+          { label: '模拟基准延迟', value: displayMs(summary.expectedLatencyMs) },
           {
-            label: '期望生成速度',
+            label: '模拟基准生成速度',
             value: displaySpeed(summary.expectedGenerationSpeed, labels.speedUnit),
           },
         ]}
@@ -737,10 +735,10 @@ function RunConfig(props: RunConfigProps) {
         <ConfigItem label="每级请求数">{config.requestsPerStage}</ConfigItem>
         <ConfigItem label="预热请求">{config.warmupRequests}</ConfigItem>
         <ConfigItem label="基础探测">{config.baselineRequests}</ConfigItem>
-        <ConfigItem label="目标首包延迟">
+        <ConfigItem label="模拟基准延迟">
           {formatMs(config.expectedLatencyMs)} ± {formatMs(config.expectedLatencyJitter)}
         </ConfigItem>
-        <ConfigItem label="目标生成速度">
+        <ConfigItem label="模拟基准生成速度">
           {formatSpeed(config.expectedGenerationSpeed, props.labels.speedUnit)}
           {' '}±{' '}
           {formatSpeed(config.expectedGenerationSpeedJitter, props.labels.speedUnit)}
@@ -796,7 +794,7 @@ function SupplementalData(props: SupplementalDataProps) {
     <>
       <CollapsibleSurface
         title="详细指标"
-        description="网关额外延迟、速度折损、实测分布、基础探测与执行信息"
+        description="网关额外延迟、生成速度、吞吐速度、实测分布、基础探测与执行信息"
       >
         <DetailedMetrics
           summary={props.detail.summary}
