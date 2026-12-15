@@ -2,19 +2,11 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { FileJsonIcon } from 'lucide-react'
 
-import { LoadingButton } from '@taicode/common-web/components/loading-button'
+import { FormDialog } from '@taicode/common-web/components/form-dialog'
 import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Field,
   FieldError,
   Input,
@@ -192,140 +184,128 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
   })
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
-      <DialogContent className="sm:max-w-(--dialog-width-xl)">
-        <DialogHeader>
-          <DialogTitle>上传测试数据</DialogTitle>
-          <DialogDescription>
-            导入后即可在测试任务中作为 Cassette 使用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody className="grid gap-4">
-          <Alert variant="muted">
-            <FileJsonIcon />
-            <AlertDescription>
-              支持完整的 <code className="font-mono">{' { entries: [...] } '}</code> cassette 文件，或直接上传 entry 数组。
-            </AlertDescription>
-          </Alert>
+    <FormDialog
+      open={open}
+      onOpenChange={(next) => { if (!next) onOpenChange(false) }}
+      title="上传测试数据"
+      description="导入后即可在测试任务中作为 Cassette 使用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。"
+      size="xl"
+      bodyClassName="grid gap-4"
+      loading={saving || parsing}
+      submitDisabled={parsedFile === null}
+      submitText="上传并安装"
+      onSubmit={handleSubmit}
+    >
+      <Alert variant="muted">
+        <FileJsonIcon />
+        <AlertDescription>
+          支持完整的 <code className="font-mono">{' { entries: [...] } '}</code> cassette 文件，或直接上传 entry 数组。
+        </AlertDescription>
+      </Alert>
 
-          {submitError === null ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{submitError}</AlertDescription>
-            </Alert>
-          )}
+      {submitError === null ? null : (
+        <Alert variant="destructive">
+          <AlertDescription>{submitError}</AlertDescription>
+        </Alert>
+      )}
 
-          <Field>
-            <Label htmlFor="dataset-file">JSON 文件</Label>
-            <Input
-              id="dataset-file"
-              type="file"
-              accept=".json,application/json"
-              disabled={parsing || saving}
-              onChange={(event) => { void selectFile(event.target.files?.[0]) }}
-            />
-            {parsedFile === null ? null : (
-              <p className="text-ui-xs text-muted-foreground">
-                已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录
-                {parsedFile.protocol === undefined ? '' : `，协议 ${parsedFile.protocol}`}
-                {parsedFile.version === undefined ? '' : `，版本 v${parsedFile.version}`}。
-              </p>
-            )}
-          </Field>
+      <Field>
+        <Label htmlFor="dataset-file">JSON 文件</Label>
+        <Input
+          id="dataset-file"
+          type="file"
+          accept=".json,application/json"
+          disabled={parsing || saving}
+          onChange={(event) => { void selectFile(event.target.files?.[0]) }}
+        />
+        {parsedFile === null ? null : (
+          <p className="text-ui-xs text-muted-foreground">
+            已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录
+            {parsedFile.protocol === undefined ? '' : `，协议 ${parsedFile.protocol}`}
+            {parsedFile.version === undefined ? '' : `，版本 v${parsedFile.version}`}。
+          </p>
+        )}
+      </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field data-invalid={errors.protocol !== undefined}>
-              <Label htmlFor="dataset-protocol">协议</Label>
-              <NativeSelect
-                id="dataset-protocol"
-                disabled={protocols.length === 0}
-                aria-invalid={errors.protocol !== undefined}
-                {...form.register('protocol', {
-                  validate: (value) => value.trim() !== '' || '请选择协议',
-                })}
-              >
-                <NativeSelectOption value="">
-                  {protocols.length === 0 ? '暂无已注册协议' : '请选择协议'}
-                </NativeSelectOption>
-                {protocols.map((item) => (
-                  <NativeSelectOption key={item.id} value={item.id}>
-                    {item.title} · {item.id}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              <FieldError errors={[errors.protocol]} />
-            </Field>
-
-            <Field data-invalid={errors.version !== undefined}>
-              <Label htmlFor="dataset-version">版本</Label>
-              <Input
-                id="dataset-version"
-                autoComplete="off"
-                placeholder="1.0.0"
-                aria-invalid={errors.version !== undefined}
-                {...form.register('version', {
-                  validate: (value) => SEMVER.test(value.trim()) || '版本号需符合 SemVer，例如 1.0.0',
-                })}
-              />
-              <FieldError errors={[errors.version]} />
-            </Field>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field data-invalid={errors.name !== undefined}>
-              <Label htmlFor="dataset-name">名称</Label>
-              <Input
-                id="dataset-name"
-                autoComplete="off"
-                placeholder="例如：my-openai-samples"
-                aria-invalid={errors.name !== undefined}
-                {...form.register('name', {
-                  validate: (value) => value.trim() !== '' || '数据集名称不能为空',
-                })}
-              />
-              <FieldError errors={[errors.name]} />
-            </Field>
-
-            <Field>
-              <Label>同名覆盖</Label>
-              <div className="flex h-9 items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
-                <Switch
-                  checked={replace}
-                  onCheckedChange={(checked) => form.setValue('replace', checked, { shouldDirty: true })}
-                  aria-label="同名覆盖"
-                />
-                <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                  {replace ? '覆盖已有数据集' : '重名时报错'}
-                </span>
-              </div>
-            </Field>
-          </div>
-
-          <Field data-invalid={errors.description !== undefined}>
-            <Label htmlFor="dataset-description">描述</Label>
-            <Textarea
-              id="dataset-description"
-              rows={3}
-              className="min-h-20 resize-none"
-              placeholder="可选"
-              {...form.register('description')}
-            />
-            <FieldError errors={[errors.description]} />
-          </Field>
-        </DialogBody>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
-          <LoadingButton
-            as={Button}
-            type="button"
-            loading={saving || parsing}
-            loadingText={parsing ? '正在解析…' : '正在上传…'}
-            disabled={parsedFile === null}
-            onClick={handleSubmit}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field data-invalid={errors.protocol !== undefined}>
+          <Label htmlFor="dataset-protocol">协议</Label>
+          <NativeSelect
+            id="dataset-protocol"
+            disabled={protocols.length === 0}
+            aria-invalid={errors.protocol !== undefined}
+            {...form.register('protocol', {
+              validate: (value) => value.trim() !== '' || '请选择协议',
+            })}
           >
-            上传并安装
-          </LoadingButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            <NativeSelectOption value="">
+              {protocols.length === 0 ? '暂无已注册协议' : '请选择协议'}
+            </NativeSelectOption>
+            {protocols.map((item) => (
+              <NativeSelectOption key={item.id} value={item.id}>
+                {item.title} · {item.id}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <FieldError errors={[errors.protocol]} />
+        </Field>
+
+        <Field data-invalid={errors.version !== undefined}>
+          <Label htmlFor="dataset-version">版本</Label>
+          <Input
+            id="dataset-version"
+            autoComplete="off"
+            placeholder="1.0.0"
+            aria-invalid={errors.version !== undefined}
+            {...form.register('version', {
+              validate: (value) => SEMVER.test(value.trim()) || '版本号需符合 SemVer，例如 1.0.0',
+            })}
+          />
+          <FieldError errors={[errors.version]} />
+        </Field>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field data-invalid={errors.name !== undefined}>
+          <Label htmlFor="dataset-name">名称</Label>
+          <Input
+            id="dataset-name"
+            autoComplete="off"
+            placeholder="例如：my-openai-samples"
+            aria-invalid={errors.name !== undefined}
+            {...form.register('name', {
+              validate: (value) => value.trim() !== '' || '数据集名称不能为空',
+            })}
+          />
+          <FieldError errors={[errors.name]} />
+        </Field>
+
+        <Field>
+          <Label>同名覆盖</Label>
+          <div className="flex h-9 items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+            <Switch
+              checked={replace}
+              onCheckedChange={(checked) => form.setValue('replace', checked, { shouldDirty: true })}
+              aria-label="同名覆盖"
+            />
+            <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
+              {replace ? '覆盖已有数据集' : '重名时报错'}
+            </span>
+          </div>
+        </Field>
+      </div>
+
+      <Field data-invalid={errors.description !== undefined}>
+        <Label htmlFor="dataset-description">描述</Label>
+        <Textarea
+          id="dataset-description"
+          rows={3}
+          className="min-h-20 resize-none"
+          placeholder="可选"
+          {...form.register('description')}
+        />
+        <FieldError errors={[errors.description]} />
+      </Field>
+    </FormDialog>
   )
 }
