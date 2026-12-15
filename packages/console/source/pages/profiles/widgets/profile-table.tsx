@@ -98,21 +98,31 @@ export function ProfileTable(props: ProfileTableProps) {
     {
       key: 'name',
       header: '时延预设',
-      minWidth: 190,
+      minWidth: 220,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <ProfileReference
-          name={row.name}
-          description={row.description ?? '固定模拟基准延迟与生成速度预设'}
-          fields={[
-            ...(row.description ? [{ label: '说明', value: row.description }] : []),
-            { label: '模拟基准延迟', value: formatMs(row.latencyMs) },
-            { label: '模拟基准生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
-            { label: '模拟基准延迟抖动', value: formatPercent(row.latencyJitter) },
-            { label: '生成速度抖动', value: formatPercent(row.generationSpeedJitter) },
-            { label: '更新时间', value: formatDate(row.updatedTime) },
-          ]}
-        />
+        <div className="flex min-w-0 max-w-[220px] flex-col items-start gap-0.5">
+          <ProfileReference
+            name={row.name}
+            description={row.description ?? '固定模拟基准延迟与生成速度预设'}
+            fields={[
+              ...(row.description ? [{ label: '说明', value: row.description }] : []),
+              { label: '模拟基准延迟', value: formatMs(row.latencyMs) },
+              { label: '模拟基准生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
+              { label: '模拟基准延迟抖动', value: formatPercent(row.latencyJitter) },
+              { label: '生成速度抖动', value: formatPercent(row.generationSpeedJitter) },
+              { label: '更新时间', value: formatDate(row.updatedTime) },
+            ]}
+          />
+          {row.description === null || row.description.trim() === '' ? null : (
+            <span
+              className="block max-w-full truncate text-ui-xs text-muted-foreground"
+              title={row.description}
+            >
+              {row.description}
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -144,8 +154,7 @@ export function ProfileTable(props: ProfileTableProps) {
     {
       key: 'updated',
       header: '更新时间',
-      minWidth: 132,
-      defaultHidden: true,
+      minWidth: 124,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
@@ -165,6 +174,7 @@ export function ProfileTable(props: ProfileTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
+      minWidth: 88,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -192,7 +202,7 @@ export function ProfileTable(props: ProfileTableProps) {
 
   return (
     <DataTable
-      storageKey="timing-profiles"
+      storageKey="timing-profiles-v2"
       filterMode="external"
       columns={columns}
       rows={profiles}

@@ -175,7 +175,13 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
           />
         )}
         {names[0] === undefined ? null : (
-          <span className="min-w-0 truncate text-ui-xs">{names[0]}</span>
+          <span
+            className={`min-w-0 truncate text-ui-xs ${
+              names.length > 1 ? 'max-w-[7.5rem]' : 'max-w-full'
+            }`}
+          >
+            {names[0]}
+          </span>
         )}
         {names.length > 1 ? (
           <span className="shrink-0 text-ui-2xs text-muted-foreground tabular-nums">
@@ -189,6 +195,10 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
 
 interface RequestDefinitionReferenceProps {
   readonly ariaLabel: string
+  readonly gatewayName?: string
+  readonly gatewayId?: string | null
+  readonly protocol?: string
+  readonly protocolTitle?: string | null
   readonly model: string
   readonly streaming: boolean
   readonly path: string
@@ -199,6 +209,10 @@ interface RequestDefinitionReferenceProps {
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
   const cassetteLabel = props.cassetteName ?? '通用 Prompt'
+  const protocolDisplay = props.protocol === undefined
+    ? null
+    : props.protocolTitle ?? protocolLabel(props.protocol)
+  const hasBrandIcon = props.protocol !== undefined && PROTOCOL_ICON_PATHS[props.protocol] !== undefined
   const requestDefinition = JSON.stringify({
     model: props.model,
     stream: props.streaming,
@@ -211,12 +225,27 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       neutral
       truncate
       aria-label={props.ariaLabel}
+      title={protocolDisplay === null ? props.model : `${protocolDisplay} · ${props.model}`}
       className="max-w-full"
       detail={{
-        title: props.model,
-        description: '当前实验的模型、请求内容与响应参数',
+        title: protocolDisplay === null ? props.model : `${protocolDisplay} · ${props.model}`,
+        description: '当前监控使用的目标网关、协议、请求内容与响应参数',
         widthClassName: 'w-96',
         fields: [
+          ...(props.gatewayName === undefined
+            ? []
+            : [
+                { label: '目标网关', value: props.gatewayName },
+                ...(props.gatewayId === undefined
+                  ? []
+                  : [{ label: '网关标识', value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
+              ]),
+          ...(props.protocol === undefined
+            ? []
+            : [
+                { label: '协议', value: protocolDisplay },
+                { label: '协议标识', value: props.protocol, mono: true },
+              ]),
           { label: '模型', value: props.model, mono: true },
           { label: '请求路径', value: props.path, mono: true },
           { label: '响应方式', value: responseMode },
@@ -232,9 +261,19 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
         ),
       }}
     >
-      <span className="truncate font-mono">
-        {`${props.model} · ${cassetteLabel} · ${props.streaming ? 'SSE' : 'JSON'}`}
-      </span>
+      {props.protocol === undefined ? (
+        <span className="truncate font-mono">
+          {`${props.model} · ${cassetteLabel} · ${props.streaming ? 'SSE' : 'JSON'}`}
+        </span>
+      ) : (
+        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+          <ProtocolBrandIcon protocol={props.protocol} />
+          {hasBrandIcon ? null : (
+            <span className="shrink-0 text-ui-2xs text-muted-foreground">{protocolDisplay}</span>
+          )}
+          <span className="min-w-0 truncate">{props.model}</span>
+        </span>
+      )}
     </ReferenceTag>
   )
 }

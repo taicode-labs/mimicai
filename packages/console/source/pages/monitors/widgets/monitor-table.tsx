@@ -15,9 +15,7 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import {
-  GatewayReference,
   ProfileReference,
-  ProtocolReference,
   RequestDefinitionReference,
 } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
@@ -34,6 +32,7 @@ import {
   formatSpeed,
   MISSING_VALUE,
   monitorStatusLabel,
+  requestSummaryLabel,
   statusTone,
 } from '@root/format'
 import { measurementLabels } from '@root/measurement'
@@ -102,29 +101,31 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
         </div>
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <GatewayReference
-          name={monitor.gatewayName}
-          fields={[
-            { label: '网关标识', value: monitor.gatewayId, mono: true },
-            { label: '采样间隔', value: formatDuration(monitor.intervalMs) },
-            { label: '统计窗口', value: `最近 ${monitor.windowDays} 天` },
-          ]}
-        />
-        <div className="flex min-w-0 max-w-full flex-col items-start gap-0.5">
-          <ProtocolReference
+      <div className="flex min-w-0 items-center gap-2">
+        <div className="min-w-0">
+          <RequestDefinitionReference
+            ariaLabel={`查看监控 ${monitor.name} 的请求配置`}
+            gatewayName={monitor.gatewayName}
+            gatewayId={monitor.gatewayId}
             protocol={monitor.protocol}
-            label={protocolTitle}
-            fields={[
-              { label: '请求路径', value: monitor.path, mono: true },
-              { label: '响应方式', value: monitor.streaming ? 'SSE 流式' : 'JSON 非流式' },
-            ]}
+            protocolTitle={protocolTitle}
+            model={monitor.model}
+            streaming={monitor.streaming}
+            path={monitor.path}
+            prompt={monitor.prompt}
+            cassetteName={monitor.cassetteName}
           />
-          <span className="max-w-full truncate font-mono text-ui-2xs text-muted-foreground">
-            {monitor.model} · {monitor.cassetteName ?? '通用 Prompt'}
-          </span>
         </div>
+        <span className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground" title={monitor.gatewayName}>
+          {monitor.gatewayName}
+        </span>
       </div>
+      <p
+        className="max-w-full truncate text-ui-2xs text-muted-foreground"
+        title={requestSummaryLabel(monitor.streaming, monitor.cassetteName)}
+      >
+        {requestSummaryLabel(monitor.streaming, monitor.cassetteName)}
+      </p>
 
       <MobileMetricGrid>
         <MobileMetric
@@ -228,12 +229,12 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'monitor',
       header: '监控与状态',
-      minWidth: 190,
+      minWidth: 160,
       sortValue: (row) => `${row.name}:${row.enabled ? '1' : '0'}:${row.lastStatus}`,
       cell: (row) => {
         const busy = togglingId === row.id
         return (
-          <div className="flex min-w-0 max-w-[184px] flex-col gap-0.5">
+          <div className="flex min-w-0 max-w-[160px] flex-col gap-0.5">
             <div className="flex min-w-0 items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-medium" title={row.name}>
                 {row.name}
@@ -253,7 +254,7 @@ export function MonitorTable(props: MonitorTableProps) {
                 {monitorStatusLabel(row.lastStatus, row.enabled)}
               </StatusText>
               <span className="min-w-0 truncate text-ui-xs text-muted-foreground">
-                每 {formatDuration(row.intervalMs)} · 最近 {row.windowDays} 天
+                每 {formatDuration(row.intervalMs)} · {row.windowDays} 天窗口
               </span>
             </div>
             {row.lastErrorCode === null ? null : (
@@ -271,38 +272,33 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'scope',
       header: '网关与请求',
-      minWidth: 208,
+      minWidth: 180,
       sortValue: (row) => `${row.gatewayName}:${row.protocol}:${row.model}`,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
+        const requestSummary = requestSummaryLabel(row.streaming, row.cassetteName)
         return (
-          <div className="flex min-w-0 max-w-[208px] flex-col items-start gap-1">
-            <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">
-              <GatewayReference
-                name={row.gatewayName}
-                fields={[
-                  { label: '网关标识', value: row.gatewayId, mono: true },
-                  { label: '最近采样', value: formatOptionalDate(row.lastSampleTime) },
-                  { label: '下次采样', value: formatOptionalDate(row.nextSampleTime) },
-                ]}
-              />
-              <ProtocolReference
+          <div className="flex min-w-0 max-w-[180px] flex-col items-start gap-0.5">
+            <div className="min-w-0 max-w-full">
+              <RequestDefinitionReference
+                ariaLabel={`查看监控 ${row.name} 的请求配置`}
+                gatewayName={row.gatewayName}
+                gatewayId={row.gatewayId}
                 protocol={row.protocol}
-                label={protocol?.title}
-                fields={[
-                  { label: '请求路径', value: row.path, mono: true },
-                  { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-                ]}
+                protocolTitle={protocol?.title}
+                model={row.model}
+                streaming={row.streaming}
+                path={row.path}
+                prompt={row.prompt}
+                cassetteName={row.cassetteName}
               />
             </div>
-            <RequestDefinitionReference
-              ariaLabel={`查看监控 ${row.name} 的请求内容`}
-              model={row.model}
-              streaming={row.streaming}
-              path={row.path}
-              prompt={row.prompt}
-              cassetteName={row.cassetteName}
-            />
+            <span
+              className="block max-w-full truncate text-ui-2xs text-muted-foreground"
+              title={`${row.gatewayName} · ${requestSummary}`}
+            >
+              {row.gatewayName} · {requestSummary}
+            </span>
           </div>
         )
       },
@@ -338,7 +334,7 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'success',
       header: '失败率',
       align: 'right',
-      minWidth: 78,
+      minWidth: 72,
       sortValue: (row) => row.summary.total === 0
         ? null
         : row.summary.failed / row.summary.total,
@@ -358,8 +354,8 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'latency',
       header: '网关额外延迟',
       align: 'right',
-      minWidth: 112,
-      className: 'max-w-[116px] overflow-hidden',
+      minWidth: 100,
+      className: 'max-w-[100px]',
       sortValue: (row) => row.summary.gatewayLatencyP50Ms,
       cell: (row) => (
         <TableMetricCell
@@ -374,8 +370,8 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'speed',
       header: '生成速度',
       align: 'right',
-      minWidth: 140,
-      className: 'max-w-[144px] overflow-hidden',
+      minWidth: 118,
+      className: 'max-w-[118px]',
       sortValue: (row) => row.summary.generationSpeedAvg,
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
@@ -396,8 +392,8 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'throughputSpeed',
       header: '吞吐速度',
       align: 'right',
-      minWidth: 130,
-      className: 'max-w-[134px] overflow-hidden',
+      minWidth: 120,
+      className: 'max-w-[120px]',
       sortValue: (row) => row.summary.throughputSpeedAvg,
       cell: (row) => {
         const labels = measurementLabels(protocolById.get(row.protocol), row.streaming)
@@ -466,7 +462,7 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 88,
+      minWidth: 84,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -507,7 +503,7 @@ export function MonitorTable(props: MonitorTableProps) {
 
   return (
     <DataTable
-      storageKey="realtime-monitors-v4"
+      storageKey="realtime-monitors-v5"
       filterMode="external"
       columns={columns}
       rows={monitors}

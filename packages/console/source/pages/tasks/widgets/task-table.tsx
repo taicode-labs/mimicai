@@ -17,7 +17,7 @@ import { formatDuration } from '@taicode/common-base/format'
 
 import {
   formatOptionalDate,
-  experimentSummaryLabel,
+  requestSummaryLabel,
   MISSING_VALUE,
   runStatusLabel,
   statusTone,
@@ -136,9 +136,9 @@ function TaskMobileItem(props: TaskMobileItemProps) {
       </div>
       <p
         className="max-w-full truncate text-ui-2xs text-muted-foreground"
-        title={experimentSummaryLabel(task.streaming, task.cassetteName)}
+        title={requestSummaryLabel(task.streaming, task.cassetteName)}
       >
-        {experimentSummaryLabel(task.streaming, task.cassetteName)}
+        {requestSummaryLabel(task.streaming, task.cassetteName)}
       </p>
 
       <MobileMetricGrid>
@@ -281,9 +281,9 @@ export function TaskTable(props: TaskTableProps) {
           </div>
           <span
             className="block max-w-full truncate text-ui-2xs text-muted-foreground"
-            title={experimentSummaryLabel(row.streaming, row.cassetteName)}
+            title={requestSummaryLabel(row.streaming, row.cassetteName)}
           >
-            {experimentSummaryLabel(row.streaming, row.cassetteName)}
+            {requestSummaryLabel(row.streaming, row.cassetteName)}
           </span>
         </div>
       ),

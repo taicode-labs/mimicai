@@ -21,9 +21,9 @@ import {
 } from '@taicode/common-base/format'
 
 import {
-  experimentSummaryLabel,
   formatSpeed,
   isRunActive,
+  requestSummaryLabel,
   runStatusLabel,
   runTriggerLabel,
   statusTone,
@@ -121,9 +121,9 @@ function ReportMobileItem(props: ReportMobileItemProps) {
       </div>
       <p
         className="max-w-full truncate text-ui-2xs text-muted-foreground"
-        title={experimentSummaryLabel(run.config.streaming, run.config.cassetteName)}
+        title={requestSummaryLabel(run.config.streaming, run.config.cassetteName)}
       >
-        {experimentSummaryLabel(run.config.streaming, run.config.cassetteName)}
+        {requestSummaryLabel(run.config.streaming, run.config.cassetteName)}
       </p>
 
       <MobileMetricGrid>
@@ -256,9 +256,9 @@ export function ReportTable(props: ReportTableProps) {
           </div>
           <span
             className="block max-w-full truncate text-ui-2xs text-muted-foreground"
-            title={experimentSummaryLabel(row.config.streaming, row.config.cassetteName)}
+            title={requestSummaryLabel(row.config.streaming, row.config.cassetteName)}
           >
-            {experimentSummaryLabel(row.config.streaming, row.config.cassetteName)}
+            {requestSummaryLabel(row.config.streaming, row.config.cassetteName)}
           </span>
         </div>
       ),

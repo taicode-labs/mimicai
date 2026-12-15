@@ -104,21 +104,14 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
           : <StatusText tone="neutral" className="shrink-0 text-ui-xs">未安装</StatusText>}
       </div>
 
-      <div className="flex min-w-0">
-        <ProtocolReference
-          protocol={dataset.protocol}
-          label={dataset.protocolTitle || protocol?.title}
-          fields={[
-            { label: '名称', value: protocol?.title ?? dataset.protocolTitle },
-            {
-              label: '入口',
-              value: protocol?.requestPaths.length ? protocol.requestPaths.join(', ') : '-',
-              mono: true,
-            },
-            ...(protocol?.description ? [{ label: '说明', value: protocol.description }] : []),
-          ]}
-        />
-      </div>
+      <p
+        className="min-w-0 truncate text-ui-2xs text-muted-foreground"
+        title={`${dataset.protocolTitle || protocol?.title || dataset.protocol} · ${dataset.name}`}
+      >
+        <span>{dataset.protocolTitle || protocol?.title || dataset.protocol}</span>
+        <span> · </span>
+        <span className="font-mono">{dataset.name}</span>
+      </p>
 
       <MobileMetricGrid>
         <MobileMetric
@@ -206,13 +199,14 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'dataset',
       header: '测试数据',
-      minWidth: 250,
+      minWidth: 330,
       sortValue: (row) => row.title,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         const entryCount = datasetEntryCount(row)
+        const protocolTitle = row.protocolTitle || protocol?.title || row.protocol
         return (
-          <div className="flex min-w-0 flex-col items-start gap-0.5">
+          <div className="flex min-w-0 max-w-[330px] flex-col items-start gap-0.5" title={row.title}>
             <DatasetReference
               name={row.name}
               label={row.title}
@@ -231,14 +225,14 @@ export function DatasetTable(props: DatasetTableProps) {
                 { label: '文件', value: row.file === '' ? '本地上传' : row.file, mono: true },
               ]}
             />
-            {row.title === row.name ? null : (
-              <span
-                className="block max-w-full truncate font-mono text-ui-2xs text-muted-foreground"
-                title={row.name}
-              >
-                {row.name}
-              </span>
-            )}
+            <span
+              className="block max-w-full truncate text-ui-2xs text-muted-foreground"
+              title={`${protocolTitle} · ${row.name}`}
+            >
+              <span>{protocolTitle}</span>
+              <span> · </span>
+              <span className="font-mono">{row.name}</span>
+            </span>
           </div>
         )
       },
@@ -247,6 +241,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'protocol',
       header: '协议',
       minWidth: 176,
+      defaultHidden: true,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -273,7 +268,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'entries',
       header: '条目',
       align: 'right',
-      minWidth: 70,
+      minWidth: 64,
       sortValue: (row) => datasetEntryCount(row) ?? 0,
       cell: (row) => (
         <TableMetricCell
@@ -285,7 +280,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'traffic',
       header: '请求 / 响应大小',
       align: 'right',
-      minWidth: 152,
+      minWidth: 136,
       sortValue: (row) => row.requestBytes + row.responseBytes,
       cell: (row) => (
         <span
@@ -301,7 +296,7 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'status',
       header: '安装状态',
-      minWidth: 92,
+      minWidth: 88,
       sortValue: (row) => row.installed ? (row.updateAvailable ? '2' : '1') : '0',
       cell: (row) => row.installed
         ? row.updateAvailable
@@ -312,7 +307,7 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'source',
       header: '来源与版本',
-      minWidth: 116,
+      minWidth: 108,
       sortValue: (row) => `${row.origin}:${datasetVersionLabel(row)}`,
       cell: (row) => (
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -416,6 +411,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
+      minWidth: 110,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -431,7 +427,7 @@ export function DatasetTable(props: DatasetTableProps) {
 
   return (
     <DataTable
-      storageKey="datasets-v2"
+      storageKey="datasets-v3"
       filterMode="external"
       columns={columns}
       rows={datasets}

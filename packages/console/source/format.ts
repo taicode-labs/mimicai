@@ -24,7 +24,7 @@ export function responseModeLabel(streaming: boolean): string {
   return streaming ? 'SSE 流式' : 'JSON 非流式'
 }
 
-export function experimentSummaryLabel(streaming: boolean, cassetteName: string | null): string {
+export function requestSummaryLabel(streaming: boolean, cassetteName: string | null): string {
   return `${streaming ? 'SSE' : 'JSON'} · ${cassetteName ?? '通用 Prompt'}`
 }
 

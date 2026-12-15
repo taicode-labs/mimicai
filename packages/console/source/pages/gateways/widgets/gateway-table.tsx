@@ -56,11 +56,6 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
                 { label: '更新时间', value: formatDate(gateway.updatedTime) },
               ]}
             />
-            {gateway.builtIn ? (
-              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
-                内置
-              </StatusText>
-            ) : null}
           </div>
           {gateway.description === null || gateway.description.trim() === '' ? null : (
             <p className="mt-1 line-clamp-2 text-ui-xs leading-5 text-muted-foreground">
@@ -132,10 +127,10 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'name',
       header: '网关',
-      minWidth: 190,
+      minWidth: 230,
       sortValue: (row) => row.name,
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[260px] flex-col gap-0.5">
+        <div className="flex min-w-0 max-w-[230px] flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <GatewayReference
               name={row.name}
@@ -150,11 +145,6 @@ export function GatewayTable(props: GatewayTableProps) {
                 { label: '更新时间', value: formatDate(row.updatedTime) },
               ]}
             />
-            {row.builtIn ? (
-              <StatusText tone="neutral" className="shrink-0 text-ui-2xs">
-                内置
-              </StatusText>
-            ) : null}
           </div>
           {row.description === null || row.description.trim() === '' ? null : (
             <span
@@ -170,29 +160,31 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'endpoints',
       header: '协议入口',
-      minWidth: 174,
+      minWidth: 190,
       sortValue: (row) => row.endpoints.map((item) => item.protocol).join(','),
       cell: (row) => (
-        <GatewayProtocolsReference
-          protocols={protocols}
-          endpoints={[...row.endpoints]
-            .sort((left, right) => (
-              (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
-              - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
-            ))}
-        />
+        <div className="min-w-0 max-w-[190px]">
+          <GatewayProtocolsReference
+            protocols={protocols}
+            endpoints={[...row.endpoints]
+              .sort((left, right) => (
+                (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
+                - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
+              ))}
+          />
+        </div>
       ),
     },
     {
       key: 'model',
       header: '默认模型',
-      minWidth: 140,
+      minWidth: 120,
       sortValue: (row) => row.defaultModel ?? '',
       cell: (row) => row.defaultModel === null ? (
         <StatusText tone="neutral">未配置</StatusText>
       ) : (
         <span
-          className="block max-w-[150px] truncate font-mono text-ui-xs text-foreground/80"
+          className="block max-w-[120px] truncate font-mono text-ui-xs text-foreground/80"
           title={row.defaultModel}
         >
           {row.defaultModel}
@@ -202,7 +194,7 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'status',
       header: 'API Key',
-      minWidth: 96,
+      minWidth: 88,
       sortValue: (row) => row.apiKeySet ? '1' : '0',
       cell: (row) => (
         <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
@@ -213,7 +205,7 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'resources',
       header: '关联资源',
-      minWidth: 114,
+      minWidth: 108,
       sortValue: (row) => row.taskCount * 10_000 + row.monitorCount,
       cell: (row) => (
         <span className="whitespace-nowrap text-ui-xs text-muted-foreground">
@@ -226,7 +218,8 @@ export function GatewayTable(props: GatewayTableProps) {
     {
       key: 'updated',
       header: '更新时间',
-      minWidth: 110,
+      minWidth: 112,
+      defaultHidden: true,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
       cell: (row) => (
         <span className="font-mono text-ui-xs text-muted-foreground">
@@ -261,6 +254,7 @@ export function GatewayTable(props: GatewayTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
+      minWidth: 80,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -290,7 +284,7 @@ export function GatewayTable(props: GatewayTableProps) {
 
   return (
     <DataTable
-      storageKey="gateways-v2"
+      storageKey="gateways-v3"
       filterMode="external"
       columns={columns}
       rows={gateways}
