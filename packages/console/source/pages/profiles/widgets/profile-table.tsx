@@ -14,6 +14,8 @@ import { ListAction, ListActions } from '@taicode/common-web/components/list-act
 import { formatDate } from '@taicode/common-base/datetime'
 import { formatMs, formatPercent } from '@taicode/common-base/format'
 
+import { NEUTRAL_SPEED_UNIT } from '@root/measurement'
+
 import type { TimingProfile } from '@root/services/mimicai'
 
 interface ProfileTableProps {
@@ -33,6 +35,8 @@ interface ProfileMobileItemProps {
 
 function ProfileMobileItem(props: ProfileMobileItemProps) {
   const { profile } = props
+  const speed = `${profile.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`
+
   return (
     <article className="min-w-0 space-y-3">
       <div className="min-w-0">
@@ -55,15 +59,9 @@ function ProfileMobileItem(props: ProfileMobileItemProps) {
         />
         <MobileMetric
           label="生成速度"
-          value={profile.generationSpeed.toFixed(1)}
-          detail={`协议单位 · 抖动 ${formatPercent(profile.generationSpeedJitter)}`}
+          value={speed}
+          detail={`速度抖动 ${formatPercent(profile.generationSpeedJitter)}`}
           mono
-        />
-        <MobileMetric
-          label="适用协议"
-          value="由目标协议决定"
-          detail="延迟与速度单位随请求协议解析"
-          wide
         />
       </MobileMetricGrid>
 
@@ -105,8 +103,7 @@ export function ProfileTable(props: ProfileTableProps) {
           fields={[
             ...(row.description ? [{ label: '说明', value: row.description }] : []),
             { label: '延迟', value: formatMs(row.latencyMs) },
-            { label: '生成速度', value: row.generationSpeed.toFixed(1) },
-            { label: '实际单位', value: '由目标协议决定' },
+            { label: '生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
             { label: '延迟抖动', value: formatPercent(row.latencyJitter) },
             { label: '速度抖动', value: formatPercent(row.generationSpeedJitter) },
             { label: '更新时间', value: formatDate(row.updatedTime) },
@@ -135,8 +132,8 @@ export function ProfileTable(props: ProfileTableProps) {
       sortValue: (row) => row.generationSpeed,
       cell: (row) => (
         <TableMetricCell
-          value={row.generationSpeed.toFixed(1)}
-          detail={`协议单位 · 抖动 ${formatPercent(row.generationSpeedJitter)}`}
+          value={`${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`}
+          detail={`速度抖动 ${formatPercent(row.generationSpeedJitter)}`}
         />
       ),
     },

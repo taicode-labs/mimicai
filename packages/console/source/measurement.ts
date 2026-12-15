@@ -10,10 +10,12 @@ export interface MeasurementLabels {
   readonly latencyLabel: string
 }
 
+export const NEUTRAL_SPEED_UNIT = '协议单位/s'
+
 const FALLBACK_MEASUREMENT: MeasurementLabels = {
   usageUnit: 'unit',
   usageLabel: '计量',
-  speedUnit: '协议单位/s',
+  speedUnit: NEUTRAL_SPEED_UNIT,
   inputLabel: '输入计量',
   outputLabel: '输出计量',
   totalLabel: '总计量',

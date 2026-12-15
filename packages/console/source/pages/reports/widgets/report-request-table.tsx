@@ -124,7 +124,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
             label="速度折损"
             value={speedLoss === null ? '—' : formatPercent(speedLoss)}
             detail={speedLoss === null
-              ? `生成速度 ${labels.speedUnit}`
+              ? '暂无速度基准'
               : `${formatNumber(request.generationSpeed, 1)} / ${formatNumber(request.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
             mono
           />
@@ -309,7 +309,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
           row.expectedGenerationSpeed,
         )
         if (speedLoss === null) {
-          return <TableMetricCell value="—" />
+          return <TableMetricCell value="—" detail="暂无速度基准" />
         }
         return (
           <TableMetricCell

@@ -140,7 +140,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
           label="速度折损"
           value={speedLoss === null ? '—' : formatPercent(speedLoss)}
           detail={speedLoss === null
-            ? `生成速度 ${speedUnit}`
+            ? '暂无速度基准'
             : `${formatNumber(monitor.summary.generationSpeedAvg, 1)} / ${formatNumber(monitor.expectedGenerationSpeed, 1)} ${speedUnit}`}
           mono
         />
@@ -394,7 +394,7 @@ export function MonitorTable(props: MonitorTableProps) {
           <TableMetricCell
             value={speedLoss === null ? '—' : formatPercent(speedLoss)}
             detail={speedLoss === null
-              ? undefined
+              ? '暂无速度基准'
               : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
             title="根据模拟基准速度与实测平均生成速度计算"
             detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 平均吞吐速度 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}

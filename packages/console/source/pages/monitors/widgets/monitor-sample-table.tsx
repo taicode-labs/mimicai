@@ -117,7 +117,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
             label="速度折损"
             value={speedLoss === null ? '—' : formatPercent(speedLoss)}
             detail={speedLoss === null
-              ? `生成速度 ${labels.speedUnit}`
+              ? '暂无速度基准'
               : `${formatNumber(sample.generationSpeed, 1)} / ${formatNumber(sample.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
             mono
           />
@@ -260,7 +260,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readon
         <span className="text-ui-xs text-muted-foreground">—</span>
       ) : (() => {
         const speedLoss = speedLossRatio(row.generationSpeed, row.expectedGenerationSpeed)
-        if (speedLoss === null) return <TableMetricCell value="—" />
+        if (speedLoss === null) return <TableMetricCell value="—" detail="暂无速度基准" />
         return (
           <TableMetricCell
             value={formatPercent(speedLoss)}

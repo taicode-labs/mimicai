@@ -1,5 +1,5 @@
 export function formatSpeed(value: number | null | undefined, unit: string, digits = 1): string {
-  if (value === null || value === undefined) return '-'
+  if (value === null || value === undefined) return '—'
   return `${value.toFixed(digits)} ${unit}`
 }
 
