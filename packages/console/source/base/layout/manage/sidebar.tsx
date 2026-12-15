@@ -38,7 +38,7 @@ export function AppSidebar(params: React.ComponentProps<typeof Sidebar>) {
             to="/overview"
             className="flex items-center gap-2 rounded-(--radius-ui-sm) text-foreground outline-none transition-opacity duration-(--motion-fast) hover:opacity-75 focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span className="text-ui-md font-bold tracking-[0.08em]">MIMICAI</span>
+            <span className="text-ui-md font-bold">MIMICAI</span>
           </RouterNavigationLink>
         </div>
       </SidebarHeader>

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  ActivityIcon,
   ArrowDownIcon,
   ArrowUpRightIcon,
   CheckIcon,
@@ -9,10 +10,18 @@ import {
   RadioTowerIcon,
   RefreshCwIcon,
   ServerIcon,
+  TimerIcon,
+  TriangleAlertIcon,
+  ZapIcon,
 } from 'lucide-react'
 
 import { useServiceState } from '@taicode/common-web/core'
-import { StatusText, SurfaceCard } from '@taicode/common-web/components'
+import {
+  Stat,
+  StatGroup,
+  StatusText,
+  SurfaceCard,
+} from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
 import {
@@ -39,23 +48,14 @@ import { useServices } from '@root/services/core'
 import type { DatasetProtocol, MonitorView, TestRunView } from '@root/services/mimicai'
 
 const FLOW_NODE_CLASS = [
-  'group relative flex h-10 w-full min-w-0 shrink-0 items-center gap-1.5 rounded-lg',
-  'bg-card px-3 text-left text-[14px] leading-5 font-medium text-foreground outline-none',
-  'shadow-[0_0_0_1px_var(--cf-line-overlay-strong),0_4px_6px_-1px_rgb(0_0_0/0.07),0_2px_4px_-2px_rgb(0_0_0/0.07)]',
-  'transition-colors hover:bg-(--cf-surface-hover) focus-visible:outline-2 focus-visible:outline-offset-2',
-  'dark:shadow-[0_0_0_1px_var(--cf-line-overlay-strong),0_4px_6px_-1px_rgb(0_0_0/0.28),0_2px_4px_-2px_rgb(0_0_0/0.24)]',
-].join(' ')
-
-const FLOW_NODE_FRAME_CLASS = [
-  'w-full rounded-xl border border-(--cf-line-overlay-strong)',
-  'bg-(--cf-canvas-elevated) p-1',
+  'surface-card group relative flex h-10 w-full min-w-0 shrink-0 items-center gap-1.5',
+  'px-3 text-left text-[14px] leading-5 font-medium text-foreground outline-none',
+  'transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-ring',
 ].join(' ')
 
 const FLOW_SERVICE_CLASS = [
-  'relative block w-full min-w-0 overflow-hidden rounded-lg bg-card outline-none',
-  'shadow-[0_0_0_1px_var(--cf-line-overlay),0_10px_15px_-3px_rgb(0_0_0/0.07),0_4px_6px_-4px_rgb(0_0_0/0.07)]',
-  'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2',
-  'dark:shadow-[0_0_0_1px_var(--cf-line-overlay),0_10px_15px_-3px_rgb(0_0_0/0.3),0_4px_6px_-4px_rgb(0_0_0/0.24)]',
+  'surface-card relative block w-full min-w-0 overflow-hidden outline-none',
+  'transition-colors focus-visible:ring-2 focus-visible:ring-ring',
 ].join(' ')
 
 const FLOW_CANVAS_WIDTH = 958
@@ -74,67 +74,30 @@ function weightedAverage(monitors: readonly MonitorView[], value: (monitor: Moni
   return totalWeight === 0 ? null : sum / totalWeight
 }
 
-interface FlowCountBadgeProps {
-  readonly value: ReactNode
-  readonly emphasized?: boolean
-}
-
-function FlowCountBadge(props: FlowCountBadgeProps) {
-  return (
-    <span
-      className={`flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded px-1 text-xs leading-none font-medium tabular-nums ${
-        props.emphasized
-          ? 'bg-neutral-500 text-white dark:bg-neutral-600 dark:text-neutral-50'
-          : 'bg-neutral-200 text-muted-foreground dark:bg-neutral-800'
-      }`}
-    >
-      {props.value}
-    </span>
-  )
-}
-
 interface FlowInputNodeProps {
   readonly to: string
   readonly title: string
-  readonly count: ReactNode
-  readonly emphasized?: boolean
+  readonly count: string | number
   readonly className?: string
 }
 
 function FlowInputNode(props: FlowInputNodeProps) {
   return (
-    <div className={`${FLOW_NODE_FRAME_CLASS}${props.className ? ` ${props.className}` : ''}`}>
-      <RouterNavigationLink to={props.to} className={FLOW_NODE_CLASS}>
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate">{props.title}</span>
-          <FlowCountBadge value={props.count} emphasized={props.emphasized} />
-        </span>
-        <ChevronDownIcon
-          className="ml-auto size-4 shrink-0 text-muted-foreground/75"
-          aria-hidden="true"
-        />
-      </RouterNavigationLink>
-    </div>
-  )
-}
-
-interface FlowStatusPillProps {
-  readonly ready: boolean
-  readonly children: ReactNode
-}
-
-function FlowStatusPill(props: FlowStatusPillProps) {
-  return (
-    <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-2 py-0.5 text-xs leading-4 font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--cf-line-overlay)] ${
-        props.ready ? 'text-foreground' : 'text-muted-foreground'
-      }`}
+    <RouterNavigationLink
+      to={props.to}
+      className={`${FLOW_NODE_CLASS}${props.className ? ` ${props.className}` : ''}`}
     >
-      {props.ready ? (
-        <span className="size-[7px] shrink-0 rounded-full bg-(--cf-success)" aria-hidden="true" />
-      ) : null}
-      {props.children}
-    </span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate">{props.title}</span>
+        <span className="font-mono text-ui-xs font-medium text-muted-foreground tabular-nums">
+          {props.count}
+        </span>
+      </span>
+      <ChevronDownIcon
+        className="ml-auto size-4 shrink-0 text-muted-foreground/75"
+        aria-hidden="true"
+      />
+    </RouterNavigationLink>
   )
 }
 
@@ -154,59 +117,50 @@ function FlowGatewayNode(props: FlowGatewayNodeProps) {
   const ready = hasEndpoints
 
   return (
-    <div
-      className={`w-full rounded-xl border border-(--cf-line-overlay) bg-(--cf-canvas-elevated) p-1${
-        props.className ? ` ${props.className}` : ''
-      }`}
+    <RouterNavigationLink
+      to="/gateways"
+      aria-label="查看被测网关"
+      className={`${FLOW_SERVICE_CLASS}${props.className ? ` ${props.className}` : ''}`}
     >
-      <RouterNavigationLink
-        to="/gateways"
-        aria-label="查看被测网关"
-        className={FLOW_SERVICE_CLASS}
-      >
-        <header className="flex h-10 items-center gap-1.5 px-2.5">
-          <ServerIcon className="size-4 shrink-0" aria-hidden="true" />
-          <p className="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium text-foreground">
-            被测网关
-          </p>
-          <span
-            className={`size-3.5 shrink-0 rounded-full border-[3px] ${
-              ready
-                ? 'border-[#dbeafe] bg-[#3b82f6] dark:border-[#1e3a8a]'
-                : 'border-neutral-200 bg-neutral-400 dark:border-neutral-700 dark:bg-neutral-600'
-            }`}
-            title={ready ? '网关已就绪' : '网关尚未就绪'}
-            aria-label={ready ? '网关已就绪' : '网关尚未就绪'}
-          />
-        </header>
+      <header className="flex h-10 items-center gap-1.5 px-3">
+        <ServerIcon className="size-4 shrink-0" aria-hidden="true" />
+        <p className="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium text-foreground">
+          被测网关
+        </p>
+        <StatusText tone={ready ? 'success' : 'neutral'} size="xs" className="shrink-0">
+          {ready ? '已就绪' : '待配置'}
+        </StatusText>
+      </header>
 
-        <div className="overflow-hidden rounded-b-lg border-t border-(--cf-line)">
-          <section className="m-0 px-3 py-2.5">
-            <h3 className="mb-1 text-[14px] leading-[21px] font-medium text-muted-foreground">
-              配置状态
-            </h3>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[14px] leading-5 text-foreground">已配置接口</p>
-                <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
-                <FlowStatusPill ready={hasEndpoints}>
-                  {props.loaded ? props.endpointCount : '—'}
-                </FlowStatusPill>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[14px] leading-5 text-foreground">API Key（可选）</p>
-                <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
-                <FlowStatusPill ready={hasCredentials}>
-                  {props.loaded
-                    ? `${props.configuredCount}/${props.gatewayCount}`
-                    : '—'}
-                </FlowStatusPill>
-              </div>
+      <div className="overflow-hidden border-t border-(--cf-line)">
+        <section className="m-0 px-3 py-2.5">
+          <h3 className="mb-1 text-[14px] leading-[21px] font-medium text-muted-foreground">
+            配置状态
+          </h3>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[14px] leading-5 text-foreground">已配置接口</p>
+              <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
+              <span className="font-mono text-ui-xs font-medium text-foreground tabular-nums">
+                {props.loaded ? props.endpointCount : '—'}
+              </span>
             </div>
-          </section>
-        </div>
-      </RouterNavigationLink>
-    </div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[14px] leading-5 text-foreground">API Key（可选）</p>
+              <span className="h-px min-w-2 flex-1 bg-(--cf-line)" aria-hidden="true" />
+              <span
+                className="font-mono text-ui-xs font-medium text-foreground tabular-nums"
+                title={hasCredentials ? '所有网关均已配置 API Key' : '部分网关未配置 API Key'}
+              >
+                {props.loaded
+                  ? `${props.configuredCount}/${props.gatewayCount}`
+                  : '—'}
+              </span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </RouterNavigationLink>
   )
 }
 
@@ -220,17 +174,19 @@ interface FlowOutputNodeProps {
 function FlowOutputNode(props: FlowOutputNodeProps) {
   return (
     <div
-      className={`w-full rounded-xl border border-(--cf-line-overlay-strong) bg-(--cf-canvas-elevated) p-1 pb-0${
+      className={`surface-card min-w-0 overflow-hidden${
         props.className ? ` ${props.className}` : ''
       }`}
     >
-      <RouterNavigationLink to="/reports" className={FLOW_NODE_CLASS}>
+      <RouterNavigationLink
+        to="/reports"
+        className="group flex h-10 w-full min-w-0 items-center gap-1.5 px-3 text-left text-[14px] leading-5 font-medium text-foreground outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate">MimicAI 模拟上游</span>
-          <FlowCountBadge
-            value={props.loaded ? props.reportCount : '—'}
-            emphasized={props.loaded && props.reportCount > 0}
-          />
+          <span className="font-mono text-ui-xs font-medium text-muted-foreground tabular-nums">
+            {props.loaded ? props.reportCount : '—'}
+          </span>
         </span>
         <ChevronDownIcon
           className="ml-auto size-4 shrink-0 rotate-180 text-muted-foreground/75"
@@ -238,7 +194,7 @@ function FlowOutputNode(props: FlowOutputNodeProps) {
         />
       </RouterNavigationLink>
 
-      <div className="-mx-1 -mb-0.5 divide-y divide-(--cf-line) pt-0.5">
+      <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
         <section className="m-0 px-3 py-2.5">
           <RouterNavigationLink
             to="/tasks"
@@ -293,13 +249,12 @@ interface SectionLinkProps {
 
 function SectionLink(props: SectionLinkProps) {
   return (
-    <RouterNavigationLink
-      to={props.to}
-      className="inline-flex shrink-0 items-center gap-1 rounded-sm text-ui-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      {props.children}
-      <ArrowUpRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
-    </RouterNavigationLink>
+    <Button asChild variant="ghost" size="xs">
+      <RouterNavigationLink to={props.to}>
+        {props.children}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </RouterNavigationLink>
+    </Button>
   )
 }
 
@@ -310,65 +265,12 @@ interface PrimaryLinkProps {
 
 function PrimaryLink(props: PrimaryLinkProps) {
   return (
-    <RouterNavigationLink
-      to={props.to}
-      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-(--radius-ui-md) bg-foreground px-3 text-ui-xs font-medium text-background outline-none transition-opacity hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-    >
-      {props.children}
-      <ArrowUpRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
-    </RouterNavigationLink>
-  )
-}
-
-interface OverviewMetricProps {
-  readonly label: string
-  readonly value: ReactNode
-  readonly detail?: ReactNode
-}
-
-function OverviewMetric(props: OverviewMetricProps) {
-  return (
-    <div className="min-w-0 bg-card px-4 py-3.5">
-      <dt className="truncate text-ui-2xs font-medium text-muted-foreground">
-        {props.label}
-      </dt>
-      <dd className="mt-1 min-w-0">
-        <span className="block truncate text-ui-lg font-semibold tracking-[-0.01em] text-foreground tabular-nums">
-          {props.value}
-        </span>
-        {props.detail ? (
-          <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
-            {props.detail}
-          </span>
-        ) : null}
-      </dd>
-    </div>
-  )
-}
-
-interface OverviewStatusCellProps {
-  readonly label: string
-  readonly value: ReactNode
-  readonly detail: ReactNode
-  readonly status?: ReactNode
-}
-
-function OverviewStatusCell(props: OverviewStatusCellProps) {
-  return (
-    <div className="min-w-0 bg-card px-4 py-3">
-      <dt className="text-ui-2xs font-medium text-muted-foreground">{props.label}</dt>
-      <dd className="mt-1 min-w-0">
-        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-ui-lg font-semibold text-foreground tabular-nums">
-            {props.value}
-          </span>
-          {props.status}
-        </span>
-        <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
-          {props.detail}
-        </span>
-      </dd>
-    </div>
+    <Button asChild size="sm">
+      <RouterNavigationLink to={props.to}>
+        {props.children}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </RouterNavigationLink>
+    </Button>
   )
 }
 
@@ -386,42 +288,54 @@ interface OverviewStatusStripProps {
 function OverviewStatusStrip(props: OverviewStatusStripProps) {
   return (
     <SurfaceCard bare padding="none" aria-label="运行状态">
-      <dl className="grid grid-cols-1 gap-px bg-(--cf-line) sm:grid-cols-2 xl:grid-cols-4">
-        <OverviewStatusCell
-          label="被测网关"
+      <StatGroup columns={4} className="p-3">
+        <Stat
+          icon={ServerIcon}
+          label={(
+            <span className="flex min-w-0 items-center gap-2">
+              <span>被测网关</span>
+              <StatusText tone="success" size="xs" className="shrink-0">已就绪</StatusText>
+            </span>
+          )}
           value={`${props.gatewayCount} 个`}
-          status={<StatusText tone="success" className="text-ui-xs">已就绪</StatusText>}
-          detail={`${props.endpointCount} 个协议入口可用`}
+          hint={`${props.endpointCount} 个协议入口可用`}
         />
-        <OverviewStatusCell
+        <Stat
+          icon={PlayIcon}
           label="测试运行"
           value={`${props.runningCount} 个运行中`}
-          detail={props.reportCount === 0 ? '尚未产生测试报告' : `共有 ${props.reportCount} 份测试报告`}
+          hint={props.reportCount === 0 ? '尚未产生测试报告' : `共有 ${props.reportCount} 份测试报告`}
         />
-        <OverviewStatusCell
-          label="实时监控"
-          value={`${props.enabledMonitorCount} / ${props.monitorCount}`}
-          status={props.attentionMonitorCount > 0 ? (
-            <StatusText tone="danger" className="text-ui-xs">
-              {props.attentionMonitorCount} 个异常
-            </StatusText>
-          ) : props.enabledMonitorCount > 0 ? (
-            <StatusText tone="success" className="text-ui-xs">运行正常</StatusText>
-          ) : (
-            <StatusText tone="neutral" className="text-ui-xs">未启用</StatusText>
+        <Stat
+          icon={RadioTowerIcon}
+          label={(
+            <span className="flex min-w-0 items-center gap-2">
+              <span>实时监控</span>
+              {props.attentionMonitorCount > 0 ? (
+                <StatusText tone="danger" size="xs" className="shrink-0">
+                  {props.attentionMonitorCount} 个异常
+                </StatusText>
+              ) : props.enabledMonitorCount > 0 ? (
+                <StatusText tone="success" size="xs" className="shrink-0">运行正常</StatusText>
+              ) : (
+                <StatusText tone="neutral" size="xs" className="shrink-0">未启用</StatusText>
+              )}
+            </span>
           )}
-          detail={props.monitorCount === 0
+          value={`${props.enabledMonitorCount} / ${props.monitorCount}`}
+          hint={props.monitorCount === 0
             ? '尚未配置监控'
             : `${props.enabledMonitorCount} 个正在持续采样`}
+          tone={props.attentionMonitorCount > 0 ? 'warning' : 'default'}
         />
-        <OverviewStatusCell
+        <Stat
           label="最近报告"
           value={props.latestReport === null
             ? '尚无'
             : formatRelativeTime(props.latestReport.startedTime ?? props.latestReport.createdTime)}
-          detail={props.latestReport?.taskName ?? '运行测试任务后在这里汇总结果'}
+          hint={props.latestReport?.taskName ?? '运行测试任务后在这里汇总结果'}
         />
-      </dl>
+      </StatGroup>
     </SurfaceCard>
   )
 }
@@ -519,34 +433,44 @@ function RecentRunsCard(props: RecentRunsCardProps) {
               </span>
             </div>
 
-            <dl className="grid grid-cols-1 gap-px border-t border-(--cf-line) bg-(--cf-line) sm:grid-cols-2 lg:grid-cols-4">
-              <OverviewMetric
-                label="网关额外延迟 P50"
-                value={formatMs(focusRun.summary.gatewayLatencyP50Ms)}
-                detail={`平均 ${formatMs(focusRun.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(focusRun.summary.gatewayLatencyP95Ms)}`}
-              />
-              <OverviewMetric
-                label="生成速度"
-                value={formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}
-                detail={focusRun.summary.generationSpeedAvg === null
-                  ? '暂无生成速度样本'
-                  : `模拟基准 ${formatSpeed(focusRun.summary.expectedGenerationSpeed, labels.speedUnit)}`}
-              />
-              <OverviewMetric
-                label="吞吐速度"
-                value={formatSpeed(focusRun.summary.throughputSpeedAvg, labels.speedUnit)}
-                detail={focusRun.summary.throughputSpeedAvg === null
-                  ? '暂无吞吐速度样本'
-                  : `P50 ${formatSpeed(focusRun.summary.throughputSpeedP50, labels.speedUnit)}`}
-              />
-              <OverviewMetric
-                label="失败率"
-                value={focusRun.summary.total === 0 ? '—' : formatPercent(focusRun.summary.errorRate)}
-                detail={focusRun.summary.total === 0
-                  ? '暂无正式请求'
-                  : `${focusRun.summary.failed} / ${focusRun.summary.total} 条失败`}
-              />
-            </dl>
+            <div className="border-t border-(--cf-line) p-3">
+              <StatGroup
+                columns={4}
+                className="grid-cols-1 @md:grid-cols-2 @xl:grid-cols-4"
+              >
+                <Stat
+                  icon={TimerIcon}
+                  label="网关额外延迟 P50"
+                  value={formatMs(focusRun.summary.gatewayLatencyP50Ms)}
+                  hint={`平均 ${formatMs(focusRun.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(focusRun.summary.gatewayLatencyP95Ms)}`}
+                />
+                <Stat
+                  icon={ZapIcon}
+                  label="生成速度"
+                  value={formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}
+                  hint={focusRun.summary.generationSpeedAvg === null
+                    ? '暂无生成速度样本'
+                    : `模拟基准 ${formatSpeed(focusRun.summary.expectedGenerationSpeed, labels.speedUnit)}`}
+                />
+                <Stat
+                  icon={ActivityIcon}
+                  label="吞吐速度"
+                  value={formatSpeed(focusRun.summary.throughputSpeedAvg, labels.speedUnit)}
+                  hint={focusRun.summary.throughputSpeedAvg === null
+                    ? '暂无吞吐速度样本'
+                    : `P50 ${formatSpeed(focusRun.summary.throughputSpeedP50, labels.speedUnit)}`}
+                />
+                <Stat
+                  icon={TriangleAlertIcon}
+                  label="失败率"
+                  value={focusRun.summary.total === 0 ? '—' : formatPercent(focusRun.summary.errorRate)}
+                  hint={focusRun.summary.total === 0
+                    ? '暂无正式请求'
+                    : `${focusRun.summary.failed} / ${focusRun.summary.total} 条失败`}
+                  tone={focusRun.summary.failed > 0 ? 'warning' : 'default'}
+                />
+              </StatGroup>
+            </div>
 
             {focusRun.summary.turbo?.enabled ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5 text-ui-xs">
@@ -684,25 +608,31 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
         </div>
       ) : (
         <>
-          <dl className="grid grid-cols-1 gap-px bg-(--cf-line) sm:grid-cols-3">
-            <OverviewMetric
-              label="启用监控"
-              value={`${enabledMonitors.length} / ${props.monitors.length}`}
-              detail={`${enabledMonitors.length} 个正在持续采样`}
-            />
-            <OverviewMetric
-              label="失败样本"
-              value={props.sampleTotal === 0 ? '—' : `${props.failedCount} 条`}
-              detail={props.sampleTotal === 0
-                ? '等待首次采样'
-                : `共 ${props.sampleTotal} 条正式样本`}
-            />
-            <OverviewMetric
-              label="网关额外延迟均值"
-              value={formatMs(props.gatewayLatencyAverage)}
-              detail="已扣除模拟与探测"
-            />
-          </dl>
+          <div className="p-3">
+            <StatGroup columns={3}>
+              <Stat
+                icon={RadioTowerIcon}
+                label="启用监控"
+                value={`${enabledMonitors.length} / ${props.monitors.length}`}
+                hint={`${enabledMonitors.length} 个正在持续采样`}
+              />
+              <Stat
+                icon={TriangleAlertIcon}
+                label="失败样本"
+                value={props.sampleTotal === 0 ? '—' : `${props.failedCount} 条`}
+                hint={props.sampleTotal === 0
+                  ? '等待首次采样'
+                  : `共 ${props.sampleTotal} 条正式样本`}
+                tone={props.failedCount > 0 ? 'warning' : 'default'}
+              />
+              <Stat
+                icon={TimerIcon}
+                label="网关额外延迟均值"
+                value={formatMs(props.gatewayLatencyAverage)}
+                hint="已扣除模拟与探测"
+              />
+            </StatGroup>
+          </div>
 
           <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
             {visibleMonitors.map((monitor) => {
@@ -809,12 +739,13 @@ function OnboardingCard(props: OnboardingCardProps) {
     >
       <div className="flex items-center justify-between gap-2 border-b border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5">
         <span className="text-ui-2xs text-muted-foreground">准备进度</span>
-        <span className="inline-flex items-center gap-1.5 text-ui-2xs font-medium text-foreground tabular-nums">
-          {allComplete ? (
-            <span className="size-1.5 rounded-full bg-(--cf-success)" aria-hidden="true" />
-          ) : null}
+        <StatusText
+          tone={allComplete ? 'success' : 'neutral'}
+          size="xs"
+          className="font-medium tabular-nums"
+        >
           {allComplete ? '已就绪' : `已完成 ${completedCount} / ${steps.length}`}
-        </span>
+        </StatusText>
       </div>
 
       <ol className="flex min-h-0 flex-1 flex-col divide-y divide-(--cf-line)">
@@ -1118,22 +1049,19 @@ export function OverviewPage() {
               to="/tasks"
               title="测试任务"
               count={tasks.loaded ? tasks.tasks.length : '—'}
-              emphasized={tasks.loaded && tasks.tasks.length > 0}
-              className="absolute top-0 left-0 z-10 -mt-1 !w-[252px]"
+              className="absolute top-0 left-0 z-10 !w-[252px]"
             />
             <FlowInputNode
               to="/monitors"
               title="实时监控"
               count={monitors.loaded ? monitors.monitors.length : '—'}
-              emphasized={monitors.loaded && monitors.monitors.length > 0}
-              className="absolute top-[66px] left-0 z-10 -mt-1 !w-[252px]"
+              className="absolute top-[66px] left-0 z-10 !w-[252px]"
             />
             <FlowInputNode
               to="/datasets"
               title="测试数据"
               count={datasets.loaded ? (installedDatasets ?? 0) : '—'}
-              emphasized={datasets.loaded && (installedDatasets ?? 0) > 0}
-              className="absolute top-[132px] left-0 z-10 -mt-1 !w-[252px]"
+              className="absolute top-[132px] left-0 z-10 !w-[252px]"
             />
 
             <FlowGatewayNode
@@ -1141,14 +1069,14 @@ export function OverviewPage() {
               gatewayCount={gatewayCount}
               endpointCount={endpointCount}
               configuredCount={configuredGatewayCount}
-              className="absolute top-0 left-[314px] z-10 -mt-1 !w-[280px]"
+              className="absolute top-0 left-[314px] z-10 !w-[280px]"
             />
 
             <FlowOutputNode
               loaded={reports.loaded}
               reportCount={reports.runs.length}
               latestReport={latestReport}
-              className="absolute top-0 left-[646px] z-10 -mt-1 !w-[312px]"
+              className="absolute top-0 left-[646px] z-10 !w-[312px]"
             />
                 </div>
               </div>
@@ -1160,19 +1088,16 @@ export function OverviewPage() {
                   to="/tasks"
                   title="测试任务"
                   count={tasks.loaded ? tasks.tasks.length : '—'}
-                  emphasized={tasks.loaded && tasks.tasks.length > 0}
                 />
                 <FlowInputNode
                   to="/monitors"
                   title="实时监控"
                   count={monitors.loaded ? monitors.monitors.length : '—'}
-                  emphasized={monitors.loaded && monitors.monitors.length > 0}
                 />
                 <FlowInputNode
                   to="/datasets"
                   title="测试数据"
                   count={datasets.loaded ? (installedDatasets ?? 0) : '—'}
-                  emphasized={datasets.loaded && (installedDatasets ?? 0) > 0}
                 />
               </div>
               <FlowCompactArrow />
