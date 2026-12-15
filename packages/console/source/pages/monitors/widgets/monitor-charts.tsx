@@ -49,11 +49,7 @@ function formatBucketTooltip(value: string, windowDays: number): string {
   })
 }
 
-function sparsePointDot(
-  data: ReadonlyArray<Record<string, unknown>>,
-  key: string,
-  color: string,
-): { readonly r: number; readonly fill: string; readonly strokeWidth: number } | false {
+function sparsePointDot(data: ReadonlyArray<Record<string, unknown>>, key: string, color: string): { readonly r: number; readonly fill: string; readonly strokeWidth: number } | false {
   const points = data.reduce((count, item) => (
     item[key] === null || item[key] === undefined ? count : count + 1
   ), 0)
@@ -62,10 +58,12 @@ function sparsePointDot(
     : false
 }
 
-export function MonitorCharts(props: {
+interface MonitorChartsProps {
   readonly detail: MonitorDetail
   readonly labels: MeasurementLabels
-}) {
+}
+
+export function MonitorCharts(props: MonitorChartsProps) {
   const { detail, labels } = props
   const latencyVisibility = useChartSeriesVisibility(['latencyMs', 'baselineLatencyMs'])
   const speedVisibility = useChartSeriesVisibility(['throughputSpeed'])

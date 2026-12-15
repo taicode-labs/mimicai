@@ -43,10 +43,7 @@ export interface SimulationPlanRegistry {
   prune(nowMs?: number): number
 }
 
-function bindingMatches(
-  expected: SimulationRequestBinding,
-  actual: SimulationRequestBinding,
-): boolean {
+function bindingMatches(expected: SimulationRequestBinding, actual: SimulationRequestBinding): boolean {
   return expected.protocol === actual.protocol
     && expected.method === actual.method
     && expected.path === actual.path
@@ -124,10 +121,7 @@ export function createSimulationPlanRegistry(
       }
     },
 
-    claim<TPayload = unknown>(
-      id: string,
-      binding: SimulationRequestBinding,
-    ): SimulationPlanClaimResult<TPayload> {
+    claim<TPayload = unknown>(id: string, binding: SimulationRequestBinding): SimulationPlanClaimResult<TPayload> {
       const entry = entries.get(id)
       if (entry === undefined) return { ok: false, code: 'PLAN_NOT_FOUND' }
       if (!verifySimulationPlan(entry.plan)) {

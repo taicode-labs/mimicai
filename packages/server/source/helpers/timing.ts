@@ -22,7 +22,7 @@ export function applyJitter(value: number, fraction: number, seed: string): numb
   return Math.max(0, value * (1 + seededJitter(seed) * bounded))
 }
 
-export function resolveTiming(input: {
+interface ResolveTimingInput {
   profile?: (TimingOptions & { name: string }) | null
   recorded?: EntryTiming | null
   overrides?: Partial<TimingOptions>
@@ -30,7 +30,9 @@ export function resolveTiming(input: {
   usage: Usage | null
   fallbackText: string
   seed: string
-}): TimingResolution {
+}
+
+export function resolveTiming(input: ResolveTimingInput): TimingResolution {
   const base = input.profile ?? input.defaults
   const latencyMs = input.overrides?.latencyMs
     ?? input.profile?.latencyMs

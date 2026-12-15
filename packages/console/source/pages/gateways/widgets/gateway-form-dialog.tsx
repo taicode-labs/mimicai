@@ -111,12 +111,7 @@ function endpointPathOf(protocol: DatasetProtocol, model: string): string {
   )
 }
 
-function fullEndpointPreview(
-  baseUrl: string,
-  protocol: DatasetProtocol,
-  model: string,
-  fallbackBaseUrl: string,
-): string {
+function fullEndpointPreview(baseUrl: string, protocol: DatasetProtocol, model: string, fallbackBaseUrl: string): string {
   const normalized = baseUrl.trim().replace(/\/+$/, '')
   const resolvedBaseUrl = normalized === '' ? fallbackBaseUrl : normalized
   return `${resolvedBaseUrl}${endpointPathOf(protocol, model)}`
@@ -127,15 +122,19 @@ function durationLabel(durationMs: number): string {
   return `${(durationMs / 1000).toFixed(1)} 秒`
 }
 
-function ProbeLine(props: {
+interface GatewayProbeSummary {
+  readonly ok: boolean
+  readonly statusCode: number | null
+  readonly durationMs: number
+  readonly message: string
+}
+
+interface ProbeLineProps {
   readonly label: string
-  readonly probe: {
-    readonly ok: boolean
-    readonly statusCode: number | null
-    readonly durationMs: number
-    readonly message: string
-  }
-}) {
+  readonly probe: GatewayProbeSummary
+}
+
+function ProbeLine(props: ProbeLineProps) {
   const { label, probe } = props
   const Icon = probe.ok ? CheckCircle2Icon : CircleAlertIcon
   return (

@@ -57,6 +57,13 @@ export interface GatewayEndpointIdentity {
   readonly baseUrl: string
 }
 
+interface GatewayServiceRuntime {
+  readonly encryptionKey: string | null
+  readonly stateDir: string
+}
+
+type UpdateGatewayInput = UpdateGatewayBody & { readonly gatewayId: string }
+
 function normalizeBaseUrl(value: string): string {
   return value.trim().replace(/\/+$/, '')
 }
@@ -132,10 +139,7 @@ function toView(row: GatewayRow): GatewayView {
   }
 }
 
-export function createGatewayService(
-  db: Database,
-  runtime: { readonly encryptionKey: string | null; readonly stateDir: string },
-) {
+export function createGatewayService(db: Database, runtime: GatewayServiceRuntime) {
   const secrets = createSecretBox(runtime.encryptionKey, runtime.stateDir)
 
   async function ensureNameAvailable(name: string, exceptId?: string): Promise<void> {
@@ -211,7 +215,7 @@ export function createGatewayService(
     return toView(row)
   }
 
-  async function update(body: UpdateGatewayBody & { gatewayId: string }): Promise<GatewayView> {
+  async function update(body: UpdateGatewayInput): Promise<GatewayView> {
     const existing = await requireGateway(body.gatewayId)
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可修改')
@@ -423,10 +427,7 @@ export function createGatewayService(
     }
   }
 
-  async function testGateway(
-    body: GatewayConnectionTestBody,
-    apiKey: string,
-  ): Promise<GatewayConnectionTestView['gateway']> {
+  async function testGateway(body: GatewayConnectionTestBody, apiKey: string): Promise<GatewayConnectionTestView['gateway']> {
     const adapter = getProtocolAdapter(body.protocol)
     if (adapter === null) {
       throw new UserError('UNSUPPORTED_PROTOCOL', { protocol: body.protocol }, `协议「${body.protocol}」尚未注册执行适配器`)

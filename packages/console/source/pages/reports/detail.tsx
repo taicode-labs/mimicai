@@ -158,10 +158,7 @@ function failureSummary(groups: readonly FailureGroup[]): string {
   return parts.join('，')
 }
 
-function outcomeFor(
-  detail: TestRunDetail,
-  failures: readonly FailureGroup[],
-): ReportOutcome {
+function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): ReportOutcome {
   const { summary } = detail
   const status = detail.status.toLowerCase()
   const failureText = failureSummary(failures)
@@ -274,7 +271,11 @@ function displayPercent(value: number | null): string {
   return value === null ? '—' : formatPercent(value)
 }
 
-function FailureCodeList(props: { readonly groups: readonly FailureGroup[] }) {
+interface FailureCodeListProps {
+  readonly groups: readonly FailureGroup[]
+}
+
+function FailureCodeList(props: FailureCodeListProps) {
   if (props.groups.length === 0) return null
 
   return (
@@ -387,10 +388,12 @@ function ReportHero(props: ReportHeroProps) {
   )
 }
 
-function KeyReadings(props: {
+interface KeyReadingsProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
-}) {
+}
+
+function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
   const speedLoss = speedLossRatio(
     summary.generationSpeedAvg,
@@ -438,10 +441,12 @@ function KeyReadings(props: {
   )
 }
 
-function TurboSection(props: {
+interface TurboSectionProps {
   readonly turbo: NonNullable<RunSummary['turbo']>
   readonly labels: MeasurementLabels
-}) {
+}
+
+function TurboSection(props: TurboSectionProps) {
   const { turbo, labels } = props
 
   return (
@@ -525,12 +530,14 @@ function TurboSection(props: {
   )
 }
 
-function ReportAnalysis(props: {
+interface ReportAnalysisProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
   readonly failures: readonly FailureGroup[]
   readonly selectedProtocolTitle: string | null
-}) {
+}
+
+function ReportAnalysis(props: ReportAnalysisProps) {
   const { detail, labels } = props
 
   return (
@@ -556,10 +563,17 @@ function ReportAnalysis(props: {
   )
 }
 
-function MetricGroup(props: {
+interface MetricRow {
+  readonly label: string
+  readonly value: ReactNode
+}
+
+interface MetricGroupProps {
   readonly title: string
-  readonly rows: readonly { readonly label: string; readonly value: ReactNode }[]
-}) {
+  readonly rows: readonly MetricRow[]
+}
+
+function MetricGroup(props: MetricGroupProps) {
   return (
     <section className="min-w-0">
       <h3 className="text-ui-xs font-semibold text-foreground">{props.title}</h3>
@@ -580,10 +594,12 @@ function MetricGroup(props: {
   )
 }
 
-function DetailedMetrics(props: {
+interface DetailedMetricsProps {
   readonly summary: RunSummary
   readonly labels: MeasurementLabels
-}) {
+}
+
+function DetailedMetrics(props: DetailedMetricsProps) {
   const { summary, labels } = props
   const speedLossAvg = speedLossRatio(
     summary.generationSpeedAvg,
@@ -671,11 +687,13 @@ function DetailedMetrics(props: {
   )
 }
 
-function ConfigItem(props: {
+interface ConfigItemProps {
   readonly label: string
   readonly children: ReactNode
   readonly mono?: boolean
-}) {
+}
+
+function ConfigItem(props: ConfigItemProps) {
   return (
     <div className="min-w-0">
       <dt className="text-ui-2xs text-muted-foreground">{props.label}</dt>
@@ -690,11 +708,13 @@ function ConfigItem(props: {
   )
 }
 
-function RunConfig(props: {
+interface RunConfigProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
   readonly protocolTitle: string
-}) {
+}
+
+function RunConfig(props: RunConfigProps) {
   const config = props.detail.config
 
   return (
@@ -738,11 +758,13 @@ function RunConfig(props: {
   )
 }
 
-function CollapsibleSurface(props: {
+interface CollapsibleSurfaceProps {
   readonly title: string
   readonly description: string
   readonly children: ReactNode
-}) {
+}
+
+function CollapsibleSurface(props: CollapsibleSurfaceProps) {
   return (
     <details className="surface-card group isolate min-w-0 overflow-hidden">
       <summary className="flex h-11 shrink-0 cursor-pointer list-none items-center justify-between gap-3 bg-(--cf-surface-elevated) px-4 pb-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
@@ -763,11 +785,13 @@ function CollapsibleSurface(props: {
   )
 }
 
-function SupplementalData(props: {
+interface SupplementalDataProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
   readonly protocolTitle: string
-}) {
+}
+
+function SupplementalData(props: SupplementalDataProps) {
   return (
     <>
       <CollapsibleSurface
@@ -793,10 +817,8 @@ function SupplementalData(props: {
   )
 }
 
-export function ReportDetailPage({
-  search,
-  data,
-}: WebRouteComponentProps<'detail', ReportDetailSearch, TestRunDetail>) {
+export function ReportDetailPage(props: WebRouteComponentProps<'detail', ReportDetailSearch, TestRunDetail>) {
+  const { search, data } = props
   const { runId } = search
   const { toaster } = useCore()
   const navigate = useNavigate()
@@ -836,9 +858,10 @@ export function ReportDetailPage({
             })
           }
         }
-        if (current !== requestId.current) return
-        setLoading(false)
-        setRefreshing(false)
+        if (current === requestId.current) {
+          setLoading(false)
+          setRefreshing(false)
+        }
       }
     }
   }

@@ -69,20 +69,23 @@ export interface RunSummaryMetrics {
   turbo: TurboSummaryMetrics | null
 }
 
-function numericValues(
-  rows: readonly RunRequestMetricRow[],
-  pick: (row: RunRequestMetricRow) => number | null,
-): number[] {
+interface SummarizeTurboStagesExpectations {
+  readonly enabled: boolean
+  readonly requestsPerStage: number
+}
+
+interface SummarizeRunRequestsExpectations {
+  readonly latencyMs: number
+  readonly generationSpeed: number
+  readonly turbo: boolean
+  readonly turboRequestsPerStage: number
+}
+
+function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequestMetricRow) => number | null): number[] {
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
-function summarizeTurboStages(
-  rows: readonly RunRequestMetricRow[],
-  expected: {
-    readonly enabled: boolean
-    readonly requestsPerStage: number
-  },
-): TurboSummaryMetrics | null {
+function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: SummarizeTurboStagesExpectations): TurboSummaryMetrics | null {
   if (!expected.enabled) return null
 
   const grouped = new Map<number, RunRequestMetricRow[]>()
@@ -161,15 +164,7 @@ function summarizeTurboStages(
   }
 }
 
-export function summarizeRunRequests(
-  rows: readonly RunRequestMetricRow[],
-  expected: {
-    readonly latencyMs: number
-    readonly generationSpeed: number
-    readonly turbo: boolean
-    readonly turboRequestsPerStage: number
-  },
-): RunSummaryMetrics {
+export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expected: SummarizeRunRequestsExpectations): RunSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'test')
   const baseline = rows.filter((row) => row.phase === 'baseline')
   const successful = formal.filter((row) => row.ok)

@@ -57,18 +57,20 @@ interface TimedStream {
   readonly headers: Headers
 }
 
+interface TimedStreamInput {
+  readonly url: string
+  readonly protocol: string
+  readonly headers: Record<string, string>
+  readonly body: Record<string, unknown>
+}
+
 function tokenEvents(protocol: string, events: readonly SseEvent[]): number {
   const adapter = getProtocolAdapter(protocol)
   if (adapter === null) return 0
   return events.filter((event) => adapter.sseEventWeight(event) > 0).length
 }
 
-async function timedStream(input: {
-  readonly url: string
-  readonly protocol: string
-  readonly headers: Record<string, string>
-  readonly body: Record<string, unknown>
-}): Promise<TimedStream> {
+async function timedStream(input: TimedStreamInput): Promise<TimedStream> {
   const started = performance.now()
   const response = await fetch(input.url, {
     method: 'POST',

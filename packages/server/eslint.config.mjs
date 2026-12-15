@@ -1,4 +1,5 @@
 import js from '@eslint/js'
+import peculiar from '@yinxulai/eslint-plugin-peculiar'
 import pluginImport from 'eslint-plugin-import'
 import simpleImportSort from 'eslint-plugin-simple-import-sort'
 import globals from 'globals'
@@ -8,6 +9,7 @@ export default tseslint.config(
   { ignores: ['output/**', 'prisma/generated/**', 'prisma/migrations/**', 'build/**', 'prisma.config.ts', 'vite.config.server.ts', 'vitest.config.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  ...peculiar.configs['flat/strict'],
   {
     files: ['**/*.ts'],
     languageOptions: {

@@ -132,60 +132,35 @@ export function resolveProtocolPath(protocolId: string, input: ProtocolPathInput
   return requireProtocolAdapter(protocolId).resolvePath(input)
 }
 
-export function inspectProtocolRequest(
-  protocolId: string,
-  input: ProtocolRequestInput,
-) {
+export function inspectProtocolRequest(protocolId: string, input: ProtocolRequestInput) {
   return requireProtocolAdapter(protocolId).inspectRequest(input)
 }
 
-export function parseProtocolResponse(
-  protocolId: string,
-  input: ProtocolResponseInput,
-) {
+export function parseProtocolResponse(protocolId: string, input: ProtocolResponseInput) {
   return requireProtocolAdapter(protocolId).parseResponse(input)
 }
 
-export function buildBaselineRequest(
-  protocolId: string,
-  input: BaselineRequestInput,
-): BaselineRequest {
+export function buildBaselineRequest(protocolId: string, input: BaselineRequestInput): BaselineRequest {
   return requireProtocolAdapter(protocolId).buildBaselineRequest(input)
 }
 
-export function buildBaselineResponse(
-  protocolId: string,
-  input: BaselineInput,
-): BaselineResponse {
+export function buildBaselineResponse(protocolId: string, input: BaselineInput): BaselineResponse {
   return requireProtocolAdapter(protocolId).buildBaselineResponse(input)
 }
 
-export function buildSyntheticResponse(
-  protocolId: string,
-  input: SyntheticResponseInput,
-): SyntheticResponse {
+export function buildSyntheticResponse(protocolId: string, input: SyntheticResponseInput): SyntheticResponse {
   return requireProtocolAdapter(protocolId).buildSyntheticResponse(input)
 }
 
-export function buildTaskRequest(
-  protocolId: string,
-  input: TaskRequestInput,
-): TaskRequest {
+export function buildTaskRequest(protocolId: string, input: TaskRequestInput): TaskRequest {
   return requireProtocolAdapter(protocolId).buildTaskRequest(input)
 }
 
-export function buildProtocolHeaders(
-  protocolId: string,
-  input: ProtocolHeaderInput,
-): Record<string, string> {
+export function buildProtocolHeaders(protocolId: string, input: ProtocolHeaderInput): Record<string, string> {
   return requireProtocolAdapter(protocolId).buildRequestHeaders(input)
 }
 
-export function correlateProtocolPlanRequest(
-  protocolId: string,
-  input: ProtocolPlanCorrelationInput,
-  planId: string,
-): ProtocolPlanCorrelatedRequest {
+export function correlateProtocolPlanRequest(protocolId: string, input: ProtocolPlanCorrelationInput, planId: string): ProtocolPlanCorrelatedRequest {
   const normalizedPlanId = planId.trim()
   if (normalizedPlanId === '') {
     throw new RangeError('模拟计划 ID 不能为空')
@@ -193,10 +168,7 @@ export function correlateProtocolPlanRequest(
   return requireProtocolAdapter(protocolId).planCorrelation.apply(input, normalizedPlanId)
 }
 
-export function extractProtocolPlanId(
-  protocolId: string,
-  input: ProtocolRequestInput,
-): string | null {
+export function extractProtocolPlanId(protocolId: string, input: ProtocolRequestInput): string | null {
   const planId = requireProtocolAdapter(protocolId).planCorrelation.extract(input)
   if (planId === null) return null
   const normalized = planId.trim()

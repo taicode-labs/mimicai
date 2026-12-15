@@ -72,7 +72,11 @@ const WINDOW_OPTIONS = [
   { value: 90, label: '90 天' },
 ] as const
 
-function ErrorDistribution(props: { readonly detail: MonitorDetail }) {
+interface ErrorDistributionProps {
+  readonly detail: MonitorDetail
+}
+
+function ErrorDistribution(props: ErrorDistributionProps) {
   const { errors } = props.detail
   const maximum = Math.max(1, ...errors.map((item) => item.count))
 
@@ -109,10 +113,8 @@ function ErrorDistribution(props: { readonly detail: MonitorDetail }) {
   )
 }
 
-export function MonitorDetailPage({
-  search,
-  data,
-}: WebRouteComponentProps<'detail', MonitorDetailSearch, MonitorDetail>) {
+export function MonitorDetailPage(props: WebRouteComponentProps<'detail', MonitorDetailSearch, MonitorDetail>) {
+  const { search, data } = props
   const { monitorId } = search
   const { toaster } = useCore()
   const navigate = useNavigate()

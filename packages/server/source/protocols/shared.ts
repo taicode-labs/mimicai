@@ -8,6 +8,31 @@ import type {
   ProtocolPlanCorrelation,
 } from './types'
 
+interface UsageNumbersInput {
+  readonly inputUnits?: number
+  readonly outputUnits?: number
+  readonly totalUnits?: number
+}
+
+interface RequestPathInput {
+  readonly recordedPath?: string | null
+}
+
+interface StreamRequestedInput {
+  readonly body: unknown
+  readonly headers: Record<string, string | string[] | undefined>
+}
+
+interface RequestSessionIdInput {
+  readonly body: unknown
+  readonly headers?: Record<string, string | string[] | undefined>
+}
+
+interface FallbackPromptInput {
+  readonly prompt: string | null
+  readonly index: number
+}
+
 export const BASELINE_HEADER = 'x-mimicai-baseline'
 export const MIMICAI_PLAN_HEADER = 'x-mimicai-plan-id'
 export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
@@ -53,11 +78,7 @@ export function numberField(source: Record<string, unknown> | null, ...keys: str
   return undefined
 }
 
-export function usageFromNumbers(input: {
-  readonly inputUnits?: number
-  readonly outputUnits?: number
-  readonly totalUnits?: number
-}): Usage | null {
+export function usageFromNumbers(input: UsageNumbersInput): Usage | null {
   if (
     input.inputUnits === undefined
     && input.outputUnits === undefined
@@ -81,10 +102,7 @@ export function syntheticUsage(requestText: string): Usage {
   }
 }
 
-export function headerValue(
-  headers: Record<string, string | string[] | undefined> | undefined,
-  name: string,
-): string | undefined {
+export function headerValue(headers: Record<string, string | string[] | undefined> | undefined, name: string): string | undefined {
   if (headers === undefined) return undefined
   for (const [key, value] of Object.entries(headers)) {
     if (key.toLowerCase() !== name) continue
@@ -142,9 +160,7 @@ export function standardPathVariants(path: string): readonly string[] {
   return stripped === normalized ? [normalized] : [normalized, stripped]
 }
 
-export function requestPath(input: {
-  readonly recordedPath?: string | null
-}, fallback: string): string {
+export function requestPath(input: RequestPathInput, fallback: string): string {
   const recorded = input.recordedPath?.trim()
   return recorded === undefined || recorded === '' ? fallback : recorded
 }
@@ -165,10 +181,7 @@ export function sseResponse(events: readonly SseEvent[]): BaselineResponse {
   }
 }
 
-export function streamIsRequested(input: {
-  readonly body: unknown
-  readonly headers: Record<string, string | string[] | undefined>
-}): boolean {
+export function streamIsRequested(input: StreamRequestedInput): boolean {
   if (isRecord(input.body) && typeof input.body.stream === 'boolean') return input.body.stream
   return acceptsEventStream(input.headers)
 }
@@ -177,10 +190,7 @@ export function modelFromRequest(body: unknown): string | null {
   return isRecord(body) ? stringField(body, 'model') : null
 }
 
-export function requestSessionId(input: {
-  readonly body: unknown
-  readonly headers?: Record<string, string | string[] | undefined>
-}): string | null {
+export function requestSessionId(input: RequestSessionIdInput): string | null {
   const fromHeader = headerValue(input.headers, 'x-mimicai-session')
     ?? headerValue(input.headers, 'x-session-id')
     ?? headerValue(input.headers, 'x-conversation-id')
@@ -277,13 +287,10 @@ export function withGeminiModel(path: string, model: string, streaming: boolean)
   return query === undefined ? normalized : `${normalized}?${query}`
 }
 
-export function fallbackPrompt(input: { readonly prompt: string | null; readonly index: number }): string {
+export function fallbackPrompt(input: FallbackPromptInput): string {
   return input.prompt?.trim() || `mimicai benchmark #${input.index + 1}`
 }
 
-export function mergeParsedUsage(
-  current: Usage | null,
-  next: Usage | null,
-): Usage | null {
+export function mergeParsedUsage(current: Usage | null, next: Usage | null): Usage | null {
   return mergeUsage(current, next)
 }

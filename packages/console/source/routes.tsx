@@ -22,7 +22,11 @@ import { mimicai } from '@root/services/mimicai'
 
 import type { ReactNode } from 'react'
 
-function ManageRouteLayout(props: { readonly children?: ReactNode }) {
+interface ManageRouteLayoutProps {
+  readonly children?: ReactNode
+}
+
+function ManageRouteLayout(props: ManageRouteLayoutProps) {
   return <ManageLayout>{props.children}</ManageLayout>
 }
 

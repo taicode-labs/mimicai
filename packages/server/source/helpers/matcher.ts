@@ -104,11 +104,7 @@ export interface MatchResult {
  * 请求的模型、流式语义、文本、会话与路径变体全部由协议适配器解释；
  * 公共匹配器只负责排序和筛选。
  */
-export function findMatch(
-  entries: readonly IndexedEntry[],
-  request: MatchRequest,
-  options: MatchOptions,
-): MatchResult | null {
+export function findMatch(entries: readonly IndexedEntry[], request: MatchRequest, options: MatchOptions): MatchResult | null {
   const protocolId = options.protocol ?? inferProtocolAdapterFromPath(request.path)?.descriptor.id
   const adapter = protocolId === undefined ? null : getProtocolAdapter(protocolId)
   if (adapter === null) return null

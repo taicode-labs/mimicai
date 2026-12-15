@@ -84,11 +84,7 @@ function filteredHeaders(headers: Record<string, string> | undefined): Record<st
  * 「生成阶段时长 = outputUnits / generationSpeed」。首个内容单元落在延迟点，
  * 其后的分片按剩余权重铺开，收尾帧落在生成阶段结束点。
  */
-export function scheduleEvents(
-  events: readonly SseEvent[],
-  timing: TimingResolution,
-  weightOf: (event: SseEvent) => number,
-): PlannedEvent[] {
+export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolution, weightOf: (event: SseEvent) => number): PlannedEvent[] {
   if (events.length === 0) return []
 
   const weights = events.map(weightOf)

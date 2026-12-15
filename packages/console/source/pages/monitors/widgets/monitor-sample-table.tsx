@@ -261,7 +261,7 @@ function sampleColumns(
   ]
 }
 
-function SampleTable(props: {
+interface SampleTableProps {
   readonly rows: readonly MonitorSample[]
   readonly totalCount: number
   readonly storageKey: string
@@ -269,7 +269,9 @@ function SampleTable(props: {
   readonly baselineMode: boolean
   readonly emptyDescription: string
   readonly labels: MeasurementLabels
-}) {
+}
+
+function SampleTable(props: SampleTableProps) {
   const columns = sampleColumns(props.baselineMode, props.labels)
   return (
     <DataTable
@@ -290,11 +292,13 @@ function SampleTable(props: {
   )
 }
 
-export function MonitorSampleTable(props: {
+interface MonitorSampleTableProps {
   readonly detail: MonitorDetail
   readonly labels: MeasurementLabels
   readonly refreshing: boolean
-}) {
+}
+
+export function MonitorSampleTable(props: MonitorSampleTableProps) {
   const { detail, labels, refreshing } = props
   const formal = latestSamples(detail.samples.filter((sample) => sample.kind === 'test'))
   const baseline = latestSamples(detail.baselineSamples)

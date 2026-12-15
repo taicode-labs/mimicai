@@ -23,27 +23,7 @@ const BASELINE_PREVIEW_LIMIT = 200
 const WARMUP_PREVIEW_LIMIT = 100
 const PHASE_ORDER = { baseline: 0, warmup: 1, test: 2 } as const
 
-function expectedOf(config: RunConfig): {
-  readonly latencyMs: number
-  readonly generationSpeed: number
-  readonly turbo: boolean
-  readonly turboRequestsPerStage: number
-} {
-  return {
-    latencyMs: config.expectedLatencyMs,
-    generationSpeed: config.expectedGenerationSpeed,
-    turbo: config.turbo,
-    turboRequestsPerStage: config.requestsPerStage,
-  }
-}
-
-function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null
-}
-
-function requestView(row: {
+interface RequestViewSource {
   id: string
   runId: string
   sequence: number
@@ -74,7 +54,62 @@ function requestView(row: {
   concurrency?: number | null
   errorCode: string | null
   details: Prisma.JsonValue | null
-}, phase: 'baseline' | 'warmup' | 'test'): TestRunRequestView {
+}
+
+interface PhaseRow {
+  phase: string
+}
+
+interface PhaseCounts {
+  requestCount: number
+  formalRequestCount: number
+  baselineRequestCount: number
+  warmupRequestCount: number
+}
+
+interface RunRequestGroup {
+  runId: string
+  _count: { _all: number }
+}
+
+interface RunViewSource {
+  id: string
+  taskId: string | null
+  taskName: string
+  gatewayId: string | null
+  gatewayName: string
+  trigger: RunTrigger
+  status: RunStatus
+  startedTime: Date | null
+  finishedTime: Date | null
+  config: Prisma.JsonValue
+  errorMessage: string | null
+  createdTime: Date
+}
+
+type RunExportInput = RunExportBody & { readonly runId: string }
+
+function expectedOf(config: RunConfig): {
+  readonly latencyMs: number
+  readonly generationSpeed: number
+  readonly turbo: boolean
+  readonly turboRequestsPerStage: number
+} {
+  return {
+    latencyMs: config.expectedLatencyMs,
+    generationSpeed: config.expectedGenerationSpeed,
+    turbo: config.turbo,
+    turboRequestsPerStage: config.requestsPerStage,
+  }
+}
+
+function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
+function requestView(row: RequestViewSource, phase: 'baseline' | 'warmup' | 'test'): TestRunRequestView {
   return {
     ...row,
     phase,
@@ -95,12 +130,7 @@ function requestView(row: {
   }
 }
 
-function phaseCounts(rows: readonly { phase: string }[]): {
-  requestCount: number
-  formalRequestCount: number
-  baselineRequestCount: number
-  warmupRequestCount: number
-} {
+function phaseCounts(rows: readonly PhaseRow[]): PhaseCounts {
   const baselineRequestCount = rows.filter((row) => row.phase === 'baseline').length
   const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
   const formalRequestCount = rows.filter((row) => row.phase === 'test').length
@@ -474,10 +504,7 @@ export function createReportService(db: Database) {
       baselineRequestCount: number
       warmupRequestCount: number
     }>()
-    const apply = (
-      group: { runId: string; _count: { _all: number } },
-      field: 'baselineRequestCount' | 'warmupRequestCount' | 'formalRequestCount',
-    ) => {
+    const apply = (group: RunRequestGroup, field: 'baselineRequestCount' | 'warmupRequestCount' | 'formalRequestCount') => {
       const counts = result.get(group.runId) ?? {
         requestCount: 0,
         formalRequestCount: 0,
@@ -495,29 +522,7 @@ export function createReportService(db: Database) {
     return result
   }
 
-  function viewOf(
-    run: {
-      id: string
-      taskId: string | null
-      taskName: string
-      gatewayId: string | null
-      gatewayName: string
-      trigger: RunTrigger
-      status: RunStatus
-      startedTime: Date | null
-      finishedTime: Date | null
-      config: Prisma.JsonValue
-      errorMessage: string | null
-      createdTime: Date
-    },
-    summary: RunSummaryMetrics,
-    counts: {
-      requestCount: number
-      formalRequestCount: number
-      baselineRequestCount: number
-      warmupRequestCount: number
-    },
-  ): TestRunView {
+  function viewOf(run: RunViewSource, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunView {
     return {
       id: run.id,
       taskId: run.taskId,
@@ -652,7 +657,7 @@ export function createReportService(db: Database) {
     ]
   }
 
-  async function exportRun(body: RunExportBody & { runId: string }): Promise<{
+  async function exportRun(body: RunExportInput): Promise<{
     filename: string
     contentType: string
     content: string

@@ -105,11 +105,7 @@ describe('planned replay data plane', () => {
     })
   }
 
-  async function sendPlanned(
-    planId: string,
-    body: unknown = REQUEST_BODY,
-    extraHeaders: Record<string, string> = {},
-  ) {
+  async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, extraHeaders: Record<string, string> = {}) {
     return await fetch(`${baseUrl}${REQUEST_PATH}?cassette=${CASSETTE_NAME}`, {
       method: 'POST',
       headers: {

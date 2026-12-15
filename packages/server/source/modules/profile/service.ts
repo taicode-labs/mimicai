@@ -30,7 +30,7 @@ export type UpsertTimingProfileBody = z.infer<typeof UpsertTimingProfileBodySche
 
 export type ProfileService = ReturnType<typeof createProfileService>
 
-function toView(row: {
+interface TimingProfileRow {
   id: string
   name: string
   description: string | null
@@ -40,7 +40,11 @@ function toView(row: {
   generationSpeedJitter: number
   createdTime: Date
   updatedTime: Date
-}): TimingProfileView {
+}
+
+type UpsertTimingProfileInput = UpsertTimingProfileBody & { readonly name: string }
+
+function toView(row: TimingProfileRow): TimingProfileView {
   return {
     ...row,
     createdTime: row.createdTime.toISOString(),
@@ -76,7 +80,7 @@ export function createProfileService(db: Database) {
     return row
   }
 
-  async function upsert(body: UpsertTimingProfileBody & { name: string }): Promise<TimingProfileView> {
+  async function upsert(body: UpsertTimingProfileInput): Promise<TimingProfileView> {
     const row = await db.timingProfile.upsert({
       where: { name: body.name },
       update: {

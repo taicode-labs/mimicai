@@ -62,11 +62,7 @@ const FLOW_SERVICE_CLASS = [
 const FLOW_CANVAS_WIDTH = 958
 const FLOW_CANVAS_HEIGHT = 182
 
-function weightedAverage(
-  monitors: readonly MonitorView[],
-  value: (monitor: MonitorView) => number | null,
-  weight: (monitor: MonitorView) => number,
-): number | null {
+function weightedAverage(monitors: readonly MonitorView[], value: (monitor: MonitorView) => number | null, weight: (monitor: MonitorView) => number): number | null {
   let sum = 0
   let totalWeight = 0
   for (const monitor of monitors) {
@@ -79,10 +75,12 @@ function weightedAverage(
   return totalWeight === 0 ? null : sum / totalWeight
 }
 
-function FlowCountBadge(props: {
+interface FlowCountBadgeProps {
   readonly value: ReactNode
   readonly emphasized?: boolean
-}) {
+}
+
+function FlowCountBadge(props: FlowCountBadgeProps) {
   return (
     <span
       className={`flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded px-1 text-xs leading-none font-medium tabular-nums ${
@@ -96,13 +94,15 @@ function FlowCountBadge(props: {
   )
 }
 
-function FlowInputNode(props: {
+interface FlowInputNodeProps {
   readonly to: string
   readonly title: string
   readonly count: ReactNode
   readonly emphasized?: boolean
   readonly className?: string
-}) {
+}
+
+function FlowInputNode(props: FlowInputNodeProps) {
   return (
     <div className={`${FLOW_NODE_FRAME_CLASS}${props.className ? ` ${props.className}` : ''}`}>
       <RouterNavigationLink to={props.to} className={FLOW_NODE_CLASS}>
@@ -119,10 +119,12 @@ function FlowInputNode(props: {
   )
 }
 
-function FlowStatusPill(props: {
+interface FlowStatusPillProps {
   readonly ready: boolean
   readonly children: ReactNode
-}) {
+}
+
+function FlowStatusPill(props: FlowStatusPillProps) {
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1.5 rounded-full bg-card px-2 py-0.5 text-xs leading-4 font-medium whitespace-nowrap shadow-[0_0_0_1px_var(--cf-line-overlay)] ${
@@ -137,13 +139,15 @@ function FlowStatusPill(props: {
   )
 }
 
-function FlowGatewayNode(props: {
+interface FlowGatewayNodeProps {
   readonly loaded: boolean
   readonly gatewayCount: number
   readonly endpointCount: number
   readonly configuredCount: number
   readonly className?: string
-}) {
+}
+
+function FlowGatewayNode(props: FlowGatewayNodeProps) {
   const hasEndpoints = props.loaded && props.endpointCount > 0
   const hasCredentials = props.loaded
     && props.gatewayCount > 0
@@ -207,12 +211,14 @@ function FlowGatewayNode(props: {
   )
 }
 
-function FlowOutputNode(props: {
+interface FlowOutputNodeProps {
   readonly loaded: boolean
   readonly reportCount: number
   readonly latestReport: TestRunView | null
   readonly className?: string
-}) {
+}
+
+function FlowOutputNode(props: FlowOutputNodeProps) {
   return (
     <div
       className={`w-full rounded-xl border border-(--cf-line-overlay-strong) bg-(--cf-canvas-elevated) p-1 pb-0${
@@ -282,10 +288,12 @@ function formatRelativeTime(value: string | null | undefined): string {
   return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
 }
 
-function SectionLink(props: {
+interface SectionLinkProps {
   readonly to: string
   readonly children: ReactNode
-}) {
+}
+
+function SectionLink(props: SectionLinkProps) {
   return (
     <RouterNavigationLink
       to={props.to}
@@ -297,10 +305,12 @@ function SectionLink(props: {
   )
 }
 
-function PrimaryLink(props: {
+interface PrimaryLinkProps {
   readonly to: string
   readonly children: ReactNode
-}) {
+}
+
+function PrimaryLink(props: PrimaryLinkProps) {
   return (
     <RouterNavigationLink
       to={props.to}
@@ -312,11 +322,13 @@ function PrimaryLink(props: {
   )
 }
 
-function OverviewMetric(props: {
+interface OverviewMetricProps {
   readonly label: string
   readonly value: ReactNode
   readonly detail?: ReactNode
-}) {
+}
+
+function OverviewMetric(props: OverviewMetricProps) {
   return (
     <div className="min-w-0 bg-card px-4 py-3.5">
       <dt className="truncate text-ui-2xs font-medium text-muted-foreground">
@@ -336,12 +348,14 @@ function OverviewMetric(props: {
   )
 }
 
-function OverviewStatusCell(props: {
+interface OverviewStatusCellProps {
   readonly label: string
   readonly value: ReactNode
   readonly detail: ReactNode
   readonly status?: ReactNode
-}) {
+}
+
+function OverviewStatusCell(props: OverviewStatusCellProps) {
   return (
     <div className="min-w-0 bg-card px-4 py-3">
       <dt className="text-ui-2xs font-medium text-muted-foreground">{props.label}</dt>
@@ -360,7 +374,7 @@ function OverviewStatusCell(props: {
   )
 }
 
-function OverviewStatusStrip(props: {
+interface OverviewStatusStripProps {
   readonly gatewayCount: number
   readonly endpointCount: number
   readonly runningCount: number
@@ -369,7 +383,9 @@ function OverviewStatusStrip(props: {
   readonly monitorCount: number
   readonly attentionMonitorCount: number
   readonly latestReport: TestRunView | null
-}) {
+}
+
+function OverviewStatusStrip(props: OverviewStatusStripProps) {
   return (
     <SurfaceCard bare padding="none" aria-label="运行状态">
       <dl className="grid grid-cols-1 gap-px bg-(--cf-line) sm:grid-cols-2 xl:grid-cols-4">
@@ -412,11 +428,13 @@ function OverviewStatusStrip(props: {
   )
 }
 
-function RecentRunsCard(props: {
+interface RecentRunsCardProps {
   readonly runs: readonly TestRunView[]
   readonly protocols: readonly DatasetProtocol[]
   readonly loaded: boolean
-}) {
+}
+
+function RecentRunsCard(props: RecentRunsCardProps) {
   const protocolById = new Map(props.protocols.map((protocol) => [protocol.id, protocol]))
   const labelsOf = (run: TestRunView) => measurementLabels(
     protocolById.get(run.config.protocol),
@@ -606,13 +624,15 @@ function monitorAttentionRank(monitor: MonitorView): number {
   return 3
 }
 
-function MonitorHealthCard(props: {
+interface MonitorHealthCardProps {
   readonly monitors: readonly MonitorView[]
   readonly loaded: boolean
   readonly successCount: number
   readonly sampleTotal: number
   readonly gatewayLatencyAverage: number | null
-}) {
+}
+
+function MonitorHealthCard(props: MonitorHealthCardProps) {
   const enabledMonitors = props.monitors.filter((monitor) => monitor.enabled)
   const visibleMonitors = [...props.monitors]
     .sort((left, right) => {
@@ -756,11 +776,13 @@ function MonitorHealthCard(props: {
   )
 }
 
-function OnboardingCard(props: {
+interface OnboardingCardProps {
   readonly gatewayComplete: boolean
   readonly dataComplete: boolean
   readonly validationComplete: boolean
-}) {
+}
+
+function OnboardingCard(props: OnboardingCardProps) {
   const steps = [
     {
       title: '接入被测网关',

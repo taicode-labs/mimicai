@@ -110,10 +110,7 @@ function studentTCritical95(degreesOfFreedom: number): number {
  * 对独立方差分量之和构造均值的 95% t 置信区间。
  * 延迟归因传入“正式请求残差”和“基础样本”两个分量；速度损失只传前者。
  */
-export function meanConfidenceInterval(
-  estimate: number,
-  components: readonly VarianceComponent[],
-): MeanConfidenceInterval | null {
+export function meanConfidenceInterval(estimate: number, components: readonly VarianceComponent[]): MeanConfidenceInterval | null {
   if (!Number.isFinite(estimate) || components.length === 0) return null
   const squaredStandardErrors: number[] = []
   let totalDegreesOfFreedom = 0

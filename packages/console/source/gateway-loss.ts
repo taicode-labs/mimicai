@@ -12,10 +12,7 @@ export interface GatewayTimingSample {
  *
  * 实测速度高于模拟基准时视为没有折损，避免正常抖动被展示成负损耗。
  */
-export function speedLossRatio(
-  actual: number | null | undefined,
-  expected: number | null | undefined,
-): number | null {
+export function speedLossRatio(actual: number | null | undefined, expected: number | null | undefined): number | null {
   if (
     actual === null
     || actual === undefined

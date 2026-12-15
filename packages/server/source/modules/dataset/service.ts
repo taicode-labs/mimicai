@@ -57,10 +57,7 @@ interface RemoteState {
   error: string | null
 }
 
-function toEntries(
-  rawDatasets: DatasetCatalogFile['datasets'],
-  origin: CatalogEntry['origin'],
-): CatalogEntry[] {
+function toEntries(rawDatasets: DatasetCatalogFile['datasets'], origin: CatalogEntry['origin']): CatalogEntry[] {
   return rawDatasets.map((raw) => ({
     id: raw.id,
     name: raw.name,
@@ -183,11 +180,7 @@ async function fetchJson(url: URL): Promise<unknown> {
   return JSON.parse(buffer.toString('utf8')) as unknown
 }
 
-export function createDatasetService(
-  dataDir: string,
-  officialDatasetUrl: string | null,
-  cassettes: CassetteService,
-) {
+export function createDatasetService(dataDir: string, officialDatasetUrl: string | null, cassettes: CassetteService) {
   let resolvedDir: Promise<string> | null = null
   let remote: RemoteState = { entries: [], fetchedAt: null, error: null }
   let refreshInFlight: Promise<RemoteState> | null = null

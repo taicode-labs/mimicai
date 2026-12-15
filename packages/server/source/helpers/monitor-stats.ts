@@ -73,10 +73,7 @@ const BUCKET_SIZES = [
   7 * DAY_MS,
 ] as const
 
-function numericValues(
-  rows: readonly MonitorSampleMetricRow[],
-  pick: (row: MonitorSampleMetricRow) => number | null,
-): number[] {
+function numericValues(rows: readonly MonitorSampleMetricRow[], pick: (row: MonitorSampleMetricRow) => number | null): number[] {
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
@@ -132,11 +129,7 @@ export function monitorBucketSizeMs(windowMs: number): number {
   return BUCKET_SIZES.find((size) => size >= targetSize) ?? BUCKET_SIZES[BUCKET_SIZES.length - 1]
 }
 
-export function buildMonitorBuckets(
-  rows: readonly MonitorSampleMetricRow[],
-  windowStart: Date,
-  windowEnd: Date,
-): MonitorBucketMetrics[] {
+export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], windowStart: Date, windowEnd: Date): MonitorBucketMetrics[] {
   const windowMs = Math.max(1, windowEnd.getTime() - windowStart.getTime())
   const bucketMs = monitorBucketSizeMs(windowMs)
   let cursor = Math.floor(windowStart.getTime() / bucketMs) * bucketMs

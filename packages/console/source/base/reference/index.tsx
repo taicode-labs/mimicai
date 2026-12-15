@@ -22,7 +22,16 @@ export function protocolLabel(protocol: string): string {
   return PROTOCOL_LABELS[protocol] ?? protocol
 }
 
-function ProtocolBrandIcon(props: { readonly protocol: string }) {
+interface ProtocolBrandIconProps {
+  readonly protocol: string
+}
+
+interface ProtocolIconBadgeProps {
+  readonly protocol: string
+  readonly className: string
+}
+
+function ProtocolBrandIcon(props: ProtocolBrandIconProps) {
   const path = PROTOCOL_ICON_PATHS[props.protocol]
   if (path === undefined) return null
   return (
@@ -37,10 +46,7 @@ function ProtocolBrandIcon(props: { readonly protocol: string }) {
   )
 }
 
-function ProtocolIconBadge(props: {
-  readonly protocol: string
-  readonly className: string
-}) {
+function ProtocolIconBadge(props: ProtocolIconBadgeProps) {
   return (
     <span
       className={`inline-flex shrink-0 items-center justify-center rounded-full ${getReferenceTagToneClassName(props.protocol)} ${props.className}`}

@@ -119,6 +119,49 @@ interface ResolvedReplaySuccess {
 
 type ResolvedReplay = ResolvedReplaySuccess | ReplayFailure
 
+interface ReplayFailureInput {
+  readonly requestId: string
+  readonly path: string
+  readonly protocol: string | null
+  readonly status: number
+  readonly code: string
+  readonly message: string
+  readonly model: string | null
+  readonly streaming: boolean
+}
+
+interface PlanClaimFailureDetails {
+  readonly requestId: string
+  readonly protocol: string
+  readonly model: string | null
+  readonly streaming: boolean
+  readonly code: string
+}
+
+interface WithPlanHeadersInput {
+  readonly planId: string | null
+  readonly calibrated: boolean
+}
+
+interface ReplayServiceRuntime {
+  defaultLatencyMs: number
+  defaultGenerationSpeed: number
+  onMiss: 'error' | 'nearest'
+  matchThreshold: number
+}
+
+interface ResolveReplayOptions {
+  readonly requestId: string
+  readonly seed: string | null
+  readonly timingOverrides?: TimingOptions
+}
+
+interface CompletePlanInput {
+  readonly planId: string
+  readonly ok: boolean
+  readonly failureCode?: string
+}
+
 function header(headers: ReplayBeginInput['headers'], name: string): string | undefined {
   const value = headers[name] ?? headers[name.toLowerCase()]
   return Array.isArray(value) ? value[0] : value
@@ -155,16 +198,7 @@ function errorBody(code: string, message: string): string {
   })
 }
 
-function failure(input: {
-  readonly requestId: string
-  readonly path: string
-  readonly protocol: string | null
-  readonly status: number
-  readonly code: string
-  readonly message: string
-  readonly model: string | null
-  readonly streaming: boolean
-}): ReplayFailure {
+function failure(input: ReplayFailureInput): ReplayFailure {
   return {
     ok: false,
     requestId: input.requestId,
@@ -183,16 +217,7 @@ function failure(input: {
   }
 }
 
-function planClaimFailure(
-  input: ReplayBeginInput,
-  details: {
-    readonly requestId: string
-    readonly protocol: string
-    readonly model: string | null
-    readonly streaming: boolean
-    readonly code: string
-  },
-): ReplayFailure {
+function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDetails): ReplayFailure {
   const status = details.code === 'PLAN_NOT_FOUND'
     ? 404
     : details.code === 'PLAN_EXPIRED'
@@ -218,11 +243,7 @@ function planClaimFailure(
   })
 }
 
-function requestBinding(
-  input: ReplayBeginInput,
-  protocol: string,
-  streaming: boolean,
-): SimulationRequestBinding {
+function requestBinding(input: ReplayBeginInput, protocol: string, streaming: boolean): SimulationRequestBinding {
   return {
     protocol,
     method: input.method.toUpperCase(),
@@ -243,13 +264,7 @@ function simulationTiming(resolved: ResolvedReplaySuccess): SimulationPlanTiming
   }
 }
 
-function withPlanHeaders(
-  plan: ReplayPlan,
-  input: {
-    readonly planId: string | null
-    readonly calibrated: boolean
-  },
-): ReplayPlan {
+function withPlanHeaders(plan: ReplayPlan, input: WithPlanHeadersInput): ReplayPlan {
   return {
     ...plan,
     headers: {
@@ -260,10 +275,7 @@ function withPlanHeaders(
   }
 }
 
-function claimedPlanResponse(
-  input: ReplayBeginInput,
-  plan: SimulationPlan<ReplayPlanPayload>,
-): ReplaySuccess {
+function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>): ReplaySuccess {
   const payload = plan.payload
   return {
     ok: true,
@@ -279,27 +291,11 @@ function claimedPlanResponse(
   }
 }
 
-export function createReplayService(
-  runtime: {
-    defaultLatencyMs: number
-    defaultGenerationSpeed: number
-    onMiss: 'error' | 'nearest'
-    matchThreshold: number
-  },
-  cassettes: CassetteService,
-  profiles: ProfileService,
-) {
+export function createReplayService(runtime: ReplayServiceRuntime, cassettes: CassetteService, profiles: ProfileService) {
   const cursors = new Map<string, number>()
   const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
 
-  async function resolveReplay(
-    input: ReplayBeginInput,
-    options: {
-      readonly requestId: string
-      readonly seed: string | null
-      readonly timingOverrides?: TimingOptions
-    },
-  ): Promise<ResolvedReplay> {
+  async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
     const { requestId, seed, timingOverrides } = options
     const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
     const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
@@ -644,11 +640,7 @@ export function createReplayService(
     }
   }
 
-  function completePlan(input: {
-    readonly planId: string
-    readonly ok: boolean
-    readonly failureCode?: string
-  }): boolean {
+  function completePlan(input: CompletePlanInput): boolean {
     return planRegistry.complete({
       id: input.planId,
       ok: input.ok,

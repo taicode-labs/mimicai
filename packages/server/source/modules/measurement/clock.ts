@@ -7,6 +7,11 @@ import type {
   MonotonicInstant,
 } from './types'
 
+interface AnchoredMonotonicClockInput {
+  readonly monotonicNowMs: () => number
+  readonly epochNowMs: () => number
+}
+
 function assertFiniteMilliseconds(value: number, label: string): number {
   if (!Number.isFinite(value)) {
     throw new RangeError(`${label}必须是有限毫秒数`)
@@ -14,10 +19,7 @@ function assertFiniteMilliseconds(value: number, label: string): number {
   return value
 }
 
-export function createAnchoredMonotonicClock(input: {
-  readonly monotonicNowMs: () => number
-  readonly epochNowMs: () => number
-}): MonotonicClock {
+export function createAnchoredMonotonicClock(input: AnchoredMonotonicClockInput): MonotonicClock {
   const initialMonotonic = assertFiniteMilliseconds(
     input.monotonicNowMs(),
     '单调时钟读数',
@@ -58,10 +60,7 @@ export function createSystemMonotonicClock(): MonotonicClock {
  * 用同一时钟上的两个单调 instant 求持续时间。若调用方传入逆序读数，
  * 返回零时长并显式标记 regressed，避免静默制造负耗时事实。
  */
-export function elapsedMonotonic(
-  started: MonotonicInstant,
-  finished: MonotonicInstant,
-): MonotonicDuration {
+export function elapsedMonotonic(started: MonotonicInstant, finished: MonotonicInstant): MonotonicDuration {
   const delta = finished.monotonicMs - started.monotonicMs
   if (delta < 0) {
     return { durationMs: 0, regressed: true }

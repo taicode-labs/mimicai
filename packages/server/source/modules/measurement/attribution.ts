@@ -27,6 +27,12 @@ interface ReasonCollector {
   values(): ValidityReason[]
 }
 
+interface DurationEstimateInput {
+  readonly values: readonly number[]
+  readonly baselineValues: readonly number[]
+  readonly baselineMean: number | null
+}
+
 function createReasonCollector(): ReasonCollector {
   const reasons = new Map<string, ValidityReason>()
   return {
@@ -43,10 +49,7 @@ function createReasonCollector(): ReasonCollector {
   }
 }
 
-function observationIssues(
-  observation: FormalObservation | BaselineObservation,
-  reasons: ReasonCollector,
-): void {
+function observationIssues(observation: FormalObservation | BaselineObservation, reasons: ReasonCollector): void {
   for (const issue of observation.issues ?? []) {
     reasons.add(issue)
   }
@@ -56,10 +59,7 @@ function hasErrorIssue(observation: FormalObservation | BaselineObservation): bo
   return (observation.issues ?? []).some((issue) => issue.severity === 'error')
 }
 
-function usableBaselineSamples(
-  baseline: readonly BaselineObservation[],
-  reasons: ReasonCollector,
-): number[] {
+function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons: ReasonCollector): number[] {
   const values: number[] = []
   for (const observation of baseline) {
     if (!observation.ok) {
@@ -91,10 +91,7 @@ function usableBaselineSamples(
   return values
 }
 
-function usableFormalObservations(
-  formal: readonly FormalObservation[],
-  reasons: ReasonCollector,
-): FormalObservation[] {
+function usableFormalObservations(formal: readonly FormalObservation[], reasons: ReasonCollector): FormalObservation[] {
   const values: FormalObservation[] = []
   for (const observation of formal) {
     observationIssues(observation, reasons)
@@ -112,11 +109,7 @@ function usableFormalObservations(
   return values
 }
 
-function createDurationEstimate(input: {
-  readonly values: readonly number[]
-  readonly baselineValues: readonly number[]
-  readonly baselineMean: number | null
-}): DurationEstimate | null {
+function createDurationEstimate(input: DurationEstimateInput): DurationEstimate | null {
   if (input.values.length === 0 || input.baselineMean === null) return null
   const summary = summarizeSamples(input.values)
   const baselineSummary = summarizeSamples(input.baselineValues)
@@ -168,10 +161,7 @@ function createRatioEstimate(values: readonly number[]): RatioEstimate | null {
   }
 }
 
-function speedLossValues(
-  observations: readonly FormalObservation[],
-  metric: SpeedMetric,
-): number[] {
+function speedLossValues(observations: readonly FormalObservation[], metric: SpeedMetric): number[] {
   const values: number[] = []
   for (const observation of observations) {
     const observed = metric === 'generation'

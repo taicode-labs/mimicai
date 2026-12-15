@@ -2,11 +2,7 @@ import { createHash } from 'node:crypto'
 
 const MAX_DEPTH = 128
 
-function serialize(
-  value: unknown,
-  seen: Set<object>,
-  depth: number,
-): string {
+function serialize(value: unknown, seen: Set<object>, depth: number): string {
   if (depth > MAX_DEPTH) {
     throw new RangeError('JSON 值嵌套层级超过限制')
   }

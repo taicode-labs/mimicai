@@ -24,10 +24,7 @@ const FALLBACK_MEASUREMENT: MeasurementLabels = {
  * 数据库只保存中立的计量数值，具体单位与延迟语义由协议适配器描述。
  * 协议尚未加载时回退到中性标签，避免把 Token 等供应商术语写进通用 UI。
  */
-export function measurementLabels(
-  protocol: Pick<DatasetProtocol, 'measurement'> | null | undefined,
-  streaming: boolean,
-): MeasurementLabels {
+export function measurementLabels(protocol: Pick<DatasetProtocol, 'measurement'> | null | undefined, streaming: boolean): MeasurementLabels {
   if (protocol === null || protocol === undefined) return FALLBACK_MEASUREMENT
   const { usageUnit, usageLabel, latencyLabel, streamingLatencyLabel } = protocol.measurement
   return {

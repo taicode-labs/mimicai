@@ -48,7 +48,7 @@ function headerRecord(value: Prisma.JsonValue | null): Record<string, string> | 
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, String(item)]))
 }
 
-function toReplayEntry(row: {
+interface ReplayEntrySource {
   id: string
   cassetteId: string
   sequence: number
@@ -66,7 +66,28 @@ function toReplayEntry(row: {
   timing: Prisma.JsonValue | null
   tags: string[]
   cassette: { name: string; protocol: string; version: string }
-}): ReplayEntry {
+}
+
+interface CassetteSummarySource {
+  id: string
+  name: string
+  description: string | null
+  source: 'builtin' | 'official' | 'upload' | null
+  protocol: string
+  version: string
+  sha256: string | null
+  requestPath: string | null
+  requestBytes: number
+  responseBytes: number
+  entryCount: number
+  models: string[]
+  createdTime: Date
+  updatedTime: Date
+}
+
+type CassetteMatchOptions = Omit<MatchOptions, 'threshold' | 'onMiss'> & { threshold: number; onMiss: 'error' | 'nearest' }
+
+function toReplayEntry(row: ReplayEntrySource): ReplayEntry {
   const stream = Array.isArray(row.responseStream) ? row.responseStream as unknown as SseEvent[] : undefined
   const response: RecordedResponse = {
     status: row.responseStatus,
@@ -114,22 +135,7 @@ function enrichEntry(adapter: ProtocolAdapter, entry: ParsedEntry): ParsedEntry 
   }
 }
 
-function summary(row: {
-  id: string
-  name: string
-  description: string | null
-  source: 'builtin' | 'official' | 'upload' | null
-  protocol: string
-  version: string
-  sha256: string | null
-  requestPath: string | null
-  requestBytes: number
-  responseBytes: number
-  entryCount: number
-  models: string[]
-  createdTime: Date
-  updatedTime: Date
-}): CassetteSummary {
+function summary(row: CassetteSummarySource): CassetteSummary {
   return {
     id: row.id,
     name: row.name,
@@ -361,7 +367,7 @@ export function createCassetteService(db: Database) {
     return true
   }
 
-  function match(request: MatchRequest, options: Omit<MatchOptions, 'threshold' | 'onMiss'> & { threshold: number; onMiss: 'error' | 'nearest' }): MatchResult | null {
+  function match(request: MatchRequest, options: CassetteMatchOptions): MatchResult | null {
     return findMatch(index, request, options)
   }
 
