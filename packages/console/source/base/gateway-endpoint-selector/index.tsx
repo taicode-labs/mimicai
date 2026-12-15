@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   Field,
   Label,
@@ -12,6 +11,7 @@ import {
   NativeSelectOption,
 } from '@taicode/common-web/ui'
 
+import { ProtocolReference } from '@root/base/reference'
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
 
 interface GatewayEndpointSelectorProps {
@@ -108,9 +108,14 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
         <Alert variant="muted">
           <AlertDescription>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="outline">
-                {selectedProtocol?.title ?? selectedEndpoint.protocol}
-              </Badge>
+              <ProtocolReference
+                protocol={selectedEndpoint.protocol}
+                label={selectedProtocol?.title}
+                description="本次测试使用的协议入口"
+                fields={[
+                  { label: '网关入口', value: selectedEndpoint.baseUrl, mono: true },
+                ]}
+              />
               <span className="min-w-0 flex-1 break-all font-mono text-ui-xs">
                 {selectedEndpoint.baseUrl}
               </span>

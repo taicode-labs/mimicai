@@ -8,7 +8,6 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -711,12 +710,16 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 <Alert variant="muted">
                   <AlertDescription>
                     <div className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求预览</div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <Badge variant="outline">POST</Badge>
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                      <span className="shrink-0 font-mono text-ui-xs font-semibold text-foreground">
+                        POST
+                      </span>
                       <code className="min-w-0 flex-1 break-all font-mono text-ui-xs text-foreground">
                         {selectedEndpoint?.baseUrl ?? '选择网关入口后显示地址'}
                       </code>
-                      <Badge variant={streaming ? 'info' : 'secondary'}>{streaming ? 'SSE' : 'JSON'}</Badge>
+                      <span className="shrink-0 text-ui-xs text-muted-foreground">
+                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
+                      </span>
                     </div>
                     <p className="mt-2 text-ui-xs text-muted-foreground">
                       具体路径、请求体与鉴权头由 {selectedProtocol?.title ?? '当前协议'} 的代码适配器生成。

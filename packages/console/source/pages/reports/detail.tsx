@@ -53,7 +53,6 @@ import {
 import {
   Alert,
   AlertDescription,
-  Badge,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -279,21 +278,30 @@ function FailureCodeList(props: FailureCodeListProps) {
   if (props.groups.length === 0) return null
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+    <ul
+      aria-label="失败错误分组"
+      className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"
+    >
       {props.groups.slice(0, 4).map((group) => (
-        <Badge key={group.code} variant="danger" className="max-w-64">
-          <code className="min-w-0 truncate font-mono">{group.code}</code>
-          <span className="shrink-0 font-mono font-semibold tabular-nums">
+        <li
+          key={group.code}
+          className="inline-flex min-w-0 max-w-64 items-baseline gap-1.5 text-ui-xs"
+          title={`${group.code} · ${group.count} 次`}
+        >
+          <code className="min-w-0 truncate font-mono text-foreground">
+            {group.code}
+          </code>
+          <span className="shrink-0 font-mono text-ui-2xs font-semibold text-destructive tabular-nums">
             {group.count}
           </span>
-        </Badge>
+        </li>
       ))}
       {props.groups.length > 4 ? (
-        <span className="text-ui-2xs text-muted-foreground">
+        <li className="text-ui-2xs text-muted-foreground">
           另有 {props.groups.length - 4} 类
-        </span>
+        </li>
       ) : null}
-    </div>
+    </ul>
   )
 }
 

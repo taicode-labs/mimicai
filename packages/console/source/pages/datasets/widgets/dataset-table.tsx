@@ -11,7 +11,6 @@ import {
 import { DatasetReference, ProtocolReference } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import { formatBytes } from '@taicode/common-base/format'
 
@@ -351,9 +350,12 @@ export function DatasetTable(props: DatasetTableProps) {
       cell: (row) => row.tags.length === 0
         ? <span className="text-muted-foreground">—</span>
         : (
-            <div className="flex max-w-[200px] flex-wrap gap-1">
-              {row.tags.map((tag) => <Badge key={tag} variant="outline">{tag}</Badge>)}
-            </div>
+            <span
+              className="block max-w-[200px] truncate text-ui-xs"
+              title={row.tags.join('、')}
+            >
+              {row.tags.join('、')}
+            </span>
           ),
     },
     {

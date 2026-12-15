@@ -14,7 +14,7 @@ import {
 import { useServiceState } from '@taicode/common-web/core'
 import { StatusText, SurfaceCard } from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
-import { Alert, AlertDescription, AlertTitle, Badge, Button } from '@taicode/common-web/ui'
+import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
 import {
   formatRelativeTime as formatRelativeTimeLabel,
 } from '@taicode/common-base/datetime'
@@ -505,7 +505,9 @@ function RecentRunsCard(props: RecentRunsCardProps) {
                     {runStatusLabel(focusRun.status)}
                   </StatusText>
                   {focusRun.summary.turbo?.enabled ? (
-                    <Badge variant="warning">Turbo</Badge>
+                    <span className="text-ui-2xs font-medium text-muted-foreground">
+                      Turbo 阶梯
+                    </span>
                   ) : null}
                   <span className="text-ui-2xs text-muted-foreground">
                     {runTriggerLabel(focusRun.trigger)}
