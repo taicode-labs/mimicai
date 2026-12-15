@@ -418,16 +418,16 @@ curl -N "http://localhost:8451/v1/chat/completions?cassette=openai-chat-demo&lat
 
 测试任务按以下顺序执行：
 
-1. 预热批次存在时，先执行一次同协议基础探测，再执行预热请求；
-2. 每个正式批次开始前执行一次同协议基础探测；
+1. 存在预热请求时先执行预热，预热不单独采集基础探测；
+2. 每个非空正式批次开始前执行配置数量的同协议基础探测；
 3. turbo 每一级并发就是一个批次，因此每一级开始前都会重新探测；
-4. 基础探测、预热与正式请求分别写入三张事实表。
+4. 基础探测、预热、正式请求与监控样本统一写入 `Observation`，流式时间线写入 `ObservationEvent`，归因快照写入版本化 `AnalysisResult`。
 
-任务运行前创建不可变 `TestRun` 快照。网关名称、网关地址、协议、模型、请求内容、负载与期望节奏会写入 `config`，但 API Key 不进入快照。后续修改或删除任务及网关不会改写已有报告。
+任务运行前创建引用不可变 `ExperimentSpec` 的 `ExperimentRun`，并固化实际执行环境与摘要。网关入口、模型、请求内容、负载、时延与期望节奏都随规格版本保存，但 API Key 不进入规格或环境快照。后续修改或删除任务及网关不会改写已有报告。
 
 ### 基础延迟校正
 
-`baselineRequests > 0` 时，每个非空预热或正式批次开始前执行 `baselineRequests` 次同协议探测。探测复用正式请求的路径、模型、鉴权、流式方式和请求形状，通过 `x-mimicai-baseline: 1` 要求模拟上游尽快返回合法最小响应。
+`baselineRequests > 0` 时，每个非空正式批次开始前执行 `baselineRequests` 次同协议探测。探测复用正式请求的路径、模型、鉴权、流式方式和请求形状，通过 `x-mimicai-baseline: 1` 要求模拟上游尽快返回合法最小响应。基础探测与正式请求通过稳定实验单元键绑定同一 `ExperimentUnit`。
 
 归因器先按阶段、并发、连接模式、协议、方法、路径、流式方式与请求形状摘要划分实验单元，再只使用同一单元内的基础探测与正式请求计算：
 
@@ -473,7 +473,7 @@ Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该�
 
 ### 实时报告与导出
 
-- 每次请求完成后按基础探测、预热、正式压测分别写入原始事实，报告使用同一套 `analyzeObservations` 结果按需聚合，不等待任务结束。
+- 每次请求完成后写入统一 `Observation` 以及需要的 `ObservationEvent`，报告使用同一套 `analyzeObservations` 结果实时归因并刷新版本化 `AnalysisResult`，不等待任务结束。
 - 运行中详情页每 2 秒静默刷新状态与逐请求数据。
 - 从任务列表运行后自动进入对应报告页。
 - 报告详情提供「导出报告」下拉菜单：Markdown 摘要或完整 CSV 原始数据。
@@ -488,7 +488,7 @@ Turbo 仅改变正式批次的并发级数；每一级开始前都会执行该�
 | 流量形态 | 固定并发或 Turbo 阶梯并发负载 | 固定间隔均匀单请求 |
 | 生命周期 | 一次运行生成报告 | 启用后持续采样，可随时停用 |
 | 统计范围 | 单个运行 | 最近 `n` 天滚动窗口 |
-| 基线策略 | 每个预热或正式批次前执行 `baselineRequests` 次匹配探测 | 每个采样批次前执行 `baselineRequests` 次匹配探测 |
+| 基线策略 | 每个非空正式批次前执行 `baselineRequests` 次匹配探测，预热不采集 | 每个采样批次前执行 `baselineRequests` 次匹配探测 |
 
 调度规则：
 
@@ -615,14 +615,16 @@ MimicAI 的服务端按职责拆分：
 - `modules/replay`：模拟上游数据面与 `x-mimicai-baseline` 即时响应；
 - `modules/execution`：统一 `ExecutionTarget`、不可变模拟计划请求、任务请求执行、基础探测与原始指标采集；
 - `modules/measurement`：单调时钟、样本统计、置信区间与带符号归因核心；
+- `modules/observation`：统一观测事实、流式事件、实验单元与分析快照持久化；
 - `modules/simulation`：不可变 `SimulationPlan`、完整性校验与一次性计划注册表；
+- `modules/experiment`：版本化 `ExperimentSpec` 与实验规格持久化边界；
 - `modules/task`、`modules/runner`：任务定义、Cron 调度、运行快照、并发执行与逐请求落库；
 - `modules/monitor`：持续监控定义、固定网格调度、滚动窗口统计与留存清理；
 - `modules/report`：实时聚合、报告详情、Markdown 与 CSV 导出；
 - `protocols`：协议描述与唯一注册表 `BUILTIN_ADAPTERS`；
 - `stores`：Prisma 数据库客户端、种子与数据访问边界。
 
-数据库以 `Gateway`、`GatewayEndpoint`、`Cassette`、`CassetteEntry`、`TimingProfile` 表示稳定配置，以 `TestTask`、`TestRun` 及基础探测、预热、正式压测三张事实表表示单次执行，以 `Monitor` 及基础、正式两类样本表表示持续监控。不同业务用途的数据分表保存，服务层合并后保持统一 API 视图。任务与监控通过 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 建立外键关系，名称只用于视图展示和运行快照；有限状态使用数据库枚举，时间统一为 `TIMESTAMPTZ(3)`。协议由入口 ID 指向代码中登记的 `ProtocolAdapter`，任务与监控不保存协议参数或自由路径；跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
+数据库以 `Dataset`、`DatasetRevision`、`DatasetEntry`、`TimingPreset`、`Gateway`、`GatewayEndpoint` 表示稳定配置与不可变数据版本，以 `ExperimentSpec` 固化完整实验语义。`TestTask` 与 `Monitor` 只引用实验规格，`ExperimentRun` 保存单次运行及其环境快照，`ExperimentUnit` 建立基础探测与正式请求的可比单元。基础探测、预热、正式请求和持续监控统一写入 `Observation`，流式时间线写入 `ObservationEvent`，归因结果写入带 `methodologyVersion` 与 `inputDigest` 的 `AnalysisResult`。原始事实不保存归因派生字段，毫秒在数据库、API 与计算链路中保持浮点精度。协议由入口 ID 指向代码中登记的 `ProtocolAdapter`，任务与监控不保存协议参数或自由路径；跨协议事实字段统一使用延迟、生成速度与吞吐速度语义。
 
 更完整的领域边界、调度语义、数据库演进规则与逐项需求矩阵见 [`docs/architecture.md`](docs/architecture.md)。
 
