@@ -30,6 +30,11 @@ import {
 
 import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
 import {
+  EXPERIMENT_STEP_CLASS_NAME,
+  useExperimentSteps,
+  type ExperimentStep,
+} from '@root/base/experiment-steps'
+import {
   defaultGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
@@ -101,52 +106,49 @@ const EMPTY_MONITOR: MonitorFormValues = {
   enabled: true,
 }
 
-const MONITOR_STEPS = [
+const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'basic',
     label: '基础',
     title: '监控基础信息',
     description: '为持续监控命名并说明适用环境，便于在列表和趋势页中快速识别。',
+    fields: ['name', 'description'],
   },
   {
     key: 'gateway',
     label: '网关',
     title: '目标网关与请求',
     description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
+    fields: ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
   },
   {
     key: 'request',
     label: '请求',
     title: '请求内容与期望指标',
     description: '选择测试数据或通用 Prompt，并设定 MimicAI 要模拟的延迟与生成速度。',
+    fields: [
+      'cassetteId',
+      'prompt',
+      'timingProfileId',
+      'expectedLatencyMs',
+      'expectedLatencyJitter',
+      'expectedGenerationSpeed',
+      'expectedGenerationSpeedJitter',
+    ],
   },
   {
     key: 'cadence',
     label: '节奏',
     title: '采样节奏与基线',
     description: '设置均匀采样间隔、滚动统计窗口和逐批基础探测策略。',
+    fields: [
+      'intervalMs',
+      'windowDays',
+      'timeoutMs',
+      'baselineRequests',
+      'enabled',
+    ],
   },
-] as const
-
-const STEP_FIELDS: readonly (readonly (keyof MonitorFormValues)[])[] = [
-  ['name', 'description'],
-  ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
-  [
-    'cassetteId',
-    'prompt',
-    'timingProfileId',
-    'expectedLatencyMs',
-    'expectedLatencyJitter',
-    'expectedGenerationSpeed',
-    'expectedGenerationSpeedJitter',
-  ],
-  [
-    'intervalMs',
-    'windowDays',
-    'timeoutMs',
-    'baselineRequests',
-    'enabled',
-  ],
 ]
 
 interface MonitorFormDialogProps {
@@ -288,9 +290,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     onManageGateways,
   } = props
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [step, setStep] = useState(0)
-  const [completedSteps, setCompletedSteps] = useState<readonly number[]>([])
   const form = useForm<MonitorFormValues>({ defaultValues: EMPTY_MONITOR })
+  const steps = useExperimentSteps(form, MONITOR_STEPS)
+  const resetSteps = steps.reset
   // 详情轮询会替换 monitor 对象；只在弹窗打开或切换编辑目标时初始化一次。
   const initializationKey = useRef<string | null>(null)
   const modelField = form.register('model', {
@@ -309,13 +311,12 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       return
     }
     const nextKey = monitor === null
-      ? `create:${gateways.length}:${protocols.length}`
+      ? 'create'
       : `edit:${monitor.id}`
     if (initializationKey.current === nextKey) return
     initializationKey.current = nextKey
     setSubmitError(null)
-    setStep(0)
-    setCompletedSteps([])
+    resetSteps()
     if (monitor !== null) {
       form.reset(toFormValues(monitor))
       return
@@ -330,28 +331,14 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       gatewayEndpointId: initialEndpoint?.id ?? '',
       model: initialModel,
     })
-  }, [form, gateways, monitor, open, protocols])
-
-  useEffect(() => {
-    const subscription = form.watch((_nextValues, info) => {
-      if (info.name === undefined) return
-      const changedStep = STEP_FIELDS.findIndex((fields) => (
-        fields.includes(info.name as keyof MonitorFormValues)
-      ))
-      if (changedStep < 0) return
-      setCompletedSteps((current) => {
-        if (!current.some((index) => index >= changedStep)) return current
-        return current.filter((index) => index < changedStep)
-      })
-    })
-    return () => subscription.unsubscribe()
-  }, [form])
+  }, [form, gateways, monitor, open, protocols, resetSteps])
 
   const values = form.watch()
   const errors = form.formState.errors
   const editing = monitor !== null
-  const lastStep = MONITOR_STEPS.length - 1
-  const currentStep = MONITOR_STEPS[step] ?? MONITOR_STEPS[0]
+  const step = steps.current
+  const lastStep = steps.last
+  const currentStep = steps.currentStep
   const gatewayEndpointId = values.gatewayEndpointId
   const cassetteId = values.cassetteId
   const timingProfileId = values.timingProfileId
@@ -455,41 +442,24 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   }
 
   function openStep(index: number) {
-    if (index < 0 || index > lastStep) return
     setSubmitError(null)
-    setStep(index)
+    void steps.select(index)
   }
 
   async function goNext() {
-    const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
-    if (!valid) return
-    setCompletedSteps((current) => current.includes(step)
-      ? current
-      : [...current, step].sort((left, right) => left - right))
-    openStep(step + 1)
+    setSubmitError(null)
+    await steps.next()
   }
 
   function goBack() {
     if (step === 0) return
     setSubmitError(null)
-    setStep(step - 1)
+    steps.previous()
   }
 
   async function submitForm() {
     setSubmitError(null)
-    const valid = await form.trigger()
-    if (!valid) {
-      const firstInvalidStep = STEP_FIELDS.findIndex((fields) => (
-        fields.some((field) => form.getFieldState(field).invalid)
-      ))
-      if (firstInvalidStep >= 0) {
-        setStep(firstInvalidStep)
-        window.setTimeout(() => {
-          void form.trigger([...STEP_FIELDS[firstInvalidStep]], { shouldFocus: true })
-        }, 0)
-      }
-      return
-    }
+    if (!await steps.validateAll()) return
 
     try {
       await onSubmit(buildMonitorBody(form.getValues()))
@@ -527,9 +497,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
         <Step
           aria-label="实时监控配置步骤"
+          className={EXPERIMENT_STEP_CLASS_NAME}
           steps={MONITOR_STEPS}
           current={step}
-          completed={completedSteps}
+          completed={steps.completed}
           onSelect={openStep}
         />
 

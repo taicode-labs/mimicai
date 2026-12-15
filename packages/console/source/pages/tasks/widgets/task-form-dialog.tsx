@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useForm } from 'react-hook-form'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
@@ -29,6 +29,11 @@ import {
 } from '@taicode/common-web/ui'
 
 import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
+import {
+  EXPERIMENT_STEP_CLASS_NAME,
+  useExperimentSteps,
+  type ExperimentStep,
+} from '@root/base/experiment-steps'
 import {
   defaultGatewayEndpoint,
   validateInteger,
@@ -111,53 +116,57 @@ const EMPTY_TASK: TaskFormValues = {
   enabled: true,
 }
 
-const TASK_STEPS = [
+const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
   {
     key: 'basic',
     label: '基础',
     title: '任务基础信息',
     description: '为任务命名并补充说明，后续可以在任务列表和测试报告中快速辨认。',
+    fields: ['name', 'description'],
   },
   {
     key: 'gateway',
     label: '网关',
     title: '目标网关',
     description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
+    fields: ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
   },
   {
     key: 'request',
     label: '请求',
     title: '请求内容与时延',
     description: '选择测试数据或通用 Prompt，并设定期望的延迟与速度。',
+    fields: [
+      'cassetteId',
+      'prompt',
+      'timingProfileId',
+      'expectedLatencyMs',
+      'expectedLatencyJitter',
+      'expectedGenerationSpeed',
+      'expectedGenerationSpeedJitter',
+    ],
   },
   {
     key: 'load',
     label: '负载',
     title: '负载与基线',
     description: '控制请求规模，并设置每个请求批次前的基础延迟探测。',
+    fields: [
+      'concurrency',
+      'turbo',
+      'requestsPerStage',
+      'warmupRequests',
+      'timeoutMs',
+      'baselineRequests',
+    ],
   },
   {
     key: 'schedule',
     label: '调度',
     title: '调度与确认',
     description: '选择任务触发方式与状态，提交前核对关键配置。',
+    fields: ['mode', 'cron', 'runAt', 'enabled'],
   },
-] as const
-
-const STEP_FIELDS: readonly (readonly (keyof TaskFormValues)[])[] = [
-  ['name', 'description'],
-  ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
-  [
-    'cassetteId',
-    'prompt',
-    'timingProfileId',
-    'expectedLatencyMs',
-    'expectedLatencyJitter',
-    'expectedGenerationSpeed',
-    'expectedGenerationSpeedJitter',
-  ],
-  ['concurrency', 'turbo', 'requestsPerStage', 'warmupRequests', 'timeoutMs', 'baselineRequests'],
-  ['mode', 'cron', 'runAt', 'enabled'],
 ]
 
 interface TaskFormDialogProps {
@@ -348,11 +357,13 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     onManageGateways,
   } = props
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [step, setStep] = useState(0)
-  const [completedSteps, setCompletedSteps] = useState<readonly number[]>([])
   const form = useForm<TaskFormValues>({
     defaultValues: EMPTY_TASK,
   })
+  const steps = useExperimentSteps(form, TASK_STEPS)
+  const resetSteps = steps.reset
+  // 后台刷新列表时不能重置用户正在填写的步骤和字段。
+  const initializationKey = useRef<string | null>(null)
   const modelField = form.register('model', {
     validate: (value) => value.trim() !== '' || '模型不能为空',
   })
@@ -364,10 +375,19 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   })
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initializationKey.current = null
+      return
+    }
+    const nextKey = task !== null
+      ? `edit:${task.id}`
+      : template !== null
+        ? `copy:${template.id}`
+        : 'create'
+    if (initializationKey.current === nextKey) return
+    initializationKey.current = nextKey
     setSubmitError(null)
-    setStep(0)
-    setCompletedSteps([])
+    resetSteps()
     if (task !== null) {
       form.reset(toFormValues(task))
       return
@@ -386,29 +406,15 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       gatewayEndpointId: initialEndpoint?.id ?? '',
       model: initialModel,
     })
-  }, [form, gateways, open, protocols, task, template])
-
-  useEffect(() => {
-    const subscription = form.watch((_nextValues, info) => {
-      if (info.name === undefined) return
-      const changedStep = STEP_FIELDS.findIndex((fields) => (
-        fields.includes(info.name as keyof TaskFormValues)
-      ))
-      if (changedStep < 0) return
-      setCompletedSteps((current) => {
-        if (!current.some((index) => index >= changedStep)) return current
-        return current.filter((index) => index < changedStep)
-      })
-    })
-    return () => subscription.unsubscribe()
-  }, [form])
+  }, [form, gateways, open, protocols, resetSteps, task, template])
 
   const values = form.watch()
   const errors = form.formState.errors
   const editing = task !== null
   const copying = template !== null
-  const lastStep = TASK_STEPS.length - 1
-  const currentStep = TASK_STEPS[step] ?? TASK_STEPS[0]
+  const step = steps.current
+  const lastStep = steps.last
+  const currentStep = steps.currentStep
   const gatewayEndpointId = values.gatewayEndpointId
   const cassetteId = values.cassetteId
   const timingProfileId = values.timingProfileId
@@ -522,41 +528,24 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   }
 
   function openStep(index: number) {
-    if (index === step || index < 0 || index > lastStep) return
     setSubmitError(null)
-    setStep(index)
+    void steps.select(index)
   }
 
   async function goNext() {
-    const valid = await form.trigger([...STEP_FIELDS[step]], { shouldFocus: true })
-    if (!valid) return
-    setCompletedSteps((current) => current.includes(step)
-      ? current
-      : [...current, step].sort((left, right) => left - right))
-    openStep(step + 1)
+    setSubmitError(null)
+    await steps.next()
   }
 
   function goBack() {
     if (step === 0) return
     setSubmitError(null)
-    setStep(step - 1)
+    steps.previous()
   }
 
   async function submitForm() {
     setSubmitError(null)
-    const valid = await form.trigger()
-    if (!valid) {
-      const firstInvalidStep = STEP_FIELDS.findIndex((fields) => (
-        fields.some((field) => form.getFieldState(field).invalid)
-      ))
-      if (firstInvalidStep >= 0) {
-        setStep(firstInvalidStep)
-        window.setTimeout(() => {
-          void form.trigger([...STEP_FIELDS[firstInvalidStep]], { shouldFocus: true })
-        }, 0)
-      }
-      return
-    }
+    if (!await steps.validateAll()) return
 
     try {
       await onSubmit(buildTaskBody(form.getValues()))
@@ -597,9 +586,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
         <Step
           aria-label="任务配置步骤"
+          className={EXPERIMENT_STEP_CLASS_NAME}
           steps={TASK_STEPS}
           current={step}
-          completed={completedSteps}
+          completed={steps.completed}
           onSelect={openStep}
         />
 
