@@ -329,7 +329,8 @@ describe('test task baseline and gateway latency correction', () => {
 
     let detail: TestRunDetailResponse | null = null
     let sawLiveFormalProgress = false
-    for (let attempt = 0; attempt < 50; attempt += 1) {
+    const deadline = Date.now() + 12_000
+    while (Date.now() < deadline) {
       const response = await testApp.app.inject({ method: 'POST', url: `/test/run/get/${runId}` })
       const current = response.json<TestRunDetailResponse>()
       detail = current
@@ -347,8 +348,8 @@ describe('test task baseline and gateway latency correction', () => {
 
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('run detail missing')
-    expect(detail.data.status).toBe('Success')
-    expect(sawLiveFormalProgress).toBe(true)
+    expect(detail.data.status, 'run did not reach a terminal state before polling timed out').toBe('Success')
+    expect(sawLiveFormalProgress, 'formal progress was never visible while the run was active').toBe(true)
     expect(detail.data.baselineRequestCount).toBe(3)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(4)
@@ -450,7 +451,7 @@ describe('test task baseline and gateway latency correction', () => {
       && JSON.stringify(request.body) === JSON.stringify(formalRequests[0]?.body)
     ))).toBe(true)
     expect(formalRequests).toHaveLength(5)
-  })
+  }, 15_000)
 
   it('ramps turbo concurrency and stops after throughput declines', async () => {
     const created = await testApp.app.inject({

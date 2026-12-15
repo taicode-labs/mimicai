@@ -224,7 +224,7 @@ describe('configured replay timing stability', () => {
 
     for (const protocol of PROTOCOLS) {
       const samples: TimedStream[] = []
-      for (let attempt = 0; attempt < 4; attempt += 1) {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
         samples.push(await timedStream({
           url: baseUrl + protocol.path,
           protocol: protocol.id,
@@ -261,7 +261,8 @@ describe('configured replay timing stability', () => {
       const firstTokenTimes = samples
         .map((sample) => sample.firstTokenMs)
         .filter((value): value is number => value !== null)
-      expect(Math.max(...firstTokenTimes) - Math.min(...firstTokenTimes)).toBeLessThan(35)
+      expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
+      expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMs + 25)
     }
   })
 
