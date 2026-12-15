@@ -642,7 +642,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       aria-label="流式响应"
                     />
                     <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                      {streaming ? 'SSE 流式，首个内容单元计入 TTFT' : 'JSON 非流式，总耗时包含生成阶段'}
+                      {streaming ? 'SSE 流式，响应延迟记录至首个内容单元' : 'JSON 非流式，响应延迟记录至完整响应'}
                     </span>
                   </div>
                   <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
@@ -915,10 +915,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                           checked === true ? '1' : '0',
                           { shouldDirty: true },
                         )}
-                        aria-label="每批请求前执行基础探测"
+                        aria-label="批次开始前执行基础探测"
                       />
                       <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {values.baselineRequests !== '0' ? '每批请求前探测一次' : '不执行基础探测'}
+                        {values.baselineRequests !== '0' ? '批次开始前探测一次' : '不执行基础探测'}
                       </span>
                     </div>
                     <p className="text-ui-xs text-muted-foreground">
@@ -1012,7 +1012,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         <dd className="mt-0.5 text-ui-xs text-foreground">
                           {baselineDisabled
                             ? '不执行基础探测'
-                            : '每批请求前探测一次'}
+                            : '批次开始前探测一次'}
                         </dd>
                       </div>
                       <div className="min-w-0">

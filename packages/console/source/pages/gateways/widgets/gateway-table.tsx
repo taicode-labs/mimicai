@@ -5,9 +5,8 @@ import {
   GatewayProtocolsReference,
   GatewayReference,
 } from '@root/base/reference'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
@@ -46,17 +45,20 @@ export function GatewayTable(props: GatewayTableProps) {
               },
             ]}
           />
-          {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
+          {row.builtIn ? (
+            <span className="shrink-0 text-ui-2xs text-muted-foreground">内置</span>
+          ) : null}
         </div>
       ),
     },
     {
       key: 'endpoints',
       header: '支持的协议',
-      minWidth: 150,
+      minWidth: 230,
       sortValue: (row) => row.endpoints.map((item) => item.protocol).join(','),
       cell: (row) => (
         <GatewayProtocolsReference
+          protocols={protocols}
           endpoints={[...row.endpoints]
             .sort((left, right) => (
               (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
@@ -71,7 +73,7 @@ export function GatewayTable(props: GatewayTableProps) {
       minWidth: 170,
       sortValue: (row) => row.defaultModel ?? '',
       cell: (row) => row.defaultModel === null ? (
-        <Badge variant="outline">未配置</Badge>
+        <span className="text-ui-xs text-muted-foreground">未配置</span>
       ) : (
         <span
           className="block max-w-[180px] truncate font-mono text-ui-xs text-foreground/80"
@@ -87,9 +89,9 @@ export function GatewayTable(props: GatewayTableProps) {
       minWidth: 108,
       sortValue: (row) => row.apiKeySet ? '1' : '0',
       cell: (row) => (
-        <Badge variant={row.apiKeySet ? 'success' : 'default'}>
+        <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
           {row.apiKeySet ? '已配置' : '未配置'}
-        </Badge>
+        </StatusText>
       ),
     },
     {

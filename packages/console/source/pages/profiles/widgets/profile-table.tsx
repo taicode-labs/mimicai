@@ -34,7 +34,7 @@ export function ProfileTable(props: ProfileTableProps) {
           fields={[
             ...(row.description ? [{ label: '说明', value: row.description }] : []),
             { label: '延迟', value: formatMs(row.latencyMs) },
-            { label: '生成速率', value: row.generationSpeed.toFixed(1) },
+            { label: '生成速度', value: row.generationSpeed.toFixed(1) },
             { label: '实际单位', value: '由目标协议决定' },
             { label: '延迟抖动', value: formatPercent(row.latencyJitter) },
             { label: '速度抖动', value: formatPercent(row.generationSpeedJitter) },
@@ -58,7 +58,7 @@ export function ProfileTable(props: ProfileTableProps) {
     },
     {
       key: 'speed',
-      header: '生成速率',
+      header: '生成速度',
       align: 'right',
       minWidth: 126,
       sortValue: (row) => row.generationSpeed,

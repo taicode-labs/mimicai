@@ -4,7 +4,6 @@ import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/dat
 import { GatewayReference } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatMs,
@@ -50,7 +49,7 @@ export function ReportTable(props: ReportTableProps) {
             {row.taskName}
           </span>
           {row.config.turbo === true ? (
-            <Badge variant="warning" className="shrink-0">Turbo</Badge>
+            <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">Turbo</span>
           ) : null}
         </div>
       ),
@@ -61,9 +60,9 @@ export function ReportTable(props: ReportTableProps) {
       minWidth: 88,
       sortValue: (row) => row.trigger,
       cell: (row) => (
-        <Badge variant={row.trigger.toLocaleLowerCase() === 'manual' ? 'default' : 'info'}>
+        <span className="text-ui-xs text-foreground">
           {runTriggerLabel(row.trigger)}
-        </Badge>
+        </span>
       ),
     },
     {
@@ -130,7 +129,7 @@ export function ReportTable(props: ReportTableProps) {
             detail={speedLoss === null
               ? undefined
               : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.summary.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            title="速度折损 = max(0, 1 − 实测平均生成速度 / 模拟基准速度)"
+            title="根据模拟基准速度与实测平均生成速度计算"
             detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.expectedGenerationSpeed, labels.speedUnit)}`}
           />
         )

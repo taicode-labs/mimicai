@@ -5,11 +5,11 @@ import {
   GatewayReference,
   ProfileReference,
   ProtocolReference,
+  RequestDefinitionReference,
 } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
 import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
-import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatDuration,
@@ -64,9 +64,15 @@ export function TaskTable(props: TaskTableProps) {
       cell: (row) => (
         <div className="flex min-w-0 max-w-[230px] items-center gap-1.5">
           <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
-          {row.builtIn ? <Badge variant="info" className="shrink-0">内置</Badge> : null}
-          {row.turbo ? <Badge variant="warning" className="shrink-0">Turbo</Badge> : null}
-          {row.enabled ? null : <Badge variant="outline" className="shrink-0">已停用</Badge>}
+          {row.builtIn ? (
+            <span className="shrink-0 text-ui-2xs text-muted-foreground">内置</span>
+          ) : null}
+          {row.turbo ? (
+            <span className="shrink-0 font-mono text-ui-2xs text-muted-foreground">Turbo</span>
+          ) : null}
+          {row.enabled ? null : (
+            <StatusText tone="neutral" className="shrink-0 text-ui-xs">已停用</StatusText>
+          )}
         </div>
       ),
     },
@@ -76,9 +82,9 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 92,
       sortValue: (row) => row.mode,
       cell: (row) => (
-        <Badge variant={row.mode === 'cron' ? 'info' : row.mode === 'once' ? 'outline' : 'default'}>
+        <span className="text-ui-xs text-foreground">
           {taskModeLabel(row.mode)}
-        </Badge>
+        </span>
       ),
     },
     {
@@ -112,7 +118,7 @@ export function TaskTable(props: TaskTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 184,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -120,7 +126,6 @@ export function TaskTable(props: TaskTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={protocol?.title}
-            iconOnly
             fields={[
               { label: '请求路径', value: row.path, mono: true },
               { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -131,45 +136,19 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'request',
-      header: '请求配置',
-      minWidth: 104,
+      header: '请求内容',
+      minWidth: 260,
       sortValue: (row) => `${row.protocol}:${row.model}:${row.cassetteName ?? ''}`,
-      cell: (row) => {
-        const requestDefinition = JSON.stringify({
-          model: row.model,
-          stream: row.streaming,
-          prompt: row.prompt,
-          cassette: row.cassetteName,
-        }, null, 2)
-        return (
-          <ReferenceTag
-            neutral
-            mono
-            aria-label={`查看 ${row.name} 的请求配置`}
-            className="h-7 border border-border/70 px-2 transition-colors hover:border-foreground/20 hover:bg-background"
-            detail={{
-              title: row.model,
-              description: '当前任务的模型与请求参数',
-              widthClassName: 'w-96',
-              fields: [
-                { label: '请求路径', value: row.path, mono: true },
-                { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-                { label: '测试数据', value: row.cassetteName ?? '通用 Prompt', mono: row.cassetteName !== null },
-              ],
-              content: (
-                <div>
-                  <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
-                  <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
-                    {requestDefinition}
-                  </pre>
-                </div>
-              ),
-            }}
-          >
-            {'{...}'}
-          </ReferenceTag>
-        )
-      },
+      cell: (row) => (
+        <RequestDefinitionReference
+          ariaLabel={`查看 ${row.name} 的请求内容`}
+          model={row.model}
+          streaming={row.streaming}
+          path={row.path}
+          prompt={row.prompt}
+          cassetteName={row.cassetteName}
+        />
+      ),
     },
     {
       key: 'profile',
@@ -329,8 +308,8 @@ export function TaskTable(props: TaskTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.baselineRequests,
       cell: (row) => (
-        <span className="block max-w-[180px] truncate text-ui-xs" title="每批请求前发送一次同协议探测">
-          {row.baselineRequests > 0 ? '每批请求前探测' : '未启用探测'}
+        <span className="block max-w-[180px] truncate text-ui-xs" title="每个批次开始前发送一次同协议探测">
+          {row.baselineRequests > 0 ? '批次前执行探测' : '未启用探测'}
         </span>
       ),
     },

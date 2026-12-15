@@ -11,10 +11,10 @@ import {
   GatewayReference,
   ProfileReference,
   ProtocolReference,
+  RequestDefinitionReference,
 } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
-import { ReferenceTag } from '@taicode/common-web/components/reference-tag'
 import { Switch } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import {
@@ -103,7 +103,7 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 184,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -111,7 +111,6 @@ export function MonitorTable(props: MonitorTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={protocol?.title}
-            iconOnly
             fields={[
               { label: '请求路径', value: row.path, mono: true },
               { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -122,51 +121,20 @@ export function MonitorTable(props: MonitorTableProps) {
     },
     {
       key: 'request',
-      header: '请求配置',
-      minWidth: 112,
+      header: '请求内容',
+      minWidth: 260,
       defaultHidden: true,
       sortValue: (row) => `${row.model}:${row.cassetteName ?? ''}`,
-      cell: (row) => {
-        const requestDefinition = JSON.stringify({
-          model: row.model,
-          stream: row.streaming,
-          prompt: row.prompt,
-          cassette: row.cassetteName,
-        }, null, 2)
-        return (
-          <ReferenceTag
-            neutral
-            mono
-            aria-label={`查看监控 ${row.name} 的请求配置`}
-            className="h-7 border border-border/70 px-2 transition-colors hover:border-foreground/20 hover:bg-background"
-            detail={{
-              title: row.model,
-              description: '当前监控的模型、请求内容与参数',
-              widthClassName: 'w-96',
-              fields: [
-                { label: '模型', value: row.model, mono: true },
-                { label: '请求路径', value: row.path, mono: true },
-                { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
-                {
-                  label: '测试数据',
-                  value: row.cassetteName ?? '通用 Prompt',
-                  mono: row.cassetteName !== null,
-                },
-              ],
-              content: (
-                <div>
-                  <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
-                  <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
-                    {requestDefinition}
-                  </pre>
-                </div>
-              ),
-            }}
-          >
-            {'{...}'}
-          </ReferenceTag>
-        )
-      },
+      cell: (row) => (
+        <RequestDefinitionReference
+          ariaLabel={`查看监控 ${row.name} 的请求内容`}
+          model={row.model}
+          streaming={row.streaming}
+          path={row.path}
+          prompt={row.prompt}
+          cassetteName={row.cassetteName}
+        />
+      ),
     },
     {
       key: 'profile',
@@ -282,7 +250,7 @@ export function MonitorTable(props: MonitorTableProps) {
             detail={speedLoss === null
               ? undefined
               : `${formatNumber(row.summary.generationSpeedAvg, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            title="速度折损 = max(0, 1 − 实测平均生成速度 / 模拟基准速度)"
+            title="根据模拟基准速度与实测平均生成速度计算"
             detailTitle={`实测均值 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 平均吞吐速度 ${formatSpeed(row.summary.throughputSpeedAvg, labels.speedUnit)}`}
           />
         )
@@ -320,7 +288,7 @@ export function MonitorTable(props: MonitorTableProps) {
           value={formatMs(row.baselineLatencyMs)}
           detail={row.baselineRequests === 0
             ? '未配置探测'
-            : '每批请求前探测'}
+            : '批次前执行探测'}
         />
       ),
     },

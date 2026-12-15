@@ -138,7 +138,7 @@ function sampleColumns(
           <TableMetricCell
             value={formatPercent(speedLoss)}
             detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
-            title="速度折损 = max(0, 1 − 实测生成速度 / 模拟基准速度)"
+            title="根据模拟基准速度与实测生成速度计算"
             detailTitle={`实测 ${formatSpeed(row.generationSpeed, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
           />
         )
@@ -212,14 +212,13 @@ function sampleColumns(
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 184,
       defaultHidden: true,
       sortValue: (row) => row.protocol,
       filterValue: (row) => row.protocol,
       cell: (row) => (
         <ProtocolReference
           protocol={row.protocol}
-          iconOnly
           fields={[
             { label: '请求路径', value: row.path, mono: true },
             { label: '模型', value: row.model, mono: true },

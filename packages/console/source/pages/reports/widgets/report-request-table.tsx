@@ -3,7 +3,6 @@ import { ListTreeIcon } from 'lucide-react'
 import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
-import { Badge } from '@taicode/common-web/ui'
 import { formatDate } from '@taicode/common-base/datetime'
 import {
   formatBytes,
@@ -31,10 +30,10 @@ function phaseLabel(phase: RunSample['phase']): string {
   return '正式'
 }
 
-function phaseVariant(phase: RunSample['phase']): 'info' | 'warning' | 'outline' {
+function phaseTone(phase: RunSample['phase']): 'info' | 'warning' | 'neutral' {
   if (phase === 'baseline') return 'info'
   if (phase === 'warmup') return 'warning'
-  return 'outline'
+  return 'neutral'
 }
 
 export function ReportRequestTable(props: ReportRequestTableProps) {
@@ -52,7 +51,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
           <span className="w-6 shrink-0 text-right font-mono text-ui-xs tabular-nums text-muted-foreground">
             #{row.sequence + 1}
           </span>
-          <Badge variant={phaseVariant(row.phase)}>{phaseLabel(row.phase)}</Badge>
+          <StatusText tone={phaseTone(row.phase)}>{phaseLabel(row.phase)}</StatusText>
         </div>
       ),
     },
@@ -88,7 +87,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 184,
       defaultHidden: true,
       sortValue: (row) => row.protocol ?? '',
       filterValue: (row) => row.protocol ?? '',
@@ -97,7 +96,6 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         : (
             <ProtocolReference
               protocol={row.protocol}
-              iconOnly
               fields={[
                 { label: '请求路径', value: row.path, mono: true },
                 { label: '响应方式', value: row.streaming ? 'SSE 流式' : 'JSON 非流式' },
@@ -184,7 +182,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
           <TableMetricCell
             value={formatPercent(speedLoss)}
             detail={`${formatNumber(row.generationSpeed, 1)} / ${formatNumber(row.expectedGenerationSpeed, 1)} ${props.labels.speedUnit}`}
-            title="速度折损 = max(0, 1 − 实测生成速度 / 模拟基准速度)"
+            title="根据模拟基准速度与实测生成速度计算"
             detailTitle={`实测 ${formatSpeed(row.generationSpeed, props.labels.speedUnit)} · 模拟基准 ${formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}`}
           />
         )

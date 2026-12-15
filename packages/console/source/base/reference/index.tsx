@@ -52,7 +52,7 @@ function ProtocolIconBadge(props: {
 
 interface ProtocolReferenceProps {
   readonly protocol: string
-  readonly label?: string
+  readonly label?: string | null
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
   readonly iconOnly?: boolean
@@ -110,15 +110,25 @@ interface GatewayProtocolsReferenceProps {
     readonly protocol: string
     readonly baseUrl: string
   }[]
+  readonly protocols?: readonly {
+    readonly id: string
+    readonly title: string
+  }[]
 }
 
 export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps) {
   const { endpoints } = props
-  const names = endpoints.map((endpoint) => protocolLabel(endpoint.protocol))
+  const protocolById = new Map(
+    (props.protocols ?? []).map((protocol) => [protocol.id, protocol.title]),
+  )
+  const names = endpoints.map((endpoint) => (
+    protocolById.get(endpoint.protocol) ?? protocolLabel(endpoint.protocol)
+  ))
 
   return (
     <ReferenceTag
       neutral
+      truncate
       detail={{
         title: '支持的协议',
         description: `${endpoints.length} 个协议的网关入口配置`,
@@ -133,7 +143,7 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
                 <ProtocolIconBadge protocol={endpoint.protocol} className="size-7" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-ui-xs font-medium text-foreground">
-                    {protocolLabel(endpoint.protocol)}
+                    {protocolById.get(endpoint.protocol) ?? protocolLabel(endpoint.protocol)}
                   </div>
                   <div
                     className="truncate font-mono text-ui-2xs text-muted-foreground"
@@ -148,15 +158,76 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
         ),
       }}
     >
-      <span className="inline-flex items-center gap-1">
+      <span className="inline-flex min-w-0 items-center gap-1.5">
         <span className="sr-only">支持的协议：{names.join('、')}</span>
-        {endpoints.map((endpoint) => (
+        {endpoints[0] === undefined ? (
+          <span className="text-ui-xs text-muted-foreground">未配置</span>
+        ) : (
           <ProtocolIconBadge
-            key={endpoint.protocol}
-            protocol={endpoint.protocol}
+            protocol={endpoints[0].protocol}
             className="size-5"
           />
-        ))}
+        )}
+        {names[0] === undefined ? null : (
+          <span className="min-w-0 truncate text-ui-xs">{names[0]}</span>
+        )}
+        {names.length > 1 ? (
+          <span className="shrink-0 text-ui-2xs text-muted-foreground tabular-nums">
+            +{names.length - 1}
+          </span>
+        ) : null}
+      </span>
+    </ReferenceTag>
+  )
+}
+
+interface RequestDefinitionReferenceProps {
+  readonly ariaLabel: string
+  readonly model: string
+  readonly streaming: boolean
+  readonly path: string
+  readonly prompt: string | null
+  readonly cassetteName: string | null
+}
+
+export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
+  const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
+  const cassetteLabel = props.cassetteName ?? '通用 Prompt'
+  const requestDefinition = JSON.stringify({
+    model: props.model,
+    stream: props.streaming,
+    prompt: props.prompt,
+    cassette: props.cassetteName,
+  }, null, 2)
+
+  return (
+    <ReferenceTag
+      neutral
+      truncate
+      aria-label={props.ariaLabel}
+      className="max-w-full"
+      detail={{
+        title: props.model,
+        description: '当前实验的模型、请求内容与响应参数',
+        widthClassName: 'w-96',
+        fields: [
+          { label: '模型', value: props.model, mono: true },
+          { label: '请求路径', value: props.path, mono: true },
+          { label: '响应方式', value: responseMode },
+          { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
+        ],
+        content: (
+          <div>
+            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+            <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
+              {requestDefinition}
+            </pre>
+          </div>
+        ),
+      }}
+    >
+      <span className="truncate font-mono">
+        {`${props.model} · ${cassetteLabel} · ${props.streaming ? 'SSE' : 'JSON'}`}
       </span>
     </ReferenceTag>
   )
@@ -173,9 +244,9 @@ export function CassetteReference(props: CassetteReferenceProps) {
 
   return (
     <ReferenceTag
+      neutral
       mono
       truncate
-      toneKey={name}
       detail={{
         title: name,
         description,
@@ -202,9 +273,9 @@ export function ProfileReference(props: ProfileReferenceProps) {
 
   return (
     <ReferenceTag
+      neutral
       mono
       truncate
-      toneKey={name}
       detail={{
         title: name,
         description,
@@ -231,8 +302,8 @@ export function GatewayReference(props: GatewayReferenceProps) {
 
   return (
     <ReferenceTag
+      neutral
       truncate
-      toneKey={name}
       detail={{
         title: name,
         description,
@@ -260,8 +331,8 @@ export function DatasetReference(props: DatasetReferenceProps) {
 
   return (
     <ReferenceTag
+      neutral
       truncate
-      toneKey={name}
       detail={{
         title: label ?? name,
         description,

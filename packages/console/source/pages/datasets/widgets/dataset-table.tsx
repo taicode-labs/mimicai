@@ -72,7 +72,7 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 184,
       sortValue: (row) => row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -80,7 +80,6 @@ export function DatasetTable(props: DatasetTableProps) {
           <ProtocolReference
             protocol={row.protocol}
             label={row.protocolTitle || protocol?.title}
-            iconOnly
             fields={[
               { label: '名称', value: protocol?.title ?? row.protocolTitle },
               {

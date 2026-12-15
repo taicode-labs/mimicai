@@ -164,7 +164,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
             </Field>
 
             <Field data-invalid={errors.generationSpeed !== undefined}>
-              <Label htmlFor="profile-generation-speed">生成速率（每秒协议计量数）</Label>
+              <Label htmlFor="profile-generation-speed">生成速度（每秒协议计量数）</Label>
               <Input
                 id="profile-generation-speed"
                 type="number"
@@ -181,7 +181,7 @@ export function ProfileFormDialog(props: ProfileFormDialogProps) {
                 })}
               />
               <p className="text-ui-xs text-muted-foreground">
-                实际单位由任务或监控选择的协议决定，例如 Token/s。
+                实际单位由任务或监控选择的协议声明。
               </p>
               <FieldError errors={[errors.generationSpeed]} />
             </Field>
