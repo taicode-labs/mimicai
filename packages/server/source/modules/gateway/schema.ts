@@ -69,7 +69,7 @@ export type GatewayConnectionTestBody = z.infer<typeof GatewayConnectionTestBody
 export const GatewayProbeResultSchema = z.object({
   ok: z.boolean(),
   statusCode: z.number().int().nullable(),
-  durationMs: z.number().int().nonnegative(),
+  durationMs: z.number().nonnegative(),
   message: z.string(),
 })
 

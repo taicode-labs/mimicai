@@ -389,7 +389,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         signal: AbortSignal.timeout(8_000),
       })
       const text = await response.text()
-      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      const durationMs = Math.max(0, performance.now() - started)
       if (!response.ok) {
         const detail = safeBodyExcerpt(text)
         return {
@@ -447,7 +447,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       return {
         ok: false,
         statusCode: null,
-        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        durationMs: Math.max(0, performance.now() - started),
         message: requestErrorMessage(cause),
       }
     }
@@ -487,7 +487,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         signal: AbortSignal.timeout(10_000),
       })
       const text = await response.text()
-      const durationMs = Math.max(0, Math.round(performance.now() - started))
+      const durationMs = Math.max(0, performance.now() - started)
       const headerSignal = response.headers.has('x-mimicai-request-id')
         || response.headers.get('x-mimicai-source') === 'synthetic'
       const bodySignal = /mimicai synthetic output/i.test(text)
@@ -525,7 +525,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       return {
         ok: false,
         statusCode: null,
-        durationMs: Math.max(0, Math.round(performance.now() - started)),
+        durationMs: Math.max(0, performance.now() - started),
         mimicaiDetected: false,
         message: requestErrorMessage(cause),
       }

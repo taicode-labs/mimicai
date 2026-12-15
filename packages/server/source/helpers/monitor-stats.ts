@@ -1,18 +1,20 @@
 import {
   analyzeObservations,
+  type MeasurementIssue,
   type ObservationAnalysis,
   type ObservationAnalysisRow,
   type ObservationAttributionUnit,
+  type ObservationContextFact,
+  type ObservationPlanFact,
 } from '@modules/measurement'
 
-import { average, percentile, round } from './stats'
+import { average, percentile } from './stats'
 
 export interface MonitorSampleMetricRow {
   readonly id: string
   readonly kind: 'baseline' | 'test'
   readonly protocol: string
   readonly streaming: boolean
-  readonly details: unknown
   readonly ok: boolean
   readonly latencyMs: number | null
   readonly totalDurationMs: number
@@ -25,6 +27,9 @@ export interface MonitorSampleMetricRow {
   readonly errorCode: string | null
   readonly startedTime: Date
   readonly finishedTime: Date
+  readonly context: ObservationContextFact | null
+  readonly plan: ObservationPlanFact | null
+  readonly issues: readonly MeasurementIssue[]
 }
 
 export interface MonitorSummaryMetrics {
@@ -102,7 +107,9 @@ function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
     throughputSpeed: row.throughputSpeed,
     inputUnits: row.inputUnits,
     outputUnits: row.outputUnits,
-    details: row.details,
+    context: row.context,
+    plan: row.plan,
+    issues: row.issues,
   }))
   return analyzeObservations(observations)
 }
@@ -126,21 +133,21 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     total: formal.length,
     success: successful.length,
     failed,
-    successRate: formal.length === 0 ? 0 : round(successful.length / formal.length, 4) ?? 0,
+    successRate: formal.length === 0 ? 0 : successful.length / formal.length,
     baselineCount: baseline.length,
     baselineSuccess: successfulBaseline.length,
     baselineP50Ms: percentile(baselineDurations, 0.5),
     baselineP95Ms: percentile(baselineDurations, 0.95),
-    latencyAvgMs: round(average(latencies)),
+    latencyAvgMs: average(latencies),
     latencyP50Ms: percentile(latencies, 0.5),
     latencyP95Ms: percentile(latencies, 0.95),
-    totalDurationAvgMs: round(average(totals)),
+    totalDurationAvgMs: average(totals),
     totalDurationP50Ms: percentile(totals, 0.5),
     totalDurationP95Ms: percentile(totals, 0.95),
-    generationSpeedAvg: round(average(generationSpeeds), 3),
-    generationSpeedP50: round(percentile(generationSpeeds, 0.5), 3),
-    throughputSpeedAvg: round(average(throughputSpeeds), 3),
-    throughputSpeedP50: round(percentile(throughputSpeeds, 0.5), 3),
+    generationSpeedAvg: average(generationSpeeds),
+    generationSpeedP50: percentile(generationSpeeds, 0.5),
+    throughputSpeedAvg: average(throughputSpeeds),
+    throughputSpeedP50: percentile(throughputSpeeds, 0.5),
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,

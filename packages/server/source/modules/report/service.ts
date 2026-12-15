@@ -4,16 +4,18 @@ import {
   type RunSummaryMetrics,
   summarizeRunRequests,
 } from '@helpers/benchmark'
-import {
-  analyzeObservations,
-  type AttributedObservation,
-  type ObservationAnalysis,
-  type ObservationAnalysisRow,
-  type ObservationAttributionUnit,
+import type {
+  AttributedObservation,
+  ObservationAnalysis,
+  ObservationAttributionUnit,
 } from '@modules/measurement'
+import {
+  observationApiDetails,
+  refreshRunAnalysis,
+} from '@modules/observation'
 import { parseRunConfig } from '@modules/runner/config'
 import type { RunConfig, RunStatus, RunTrigger } from '@modules/runner/schema'
-import type { Prisma } from '@prisma/generated/client'
+import type { Observation, Prisma } from '@prisma/generated/client'
 import { getBuiltinProtocol } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -34,48 +36,20 @@ const BASELINE_PREVIEW_LIMIT = 200
 const WARMUP_PREVIEW_LIMIT = 100
 const PHASE_ORDER = { baseline: 0, warmup: 1, test: 2 } as const
 
-interface RequestViewSource {
-  readonly id: string
-  readonly runId: string
-  readonly sequence: number
-  readonly offsetMs: number
-  readonly startedTime: Date
-  readonly finishedTime: Date
-  readonly method: string
-  readonly path: string
-  readonly protocol: string | null
-  readonly model: string | null
-  readonly streaming: boolean
-  readonly requestBytes: number
-  readonly responseBytes: number
-  readonly statusCode: number | null
-  readonly ok: boolean
-  readonly latencyMs: number | null
-  readonly totalMs: number
-  readonly inputUnits?: number | null
-  readonly outputUnits?: number | null
-  readonly generationSpeed?: number | null
-  readonly throughputSpeed?: number | null
-  readonly concurrency?: number | null
-  readonly errorCode: string | null
-  readonly details: Prisma.JsonValue | null
-}
-
 interface MetricSource {
   readonly id: string
-  readonly protocol: string | null
+  readonly protocol: string
   readonly streaming: boolean
   readonly ok: boolean
   readonly latencyMs: number | null
-  readonly totalMs: number
-  readonly inputUnits?: number | null
-  readonly outputUnits?: number | null
-  readonly generationSpeed?: number | null
-  readonly throughputSpeed?: number | null
-  readonly concurrency?: number | null
+  readonly totalDurationMs: number
+  readonly inputUnits: number | null
+  readonly outputUnits: number | null
+  readonly generationSpeed: number | null
+  readonly throughputSpeed: number | null
+  readonly concurrency: number | null
   readonly startedTime: Date
   readonly finishedTime: Date
-  readonly details: Prisma.JsonValue | null
 }
 
 interface PhaseRow {
@@ -87,11 +61,6 @@ interface PhaseCounts {
   formalRequestCount: number
   baselineRequestCount: number
   warmupRequestCount: number
-}
-
-interface RunRequestGroup {
-  runId: string
-  _count: { _all: number }
 }
 
 interface RunViewSource {
@@ -108,26 +77,23 @@ interface RunViewSource {
 }
 
 interface RequestSources {
-  readonly baseline: readonly RequestViewSource[]
-  readonly warmup: readonly RequestViewSource[]
-  readonly test: readonly RequestViewSource[]
+  readonly baseline: readonly Observation[]
+  readonly warmup: readonly Observation[]
+  readonly test: readonly Observation[]
 }
 
 type RunExportInput = RunExportBody & { readonly runId: string }
 
-function jsonRecord(value: Prisma.JsonValue | null): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null
-}
-
-function requestView(row: RequestViewSource, phase: 'baseline' | 'warmup' | 'test', attribution: AttributedObservation | null): TestRunRequestView {
+function requestView(row: Observation, phase: 'baseline' | 'warmup' | 'test', attribution: AttributedObservation | null): TestRunRequestView {
+  if (row.runId === null) {
+    throw new Error('Run report observation is missing runId')
+  }
   return {
     id: row.id,
     runId: row.runId,
     phase,
     sequence: row.sequence,
-    offsetMs: row.offsetMs,
+    offsetMs: row.offsetMs ?? 0,
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
     method: row.method,
@@ -140,15 +106,15 @@ function requestView(row: RequestViewSource, phase: 'baseline' | 'warmup' | 'tes
     statusCode: row.statusCode,
     ok: row.ok,
     latencyMs: row.latencyMs,
-    totalDurationMs: row.totalMs,
-    inputUnits: row.inputUnits ?? null,
-    outputUnits: row.outputUnits ?? null,
-    generationSpeed: row.generationSpeed ?? null,
-    throughputSpeed: row.throughputSpeed ?? null,
-    concurrency: row.concurrency ?? null,
+    totalDurationMs: row.totalDurationMs,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    generationSpeed: row.generationSpeed,
+    throughputSpeed: row.throughputSpeed,
+    concurrency: row.concurrency,
     errorCode: row.errorCode,
     attribution: phase === 'test' ? attribution : null,
-    details: jsonRecord(row.details),
+    details: observationApiDetails(row),
   }
 }
 
@@ -160,38 +126,15 @@ function metricRowOf(row: MetricSource, phase: 'baseline' | 'warmup' | 'test'): 
     streaming: row.streaming,
     ok: row.ok,
     latencyMs: row.latencyMs,
-    totalDurationMs: row.totalMs,
-    inputUnits: row.inputUnits ?? null,
-    outputUnits: row.outputUnits ?? null,
-    generationSpeed: row.generationSpeed ?? null,
-    throughputSpeed: row.throughputSpeed ?? null,
-    concurrency: row.concurrency ?? null,
+    totalDurationMs: row.totalDurationMs,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    generationSpeed: row.generationSpeed,
+    throughputSpeed: row.throughputSpeed,
+    concurrency: row.concurrency,
     startedTime: row.startedTime,
     finishedTime: row.finishedTime,
-    details: row.details,
   }
-}
-
-function analysisOf(rows: readonly RunRequestMetricRow[]): ObservationAnalysis {
-  const observationRows: ObservationAnalysisRow[] = []
-  for (const row of rows) {
-    if (row.phase !== 'baseline' && row.phase !== 'test') continue
-    observationRows.push({
-      id: row.id,
-      kind: row.phase === 'baseline' ? 'baseline' : 'formal',
-      ok: row.ok,
-      protocol: row.protocol,
-      streaming: row.streaming,
-      latencyMs: row.latencyMs,
-      totalDurationMs: row.totalDurationMs,
-      generationSpeed: row.generationSpeed,
-      throughputSpeed: row.throughputSpeed,
-      inputUnits: row.inputUnits,
-      outputUnits: row.outputUnits,
-      details: row.details,
-    })
-  }
-  return analyzeObservations(observationRows)
 }
 
 function summarizeFor(config: RunConfig, rows: readonly RunRequestMetricRow[], analysis: ObservationAnalysis): RunSummaryMetrics {
@@ -557,80 +500,36 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): stri
 export function createReportService(db: Database) {
   async function metricRows(runIds: string[]): Promise<Map<string, RunRequestMetricRow[]>> {
     if (runIds.length === 0) return new Map()
-    const [baseline, warmup, test] = await Promise.all([
-      db.testRunBaselineRequest.findMany({
-        where: { runId: { in: runIds } },
-        select: {
-          runId: true,
-          id: true,
-          protocol: true,
-          streaming: true,
-          ok: true,
-          latencyMs: true,
-          totalMs: true,
-          startedTime: true,
-          finishedTime: true,
-          details: true,
-        },
-      }),
-      db.testRunWarmupRequest.findMany({
-        where: { runId: { in: runIds } },
-        select: {
-          runId: true,
-          id: true,
-          protocol: true,
-          streaming: true,
-          ok: true,
-          latencyMs: true,
-          totalMs: true,
-          inputUnits: true,
-          outputUnits: true,
-          generationSpeed: true,
-          throughputSpeed: true,
-          startedTime: true,
-          finishedTime: true,
-          details: true,
-        },
-      }),
-      db.testRunTestRequest.findMany({
-        where: { runId: { in: runIds } },
-        select: {
-          runId: true,
-          id: true,
-          protocol: true,
-          streaming: true,
-          ok: true,
-          latencyMs: true,
-          totalMs: true,
-          inputUnits: true,
-          outputUnits: true,
-          generationSpeed: true,
-          throughputSpeed: true,
-          concurrency: true,
-          startedTime: true,
-          finishedTime: true,
-          details: true,
-        },
-      }),
-    ])
-    const rows: Array<RunRequestMetricRow & { readonly runId: string }> = [
-      ...baseline.map((row) => ({
-        ...metricRowOf(row, 'baseline'),
-        runId: row.runId,
-      })),
-      ...warmup.map((row) => ({
-        ...metricRowOf(row, 'warmup'),
-        runId: row.runId,
-      })),
-      ...test.map((row) => ({
-        ...metricRowOf(row, 'test'),
-        runId: row.runId,
-      })),
-    ]
+    const observations = await db.observation.findMany({
+      where: { runId: { in: runIds } },
+      select: {
+        id: true,
+        runId: true,
+        phase: true,
+        protocol: true,
+        streaming: true,
+        ok: true,
+        latencyMs: true,
+        totalDurationMs: true,
+        inputUnits: true,
+        outputUnits: true,
+        generationSpeed: true,
+        throughputSpeed: true,
+        concurrency: true,
+        startedTime: true,
+        finishedTime: true,
+      },
+    })
     const grouped = new Map<string, RunRequestMetricRow[]>()
-    for (const row of rows) {
+    for (const row of observations) {
+      if (row.runId === null) continue
+      const phase = row.phase === 'Baseline'
+        ? 'baseline'
+        : row.phase === 'Warmup'
+          ? 'warmup'
+          : 'test'
       const list = grouped.get(row.runId) ?? []
-      list.push(row)
+      list.push(metricRowOf(row, phase))
       grouped.set(row.runId, list)
     }
     return grouped
@@ -638,25 +537,14 @@ export function createReportService(db: Database) {
 
   async function requestCounts(runIds: string[]): Promise<Map<string, PhaseCounts>> {
     if (runIds.length === 0) return new Map()
-    const [baseline, warmup, test] = await Promise.all([
-      db.testRunBaselineRequest.groupBy({
-        by: ['runId'],
-        where: { runId: { in: runIds } },
-        _count: { _all: true },
-      }),
-      db.testRunWarmupRequest.groupBy({
-        by: ['runId'],
-        where: { runId: { in: runIds } },
-        _count: { _all: true },
-      }),
-      db.testRunTestRequest.groupBy({
-        by: ['runId'],
-        where: { runId: { in: runIds } },
-        _count: { _all: true },
-      }),
-    ])
+    const groups = await db.observation.groupBy({
+      by: ['runId', 'phase'],
+      where: { runId: { in: runIds } },
+      _count: { _all: true },
+    })
     const result = new Map<string, PhaseCounts>()
-    const apply = (group: RunRequestGroup, field: 'baselineRequestCount' | 'warmupRequestCount' | 'formalRequestCount') => {
+    for (const group of groups) {
+      if (group.runId === null) continue
       const counts = result.get(group.runId) ?? {
         requestCount: 0,
         formalRequestCount: 0,
@@ -665,12 +553,11 @@ export function createReportService(db: Database) {
       }
       const count = group._count._all
       counts.requestCount += count
-      counts[field] = count
+      if (group.phase === 'Baseline') counts.baselineRequestCount += count
+      else if (group.phase === 'Warmup') counts.warmupRequestCount += count
+      else counts.formalRequestCount += count
       result.set(group.runId, counts)
     }
-    for (const group of baseline) apply(group, 'baselineRequestCount')
-    for (const group of warmup) apply(group, 'warmupRequestCount')
-    for (const group of test) apply(group, 'formalRequestCount')
     return result
   }
 
@@ -737,11 +624,17 @@ export function createReportService(db: Database) {
       }),
     ])
     const ids = runs.map((run) => run.id)
-    const [counts, groupedRows] = await Promise.all([requestCounts(ids), metricRows(ids)])
+    const [counts, groupedRows, analyses] = await Promise.all([
+      requestCounts(ids),
+      metricRows(ids),
+      Promise.all(ids.map((id) => refreshRunAnalysis(db, id))),
+    ])
+    const analysisByRun = new Map(ids.map((id, index) => [id, analyses[index]!]))
     const list = runs.map((run) => {
       const config = parseRunConfig(run.environment)
       const rows = groupedRows.get(run.id) ?? []
-      const analysis = analysisOf(rows)
+      const analysis = analysisByRun.get(run.id)
+      if (analysis === undefined) throw new Error(`Missing analysis for run ${run.id}`)
       return viewOf(run, config, summarizeFor(config, rows, analysis), counts.get(run.id) ?? {
         requestCount: 0,
         formalRequestCount: 0,
@@ -761,27 +654,27 @@ export function createReportService(db: Database) {
   async function getRun(runId: string): Promise<TestRunDetail> {
     const run = await requireRun(runId)
     const config = parseRunConfig(run.environment)
-    const [groupedMetrics, countsByRun, baseline, warmup, test] = await Promise.all([
+    const [groupedMetrics, countsByRun, analysis, baseline, warmup, test] = await Promise.all([
       metricRows([runId]),
       requestCounts([runId]),
-      db.testRunBaselineRequest.findMany({
-        where: { runId },
+      refreshRunAnalysis(db, runId),
+      db.observation.findMany({
+        where: { runId, phase: 'Baseline' },
         orderBy: { sequence: 'asc' },
         take: BASELINE_PREVIEW_LIMIT,
       }),
-      db.testRunWarmupRequest.findMany({
-        where: { runId },
+      db.observation.findMany({
+        where: { runId, phase: 'Warmup' },
         orderBy: { sequence: 'desc' },
         take: WARMUP_PREVIEW_LIMIT,
       }),
-      db.testRunTestRequest.findMany({
-        where: { runId },
+      db.observation.findMany({
+        where: { runId, phase: 'Formal' },
         orderBy: { sequence: 'desc' },
         take: PREVIEW_LIMIT,
       }),
     ])
     const metrics = groupedMetrics.get(runId) ?? []
-    const analysis = analysisOf(metrics)
     const counts = countsByRun.get(runId) ?? {
       requestCount: 0,
       formalRequestCount: 0,
@@ -809,12 +702,18 @@ export function createReportService(db: Database) {
   }
 
   async function allRequestSources(runId: string): Promise<RequestSources> {
-    const [baseline, warmup, test] = await Promise.all([
-      db.testRunBaselineRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
-      db.testRunWarmupRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
-      db.testRunTestRequest.findMany({ where: { runId }, orderBy: { sequence: 'asc' } }),
-    ])
-    return { baseline, warmup, test }
+    const rows = await db.observation.findMany({
+      where: {
+        runId,
+        phase: { in: ['Baseline', 'Warmup', 'Formal'] },
+      },
+      orderBy: { sequence: 'asc' },
+    })
+    return {
+      baseline: rows.filter((row) => row.phase === 'Baseline'),
+      warmup: rows.filter((row) => row.phase === 'Warmup'),
+      test: rows.filter((row) => row.phase === 'Formal'),
+    }
   }
 
   async function exportRun(body: RunExportInput): Promise<{
@@ -824,13 +723,15 @@ export function createReportService(db: Database) {
   }> {
     const run = await requireRun(body.runId)
     const config = parseRunConfig(run.environment)
-    const sources = await allRequestSources(body.runId)
+    const [sources, analysis] = await Promise.all([
+      allRequestSources(body.runId),
+      refreshRunAnalysis(db, body.runId),
+    ])
     const metrics = [
       ...sources.baseline.map((row) => metricRowOf(row, 'baseline')),
       ...sources.warmup.map((row) => metricRowOf(row, 'warmup')),
       ...sources.test.map((row) => metricRowOf(row, 'test')),
     ]
-    const analysis = analysisOf(metrics)
     const rows = [
       ...sources.baseline.map((row) => requestView(row, 'baseline', null)),
       ...sources.warmup.map((row) => requestView(row, 'warmup', null)),

@@ -32,7 +32,7 @@ export const RunConfigSchema = z.object({
   requestsPerStage: z.number().int().min(1).max(20_000),
   warmupRequests: z.number().int().min(0).max(2000),
   timeoutMs: z.number().int().min(1000).max(600_000),
-  expectedLatencyMs: z.number().int().min(0).max(600_000),
+  expectedLatencyMs: z.number().min(0).max(600_000),
   expectedLatencyJitter: z.number().min(0).max(1),
   expectedGenerationSpeed: z.number().positive().max(100_000),
   expectedGenerationSpeedJitter: z.number().min(0).max(1),

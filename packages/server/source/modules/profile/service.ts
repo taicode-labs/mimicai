@@ -8,7 +8,7 @@ export const TimingProfileSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
-  latencyMs: z.number().int(),
+  latencyMs: z.number(),
   generationSpeed: z.number(),
   latencyJitter: z.number(),
   generationSpeedJitter: z.number(),
@@ -20,7 +20,7 @@ export type TimingProfileView = z.infer<typeof TimingProfileSchema>
 
 export const UpsertTimingProfileBodySchema = z.object({
   description: z.string().trim().max(500).optional(),
-  latencyMs: z.number().int().min(0).max(600_000),
+  latencyMs: z.number().min(0).max(600_000),
   generationSpeed: z.number().positive().max(100_000),
   latencyJitter: z.number().min(0).max(1).optional(),
   generationSpeedJitter: z.number().min(0).max(1).optional(),

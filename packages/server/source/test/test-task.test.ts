@@ -349,20 +349,20 @@ describe('test task baseline and gateway latency correction', () => {
     if (detail === null) throw new Error('run detail missing')
     expect(detail.data.status).toBe('Success')
     expect(sawLiveFormalProgress).toBe(true)
-    expect(detail.data.baselineRequestCount).toBe(6)
+    expect(detail.data.baselineRequestCount).toBe(3)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(4)
-    expect(detail.data.requestCount).toBe(11)
+    expect(detail.data.requestCount).toBe(8)
     expect(detail.data.summary.total).toBe(4)
     expect(detail.data.summary.success).toBe(4)
 
     const baseline = detail.data.requests.filter((request) => request.phase === 'baseline')
     const warmup = detail.data.requests.filter((request) => request.phase === 'warmup')
     const formal = detail.data.requests.filter((request) => request.phase === 'test')
-    expect(baseline).toHaveLength(6)
+    expect(baseline).toHaveLength(3)
     expect(warmup).toHaveLength(1)
     expect(formal).toHaveLength(4)
-    expect(baseline.map((request) => request.sequence)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(baseline.map((request) => request.sequence)).toEqual([0, 1, 2])
     expect(baseline.every((request) => (
       request.ok
       && request.statusCode === 200
@@ -398,7 +398,7 @@ describe('test task baseline and gateway latency correction', () => {
       expect(request.throughputSpeed).toBe(
         ((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / ((generationDurationMs as number) / 1000),
       )
-      expect(request.totalDurationMs).toBe(Math.round(request.details?.totalDurationMs as number))
+      expect(request.totalDurationMs).toBeCloseTo(request.details?.totalDurationMs as number, 10)
       expect(request.details).toMatchObject({
         latencySource: 'first_content',
         planAssociationValid: true,
@@ -440,7 +440,7 @@ describe('test task baseline and gateway latency correction', () => {
 
     const baselineRequests = target.requests.filter((request) => request.baseline)
     const formalRequests = target.requests.filter((request) => !request.baseline)
-    expect(baselineRequests).toHaveLength(6)
+    expect(baselineRequests).toHaveLength(3)
     expect(baselineRequests.every((request) => (
       request.method === 'POST'
       && request.url === '/v1/chat/completions'

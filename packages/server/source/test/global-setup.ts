@@ -16,7 +16,7 @@ export default function setupTestDatabase(): void {
   const prismaPackage = require.resolve('prisma/package.json')
   const prismaCli = join(dirname(prismaPackage), 'build', 'index.js')
 
-  execFileSync(process.execPath, [prismaCli, 'db', 'push'], {
+  execFileSync(process.execPath, [prismaCli, 'db', 'push', '--force-reset'], {
     env: { ...process.env, DATABASE_URL: env.DATABASE_URL },
     stdio: 'inherit',
   })

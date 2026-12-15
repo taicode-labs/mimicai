@@ -3,6 +3,10 @@ import { digestJson } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
+import {
+  experimentUnitFixture,
+  observationFixture,
+} from './support/observation-fixtures'
 
 interface ReportResponse {
   data: {
@@ -215,172 +219,140 @@ describe('realtime report and export', () => {
         startedTime: startedAt,
       },
     })
-    await Promise.all([
-      database.testRunBaselineRequest.createMany({
-        data: [10, 12, 11].map((totalMs, sequence) => ({
-          runId: run.id,
-          sequence,
-          offsetMs: sequence * 30,
-          startedTime: new Date(startedAt.getTime() + sequence * 30),
-          finishedTime: new Date(startedAt.getTime() + sequence * 30 + totalMs),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: totalMs,
-          totalMs,
-          details: {
-            observationContext: {
-              ...observationContext,
-              batchId: 'baseline-batch',
-              requestDigest: `sha256-baseline-${sequence}`,
-            },
-          },
-        })),
+    const formalContext = {
+      ...observationContext,
+      batchId: 'formal-batch',
+      requestDigest: 'sha256-formal-0',
+    }
+    const warmupContext = {
+      ...observationContext,
+      phase: 'warmup' as const,
+      stage: 'warmup',
+      concurrency: 1,
+      batchId: 'warmup-batch',
+      requestDigest: 'sha256-warmup',
+    }
+    const [formalUnit, warmupUnit] = await Promise.all([
+      database.experimentUnit.create({
+        data: experimentUnitFixture(run.id, formalContext),
       }),
-      database.testRunWarmupRequest.createMany({
-        data: [{
-          runId: run.id,
-          sequence: 0,
-          offsetMs: 0,
-          startedTime: new Date(startedAt.getTime() + 100),
-          finishedTime: new Date(startedAt.getTime() + 500),
-          path: '/v1/chat/completions',
-          protocol: 'openai-chat',
-          model: 'mimicai-demo',
-          streaming: true,
-          ok: true,
-          statusCode: 200,
-          latencyMs: 150,
-          totalMs: 400,
-          details: {
-            observationContext: {
-              ...observationContext,
-              phase: 'warmup',
-              stage: 'warmup',
-              concurrency: 1,
-              batchId: 'warmup-batch',
-              requestDigest: 'sha256-warmup',
-            },
-          },
-        }],
-      }),
-      database.testRunTestRequest.createMany({
-        data: [
-          {
-            runId: run.id,
-            sequence: 0,
-            offsetMs: 0,
-            startedTime: new Date(startedAt.getTime() + 600),
-            finishedTime: new Date(startedAt.getTime() + 1_650),
-            path: '/v1/chat/completions',
-            protocol: 'openai-chat',
-            model: 'mimicai-demo',
-            streaming: true,
-            ok: true,
-            statusCode: 200,
-            latencyMs: 95,
-            totalMs: 1_050,
-            inputUnits: 10,
-            outputUnits: 90,
-            generationSpeed: 120,
-            throughputSpeed: 110,
-            details: {
-              note: 'first, "quoted"\nnext line',
-              observationContext: {
-                ...observationContext,
-                batchId: 'formal-batch',
-                requestDigest: 'sha256-formal-0',
-              },
-              plan,
-            },
-          },
-          {
-            runId: run.id,
-            sequence: 1,
-            offsetMs: 100,
-            startedTime: new Date(startedAt.getTime() + 700),
-            finishedTime: new Date(startedAt.getTime() + 1_725),
-            path: '/v1/chat/completions',
-            protocol: 'openai-chat',
-            model: 'mimicai-demo',
-            streaming: true,
-            ok: true,
-            statusCode: 200,
-            latencyMs: 90,
-            totalMs: 1_025,
-            inputUnits: 10,
-            outputUnits: 90,
-            generationSpeed: 110,
-            throughputSpeed: 120,
-            details: {
-              observationContext: {
-                ...observationContext,
-                batchId: 'formal-batch',
-                requestDigest: 'sha256-formal-1',
-              },
-              plan,
-            },
-          },
-          {
-            runId: run.id,
-            sequence: 2,
-            offsetMs: 200,
-            startedTime: new Date(startedAt.getTime() + 800),
-            finishedTime: new Date(startedAt.getTime() + 1_800),
-            path: '/v1/chat/completions',
-            protocol: 'openai-chat',
-            model: 'mimicai-demo',
-            streaming: true,
-            ok: true,
-            statusCode: 200,
-            latencyMs: 85,
-            totalMs: 1_000,
-            inputUnits: 10,
-            outputUnits: 90,
-            generationSpeed: 115,
-            throughputSpeed: 130,
-            details: {
-              observationContext: {
-                ...observationContext,
-                batchId: 'formal-batch',
-                requestDigest: 'sha256-formal-2',
-              },
-              plan,
-            },
-          },
-          {
-            runId: run.id,
-            sequence: 3,
-            offsetMs: 300,
-            startedTime: new Date(startedAt.getTime() + 900),
-            finishedTime: new Date(startedAt.getTime() + 1_100),
-            path: '/v1/chat/completions',
-            protocol: 'openai-chat',
-            model: 'mimicai-demo',
-            streaming: true,
-            ok: false,
-            statusCode: 502,
-            latencyMs: null,
-            totalMs: 200,
-            outputUnits: null,
-            generationSpeed: null,
-            throughputSpeed: null,
-            errorCode: 'HTTP_502',
-            details: {
-              observationContext: {
-                ...observationContext,
-                batchId: 'formal-batch',
-                requestDigest: 'sha256-formal-3',
-              },
-              plan,
-            },
-          },
-        ],
+      database.experimentUnit.create({
+        data: experimentUnitFixture(run.id, warmupContext),
       }),
     ])
+    const baseline = [10, 12, 11].map((totalMs, sequence) => {
+      const context = {
+        ...observationContext,
+        batchId: 'baseline-batch',
+        requestDigest: `sha256-baseline-${sequence}`,
+      }
+      return observationFixture({
+        requestId: `baseline-${sequence}`,
+        scopeKey: `run:${run.id}:Baseline:${sequence}`,
+        source: 'Experiment',
+        phase: 'Baseline',
+        runId: run.id,
+        unitId: formalUnit.id,
+        sequence,
+        offsetMs: sequence * 30,
+        context,
+        startedTime: new Date(startedAt.getTime() + sequence * 30),
+        finishedTime: new Date(startedAt.getTime() + sequence * 30 + totalMs),
+        ok: true,
+        latencyMs: totalMs,
+        latencySource: 'response_complete',
+        totalDurationMs: totalMs,
+      })
+    })
+    const warmup = observationFixture({
+      requestId: 'warmup-0',
+      scopeKey: `run:${run.id}:Warmup:0`,
+      source: 'Experiment',
+      phase: 'Warmup',
+      runId: run.id,
+      unitId: warmupUnit.id,
+      sequence: 0,
+      offsetMs: 0,
+      context: warmupContext,
+      startedTime: new Date(startedAt.getTime() + 100),
+      finishedTime: new Date(startedAt.getTime() + 500),
+      ok: true,
+      latencyMs: 150,
+      totalDurationMs: 400,
+    })
+    const formal = [
+      {
+        sequence: 0,
+        offsetMs: 0,
+        startedOffsetMs: 600,
+        latencyMs: 95,
+        totalDurationMs: 1_050,
+        generationSpeed: 120,
+        throughputSpeed: 110,
+        metadata: { note: 'first, "quoted"\nnext line' } as const,
+      },
+      {
+        sequence: 1,
+        offsetMs: 100,
+        startedOffsetMs: 700,
+        latencyMs: 90,
+        totalDurationMs: 1_025,
+        generationSpeed: 110,
+        throughputSpeed: 120,
+      },
+      {
+        sequence: 2,
+        offsetMs: 200,
+        startedOffsetMs: 800,
+        latencyMs: 85,
+        totalDurationMs: 1_000,
+        generationSpeed: 115,
+        throughputSpeed: 130,
+      },
+      {
+        sequence: 3,
+        offsetMs: 300,
+        startedOffsetMs: 900,
+        latencyMs: null,
+        totalDurationMs: 200,
+        generationSpeed: null,
+        throughputSpeed: null,
+      },
+    ].map((item) => {
+      const succeeded = item.latencyMs !== null
+      const context = {
+        ...observationContext,
+        batchId: 'formal-batch',
+        requestDigest: `sha256-formal-${item.sequence}`,
+      }
+      return observationFixture({
+        requestId: `formal-${item.sequence}`,
+        scopeKey: `run:${run.id}:Formal:${item.sequence}`,
+        source: 'Experiment',
+        phase: 'Formal',
+        runId: run.id,
+        unitId: formalUnit.id,
+        sequence: item.sequence,
+        offsetMs: item.offsetMs,
+        context,
+        startedTime: new Date(startedAt.getTime() + item.startedOffsetMs),
+        finishedTime: new Date(startedAt.getTime() + item.startedOffsetMs + item.totalDurationMs),
+        ok: succeeded,
+        statusCode: succeeded ? 200 : 502,
+        latencyMs: item.latencyMs,
+        totalDurationMs: item.totalDurationMs,
+        inputUnits: succeeded ? 10 : null,
+        outputUnits: succeeded ? 90 : null,
+        generationSpeed: item.generationSpeed,
+        throughputSpeed: item.throughputSpeed,
+        plan,
+        errorCode: succeeded ? null : 'HTTP_502',
+        ...(item.metadata === undefined ? {} : { metadata: item.metadata }),
+      })
+    })
+    await database.observation.createMany({
+      data: [...baseline, warmup, ...formal],
+    })
     return run.id
   }
 
@@ -565,11 +537,12 @@ describe('realtime report and export', () => {
   it('marks insufficient samples and missing plans as invalid in the report contract', async () => {
     const runId = await seedReport()
     await Promise.all([
-      testApp.stores.database.testRunBaselineRequest.deleteMany({
-        where: { runId, sequence: { in: [1, 2] } },
-      }),
-      testApp.stores.database.testRunTestRequest.deleteMany({
-        where: { runId, sequence: { in: [1, 2] } },
+      testApp.stores.database.observation.deleteMany({
+        where: {
+          runId,
+          phase: { in: ['Baseline', 'Formal'] },
+          sequence: { in: [1, 2] },
+        },
       }),
     ])
 

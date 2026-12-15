@@ -1,5 +1,5 @@
 import { UserError } from '@errors'
-import { average, round } from '@helpers/stats'
+import { average } from '@helpers/stats'
 import type { CassetteService } from '@modules/cassette/service'
 import { cassetteService } from '@modules/cassette/service'
 import type {
@@ -19,6 +19,10 @@ import {
   createSystemMonotonicClock,
   elapsedMonotonic,
 } from '@modules/measurement'
+import {
+  persistObservation,
+  refreshRunAnalysis,
+} from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import { digestJson } from '@modules/simulation'
 import type { TaskRow, TaskService } from '@modules/task/service'
@@ -122,30 +126,6 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function storedMs(value: number | null): number | null {
-  return value === null ? null : Math.round(value)
-}
-
-function observationDetails(result: ExecutedRequest, includesPlan: boolean): Record<string, unknown> {
-  return {
-    ...result.details,
-    requestId: result.requestId,
-    latencySource: result.latencySource,
-    totalDurationMs: result.totalDurationMs,
-    firstByteMs: result.firstByteMs,
-    firstContentMs: result.firstContentMs,
-    lastChunkMs: result.lastChunkMs,
-    generationDurationMs: result.generationDurationMs,
-    issues: result.issues,
-    ...(includesPlan
-      ? {
-          plan: result.plan,
-          planAssociationValid: result.plan?.associationValid ?? false,
-        }
-      : {}),
-  }
-}
-
 export function createRunnerService(db: Database, cassettes: CassetteService, tasks: TaskService, gateways: GatewayService, planRequester: ExecutionPlanRequester) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
@@ -155,90 +135,6 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   const clock = createSystemMonotonicClock()
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
-
-  async function persistBaselineRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest): Promise<void> {
-    await db.testRunBaselineRequest.create({
-      data: {
-        runId,
-        sequence,
-        offsetMs,
-        startedTime: result.startedTime,
-        finishedTime: result.finishedTime,
-        method: result.method,
-        path: result.path,
-        protocol: target.protocol,
-        model: target.model,
-        streaming: target.streaming,
-        requestBytes: result.requestBytes,
-        responseBytes: result.responseBytes,
-        statusCode: result.statusCode,
-        ok: result.ok,
-        latencyMs: storedMs(result.latencyMs),
-        totalMs: Math.round(result.totalDurationMs),
-        errorCode: result.errorCode,
-        details: observationDetails(result, false) as Prisma.InputJsonValue,
-      },
-    })
-  }
-
-  async function persistWarmupRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest): Promise<void> {
-    await db.testRunWarmupRequest.create({
-      data: {
-        runId,
-        sequence,
-        offsetMs,
-        startedTime: result.startedTime,
-        finishedTime: result.finishedTime,
-        method: result.method,
-        path: result.path,
-        protocol: target.protocol,
-        model: target.model,
-        streaming: target.streaming,
-        requestBytes: result.requestBytes,
-        responseBytes: result.responseBytes,
-        statusCode: result.statusCode,
-        ok: result.ok,
-        latencyMs: storedMs(result.latencyMs),
-        totalMs: Math.round(result.totalDurationMs),
-        inputUnits: result.inputUnits,
-        outputUnits: result.outputUnits,
-        generationSpeed: result.generationSpeed,
-        throughputSpeed: result.throughputSpeed,
-        errorCode: result.errorCode,
-        details: observationDetails(result, true) as Prisma.InputJsonValue,
-      },
-    })
-  }
-
-  async function persistTestRequest(runId: string, target: RunnerTaskSnapshot, sequence: number, offsetMs: number, result: ExecutedRequest, concurrency: number): Promise<void> {
-    await db.testRunTestRequest.create({
-      data: {
-        runId,
-        sequence,
-        offsetMs,
-        startedTime: result.startedTime,
-        finishedTime: result.finishedTime,
-        method: result.method,
-        path: result.path,
-        protocol: target.protocol,
-        model: target.model,
-        streaming: target.streaming,
-        concurrency,
-        requestBytes: result.requestBytes,
-        responseBytes: result.responseBytes,
-        statusCode: result.statusCode,
-        ok: result.ok,
-        latencyMs: storedMs(result.latencyMs),
-        totalMs: Math.round(result.totalDurationMs),
-        inputUnits: result.inputUnits,
-        outputUnits: result.outputUnits,
-        generationSpeed: result.generationSpeed,
-        throughputSpeed: result.throughputSpeed,
-        errorCode: result.errorCode,
-        details: observationDetails(result, true) as Prisma.InputJsonValue,
-      },
-    })
-  }
 
   async function executeRun(runId: string, target: RunnerTaskSnapshot): Promise<void> {
     const run = await db.experimentRun.findUnique({ where: { id: runId } })
@@ -265,7 +161,7 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
     let baselineSequence = 0
 
     function offsetFrom(started: ReturnType<typeof clock.now>): number {
-      return Math.round(elapsedMonotonic(started, clock.now()).durationMs)
+      return elapsedMonotonic(started, clock.now()).durationMs
     }
 
     async function probeBaseline(context: ObservationContext, requestIndex: number): Promise<void> {
@@ -285,7 +181,14 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
           dispatcher,
           clock,
         })
-        await persistBaselineRequest(runId, target, baselineSequence, offsetMs, result)
+        await persistObservation(db, {
+          source: 'Experiment',
+          phase: 'Baseline',
+          runId,
+          sequence: baselineSequence,
+          offsetMs,
+          result,
+        })
         baselineSequence += 1
       }
     }
@@ -298,7 +201,6 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         concurrency: 1,
         connectionMode: 'shared-agent',
       }
-      if (target.warmupRequests > 0) await probeBaseline(warmupContext, 0)
       const warmupStarted = clock.now()
       for (let index = 0; index < target.warmupRequests; index += 1) {
         if (controller.signal.aborted) break
@@ -315,7 +217,14 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
           planRequester,
           clock,
         })
-        await persistWarmupRequest(runId, target, index, offsetMs, result)
+        await persistObservation(db, {
+          source: 'Experiment',
+          phase: 'Warmup',
+          runId,
+          sequence: index,
+          offsetMs,
+          result,
+        })
       }
 
       const formalStarted = clock.now()
@@ -347,7 +256,14 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
               clock,
             })
             results.push(result)
-            await persistTestRequest(runId, target, sequence, offsetMs, result, concurrency)
+            await persistObservation(db, {
+              source: 'Experiment',
+              phase: 'Formal',
+              runId,
+              sequence,
+              offsetMs,
+              result,
+            })
           }
         }
 
@@ -378,9 +294,9 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
             .map((result) => result.throughputSpeed)
             .filter((value): value is number => value !== null)
           const requestsPerSecond = stageDurationMs > 0
-            ? round(results.length / (stageDurationMs / 1000), 3)
+            ? results.length / (stageDurationMs / 1000)
             : 0
-          const score = round(average(throughputSpeeds) ?? requestsPerSecond, 3)
+          const score = average(throughputSpeeds) ?? requestsPerSecond
           const degraded = results.length < target.requestsPerStage || successful.length !== results.length
 
           if (degraded) break
@@ -403,8 +319,8 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         await runFormalBatch(target.requestsPerStage, target.concurrency, context)
       }
 
-      const formalSuccess = await db.testRunTestRequest.count({
-        where: { runId, ok: true },
+      const formalSuccess = await db.observation.count({
+        where: { runId, phase: 'Formal', ok: true },
       })
       const status = controller.signal.aborted
         ? 'Cancelled'
@@ -419,6 +335,7 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
           errorMessage: status === 'Failed' ? '正式请求均未成功' : null,
         },
       })
+      await refreshRunAnalysis(db, runId)
     } catch (error) {
       await db.experimentRun.update({
         where: { id: runId },

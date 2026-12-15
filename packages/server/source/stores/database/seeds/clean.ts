@@ -1,12 +1,12 @@
 import type { Database } from '../types'
 
 export async function cleanDatabase(db: Database): Promise<void> {
-  await db.monitorBaselineSample.deleteMany()
-  await db.monitorTestSample.deleteMany()
+  await db.analysisResult.deleteMany()
+  await db.observationEvent.deleteMany()
+  await db.observation.deleteMany()
+  await db.instrumentSample.deleteMany()
+  await db.experimentUnit.deleteMany()
   await db.monitor.deleteMany()
-  await db.testRunBaselineRequest.deleteMany()
-  await db.testRunWarmupRequest.deleteMany()
-  await db.testRunTestRequest.deleteMany()
   await db.experimentRun.deleteMany()
   await db.testTask.deleteMany()
   await db.experimentSpec.deleteMany()

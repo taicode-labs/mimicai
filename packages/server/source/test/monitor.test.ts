@@ -5,6 +5,7 @@ import type { Prisma } from '@prisma/generated/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
+import { observationFixture } from './support/observation-fixtures'
 
 interface MonitorDetailResponse {
   data: {
@@ -169,7 +170,7 @@ function observationContext(input: SampleInput) {
     streaming: true,
     requestShapeDigest: 'sha256-monitor-shape',
     requestDigest: `sha256-monitor-request-${input.sequence}`,
-  }
+  } as const
 }
 
 const monitoredPlan = {
@@ -186,53 +187,50 @@ const monitoredPlan = {
   },
 } as const
 
-function commonSampleData(input: SampleInput) {
+function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Prisma.ObservationCreateManyInput {
   const ok = input.ok ?? true
   const totalMs = input.totalMs ?? input.latencyMs ?? 100
-  const finishedTime = new Date(input.startedTime.getTime() + totalMs)
-  return {
+  const context = observationContext(input)
+  return observationFixture({
+    requestId: `monitor:${input.monitorId}:${phase}:${input.sequence}`,
+    scopeKey: `monitor:${input.monitorId}:${phase}:${input.sequence}`,
+    source: 'Monitor',
+    phase,
     monitorId: input.monitorId,
     sequence: input.sequence,
     scheduledTime: input.startedTime,
+    context,
     startedTime: input.startedTime,
-    finishedTime,
-    method: 'POST',
-    path: '/v1/chat/completions',
-    protocol: 'openai-chat',
-    model: 'mimicai-demo',
-    streaming: true,
+    finishedTime: new Date(input.startedTime.getTime() + totalMs),
     requestBytes: 128,
     responseBytes: 64,
     statusCode: ok ? 200 : 500,
     ok,
     latencyMs: input.latencyMs ?? 100,
-    totalMs,
+    totalDurationMs: totalMs,
     errorCode: input.errorCode ?? (ok ? null : 'HTTP_500'),
-    details: {
-      observationContext: observationContext(input),
-    },
-  }
+    plan: phase === 'Monitor' ? monitoredPlan : null,
+  })
 }
 
 function baselineSampleData(
   input: SampleInput,
-): Prisma.MonitorBaselineSampleCreateManyInput {
-  return commonSampleData(input)
+): Prisma.ObservationCreateManyInput {
+  return commonSampleData(input, 'Baseline')
 }
 
 function testSampleData(
   input: SampleInput,
-): Prisma.MonitorTestSampleCreateManyInput {
-  const sample = commonSampleData(input)
+): Prisma.ObservationCreateManyInput {
+  const sample = commonSampleData(input, 'Monitor')
+  const ok = sample.ok
   return {
     ...sample,
-    outputUnits: sample.ok ? 10 : null,
-    generationSpeed: sample.ok ? 15 : null,
-    throughputSpeed: sample.ok ? 12 : null,
-    details: {
-      ...sample.details,
-      plan: monitoredPlan,
-    },
+    inputUnits: ok ? 0 : null,
+    outputUnits: ok ? 10 : null,
+    generationDurationMs: ok ? 500 : null,
+    generationSpeed: ok ? 15 : null,
+    throughputSpeed: ok ? 12 : null,
   }
 }
 
@@ -420,7 +418,7 @@ describe('realtime gateway monitors', () => {
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = Date.now()
     await Promise.all([
-      testApp.stores.database.monitorBaselineSample.createMany({
+      testApp.stores.database.observation.createMany({
         data: [10, 11, 12].map((latencyMs, sequence) => baselineSampleData({
           monitorId,
           sequence,
@@ -428,7 +426,7 @@ describe('realtime gateway monitors', () => {
           latencyMs,
         })),
       }),
-      testApp.stores.database.monitorTestSample.createMany({
+      testApp.stores.database.observation.createMany({
         data: [
           testSampleData({
             monitorId,
@@ -714,7 +712,7 @@ describe('realtime gateway monitors', () => {
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = new Date()
-    await testApp.stores.database.monitorTestSample.createMany({
+    await testApp.stores.database.observation.createMany({
       data: [
         testSampleData({
           monitorId,
@@ -730,8 +728,8 @@ describe('realtime gateway monitors', () => {
     })
 
     expect(await testApp.services.monitor.cleanupExpired(now)).toBe(1)
-    const remaining = await testApp.stores.database.monitorTestSample.findMany({
-      where: { monitorId },
+    const remaining = await testApp.stores.database.observation.findMany({
+      where: { monitorId, phase: 'Monitor' },
       select: { sequence: true },
     })
     expect(remaining.map((sample) => sample.sequence)).toEqual([1])

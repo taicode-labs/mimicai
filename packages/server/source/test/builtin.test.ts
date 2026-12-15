@@ -154,7 +154,7 @@ describe('built-in self-test', () => {
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('self-test run detail missing')
     expect(detail.data.status).toBe('Success')
-    expect(detail.data.baselineRequestCount).toBe(6)
+    expect(detail.data.baselineRequestCount).toBe(3)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(20)
     expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })

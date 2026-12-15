@@ -9,9 +9,3 @@ export function average(values: readonly number[]): number | null {
   if (values.length === 0) return null
   return values.reduce((sum, value) => sum + value, 0) / values.length
 }
-
-export function round(value: number | null, digits = 2): number | null {
-  if (value === null) return null
-  const factor = 10 ** digits
-  return Math.round(value * factor) / factor
-}

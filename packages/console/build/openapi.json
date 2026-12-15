@@ -3313,9 +3313,8 @@
                               "maximum": 9007199254740991
                             },
                             "durationMs": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 9007199254740991
+                              "type": "number",
+                              "minimum": 0
                             },
                             "message": {
                               "type": "string"
@@ -3342,9 +3341,8 @@
                               "maximum": 9007199254740991
                             },
                             "durationMs": {
-                              "type": "integer",
-                              "minimum": 0,
-                              "maximum": 9007199254740991
+                              "type": "number",
+                              "minimum": 0
                             },
                             "message": {
                               "type": "string"
@@ -3547,9 +3545,7 @@
                                 "maximum": 9007199254740991
                               },
                               "expectedLatencyMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "expectedLatencyJitter": {
                                 "type": "number"
@@ -4328,9 +4324,7 @@
                           "maximum": 9007199254740991
                         },
                         "expectedLatencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "expectedLatencyJitter": {
                           "type": "number"
@@ -5415,14 +5409,10 @@
                               },
                               "latencyMs": {
                                 "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "totalDurationMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "inputUnits": {
                                 "nullable": true,
@@ -5655,14 +5645,10 @@
                               },
                               "latencyMs": {
                                 "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "totalDurationMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "inputUnits": {
                                 "nullable": true,
@@ -5996,7 +5982,7 @@
                     "maximum": 600000
                   },
                   "expectedLatencyMs": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0,
                     "maximum": 600000
                   },
@@ -6125,9 +6111,7 @@
                           "maximum": 9007199254740991
                         },
                         "expectedLatencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "expectedLatencyJitter": {
                           "type": "number"
@@ -6363,7 +6347,7 @@
                     "maximum": 600000
                   },
                   "expectedLatencyMs": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0,
                     "maximum": 600000
                   },
@@ -6487,9 +6471,7 @@
                           "maximum": 9007199254740991
                         },
                         "expectedLatencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "expectedLatencyJitter": {
                           "type": "number"
@@ -6923,9 +6905,7 @@
                                 "type": "string"
                               },
                               "latencyMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "generationSpeed": {
                                 "type": "number"
@@ -7070,7 +7050,7 @@
                     "maxLength": 500
                   },
                   "latencyMs": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0,
                     "maximum": 600000
                   },
@@ -7131,9 +7111,7 @@
                           "type": "string"
                         },
                         "latencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "generationSpeed": {
                           "type": "number"
@@ -7798,7 +7776,7 @@
                                     "maximum": 600000
                                   },
                                   "expectedLatencyMs": {
-                                    "type": "integer",
+                                    "type": "number",
                                     "minimum": 0,
                                     "maximum": 600000
                                   },
@@ -7874,9 +7852,7 @@
                                     "type": "number"
                                   },
                                   "durationMs": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
+                                    "type": "number"
                                   },
                                   "requestsPerSecond": {
                                     "type": "number"
@@ -8374,9 +8350,7 @@
                                               "type": "boolean"
                                             },
                                             "durationMs": {
-                                              "type": "integer",
-                                              "minimum": -9007199254740991,
-                                              "maximum": 9007199254740991
+                                              "type": "number"
                                             },
                                             "requestsPerSecond": {
                                               "type": "number"
@@ -8747,7 +8721,7 @@
                               "maximum": 600000
                             },
                             "expectedLatencyMs": {
-                              "type": "integer",
+                              "type": "number",
                               "minimum": 0,
                               "maximum": 600000
                             },
@@ -8823,9 +8797,7 @@
                               "type": "number"
                             },
                             "durationMs": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                              "type": "number"
                             },
                             "requestsPerSecond": {
                               "type": "number"
@@ -9323,9 +9295,7 @@
                                         "type": "boolean"
                                       },
                                       "durationMs": {
-                                        "type": "integer",
-                                        "minimum": -9007199254740991,
-                                        "maximum": 9007199254740991
+                                        "type": "number"
                                       },
                                       "requestsPerSecond": {
                                         "type": "number"
@@ -9449,9 +9419,7 @@
                                 "maximum": 9007199254740991
                               },
                               "offsetMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "startedTime": {
                                 "type": "string",
@@ -9504,14 +9472,10 @@
                               },
                               "latencyMs": {
                                 "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "totalDurationMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "inputUnits": {
                                 "nullable": true,
@@ -10034,9 +9998,7 @@
                                 "maximum": 9007199254740991
                               },
                               "expectedLatencyMs": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
+                                "type": "number"
                               },
                               "expectedLatencyJitter": {
                                 "type": "number"
@@ -10292,7 +10254,7 @@
                     "maximum": 600000
                   },
                   "expectedLatencyMs": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0,
                     "maximum": 600000
                   },
@@ -10449,9 +10411,7 @@
                           "maximum": 9007199254740991
                         },
                         "expectedLatencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "expectedLatencyJitter": {
                           "type": "number"
@@ -10709,7 +10669,7 @@
                     "maximum": 600000
                   },
                   "expectedLatencyMs": {
-                    "type": "integer",
+                    "type": "number",
                     "minimum": 0,
                     "maximum": 600000
                   },
@@ -10861,9 +10821,7 @@
                           "maximum": 9007199254740991
                         },
                         "expectedLatencyMs": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
+                          "type": "number"
                         },
                         "expectedLatencyJitter": {
                           "type": "number"

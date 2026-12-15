@@ -1,6 +1,6 @@
 import type { ObservationAttributionUnit } from '@modules/measurement'
 
-import { average, percentile, round } from './stats'
+import { average, percentile } from './stats'
 
 export interface RunRequestMetricRow {
   readonly id: string
@@ -17,7 +17,6 @@ export interface RunRequestMetricRow {
   readonly concurrency: number | null
   readonly startedTime: Date
   readonly finishedTime: Date
-  readonly details: unknown
 }
 
 export interface TurboStageMetrics {
@@ -106,7 +105,7 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
       const successful = stageRows.filter((row) => row.ok)
       const started = Math.min(...stageRows.map((row) => row.startedTime.getTime()))
       const finished = Math.max(...stageRows.map((row) => row.finishedTime.getTime()))
-      const durationMs = Math.max(0, Math.round(finished - started))
+      const durationMs = Math.max(0, finished - started)
       return {
         concurrency,
         total: stageRows.length,
@@ -116,9 +115,9 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
         durationMs,
         requestsPerSecond: durationMs === 0
           ? 0
-          : round(stageRows.length / (durationMs / 1000), 2) ?? 0,
-        throughputSpeedAvg: round(average(numericValues(successful, (row) => row.throughputSpeed)), 3),
-        generationSpeedAvg: round(average(numericValues(successful, (row) => row.generationSpeed)), 3),
+          : stageRows.length / (durationMs / 1000),
+        throughputSpeedAvg: average(numericValues(successful, (row) => row.throughputSpeed)),
+        generationSpeedAvg: average(numericValues(successful, (row) => row.generationSpeed)),
       }
     })
 
@@ -183,10 +182,10 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
   )
   const durationMs = sortedFormal.length === 0
     ? 0
-    : Math.max(0, Math.round(
+    : Math.max(0,
         Math.max(...sortedFormal.map((row) => row.finishedTime.getTime()))
         - Math.min(...sortedFormal.map((row) => row.startedTime.getTime())),
-      ))
+      )
   const failed = formal.length - successful.length
   const baselineFailed = baseline.length - successfulBaseline.length
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
@@ -198,14 +197,14 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     failed,
     errorRate: formal.length === 0 ? 0 : failed / formal.length,
     durationMs,
-    requestsPerSecond: durationMs <= 0 ? 0 : round(formal.length / (durationMs / 1000), 2) ?? 0,
+    requestsPerSecond: durationMs <= 0 ? 0 : formal.length / (durationMs / 1000),
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,
     baselineP50Ms: percentile(baselineDurations, 0.5),
     baselineP95Ms: percentile(baselineDurations, 0.95),
     baselineErrorRate: baseline.length === 0 ? null : baselineFailed / baseline.length,
-    latencyAvgMs: round(average(latencies)),
+    latencyAvgMs: average(latencies),
     latencyP50Ms: percentile(latencies, 0.5),
     latencyP90Ms: percentile(latencies, 0.9),
     latencyP95Ms: percentile(latencies, 0.95),
@@ -214,10 +213,10 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     totalDurationP50Ms: percentile(totals, 0.5),
     totalDurationP95Ms: percentile(totals, 0.95),
     totalDurationP99Ms: percentile(totals, 0.99),
-    generationSpeedAvg: round(average(generationSpeeds), 3),
-    generationSpeedP50: round(percentile(generationSpeeds, 0.5), 3),
-    throughputSpeedAvg: round(average(throughputSpeeds), 3),
-    throughputSpeedP50: round(percentile(throughputSpeeds, 0.5), 3),
+    generationSpeedAvg: average(generationSpeeds),
+    generationSpeedP50: percentile(generationSpeeds, 0.5),
+    throughputSpeedAvg: average(throughputSpeeds),
+    throughputSpeedP50: percentile(throughputSpeeds, 0.5),
     attribution: expected.attribution,
     turbo: summarizeTurboStages(rows, {
       enabled: expected.turbo,
