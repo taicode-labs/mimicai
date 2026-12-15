@@ -61,6 +61,7 @@ interface EmptyRequestResultInput {
   readonly requestId: string
   readonly context: ExecutedObservationContext
   readonly contextDigest: string
+  readonly requestShapeDigest: string
   readonly requestDigest: string
   readonly target: ExecutionTarget
   readonly path: string
@@ -244,6 +245,7 @@ function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
     requestId: input.requestId,
     context: input.context,
     contextDigest: input.contextDigest,
+    requestShapeDigest: input.requestShapeDigest,
     requestDigest: input.requestDigest,
     startedTime: input.startedTime,
     finishedTime: input.finishedTime,
@@ -291,12 +293,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const requestShapeDigest = digestJson(payload.body)
   const requestDigest = digestJson(payload.body)
   const preparedContext = createExecutedObservationContext({
     context,
     protocol: target.protocol,
     path: payload.path,
     streaming: target.streaming,
+    requestShapeDigest,
     requestDigest,
   })
   const preparedContextDigest = observationContextDigest(preparedContext)
@@ -307,6 +311,22 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
       : { 'x-mimicai-cassette': payload.entry.cassetteName }),
   }
+  const correlated = correlateProtocolPlanRequest(target.protocol, {
+    path: payload.path,
+    body: payload.body,
+    headers: preparedHeaders,
+  }, planId)
+  const actualBody = serializeBody(correlated.body)
+  const actualRequestDigest = digestJson(correlated.body)
+  const actualContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: correlated.path,
+    streaming: target.streaming,
+    requestShapeDigest,
+    requestDigest: actualRequestDigest,
+  })
+  const actualContextDigest = observationContextDigest(actualContext)
 
   let prepared: Awaited<ReturnType<ExecutionPlanRequester>>
   try {
@@ -315,9 +335,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       specDigest: planSpecDigest(target),
       seed: `${executionId}:${requestKey}`,
       method: 'POST',
-      path: payload.path,
-      body: payload.body,
-      headers: preparedHeaders,
+      path: correlated.path,
+      body: correlated.body,
+      headers: correlated.headers,
       query: {},
       timing: target.timing,
       ttlMs: target.timeoutMs + 30_000,
@@ -329,6 +349,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: preparedContext,
       contextDigest: preparedContextDigest,
+      requestShapeDigest,
       requestDigest,
       target,
       path: payload.path,
@@ -340,8 +361,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       details: {
         executionId,
         planId,
-        observationContext: preparedContext,
-        contextDigest: preparedContextDigest,
+        observationContext: actualContext,
+        contextDigest: actualContextDigest,
+        requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
@@ -358,6 +380,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: preparedContext,
       contextDigest: preparedContextDigest,
+      requestShapeDigest,
       requestDigest,
       target,
       path: payload.path,
@@ -372,8 +395,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       details: {
         executionId,
         planId,
-        observationContext: preparedContext,
-        contextDigest: preparedContextDigest,
+        observationContext: actualContext,
+        contextDigest: actualContextDigest,
+        requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
@@ -384,21 +408,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const correlated = correlateProtocolPlanRequest(target.protocol, {
-    path: payload.path,
-    body: payload.body,
-    headers: preparedHeaders,
-  }, planId)
-  const actualBody = serializeBody(correlated.body)
-  const actualRequestDigest = digestJson(correlated.body)
-  const actualContext = createExecutedObservationContext({
-    context,
-    protocol: target.protocol,
-    path: correlated.path,
-    streaming: target.streaming,
-    requestDigest: actualRequestDigest,
-  })
-  const actualContextDigest = observationContextDigest(actualContext)
   const url = `${target.gatewayBaseUrl}${correlated.path}`
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMs)
@@ -574,6 +583,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: actualContext,
       contextDigest: actualContextDigest,
+      requestShapeDigest,
       requestDigest: actualRequestDigest,
       startedTime,
       finishedTime,
@@ -605,6 +615,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId: plan.id,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
+        requestShapeDigest,
         requestDigest: actualRequestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
@@ -648,6 +659,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: actualContext,
       contextDigest: actualContextDigest,
+      requestShapeDigest,
       requestDigest: actualRequestDigest,
       startedTime,
       finishedTime,
@@ -679,6 +691,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId: plan.id,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
+        requestShapeDigest,
         requestDigest: actualRequestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
@@ -713,12 +726,14 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
   const payload = payloadForTarget(target, entries, requestIndex)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const requestShapeDigest = digestJson(payload.body)
   const requestDigest = digestJson(payload.body)
   const executedContext = createExecutedObservationContext({
     context,
     protocol: target.protocol,
     path: payload.path,
     streaming: target.streaming,
+    requestShapeDigest,
     requestDigest,
   })
   const contextDigest = observationContextDigest(executedContext)
@@ -793,6 +808,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestId,
       context: executedContext,
       contextDigest,
+      requestShapeDigest,
       requestDigest,
       startedTime,
       finishedTime,
@@ -829,6 +845,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         executionId,
         observationContext: executedContext,
         contextDigest,
+        requestShapeDigest,
         requestDigest,
         baselineSampleIndex: sampleIndex,
         baselineSampleCount: sampleCount,
@@ -851,6 +868,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestId,
       context: executedContext,
       contextDigest,
+      requestShapeDigest,
       requestDigest,
       startedTime,
       finishedTime,
@@ -881,6 +899,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         executionId,
         observationContext: executedContext,
         contextDigest,
+        requestShapeDigest,
         requestDigest,
         baselineSampleIndex: sampleIndex,
         baselineSampleCount: sampleCount,

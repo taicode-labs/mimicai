@@ -23,6 +23,7 @@ export interface StoredObservationContext {
   readonly method: string
   readonly path: string
   readonly streaming: boolean
+  readonly requestShapeDigest: string
   readonly requestDigest: string
 }
 
@@ -35,7 +36,7 @@ export interface ExperimentUnitContext {
   readonly method: string
   readonly path: string
   readonly streaming: boolean
-  readonly requestDigest: string
+  readonly requestShapeDigest: string
 }
 
 export interface StoredSimulationTiming {
@@ -159,6 +160,7 @@ function parseObservationContext(value: unknown): StoredObservationContext | nul
     || typeof value.method !== 'string'
     || typeof value.path !== 'string'
     || typeof value.streaming !== 'boolean'
+    || typeof value.requestShapeDigest !== 'string'
     || typeof value.requestDigest !== 'string'
   ) {
     return null
@@ -173,6 +175,7 @@ function parseObservationContext(value: unknown): StoredObservationContext | nul
     method: value.method,
     path: value.path,
     streaming: value.streaming,
+    requestShapeDigest: value.requestShapeDigest,
     requestDigest: value.requestDigest,
   }
 }
@@ -258,7 +261,7 @@ function contextOf(context: StoredObservationContext): ExperimentUnitContext {
     method: context.method,
     path: context.path,
     streaming: context.streaming,
-    requestDigest: context.requestDigest,
+    requestShapeDigest: context.requestShapeDigest,
   }
 }
 
@@ -428,10 +431,12 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
     })
 
     const baselineMeanMs = result.gatewayLatency?.baselineMeanMs ?? null
+    const attributionUsable = result.validity !== 'invalid'
     for (const formal of preparedFormal) {
       const observedLatencyMs = formal.row.ok ? formal.row.latencyMs : null
       const validPlan = formal.input.validPlan
-      const gatewayLatencyMs = formal.input.validPlan
+      const gatewayLatencyMs = attributionUsable
+        && formal.input.validPlan
         && observedLatencyMs !== null
         && formal.plannedLatencyMs !== null
         && baselineMeanMs !== null
@@ -444,10 +449,10 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
         plannedThroughputSpeed: formal.plannedThroughputSpeed,
         baselineMeanMs,
         gatewayLatencyMs,
-        generationSpeedLoss: validPlan
+        generationSpeedLoss: attributionUsable && validPlan
           ? speedLoss(formal.row.generationSpeed, formal.plannedGenerationSpeed)
           : null,
-        throughputSpeedLoss: validPlan
+        throughputSpeedLoss: attributionUsable && validPlan
           ? speedLoss(formal.row.throughputSpeed, formal.plannedThroughputSpeed)
           : null,
         planAssociationValid: formal.planAssociationValid,

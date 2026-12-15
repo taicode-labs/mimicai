@@ -19,6 +19,7 @@ export interface ExecutedObservationContext extends ObservationContext {
   readonly method: 'POST'
   readonly path: string
   readonly streaming: boolean
+  readonly requestShapeDigest: string
   readonly requestDigest: string
 }
 
@@ -84,6 +85,7 @@ export interface ExecutedRequest {
   readonly requestId: string
   readonly context: ExecutedObservationContext
   readonly contextDigest: string
+  readonly requestShapeDigest: string
   readonly requestDigest: string
   readonly startedTime: Date
   readonly finishedTime: Date

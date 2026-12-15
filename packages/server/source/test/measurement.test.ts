@@ -1,4 +1,8 @@
 import {
+  createExecutedObservationContext,
+  observationContextDigest,
+} from '@modules/execution'
+import {
   analyzeObservations,
   attributeMeasurement,
   createAnchoredMonotonicClock,
@@ -215,7 +219,8 @@ const experimentContext: StoredObservationContext = {
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
-  requestDigest: 'sha256-request-shape',
+  requestShapeDigest: 'sha256-request-shape',
+  requestDigest: 'sha256-actual-request',
 }
 
 const simulationPlan: StoredSimulationPlan = {
@@ -306,6 +311,45 @@ describe('observation attribution analysis', () => {
     expect(analysis.observations.has('baseline-1')).toBe(false)
   })
 
+  it('groups by logical request shape while retaining the actual execution digest', () => {
+    const baselineContext = { ...experimentContext, requestDigest: 'sha256-baseline-transport' }
+    const formalContext = { ...experimentContext, requestDigest: 'sha256-formal-transport' }
+    const analysis = analyzeObservations([
+      baselineRow('baseline-1', 10, baselineContext),
+      baselineRow('baseline-2', 11, baselineContext),
+      baselineRow('baseline-3', 12, baselineContext),
+      formalRow('formal-1', 100, 100, 200, formalContext),
+      formalRow('formal-2', 100, 100, 200, formalContext),
+      formalRow('formal-3', 100, 100, 200, formalContext),
+    ])
+
+    expect(analysis.units).toHaveLength(1)
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.observations.get('formal-1')?.gatewayLatencyMs).toBeCloseTo(-11, 6)
+
+    const baselineExecution = createExecutedObservationContext({
+      context: {
+        phase: 'formal',
+        batchId: 'batch-a',
+        stage: 'fixed',
+        concurrency: 1,
+        connectionMode: 'shared-agent',
+      },
+      protocol: 'openai-chat',
+      path: '/v1/chat/completions',
+      streaming: true,
+      requestShapeDigest: 'sha256-request-shape',
+      requestDigest: 'sha256-baseline-transport',
+    })
+    const formalExecution = {
+      ...baselineExecution,
+      requestDigest: 'sha256-formal-transport',
+    }
+    expect(observationContextDigest(formalExecution)).toBe(
+      observationContextDigest(baselineExecution),
+    )
+  })
+
   it('isolates experiment units by concurrency and stage', () => {
     const lowContext = { ...experimentContext, batchId: 'low-batch', concurrency: 1, stage: 'fixed' }
     const highContext = { ...experimentContext, batchId: 'high-batch', concurrency: 8, stage: 'fixed' }
@@ -346,7 +390,7 @@ describe('observation attribution analysis', () => {
   })
 
   it('invalidates missing or mismatched plans and withholds per-request costs', () => {
-    const mismatchContext = { ...experimentContext, requestDigest: 'sha256-other-shape' }
+    const mismatchContext = { ...experimentContext, requestShapeDigest: 'sha256-other-shape' }
     const mismatchedPlan: StoredSimulationPlan = {
       ...simulationPlan,
       protocol: 'anthropic-messages',
@@ -377,7 +421,7 @@ describe('observation attribution analysis', () => {
       validity: 'invalid',
     })
 
-    const missingPlanContext = { ...experimentContext, requestDigest: 'sha256-missing-plan' }
+    const missingPlanContext = { ...experimentContext, requestShapeDigest: 'sha256-missing-plan' }
     const missingPlanAnalysis = analyzeObservations([
       baselineRow('missing-baseline-1', 10, missingPlanContext),
       baselineRow('missing-baseline-2', 10, missingPlanContext),
@@ -404,6 +448,13 @@ describe('observation attribution analysis', () => {
     expect(insufficient.units[0]?.result.validityReasons.map((reason) => reason.code))
       .toContain('INSUFFICIENT_BASELINE_SAMPLES')
     expect(insufficient.units[0]?.result.gatewayLatency?.baselineSampleSize).toBe(2)
+    expect(insufficient.observations.get('formal-1')).toMatchObject({
+      baselineMeanMs: 10.5,
+      gatewayLatencyMs: null,
+      generationSpeedLoss: null,
+      throughputSpeedLoss: null,
+      validity: 'invalid',
+    })
 
     const failed = analyzeObservations([
       baselineRow('baseline-1', 10),
