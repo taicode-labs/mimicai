@@ -2,6 +2,17 @@ import { useEffect } from 'react'
 
 import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
+import {
+  DatasetsPage,
+  GatewaysPage,
+  MonitorDetailPage,
+  MonitorsPage,
+  OverviewPage,
+  ProfilesPage,
+  ReportDetailPage,
+  ReportsPage,
+  TasksPage,
+} from '@root/base/lazy-pages'
 import { ManageLayout } from '@root/base/layout/manage/layout'
 import {
   datasetsListSearch,
@@ -13,15 +24,6 @@ import {
   reportsListSearch,
   tasksListSearch,
 } from '@root/base/route-search'
-import { DatasetsPage } from '@root/pages/datasets'
-import { GatewaysPage } from '@root/pages/gateways'
-import { MonitorDetailPage } from '@root/pages/monitors/detail'
-import { MonitorsPage } from '@root/pages/monitors'
-import { OverviewPage } from '@root/pages/overview'
-import { ProfilesPage } from '@root/pages/profiles'
-import { ReportsPage } from '@root/pages/reports'
-import { ReportDetailPage } from '@root/pages/reports/detail'
-import { TasksPage } from '@root/pages/tasks'
 import { mimicai } from '@root/services/mimicai'
 
 import type { ReactNode } from 'react'
