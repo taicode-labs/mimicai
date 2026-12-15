@@ -1,6 +1,13 @@
 import { GaugeIcon, PencilIcon, Trash2Icon } from 'lucide-react'
 
-import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
+import {
+  DataTable,
+  MobileListFooter,
+  MobileMetric,
+  MobileMetricGrid,
+  TableMetricCell,
+  type DataTableColumn,
+} from '@root/base/data-table'
 import { ProfileReference } from '@root/base/reference'
 import { Empty, IdCell } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
@@ -16,6 +23,70 @@ interface ProfileTableProps {
   readonly onEdit: (profile: TimingProfile) => void
   readonly onDelete: (profile: TimingProfile) => void
   readonly onCreate: () => void
+}
+
+interface ProfileMobileItemProps {
+  readonly profile: TimingProfile
+  readonly onEdit: (profile: TimingProfile) => void
+  readonly onDelete: (profile: TimingProfile) => void
+}
+
+function ProfileMobileItem(props: ProfileMobileItemProps) {
+  const { profile } = props
+  return (
+    <article className="min-w-0 space-y-3">
+      <div className="min-w-0">
+        <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
+          {profile.name}
+        </h3>
+        {profile.description === null || profile.description.trim() === '' ? null : (
+          <p className="mt-1 line-clamp-2 text-ui-xs leading-5 text-muted-foreground">
+            {profile.description}
+          </p>
+        )}
+      </div>
+
+      <MobileMetricGrid>
+        <MobileMetric
+          label="延迟"
+          value={formatMs(profile.latencyMs)}
+          detail={`抖动 ${formatPercent(profile.latencyJitter)}`}
+          mono
+        />
+        <MobileMetric
+          label="生成速度"
+          value={profile.generationSpeed.toFixed(1)}
+          detail={`协议单位 · 抖动 ${formatPercent(profile.generationSpeedJitter)}`}
+          mono
+        />
+        <MobileMetric
+          label="适用协议"
+          value="由目标协议决定"
+          detail="延迟与速度单位随请求协议解析"
+          wide
+        />
+      </MobileMetricGrid>
+
+      <MobileListFooter>
+        <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
+          更新于 {formatDate(profile.updatedTime)}
+        </span>
+        <ListActions>
+          <ListAction
+            icon={<PencilIcon />}
+            label="编辑"
+            onClick={() => props.onEdit(profile)}
+          />
+          <ListAction
+            icon={<Trash2Icon />}
+            label="删除"
+            tone="danger"
+            onClick={() => props.onDelete(profile)}
+          />
+        </ListActions>
+      </MobileListFooter>
+    </article>
+  )
 }
 
 export function ProfileTable(props: ProfileTableProps) {
@@ -121,6 +192,16 @@ export function ProfileTable(props: ProfileTableProps) {
       columns={columns}
       rows={profiles}
       rowKey={(row) => row.id}
+      mobile={{
+        label: '时延预设列表',
+        renderItem: (profile) => (
+          <ProfileMobileItem
+            profile={profile}
+            onEdit={onEdit}
+            onDelete={onDelete}
+          />
+        ),
+      }}
       loading={loading}
       summaryTotal={totalCount}
       empty={(

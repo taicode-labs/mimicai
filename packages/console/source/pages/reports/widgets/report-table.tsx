@@ -1,6 +1,13 @@
 import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 
-import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
+import {
+  DataTable,
+  MobileListFooter,
+  MobileMetric,
+  MobileMetricGrid,
+  TableMetricCell,
+  type DataTableColumn,
+} from '@root/base/data-table'
 import { GatewayReference } from '@root/base/reference'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { ListAction, ListActions } from '@taicode/common-web/components/list-actions'
@@ -31,6 +38,98 @@ interface ReportTableProps {
   readonly cancellingId: string | null
   readonly onView: (run: TestRunView) => void
   readonly onCancel: (run: TestRunView) => void
+}
+
+interface ReportMobileItemProps {
+  readonly run: TestRunView
+  readonly protocolTitle: string
+  readonly speedUnit: string
+  readonly cancellingId: string | null
+  readonly onView: (run: TestRunView) => void
+  readonly onCancel: (run: TestRunView) => void
+}
+
+function ReportMobileItem(props: ReportMobileItemProps) {
+  const { run, protocolTitle, speedUnit, cancellingId } = props
+  const speedLoss = speedLossRatio(
+    run.summary.generationSpeedAvg,
+    run.summary.expectedGenerationSpeed,
+  )
+
+  return (
+    <article className="min-w-0 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
+            {run.taskName}
+          </h3>
+          <p className="mt-0.5 truncate text-ui-xs text-muted-foreground">
+            {runTriggerLabel(run.trigger)} · {protocolTitle}
+          </p>
+        </div>
+        <StatusText tone={statusTone(run.status)} className="shrink-0 text-ui-xs">
+          {runStatusLabel(run.status)}
+        </StatusText>
+      </div>
+
+      <GatewayReference
+        name={run.gatewayName}
+        fields={[
+          { label: '网关标识', value: run.gatewayId ?? '—', mono: run.gatewayId !== null },
+          { label: '报告编号', value: run.id, mono: true },
+        ]}
+      />
+
+      <MobileMetricGrid>
+        <MobileMetric
+          label="网关额外延迟 P50"
+          value={formatMs(run.summary.gatewayLatencyP50Ms)}
+          detail={`P95 ${formatMs(run.summary.gatewayLatencyP95Ms)}`}
+          mono
+        />
+        <MobileMetric
+          label="速度折损"
+          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+          detail={speedLoss === null
+            ? `生成速度 ${speedUnit}`
+            : `${formatNumber(run.summary.generationSpeedAvg, 1)} / ${formatNumber(run.summary.expectedGenerationSpeed, 1)} ${speedUnit}`}
+          mono
+        />
+        <MobileMetric
+          label="失败率"
+          value={run.summary.total === 0 ? '—' : formatPercent(run.summary.errorRate)}
+          detail={run.summary.total === 0
+            ? '尚未产生正式请求'
+            : `${run.summary.failed} / ${run.summary.total} 次请求`}
+          mono
+        />
+        <MobileMetric
+          label="请求总数"
+          value={run.requestCount}
+          detail={`基础探测 ${run.baselineRequestCount} · 预热 ${run.warmupRequestCount}`}
+          mono
+        />
+      </MobileMetricGrid>
+
+      <MobileListFooter>
+        <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
+          {formatDate(run.startedTime ?? run.createdTime)}
+        </span>
+        <ListActions>
+          <ListAction icon={<EyeIcon />} label="查看" onClick={() => props.onView(run)} />
+          {isRunActive(run.status) ? (
+            <ListAction
+              icon={<XCircleIcon />}
+              label={cancellingId === run.id ? '取消中' : '取消'}
+              tone="danger"
+              disabled={cancellingId === run.id}
+              onClick={() => props.onCancel(run)}
+            />
+          ) : null}
+        </ListActions>
+      </MobileListFooter>
+    </article>
+  )
 }
 
 export function ReportTable(props: ReportTableProps) {
@@ -269,6 +368,25 @@ export function ReportTable(props: ReportTableProps) {
       columns={columns}
       rows={runs}
       rowKey={(row) => row.id}
+      mobile={{
+        label: '测试报告列表',
+        renderItem: (run) => {
+          const labels = measurementLabels(
+            protocolById.get(run.config.protocol),
+            run.config.streaming,
+          )
+          return (
+            <ReportMobileItem
+              run={run}
+              protocolTitle={protocolById.get(run.config.protocol)?.title ?? run.config.protocol}
+              speedUnit={labels.speedUnit}
+              cancellingId={cancellingId}
+              onView={onView}
+              onCancel={onCancel}
+            />
+          )
+        },
+      }}
       loading={loading}
       summaryTotal={totalCount}
       empty={(

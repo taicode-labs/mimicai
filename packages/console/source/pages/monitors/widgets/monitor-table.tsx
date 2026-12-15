@@ -6,7 +6,14 @@ import {
   Trash2Icon,
 } from 'lucide-react'
 
-import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
+import {
+  DataTable,
+  MobileListFooter,
+  MobileMetric,
+  MobileMetricGrid,
+  TableMetricCell,
+  type DataTableColumn,
+} from '@root/base/data-table'
 import {
   GatewayReference,
   ProfileReference,
@@ -47,6 +54,145 @@ interface MonitorTableProps {
   readonly onEdit: (monitor: MonitorView) => void
   readonly onDelete: (monitor: MonitorView) => void
   readonly onCreate: () => void
+}
+
+interface MonitorMobileItemProps {
+  readonly monitor: MonitorView
+  readonly protocolTitle: string
+  readonly speedUnit: string
+  readonly samplingId: string | null
+  readonly togglingId: string | null
+  readonly onView: (monitor: MonitorView) => void
+  readonly onSample: (monitor: MonitorView) => void
+  readonly onToggle: (monitor: MonitorView, enabled: boolean) => void
+  readonly onEdit: (monitor: MonitorView) => void
+  readonly onDelete: (monitor: MonitorView) => void
+}
+
+function MonitorMobileItem(props: MonitorMobileItemProps) {
+  const { monitor, protocolTitle, speedUnit, samplingId, togglingId } = props
+  const busy = togglingId === monitor.id
+  const speedLoss = speedLossRatio(
+    monitor.summary.generationSpeedAvg,
+    monitor.expectedGenerationSpeed,
+  )
+
+  return (
+    <article className="min-w-0 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
+            {monitor.name}
+          </h3>
+          <p className="mt-1 line-clamp-2 text-ui-xs leading-5 text-muted-foreground">
+            {monitor.description
+              ?? `每 ${formatDuration(monitor.intervalMs)}采样，统计最近 ${monitor.windowDays} 天`}
+          </p>
+          {monitor.lastErrorCode === null ? null : (
+            <p className="mt-1 truncate font-mono text-ui-xs text-destructive">
+              {monitor.lastErrorCode}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Switch
+            checked={monitor.enabled}
+            disabled={busy}
+            aria-label={`${monitor.enabled ? '停用' : '启用'}监控 ${monitor.name}`}
+            onCheckedChange={(checked) => props.onToggle(monitor, checked === true)}
+          />
+          <StatusText
+            tone={monitor.enabled ? statusTone(monitor.lastStatus ?? 'pending') : 'neutral'}
+            className="text-ui-xs"
+          >
+            {monitorStatusLabel(monitor.lastStatus, monitor.enabled)}
+          </StatusText>
+        </div>
+      </div>
+
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <GatewayReference
+          name={monitor.gatewayName}
+          fields={[
+            { label: '网关标识', value: monitor.gatewayId, mono: true },
+            { label: '采样间隔', value: formatDuration(monitor.intervalMs) },
+            { label: '统计窗口', value: `最近 ${monitor.windowDays} 天` },
+          ]}
+        />
+        <ProtocolReference
+          protocol={monitor.protocol}
+          label={protocolTitle}
+          fields={[
+            { label: '请求路径', value: monitor.path, mono: true },
+            { label: '响应方式', value: monitor.streaming ? 'SSE 流式' : 'JSON 非流式' },
+          ]}
+        />
+      </div>
+
+      <MobileMetricGrid>
+        <MobileMetric
+          label="网关额外延迟 P50"
+          value={formatMs(monitor.summary.gatewayLatencyP50Ms)}
+          detail={`P95 ${formatMs(monitor.summary.gatewayLatencyP95Ms)}`}
+          mono
+        />
+        <MobileMetric
+          label="速度折损"
+          value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+          detail={speedLoss === null
+            ? `生成速度 ${speedUnit}`
+            : `${formatNumber(monitor.summary.generationSpeedAvg, 1)} / ${formatNumber(monitor.expectedGenerationSpeed, 1)} ${speedUnit}`}
+          mono
+        />
+        <MobileMetric
+          label="失败率"
+          value={monitor.summary.total === 0
+            ? '—'
+            : formatPercent(monitor.summary.failed / monitor.summary.total)}
+          detail={monitor.summary.total === 0
+            ? '统计窗口内暂无样本'
+            : `${monitor.summary.failed} / ${monitor.summary.total} 次`}
+          mono
+        />
+        <MobileMetric
+          label="最近采样"
+          value={formatDate(monitor.lastSampleTime)}
+          detail={`下次 ${formatDate(monitor.nextSampleTime)}`}
+          mono
+        />
+      </MobileMetricGrid>
+
+      <MobileListFooter>
+        <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
+          每 {formatDuration(monitor.intervalMs)} · 最近 {monitor.windowDays} 天
+        </span>
+        <ListActions>
+          <ListAction
+            icon={<EyeIcon />}
+            label="查看"
+            onClick={() => props.onView(monitor)}
+          />
+          <ListAction
+            icon={<PlayIcon />}
+            label={samplingId === monitor.id ? '采样中' : '采样'}
+            disabled={samplingId === monitor.id}
+            onClick={() => props.onSample(monitor)}
+          />
+          <ListAction
+            icon={<PencilIcon />}
+            label="编辑"
+            onClick={() => props.onEdit(monitor)}
+          />
+          <ListAction
+            icon={<Trash2Icon />}
+            label="删除"
+            tone="danger"
+            onClick={() => props.onDelete(monitor)}
+          />
+        </ListActions>
+      </MobileListFooter>
+    </article>
+  )
 }
 
 export function MonitorTable(props: MonitorTableProps) {
@@ -352,6 +498,29 @@ export function MonitorTable(props: MonitorTableProps) {
       columns={columns}
       rows={monitors}
       rowKey={(row) => row.id}
+      mobile={{
+        label: '实时监控列表',
+        renderItem: (monitor) => {
+          const labels = measurementLabels(
+            protocolById.get(monitor.protocol),
+            monitor.streaming,
+          )
+          return (
+            <MonitorMobileItem
+              monitor={monitor}
+              protocolTitle={protocolById.get(monitor.protocol)?.title ?? monitor.protocol}
+              speedUnit={labels.speedUnit}
+              samplingId={samplingId}
+              togglingId={togglingId}
+              onView={onView}
+              onSample={onSample}
+              onToggle={onToggle}
+              onEdit={onEdit}
+              onDelete={onDelete}
+            />
+          )
+        },
+      }}
       loading={loading}
       summaryTotal={totalCount}
       empty={(

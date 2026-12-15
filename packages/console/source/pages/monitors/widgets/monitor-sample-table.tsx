@@ -1,11 +1,19 @@
 import { ListTreeIcon } from 'lucide-react'
 
-import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
+import {
+  DataTable,
+  MobileListFooter,
+  MobileMetric,
+  MobileMetricGrid,
+  TableMetricCell,
+  type DataTableColumn,
+} from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@taicode/common-web/ui'
 import { formatDateTime } from '@taicode/common-base/datetime'
 import {
+  formatBytes,
   formatMs,
   formatNumber,
   formatPercent,
@@ -32,10 +40,129 @@ function latestSamples(samples: readonly MonitorSample[]): readonly MonitorSampl
     .slice(0, SAMPLE_PREVIEW_LIMIT)
 }
 
-function sampleColumns(
-  baselineMode: boolean,
-  labels: MeasurementLabels,
-): readonly DataTableColumn<MonitorSample>[] {
+interface SampleMobileItemProps {
+  readonly sample: MonitorSample
+  readonly baselineMode: boolean
+  readonly labels: MeasurementLabels
+}
+
+function SampleMobileItem(props: SampleMobileItemProps) {
+  const { sample, baselineMode, labels } = props
+  const speedLoss = speedLossRatio(sample.generationSpeed, sample.expectedGenerationSpeed)
+  const totalLoss = gatewayTotalLossMs(sample)
+  const resultCode = sample.statusCode === null ? '无状态码' : `HTTP ${sample.statusCode}`
+
+  return (
+    <article className="min-w-0 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
+              #{sample.sequence + 1}
+            </span>
+            <span className="text-ui-2xs text-muted-foreground">
+              {kindLabel(sample.kind)}
+            </span>
+          </div>
+          <p className="mt-1 truncate font-mono text-ui-xs text-muted-foreground">
+            {sample.model}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-0.5">
+          <StatusText tone={sample.ok ? 'success' : 'danger'} className="text-ui-xs">
+            {sample.ok ? '成功' : '失败'}
+          </StatusText>
+          <span
+            className={`max-w-36 truncate font-mono text-ui-2xs ${
+              sample.ok ? 'text-muted-foreground' : 'text-destructive'
+            }`}
+            title={sample.errorCode ?? resultCode}
+          >
+            {sample.errorCode ?? resultCode}
+          </span>
+        </div>
+      </div>
+
+      <ProtocolReference
+        protocol={sample.protocol}
+        fields={[
+          { label: '请求路径', value: sample.path, mono: true },
+          { label: '模型', value: sample.model, mono: true },
+        ]}
+      />
+
+      <MobileMetricGrid>
+        {baselineMode ? (
+          <MobileMetric
+            label="基础延迟"
+            value={formatMs(sample.latencyMs)}
+            mono
+          />
+        ) : (
+          <MobileMetric
+            label="网关额外延迟"
+            value={formatMs(sample.gatewayLatencyMs)}
+            detail={`${labels.latencyLabel} ${formatMs(sample.latencyMs)} · 基础 ${formatMs(sample.baselineLatencyMs)}`}
+            mono
+          />
+        )}
+        {baselineMode ? (
+          <MobileMetric
+            label="生成速度"
+            value={formatSpeed(sample.generationSpeed, labels.speedUnit)}
+            mono
+          />
+        ) : (
+          <MobileMetric
+            label="速度折损"
+            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+            detail={speedLoss === null
+              ? `生成速度 ${labels.speedUnit}`
+              : `${formatNumber(sample.generationSpeed, 1)} / ${formatNumber(sample.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+            mono
+          />
+        )}
+        <MobileMetric
+          label={baselineMode ? '总耗时' : '额外总耗时'}
+          value={baselineMode
+            ? formatMs(sample.totalMs)
+            : totalLoss === null
+              ? '—'
+              : formatMs(totalLoss)}
+          detail={baselineMode || totalLoss === null
+            ? undefined
+            : `总耗时 ${formatMs(sample.totalMs)}`}
+          mono
+        />
+        <MobileMetric
+          label="请求 → 响应"
+          value={`${formatBytes(sample.requestBytes)} → ${formatBytes(sample.responseBytes)}`}
+          mono
+        />
+      </MobileMetricGrid>
+
+      <MobileListFooter>
+        <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
+          {formatDateTime(sample.startedTime)}
+        </span>
+        {sample.details === null ? (
+          <span className="text-ui-2xs text-muted-foreground">无附加详情</span>
+        ) : (
+          <div className="w-24 max-w-24">
+            <JsonValueTag
+              value={sample.details}
+              label="样本详情"
+              description="该次采样的附加诊断信息"
+              maxLength={16}
+            />
+          </div>
+        )}
+      </MobileListFooter>
+    </article>
+  )
+}
+
+function sampleColumns(baselineMode: boolean, labels: MeasurementLabels): readonly DataTableColumn<MonitorSample>[] {
   return [
     {
       key: 'sample',
@@ -279,6 +406,16 @@ function SampleTable(props: SampleTableProps) {
       columns={columns}
       rows={props.rows}
       rowKey={(row) => row.id}
+      mobile={{
+        label: props.baselineMode ? '基础探测样本' : '正式样本',
+        renderItem: (sample) => (
+          <SampleMobileItem
+            sample={sample}
+            baselineMode={props.baselineMode}
+            labels={props.labels}
+          />
+        ),
+      }}
       loading={props.loading}
       summaryTotal={props.totalCount}
       empty={(

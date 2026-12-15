@@ -1,6 +1,13 @@
 import { ListTreeIcon } from 'lucide-react'
 
-import { DataTable, TableMetricCell, type DataTableColumn } from '@root/base/data-table'
+import {
+  DataTable,
+  MobileListFooter,
+  MobileMetric,
+  MobileMetricGrid,
+  TableMetricCell,
+  type DataTableColumn,
+} from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
 import { Empty, JsonValueTag, StatusText } from '@taicode/common-web/components'
 import { formatDate } from '@taicode/common-base/datetime'
@@ -34,6 +41,132 @@ function phaseTone(phase: RunSample['phase']): 'info' | 'warning' | 'neutral' {
   if (phase === 'baseline') return 'info'
   if (phase === 'warmup') return 'warning'
   return 'neutral'
+}
+
+interface RequestMobileItemProps {
+  readonly request: RunSample
+  readonly labels: MeasurementLabels
+}
+
+function RequestMobileItem(props: RequestMobileItemProps) {
+  const { request, labels } = props
+  const speedLoss = speedLossRatio(request.generationSpeed, request.expectedGenerationSpeed)
+  const totalLoss = gatewayTotalLossMs(request)
+  const resultCode = request.ok
+    ? `HTTP ${request.statusCode ?? '—'}`
+    : request.errorCode ?? `HTTP ${request.statusCode ?? '—'}`
+
+  return (
+    <article className="min-w-0 space-y-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
+              #{request.sequence + 1}
+            </span>
+            <StatusText tone={phaseTone(request.phase)} className="text-ui-xs">
+              {phaseLabel(request.phase)}
+            </StatusText>
+          </div>
+          <p className="mt-1 truncate font-mono text-ui-xs text-muted-foreground">
+            {request.model ?? '未知模型'}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-0.5">
+          <StatusText tone={request.ok ? 'success' : 'danger'} className="text-ui-xs">
+            {request.ok ? '成功' : '失败'}
+          </StatusText>
+          <span
+            className={`max-w-36 truncate font-mono text-ui-2xs ${
+              request.ok ? 'text-muted-foreground' : 'text-destructive'
+            }`}
+            title={resultCode}
+          >
+            {resultCode}
+          </span>
+        </div>
+      </div>
+
+      {request.protocol === null ? null : (
+        <ProtocolReference
+          protocol={request.protocol}
+          fields={[
+            { label: '请求路径', value: request.path, mono: true },
+            { label: '响应方式', value: request.streaming ? 'SSE 流式' : 'JSON 非流式' },
+          ]}
+        />
+      )}
+
+      <MobileMetricGrid>
+        {request.phase === 'baseline' ? (
+          <MobileMetric
+            label="基础延迟"
+            value={formatMs(request.latencyMs)}
+            detail={`总耗时 ${formatMs(request.totalMs)}`}
+            mono
+          />
+        ) : (
+          <MobileMetric
+            label="网关额外延迟"
+            value={formatMs(request.gatewayLatencyMs)}
+            detail={`实测 ${formatMs(request.latencyMs)} · 基础 ${formatMs(request.baselineLatencyMs)}`}
+            mono
+          />
+        )}
+        {request.phase === 'baseline' ? (
+          <MobileMetric
+            label="生成速度"
+            value={formatSpeed(request.generationSpeed, labels.speedUnit)}
+            mono
+          />
+        ) : (
+          <MobileMetric
+            label="速度折损"
+            value={speedLoss === null ? '—' : formatPercent(speedLoss)}
+            detail={speedLoss === null
+              ? `生成速度 ${labels.speedUnit}`
+              : `${formatNumber(request.generationSpeed, 1)} / ${formatNumber(request.expectedGenerationSpeed, 1)} ${labels.speedUnit}`}
+            mono
+          />
+        )}
+        <MobileMetric
+          label={request.phase === 'baseline' ? '总耗时' : '额外总耗时'}
+          value={request.phase === 'baseline'
+            ? formatMs(request.totalMs)
+            : totalLoss === null
+              ? '—'
+              : formatMs(totalLoss)}
+          detail={request.phase === 'baseline' || totalLoss === null
+            ? undefined
+            : `总耗时 ${formatMs(request.totalMs)}`}
+          mono
+        />
+        <MobileMetric
+          label="请求 → 响应"
+          value={`${formatBytes(request.requestBytes)} → ${formatBytes(request.responseBytes)}`}
+          mono
+        />
+      </MobileMetricGrid>
+
+      <MobileListFooter>
+        <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
+          {formatDate(request.startedTime)}
+        </span>
+        {request.details === null ? (
+          <span className="text-ui-2xs text-muted-foreground">无附加详情</span>
+        ) : (
+          <div className="w-24 max-w-24">
+            <JsonValueTag
+              value={request.details}
+              label="请求详情"
+              description="该条测试请求的完整附加信息"
+              maxLength={16}
+            />
+          </div>
+        )}
+      </MobileListFooter>
+    </article>
+  )
 }
 
 export function ReportRequestTable(props: ReportRequestTableProps) {
@@ -324,6 +457,12 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       columns={columns}
       rows={requests}
       rowKey={(row) => row.id}
+      mobile={{
+        label: '请求明细',
+        renderItem: (request) => (
+          <RequestMobileItem request={request} labels={props.labels} />
+        ),
+      }}
       loading={loading}
       summaryTotal={totalCount}
       empty={(

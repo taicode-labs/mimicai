@@ -1,5 +1,11 @@
-import { DataTable as CommonDataTable } from '@taicode/common-web/components/data-table'
+import {
+  DataTable as CommonDataTable,
+  DataTableSummary,
+} from '@taicode/common-web/components/data-table'
 import type { DataTableProps } from '@taicode/common-web/components/data-table'
+import { SkeletonList } from '@taicode/common-web/components/loading-skeleton'
+import { SurfaceCard } from '@taicode/common-web/components/surface-card'
+import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
 import type { ReactNode } from 'react'
 
 export type {
@@ -9,13 +15,75 @@ export type {
   DataTableSortOrder,
 } from '@taicode/common-web/components/data-table'
 
+export interface MobileDataListProps<T> {
+  /** 手机端只呈现扫读所需的身份、状态与核心结论，完整信息仍由桌面表格提供。 */
+  readonly renderItem: (row: T) => ReactNode
+  readonly label: string
+}
+
 type MimicaiDataTableProps<T> = Omit<DataTableProps<T>, 'labels' | 'storageKey'> & {
   /** 表级唯一键；实际写入 localStorage 时会加上 `mimicai` 前缀 */
   readonly storageKey: string
+  readonly mobile?: MobileDataListProps<T>
 }
 
 export function DataTable<T>(props: MimicaiDataTableProps<T>) {
-  return <CommonDataTable {...props} storageKeyPrefix="mimicai" />
+  const { mobile, ...tableProps } = props
+  const isMobile = useIsMobile()
+
+  if (mobile === undefined || !isMobile) {
+    return <CommonDataTable {...tableProps} storageKeyPrefix="mimicai" />
+  }
+
+  const {
+    rows,
+    loading = false,
+    empty,
+    className,
+    showSummary = true,
+    summaryTotal,
+    skeletonRows = 5,
+    title,
+    description,
+  } = tableProps
+  const showSkeleton = loading && rows.length === 0
+  const showEmpty = !loading && rows.length === 0
+
+  return (
+    <SurfaceCard
+      className={className === undefined ? 'w-full' : `w-full ${className}`}
+      title={title}
+      description={description}
+      bodyClassName="p-0"
+    >
+      {showSkeleton ? (
+        <SkeletonList
+          rows={skeletonRows}
+          label={`正在加载${mobile.label}`}
+          className="py-1"
+        />
+      ) : showEmpty ? (
+        <div className="flex min-h-60 items-center justify-center px-4 py-10 [&>div]:min-h-0 [&>div]:bg-transparent [&>div]:shadow-none">
+          {empty}
+        </div>
+      ) : (
+        <ul aria-label={mobile.label} className="divide-y divide-(--cf-line-overlay)">
+          {rows.map((row, index) => (
+            <li
+              key={tableProps.rowKey(row)}
+              className="min-w-0 px-4 py-3.5"
+              data-index={index}
+            >
+              {mobile.renderItem(row)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {showSummary && !showSkeleton ? (
+        <DataTableSummary total={summaryTotal ?? rows.length} visible={rows.length} />
+      ) : null}
+    </SurfaceCard>
+  )
 }
 
 interface TableMetricCellProps {
@@ -44,6 +112,51 @@ export function TableMetricCell(props: TableMetricCellProps) {
           {props.detail}
         </span>
       )}
+    </div>
+  )
+}
+
+interface MobileMetricProps {
+  readonly label: ReactNode
+  readonly value: ReactNode
+  readonly detail?: ReactNode
+  readonly mono?: boolean
+  readonly wide?: boolean
+}
+
+/** 手机摘要行中的核心指标；列名与数值形成稳定的两级层次，避免整行堆叠标签。 */
+export function MobileMetric(props: MobileMetricProps) {
+  return (
+    <div className={props.wide ? 'col-span-2 min-w-0' : 'min-w-0'}>
+      <dt className="truncate text-ui-2xs text-muted-foreground">{props.label}</dt>
+      <dd
+        className={`mt-0.5 min-w-0 font-medium text-foreground ${props.mono ? 'font-mono tabular-nums' : ''}`}
+      >
+        <span className="block truncate text-ui-sm" title={typeof props.value === 'string' ? props.value : undefined}>
+          {props.value}
+        </span>
+        {props.detail === undefined || props.detail === null ? null : (
+          <span className="mt-0.5 block truncate text-ui-2xs font-normal text-muted-foreground">
+            {props.detail}
+          </span>
+        )}
+      </dd>
+    </div>
+  )
+}
+
+interface ChildrenProps {
+  readonly children: ReactNode
+}
+
+export function MobileMetricGrid(props: ChildrenProps) {
+  return <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3">{props.children}</dl>
+}
+
+export function MobileListFooter(props: ChildrenProps) {
+  return (
+    <div className="flex min-h-8 min-w-0 items-center justify-between gap-3 border-t border-(--cf-line-overlay) pt-2.5">
+      {props.children}
     </div>
   )
 }
