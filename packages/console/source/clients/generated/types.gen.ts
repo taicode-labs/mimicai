@@ -1158,7 +1158,6 @@ export type ListMonitorResponses = {
                 expectedGenerationSpeed: number;
                 expectedGenerationSpeedJitter: number;
                 baselineRequests: number;
-                baselineLatencyMs: number | null;
                 enabled: boolean;
                 nextSampleTime: string | null;
                 lastSampleTime: string | null;
@@ -1178,12 +1177,9 @@ export type ListMonitorResponses = {
                     latencyAvgMs: number | null;
                     latencyP50Ms: number | null;
                     latencyP95Ms: number | null;
-                    gatewayLatencyAvgMs: number | null;
-                    gatewayLatencyP50Ms: number | null;
-                    gatewayLatencyP95Ms: number | null;
-                    totalAvgMs: number | null;
-                    totalP50Ms: number | null;
-                    totalP95Ms: number | null;
+                    totalDurationAvgMs: number | null;
+                    totalDurationP50Ms: number | null;
+                    totalDurationP95Ms: number | null;
                     generationSpeedAvg: number | null;
                     generationSpeedP50: number | null;
                     throughputSpeedAvg: number | null;
@@ -1193,6 +1189,105 @@ export type ListMonitorResponses = {
                     totalUnits: number;
                     requestBytes: number;
                     responseBytes: number;
+                    attribution: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        readonly units: Array<{
+                            key: string;
+                            context: {
+                                phase: 'warmup' | 'formal' | 'monitor';
+                                stage: string;
+                                concurrency: number | null;
+                                connectionMode: string;
+                                protocol: string;
+                                method: string;
+                                path: string;
+                                streaming: boolean;
+                                requestShapeDigest: string;
+                            } | null;
+                            result: {
+                                validity: 'valid' | 'degraded' | 'invalid';
+                                readonly validityReasons: Array<{
+                                    code: string;
+                                    severity: 'warning' | 'error';
+                                    message: string;
+                                }>;
+                                methodologyVersion: string;
+                                computedAt: string;
+                                counts: {
+                                    formalTotal: number;
+                                    formalSuccessful: number;
+                                    formalFailed: number;
+                                    formalUsable: number;
+                                    baselineTotal: number;
+                                    baselineSuccessful: number;
+                                    baselineFailed: number;
+                                    baselineUsable: number;
+                                };
+                                gatewayLatency: {
+                                    estimateMs: number;
+                                    lowerMs: number | null;
+                                    upperMs: number | null;
+                                    standardErrorMs: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    baselineSampleSize: number;
+                                    baselineMeanMs: number | null;
+                                    baselineDispersionMs: number | null;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                speedLoss: {
+                                    generation: {
+                                        estimate: number;
+                                        lower: number | null;
+                                        upper: number | null;
+                                        standardError: number | null;
+                                        confidenceLevel: 0.95;
+                                        sampleSize: number;
+                                        degreesOfFreedom: number | null;
+                                    } | null;
+                                    throughput: {
+                                        estimate: number;
+                                        lower: number | null;
+                                        upper: number | null;
+                                        standardError: number | null;
+                                        confidenceLevel: 0.95;
+                                        sampleSize: number;
+                                        degreesOfFreedom: number | null;
+                                    } | null;
+                                };
+                            };
+                        }>;
+                        gatewayLatency: {
+                            sampleSize: number;
+                            averageMs: number | null;
+                            p50Ms: number | null;
+                            p95Ms: number | null;
+                        };
+                        generationSpeedLoss: {
+                            sampleSize: number;
+                            average: number | null;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        throughputSpeedLoss: {
+                            sampleSize: number;
+                            average: number | null;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        plan: {
+                            sampleSize: number;
+                            latencyAvgMs: number | null;
+                            generationSpeedAvg: number | null;
+                            throughputSpeedAvg: number | null;
+                        };
+                    };
                 };
             }>;
         };
@@ -1264,7 +1359,6 @@ export type GetMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineLatencyMs: number | null;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -1286,12 +1380,9 @@ export type GetMonitorResponses = {
                 latencyAvgMs: number | null;
                 latencyP50Ms: number | null;
                 latencyP95Ms: number | null;
-                gatewayLatencyAvgMs: number | null;
-                gatewayLatencyP50Ms: number | null;
-                gatewayLatencyP95Ms: number | null;
-                totalAvgMs: number | null;
-                totalP50Ms: number | null;
-                totalP95Ms: number | null;
+                totalDurationAvgMs: number | null;
+                totalDurationP50Ms: number | null;
+                totalDurationP95Ms: number | null;
                 generationSpeedAvg: number | null;
                 generationSpeedP50: number | null;
                 throughputSpeedAvg: number | null;
@@ -1301,6 +1392,105 @@ export type GetMonitorResponses = {
                 totalUnits: number;
                 requestBytes: number;
                 responseBytes: number;
+                attribution: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    readonly units: Array<{
+                        key: string;
+                        context: {
+                            phase: 'warmup' | 'formal' | 'monitor';
+                            stage: string;
+                            concurrency: number | null;
+                            connectionMode: string;
+                            protocol: string;
+                            method: string;
+                            path: string;
+                            streaming: boolean;
+                            requestShapeDigest: string;
+                        } | null;
+                        result: {
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            methodologyVersion: string;
+                            computedAt: string;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMs: number;
+                                lowerMs: number | null;
+                                upperMs: number | null;
+                                standardErrorMs: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMs: number | null;
+                                baselineDispersionMs: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            speedLoss: {
+                                generation: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                throughput: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                            };
+                        };
+                    }>;
+                    gatewayLatency: {
+                        sampleSize: number;
+                        averageMs: number | null;
+                        p50Ms: number | null;
+                        p95Ms: number | null;
+                    };
+                    generationSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    throughputSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    plan: {
+                        sampleSize: number;
+                        latencyAvgMs: number | null;
+                        generationSpeedAvg: number | null;
+                        throughputSpeedAvg: number | null;
+                    };
+                };
             };
             buckets: Array<{
                 startTime: string;
@@ -1312,9 +1502,107 @@ export type GetMonitorResponses = {
                 baselineCount: number;
                 baselineP50Ms: number | null;
                 latencyAvgMs: number | null;
-                gatewayLatencyAvgMs: number | null;
                 generationSpeedAvg: number | null;
                 throughputSpeedAvg: number | null;
+                attribution: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    readonly units: Array<{
+                        key: string;
+                        context: {
+                            phase: 'warmup' | 'formal' | 'monitor';
+                            stage: string;
+                            concurrency: number | null;
+                            connectionMode: string;
+                            protocol: string;
+                            method: string;
+                            path: string;
+                            streaming: boolean;
+                            requestShapeDigest: string;
+                        } | null;
+                        result: {
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            methodologyVersion: string;
+                            computedAt: string;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMs: number;
+                                lowerMs: number | null;
+                                upperMs: number | null;
+                                standardErrorMs: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMs: number | null;
+                                baselineDispersionMs: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            speedLoss: {
+                                generation: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                throughput: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                            };
+                        };
+                    }>;
+                    gatewayLatency: {
+                        sampleSize: number;
+                        averageMs: number | null;
+                        p50Ms: number | null;
+                        p95Ms: number | null;
+                    };
+                    generationSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    throughputSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    plan: {
+                        sampleSize: number;
+                        latencyAvgMs: number | null;
+                        generationSpeedAvg: number | null;
+                        throughputSpeedAvg: number | null;
+                    };
+                };
             }>;
             errors: Array<{
                 code: string;
@@ -1338,18 +1626,30 @@ export type GetMonitorResponses = {
                 statusCode: number | null;
                 ok: boolean;
                 latencyMs: number | null;
-                expectedLatencyMs: number | null;
-                expectedLatencyJitter: number | null;
-                expectedGenerationSpeed: number | null;
-                expectedGenerationSpeedJitter: number | null;
-                baselineLatencyMs: number | null;
-                gatewayLatencyMs: number | null;
-                totalMs: number;
+                totalDurationMs: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 errorCode: string | null;
+                attribution: {
+                    unitKey: string;
+                    plannedLatencyMs: number | null;
+                    plannedGenerationSpeed: number | null;
+                    plannedThroughputSpeed: number | null;
+                    baselineMeanMs: number | null;
+                    gatewayLatencyMs: number | null;
+                    generationSpeedLoss: number | null;
+                    throughputSpeedLoss: number | null;
+                    planAssociationValid: boolean;
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string;
+                } | null;
                 details: {
                     [key: string]: unknown;
                 } | null;
@@ -1372,18 +1672,30 @@ export type GetMonitorResponses = {
                 statusCode: number | null;
                 ok: boolean;
                 latencyMs: number | null;
-                expectedLatencyMs: number | null;
-                expectedLatencyJitter: number | null;
-                expectedGenerationSpeed: number | null;
-                expectedGenerationSpeedJitter: number | null;
-                baselineLatencyMs: number | null;
-                gatewayLatencyMs: number | null;
-                totalMs: number;
+                totalDurationMs: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 errorCode: string | null;
+                attribution: {
+                    unitKey: string;
+                    plannedLatencyMs: number | null;
+                    plannedGenerationSpeed: number | null;
+                    plannedThroughputSpeed: number | null;
+                    baselineMeanMs: number | null;
+                    gatewayLatencyMs: number | null;
+                    generationSpeedLoss: number | null;
+                    throughputSpeedLoss: number | null;
+                    planAssociationValid: boolean;
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string;
+                } | null;
                 details: {
                     [key: string]: unknown;
                 } | null;
@@ -1471,7 +1783,6 @@ export type CreateMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineLatencyMs: number | null;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -1564,7 +1875,6 @@ export type UpdateMonitorResponses = {
             expectedGenerationSpeed: number;
             expectedGenerationSpeedJitter: number;
             baselineRequests: number;
-            baselineLatencyMs: number | null;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
@@ -2014,8 +2324,6 @@ export type QueryTestRunResponses = {
                     inputUnits: number;
                     outputUnits: number;
                     totalUnits: number;
-                    expectedLatencyMs: number;
-                    expectedGenerationSpeed: number;
                     baselineP50Ms: number | null;
                     baselineP95Ms: number | null;
                     baselineErrorRate: number | null;
@@ -2025,16 +2333,112 @@ export type QueryTestRunResponses = {
                     latencyP95Ms: number | null;
                     latencyP99Ms: number | null;
                     latencyMaxMs: number | null;
-                    gatewayLatencyAvgMs: number | null;
-                    gatewayLatencyP50Ms: number | null;
-                    gatewayLatencyP95Ms: number | null;
-                    totalP50Ms: number | null;
-                    totalP95Ms: number | null;
-                    totalP99Ms: number | null;
+                    totalDurationP50Ms: number | null;
+                    totalDurationP95Ms: number | null;
+                    totalDurationP99Ms: number | null;
                     generationSpeedAvg: number | null;
                     generationSpeedP50: number | null;
                     throughputSpeedAvg: number | null;
                     throughputSpeedP50: number | null;
+                    attribution: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        readonly units: Array<{
+                            key: string;
+                            context: {
+                                phase: 'warmup' | 'formal' | 'monitor';
+                                stage: string;
+                                concurrency: number | null;
+                                connectionMode: string;
+                                protocol: string;
+                                method: string;
+                                path: string;
+                                streaming: boolean;
+                                requestShapeDigest: string;
+                            } | null;
+                            result: {
+                                validity: 'valid' | 'degraded' | 'invalid';
+                                readonly validityReasons: Array<{
+                                    code: string;
+                                    severity: 'warning' | 'error';
+                                    message: string;
+                                }>;
+                                methodologyVersion: string;
+                                computedAt: string;
+                                counts: {
+                                    formalTotal: number;
+                                    formalSuccessful: number;
+                                    formalFailed: number;
+                                    formalUsable: number;
+                                    baselineTotal: number;
+                                    baselineSuccessful: number;
+                                    baselineFailed: number;
+                                    baselineUsable: number;
+                                };
+                                gatewayLatency: {
+                                    estimateMs: number;
+                                    lowerMs: number | null;
+                                    upperMs: number | null;
+                                    standardErrorMs: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    baselineSampleSize: number;
+                                    baselineMeanMs: number | null;
+                                    baselineDispersionMs: number | null;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                speedLoss: {
+                                    generation: {
+                                        estimate: number;
+                                        lower: number | null;
+                                        upper: number | null;
+                                        standardError: number | null;
+                                        confidenceLevel: 0.95;
+                                        sampleSize: number;
+                                        degreesOfFreedom: number | null;
+                                    } | null;
+                                    throughput: {
+                                        estimate: number;
+                                        lower: number | null;
+                                        upper: number | null;
+                                        standardError: number | null;
+                                        confidenceLevel: 0.95;
+                                        sampleSize: number;
+                                        degreesOfFreedom: number | null;
+                                    } | null;
+                                };
+                            };
+                        }>;
+                        gatewayLatency: {
+                            sampleSize: number;
+                            averageMs: number | null;
+                            p50Ms: number | null;
+                            p95Ms: number | null;
+                        };
+                        generationSpeedLoss: {
+                            sampleSize: number;
+                            average: number | null;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        throughputSpeedLoss: {
+                            sampleSize: number;
+                            average: number | null;
+                            p50: number | null;
+                            p95: number | null;
+                        };
+                        plan: {
+                            sampleSize: number;
+                            latencyAvgMs: number | null;
+                            generationSpeedAvg: number | null;
+                            throughputSpeedAvg: number | null;
+                        };
+                    };
                     turbo: {
                         enabled: boolean;
                         maxStableConcurrency: number | null;
@@ -2149,8 +2553,6 @@ export type GetTestRunResponses = {
                 inputUnits: number;
                 outputUnits: number;
                 totalUnits: number;
-                expectedLatencyMs: number;
-                expectedGenerationSpeed: number;
                 baselineP50Ms: number | null;
                 baselineP95Ms: number | null;
                 baselineErrorRate: number | null;
@@ -2160,16 +2562,112 @@ export type GetTestRunResponses = {
                 latencyP95Ms: number | null;
                 latencyP99Ms: number | null;
                 latencyMaxMs: number | null;
-                gatewayLatencyAvgMs: number | null;
-                gatewayLatencyP50Ms: number | null;
-                gatewayLatencyP95Ms: number | null;
-                totalP50Ms: number | null;
-                totalP95Ms: number | null;
-                totalP99Ms: number | null;
+                totalDurationP50Ms: number | null;
+                totalDurationP95Ms: number | null;
+                totalDurationP99Ms: number | null;
                 generationSpeedAvg: number | null;
                 generationSpeedP50: number | null;
                 throughputSpeedAvg: number | null;
                 throughputSpeedP50: number | null;
+                attribution: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    readonly units: Array<{
+                        key: string;
+                        context: {
+                            phase: 'warmup' | 'formal' | 'monitor';
+                            stage: string;
+                            concurrency: number | null;
+                            connectionMode: string;
+                            protocol: string;
+                            method: string;
+                            path: string;
+                            streaming: boolean;
+                            requestShapeDigest: string;
+                        } | null;
+                        result: {
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            methodologyVersion: string;
+                            computedAt: string;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMs: number;
+                                lowerMs: number | null;
+                                upperMs: number | null;
+                                standardErrorMs: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMs: number | null;
+                                baselineDispersionMs: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            speedLoss: {
+                                generation: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                throughput: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                            };
+                        };
+                    }>;
+                    gatewayLatency: {
+                        sampleSize: number;
+                        averageMs: number | null;
+                        p50Ms: number | null;
+                        p95Ms: number | null;
+                    };
+                    generationSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    throughputSpeedLoss: {
+                        sampleSize: number;
+                        average: number | null;
+                        p50: number | null;
+                        p95: number | null;
+                    };
+                    plan: {
+                        sampleSize: number;
+                        latencyAvgMs: number | null;
+                        generationSpeedAvg: number | null;
+                        throughputSpeedAvg: number | null;
+                    };
+                };
                 turbo: {
                     enabled: boolean;
                     maxStableConcurrency: number | null;
@@ -2212,19 +2710,31 @@ export type GetTestRunResponses = {
                 statusCode: number | null;
                 ok: boolean;
                 latencyMs: number | null;
-                expectedLatencyMs: number | null;
-                expectedLatencyJitter: number | null;
-                expectedGenerationSpeed: number | null;
-                expectedGenerationSpeedJitter: number | null;
-                baselineLatencyMs: number | null;
-                gatewayLatencyMs: number | null;
-                totalMs: number;
+                totalDurationMs: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
                 concurrency: number | null;
                 errorCode: string | null;
+                attribution: {
+                    unitKey: string;
+                    plannedLatencyMs: number | null;
+                    plannedGenerationSpeed: number | null;
+                    plannedThroughputSpeed: number | null;
+                    baselineMeanMs: number | null;
+                    gatewayLatencyMs: number | null;
+                    generationSpeedLoss: number | null;
+                    throughputSpeedLoss: number | null;
+                    planAssociationValid: boolean;
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string;
+                } | null;
                 details: {
                     [key: string]: unknown;
                 } | null;

@@ -3706,6 +3706,46 @@
                                   "attribution": {
                                     "type": "object",
                                     "properties": {
+                                      "validity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "valid",
+                                          "degraded",
+                                          "invalid"
+                                        ]
+                                      },
+                                      "validityReasons": {
+                                        "readOnly": true,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "code": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "warning",
+                                                "error"
+                                              ]
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "code",
+                                            "severity",
+                                            "message"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "methodologyVersion": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
                                       "units": {
                                         "readOnly": true,
                                         "type": "array",
@@ -4055,10 +4095,133 @@
                                           ],
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "gatewayLatency": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "averageMs": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50Ms": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95Ms": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "averageMs",
+                                          "p50Ms",
+                                          "p95Ms"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "generationSpeedLoss": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "average": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "average",
+                                          "p50",
+                                          "p95"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "throughputSpeedLoss": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "average": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "average",
+                                          "p50",
+                                          "p95"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "plan": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "latencyAvgMs": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "generationSpeedAvg": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "throughputSpeedAvg": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "latencyAvgMs",
+                                          "generationSpeedAvg",
+                                          "throughputSpeedAvg"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
-                                      "units"
+                                      "validity",
+                                      "validityReasons",
+                                      "methodologyVersion",
+                                      "units",
+                                      "gatewayLatency",
+                                      "generationSpeedLoss",
+                                      "throughputSpeedLoss",
+                                      "plan"
                                     ],
                                     "additionalProperties": false
                                   }
@@ -4495,6 +4658,46 @@
                             "attribution": {
                               "type": "object",
                               "properties": {
+                                "validity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "valid",
+                                    "degraded",
+                                    "invalid"
+                                  ]
+                                },
+                                "validityReasons": {
+                                  "readOnly": true,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "severity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "warning",
+                                          "error"
+                                        ]
+                                      },
+                                      "message": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "code",
+                                      "severity",
+                                      "message"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "methodologyVersion": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
                                 "units": {
                                   "readOnly": true,
                                   "type": "array",
@@ -4844,10 +5047,133 @@
                                     ],
                                     "additionalProperties": false
                                   }
+                                },
+                                "gatewayLatency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "averageMs": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50Ms": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95Ms": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "averageMs",
+                                    "p50Ms",
+                                    "p95Ms"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "generationSpeedLoss": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "average": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "average",
+                                    "p50",
+                                    "p95"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "throughputSpeedLoss": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "average": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "average",
+                                    "p50",
+                                    "p95"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "plan": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "latencyAvgMs": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "generationSpeedAvg": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "throughputSpeedAvg": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "latencyAvgMs",
+                                    "generationSpeedAvg",
+                                    "throughputSpeedAvg"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "units"
+                                "validity",
+                                "validityReasons",
+                                "methodologyVersion",
+                                "units",
+                                "gatewayLatency",
+                                "generationSpeedLoss",
+                                "throughputSpeedLoss",
+                                "plan"
                               ],
                               "additionalProperties": false
                             }
@@ -4937,6 +5263,46 @@
                               "attribution": {
                                 "type": "object",
                                 "properties": {
+                                  "validity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "valid",
+                                      "degraded",
+                                      "invalid"
+                                    ]
+                                  },
+                                  "validityReasons": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string",
+                                          "enum": [
+                                            "warning",
+                                            "error"
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "severity",
+                                        "message"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "methodologyVersion": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  },
                                   "units": {
                                     "readOnly": true,
                                     "type": "array",
@@ -5286,10 +5652,133 @@
                                       ],
                                       "additionalProperties": false
                                     }
+                                  },
+                                  "gatewayLatency": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sampleSize": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "averageMs": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p50Ms": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p95Ms": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "sampleSize",
+                                      "averageMs",
+                                      "p50Ms",
+                                      "p95Ms"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "generationSpeedLoss": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sampleSize": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p50": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p95": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "sampleSize",
+                                      "average",
+                                      "p50",
+                                      "p95"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "throughputSpeedLoss": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sampleSize": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "average": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p50": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p95": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "sampleSize",
+                                      "average",
+                                      "p50",
+                                      "p95"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "plan": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sampleSize": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "latencyAvgMs": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "generationSpeedAvg": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "throughputSpeedAvg": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "sampleSize",
+                                      "latencyAvgMs",
+                                      "generationSpeedAvg",
+                                      "throughputSpeedAvg"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
-                                  "units"
+                                  "validity",
+                                  "validityReasons",
+                                  "methodologyVersion",
+                                  "units",
+                                  "gatewayLatency",
+                                  "generationSpeedLoss",
+                                  "throughputSpeedLoss",
+                                  "plan"
                                 ],
                                 "additionalProperties": false
                               }
@@ -7939,6 +8428,46 @@
                                   "attribution": {
                                     "type": "object",
                                     "properties": {
+                                      "validity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "valid",
+                                          "degraded",
+                                          "invalid"
+                                        ]
+                                      },
+                                      "validityReasons": {
+                                        "readOnly": true,
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "code": {
+                                              "type": "string"
+                                            },
+                                            "severity": {
+                                              "type": "string",
+                                              "enum": [
+                                                "warning",
+                                                "error"
+                                              ]
+                                            },
+                                            "message": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "code",
+                                            "severity",
+                                            "message"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "methodologyVersion": {
+                                        "nullable": true,
+                                        "type": "string"
+                                      },
                                       "units": {
                                         "readOnly": true,
                                         "type": "array",
@@ -8288,10 +8817,133 @@
                                           ],
                                           "additionalProperties": false
                                         }
+                                      },
+                                      "gatewayLatency": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "averageMs": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50Ms": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95Ms": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "averageMs",
+                                          "p50Ms",
+                                          "p95Ms"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "generationSpeedLoss": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "average": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "average",
+                                          "p50",
+                                          "p95"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "throughputSpeedLoss": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "average": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "average",
+                                          "p50",
+                                          "p95"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "plan": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "latencyAvgMs": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "generationSpeedAvg": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "throughputSpeedAvg": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "latencyAvgMs",
+                                          "generationSpeedAvg",
+                                          "throughputSpeedAvg"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
-                                      "units"
+                                      "validity",
+                                      "validityReasons",
+                                      "methodologyVersion",
+                                      "units",
+                                      "gatewayLatency",
+                                      "generationSpeedLoss",
+                                      "throughputSpeedLoss",
+                                      "plan"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -8884,6 +9536,46 @@
                             "attribution": {
                               "type": "object",
                               "properties": {
+                                "validity": {
+                                  "type": "string",
+                                  "enum": [
+                                    "valid",
+                                    "degraded",
+                                    "invalid"
+                                  ]
+                                },
+                                "validityReasons": {
+                                  "readOnly": true,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "severity": {
+                                        "type": "string",
+                                        "enum": [
+                                          "warning",
+                                          "error"
+                                        ]
+                                      },
+                                      "message": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "code",
+                                      "severity",
+                                      "message"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "methodologyVersion": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
                                 "units": {
                                   "readOnly": true,
                                   "type": "array",
@@ -9233,10 +9925,133 @@
                                     ],
                                     "additionalProperties": false
                                   }
+                                },
+                                "gatewayLatency": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "averageMs": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50Ms": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95Ms": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "averageMs",
+                                    "p50Ms",
+                                    "p95Ms"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "generationSpeedLoss": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "average": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "average",
+                                    "p50",
+                                    "p95"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "throughputSpeedLoss": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "average": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "average",
+                                    "p50",
+                                    "p95"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "plan": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "latencyAvgMs": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "generationSpeedAvg": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "throughputSpeedAvg": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "latencyAvgMs",
+                                    "generationSpeedAvg",
+                                    "throughputSpeedAvg"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
-                                "units"
+                                "validity",
+                                "validityReasons",
+                                "methodologyVersion",
+                                "units",
+                                "gatewayLatency",
+                                "generationSpeedLoss",
+                                "throughputSpeedLoss",
+                                "plan"
                               ],
                               "additionalProperties": false
                             },
