@@ -16,6 +16,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
+import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import type { MeasurementLabels } from '@root/measurement'
 import type { RunSample } from '@root/services/mimicai'
 
@@ -28,15 +29,6 @@ interface TrendRow {
   readonly generationSpeed: number | null
   readonly expectedGenerationSpeed: number | null
   readonly throughputSpeed: number | null
-}
-
-function sparsePointDot<T extends object>(data: readonly T[], key: keyof T, color: string): { readonly r: number; readonly fill: string; readonly strokeWidth: number } | false {
-  const points = data.reduce((count, item) => (
-    item[key] === null || item[key] === undefined ? count : count + 1
-  ), 0)
-  return points > 0 && points <= 1
-    ? { r: 3, fill: color, strokeWidth: 0 }
-    : false
 }
 
 interface ReportTrendsProps {
@@ -78,14 +70,11 @@ export function ReportTrends(props: ReportTrendsProps) {
       throughputSpeed: sample.ok ? sample.throughputSpeed : null,
     }))
 
-  const hasLatency = latencyData.some((item) => (
-    item.latencyMs !== null
-    || item.gatewayLatencyMs !== null
-    || item.baselineLatencyMs !== null
-  ))
-  const hasSpeed = speedData.some((item) => (
-    item.generationSpeed !== null || item.throughputSpeed !== null
-  ))
+  const hasLatency = hasSeriesValues(latencyData, 'latencyMs')
+    || hasSeriesValues(latencyData, 'gatewayLatencyMs')
+    || hasSeriesValues(latencyData, 'baselineLatencyMs')
+  const hasSpeed = hasSeriesValues(speedData, 'generationSpeed')
+    || hasSeriesValues(speedData, 'throughputSpeed')
   const emptyLatencyLabel = props.active ? '等待基础探测或正式请求写入' : '本次没有可用的延迟样本'
   const emptySpeedLabel = props.active ? '等待正式请求写入' : '本次没有可用的正式请求样本'
 
@@ -219,7 +208,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     dataKey="gatewayLatencyMs"
                     stroke="var(--color-gatewayLatencyMs)"
                     strokeWidth={2}
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       latencyData,
                       'gatewayLatencyMs',
                       'var(--color-gatewayLatencyMs)',
@@ -234,7 +223,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     dataKey="latencyMs"
                     stroke="var(--color-latencyMs)"
                     strokeWidth={1.9}
-                    dot={sparsePointDot(latencyData, 'latencyMs', 'var(--color-latencyMs)')}
+                    dot={pointDotForSeries(latencyData, 'latencyMs', 'var(--color-latencyMs)')}
                     connectNulls={false}
                     activeDot={{ r: 2.75, strokeWidth: 0 }}
                   />
@@ -246,7 +235,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     stroke="var(--color-baselineLatencyMs)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       latencyData,
                       'baselineLatencyMs',
                       'var(--color-baselineLatencyMs)',
@@ -323,7 +312,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     dataKey="generationSpeed"
                     stroke="var(--color-generationSpeed)"
                     strokeWidth={2}
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       speedData,
                       'generationSpeed',
                       'var(--color-generationSpeed)',
@@ -340,7 +329,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     stroke="var(--color-expectedGenerationSpeed)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       speedData,
                       'expectedGenerationSpeed',
                       'var(--color-expectedGenerationSpeed)',
@@ -357,7 +346,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                     stroke="var(--color-throughputSpeed)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       speedData,
                       'throughputSpeed',
                       'var(--color-throughputSpeed)',

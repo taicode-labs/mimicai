@@ -16,6 +16,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
+import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import type { MeasurementLabels } from '@root/measurement'
 import type { MonitorDetail } from '@root/services/mimicai'
 
@@ -50,15 +51,6 @@ function formatBucketTooltip(value: string, windowDays: number): string {
   })
 }
 
-function sparsePointDot(data: ReadonlyArray<Record<string, unknown>>, key: string, color: string): { readonly r: number; readonly fill: string; readonly strokeWidth: number } | false {
-  const points = data.reduce((count, item) => (
-    item[key] === null || item[key] === undefined ? count : count + 1
-  ), 0)
-  return points > 0 && points <= 1
-    ? { r: 3, fill: color, strokeWidth: 0 }
-    : false
-}
-
 interface MonitorChartsProps {
   readonly detail: MonitorDetail
   readonly labels: MeasurementLabels
@@ -79,12 +71,11 @@ export function MonitorCharts(props: MonitorChartsProps) {
     throughputSpeed: bucket.throughputSpeedAvg,
   }))
 
-  const hasLatency = data.some((item) => (
-    item.latencyMs !== null || item.gatewayLatencyMs !== null || item.baselineLatencyMs !== null
-  ))
-  const hasSpeed = data.some((item) => (
-    item.generationSpeed !== null || item.throughputSpeed !== null
-  ))
+  const hasLatency = hasSeriesValues(data, 'latencyMs')
+    || hasSeriesValues(data, 'gatewayLatencyMs')
+    || hasSeriesValues(data, 'baselineLatencyMs')
+  const hasSpeed = hasSeriesValues(data, 'generationSpeed')
+    || hasSeriesValues(data, 'throughputSpeed')
 
   const latencyConfig: ChartConfig = {
     gatewayLatencyMs: {
@@ -196,7 +187,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     dataKey="gatewayLatencyMs"
                     stroke="var(--color-gatewayLatencyMs)"
                     strokeWidth={2}
-                    dot={sparsePointDot(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
+                    dot={pointDotForSeries(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
                     connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -207,7 +198,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     dataKey="latencyMs"
                     stroke="var(--color-latencyMs)"
                     strokeWidth={1.75}
-                    dot={sparsePointDot(data, 'latencyMs', 'var(--color-latencyMs)')}
+                    dot={pointDotForSeries(data, 'latencyMs', 'var(--color-latencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -219,7 +210,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     stroke="var(--color-baselineLatencyMs)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={sparsePointDot(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
+                    dot={pointDotForSeries(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -285,7 +276,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     dataKey="generationSpeed"
                     stroke="var(--color-generationSpeed)"
                     strokeWidth={2}
-                    dot={sparsePointDot(data, 'generationSpeed', 'var(--color-generationSpeed)')}
+                    dot={pointDotForSeries(data, 'generationSpeed', 'var(--color-generationSpeed)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
@@ -298,7 +289,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     stroke="var(--color-expectedGenerationSpeed)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={sparsePointDot(
+                    dot={pointDotForSeries(
                       data,
                       'expectedGenerationSpeed',
                       'var(--color-expectedGenerationSpeed)',
@@ -314,7 +305,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     dataKey="throughputSpeed"
                     stroke="var(--color-throughputSpeed)"
                     strokeWidth={1.5}
-                    dot={sparsePointDot(data, 'throughputSpeed', 'var(--color-throughputSpeed)')}
+                    dot={pointDotForSeries(data, 'throughputSpeed', 'var(--color-throughputSpeed)')}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
