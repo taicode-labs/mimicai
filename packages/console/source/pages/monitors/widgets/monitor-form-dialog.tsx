@@ -43,6 +43,7 @@ import {
 } from '@root/base/experiment-steps'
 import {
   defaultGatewayEndpoint,
+  gatewayDefaultModel,
   preferredGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
@@ -72,7 +73,6 @@ export interface MonitorFormValues {
   readonly description: string
   readonly gatewayId: string
   readonly gatewayEndpointId: string
-  readonly model: string
   readonly prompt: string
   readonly cassetteId: string
   readonly timingProfileId: string
@@ -98,7 +98,6 @@ const EMPTY_MONITOR: MonitorFormValues = {
   description: '',
   gatewayId: '',
   gatewayEndpointId: '',
-  model: 'mimicai-demo',
   prompt: '',
   cassetteId: '',
   timingProfileId: '',
@@ -125,9 +124,9 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'gateway',
     label: '网关',
-    title: '目标网关与请求',
+    title: '目标网关',
     description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
-    fields: ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
+    fields: ['gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
@@ -135,6 +134,7 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     title: '请求内容与模拟基准',
     description: '选择测试数据或通用 Prompt，并设定 MimicAI 的模拟基准延迟与生成速度。',
     fields: [
+      'streaming',
       'cassetteId',
       'prompt',
       'timingProfileId',
@@ -178,7 +178,6 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     description: monitor.description ?? '',
     gatewayId: monitor.gatewayId,
     gatewayEndpointId: monitor.gatewayEndpointId,
-    model: monitor.model,
     prompt: monitor.prompt ?? '',
     cassetteId: monitor.cassetteId ?? '',
     timingProfileId: monitor.timingProfileId ?? '',
@@ -195,15 +194,17 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
   }
 }
 
-function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
+function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('监控名称不能为空')
 
   const gatewayEndpointId = form.gatewayEndpointId.trim()
   if (gatewayEndpointId === '') throw new Error('请选择本次执行使用的协议入口')
 
-  const model = form.model.trim()
-  if (model === '') throw new Error('模型不能为空')
+  const normalizedModel = model.trim()
+  if (normalizedModel === '') {
+    throw new Error('请先在网关管理中为目标网关配置默认模型')
+  }
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
     const result = validateInteger(value, label, min, max)
@@ -239,7 +240,7 @@ function buildMonitorBody(form: MonitorFormValues): MonitorSubmitPayload {
   const common = {
     name,
     gatewayEndpointId,
-    model,
+    model: normalizedModel,
     streaming: form.streaming,
     expectedLatencyMs,
     expectedLatencyJitter,
@@ -303,9 +304,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const resetSteps = steps.reset
   // 详情轮询会替换 monitor 对象；只在弹窗打开或切换编辑目标时初始化一次。
   const initializationKey = useRef<string | null>(null)
-  const modelField = form.register('model', {
-    validate: (value) => value.trim() !== '' || '模型不能为空',
-  })
   form.register('gatewayId', {
     validate: (value) => value.trim() !== '' || '请选择目标网关',
   })
@@ -332,12 +330,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     const initial = defaultGatewayEndpoint(gateways)
     const initialGateway = initial?.gateway
     const initialEndpoint = initial?.endpoint
-    const initialModel = initialGateway?.defaultModel ?? EMPTY_MONITOR.model
     form.reset({
       ...EMPTY_MONITOR,
       gatewayId: initialGateway?.id ?? '',
       gatewayEndpointId: initialEndpoint?.id ?? '',
-      model: initialModel,
     })
   }, [form, gateways, monitor, open, protocols, resetSteps])
 
@@ -403,16 +399,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     const nextEndpoint = nextGateway?.endpoints.find((endpoint) => endpoint.id === value)
     if (nextGateway === undefined || nextEndpoint === undefined) return
     form.setValue('gatewayId', nextGateway.id, { shouldDirty: true, shouldValidate: true })
-    const currentModel = form.getValues('model')
-    const nextModel = nextGateway.defaultModel
-      && (currentModel.trim() === '' || currentModel === selectedGateway?.defaultModel)
-      ? nextGateway.defaultModel
-      : currentModel
-    if (
-      nextModel !== currentModel
-    ) {
-      form.setValue('model', nextModel, { shouldDirty: true, shouldValidate: true })
-    }
     if (
       selectedCassette !== undefined
       && selectedCassette.protocol !== nextEndpoint.protocol
@@ -435,23 +421,12 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     if (nextEndpoint !== null) changeEndpoint(nextEndpoint.id)
   }
 
-  const changeModel = (value: string) => {
-    form.setValue('model', value, { shouldDirty: true, shouldValidate: true })
-  }
-
   const changeStreaming = (checked: boolean) => {
     form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
   }
 
   const changeCassette = (value: string) => {
     form.setValue('cassetteId', value, { shouldDirty: true, shouldValidate: true })
-    if (value === '') return
-    const selected = cassettes.find((item) => item.id === value)
-    if (selected === undefined) return
-    const model = selected.models[0]
-    if (model !== undefined) {
-      form.setValue('model', model, { shouldDirty: true, shouldValidate: true })
-    }
   }
 
   function openStep(index: number) {
@@ -474,8 +449,15 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     setSubmitError(null)
     if (!await steps.validateAll()) return
 
+    const model = gatewayDefaultModel(selectedGateway)
+    if (model === null) {
+      setSubmitError('请先在网关管理中为目标网关配置默认模型')
+      void steps.select(1)
+      return
+    }
+
     try {
-      await onSubmit(buildMonitorBody(form.getValues()))
+      await onSubmit(buildMonitorBody(form.getValues(), model))
     } catch (cause) {
       setSubmitError(getErrorMessage(cause))
     }
@@ -491,11 +473,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   }
 
   const formId = 'mimicai-monitor-form'
-  const apiKeySummary = selectedGateway === undefined
-    ? '请选择目标网关'
-    : selectedGateway.apiKeySet
-      ? '网关已加密配置 API Key'
-      : '网关未配置 API Key'
+  const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
   const baselineDisabled = Number(values.baselineRequests) === 0
 
   return (
@@ -598,33 +576,20 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   onManageGateways={onManageGateways}
                 />
 
-                <Field>
-                  <Label>网关鉴权</Label>
-                  <div className="flex h-(--control-md) items-center rounded-(--radius-ui-md) border border-border bg-muted/35 px-3 text-ui-sm text-muted-foreground">
-                    {apiKeySummary}
-                  </div>
-                  <p className="text-ui-xs text-muted-foreground">
-                    API Key 仅加密保存在网关管理中，不会在监控配置或任何查询接口中回显。
-                  </p>
-                </Field>
+                {selectedGateway !== undefined && selectedGatewayModel === null ? (
+                  <Alert variant="destructive">
+                    <TriangleAlertIcon />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>当前网关尚未配置默认模型，请先在网关管理中补充。</span>
+                      <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
+                        前往网关管理
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+              </div>
 
-                <Field data-invalid={errors.model !== undefined}>
-                  <Label htmlFor="monitor-model">模型</Label>
-                  <Input
-                    id="monitor-model"
-                    autoComplete="off"
-                    maxLength={200}
-                    placeholder="mimicai-demo"
-                    aria-invalid={errors.model !== undefined}
-                    {...modelField}
-                    onChange={(event) => {
-                      void modelField.onChange(event)
-                      changeModel(event.target.value)
-                    }}
-                  />
-                  <FieldError errors={[errors.model]} />
-                </Field>
-
+              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
                 <Field>
                   <Label>响应方式</Label>
                   <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
@@ -639,9 +604,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </div>
                   <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
-              </div>
 
-              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <Label htmlFor="monitor-cassette">测试数据</Label>
@@ -662,7 +625,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       ))}
                     </NativeSelect>
                     <p className="text-ui-xs text-muted-foreground">
-                      选择后自动带入模型并循环发送录制请求；未选择时按协议构造请求并合成合法响应。
+                      选择后循环发送录制请求；未选择时按协议构造请求并合成合法响应。
                     </p>
                   </Field>
 
@@ -936,12 +899,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       <ExperimentSummaryRow label="协议入口" mono>
                         {selectedEndpoint?.baseUrl ?? '未选择入口'}
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议与模型">
+                      <ExperimentSummaryRow label="协议">
                         {selectedProtocol?.title ?? '未选择协议'}
-                        <span className="mx-1.5 text-muted-foreground">·</span>
-                        <code className="font-mono">{values.model.trim() || '未填写'}</code>
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="鉴权">{apiKeySummary}</ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 
                     <ExperimentSummaryGroup title="模拟内容">

@@ -43,6 +43,7 @@ import {
 } from '@root/base/experiment-steps'
 import {
   defaultGatewayEndpoint,
+  gatewayDefaultModel,
   preferredGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
@@ -72,7 +73,6 @@ export interface TaskFormValues {
   readonly description: string
   readonly gatewayId: string
   readonly gatewayEndpointId: string
-  readonly model: string
   readonly prompt: string
   readonly cassetteId: string
   readonly timingProfileId: string
@@ -103,7 +103,6 @@ const EMPTY_TASK: TaskFormValues = {
   description: '',
   gatewayId: '',
   gatewayEndpointId: '',
-  model: 'mimicai-demo',
   prompt: '',
   cassetteId: '',
   timingProfileId: '',
@@ -137,7 +136,7 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     label: '网关',
     title: '目标网关',
     description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
-    fields: ['gatewayId', 'gatewayEndpointId', 'model', 'streaming'],
+    fields: ['gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
@@ -145,6 +144,7 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     title: '请求内容与模拟基准',
     description: '选择测试数据或通用 Prompt，并设定模拟基准延迟与生成速度。',
     fields: [
+      'streaming',
       'cassetteId',
       'prompt',
       'timingProfileId',
@@ -205,7 +205,6 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     description: task.description ?? '',
     gatewayId: task.gatewayId,
     gatewayEndpointId: task.gatewayEndpointId,
-    model: task.model,
     prompt: task.prompt ?? '',
     cassetteId: task.cassetteId ?? '',
     timingProfileId: task.timingProfileId ?? '',
@@ -236,15 +235,17 @@ function toCopiedFormValues(template: TestTaskView): TaskFormValues {
   }
 }
 
-function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
+function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   const name = form.name.trim()
   if (name === '') throw new Error('任务名称不能为空')
 
   const gatewayEndpointId = form.gatewayEndpointId.trim()
   if (gatewayEndpointId === '') throw new Error('请选择本次执行使用的协议入口')
 
-  const model = form.model.trim()
-  if (model === '') throw new Error('模型不能为空')
+  const normalizedModel = model.trim()
+  if (normalizedModel === '') {
+    throw new Error('请先在网关管理中为目标网关配置默认模型')
+  }
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
     const result = validateInteger(value, label, min, max)
@@ -294,7 +295,7 @@ function buildTaskBody(form: TaskFormValues): TaskSubmitPayload {
     name,
     description,
     gatewayEndpointId,
-    model,
+    model: normalizedModel,
     prompt,
     cassetteId,
     timingProfileId,
@@ -361,9 +362,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const resetSteps = steps.reset
   // 后台刷新列表时不能重置用户正在填写的步骤和字段。
   const initializationKey = useRef<string | null>(null)
-  const modelField = form.register('model', {
-    validate: (value) => value.trim() !== '' || '模型不能为空',
-  })
   form.register('gatewayId', {
     validate: (value) => value.trim() !== '' || '请选择目标网关',
   })
@@ -396,12 +394,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     const initial = defaultGatewayEndpoint(gateways)
     const initialGateway = initial?.gateway
     const initialEndpoint = initial?.endpoint
-    const initialModel = initialGateway?.defaultModel ?? EMPTY_TASK.model
     form.reset({
       ...EMPTY_TASK,
       gatewayId: initialGateway?.id ?? '',
       gatewayEndpointId: initialEndpoint?.id ?? '',
-      model: initialModel,
     })
   }, [form, gateways, open, protocols, resetSteps, task, template])
 
@@ -471,16 +467,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     const nextEndpoint = nextGateway?.endpoints.find((endpoint) => endpoint.id === value)
     if (nextGateway === undefined || nextEndpoint === undefined) return
     form.setValue('gatewayId', nextGateway.id, { shouldDirty: true, shouldValidate: true })
-    const currentModel = form.getValues('model')
-    const nextModel = nextGateway.defaultModel
-      && (currentModel.trim() === '' || currentModel === selectedGateway?.defaultModel)
-      ? nextGateway.defaultModel
-      : currentModel
-    if (
-      nextModel !== currentModel
-    ) {
-      form.setValue('model', nextModel, { shouldDirty: true, shouldValidate: true })
-    }
     if (
       selectedCassette !== undefined
       && selectedCassette.protocol !== nextEndpoint.protocol
@@ -503,23 +489,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     if (nextEndpoint !== null) changeEndpoint(nextEndpoint.id)
   }
 
-  const changeModel = (value: string) => {
-    form.setValue('model', value, { shouldDirty: true, shouldValidate: true })
-  }
-
   const changeStreaming = (checked: boolean) => {
     form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
   }
 
   const changeCassette = (value: string) => {
     form.setValue('cassetteId', value, { shouldDirty: true, shouldValidate: true })
-    if (value === '') return
-    const selected = cassettes.find((item) => item.id === value)
-    if (selected === undefined) return
-    const model = selected.models[0]
-    if (model !== undefined) {
-      form.setValue('model', model, { shouldDirty: true, shouldValidate: true })
-    }
   }
 
   const changeMode = (value: TaskMode) => {
@@ -549,8 +524,15 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     setSubmitError(null)
     if (!await steps.validateAll()) return
 
+    const model = gatewayDefaultModel(selectedGateway)
+    if (model === null) {
+      setSubmitError('请先在网关管理中为目标网关配置默认模型')
+      void steps.select(1)
+      return
+    }
+
     try {
-      await onSubmit(buildTaskBody(form.getValues()))
+      await onSubmit(buildTaskBody(form.getValues(), model))
     } catch (cause) {
       setSubmitError(getErrorMessage(cause))
     }
@@ -566,11 +548,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   }
 
   const formId = 'mimicai-task-form'
-  const apiKeySummary = selectedGateway === undefined
-    ? '请选择目标网关'
-    : selectedGateway.apiKeySet
-      ? '网关已加密配置 API Key'
-      : '网关未配置 API Key'
+  const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
@@ -676,33 +654,20 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   onManageGateways={onManageGateways}
                 />
 
-                <Field>
-                  <Label>网关鉴权</Label>
-                  <div className="flex h-(--control-md) items-center rounded-(--radius-ui-md) border border-border bg-muted/35 px-3 text-ui-sm text-muted-foreground">
-                    {apiKeySummary}
-                  </div>
-                  <p className="text-ui-xs text-muted-foreground">
-                    API Key 只在网关管理中加密保存，不会在任务配置或任何查询接口中回显。
-                  </p>
-                </Field>
+                {selectedGateway !== undefined && selectedGatewayModel === null ? (
+                  <Alert variant="destructive">
+                    <TriangleAlertIcon />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                      <span>当前网关尚未配置默认模型，请先在网关管理中补充。</span>
+                      <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
+                        前往网关管理
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+              </div>
 
-                <Field data-invalid={errors.model !== undefined}>
-                  <Label htmlFor="task-model">模型</Label>
-                  <Input
-                    id="task-model"
-                    autoComplete="off"
-                    maxLength={200}
-                    placeholder="mimicai-demo"
-                    aria-invalid={errors.model !== undefined}
-                    {...modelField}
-                    onChange={(event) => {
-                      void modelField.onChange(event)
-                      changeModel(event.target.value)
-                    }}
-                  />
-                  <FieldError errors={[errors.model]} />
-                </Field>
-
+              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
                 <Field>
                   <Label>响应方式</Label>
                   <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
@@ -717,9 +682,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </div>
                   <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
                 </Field>
-              </div>
 
-              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <Label htmlFor="task-cassette">测试数据</Label>
@@ -742,7 +705,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     <p className="text-ui-xs text-muted-foreground">
                       {editing
                         ? '留空保持当前选择；通用 Prompt 会按协议构造请求并合成合法响应。'
-                        : '选择后自动带入模型并循环发送录制请求；未选择时按协议构造请求并合成合法响应。'}
+                        : '选择后循环发送录制请求；未选择时按协议构造请求并合成合法响应。'}
                     </p>
                   </Field>
 
@@ -1014,7 +977,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   <div className="mb-3">
                     <h4 className="text-ui-sm font-semibold text-foreground">基础延迟探测</h4>
                     <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      使用当前协议路径、模型与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
+                      使用当前协议路径与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
                     </p>
                   </div>
                   <Field>
@@ -1135,12 +1098,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       <ExperimentSummaryRow label="协议入口" mono>
                         {selectedEndpoint?.baseUrl ?? '未选择入口'}
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议与模型">
+                      <ExperimentSummaryRow label="协议">
                         {selectedProtocol?.title ?? '未选择协议'}
-                        <span className="mx-1.5 text-muted-foreground">·</span>
-                        <code className="font-mono">{values.model.trim() || '未填写'}</code>
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="鉴权">{apiKeySummary}</ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 
                     <ExperimentSummaryGroup title="模拟内容">

@@ -28,3 +28,8 @@ export function defaultGatewayEndpoint(
   if (endpoint === null) return null
   return { gateway, endpoint }
 }
+
+export function gatewayDefaultModel(gateway: GatewayView | undefined): string | null {
+  const model = gateway?.defaultModel?.trim() ?? ''
+  return model === '' ? null : model
+}
