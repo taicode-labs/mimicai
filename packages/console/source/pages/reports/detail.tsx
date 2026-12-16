@@ -229,9 +229,9 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
   }
 
   const evidence = [
-    summary.gatewayLatencyP50Ms === null
+    summary.attribution.gatewayLatency.p50Ms === null
       ? null
-      : `网关额外延迟 P50 ${formatMs(summary.gatewayLatencyP50Ms)}`,
+      : `网关额外延迟 P50 ${formatMs(summary.attribution.gatewayLatency.p50Ms)}`,
     summary.generationSpeedAvg === null
       ? null
       : `生成速度 ${formatSpeed(summary.generationSpeedAvg, labels.speedUnit)}`,
@@ -387,17 +387,18 @@ interface KeyReadingsProps {
 
 function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
+  const gatewayLatency = summary.attribution.gatewayLatency
   const gatewayLatencyHint = [
-    summary.gatewayLatencyAvgMs === null
+    gatewayLatency.averageMs === null
       ? null
-      : `平均 ${formatMs(summary.gatewayLatencyAvgMs)}`,
-    summary.gatewayLatencyP95Ms === null
+      : `平均 ${formatMs(gatewayLatency.averageMs)}`,
+    gatewayLatency.p95Ms === null
       ? null
-      : `P95 ${formatMs(summary.gatewayLatencyP95Ms)}`,
+      : `P95 ${formatMs(gatewayLatency.p95Ms)}`,
   ].filter((item): item is string => item !== null).join(' · ')
   const generationSpeedHint = summary.generationSpeedAvg === null
     ? '当前没有可用的生成速度样本'
-    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displaySpeed(summary.expectedGenerationSpeed, props.labels.speedUnit)}`
+    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displaySpeed(summary.attribution.plan.generationSpeedAvg, props.labels.speedUnit)}`
   const throughputSpeedHint = summary.throughputSpeedAvg === null
     ? '当前没有可用的吞吐速度样本'
     : `P50 ${displaySpeed(summary.throughputSpeedP50, props.labels.speedUnit)}`
@@ -408,7 +409,7 @@ function KeyReadings(props: KeyReadingsProps) {
         <Stat
           icon={TimerIcon}
           label="网关额外延迟 P50"
-          value={displayMs(summary.gatewayLatencyP50Ms)}
+          value={displayMs(gatewayLatency.p50Ms)}
           hint={gatewayLatencyHint || '已扣除模拟耗时与基础探测'}
         />
         <Stat
@@ -598,15 +599,16 @@ interface DetailedMetricsProps {
 
 function DetailedMetrics(props: DetailedMetricsProps) {
   const { summary, labels } = props
+  const { attribution } = summary
 
   return (
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
       <MetricGroup
         title="网关额外延迟"
         rows={[
-          { label: '平均', value: displayMs(summary.gatewayLatencyAvgMs) },
-          { label: 'P50', value: displayMs(summary.gatewayLatencyP50Ms) },
-          { label: 'P95', value: displayMs(summary.gatewayLatencyP95Ms) },
+          { label: '平均', value: displayMs(attribution.gatewayLatency.averageMs) },
+          { label: 'P50', value: displayMs(attribution.gatewayLatency.p50Ms) },
+          { label: 'P95', value: displayMs(attribution.gatewayLatency.p95Ms) },
           { label: '失败请求', value: summary.failed },
           {
             label: '失败率',
@@ -627,7 +629,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           },
           {
             label: '模拟基准生成速度',
-            value: displaySpeed(summary.expectedGenerationSpeed, labels.speedUnit),
+            value: displaySpeed(attribution.plan.generationSpeedAvg, labels.speedUnit),
           },
           {
             label: '吞吐速度平均',
@@ -648,9 +650,9 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: 'P95', value: displayMs(summary.latencyP95Ms) },
           { label: 'P99', value: displayMs(summary.latencyP99Ms) },
           { label: '最大值', value: displayMs(summary.latencyMaxMs) },
-          { label: '端到端 P50', value: displayMs(summary.totalP50Ms) },
-          { label: '端到端 P95', value: displayMs(summary.totalP95Ms) },
-          { label: '端到端 P99', value: displayMs(summary.totalP99Ms) },
+          { label: '端到端 P50', value: displayMs(summary.totalDurationP50Ms) },
+          { label: '端到端 P95', value: displayMs(summary.totalDurationP95Ms) },
+          { label: '端到端 P99', value: displayMs(summary.totalDurationP99Ms) },
         ]}
       />
       <MetricGroup
@@ -667,10 +669,10 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
-          { label: '模拟基准延迟', value: displayMs(summary.expectedLatencyMs) },
+          { label: '模拟基准延迟', value: displayMs(attribution.plan.latencyAvgMs) },
           {
             label: '模拟基准生成速度',
-            value: displaySpeed(summary.expectedGenerationSpeed, labels.speedUnit),
+            value: displaySpeed(attribution.plan.generationSpeedAvg, labels.speedUnit),
           },
         ]}
       />

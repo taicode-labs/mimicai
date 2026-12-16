@@ -58,7 +58,7 @@ function generationSpeedDetail(run: TestRunView, waitingForSamples: boolean): st
   if (run.summary.generationSpeedAvg === null) {
     return waitingForSamples ? '等待正式样本' : '暂无生成速度'
   }
-  return `模拟基准 ${formatNumber(run.summary.expectedGenerationSpeed, 1)}`
+  return `模拟基准 ${formatNumber(run.summary.attribution.plan.generationSpeedAvg, 1)}`
 }
 
 function throughputSpeedDetail(run: TestRunView, speedUnit: string, waitingForSamples: boolean, includeUnit = true): string {
@@ -72,8 +72,8 @@ function throughputSpeedDetail(run: TestRunView, speedUnit: string, waitingForSa
 
 function ReportMobileItem(props: ReportMobileItemProps) {
   const { run, protocolTitle, speedUnit, cancellingId } = props
-  const latency = run.summary.gatewayLatencyP50Ms
-  const latencyP95 = run.summary.gatewayLatencyP95Ms
+  const latency = run.summary.attribution.gatewayLatency.p50Ms
+  const latencyP95 = run.summary.attribution.gatewayLatency.p95Ms
   const waitingForSamples = isRunActive(run.status) && run.summary.total === 0
 
   return (
@@ -284,10 +284,10 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 100,
       className: 'max-w-[100px]',
-      sortValue: (row) => row.summary.gatewayLatencyP50Ms,
+      sortValue: (row) => row.summary.attribution.gatewayLatency.p50Ms,
       cell: (row) => {
-        const latency = row.summary.gatewayLatencyP50Ms
-        const latencyP95 = row.summary.gatewayLatencyP95Ms
+        const latency = row.summary.attribution.gatewayLatency.p50Ms
+        const latencyP95 = row.summary.attribution.gatewayLatency.p95Ms
         const waitingForSamples = isRunActive(row.status) && row.summary.total === 0
         return (
           <TableMetricCell
@@ -318,7 +318,7 @@ export function ReportTable(props: ReportTableProps) {
             value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
             detail={generationSpeedDetail(row, waitingForSamples)}
             title="正式请求的平均生成速度"
-            detailTitle={`平均生成速度 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.expectedGenerationSpeed, labels.speedUnit)}`}
+            detailTitle={`平均生成速度 ${formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)} · 模拟基准 ${formatSpeed(row.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)}`}
           />
         )
       },
@@ -397,8 +397,8 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 104,
       defaultHidden: true,
-      sortValue: (row) => row.summary.totalP95Ms,
-      cell: (row) => <span className="font-mono">{formatMs(row.summary.totalP95Ms)}</span>,
+      sortValue: (row) => row.summary.totalDurationP95Ms,
+      cell: (row) => <span className="font-mono">{formatMs(row.summary.totalDurationP95Ms)}</span>,
     },
     {
       key: 'requestCount',

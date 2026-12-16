@@ -497,8 +497,8 @@ function RecentRunsCard(props: RecentRunsCardProps) {
                 <Stat
                   icon={TimerIcon}
                   label="网关额外延迟 P50"
-                  value={formatMs(focusRun.summary.gatewayLatencyP50Ms)}
-                  hint={`平均 ${formatMs(focusRun.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(focusRun.summary.gatewayLatencyP95Ms)}`}
+                  value={formatMs(focusRun.summary.attribution.gatewayLatency.p50Ms)}
+                  hint={`平均 ${formatMs(focusRun.summary.attribution.gatewayLatency.averageMs)} · P95 ${formatMs(focusRun.summary.attribution.gatewayLatency.p95Ms)}`}
                 />
                 <Stat
                   icon={ZapIcon}
@@ -506,7 +506,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
                   value={formatSpeed(focusRun.summary.generationSpeedAvg, labels.speedUnit)}
                   hint={focusRun.summary.generationSpeedAvg === null
                     ? '暂无生成速度样本'
-                    : `模拟基准 ${formatSpeed(focusRun.summary.expectedGenerationSpeed, labels.speedUnit)}`}
+                    : `模拟基准 ${formatSpeed(focusRun.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)}`}
                 />
                 <Stat
                   icon={ActivityIcon}
@@ -575,7 +575,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
                     </span>
                   </span>
                   <span className="shrink-0 text-right text-ui-xs font-medium text-foreground tabular-nums">
-                    {formatMs(run.summary.gatewayLatencyP50Ms)}
+                    {formatMs(run.summary.attribution.gatewayLatency.p50Ms)}
                   </span>
                   <ArrowUpRightIcon
                     className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
@@ -723,7 +723,7 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-ui-xs font-medium text-foreground tabular-nums">
-                      {formatMs(monitor.summary.gatewayLatencyAvgMs)}
+                      {formatMs(monitor.summary.attribution.gatewayLatency.averageMs)}
                     </span>
                     <span className="block text-ui-2xs text-muted-foreground tabular-nums">
                       {monitor.summary.total === 0
@@ -954,7 +954,7 @@ export function OverviewPage() {
   const sampleFailed = monitors.monitors.reduce((sum, monitor) => sum + monitor.summary.failed, 0)
   const gatewayLatencyAverage = weightedAverage(
     monitors.monitors,
-    (monitor) => monitor.summary.gatewayLatencyAvgMs,
+    (monitor) => monitor.summary.attribution.gatewayLatency.averageMs,
     (monitor) => monitor.summary.success,
   )
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length

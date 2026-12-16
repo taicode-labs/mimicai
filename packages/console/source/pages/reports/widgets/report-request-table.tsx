@@ -44,6 +44,22 @@ function phaseTone(phase: RunSample['phase']): 'info' | 'warning' | 'neutral' {
   return 'neutral'
 }
 
+function requestGatewayLatency(request: RunSample): number | null {
+  return request.attribution?.gatewayLatencyMs ?? null
+}
+
+function requestBaselineMean(request: RunSample): number | null {
+  return request.attribution?.baselineMeanMs ?? null
+}
+
+function requestPlannedGenerationSpeed(request: RunSample): number | null {
+  return request.attribution?.plannedGenerationSpeed ?? null
+}
+
+function requestPlannedLatency(request: RunSample): number | null {
+  return request.attribution?.plannedLatencyMs ?? null
+}
+
 interface RequestMobileItemProps {
   readonly request: RunSample
   readonly labels: MeasurementLabels
@@ -107,17 +123,17 @@ function RequestMobileItem(props: RequestMobileItemProps) {
         ) : (
           <MobileMetric
             label="网关额外延迟"
-            value={formatMs(request.gatewayLatencyMs)}
-            detail={`实测 ${formatMs(request.latencyMs)} · 基础 ${formatMs(request.baselineLatencyMs)}`}
+            value={formatMs(requestGatewayLatency(request))}
+            detail={`实测 ${formatMs(request.latencyMs)} · 基础 ${formatMs(requestBaselineMean(request))}`}
             mono
           />
         )}
         <MobileMetric
           label="生成速度"
           value={formatSpeed(request.generationSpeed, labels.speedUnit)}
-          detail={request.phase === 'baseline' || request.expectedGenerationSpeed === null
+          detail={request.phase === 'baseline' || requestPlannedGenerationSpeed(request) === null
             ? undefined
-            : `模拟基准 ${formatSpeed(request.expectedGenerationSpeed, labels.speedUnit)}`}
+            : `模拟基准 ${formatSpeed(requestPlannedGenerationSpeed(request), labels.speedUnit)}`}
           mono
         />
         <MobileMetric
@@ -127,7 +143,7 @@ function RequestMobileItem(props: RequestMobileItemProps) {
         />
         <MobileMetric
           label="总耗时"
-          value={formatMs(request.totalMs)}
+          value={formatMs(request.totalDurationMs)}
           mono
         />
         <MobileMetric
@@ -262,13 +278,13 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       header: '网关额外延迟',
       align: 'right',
       minWidth: 152,
-      sortValue: (row) => row.gatewayLatencyMs,
+      sortValue: (row) => requestGatewayLatency(row),
       filterValue: (row) => [
         formatMs(row.latencyMs),
-        formatMs(row.baselineLatencyMs),
-        formatMs(row.gatewayLatencyMs),
+        formatMs(requestBaselineMean(row)),
+        formatMs(requestGatewayLatency(row)),
       ].join(' '),
-      cell: (row) => row.gatewayLatencyMs === null ? (
+      cell: (row) => requestGatewayLatency(row) === null ? (
         <TableMetricCell
           value="—"
           detail={`实测 ${formatMs(row.latencyMs)}`}
@@ -278,7 +294,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         />
       ) : (
         <TableMetricCell
-          value={formatMs(row.gatewayLatencyMs)}
+          value={formatMs(requestGatewayLatency(row))}
           detail={`实测 ${formatMs(row.latencyMs)}`}
           title="服务端返回的网关额外延迟；已扣除模拟耗时与基础探测"
           detailTitle={`实测${props.labels.latencyLabel}`}
@@ -293,14 +309,14 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       sortValue: (row) => row.generationSpeed,
       filterValue: (row) => [
         formatSpeed(row.generationSpeed, props.labels.speedUnit),
-        formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit),
+        formatSpeed(requestPlannedGenerationSpeed(row), props.labels.speedUnit),
       ].join(' '),
       cell: (row) => (
         <TableMetricCell
           value={formatSpeed(row.generationSpeed, props.labels.speedUnit)}
-          detail={row.phase === 'baseline' || row.expectedGenerationSpeed === null
+          detail={row.phase === 'baseline' || requestPlannedGenerationSpeed(row) === null
             ? undefined
-            : `基准 ${formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}`}
+            : `基准 ${formatSpeed(requestPlannedGenerationSpeed(row), props.labels.speedUnit)}`}
           title={row.phase === 'baseline'
             ? '基础探测不计算生成速度'
             : '本次请求的实测生成速度'}
@@ -329,9 +345,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       header: '总耗时',
       align: 'right',
       minWidth: 100,
-      sortValue: (row) => row.totalMs,
-      filterValue: (row) => formatMs(row.totalMs),
-      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
+      sortValue: (row) => row.totalDurationMs,
+      filterValue: (row) => formatMs(row.totalDurationMs),
+      cell: (row) => <TableMetricCell value={formatMs(row.totalDurationMs)} />,
     },
     {
       key: 'details',
@@ -402,11 +418,11 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       align: 'right',
       minWidth: 150,
       defaultHidden: true,
-      sortValue: (row) => row.expectedLatencyMs,
+      sortValue: (row) => requestPlannedLatency(row),
       cell: (row) => (
         <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          <span>{formatMs(row.expectedLatencyMs)}</span>
-          <span>{formatSpeed(row.expectedGenerationSpeed, props.labels.speedUnit)}</span>
+          <span>{formatMs(requestPlannedLatency(row))}</span>
+          <span>{formatSpeed(requestPlannedGenerationSpeed(row), props.labels.speedUnit)}</span>
         </div>
       ),
     },

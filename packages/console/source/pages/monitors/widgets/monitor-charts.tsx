@@ -65,9 +65,9 @@ export function MonitorCharts(props: MonitorChartsProps) {
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
     baselineLatencyMs: bucket.baselineP50Ms,
     latencyMs: bucket.latencyAvgMs,
-    gatewayLatencyMs: bucket.gatewayLatencyAvgMs,
+    gatewayLatencyMs: bucket.attribution.gatewayLatency.averageMs,
     generationSpeed: bucket.generationSpeedAvg,
-    expectedGenerationSpeed: detail.expectedGenerationSpeed,
+    expectedGenerationSpeed: bucket.attribution.plan.generationSpeedAvg,
     throughputSpeed: bucket.throughputSpeedAvg,
   }))
 

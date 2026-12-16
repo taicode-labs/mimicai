@@ -132,8 +132,8 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
       <MobileMetricGrid>
         <MobileMetric
           label="网关额外延迟"
-          value={formatOptionalMs(monitor.summary.gatewayLatencyP50Ms)}
-          detail={`P95 ${formatOptionalMs(monitor.summary.gatewayLatencyP95Ms)}`}
+          value={formatOptionalMs(monitor.summary.attribution.gatewayLatency.p50Ms)}
+          detail={`P95 ${formatOptionalMs(monitor.summary.attribution.gatewayLatency.p95Ms)}`}
           mono
         />
         <MobileMetric
@@ -141,7 +141,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
           value={formatSpeed(monitor.summary.generationSpeedAvg, speedUnit)}
           detail={monitor.summary.generationSpeedAvg === null
             ? waitingForSamples ? '等待样本' : '暂无生成速度'
-            : `基准 ${formatSpeed(monitor.expectedGenerationSpeed, speedUnit)}`}
+            : `基准 ${formatSpeed(monitor.summary.attribution.plan.generationSpeedAvg, speedUnit)}`}
           mono
         />
         <MobileMetric
@@ -362,11 +362,11 @@ export function MonitorTable(props: MonitorTableProps) {
       align: 'right',
       minWidth: 100,
       className: 'max-w-[100px]',
-      sortValue: (row) => row.summary.gatewayLatencyP50Ms,
+      sortValue: (row) => row.summary.attribution.gatewayLatency.p50Ms,
       cell: (row) => (
         <TableMetricCell
-          value={formatOptionalMs(row.summary.gatewayLatencyP50Ms)}
-          detail={`P95 ${formatOptionalMs(row.summary.gatewayLatencyP95Ms)}`}
+          value={formatOptionalMs(row.summary.attribution.gatewayLatency.p50Ms)}
+          detail={`P95 ${formatOptionalMs(row.summary.attribution.gatewayLatency.p95Ms)}`}
           title="服务端计算的网关额外延迟 P50；已扣除模拟耗时与基础探测"
           detailTitle={`网关额外延迟 P95；实测 P50 ${formatOptionalMs(row.summary.latencyP50Ms)}`}
         />
@@ -387,9 +387,9 @@ export function MonitorTable(props: MonitorTableProps) {
             value={formatSpeed(row.summary.generationSpeedAvg, labels.speedUnit)}
             detail={row.summary.generationSpeedAvg === null
               ? waitingForSamples ? '等待样本' : '暂无生成速度'
-              : `基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
+              : `基准 ${formatSpeed(row.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)}`}
             title="统计窗口内正式样本的平均生成速度"
-            detailTitle={`模拟基准生成速度 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)} · 生成速度 P50 ${formatSpeed(row.summary.generationSpeedP50, labels.speedUnit)}`}
+            detailTitle={`模拟基准生成速度 ${formatSpeed(row.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)} · 生成速度 P50 ${formatSpeed(row.summary.generationSpeedP50, labels.speedUnit)}`}
           />
         )
       },
@@ -442,13 +442,15 @@ export function MonitorTable(props: MonitorTableProps) {
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
-      sortValue: (row) => row.baselineLatencyMs,
+      sortValue: (row) => row.summary.baselineP50Ms,
       cell: (row) => (
         <TableMetricCell
-          value={formatOptionalMs(row.baselineLatencyMs)}
+          value={formatOptionalMs(row.summary.baselineP50Ms)}
           detail={row.baselineRequests === 0
             ? '未配置探测'
-            : '当前基础探测延迟'}
+            : `P95 ${formatOptionalMs(row.summary.baselineP95Ms)}`}
+          title="统计窗口内基础探测延迟 P50"
+          detailTitle="统计窗口内基础探测延迟 P95"
         />
       ),
     },

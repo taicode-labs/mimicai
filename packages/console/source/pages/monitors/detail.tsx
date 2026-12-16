@@ -321,8 +321,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             <StatGroup columns={4}>
               <Stat
                 label="网关额外延迟 P50"
-                value={formatMs(detail.summary.gatewayLatencyP50Ms)}
-                hint={`平均 ${formatMs(detail.summary.gatewayLatencyAvgMs)} · P95 ${formatMs(detail.summary.gatewayLatencyP95Ms)}`}
+                value={formatMs(detail.summary.attribution.gatewayLatency.p50Ms)}
+                hint={`平均 ${formatMs(detail.summary.attribution.gatewayLatency.averageMs)} · P95 ${formatMs(detail.summary.attribution.gatewayLatency.p95Ms)}`}
                 icon={TimerIcon}
               />
               <Stat
@@ -330,7 +330,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 value={formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)}
                 hint={detail.summary.generationSpeedAvg === null
                   ? '当前窗口暂无生成速度样本'
-                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)}`}
+                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatSpeed(detail.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)}`}
                 icon={ZapIcon}
               />
               <Stat
@@ -409,7 +409,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 <dd className="mt-1 text-ui-xs text-foreground">
                   {detail.baselineRequests === 0
                     ? '未配置'
-                    : `当前 ${formatMs(detail.baselineLatencyMs)} · 窗口 P50 ${formatMs(detail.summary.baselineP50Ms)} / P95 ${formatMs(detail.summary.baselineP95Ms)}`}
+                    : `窗口 P50 ${formatMs(detail.summary.baselineP50Ms)} / P95 ${formatMs(detail.summary.baselineP95Ms)}`}
                 </dd>
               </div>
               <div className="min-w-0">

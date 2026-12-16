@@ -37,6 +37,22 @@ function sampleResultCode(sample: MonitorSample): string {
   return sample.errorCode ?? `HTTP ${sample.statusCode ?? '—'}`
 }
 
+function sampleGatewayLatency(sample: MonitorSample): number | null {
+  return sample.attribution?.gatewayLatencyMs ?? null
+}
+
+function sampleBaselineMean(sample: MonitorSample): number | null {
+  return sample.attribution?.baselineMeanMs ?? null
+}
+
+function samplePlannedGenerationSpeed(sample: MonitorSample): number | null {
+  return sample.attribution?.plannedGenerationSpeed ?? null
+}
+
+function samplePlannedLatency(sample: MonitorSample): number | null {
+  return sample.attribution?.plannedLatencyMs ?? null
+}
+
 function latestSamples(samples: readonly MonitorSample[]): readonly MonitorSample[] {
   return [...samples]
     .sort((left, right) => (
@@ -108,7 +124,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
             />
             <MobileMetric
               label="总耗时"
-              value={formatMs(sample.totalMs)}
+              value={formatMs(sample.totalDurationMs)}
               mono
             />
             <MobileMetric
@@ -122,16 +138,16 @@ function SampleMobileItem(props: SampleMobileItemProps) {
           <>
             <MobileMetric
               label="网关额外延迟"
-              value={formatMs(sample.gatewayLatencyMs)}
-              detail={`${labels.latencyLabel} ${formatMs(sample.latencyMs)} · 基础 ${formatMs(sample.baselineLatencyMs)}`}
+              value={formatMs(sampleGatewayLatency(sample))}
+              detail={`${labels.latencyLabel} ${formatMs(sample.latencyMs)} · 基础 ${formatMs(sampleBaselineMean(sample))}`}
               mono
             />
             <MobileMetric
               label="生成速度"
               value={formatSpeed(sample.generationSpeed, labels.speedUnit)}
-              detail={sample.expectedGenerationSpeed === null
+              detail={samplePlannedGenerationSpeed(sample) === null
                 ? undefined
-                : `模拟基准 ${formatSpeed(sample.expectedGenerationSpeed, labels.speedUnit)}`}
+                : `模拟基准 ${formatSpeed(samplePlannedGenerationSpeed(sample), labels.speedUnit)}`}
               mono
             />
             <MobileMetric
@@ -141,7 +157,7 @@ function SampleMobileItem(props: SampleMobileItemProps) {
             />
             <MobileMetric
               label="总耗时"
-              value={formatMs(sample.totalMs)}
+              value={formatMs(sample.totalDurationMs)}
               mono
             />
             <MobileMetric
@@ -238,12 +254,12 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
       align: 'right',
       minWidth: baselineMode ? 132 : 156,
       sortValue: (row) => baselineMode
-        ? row.latencyMs ?? row.totalMs
-        : row.gatewayLatencyMs ?? row.latencyMs ?? row.totalMs,
+        ? row.latencyMs ?? row.totalDurationMs
+        : sampleGatewayLatency(row) ?? row.latencyMs ?? row.totalDurationMs,
       filterValue: (row) => [
         formatMs(row.latencyMs),
-        formatMs(row.gatewayLatencyMs),
-        formatMs(row.baselineLatencyMs),
+        formatMs(sampleGatewayLatency(row)),
+        formatMs(sampleBaselineMean(row)),
       ].join(' '),
       cell: (row) => row.kind === 'baseline' ? (
         <TableMetricCell
@@ -252,7 +268,7 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
         />
       ) : (
         <TableMetricCell
-          value={formatMs(row.gatewayLatencyMs)}
+          value={formatMs(sampleGatewayLatency(row))}
           detail={`${labels.latencyLabel} ${formatMs(row.latencyMs)}`}
           title="服务端返回的网关额外延迟；已扣除模拟耗时与基础探测"
           detailTitle={`实测${labels.latencyLabel}`}
@@ -271,14 +287,14 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
         sortValue: (row) => row.generationSpeed,
         filterValue: (row) => [
           formatSpeed(row.generationSpeed, labels.speedUnit),
-          formatSpeed(row.expectedGenerationSpeed, labels.speedUnit),
+          formatSpeed(samplePlannedGenerationSpeed(row), labels.speedUnit),
         ].join(' '),
         cell: (row) => (
           <TableMetricCell
             value={formatSpeed(row.generationSpeed, labels.speedUnit)}
-            detail={row.expectedGenerationSpeed === null
+            detail={samplePlannedGenerationSpeed(row) === null
               ? undefined
-              : `基准 ${formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}`}
+              : `基准 ${formatSpeed(samplePlannedGenerationSpeed(row), labels.speedUnit)}`}
             title="本次请求的实测生成速度"
             detailTitle="模拟基准生成速度"
           />
@@ -307,9 +323,9 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
       header: '总耗时',
       align: 'right',
       minWidth: 100,
-      sortValue: (row) => row.totalMs,
-      filterValue: (row) => formatMs(row.totalMs),
-      cell: (row) => <TableMetricCell value={formatMs(row.totalMs)} />,
+      sortValue: (row) => row.totalDurationMs,
+      filterValue: (row) => formatMs(row.totalDurationMs),
+      cell: (row) => <TableMetricCell value={formatMs(row.totalDurationMs)} />,
     },
   )
 
@@ -401,11 +417,11 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
       align: 'right',
       minWidth: 150,
       defaultHidden: true,
-      sortValue: (row) => row.expectedLatencyMs,
+      sortValue: (row) => samplePlannedLatency(row),
       cell: (row) => (
         <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          <span>{formatMs(row.expectedLatencyMs)}</span>
-          <span>{formatSpeed(row.expectedGenerationSpeed, labels.speedUnit)}</span>
+          <span>{formatMs(samplePlannedLatency(row))}</span>
+          <span>{formatSpeed(samplePlannedGenerationSpeed(row), labels.speedUnit)}</span>
         </div>
       ),
     },

@@ -50,10 +50,14 @@ export function ReportTrends(props: ReportTrendsProps) {
         label: `#${sample.sequence + 1}`,
         phaseLabel: baseline ? '基础探测' : '正式请求',
         latencyMs: !baseline && sample.ok ? sample.latencyMs : null,
-        gatewayLatencyMs: !baseline && sample.ok ? sample.gatewayLatencyMs : null,
+        gatewayLatencyMs: !baseline && sample.ok
+          ? sample.attribution?.gatewayLatencyMs ?? null
+          : null,
         baselineLatencyMs: baseline && sample.ok ? sample.latencyMs : null,
         generationSpeed: !baseline && sample.ok ? sample.generationSpeed : null,
-        expectedGenerationSpeed: !baseline && sample.ok ? sample.expectedGenerationSpeed : null,
+        expectedGenerationSpeed: !baseline && sample.ok
+          ? sample.attribution?.plannedGenerationSpeed ?? null
+          : null,
         throughputSpeed: !baseline && sample.ok ? sample.throughputSpeed : null,
       }
     })
@@ -66,7 +70,9 @@ export function ReportTrends(props: ReportTrendsProps) {
       gatewayLatencyMs: null,
       baselineLatencyMs: null,
       generationSpeed: sample.ok ? sample.generationSpeed : null,
-      expectedGenerationSpeed: sample.ok ? sample.expectedGenerationSpeed : null,
+      expectedGenerationSpeed: sample.ok
+        ? sample.attribution?.plannedGenerationSpeed ?? null
+        : null,
       throughputSpeed: sample.ok ? sample.throughputSpeed : null,
     }))
 
