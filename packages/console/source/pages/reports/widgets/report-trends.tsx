@@ -23,9 +23,9 @@ import type { RunSample } from '@root/services/mimicai'
 interface TrendRow {
   readonly label: string
   readonly phaseLabel: string
-  readonly latencyMs: number | null
-  readonly gatewayLatencyMs: number | null
-  readonly baselineLatencyMs: number | null
+  readonly latencyMilliseconds: number | null
+  readonly gatewayLatencyMilliseconds: number | null
+  readonly baselineLatencyMilliseconds: number | null
   readonly generationSpeed: number | null
   readonly expectedGenerationSpeed: number | null
   readonly throughputSpeed: number | null
@@ -38,10 +38,10 @@ interface ReportTrendsProps {
 }
 
 export function ReportTrends(props: ReportTrendsProps) {
-  const latencyVisibility = useChartSeriesVisibility(['latencyMs'])
+  const latencyVisibility = useChartSeriesVisibility(['latencyMilliseconds'])
   const speedVisibility = useChartSeriesVisibility()
   const baselineRequests = props.requests.filter((sample) => sample.phase === 'baseline')
-  const formalRequests = props.requests.filter((sample) => sample.phase === 'test')
+  const formalRequests = props.requests.filter((sample) => sample.phase === 'formal')
   const latencyData: TrendRow[] = [...baselineRequests, ...formalRequests]
     .sort((left, right) => left.sequence - right.sequence)
     .map((sample) => {
@@ -49,16 +49,16 @@ export function ReportTrends(props: ReportTrendsProps) {
       return {
         label: `#${sample.sequence + 1}`,
         phaseLabel: baseline ? '基础探测' : '正式请求',
-        latencyMs: !baseline && sample.ok ? sample.latencyMs : null,
-        gatewayLatencyMs: !baseline && sample.ok
-          ? sample.attribution?.gatewayLatencyMs ?? null
+        latencyMilliseconds: !baseline && sample.succeeded ? sample.latencyMilliseconds : null,
+        gatewayLatencyMilliseconds: !baseline && sample.succeeded
+          ? sample.attribution?.gatewayLatencyMilliseconds ?? null
           : null,
-        baselineLatencyMs: baseline && sample.ok ? sample.latencyMs : null,
-        generationSpeed: !baseline && sample.ok ? sample.generationSpeed : null,
-        expectedGenerationSpeed: !baseline && sample.ok
+        baselineLatencyMilliseconds: baseline && sample.succeeded ? sample.latencyMilliseconds : null,
+        generationSpeed: !baseline && sample.succeeded ? sample.generationSpeed : null,
+        expectedGenerationSpeed: !baseline && sample.succeeded
           ? sample.attribution?.plannedGenerationSpeed ?? null
           : null,
-        throughputSpeed: !baseline && sample.ok ? sample.throughputSpeed : null,
+        throughputSpeed: !baseline && sample.succeeded ? sample.throughputSpeed : null,
       }
     })
   const speedData: TrendRow[] = formalRequests
@@ -66,38 +66,38 @@ export function ReportTrends(props: ReportTrendsProps) {
     .map((sample) => ({
       label: `#${sample.sequence + 1}`,
       phaseLabel: '正式请求',
-      latencyMs: null,
-      gatewayLatencyMs: null,
-      baselineLatencyMs: null,
-      generationSpeed: sample.ok ? sample.generationSpeed : null,
-      expectedGenerationSpeed: sample.ok
+      latencyMilliseconds: null,
+      gatewayLatencyMilliseconds: null,
+      baselineLatencyMilliseconds: null,
+      generationSpeed: sample.succeeded ? sample.generationSpeed : null,
+      expectedGenerationSpeed: sample.succeeded
         ? sample.attribution?.plannedGenerationSpeed ?? null
         : null,
-      throughputSpeed: sample.ok ? sample.throughputSpeed : null,
+      throughputSpeed: sample.succeeded ? sample.throughputSpeed : null,
     }))
 
-  const hasLatency = hasSeriesValues(latencyData, 'latencyMs')
-    || hasSeriesValues(latencyData, 'gatewayLatencyMs')
-    || hasSeriesValues(latencyData, 'baselineLatencyMs')
+  const hasLatency = hasSeriesValues(latencyData, 'latencyMilliseconds')
+    || hasSeriesValues(latencyData, 'gatewayLatencyMilliseconds')
+    || hasSeriesValues(latencyData, 'baselineLatencyMilliseconds')
   const hasSpeed = hasSeriesValues(speedData, 'generationSpeed')
     || hasSeriesValues(speedData, 'throughputSpeed')
   const emptyLatencyLabel = props.active ? '等待基础探测或正式请求写入' : '本次没有可用的延迟样本'
   const emptySpeedLabel = props.active ? '等待正式请求写入' : '本次没有可用的正式请求样本'
 
   const latencyConfig: ChartConfig = {
-    gatewayLatencyMs: {
+    gatewayLatencyMilliseconds: {
       label: '网关额外延迟',
       color: 'var(--chart-cat-1)',
       unit: 'ms',
       fractionDigits: 1,
     },
-    latencyMs: {
+    latencyMilliseconds: {
       label: `实测${props.labels.latencyLabel}`,
       color: 'var(--chart-cat-2)',
       unit: 'ms',
       fractionDigits: 0,
     },
-    baselineLatencyMs: {
+    baselineLatencyMilliseconds: {
       label: '基础探测延迟',
       color: 'var(--chart-cat-4)',
       unit: 'ms',
@@ -125,9 +125,9 @@ export function ReportTrends(props: ReportTrendsProps) {
     },
   }
   const latencySeries: readonly ChartLegendSeries[] = [
-    { key: 'gatewayLatencyMs' },
-    { key: 'latencyMs' },
-    { key: 'baselineLatencyMs' },
+    { key: 'gatewayLatencyMilliseconds' },
+    { key: 'latencyMilliseconds' },
+    { key: 'baselineLatencyMilliseconds' },
   ]
   const speedSeries: readonly ChartLegendSeries[] = [
     { key: 'generationSpeed' },
@@ -208,43 +208,47 @@ export function ReportTrends(props: ReportTrendsProps) {
                     />
                   )}
                 />
-                {latencyVisibility.isVisible('gatewayLatencyMs') ? (
+                {latencyVisibility.isVisible('gatewayLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="gatewayLatencyMs"
-                    stroke="var(--color-gatewayLatencyMs)"
+                    dataKey="gatewayLatencyMilliseconds"
+                    stroke="var(--color-gatewayLatencyMilliseconds)"
                     strokeWidth={2}
                     dot={pointDotForSeries(
                       latencyData,
-                      'gatewayLatencyMs',
-                      'var(--color-gatewayLatencyMs)',
+                      'gatewayLatencyMilliseconds',
+                      'var(--color-gatewayLatencyMilliseconds)',
                     )}
                     connectNulls={false}
                     activeDot={{ r: 2.75, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('latencyMs') ? (
+                {latencyVisibility.isVisible('latencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="latencyMs"
-                    stroke="var(--color-latencyMs)"
+                    dataKey="latencyMilliseconds"
+                    stroke="var(--color-latencyMilliseconds)"
                     strokeWidth={1.9}
-                    dot={pointDotForSeries(latencyData, 'latencyMs', 'var(--color-latencyMs)')}
+                    dot={pointDotForSeries(
+                      latencyData,
+                      'latencyMilliseconds',
+                      'var(--color-latencyMilliseconds)',
+                    )}
                     connectNulls={false}
                     activeDot={{ r: 2.75, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('baselineLatencyMs') ? (
+                {latencyVisibility.isVisible('baselineLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="baselineLatencyMs"
-                    stroke="var(--color-baselineLatencyMs)"
+                    dataKey="baselineLatencyMilliseconds"
+                    stroke="var(--color-baselineLatencyMilliseconds)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
                     dot={pointDotForSeries(
                       latencyData,
-                      'baselineLatencyMs',
-                      'var(--color-baselineLatencyMs)',
+                      'baselineLatencyMilliseconds',
+                      'var(--color-baselineLatencyMilliseconds)',
                     )}
                     connectNulls
                     activeDot={{ r: 2.75, strokeWidth: 0 }}

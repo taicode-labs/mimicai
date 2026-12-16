@@ -35,11 +35,11 @@ interface FallbackPromptInput {
 export const BASELINE_HEADER = 'x-mimicai-baseline'
 export const MIMICAI_PLAN_HEADER = 'x-mimicai-plan-id'
 export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
-export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-ms'
+export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-milliseconds'
 export const MIMICAI_LATENCY_JITTER_HEADER = 'x-mimicai-latency-jitter'
 export const MIMICAI_GENERATION_SPEED_HEADER = 'x-mimicai-generation-speed'
 export const MIMICAI_GENERATION_SPEED_JITTER_HEADER = 'x-mimicai-generation-speed-jitter'
-export const MIMICAI_PROFILE_HEADER = 'x-mimicai-profile'
+export const MIMICAI_TIMING_PRESET_HEADER = 'x-mimicai-timing-preset'
 
 export const SYNTHETIC_OUTPUT_SEGMENTS = ['mimicai ', 'synthetic ', 'output'] as const
 export const SYNTHETIC_OUTPUT_TEXT = SYNTHETIC_OUTPUT_SEGMENTS.join('')

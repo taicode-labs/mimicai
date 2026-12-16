@@ -33,8 +33,8 @@ const gatewayInclude = {
   endpoints: {
     orderBy: { protocol: 'asc' },
     include: {
-      _count: { select: { experimentSpecs: true } },
-      experimentSpecs: {
+      _count: { select: { experimentSpecifications: true } },
+      experimentSpecifications: {
         where: {
           OR: [
             { tasks: { some: {} } },
@@ -134,19 +134,20 @@ function endpointViews(row: GatewayRow): GatewayEndpointView[] {
 function usageOf(row: GatewayRow): {
   taskCount: number
   monitorCount: number
-  specCount: number
+  experimentSpecificationCount: number
 } {
   return row.endpoints.reduce((usage, endpoint) => ({
-    taskCount: usage.taskCount + endpoint.experimentSpecs.reduce(
-      (count, spec) => count + spec._count.tasks,
+    taskCount: usage.taskCount + endpoint.experimentSpecifications.reduce(
+      (count, experimentSpecification) => count + experimentSpecification._count.tasks,
       0,
     ),
-    monitorCount: usage.monitorCount + endpoint.experimentSpecs.reduce(
-      (count, spec) => count + spec._count.monitors,
+    monitorCount: usage.monitorCount + endpoint.experimentSpecifications.reduce(
+      (count, experimentSpecification) => count + experimentSpecification._count.monitors,
       0,
     ),
-    specCount: usage.specCount + endpoint._count.experimentSpecs,
-  }), { taskCount: 0, monitorCount: 0, specCount: 0 })
+    experimentSpecificationCount: usage.experimentSpecificationCount
+      + endpoint._count.experimentSpecifications,
+  }), { taskCount: 0, monitorCount: 0, experimentSpecificationCount: 0 })
 }
 
 function toView(row: GatewayRow): GatewayView {
@@ -162,6 +163,7 @@ function toView(row: GatewayRow): GatewayView {
     endpoints: endpointViews(row),
     taskCount,
     monitorCount,
+    lastUsedTime: row.lastUsedTime?.toISOString() ?? null,
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }
@@ -189,6 +191,13 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       orderBy: [{ builtIn: 'desc' }, { name: 'asc' }],
     })
     return rows.map(toView)
+  }
+
+  async function markUsed(gatewayId: string, usedTime = new Date()): Promise<void> {
+    await db.gateway.update({
+      where: { id: gatewayId },
+      data: { lastUsedTime: usedTime },
+    })
   }
 
   async function requireGateway(gatewayId: string): Promise<GatewayRow> {
@@ -275,7 +284,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         )
         const incomingProtocols = new Set(endpoints.map((endpoint) => endpoint.protocol))
         const removed = existing.endpoints.filter((endpoint) => !incomingProtocols.has(endpoint.protocol))
-        const inUse = removed.filter((endpoint) => endpoint._count.experimentSpecs > 0)
+        const inUse = removed.filter((endpoint) => endpoint._count.experimentSpecifications > 0)
         if (inUse.length > 0) {
           throw new UserError(
             'GATEWAY_ENDPOINT_IN_USE',
@@ -319,17 +328,17 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
     if (existing.builtIn) {
       throw new UserError('BUILT_IN_GATEWAY_READ_ONLY', { gatewayId: existing.id }, '内置网关不可删除')
     }
-    const { taskCount, monitorCount, specCount } = usageOf(existing)
-    if (specCount > 0) {
+    const { taskCount, monitorCount, experimentSpecificationCount } = usageOf(existing)
+    if (experimentSpecificationCount > 0) {
       throw new UserError(
         'GATEWAY_IN_USE',
         {
           gatewayId: existing.id,
           taskCount,
           monitorCount,
-          specCount,
+          experimentSpecificationCount,
         },
-        `网关「${existing.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${specCount} 个实验规格（含历史版本）引用，请先删除相关配置`,
+        `网关「${existing.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${experimentSpecificationCount} 个实验规格（含历史版本）引用，请先删除相关配置`,
       )
     }
     await db.gateway.delete({ where: { id: existing.id } })
@@ -389,13 +398,13 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         signal: AbortSignal.timeout(8_000),
       })
       const text = await response.text()
-      const durationMs = Math.max(0, performance.now() - started)
+      const durationMilliseconds = Math.max(0, performance.now() - started)
       if (!response.ok) {
         const detail = safeBodyExcerpt(text)
         return {
-          ok: false,
+          succeeded: false,
           statusCode: response.status,
-          durationMs,
+          durationMilliseconds,
           message: detail === ''
             ? `MimicAI 地址返回 HTTP ${response.status}`
             : `MimicAI 地址返回 HTTP ${response.status}：${detail}`,
@@ -413,9 +422,9 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       }
       if (payload?.status !== 'SUCCESS') {
         return {
-          ok: false,
+          succeeded: false,
           statusCode: response.status,
-          durationMs,
+          durationMilliseconds,
           message: '地址已响应，但返回内容不是 MimicAI 状态信息',
         }
       }
@@ -431,23 +440,23 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       ))
       if (!supportsProtocol) {
         return {
-          ok: false,
+          succeeded: false,
           statusCode: response.status,
-          durationMs,
+          durationMilliseconds,
           message: `MimicAI 已就绪，但未注册协议「${body.protocol}」`,
         }
       }
       return {
-        ok: true,
+        succeeded: true,
         statusCode: response.status,
-        durationMs,
+        durationMilliseconds,
         message: 'MimicAI 地址可访问，协议已就绪',
       }
     } catch (cause) {
       return {
-        ok: false,
+        succeeded: false,
         statusCode: null,
-        durationMs: Math.max(0, performance.now() - started),
+        durationMilliseconds: Math.max(0, performance.now() - started),
         message: requestErrorMessage(cause),
       }
     }
@@ -487,7 +496,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         signal: AbortSignal.timeout(10_000),
       })
       const text = await response.text()
-      const durationMs = Math.max(0, performance.now() - started)
+      const durationMilliseconds = Math.max(0, performance.now() - started)
       const headerSignal = response.headers.has('x-mimicai-request-id')
         || response.headers.get('x-mimicai-source') === 'synthetic'
       const bodySignal = /mimicai synthetic output/i.test(text)
@@ -496,9 +505,9 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       if (!response.ok) {
         const detail = safeBodyExcerpt(text)
         return {
-          ok: false,
+          succeeded: false,
           statusCode: response.status,
-          durationMs,
+          durationMilliseconds,
           mimicaiDetected,
           message: detail === ''
             ? `目标网关返回 HTTP ${response.status}`
@@ -507,25 +516,25 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       }
       if (!mimicaiDetected) {
         return {
-          ok: false,
+          succeeded: false,
           statusCode: response.status,
-          durationMs,
+          durationMilliseconds,
           mimicaiDetected: false,
           message: '目标网关已响应，但未检测到 MimicAI 回放特征，请确认网关上游地址',
         }
       }
       return {
-        ok: true,
+        succeeded: true,
         statusCode: response.status,
-        durationMs,
+        durationMilliseconds,
         mimicaiDetected: true,
         message: `网关已通过 ${adapter.descriptor.title} 接入 MimicAI`,
       }
     } catch (cause) {
       return {
-        ok: false,
+        succeeded: false,
         statusCode: null,
-        durationMs: Math.max(0, performance.now() - started),
+        durationMilliseconds: Math.max(0, performance.now() - started),
         mimicaiDetected: false,
         message: requestErrorMessage(cause),
       }
@@ -557,7 +566,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       testGateway(body, apiKey),
     ])
     return {
-      ok: mimicai.ok && gateway.ok,
+      succeeded: mimicai.succeeded && gateway.succeeded,
       mimicai,
       gateway,
     }
@@ -565,6 +574,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
 
   return {
     list,
+    markUsed,
     requireGateway,
     requireEndpointById,
     create,

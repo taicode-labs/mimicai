@@ -11,9 +11,9 @@ export interface Usage {
   totalUnits?: number
 }
 
-export interface EntryTiming {
-  latencyMs?: number
-  totalMs?: number
+export interface RecordedTiming {
+  latencyMilliseconds?: number
+  totalDurationMilliseconds?: number
 }
 
 export interface RecordedRequest {
@@ -32,29 +32,29 @@ export interface RecordedResponse {
 
 export interface ReplayEntry {
   id: string
-  cassetteId: string
-  cassetteName: string
+  datasetRevisionId: string
+  datasetName: string
   protocol: string
-  cassetteVersion: string
+  datasetVersion: string
   sequence: number
   sessionId: string | null
   request: RecordedRequest
   response: RecordedResponse
   usage: Usage | null
-  timing: EntryTiming | null
+  timing: RecordedTiming | null
   tags: string[]
 }
 
-export interface TimingOptions {
-  latencyMs: number
+export interface SimulationTiming {
+  latencyMilliseconds: number
   generationSpeed: number
   latencyJitter: number
   generationSpeedJitter: number
 }
 
-export interface TimingResolution extends TimingOptions {
+export interface TimingResolution extends SimulationTiming {
   source: string
   outputUnits: number
-  generationMs: number
-  totalMs: number
+  generationDurationMilliseconds: number
+  totalDurationMilliseconds: number
 }

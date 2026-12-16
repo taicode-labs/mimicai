@@ -11,14 +11,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createTestApp } from './app'
 
 const TIMING: TimingResolution = {
-  latencyMs: 50,
+  latencyMilliseconds: 50,
   generationSpeed: 100,
   latencyJitter: 0,
   generationSpeedJitter: 0,
-  source: 'test',
+  source: 'fixture',
   outputUnits: 6,
-  generationMs: 60,
-  totalMs: 110,
+  generationDurationMilliseconds: 60,
+  totalDurationMilliseconds: 110,
 }
 
 const PROTOCOLS = [
@@ -51,10 +51,10 @@ const PROTOCOLS = [
 
 interface TimedStream {
   readonly status: number
-  readonly firstChunkMs: number | null
-  readonly firstTokenMs: number | null
-  readonly lastTokenMs: number | null
-  readonly totalMs: number
+  readonly firstChunkMilliseconds: number | null
+  readonly firstTokenMilliseconds: number | null
+  readonly lastTokenMilliseconds: number | null
+  readonly totalDurationMilliseconds: number
   readonly headers: Headers
 }
 
@@ -86,36 +86,36 @@ async function timedStream(input: TimedStreamInput): Promise<TimedStream> {
   const reader = response.body!.getReader()
   const decoder = new TextDecoder()
   let remainder = ''
-  let firstChunkMs: number | null = null
-  let firstTokenMs: number | null = null
-  let lastTokenMs: number | null = null
+  let firstChunkMilliseconds: number | null = null
+  let firstTokenMilliseconds: number | null = null
+  let lastTokenMilliseconds: number | null = null
 
   for (;;) {
     const next = await reader.read()
     if (next.done) break
-    const arrivedMs = Math.max(0, performance.now() - started)
-    firstChunkMs ??= arrivedMs
+    const arrivedMilliseconds = Math.max(0, performance.now() - started)
+    firstChunkMilliseconds ??= arrivedMilliseconds
     const drained = drainCompleteSseEvents(remainder + decoder.decode(next.value, { stream: true }))
     remainder = drained.remainder
     if (tokenEvents(input.protocol, drained.events) > 0) {
-      firstTokenMs ??= arrivedMs
-      lastTokenMs = arrivedMs
+      firstTokenMilliseconds ??= arrivedMilliseconds
+      lastTokenMilliseconds = arrivedMilliseconds
     }
   }
 
   const pending = remainder + decoder.decode()
   if (pending.trim() !== '' && tokenEvents(input.protocol, parseSseText(pending)) > 0) {
-    const arrivedMs = Math.max(0, performance.now() - started)
-    firstTokenMs ??= arrivedMs
-    lastTokenMs = arrivedMs
+    const arrivedMilliseconds = Math.max(0, performance.now() - started)
+    firstTokenMilliseconds ??= arrivedMilliseconds
+    lastTokenMilliseconds = arrivedMilliseconds
   }
 
   return {
     status: response.status,
-    firstChunkMs,
-    firstTokenMs,
-    lastTokenMs,
-    totalMs: Math.max(0, performance.now() - started),
+    firstChunkMilliseconds,
+    firstTokenMilliseconds,
+    lastTokenMilliseconds,
+    totalDurationMilliseconds: Math.max(0, performance.now() - started),
     headers: response.headers,
   }
 }
@@ -154,8 +154,8 @@ describe('configured replay timing stability', () => {
     ])
     const planned = scheduleEvents(events, TIMING, (event) => weights.get(event.data) ?? 0)
 
-    expect(planned.map((event) => event.atMs)).toEqual([50, 50, 80, 110, 110])
-    expect(planned.at(-1)?.atMs).toBe(TIMING.totalMs)
+    expect(planned.map((event) => event.elapsedMilliseconds)).toEqual([50, 50, 80, 110, 110])
+    expect(planned.at(-1)?.elapsedMilliseconds).toBe(TIMING.totalDurationMilliseconds)
 
     const singleToken = [
       { data: 'meta', weight: 0 },
@@ -166,14 +166,14 @@ describe('configured replay timing stability', () => {
       singleToken.map(({ data }) => ({ data })),
       TIMING,
       (event) => singleToken.find((item) => item.data === event.data)?.weight ?? 0,
-    ).map((event) => event.atMs)).toEqual([50, 50, 110])
+    ).map((event) => event.elapsedMilliseconds)).toEqual([50, 50, 110])
   })
 
   it('preserves fractional milliseconds in resolved timing and event schedules', () => {
     const resolved = resolveTiming({
-      profile: {
+      timingPreset: {
         name: 'fractional',
-        latencyMs: 10.25,
+        latencyMilliseconds: 10.25,
         generationSpeed: 7,
         latencyJitter: 0,
         generationSpeedJitter: 0,
@@ -187,9 +187,9 @@ describe('configured replay timing stability', () => {
       fallbackText: '',
       seed: 'fractional-timing',
     })
-    expect(resolved.latencyMs).toBe(10.25)
-    expect(resolved.generationMs).toBeCloseTo(714.2857142857, 9)
-    expect(resolved.totalMs).toBeCloseTo(724.5357142857, 9)
+    expect(resolved.latencyMilliseconds).toBe(10.25)
+    expect(resolved.generationDurationMilliseconds).toBeCloseTo(714.2857142857, 9)
+    expect(resolved.totalDurationMilliseconds).toBeCloseTo(724.5357142857, 9)
 
     const planned = scheduleEvents(
       [
@@ -201,14 +201,14 @@ describe('configured replay timing stability', () => {
       ],
       {
         ...TIMING,
-        latencyMs: 10.25,
-        generationMs: 0.75,
-        totalMs: 11,
+        latencyMilliseconds: 10.25,
+        generationDurationMilliseconds: 0.75,
+        totalDurationMilliseconds: 11,
       },
       (event) => event.data.startsWith('token-') ? 1 : 0,
     )
 
-    expect(planned.map((event) => event.atMs)).toEqual([10.25, 10.25, 10.625, 11, 11])
+    expect(planned.map((event) => event.elapsedMilliseconds)).toEqual([10.25, 10.25, 10.625, 11, 11])
   })
 
   it('drains complete SSE frames incrementally without losing a partial frame', () => {
@@ -218,7 +218,7 @@ describe('configured replay timing stability', () => {
   })
 
   it('keeps TTFT and generation speed stable across every streaming protocol', async () => {
-    const expectedLatencyMs = 70
+    const expectedLatencyMilliseconds = 70
     const expectedGenerationSpeed = 80
     const expectedOutputTokens = 8
 
@@ -230,7 +230,7 @@ describe('configured replay timing stability', () => {
           protocol: protocol.id,
           headers: {
             'x-mimicai-synthetic': '1',
-            'x-mimicai-latency-ms': String(expectedLatencyMs),
+            'x-mimicai-latency-milliseconds': String(expectedLatencyMilliseconds),
             'x-mimicai-generation-speed': String(expectedGenerationSpeed),
             'x-mimicai-latency-jitter': '0',
             'x-mimicai-generation-speed-jitter': '0',
@@ -241,33 +241,33 @@ describe('configured replay timing stability', () => {
 
       for (const sample of samples) {
         expect(sample.status).toBe(200)
-        expect(sample.headers.get('x-mimicai-latency-ms')).toBe(String(expectedLatencyMs))
+        expect(sample.headers.get('x-mimicai-latency-milliseconds')).toBe(String(expectedLatencyMilliseconds))
         expect(sample.headers.get('x-mimicai-generation-speed')).toBe('80.000')
         expect(sample.headers.get('x-mimicai-output-units')).toBe(String(expectedOutputTokens))
-        expect(sample.firstTokenMs).not.toBeNull()
-        expect(sample.lastTokenMs).not.toBeNull()
-        if (sample.firstTokenMs === null || sample.lastTokenMs === null) continue
+        expect(sample.firstTokenMilliseconds).not.toBeNull()
+        expect(sample.lastTokenMilliseconds).not.toBeNull()
+        if (sample.firstTokenMilliseconds === null || sample.lastTokenMilliseconds === null) continue
 
-        expect(sample.firstTokenMs).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
-        expect(sample.firstTokenMs).toBeLessThan(expectedLatencyMs + 60)
-        expect(sample.lastTokenMs).toBeGreaterThan(expectedLatencyMs + 75)
-        expect(sample.totalMs).toBeLessThan(expectedLatencyMs + 180)
+        expect(sample.firstTokenMilliseconds).toBeGreaterThanOrEqual(expectedLatencyMilliseconds - 5)
+        expect(sample.firstTokenMilliseconds).toBeLessThan(expectedLatencyMilliseconds + 60)
+        expect(sample.lastTokenMilliseconds).toBeGreaterThan(expectedLatencyMilliseconds + 75)
+        expect(sample.totalDurationMilliseconds).toBeLessThan(expectedLatencyMilliseconds + 180)
 
-        const measuredSpeed = expectedOutputTokens / ((sample.totalMs - sample.firstTokenMs) / 1000)
+        const measuredSpeed = expectedOutputTokens / ((sample.totalDurationMilliseconds - sample.firstTokenMilliseconds) / 1000)
         expect(measuredSpeed).toBeGreaterThan(65)
         expect(measuredSpeed).toBeLessThan(110)
       }
 
       const firstTokenTimes = samples
-        .map((sample) => sample.firstTokenMs)
+        .map((sample) => sample.firstTokenMilliseconds)
         .filter((value): value is number => value !== null)
-      expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
-      expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMs + 25)
+      expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMilliseconds - 5)
+      expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMilliseconds + 25)
     }
   })
 
   it('holds configured timing under concurrent in-process requests', async () => {
-    const expectedLatencyMs = 60
+    const expectedLatencyMilliseconds = 60
     const expectedGenerationSpeed = 100
     const expectedOutputTokens = 8
     const samples = await Promise.all(Array.from({ length: 16 }, () => timedStream({
@@ -275,7 +275,7 @@ describe('configured replay timing stability', () => {
       protocol: PROTOCOLS[0].id,
       headers: {
         'x-mimicai-synthetic': '1',
-        'x-mimicai-latency-ms': String(expectedLatencyMs),
+        'x-mimicai-latency-milliseconds': String(expectedLatencyMilliseconds),
         'x-mimicai-generation-speed': String(expectedGenerationSpeed),
         'x-mimicai-latency-jitter': '0',
         'x-mimicai-generation-speed-jitter': '0',
@@ -284,15 +284,15 @@ describe('configured replay timing stability', () => {
     })))
 
     const firstTokenTimes = samples
-      .map((sample) => sample.firstTokenMs)
+      .map((sample) => sample.firstTokenMilliseconds)
       .filter((value): value is number => value !== null)
     expect(firstTokenTimes).toHaveLength(samples.length)
-    expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMs - 5)
-    expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMs + 70)
-    expect(Math.max(...firstTokenTimes)).toBeLessThan(expectedLatencyMs + 130)
+    expect(median(firstTokenTimes)).toBeGreaterThanOrEqual(expectedLatencyMilliseconds - 5)
+    expect(median(firstTokenTimes)).toBeLessThan(expectedLatencyMilliseconds + 70)
+    expect(Math.max(...firstTokenTimes)).toBeLessThan(expectedLatencyMilliseconds + 130)
 
-    const speeds = firstTokenTimes.map((firstTokenMs, index) => (
-      expectedOutputTokens / ((samples[index]!.totalMs - firstTokenMs) / 1000)
+    const speeds = firstTokenTimes.map((firstTokenMilliseconds, index) => (
+      expectedOutputTokens / ((samples[index]!.totalDurationMilliseconds - firstTokenMilliseconds) / 1000)
     ))
     expect(median(speeds)).toBeGreaterThan(80)
     expect(median(speeds)).toBeLessThan(130)
@@ -301,21 +301,21 @@ describe('configured replay timing stability', () => {
   it('tracks configured latency and speed across protocol and value combinations', async () => {
     const expectedOutputTokens = 8
     const matrix = [
-      { protocol: PROTOCOLS[0], latencyMs: 0, speed: 200 },
-      { protocol: PROTOCOLS[1], latencyMs: 40, speed: 100 },
-      { protocol: PROTOCOLS[2], latencyMs: 120, speed: 50 },
-      { protocol: PROTOCOLS[3], latencyMs: 25, speed: 160 },
+      { protocol: PROTOCOLS[0], latencyMilliseconds: 0, speed: 200 },
+      { protocol: PROTOCOLS[1], latencyMilliseconds: 40, speed: 100 },
+      { protocol: PROTOCOLS[2], latencyMilliseconds: 120, speed: 50 },
+      { protocol: PROTOCOLS[3], latencyMilliseconds: 25, speed: 160 },
     ] as const
 
     for (const item of matrix) {
-      const expectedGenerationMs = (expectedOutputTokens / item.speed) * 1000
+      const expectedGenerationDurationMilliseconds = (expectedOutputTokens / item.speed) * 1000
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const sample = await timedStream({
           url: baseUrl + item.protocol.path,
           protocol: item.protocol.id,
           headers: {
             'x-mimicai-synthetic': '1',
-            'x-mimicai-latency-ms': String(item.latencyMs),
+            'x-mimicai-latency-milliseconds': String(item.latencyMilliseconds),
             'x-mimicai-generation-speed': String(item.speed),
             'x-mimicai-latency-jitter': '0',
             'x-mimicai-generation-speed-jitter': '0',
@@ -324,30 +324,31 @@ describe('configured replay timing stability', () => {
         })
 
         expect(sample.status).toBe(200)
-        expect(sample.headers.get('x-mimicai-latency-ms')).toBe(String(item.latencyMs))
+        expect(sample.headers.get('x-mimicai-latency-milliseconds')).toBe(String(item.latencyMilliseconds))
         expect(sample.headers.get('x-mimicai-generation-speed')).toBe(`${item.speed}.000`)
-        expect(sample.firstTokenMs).not.toBeNull()
-        if (sample.firstTokenMs === null) continue
+        expect(sample.firstTokenMilliseconds).not.toBeNull()
+        if (sample.firstTokenMilliseconds === null) continue
 
-        expect(sample.firstTokenMs).toBeGreaterThanOrEqual(item.latencyMs - 5)
-        expect(sample.firstTokenMs).toBeLessThan(item.latencyMs + 30)
-        expect(sample.totalMs).toBeGreaterThanOrEqual(item.latencyMs + expectedGenerationMs - 8)
-        expect(sample.totalMs).toBeLessThan(item.latencyMs + expectedGenerationMs + 60)
+        expect(sample.firstTokenMilliseconds).toBeGreaterThanOrEqual(item.latencyMilliseconds - 5)
+        expect(sample.firstTokenMilliseconds).toBeLessThan(item.latencyMilliseconds + 30)
+        expect(sample.totalDurationMilliseconds).toBeGreaterThanOrEqual(item.latencyMilliseconds + expectedGenerationDurationMilliseconds - 8)
+        expect(sample.totalDurationMilliseconds).toBeLessThan(item.latencyMilliseconds + expectedGenerationDurationMilliseconds + 60)
 
-        const measuredSpeed = expectedOutputTokens / ((sample.totalMs - sample.firstTokenMs) / 1000)
+        const measuredSpeed = expectedOutputTokens / ((sample.totalDurationMilliseconds - sample.firstTokenMilliseconds) / 1000)
         expect(measuredSpeed).toBeGreaterThan(item.speed * 0.65)
         expect(measuredSpeed).toBeLessThan(item.speed * 1.35)
       }
     }
   })
 
-  it('places a sparse cassette first token at TTFT instead of shifting it by the generation phase', async () => {
+  it('places a sparse dataset entry first token at TTFT instead of shifting it by the generation phase', async () => {
     const imported = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: {
-        name: 'sparse-responses-timing',
+        datasetName: 'sparse-responses-timing',
         protocol: 'openai-responses',
+        replace: true,
         entries: [{
           request: {
             method: 'POST',
@@ -393,20 +394,20 @@ describe('configured replay timing stability', () => {
     expect(imported.statusCode).toBe(200)
 
     const sample = await timedStream({
-      url: `${baseUrl}/v1/responses?cassette=sparse-responses-timing&latency_ms=40&generation_speed=50`,
+      url: `${baseUrl}/v1/responses?dataset_name=sparse-responses-timing&latency_milliseconds=40&generation_speed=50`,
       protocol: 'openai-responses',
       headers: {},
       body: { model: 'timing-model', stream: true, input: 'ping' },
     })
     expect(sample.status).toBe(200)
-    expect(sample.firstTokenMs).not.toBeNull()
-    if (sample.firstTokenMs === null) return
+    expect(sample.firstTokenMilliseconds).not.toBeNull()
+    if (sample.firstTokenMilliseconds === null) return
 
-    expect(sample.firstTokenMs).toBeGreaterThanOrEqual(35)
-    expect(sample.firstTokenMs).toBeLessThan(65)
-    expect(sample.totalMs).toBeGreaterThanOrEqual(110)
-    expect(sample.totalMs).toBeLessThan(190)
-    const measuredSpeed = 4 / ((sample.totalMs - sample.firstTokenMs) / 1000)
+    expect(sample.firstTokenMilliseconds).toBeGreaterThanOrEqual(35)
+    expect(sample.firstTokenMilliseconds).toBeLessThan(65)
+    expect(sample.totalDurationMilliseconds).toBeGreaterThanOrEqual(110)
+    expect(sample.totalDurationMilliseconds).toBeLessThan(190)
+    const measuredSpeed = 4 / ((sample.totalDurationMilliseconds - sample.firstTokenMilliseconds) / 1000)
     expect(measuredSpeed).toBeGreaterThan(38)
     expect(measuredSpeed).toBeLessThan(65)
   })
@@ -418,7 +419,7 @@ describe('configured replay timing stability', () => {
       headers: {
         'content-type': 'application/json',
         'x-mimicai-synthetic': '1',
-        'x-mimicai-latency-ms': '50',
+        'x-mimicai-latency-milliseconds': '50',
         'x-mimicai-generation-speed': '100',
         'x-mimicai-latency-jitter': '0',
         'x-mimicai-generation-speed-jitter': '0',

@@ -58,39 +58,39 @@ interface MonitorChartsProps {
 
 export function MonitorCharts(props: MonitorChartsProps) {
   const { detail, labels } = props
-  const latencyVisibility = useChartSeriesVisibility(['latencyMs'])
+  const latencyVisibility = useChartSeriesVisibility(['latencyMilliseconds'])
   const speedVisibility = useChartSeriesVisibility()
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
-    baselineLatencyMs: bucket.baselineP50Ms,
-    latencyMs: bucket.latencyAvgMs,
-    gatewayLatencyMs: bucket.attribution.gatewayLatency.averageMs,
-    generationSpeed: bucket.generationSpeedAvg,
-    expectedGenerationSpeed: bucket.attribution.plan.generationSpeedAvg,
-    throughputSpeed: bucket.throughputSpeedAvg,
+    baselineLatencyMilliseconds: bucket.baselineP50Milliseconds,
+    latencyMilliseconds: bucket.latencyAverageMilliseconds,
+    gatewayLatencyMilliseconds: bucket.attribution.gatewayLatency.averageMilliseconds,
+    generationSpeed: bucket.generationSpeedAverage,
+    expectedGenerationSpeed: bucket.attribution.plan.generationSpeedAverage,
+    throughputSpeed: bucket.throughputSpeedAverage,
   }))
 
-  const hasLatency = hasSeriesValues(data, 'latencyMs')
-    || hasSeriesValues(data, 'gatewayLatencyMs')
-    || hasSeriesValues(data, 'baselineLatencyMs')
+  const hasLatency = hasSeriesValues(data, 'latencyMilliseconds')
+    || hasSeriesValues(data, 'gatewayLatencyMilliseconds')
+    || hasSeriesValues(data, 'baselineLatencyMilliseconds')
   const hasSpeed = hasSeriesValues(data, 'generationSpeed')
     || hasSeriesValues(data, 'throughputSpeed')
 
   const latencyConfig: ChartConfig = {
-    gatewayLatencyMs: {
+    gatewayLatencyMilliseconds: {
       label: '网关额外延迟',
       color: 'var(--chart-cat-1)',
       unit: 'ms',
       fractionDigits: 1,
     },
-    latencyMs: {
+    latencyMilliseconds: {
       label: `实测${labels.latencyLabel}`,
       color: 'var(--chart-cat-2)',
       unit: 'ms',
       fractionDigits: 1,
     },
-    baselineLatencyMs: {
+    baselineLatencyMilliseconds: {
       label: '基础探测延迟',
       color: 'var(--chart-cat-4)',
       unit: 'ms',
@@ -118,9 +118,9 @@ export function MonitorCharts(props: MonitorChartsProps) {
     },
   }
   const latencySeries: readonly ChartLegendSeries[] = [
-    { key: 'gatewayLatencyMs' },
-    { key: 'latencyMs' },
-    { key: 'baselineLatencyMs' },
+    { key: 'gatewayLatencyMilliseconds' },
+    { key: 'latencyMilliseconds' },
+    { key: 'baselineLatencyMilliseconds' },
   ]
   const speedSeries: readonly ChartLegendSeries[] = [
     { key: 'generationSpeed' },
@@ -181,36 +181,48 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     />
                   )}
                 />
-                {latencyVisibility.isVisible('gatewayLatencyMs') ? (
+                {latencyVisibility.isVisible('gatewayLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="gatewayLatencyMs"
-                    stroke="var(--color-gatewayLatencyMs)"
+                    dataKey="gatewayLatencyMilliseconds"
+                    stroke="var(--color-gatewayLatencyMilliseconds)"
                     strokeWidth={2}
-                    dot={pointDotForSeries(data, 'gatewayLatencyMs', 'var(--color-gatewayLatencyMs)')}
+                    dot={pointDotForSeries(
+                      data,
+                      'gatewayLatencyMilliseconds',
+                      'var(--color-gatewayLatencyMilliseconds)',
+                    )}
                     connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('latencyMs') ? (
+                {latencyVisibility.isVisible('latencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="latencyMs"
-                    stroke="var(--color-latencyMs)"
+                    dataKey="latencyMilliseconds"
+                    stroke="var(--color-latencyMilliseconds)"
                     strokeWidth={1.75}
-                    dot={pointDotForSeries(data, 'latencyMs', 'var(--color-latencyMs)')}
+                    dot={pointDotForSeries(
+                      data,
+                      'latencyMilliseconds',
+                      'var(--color-latencyMilliseconds)',
+                    )}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('baselineLatencyMs') ? (
+                {latencyVisibility.isVisible('baselineLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="baselineLatencyMs"
-                    stroke="var(--color-baselineLatencyMs)"
+                    dataKey="baselineLatencyMilliseconds"
+                    stroke="var(--color-baselineLatencyMilliseconds)"
                     strokeWidth={1.5}
                     strokeDasharray="4 4"
-                    dot={pointDotForSeries(data, 'baselineLatencyMs', 'var(--color-baselineLatencyMs)')}
+                    dot={pointDotForSeries(
+                      data,
+                      'baselineLatencyMilliseconds',
+                      'var(--color-baselineLatencyMilliseconds)',
+                    )}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />

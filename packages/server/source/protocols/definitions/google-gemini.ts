@@ -36,6 +36,7 @@ import type {
 export const googleGeminiProtocol: ProtocolDescriptor = {
   id: 'google-gemini',
   title: 'Google Gemini',
+  iconKey: 'google',
   description: 'Gemini generateContent / streamGenerateContent 协议。',
   requestPaths: ['/v1beta/models'],
   endpointPathTemplate: '/v1beta/models/{model}:streamGenerateContent',

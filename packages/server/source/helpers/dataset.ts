@@ -4,6 +4,10 @@ import { z } from 'zod'
 
 export const DEFAULT_DATASET_VERSION = '1.0.0'
 
+export const DatasetSourceSchema = z.enum(['builtin', 'official', 'upload'])
+
+export type DatasetSource = z.infer<typeof DatasetSourceSchema>
+
 export const DatasetVersionSchema = z.string()
   .trim()
   .min(1)

@@ -4,7 +4,7 @@ import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@helpers/ty
 import { requireProtocolAdapter } from '@root/protocols'
 
 export interface PlannedEvent {
-  readonly atMs: number
+  readonly elapsedMilliseconds: number
   readonly frame: string
 }
 
@@ -14,7 +14,7 @@ export interface ReplayPlan {
   readonly headers: Record<string, string>
   readonly events: readonly PlannedEvent[]
   readonly body?: string
-  readonly source: 'cassette' | 'synthetic'
+  readonly source: 'datasetRevision' | 'synthetic'
 }
 
 export interface ReplayPlanPayload extends ReplayPlan {
@@ -27,7 +27,7 @@ export interface ReplayPlanPayload extends ReplayPlan {
 
 export type ReplayPlanSource =
   | {
-      readonly kind: 'cassette'
+      readonly kind: 'datasetRevision'
       readonly entry: ReplayEntry
     }
   | {
@@ -94,9 +94,9 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
   // 没有可识别内容单元的流只能按事件顺序平均铺开，首帧仍落在延迟点。
   if (firstUnitIndex < 0) {
     return events.map((event, index) => ({
-      atMs: index === 0
-        ? timing.latencyMs
-        : timing.latencyMs + (index / (events.length - 1)) * timing.generationMs,
+      elapsedMilliseconds: index === 0
+        ? timing.latencyMilliseconds
+        : timing.latencyMilliseconds + (index / (events.length - 1)) * timing.generationDurationMilliseconds,
       frame: formatSseEvents(event),
     }))
   }
@@ -107,48 +107,48 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
   const firstUnitWeight = weights[firstUnitIndex] ?? 0
   const remainingWeight = Math.max(0, totalWeight - firstUnitWeight)
   let cumulative = 0
-  let lastAt = timing.latencyMs
+  let lastMilliseconds = timing.latencyMilliseconds
 
   return events.map((event, index) => {
     cumulative += weights[index] ?? 0
-    let atMs: number
+    let elapsedMilliseconds: number
     if (index <= firstUnitIndex) {
-      atMs = timing.latencyMs
+      elapsedMilliseconds = timing.latencyMilliseconds
     } else if (remainingWeight <= 0) {
       // 只有一个内容帧时，后续收尾帧仍撑满配置的生成阶段，
       // 保证客户端测得的总生成速度与设置一致。
-      atMs = timing.latencyMs + timing.generationMs
+      elapsedMilliseconds = timing.latencyMilliseconds + timing.generationDurationMilliseconds
     } else {
       const ratio = Math.min(1, Math.max(0, (cumulative - firstUnitWeight) / remainingWeight))
-      atMs = timing.latencyMs + ratio * timing.generationMs
+      elapsedMilliseconds = timing.latencyMilliseconds + ratio * timing.generationDurationMilliseconds
     }
-    atMs = Math.max(lastAt, atMs)
-    lastAt = atMs
-    return { atMs, frame: formatSseEvents(event) }
+    elapsedMilliseconds = Math.max(lastMilliseconds, elapsedMilliseconds)
+    lastMilliseconds = elapsedMilliseconds
+    return { elapsedMilliseconds, frame: formatSseEvents(event) }
   })
 }
 
 export function buildReplayPlan(input: PlanInput): ReplayPlan {
   const { source, timing } = input
-  const entry = source.kind === 'cassette' ? source.entry : null
-  const protocol = source.kind === 'cassette' ? source.entry.protocol : source.protocol
+  const entry = source.kind === 'datasetRevision' ? source.entry : null
+  const protocol = source.kind === 'datasetRevision' ? source.entry.protocol : source.protocol
   const adapter = requireProtocolAdapter(protocol)
-  const status = source.kind === 'cassette' ? source.entry.response.status : source.status
-  const responseBody = source.kind === 'cassette' ? source.entry.response.body : source.body
-  const responseStream = source.kind === 'cassette' ? source.entry.response.stream : source.stream
-  const usage = source.kind === 'cassette' ? source.entry.usage : source.usage
+  const status = source.kind === 'datasetRevision' ? source.entry.response.status : source.status
+  const responseBody = source.kind === 'datasetRevision' ? source.entry.response.body : source.body
+  const responseStream = source.kind === 'datasetRevision' ? source.entry.response.stream : source.stream
+  const usage = source.kind === 'datasetRevision' ? source.entry.usage : source.usage
   const baseHeaders = {
-    ...filteredHeaders(source.kind === 'cassette' ? source.entry.response.headers : undefined),
-    ...(source.kind === 'cassette'
+    ...filteredHeaders(source.kind === 'datasetRevision' ? source.entry.response.headers : undefined),
+    ...(source.kind === 'datasetRevision'
       ? {
-          'x-mimicai-cassette': source.entry.cassetteName,
-          'x-mimicai-cassette-version': source.entry.cassetteVersion,
-          'x-mimicai-entry': source.entry.id,
+          'x-mimicai-dataset': source.entry.datasetName,
+          'x-mimicai-dataset-version': source.entry.datasetVersion,
+          'x-mimicai-entry-id': source.entry.id,
         }
       : { 'x-mimicai-source': 'synthetic' }),
     'x-mimicai-protocol': protocol,
     'x-mimicai-request-id': input.requestId,
-    'x-mimicai-latency-ms': String(timing.latencyMs),
+    'x-mimicai-latency-milliseconds': String(timing.latencyMilliseconds),
     'x-mimicai-generation-speed': timing.generationSpeed.toFixed(3),
     'x-mimicai-output-units': String(timing.outputUnits),
   }
@@ -167,7 +167,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
       mode: 'json',
       status,
       headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
-      events: [{ atMs: timing.totalMs, frame: '' }],
+      events: [{ elapsedMilliseconds: timing.totalDurationMilliseconds, frame: '' }],
       body: JSON.stringify(body),
       source: source.kind,
     }

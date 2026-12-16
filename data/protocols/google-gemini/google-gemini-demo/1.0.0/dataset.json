@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "name": "google-gemini-demo",
+  "title": "Google Gemini 基础样例",
+  "description": "Gemini generateContent 与 streamGenerateContent 录制，包含 candidates 与 usageMetadata，用于验证 Gemini 协议的转发和时延。",
+  "protocol": "google-gemini",
+  "version": "1.0.0",
+  "tags": [
+    "google",
+    "gemini",
+    "demo"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-mimicai-demo:streamGenerateContent",
+        "body": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "Explain a gateway replay baseline in one sentence."
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 128
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "modelVersion": "gemini-mimicai-demo",
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "A gateway replay baseline measures the gateway with a no-op upstream request before the real replay traffic is sent."
+                  }
+                ]
+              },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 15,
+            "candidatesTokenCount": 23,
+            "totalTokenCount": 38
+          }
+        },
+        "stream": [
+          {
+            "data": "{\"modelVersion\":\"gemini-mimicai-demo\",\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"A gateway replay baseline measures the gateway with a no-op upstream request \"}]}}]}"
+          },
+          {
+            "data": "{\"modelVersion\":\"gemini-mimicai-demo\",\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"before the real replay traffic is sent.\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":15,\"candidatesTokenCount\":23,\"totalTokenCount\":38}}"
+          }
+        ]
+      },
+      "timing": {
+        "latencyMilliseconds": 470,
+        "totalDurationMilliseconds": 1480
+      },
+      "tags": [
+        "demo",
+        "stream"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-mimicai-demo:generateContent",
+        "body": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "Name two gateway performance metrics."
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 128
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "modelVersion": "gemini-mimicai-demo",
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "Response latency and generation speed are two primary gateway performance metrics."
+                  }
+                ]
+              },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 10,
+            "candidatesTokenCount": 13,
+            "totalTokenCount": 23
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 440,
+        "totalDurationMilliseconds": 1180
+      },
+      "tags": [
+        "demo",
+        "non-stream"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "name": "google-gemini-tiny",
+  "title": "Google Gemini · 极小请求与响应",
+  "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
+  "protocol": "google-gemini",
+  "version": "1.0.0",
+  "tags": [
+    "official",
+    "case",
+    "request-small",
+    "response-small"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1beta/models/gemini-mimicai-demo:generateContent",
+        "body": {
+          "contents": [
+            {
+              "role": "user",
+              "parts": [
+                {
+                  "text": "Summarize the gateway replay requirements for tiny in one short paragraph."
+                }
+              ]
+            }
+          ],
+          "generationConfig": {
+            "maxOutputTokens": 16
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "modelVersion": "gemini-mimicai-demo",
+          "candidates": [
+            {
+              "content": {
+                "role": "model",
+                "parts": [
+                  {
+                    "text": "MimicAI replay case google-gemini-tiny is ready."
+                  }
+                ]
+              },
+              "finishReason": "STOP"
+            }
+          ],
+          "usageMetadata": {
+            "promptTokenCount": 33,
+            "candidatesTokenCount": 8,
+            "totalTokenCount": 41
+          }
+        },
+        "stream": [
+          {
+            "data": "{\"modelVersion\":\"gemini-mimicai-demo\",\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"MimicAI replay case google-gemini-tiny is ready.\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":33,\"candidatesTokenCount\":8,\"totalTokenCount\":41}}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 33,
+        "outputUnits": 8,
+        "totalUnits": 41
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 500
+      },
+      "tags": [
+        "official",
+        "tiny",
+        "request-small",
+        "response-small"
+      ]
+    }
+  ]
+}

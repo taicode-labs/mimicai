@@ -17,7 +17,7 @@ describe('protocol baseline probe', () => {
     await testApp.app.close()
   })
 
-  it('serves a minimal Chat Completions JSON response without matching a cassette', async () => {
+  it('serves a minimal Chat Completions JSON response without matching a dataset entry', async () => {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/v1/chat/completions',

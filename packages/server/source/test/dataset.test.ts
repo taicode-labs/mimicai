@@ -1,3 +1,9 @@
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { join } from 'node:path'
+
+import { resolveDataDirectory } from '@helpers/data-directory'
+import { createDatasetService } from '@modules/dataset/service'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -26,7 +32,7 @@ describe('dataset management', () => {
         total: number
         list: Array<{
           name: string
-          origin: string
+          source: string
           installed: boolean
           protocol: string
           version: string
@@ -34,6 +40,28 @@ describe('dataset management', () => {
           requestPath: string | null
           requestBytes: number
           responseBytes: number
+          loadShape: {
+            entryCount: number
+            responseModes: {
+              streaming: number
+              nonStreaming: number
+            }
+            requestBytes: {
+              sampleCount: number
+              min: number | null
+              max: number | null
+              average: number | null
+            }
+            inputUnits: {
+              sampleCount: number
+            }
+            outputUnits: {
+              sampleCount: number
+            }
+            streamEvents: {
+              sampleCount: number
+            }
+          } | null
         }>
       }
     }>()
@@ -77,11 +105,24 @@ describe('dataset management', () => {
     expect(source.statusCode).toBe(200)
     expect(source.json<{ data: { officialConfigured: boolean } }>().data.officialConfigured).toBe(false)
 
-    expect(body.data.list.every((item) => item.origin === 'builtin')).toBe(true)
+    expect(body.data.list.every((item) => item.source === 'builtin')).toBe(true)
     expect(body.data.list.every((item) => item.protocol !== '' && item.version === '1.0.0')).toBe(true)
     expect(body.data.list.every((item) => /^[a-f0-9]{64}$/.test(item.sha256))).toBe(true)
     expect(body.data.list.every((item) => item.requestPath !== null)).toBe(true)
     expect(body.data.list.every((item) => item.requestBytes > 0 && item.responseBytes > 0)).toBe(true)
+    expect(body.data.list.every((item) => item.loadShape !== null)).toBe(true)
+    const streamingLoadShape = body.data.list.find(
+      (item) => (item.loadShape?.responseModes.streaming ?? 0) > 0,
+    )?.loadShape
+    expect(streamingLoadShape).not.toBeNull()
+    expect(streamingLoadShape?.entryCount).toBeGreaterThan(0)
+    expect(streamingLoadShape?.requestBytes.sampleCount).toBe(streamingLoadShape?.entryCount)
+    expect(streamingLoadShape?.requestBytes.average).toBeGreaterThan(0)
+    expect(streamingLoadShape?.inputUnits.sampleCount).toBeGreaterThan(0)
+    expect(streamingLoadShape?.outputUnits.sampleCount).toBeGreaterThan(0)
+    expect(streamingLoadShape?.streamEvents.sampleCount).toBe(
+      streamingLoadShape?.responseModes.streaming,
+    )
 
     for (const protocol of ['openai-chat', 'openai-responses', 'anthropic-messages', 'google-gemini']) {
       const tiny = body.data.list.find((item) => item.name === `${protocol}-tiny`)
@@ -101,6 +142,64 @@ describe('dataset management', () => {
       expect(agentHeavy?.responseBytes).toBeGreaterThan(90 * 1024)
       expect(agentHeavy?.requestBytes).toBeGreaterThan(agentCache?.requestBytes ?? 0)
       expect(agentHeavy?.responseBytes).toBeGreaterThan(agentCache?.responseBytes ?? 0)
+    }
+  })
+
+  it('keeps bundled entries when the official catalog reuses a version with different content', async () => {
+    const install = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/install/openai-chat-demo',
+      payload: { replace: true },
+    })
+    expect(install.statusCode).toBe(200)
+
+    const dataDir = await resolveDataDirectory('data')
+    const localCatalog = JSON.parse(
+      await readFile(join(dataDir, 'index.json'), 'utf8'),
+    ) as {
+      datasets: Array<Record<string, unknown>>
+    }
+    const oldOfficialCatalog = {
+      ...localCatalog,
+      datasets: localCatalog.datasets.map((entry) => {
+        const withoutLoadShape = { ...entry }
+        delete withoutLoadShape.loadShape
+        return {
+          ...withoutLoadShape,
+          sha256: '0'.repeat(64),
+        }
+      }),
+    }
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify(oldOfficialCatalog))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+
+    try {
+      const address = server.address()
+      if (address === null || typeof address === 'string') throw new Error('preview server has no TCP address')
+      const service = createDatasetService(
+        'data',
+        `http://127.0.0.1:${address.port}/index.json`,
+        testApp.services.datasetRevision,
+      )
+      const datasets = await service.list()
+      expect(datasets).toHaveLength(32)
+      expect(datasets.every((dataset) => dataset.loadShape !== null)).toBe(true)
+      expect(datasets.every((dataset) => dataset.source === 'builtin')).toBe(true)
+      expect(datasets.every((dataset) => dataset.sha256 !== '0'.repeat(64))).toBe(true)
+      expect(datasets.find((dataset) => dataset.name === 'openai-chat-demo')).toMatchObject({
+        installed: true,
+        updateAvailable: false,
+      })
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error === undefined) resolve()
+          else reject(error)
+        })
+      })
     }
   })
 
@@ -156,8 +255,8 @@ describe('dataset management', () => {
       },
     })
     expect(upload.statusCode).toBe(200)
-    expect(upload.json<{ data: { name: string; entryCount: number } }>().data).toMatchObject({
-      name: 'custom-responses',
+    expect(upload.json<{ data: { datasetName: string; entryCount: number } }>().data).toMatchObject({
+      datasetName: 'custom-responses',
       entryCount: 1,
     })
 
@@ -166,7 +265,7 @@ describe('dataset management', () => {
       data: {
         list: Array<{
           name: string
-          origin: string
+          source: string
           installed: boolean
           protocol: string
           version: string
@@ -178,7 +277,7 @@ describe('dataset management', () => {
     }>()
     const custom = body.data.list.find((item) => item.name === 'custom-responses')
     expect(custom).toMatchObject({
-      origin: 'upload',
+      source: 'upload',
       installed: true,
       protocol: 'openai-responses',
       version: '2.1.0',
@@ -250,9 +349,9 @@ describe('dataset management', () => {
 
     const importUnsupported = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: {
-        name: 'unsupported-import',
+        datasetName: 'unsupported-import',
         protocol: 'acme-completion',
         entries: [{
           request: { method: 'POST', path: '/v1/chat/completions', body: {} },
@@ -264,7 +363,7 @@ describe('dataset management', () => {
     expect(importUnsupported.json<{ status: string }>().status).toBe('UNSUPPORTED_PROTOCOL')
   })
 
-  it('returns client errors for malformed nested cassette entries', async () => {
+  it('returns client errors for malformed nested dataset entries', async () => {
     const invalidEntries = [
       [{
         request: {
@@ -289,19 +388,19 @@ describe('dataset management', () => {
     for (const [index, entries] of invalidEntries.entries()) {
       for (const [url, prefix] of [
         ['/dataset/upload', `invalid-dataset-${index}`],
-        ['/cassette/import', `invalid-cassette-${index}`],
+        ['/dataset/revision/import', `invalid-dataset-revision-${index}`],
       ] as const) {
         const response = await testApp.app.inject({
           method: 'POST',
           url,
           payload: {
-            name: prefix,
+            ...(url === '/dataset/upload' ? { name: prefix } : { datasetName: prefix }),
             protocol: 'openai-chat',
             entries,
           },
         })
         expect(response.statusCode).toBe(400)
-        expect(response.json<{ status: string }>().status).toBe('INVALID_CASSETTE_ENTRY')
+        expect(response.json<{ status: string }>().status).toBe('INVALID_DATASET_ENTRY')
       }
     }
 
@@ -319,16 +418,18 @@ describe('dataset management', () => {
     expect(blankName.statusCode).toBe(400)
   })
 
-  it('exposes cassette stats and entry detail as independent get resources', async () => {
-    const statsBefore = await testApp.app.inject({ method: 'POST', url: '/cassette/stats/get', payload: {} })
+  it('exposes dataset revision stats and entry detail as independent get resources', async () => {
+    const statsBefore = await testApp.app.inject({ method: 'POST', url: '/dataset/revision/stats/get', payload: {} })
     expect(statsBefore.statusCode).toBe(200)
-    const before = statsBefore.json<{ data: { cassettes: number; entries: number; sessions: number } }>().data
+    const before = statsBefore.json<{
+      data: { datasets: number; revisions: number; entries: number; sessions: number }
+    }>().data
 
     const save = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: {
-        name: 'entry-detail-api',
+        datasetName: 'entry-detail-api',
         protocol: 'openai-chat',
         replace: true,
         entries: [{
@@ -343,17 +444,21 @@ describe('dataset management', () => {
       },
     })
     expect(save.statusCode).toBe(200)
+    const datasetRevisionId = save.json<{ data: { id: string } }>().data.id
 
-    const stats = await testApp.app.inject({ method: 'POST', url: '/cassette/stats/get', payload: {} })
+    const stats = await testApp.app.inject({ method: 'POST', url: '/dataset/revision/stats/get', payload: {} })
     expect(stats.statusCode).toBe(200)
-    const after = stats.json<{ data: { cassettes: number; entries: number; sessions: number } }>().data
-    expect(after.cassettes).toBe(before.cassettes + 1)
+    const after = stats.json<{
+      data: { datasets: number; revisions: number; entries: number; sessions: number }
+    }>().data
+    expect(after.datasets).toBe(before.datasets + 1)
+    expect(after.revisions).toBe(before.revisions + 1)
     expect(after.entries).toBe(before.entries + 1)
     expect(after.sessions).toBe(before.sessions + 1)
 
     const entries = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/entry/query/entry-detail-api',
+      url: `/dataset/revision/entry/query/${datasetRevisionId}`,
       payload: { filter: {}, paging: { index: 1, size: 10 } },
     })
     expect(entries.statusCode).toBe(200)
@@ -362,14 +467,16 @@ describe('dataset management', () => {
 
     const detail = await testApp.app.inject({
       method: 'POST',
-      url: `/cassette/entry/get/${String(entryId)}`,
+      url: `/dataset/revision/entry/get/${String(entryId)}`,
       payload: {},
     })
     expect(detail.statusCode).toBe(200)
     const data = detail.json<{ data: Record<string, unknown> }>().data
     expect(data).toMatchObject({
       id: entryId,
-      cassetteName: 'entry-detail-api',
+      datasetRevisionId,
+      datasetName: 'entry-detail-api',
+      datasetVersion: '1.0.0',
       protocol: 'openai-chat',
       usage: { inputUnits: 3, outputUnits: 5, totalUnits: 8 },
     })
@@ -378,7 +485,7 @@ describe('dataset management', () => {
 
   it('publishes immutable dataset revisions while keeping task references pinned', async () => {
     const payload = (version: string, content: string) => ({
-      name: 'versioned-chat',
+      datasetName: 'versioned-chat',
       description: `version ${version}`,
       protocol: 'openai-chat',
       version,
@@ -409,7 +516,7 @@ describe('dataset management', () => {
 
     const first = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: payload('1.0.0', 'first-revision'),
     })
     expect(first.statusCode).toBe(200)
@@ -417,7 +524,7 @@ describe('dataset management', () => {
 
     const idempotent = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: payload('1.0.0', 'first-revision'),
     })
     expect(idempotent.statusCode).toBe(200)
@@ -425,7 +532,7 @@ describe('dataset management', () => {
 
     const conflicting = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: { ...payload('1.0.0', 'changed-without-version'), replace: true },
     })
     expect(conflicting.statusCode).toBe(400)
@@ -439,16 +546,18 @@ describe('dataset management', () => {
       url: '/test/task/create',
       payload: {
         name: 'pinned revision task',
-        gatewayEndpointId: endpoint.id,
-        model: 'versioned-model',
-        cassetteId: firstRevisionId,
+        experimentSpecification: {
+          gatewayEndpointId: endpoint.id,
+          datasetRevisionId: firstRevisionId,
+          requestConfiguration: { model: 'versioned-model' },
+        },
       },
     })
     expect(task.statusCode).toBe(200)
 
     const second = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
+      url: '/dataset/revision/import',
       payload: { ...payload('2.0.0', 'second-revision'), replace: true },
     })
     expect(second.statusCode).toBe(200)
@@ -457,12 +566,13 @@ describe('dataset management', () => {
 
     const oldEntry = await testApp.stores.database.datasetEntry.findFirstOrThrow({
       where: { revisionId: firstRevisionId },
+      include: { response: true },
     })
-    expect(oldEntry.responseBody).toMatchObject({
+    expect(oldEntry.response?.body).toMatchObject({
       id: 'chatcmpl-1.0.0',
       choices: [{ message: { content: 'first-revision' } }],
     })
-    const pinned = testApp.services.cassette.entriesOfCassetteId(firstRevisionId)
+    const pinned = testApp.services.datasetRevision.entriesOfDatasetRevisionId(firstRevisionId)
     expect(pinned).toHaveLength(1)
     expect(pinned[0]?.response.body).toMatchObject({
       id: 'chatcmpl-1.0.0',
@@ -471,19 +581,33 @@ describe('dataset management', () => {
 
     const tasks = await testApp.app.inject({ method: 'POST', url: '/test/task/list', payload: {} })
     const storedTask = tasks.json<{
-      data: { list: Array<{ name: string; cassetteId: string | null; cassetteName: string | null }> }
+      data: {
+        list: Array<{
+          name: string
+          experimentSpecification: {
+            datasetRevision: { id: string; datasetName: string } | null
+          }
+        }>
+      }
     }>().data.list.find((item) => item.name === 'pinned revision task')
     expect(storedTask).toMatchObject({
-      cassetteId: firstRevisionId,
-      cassetteName: 'versioned-chat',
+      experimentSpecification: {
+        datasetRevision: {
+          id: firstRevisionId,
+          datasetName: 'versioned-chat',
+        },
+      },
     })
 
-    const latest = await testApp.app.inject({
+    const listed = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/get/versioned-chat',
+      url: '/dataset/revision/list',
       payload: {},
     })
-    expect(latest.json<{ data: { id: string; version: string } }>().data).toMatchObject({
+    const latest = listed.json<{
+      data: { list: Array<{ id: string; datasetName: string; version: string }> }
+    }>().data.list.find((item) => item.datasetName === 'versioned-chat')
+    expect(latest).toMatchObject({
       id: secondRevisionId,
       version: '2.0.0',
     })

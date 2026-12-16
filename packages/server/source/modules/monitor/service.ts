@@ -2,11 +2,13 @@ import { UserError } from '@errors'
 import {
   buildMonitorBuckets,
   type MonitorSampleMetricRow,
+  type MonitorSamplePhase,
   summarizeMonitorSamples,
 } from '@helpers/monitor-stats'
-import type { CassetteService } from '@modules/cassette/service'
-import { cassetteService } from '@modules/cassette/service'
+import type { DatasetRevisionService } from '@modules/dataset-revision/service'
+import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
+  ExecutedRequest,
   ExecutionPlanRequester,
   ExecutionTarget,
   ObservationContext,
@@ -14,31 +16,36 @@ import type {
 import {
   executeBaselineRequest,
   executeFormalRequest,
-  resolveExecutionPath,
+  executionRequestIdentity,
 } from '@modules/execution'
-import type { ExperimentSpecInput } from '@modules/experiment'
+import type { ExperimentSpecificationService } from '@modules/experiment'
 import {
-  ensureExperimentSpec,
-  pruneExperimentSpecLineage,
+  experimentSpecificationService,
+  experimentSpecificationViewInclude,
+  experimentSpecificationViewOf,
 } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
+import type { InstrumentationService } from '@modules/instrumentation'
+import { instrumentationService } from '@modules/instrumentation'
 import {
   type AttributedObservation,
+  AttributionConclusionSchema,
   createSystemMonotonicClock,
   type ObservationAnalysis,
+  withBaselineSamplePolicy,
 } from '@modules/measurement'
+import type { ObservationPipeline } from '@modules/observation'
+import type { ObservationDetailsRow } from '@modules/observation'
 import {
   observationAnalysisRow,
   observationApiDetails,
-  persistObservation,
+  observationDetailsInclude,
   refreshMonitorAnalysis,
 } from '@modules/observation'
-import type { ProfileService } from '@modules/profile/service'
-import { profileService } from '@modules/profile/service'
+import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
-import type { Observation } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -47,42 +54,68 @@ import { Agent } from 'undici'
 
 import type {
   CreateMonitorBody,
+  MonitorCoverage,
   MonitorDetail,
   MonitorListItem,
   MonitorSampleView,
+  MonitorTrendBucket,
   MonitorView,
   UpdateMonitorBody,
+} from './schema'
+import {
+  MonitorCoverageSchema,
+  MonitorTrendBucketSchema,
+  MonitorWindowSummarySchema,
 } from './schema'
 
 export type MonitorService = ReturnType<typeof createMonitorService>
 
-const DAY_MS = 86_400_000
-const SAMPLE_PREVIEW_LIMIT = 200
+const DAY_MILLISECONDS = 86_400_000
+const SAMPLE_PREVIEW_LIMIT = 20
+
+const GAP_REASON = {
+  serviceRestart: 'service_restart',
+  scheduleReconciled: 'schedule_reconciled',
+  targetUnavailable: 'target_unavailable',
+  samplingError: 'sampling_error',
+  samplingOverrun: 'sampling_overrun',
+} as const
+
+const MONITOR_EXECUTION_CONFIGURATION = {
+  concurrency: 1,
+  turbo: false,
+  requestsPerStage: 1,
+  warmupRequests: 0,
+  connectionMode: 'shared-agent',
+} as const
 
 const monitorInclude = {
-  experimentSpec: {
-    include: {
-      gatewayEndpoint: {
-        select: {
-          id: true,
-          protocol: true,
-          gateway: { select: { id: true, name: true } },
-        },
-      },
-      datasetRevision: {
-        select: {
-          id: true,
-          protocol: true,
-          requestPath: true,
-          dataset: { select: { name: true } },
-        },
-      },
-    },
+  experimentSpecification: {
+    include: experimentSpecificationViewInclude,
   },
 } as const
 
+const monitorListInclude = {
+  ...monitorInclude,
+  listProjection: true,
+} as const
+
 type MonitorRow = Prisma.MonitorGetPayload<{ include: typeof monitorInclude }>
-type MetricRow = MonitorSampleMetricRow & { readonly observation: Observation }
+type MonitorListRow = Prisma.MonitorGetPayload<{ include: typeof monitorListInclude }>
+type MetricRow = MonitorSampleMetricRow & { readonly observation: ObservationDetailsRow }
+type MonitorGapClient = Pick<Database, 'monitorGap'>
+
+interface ScheduleIntervalFact {
+  readonly startTime: Date
+  readonly endTime: Date | null
+  readonly intervalMilliseconds: number
+}
+
+interface NextSchedule {
+  readonly currentCursor: Date
+  readonly intervalMilliseconds: number
+  readonly nextSampleTime: Date | null
+}
 
 interface MonitorServiceRuntime {
   readonly monitorRetentionDays: number
@@ -95,86 +128,118 @@ function errorCode(error: unknown): string {
   return 'MONITOR_TARGET_UNAVAILABLE'
 }
 
-function nextGridTime(previous: Date, now: Date, intervalMs: number): Date {
-  const previousMs = previous.getTime()
-  const nowMs = now.getTime()
-  if (nowMs < previousMs + intervalMs) return new Date(previousMs + intervalMs)
-  const skipped = Math.floor((nowMs - previousMs) / intervalMs) + 1
-  return new Date(previousMs + skipped * intervalMs)
+function sampleErrorCode(error: unknown): string {
+  if (UserError.is(error)) return error.type
+  return 'MONITOR_SAMPLE_FAILED'
+}
+
+function nextGridTime(previous: Date, now: Date, intervalMilliseconds: number): Date {
+  const previousMilliseconds = previous.getTime()
+  const nowMilliseconds = now.getTime()
+  if (nowMilliseconds < previousMilliseconds + intervalMilliseconds) return new Date(previousMilliseconds + intervalMilliseconds)
+  const skipped = Math.floor((nowMilliseconds - previousMilliseconds) / intervalMilliseconds) + 1
+  return new Date(previousMilliseconds + skipped * intervalMilliseconds)
+}
+
+function expectedScheduledSlots(intervals: readonly ScheduleIntervalFact[], windowStart: Date, windowEnd: Date): number {
+  const windowStartMilliseconds = windowStart.getTime()
+  const windowEndExclusiveMilliseconds = windowEnd.getTime() + 1
+  let total = 0
+
+  for (const interval of intervals) {
+    if (interval.intervalMilliseconds <= 0) continue
+    const intervalStart = interval.startTime.getTime()
+    const activeStart = Math.max(windowStartMilliseconds, intervalStart)
+    const upperExclusive = interval.endTime === null
+      ? windowEndExclusiveMilliseconds
+      : Math.min(windowEndExclusiveMilliseconds, interval.endTime.getTime())
+    if (upperExclusive <= activeStart) continue
+
+    const firstIndex = Math.max(
+      0,
+      Math.ceil((activeStart - intervalStart) / interval.intervalMilliseconds),
+    )
+    const firstSlot = intervalStart + firstIndex * interval.intervalMilliseconds
+    if (firstSlot >= upperExclusive) continue
+    total += Math.floor((upperExclusive - 1 - firstSlot) / interval.intervalMilliseconds) + 1
+  }
+
+  return total
+}
+
+async function recordMonitorGap(client: MonitorGapClient, monitorId: string, startTime: Date, endTime: Date, reason: string, code: string | null = null): Promise<void> {
+  if (endTime.getTime() <= startTime.getTime()) return
+  const overlapping = await client.monitorGap.findMany({
+    where: {
+      monitorId,
+      reason,
+      errorCode: code,
+      startTime: { lte: endTime },
+      endTime: { gte: startTime },
+    },
+    orderBy: { startTime: 'asc' },
+  })
+  if (overlapping.length === 0) {
+    await client.monitorGap.create({
+      data: {
+        monitorId,
+        startTime,
+        endTime,
+        reason,
+        errorCode: code,
+      },
+    })
+    return
+  }
+
+  const first = overlapping[0]
+  if (first === undefined) return
+  const mergedStart = new Date(Math.min(
+    startTime.getTime(),
+    ...overlapping.map((row) => row.startTime.getTime()),
+  ))
+  const mergedEnd = new Date(Math.max(
+    endTime.getTime(),
+    ...overlapping.map((row) => row.endTime.getTime()),
+  ))
+  await client.monitorGap.update({
+    where: { id: first.id },
+    data: { startTime: mergedStart, endTime: mergedEnd },
+  })
+  const duplicateIds = overlapping.slice(1).map((row) => row.id)
+  if (duplicateIds.length > 0) {
+    await client.monitorGap.deleteMany({
+      where: { id: { in: duplicateIds } },
+    })
+  }
 }
 
 function toView(row: MonitorRow): MonitorView {
-  const spec = row.experimentSpec
-  const path = resolveExecutionPath(spec.gatewayEndpoint.protocol, {
-    model: spec.model,
-    streaming: spec.streaming,
-    recordedPath: spec.datasetRevision?.requestPath ?? null,
-  })
   return {
     id: row.id,
     name: row.name,
     description: row.description,
-    gatewayEndpointId: spec.gatewayEndpointId,
-    gatewayId: spec.gatewayEndpoint.gateway.id,
-    gatewayName: spec.gatewayEndpoint.gateway.name,
-    protocol: spec.gatewayEndpoint.protocol,
-    model: spec.model,
-    path,
-    prompt: spec.prompt,
-    cassetteId: spec.datasetRevisionId,
-    cassetteName: spec.datasetRevision?.dataset.name ?? null,
-    timingProfileId: spec.timingPresetId,
-    timingProfileName: spec.timingPresetName,
-    streaming: spec.streaming,
-    intervalMs: row.intervalMs,
+    intervalMilliseconds: row.intervalMilliseconds,
     windowDays: row.windowDays,
-    timeoutMs: spec.timeoutMs,
-    expectedLatencyMs: spec.expectedLatencyMs,
-    expectedLatencyJitter: spec.expectedLatencyJitter,
-    expectedGenerationSpeed: spec.expectedGenerationSpeed,
-    expectedGenerationSpeedJitter: spec.expectedGenerationSpeedJitter,
-    baselineRequests: spec.baselineRequests,
     enabled: row.enabled,
     nextSampleTime: row.nextSampleTime?.toISOString() ?? null,
     lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
     lastStatus: row.lastStatus,
     lastErrorCode: row.lastErrorCode,
+    experimentSpecification: experimentSpecificationViewOf(row.experimentSpecification),
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }
 }
 
-function experimentInputOf(spec: MonitorRow['experimentSpec']): ExperimentSpecInput {
-  return {
-    gatewayEndpointId: spec.gatewayEndpointId,
-    model: spec.model,
-    prompt: spec.prompt,
-    datasetRevisionId: spec.datasetRevisionId,
-    timingPresetId: spec.timingPresetId,
-    timingPresetName: spec.timingPresetName,
-    streaming: spec.streaming,
-    concurrency: spec.concurrency,
-    turbo: spec.turbo,
-    requestsPerStage: spec.requestsPerStage,
-    warmupRequests: spec.warmupRequests,
-    timeoutMs: spec.timeoutMs,
-    expectedLatencyMs: spec.expectedLatencyMs,
-    expectedLatencyJitter: spec.expectedLatencyJitter,
-    expectedGenerationSpeed: spec.expectedGenerationSpeed,
-    expectedGenerationSpeedJitter: spec.expectedGenerationSpeedJitter,
-    baselineRequests: spec.baselineRequests,
-    connectionMode: spec.connectionMode as ExperimentSpecInput['connectionMode'],
-  }
-}
-
-function toSampleView(row: Observation, attribution: AttributedObservation | null): MonitorSampleView {
+function toSampleView(row: ObservationDetailsRow, attribution: AttributedObservation | null): MonitorSampleView {
   if (row.monitorId === null) {
     throw new Error('Monitor observation is missing monitorId')
   }
   return {
     id: row.id,
     monitorId: row.monitorId,
-    kind: row.phase === 'Baseline' ? 'baseline' : 'test',
+    phase: monitorSamplePhaseOf(row.phase),
     sequence: row.sequence,
     scheduledTime: (row.scheduledTime ?? row.startedTime).toISOString(),
     startedTime: row.startedTime.toISOString(),
@@ -187,34 +252,39 @@ function toSampleView(row: Observation, attribution: AttributedObservation | nul
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
-    ok: row.ok,
-    latencyMs: row.latencyMs,
-    totalDurationMs: row.totalDurationMs,
-    inputUnits: row.inputUnits,
-    outputUnits: row.outputUnits,
-    generationSpeed: row.generationSpeed,
-    throughputSpeed: row.throughputSpeed,
+    succeeded: row.succeeded,
+    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
+    inputUnits: row.usage?.inputUnits ?? null,
+    outputUnits: row.usage?.outputUnits ?? null,
+    generationSpeed: row.usage?.generationSpeed ?? null,
+    throughputSpeed: row.usage?.throughputSpeed ?? null,
     errorCode: row.errorCode,
     attribution: row.phase === 'Baseline' ? null : attribution,
     details: observationApiDetails(row),
   }
 }
 
-function metricRowOf(row: Observation): MetricRow {
-  const kind = row.phase === 'Baseline' ? 'baseline' : 'test'
+function monitorSamplePhaseOf(phase: ObservationDetailsRow['phase']): MonitorSamplePhase {
+  if (phase === 'Baseline') return 'baseline'
+  if (phase === 'Monitor') return 'monitor'
+  throw new Error(`Monitor observation cannot have ${phase} phase`)
+}
+
+function metricRowOf(row: ObservationDetailsRow): MetricRow {
   const analysis = observationAnalysisRow({ ...row, unit: null })
   return {
     id: row.id,
-    kind,
+    phase: monitorSamplePhaseOf(row.phase),
     protocol: row.protocol,
     streaming: row.streaming,
-    ok: row.ok,
-    latencyMs: row.latencyMs,
-    totalDurationMs: row.totalDurationMs,
-    inputUnits: row.inputUnits,
-    outputUnits: row.outputUnits,
-    generationSpeed: row.generationSpeed,
-    throughputSpeed: row.throughputSpeed,
+    succeeded: row.succeeded,
+    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
+    inputUnits: row.usage?.inputUnits ?? null,
+    outputUnits: row.usage?.outputUnits ?? null,
+    generationSpeed: row.usage?.generationSpeed ?? null,
+    throughputSpeed: row.usage?.throughputSpeed ?? null,
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     errorCode: row.errorCode,
@@ -227,7 +297,7 @@ function metricRowOf(row: Observation): MetricRow {
   }
 }
 
-export function createMonitorService(db: Database, cassettes: CassetteService, profiles: ProfileService, gateways: GatewayService, runtime: MonitorServiceRuntime, planRequester: ExecutionPlanRequester) {
+export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, runtime: MonitorServiceRuntime, planRequester: ExecutionPlanRequester) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -261,55 +331,6 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     }
   }
 
-  async function resolveExpectations(body: Pick<Partial<CreateMonitorBody>, 'timingProfileId' | 'expectedLatencyMs' | 'expectedLatencyJitter' | 'expectedGenerationSpeed' | 'expectedGenerationSpeedJitter'>, existing?: ExperimentSpecInput): Promise<{
-    timingProfileId: string | null
-    timingPresetName: string | null
-    expectedLatencyMs: number
-    expectedLatencyJitter: number
-    expectedGenerationSpeed: number
-    expectedGenerationSpeedJitter: number
-  }> {
-    const timingProfileId = body.timingProfileId === undefined
-      ? existing?.timingPresetId ?? null
-      : body.timingProfileId
-    const profile = body.timingProfileId === undefined || timingProfileId === null
-      ? null
-      : await profiles.requireById(timingProfileId)
-    const profileChanged = body.timingProfileId !== undefined
-      && body.timingProfileId !== (existing?.timingPresetId ?? null)
-    const profileDefaults = profileChanged ? profile : null
-    return {
-      timingProfileId,
-      timingPresetName: body.timingProfileId === null
-        ? null
-        : profile?.name ?? existing?.timingPresetName ?? null,
-      expectedLatencyMs: body.expectedLatencyMs
-        ?? profileDefaults?.latencyMs
-        ?? existing?.expectedLatencyMs
-        ?? profile?.latencyMs
-        ?? 800,
-      expectedLatencyJitter: body.expectedLatencyJitter
-        ?? profileDefaults?.latencyJitter
-        ?? existing?.expectedLatencyJitter
-        ?? profile?.latencyJitter
-        ?? 0,
-      expectedGenerationSpeed: body.expectedGenerationSpeed
-        ?? profileDefaults?.generationSpeed
-        ?? existing?.expectedGenerationSpeed
-        ?? profile?.generationSpeed
-        ?? 40,
-      expectedGenerationSpeedJitter: body.expectedGenerationSpeedJitter
-        ?? profileDefaults?.generationSpeedJitter
-        ?? existing?.expectedGenerationSpeedJitter
-        ?? profile?.generationSpeedJitter
-        ?? 0,
-    }
-  }
-
-  async function resolveCassette(cassetteId: string | null) {
-    return cassetteId === null ? null : cassettes.getById(cassetteId)
-  }
-
   async function summaryFor(monitorId: string, windowDays: number, now = new Date()): Promise<{
     start: Date
     end: Date
@@ -318,7 +339,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     summary: ReturnType<typeof summarizeMonitorSamples>
   }> {
     const end = now
-    const start = new Date(end.getTime() - windowDays * DAY_MS)
+    const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
     const [observations, analysis] = await Promise.all([
       db.observation.findMany({
         where: {
@@ -326,6 +347,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
           phase: { in: ['Baseline', 'Monitor'] },
           startedTime: { gte: start, lte: end },
         },
+        include: observationDetailsInclude,
       }),
       refreshMonitorAnalysis(db, monitorId, windowDays, start, end),
     ])
@@ -339,16 +361,188 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     }
   }
 
+  async function coverageFor(monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorCoverage> {
+    const [intervals, gapRows, stageCounts] = await Promise.all([
+      db.monitorScheduleInterval.findMany({
+        where: {
+          monitorId,
+          startTime: { lt: windowEnd },
+          OR: [
+            { endTime: null },
+            { endTime: { gt: windowStart } },
+          ],
+        },
+        orderBy: { startTime: 'asc' },
+        select: {
+          startTime: true,
+          endTime: true,
+          intervalMilliseconds: true,
+        },
+      }),
+      db.monitorGap.findMany({
+        where: {
+          monitorId,
+          startTime: { lt: windowEnd },
+          endTime: { gt: windowStart },
+        },
+        orderBy: { startTime: 'asc' },
+      }),
+      db.observation.groupBy({
+        by: ['stage'],
+        where: {
+          monitorId,
+          phase: 'Monitor',
+          startedTime: { gte: windowStart, lte: windowEnd },
+        },
+        _count: { _all: true },
+      }),
+    ])
+    const expected = expectedScheduledSlots(intervals, windowStart, windowEnd)
+    const scheduled = stageCounts.find((row) => row.stage === 'scheduled')?._count._all ?? 0
+    const manual = stageCounts.find((row) => row.stage === 'manual')?._count._all ?? 0
+    const missed = Math.max(0, expected - scheduled)
+    return {
+      expected,
+      observed: scheduled,
+      manual,
+      missed,
+      rate: expected === 0 ? null : Math.min(1, scheduled / expected),
+      gaps: gapRows
+        .map((row) => {
+          const startTime = new Date(Math.max(row.startTime.getTime(), windowStart.getTime()))
+          const endTime = new Date(Math.min(row.endTime.getTime(), windowEnd.getTime()))
+          return {
+            startTime: startTime.toISOString(),
+            endTime: endTime.toISOString(),
+            reason: row.reason,
+            errorCode: row.errorCode,
+          }
+        })
+        .filter((row) => row.startTime < row.endTime),
+    }
+  }
+
+  function trendOf(rows: readonly MetricRow[], windowStart: Date, windowEnd: Date): MonitorTrendBucket[] {
+    return buildMonitorBuckets(rows, windowStart, windowEnd).map((bucket) => {
+      const conclusion = bucket.attribution.conclusion
+      const primary = conclusion.primaryUnit
+      const trusted = conclusion.validity !== 'invalid'
+      return {
+        startTime: bucket.startTime,
+        endTime: bucket.endTime,
+        total: bucket.total,
+        success: bucket.success,
+        failed: bucket.failed,
+        validity: conclusion.validity,
+        gatewayLatencyMilliseconds: trusted
+          ? primary?.gatewayLatency?.estimateMilliseconds ?? null
+          : null,
+        generationSpeedLoss: trusted
+          ? primary?.generationSpeedLoss?.estimate ?? null
+          : null,
+        throughputSpeedLoss: trusted
+          ? primary?.throughputSpeedLoss?.estimate ?? null
+          : null,
+      }
+    })
+  }
+
+  async function refreshMonitorListProjection(monitor: Pick<MonitorRow, 'id' | 'windowDays'>, now = new Date()): Promise<{
+    summary: ReturnType<typeof summarizeMonitorSamples>
+    conclusion: MonitorListItem['conclusion']
+    coverage: MonitorCoverage
+    trend: MonitorTrendBucket[]
+  }> {
+    const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
+    const { start, end, rows, summary } = await summaryFor(
+      monitor.id,
+      windowDays,
+      now,
+    )
+    const [coverage, trend] = await Promise.all([
+      coverageFor(monitor.id, start, end),
+      Promise.resolve(trendOf(rows, start, end)),
+    ])
+    const conclusion = summary.attribution.conclusion
+    const computedTime = new Date()
+    await db.monitorListProjection.upsert({
+      where: { monitorId: monitor.id },
+      create: {
+        monitorId: monitor.id,
+        windowDays,
+        windowStart: start,
+        windowEnd: end,
+        summary: summary as unknown as Prisma.InputJsonValue,
+        conclusion: conclusion as unknown as Prisma.InputJsonValue,
+        coverage: coverage as unknown as Prisma.InputJsonValue,
+        trend: trend as unknown as Prisma.InputJsonValue,
+        computedTime,
+      },
+      update: {
+        windowDays,
+        windowStart: start,
+        windowEnd: end,
+        summary: summary as unknown as Prisma.InputJsonValue,
+        conclusion: conclusion as unknown as Prisma.InputJsonValue,
+        coverage: coverage as unknown as Prisma.InputJsonValue,
+        trend: trend as unknown as Prisma.InputJsonValue,
+        computedTime,
+      },
+    })
+    return { summary, conclusion, coverage, trend }
+  }
+
+  function projectionOf(monitor: MonitorListRow): {
+    summary: MonitorListItem['summary']
+    conclusion: MonitorListItem['conclusion']
+    coverage: MonitorCoverage
+    trend: MonitorTrendBucket[]
+  } | null {
+    const projection = monitor.listProjection
+    if (projection === null) return null
+    const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
+    if (
+      projection.windowDays !== windowDays
+      || projection.computedTime.getTime() < monitor.updatedTime.getTime()
+    ) {
+      return null
+    }
+    try {
+      return {
+        summary: MonitorWindowSummarySchema.parse(projection.summary),
+        conclusion: AttributionConclusionSchema.parse(projection.conclusion),
+        coverage: MonitorCoverageSchema.parse(projection.coverage),
+        trend: MonitorTrendBucketSchema.array().parse(projection.trend),
+      }
+    } catch (error) {
+      console.error('[monitor] invalid list projection', {
+        monitorId: monitor.id,
+        error,
+      })
+      return null
+    }
+  }
+
   async function listMonitors(): Promise<MonitorListItem[]> {
     const monitors = await db.monitor.findMany({
-      include: monitorInclude,
+      include: monitorListInclude,
       orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
     })
-    return Promise.all(monitors.map(async (monitor) => {
-      const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
-      const { summary } = await summaryFor(monitor.id, windowDays)
-      return { ...toView(monitor), summary }
+    const refreshed = new Map<string, Awaited<ReturnType<typeof refreshMonitorListProjection>>>()
+    await Promise.all(monitors.map(async (monitor) => {
+      if (projectionOf(monitor) !== null) return
+      refreshed.set(monitor.id, await refreshMonitorListProjection(monitor))
     }))
+    return monitors.map((monitor) => {
+      const projection = refreshed.get(monitor.id) ?? projectionOf(monitor)
+      if (projection === null) {
+        throw new Error(`Missing monitor list projection for ${monitor.id}`)
+      }
+      return {
+        ...toView(monitor),
+        ...projection,
+      }
+    })
   }
 
   async function getMonitor(monitorId: string, requestedWindowDays?: number): Promise<MonitorDetail> {
@@ -365,17 +559,18 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     )
     const errorCounts = new Map<string, number>()
     for (const row of rows) {
-      if (row.kind !== 'test' || row.ok) continue
+      if (row.phase !== 'monitor' || row.succeeded) continue
       const code = row.errorCode ?? 'UNKNOWN'
       errorCounts.set(code, (errorCounts.get(code) ?? 0) + 1)
     }
-    const [testSamples, baselineDescending] = await Promise.all([
+    const [monitorRows, baselineRows] = await Promise.all([
       db.observation.findMany({
         where: {
           monitorId,
           phase: 'Monitor',
           startedTime: { gte: start, lte: end },
         },
+        include: observationDetailsInclude,
         orderBy: [{ startedTime: 'desc' }, { sequence: 'desc' }],
         take: SAMPLE_PREVIEW_LIMIT,
       }),
@@ -385,22 +580,18 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
           phase: 'Baseline',
           startedTime: { gte: start, lte: end },
         },
+        include: observationDetailsInclude,
         orderBy: [{ startedTime: 'desc' }, { sequence: 'desc' }],
         take: SAMPLE_PREVIEW_LIMIT,
       }),
     ])
-    const samples = [
-      ...testSamples.map((row) => toSampleView(
-        row,
-        analysis.observations.get(row.id) ?? null,
-      )),
-      ...baselineDescending.map((row) => toSampleView(row, null)),
-    ]
-      .sort((left, right) => (
-        right.startedTime.localeCompare(left.startedTime)
-        || right.sequence - left.sequence
-      ))
-      .slice(0, SAMPLE_PREVIEW_LIMIT)
+    const monitorSamples = monitorRows.map((row) => toSampleView(
+      row,
+      analysis.observations.get(row.id) ?? null,
+    ))
+    const baselineSamples = [...baselineRows]
+      .reverse()
+      .map((row) => toSampleView(row, null))
     return {
       ...toView(monitor),
       analysisWindowDays,
@@ -410,70 +601,47 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       errors: [...errorCounts.entries()]
         .map(([code, count]) => ({ code, count }))
         .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code)),
-      samples,
-      baselineSamples: [...baselineDescending]
-        .reverse()
-        .map((row) => toSampleView(row, null)),
+      monitorSamples,
+      baselineSamples,
     }
   }
 
   async function createMonitor(body: CreateMonitorBody): Promise<MonitorView> {
     const name = body.name.trim()
     await ensureNameAvailable(name)
-    const endpoint = await gateways.requireEndpointById(body.gatewayEndpointId)
-    const cassetteId = body.cassetteId ?? null
-    const cassette = await resolveCassette(cassetteId)
-    const protocol = endpoint.protocol
-    if (cassette !== null && cassette.protocol !== protocol) {
-      throw new UserError(
-        'PROTOCOL_CASSETTE_MISMATCH',
-        { protocol, cassetteProtocol: cassette.protocol },
-        '网关协议入口与测试数据协议不一致',
-      )
-    }
-    const responseMode = body.streaming ?? true
-    resolveExecutionPath(protocol, {
-      model: body.model.trim(),
-      streaming: responseMode,
-      recordedPath: cassette?.requestPath ?? null,
-    })
-    const expectations = await resolveExpectations(body)
+    const definition = await experiments.resolve(
+      body.experimentSpecification,
+      undefined,
+      { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
+    )
     const enabled = body.enabled ?? false
-    const experimentInput: ExperimentSpecInput = {
-      gatewayEndpointId: endpoint.gatewayEndpointId,
-      model: body.model.trim(),
-      prompt: body.prompt ?? null,
-      datasetRevisionId: cassetteId,
-      timingPresetId: expectations.timingProfileId,
-      timingPresetName: expectations.timingPresetName,
-      streaming: responseMode,
-      concurrency: 1,
-      turbo: false,
-      requestsPerStage: 1,
-      warmupRequests: 0,
-      timeoutMs: body.timeoutMs ?? 120_000,
-      expectedLatencyMs: expectations.expectedLatencyMs,
-      expectedLatencyJitter: expectations.expectedLatencyJitter,
-      expectedGenerationSpeed: expectations.expectedGenerationSpeed,
-      expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-      baselineRequests: body.baselineRequests ?? 3,
-      connectionMode: 'shared-agent',
-    }
 
+    const now = new Date()
+    const intervalMilliseconds = body.intervalMilliseconds ?? 60_000
     const row = await db.$transaction(async (tx) => {
-      const spec = await ensureExperimentSpec(tx, experimentInput)
-      return tx.monitor.create({
+      const experimentSpecification = await experiments.ensure(definition, {}, tx)
+      const monitor = await tx.monitor.create({
         data: {
           name,
           description: body.description?.trim() || null,
-          experimentSpecId: spec.id,
-          intervalMs: body.intervalMs ?? 60_000,
+          experimentSpecificationId: experimentSpecification.id,
+          intervalMilliseconds: intervalMilliseconds,
           windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
           enabled,
-          nextSampleTime: enabled ? new Date() : null,
+          nextSampleTime: enabled ? now : null,
         },
         include: monitorInclude,
       })
+      if (enabled) {
+        await tx.monitorScheduleInterval.create({
+          data: {
+            monitorId: monitor.id,
+            startTime: now,
+            intervalMilliseconds: intervalMilliseconds,
+          },
+        })
+      }
+      return monitor
     })
     return toView(row)
   }
@@ -481,73 +649,50 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   async function updateMonitor(body: UpdateMonitorInput): Promise<MonitorView> {
     const existing = await requireMonitor(body.monitorId)
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
-    const current = existing.experimentSpec
-    const endpoint = await gateways.requireEndpointById(
-      body.gatewayEndpointId ?? current.gatewayEndpointId,
+    const current = existing.experimentSpecification
+    const currentDefinition = experiments.definitionOf(current)
+    const definition = await experiments.resolve(
+      body.experimentSpecification ?? {},
+      currentDefinition,
+      { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
     )
-    const cassetteId = body.cassetteId === undefined ? current.datasetRevisionId : body.cassetteId
-    const cassette = await resolveCassette(cassetteId)
-    const protocol = endpoint.protocol
-    if (cassette !== null && cassette.protocol !== protocol) {
-      throw new UserError(
-        'PROTOCOL_CASSETTE_MISMATCH',
-        { protocol, cassetteProtocol: cassette.protocol },
-        '网关协议入口与测试数据协议不一致',
-      )
-    }
-    const responseMode = body.streaming ?? current.streaming
-    const model = body.model?.trim() ?? current.model
-    resolveExecutionPath(protocol, {
-      model,
-      streaming: responseMode,
-      recordedPath: cassette?.requestPath ?? null,
-    })
-    const currentInput = experimentInputOf(current)
-    const expectations = await resolveExpectations(body, currentInput)
     const enabled = body.enabled ?? existing.enabled
     const enabledNow = !existing.enabled && enabled
-    const targetChanged = endpoint.gatewayEndpointId !== current.gatewayEndpointId
-      || protocol !== current.gatewayEndpoint.protocol
-      || model !== current.model
-      || cassetteId !== current.datasetRevisionId
-      || responseMode !== current.streaming
+    const intervalMilliseconds = body.intervalMilliseconds ?? existing.intervalMilliseconds
+    const intervalChanged = intervalMilliseconds !== existing.intervalMilliseconds
+    const targetChanged = definition.gatewayEndpointId !== currentDefinition.gatewayEndpointId
+      || definition.datasetRevisionId !== currentDefinition.datasetRevisionId
+      || definition.requestConfiguration.model !== currentDefinition.requestConfiguration.model
+      || definition.requestConfiguration.prompt !== currentDefinition.requestConfiguration.prompt
+      || definition.requestConfiguration.streaming !== currentDefinition.requestConfiguration.streaming
+    const restartSchedule = enabled && (enabledNow || intervalChanged)
+    const now = new Date()
     const nextSampleTime = !enabled
       ? null
-      : enabledNow || targetChanged || existing.nextSampleTime === null
-        ? new Date()
+      : restartSchedule || targetChanged || existing.nextSampleTime === null
+        ? now
         : existing.nextSampleTime
-    const experimentInput: ExperimentSpecInput = {
-      gatewayEndpointId: endpoint.gatewayEndpointId,
-      model,
-      prompt: body.prompt === undefined ? current.prompt : body.prompt ?? null,
-      datasetRevisionId: cassetteId,
-      timingPresetId: expectations.timingProfileId,
-      timingPresetName: expectations.timingPresetName,
-      streaming: responseMode,
-      concurrency: current.concurrency,
-      turbo: current.turbo,
-      requestsPerStage: current.requestsPerStage,
-      warmupRequests: current.warmupRequests,
-      timeoutMs: body.timeoutMs ?? current.timeoutMs,
-      expectedLatencyMs: expectations.expectedLatencyMs,
-      expectedLatencyJitter: expectations.expectedLatencyJitter,
-      expectedGenerationSpeed: expectations.expectedGenerationSpeed,
-      expectedGenerationSpeedJitter: expectations.expectedGenerationSpeedJitter,
-      baselineRequests: body.baselineRequests ?? current.baselineRequests,
-      connectionMode: current.connectionMode as ExperimentSpecInput['connectionMode'],
-    }
-
     const row = await db.$transaction(async (tx) => {
-      const spec = await ensureExperimentSpec(tx, experimentInput, {
+      const experimentSpecification = await experiments.ensure(definition, {
         lineageId: current.lineageId,
+      }, tx)
+      const openInterval = await tx.monitorScheduleInterval.findFirst({
+        where: { monitorId: existing.id, endTime: null },
+        orderBy: { startTime: 'desc' },
       })
-      return tx.monitor.update({
+      if (!enabled || restartSchedule) {
+        await tx.monitorScheduleInterval.updateMany({
+          where: { monitorId: existing.id, endTime: null },
+          data: { endTime: now },
+        })
+      }
+      const monitor = await tx.monitor.update({
         where: { id: existing.id },
         data: {
           ...(body.name === undefined ? {} : { name: body.name.trim() }),
           ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
-          experimentSpecId: spec.id,
-          ...(body.intervalMs === undefined ? {} : { intervalMs: body.intervalMs }),
+          experimentSpecificationId: experimentSpecification.id,
+          intervalMilliseconds: intervalMilliseconds,
           ...(body.windowDays === undefined
             ? {}
             : { windowDays: Math.min(body.windowDays, runtime.monitorRetentionDays) }),
@@ -556,6 +701,19 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         },
         include: monitorInclude,
       })
+      if (enabled && (restartSchedule || openInterval === null)) {
+        await tx.monitorScheduleInterval.create({
+          data: {
+            monitorId: monitor.id,
+            startTime: now,
+            intervalMilliseconds: intervalMilliseconds,
+          },
+        })
+      }
+      await tx.monitorListProjection.deleteMany({
+        where: { monitorId: monitor.id },
+      })
+      return monitor
     })
     return toView(row)
   }
@@ -566,7 +724,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     controller?.abort()
     await db.$transaction(async (tx) => {
       await tx.monitor.delete({ where: { id: monitorId } })
-      await pruneExperimentSpecLineage(tx, monitor.experimentSpec.lineageId)
+      await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
     })
     return true
   }
@@ -583,11 +741,11 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     })
   }
 
-  async function nextSequence(monitorId: string, kind: 'baseline' | 'test'): Promise<number> {
+  async function nextSequence(monitorId: string, phase: MonitorSamplePhase): Promise<number> {
     const latest = await db.observation.findFirst({
       where: {
         monitorId,
-        phase: kind === 'baseline' ? 'Baseline' : 'Monitor',
+        phase: phase === 'baseline' ? 'Baseline' : 'Monitor',
       },
       orderBy: { sequence: 'desc' },
       select: { sequence: true },
@@ -596,41 +754,71 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   }
 
   async function resolveTarget(monitor: MonitorRow): Promise<ExecutionTarget> {
-    const spec = monitor.experimentSpec
-    const connection = await gateways.resolveEndpointConnection(spec.gatewayEndpointId)
+    const experimentSpecification = monitor.experimentSpecification
+    const definition = experiments.definitionOf(experimentSpecification)
+    const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
     return {
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,
       apiKey: connection.apiKey,
       protocol: connection.protocol,
-      model: spec.model,
-      prompt: spec.prompt,
-      cassetteId: spec.datasetRevisionId,
-      streaming: spec.streaming,
-      timeoutMs: spec.timeoutMs,
+      model: definition.requestConfiguration.model,
+      prompt: definition.requestConfiguration.prompt,
+      datasetRevisionId: experimentSpecification.datasetRevisionId,
+      datasetName: experimentSpecification.datasetRevision?.dataset.name ?? null,
+      streaming: definition.requestConfiguration.streaming,
+      timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
       timing: {
-        latencyMs: spec.expectedLatencyMs,
-        generationSpeed: spec.expectedGenerationSpeed,
-        latencyJitter: spec.expectedLatencyJitter,
-        generationSpeedJitter: spec.expectedGenerationSpeedJitter,
+        latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,
+        generationSpeed: definition.measurementConfiguration.expectedGenerationSpeed,
+        latencyJitter: definition.measurementConfiguration.expectedLatencyJitter,
+        generationSpeedJitter: definition.measurementConfiguration.expectedGenerationSpeedJitter,
       },
     }
   }
 
-  async function computeNextSchedule(monitorId: string, scheduledTime: Date, completedTime: Date, scheduled: boolean): Promise<Date | null> {
+  async function computeNextSchedule(monitorId: string, scheduledTime: Date, completedTime: Date, scheduled: boolean): Promise<NextSchedule | null> {
     const latest = await db.monitor.findUnique({
       where: { id: monitorId },
-      select: { enabled: true, intervalMs: true, nextSampleTime: true },
+      select: {
+        enabled: true,
+        intervalMilliseconds: true,
+        nextSampleTime: true,
+      },
     })
-    if (latest === null || !latest.enabled) return null
-    if (!scheduled) return latest.nextSampleTime
-    return nextGridTime(latest.nextSampleTime ?? scheduledTime, completedTime, latest.intervalMs)
+    if (latest === null) return null
+    const currentCursor = latest.nextSampleTime ?? scheduledTime
+    if (!latest.enabled) {
+      return {
+        currentCursor,
+        intervalMilliseconds: latest.intervalMilliseconds,
+        nextSampleTime: null,
+      }
+    }
+    return {
+      currentCursor,
+      intervalMilliseconds: latest.intervalMilliseconds,
+      nextSampleTime: scheduled
+        ? nextGridTime(currentCursor, completedTime, latest.intervalMilliseconds)
+        : latest.nextSampleTime,
+    }
   }
 
   async function recordTargetError(monitor: MonitorRow, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
     const now = new Date()
-    const nextSampleTime = await computeNextSchedule(monitor.id, scheduledTime, now, scheduled)
+    const schedule = await computeNextSchedule(monitor.id, scheduledTime, now, scheduled)
+    const nextSampleTime = schedule?.nextSampleTime ?? null
+    if (scheduled) {
+      await recordMonitorGap(
+        db,
+        monitor.id,
+        scheduledTime,
+        nextSampleTime ?? new Date(scheduledTime.getTime() + monitor.intervalMilliseconds),
+        GAP_REASON.targetUnavailable,
+        errorCode(error),
+      )
+    }
     await db.monitor.update({
       where: { id: monitor.id },
       data: {
@@ -640,6 +828,53 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
         nextSampleTime,
       },
     }).catch(() => {})
+    await refreshMonitorListProjection(monitor).catch((projectionError: unknown) => {
+      console.error('[monitor] failed to refresh projection after target error', {
+        monitorId: monitor.id,
+        error: projectionError,
+      })
+    })
+  }
+
+  async function recordSampleError(monitorId: string, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
+    const monitor = await db.monitor.findUnique({
+      where: { id: monitorId },
+      select: {
+        id: true,
+        windowDays: true,
+        enabled: true,
+        intervalMilliseconds: true,
+      },
+    })
+    if (monitor === null) return
+    const now = new Date()
+    const schedule = await computeNextSchedule(monitorId, scheduledTime, now, scheduled)
+    if (scheduled) {
+      await recordMonitorGap(
+        db,
+        monitorId,
+        scheduledTime,
+        schedule?.nextSampleTime
+          ?? new Date(scheduledTime.getTime() + monitor.intervalMilliseconds),
+        GAP_REASON.samplingError,
+        sampleErrorCode(error),
+      )
+    }
+    await db.monitor.update({
+      where: { id: monitorId },
+      data: {
+        lastSampleTime: now,
+        lastStatus: 'Error',
+        lastErrorCode: sampleErrorCode(error),
+        nextSampleTime: schedule?.nextSampleTime ?? null,
+      },
+    }).catch(() => {})
+    await refreshMonitorListProjection(monitor).catch((projectionError: unknown) => {
+      console.error('[monitor] failed to refresh projection after sample error', {
+        monitorId,
+        error: projectionError,
+      })
+    })
   }
 
   async function executeSample(monitorId: string, scheduledTime: Date, scheduled: boolean, signal: AbortSignal): Promise<void> {
@@ -648,6 +883,38 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       include: monitorInclude,
     })
     if (monitor === null || (scheduled && !monitor.enabled)) return
+    const openInterval = await db.monitorScheduleInterval.findFirst({
+      where: { monitorId, endTime: null },
+      select: {
+        id: true,
+        startTime: true,
+        intervalMilliseconds: true,
+      },
+    })
+    let baselineEpochStartTime = openInterval?.startTime ?? monitor.createdTime
+    if (
+      monitor.enabled
+      && (
+        openInterval === null
+        || openInterval.intervalMilliseconds !== monitor.intervalMilliseconds
+      )
+    ) {
+      const now = new Date()
+      await db.$transaction(async (tx) => {
+        await tx.monitorScheduleInterval.updateMany({
+          where: { monitorId, endTime: null },
+          data: { endTime: now },
+        })
+        await tx.monitorScheduleInterval.create({
+          data: {
+            monitorId,
+            startTime: now,
+            intervalMilliseconds: monitor.intervalMilliseconds,
+          },
+        })
+      })
+      baselineEpochStartTime = now
+    }
 
     let target: ExecutionTarget
     try {
@@ -656,107 +923,177 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
       await recordTargetError(monitor, scheduledTime, scheduled, error)
       return
     }
-    const spec = monitor.experimentSpec
-    const entries = spec.datasetRevisionId === null
+    const experimentSpecification = monitor.experimentSpecification
+    const definition = experiments.definitionOf(experimentSpecification)
+    const configuration = {
+      ...definition.executionConfiguration,
+      ...definition.measurementConfiguration,
+    }
+    const entries = experimentSpecification.datasetRevisionId === null
       ? []
-      : cassettes.entriesOfCassetteId(spec.datasetRevisionId)
+      : datasets.entriesOfDatasetRevisionId(experimentSpecification.datasetRevisionId)
     const executionId = `monitor:${monitor.id}`
     let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
-    const baselineRequests = spec.baselineRequests
-    const formalSequence = await nextSequence(monitor.id, 'test')
+    const baselineRequests = configuration.baselineRequests
+    const monitorSequence = await nextSequence(monitor.id, 'monitor')
     const context: ObservationContext = {
       phase: 'monitor',
-      batchId: `${monitor.id}:sample:${formalSequence}`,
+      batchId: `${monitor.id}:sample:${monitorSequence}`,
       stage: scheduled ? 'scheduled' : 'manual',
       concurrency: 1,
-      connectionMode: spec.connectionMode as ObservationContext['connectionMode'],
+      connectionMode: configuration.connectionMode,
     }
-    let baselineSuccessfulCount = 0
-    let baselineFailedCount = 0
-    if (baselineRequests > 0) {
-      for (let sampleIndex = 0; sampleIndex < baselineRequests; sampleIndex += 1) {
-        const result = await executeBaselineRequest({
-          target,
-          entries,
-          executionId,
-          requestIndex: formalSequence,
-          sampleIndex,
-          sampleCount: baselineRequests,
-          context,
-          signal,
-          dispatcher,
-          clock,
-        })
-        const sequence = await nextSequence(monitor.id, 'baseline')
-        await persistObservation(db, {
-          source: 'Monitor',
-          phase: 'Baseline',
-          monitorId: monitor.id,
-          sequence,
-          scheduledTime,
-          result,
-          metadata: {
-            baselinePhase: 'sample',
-            baselineBatchId: context.batchId,
-          },
-        })
-        if (result.ok) baselineSuccessfulCount += 1
-        else baselineFailedCount += 1
-      }
-      baselineState = baselineFailedCount === 0 ? 'refreshed' : 'failed'
-    }
-
-    const result = await executeFormalRequest({
-      target,
-      entries,
-      executionId,
-      index: formalSequence,
-      requestKey: `sample:${formalSequence}`,
-      context,
-      signal,
-      dispatcher,
-      planRequester,
-      clock,
-    })
-    await persistObservation(db, {
-      source: 'Monitor',
-      phase: 'Monitor',
-      monitorId: monitor.id,
-      sequence: formalSequence,
-      scheduledTime,
-      result,
-      metadata: {
-        baselineState,
-        baselineBatchId: context.batchId,
-        baselineExpectedCount: baselineRequests,
-        baselineSampleCount: baselineSuccessfulCount + baselineFailedCount,
-        baselineSuccessfulCount,
-        baselineFailedCount,
+    const requestIdentity = executionRequestIdentity(target, entries, monitorSequence)
+    const retainedBaselineCount = await db.observation.count({
+      where: {
+        monitorId: monitor.id,
+        phase: 'Baseline',
+        stage: context.stage,
+        concurrency: context.concurrency,
+        connectionMode: context.connectionMode,
+        protocol: target.protocol,
+        model: target.model,
+        path: requestIdentity.path,
+        streaming: target.streaming,
+        requestShapeDigest: requestIdentity.requestShapeDigest,
+        startedTime: { gte: baselineEpochStartTime },
       },
     })
-    const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
-    const windowEnd = new Date()
-    await refreshMonitorAnalysis(
-      db,
-      monitor.id,
-      windowDays,
-      new Date(windowEnd.getTime() - windowDays * DAY_MS),
-      windowEnd,
-    )
-    const nextSampleTime = await computeNextSchedule(
+    const startupRemainingCount = Math.max(0, baselineRequests - retainedBaselineCount)
+    const baselineSamplesThisBatch = startupRemainingCount > 0
+      ? startupRemainingCount
+      : retainedBaselineCount >= baselineRequests
+        ? configuration.probeRequestsPerBatch
+        : 0
+    const baselinePolicy = baselineSamplesThisBatch === 0
+      ? 'disabled'
+      : retainedBaselineCount < baselineRequests
+        ? 'startup'
+        : 'interspersed'
+    const baselineMetadata = {
+      baselinePolicy,
+      baselineEpochStartTime: baselineEpochStartTime.toISOString(),
+      baselineRetainedCount: retainedBaselineCount,
+      baselineTargetCount: baselineRequests,
+      baselinePerBatchCount: configuration.probeRequestsPerBatch,
+    }
+    const instrumentMonitor = instrumentation.beginMonitor(monitor.id, {
+      stage: context.stage,
+      concurrency: context.concurrency,
+      connectionMode: context.connectionMode,
+    })
+    let result: ExecutedRequest
+    try {
+      let baselineSuccessfulCount = 0
+      let baselineFailedCount = 0
+      if (baselineSamplesThisBatch > 0) {
+        let baselineSequence = await nextSequence(monitor.id, 'baseline')
+        for (let sampleIndex = 0; sampleIndex < baselineSamplesThisBatch; sampleIndex += 1) {
+          const baselineResult = withBaselineSamplePolicy(await executeBaselineRequest({
+            target,
+            entries,
+            executionId,
+            requestIndex: monitorSequence,
+            sampleIndex,
+            sampleCount: baselineSamplesThisBatch,
+            context,
+            signal,
+            dispatcher,
+            clock,
+          }), baselineRequests)
+          pipeline.enqueue({
+            source: 'Monitor',
+            phase: 'Baseline',
+            monitorId: monitor.id,
+            sequence: baselineSequence,
+            scheduledTime,
+            result: baselineResult,
+            metadata: {
+              baselinePhase: 'sample',
+              baselineBatchId: context.batchId,
+              ...baselineMetadata,
+            },
+          })
+          baselineSequence += 1
+          if (baselineResult.succeeded) baselineSuccessfulCount += 1
+          else baselineFailedCount += 1
+        }
+        baselineState = baselineFailedCount === 0 ? 'refreshed' : 'failed'
+      }
+
+      result = await executeFormalRequest({
+        target,
+        entries,
+        executionId,
+        index: monitorSequence,
+        requestKey: `sample:${monitorSequence}`,
+        context,
+        signal,
+        dispatcher,
+        planRequester,
+        clock,
+      })
+      pipeline.enqueue({
+        source: 'Monitor',
+        phase: 'Monitor',
+        monitorId: monitor.id,
+        sequence: monitorSequence,
+        scheduledTime,
+        result,
+        metadata: {
+          baselineState,
+          baselineBatchId: context.batchId,
+          ...baselineMetadata,
+          baselineExpectedCount: baselineSamplesThisBatch,
+          baselineSampleCount: baselineSuccessfulCount + baselineFailedCount,
+          baselineSuccessfulCount,
+          baselineFailedCount,
+        },
+      })
+    } finally {
+      instrumentMonitor.end()
+    }
+    await pipeline.flush()
+    await instrumentation.flush()
+    await gateways.markUsed(monitor.experimentSpecification.gatewayEndpoint.gateway.id, result.startedTime)
+      .catch(() => {
+        // 最近使用时间不参与测量结论，更新失败不应影响样本落库。
+      })
+    const schedule = await computeNextSchedule(
       monitor.id,
       scheduledTime,
       result.finishedTime,
       scheduled,
     )
+    const nextSampleTime = schedule?.nextSampleTime ?? null
+    if (scheduled && schedule !== null && schedule.nextSampleTime !== null) {
+      const skippedStart = new Date(
+        schedule.currentCursor.getTime() + schedule.intervalMilliseconds,
+      )
+      if (skippedStart < schedule.nextSampleTime) {
+        await recordMonitorGap(
+          db,
+          monitor.id,
+          skippedStart,
+          schedule.nextSampleTime,
+          GAP_REASON.samplingOverrun,
+        )
+      }
+    }
     await db.monitor.update({
       where: { id: monitor.id },
       data: {
         lastSampleTime: result.startedTime,
-        lastStatus: result.ok ? 'Success' : 'Failed',
+        lastStatus: result.succeeded ? 'Success' : 'Failed',
         lastErrorCode: result.errorCode,
         nextSampleTime,
       },
+    })
+    await refreshMonitorListProjection(monitor).catch((projectionError: unknown) => {
+      console.error('[monitor] failed to refresh list projection', {
+        monitorId: monitor.id,
+        error: projectionError,
+      })
     })
   }
 
@@ -767,6 +1104,10 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     const job = executeSample(monitorId, scheduledTime, scheduled, controller.signal)
       .catch((error: unknown) => {
         console.error('[monitor] sample failed', { monitorId, error })
+        if (!controller.signal.aborted) {
+          return recordSampleError(monitorId, scheduledTime, scheduled, error)
+        }
+        return undefined
       })
       .finally(() => {
         if (jobs.get(monitorId) === job) jobs.delete(monitorId)
@@ -791,6 +1132,55 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   }
 
   async function scheduleEnabledMonitors(now = new Date()): Promise<number> {
+    const monitors = await db.monitor.findMany({
+      where: { enabled: true },
+      select: {
+        id: true,
+        intervalMilliseconds: true,
+        nextSampleTime: true,
+        scheduleIntervals: {
+          where: { endTime: null },
+          orderBy: { startTime: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            startTime: true,
+            intervalMilliseconds: true,
+          },
+        },
+      },
+    })
+    for (const monitor of monitors) {
+      const open = monitor.scheduleIntervals[0]
+      if (
+        monitor.nextSampleTime !== null
+        && now.getTime() - monitor.nextSampleTime.getTime() >= monitor.intervalMilliseconds
+      ) {
+        await recordMonitorGap(
+          db,
+          monitor.id,
+          monitor.nextSampleTime,
+          now,
+          GAP_REASON.serviceRestart,
+        )
+      }
+      // 进程启动即开启新的监控基线周期，首批样本会重新补足启动基线。
+      await db.$transaction(async (tx) => {
+        if (open !== null) {
+          await tx.monitorScheduleInterval.updateMany({
+            where: { monitorId: monitor.id, endTime: null },
+            data: { endTime: now },
+          })
+        }
+        await tx.monitorScheduleInterval.create({
+          data: {
+            monitorId: monitor.id,
+            startTime: now,
+            intervalMilliseconds: monitor.intervalMilliseconds,
+          },
+        })
+      })
+    }
     const result = await db.monitor.updateMany({
       where: { enabled: true },
       data: {
@@ -801,6 +1191,62 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   }
 
   async function reconcileSchedules(now = new Date()): Promise<number> {
+    const overdue = await db.monitor.findMany({
+      where: {
+        enabled: true,
+        OR: [
+          { nextSampleTime: null },
+          { nextSampleTime: { lte: now } },
+        ],
+      },
+      select: {
+        id: true,
+        intervalMilliseconds: true,
+        nextSampleTime: true,
+        scheduleIntervals: {
+          where: { endTime: null },
+          orderBy: { startTime: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            startTime: true,
+            intervalMilliseconds: true,
+          },
+        },
+      },
+    })
+    for (const monitor of overdue) {
+      if (monitor.nextSampleTime !== null) {
+        await recordMonitorGap(
+          db,
+          monitor.id,
+          monitor.nextSampleTime,
+          now,
+          GAP_REASON.scheduleReconciled,
+        )
+      }
+      const open = monitor.scheduleIntervals[0]
+      if (
+        open === null
+        || open.intervalMilliseconds !== monitor.intervalMilliseconds
+      ) {
+        await db.$transaction(async (tx) => {
+          if (open !== null) {
+            await tx.monitorScheduleInterval.updateMany({
+              where: { monitorId: monitor.id, endTime: null },
+              data: { endTime: now },
+            })
+          }
+          await tx.monitorScheduleInterval.create({
+            data: {
+              monitorId: monitor.id,
+              startTime: now,
+              intervalMilliseconds: monitor.intervalMilliseconds,
+            },
+          })
+        })
+      }
+    }
     const result = await db.monitor.updateMany({
       where: {
         enabled: true,
@@ -815,7 +1261,7 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
   }
 
   async function cleanupExpired(now = new Date()): Promise<number> {
-    const cutoff = new Date(now.getTime() - runtime.monitorRetentionDays * DAY_MS)
+    const cutoff = new Date(now.getTime() - runtime.monitorRetentionDays * DAY_MILLISECONDS)
     const expired = await db.observation.findMany({
       where: {
         source: 'Monitor',
@@ -827,21 +1273,40 @@ export function createMonitorService(db: Database, cassettes: CassetteService, p
     const monitorIds = expired
       .map((row) => row.monitorId)
       .filter((monitorId): monitorId is string => monitorId !== null)
-    if (monitorIds.length === 0) return 0
-
     const deleted = await db.$transaction(async (tx) => {
-      await tx.analysisResult.deleteMany({
-        where: {
-          monitorId: { in: monitorIds },
-          subjectKind: 'MonitorWindow',
-        },
-      })
-      return tx.observation.deleteMany({
+      if (monitorIds.length > 0) {
+        await tx.analysisResult.deleteMany({
+          where: {
+            monitorId: { in: monitorIds },
+            subjectKind: 'MonitorWindow',
+          },
+        })
+      }
+      const observations = await tx.observation.deleteMany({
         where: {
           source: 'Monitor',
           startedTime: { lt: cutoff },
         },
       })
+      await tx.monitorScheduleInterval.deleteMany({
+        where: {
+          endTime: { not: null, lt: cutoff },
+        },
+      })
+      await tx.monitorGap.deleteMany({
+        where: { endTime: { lt: cutoff } },
+      })
+      await tx.monitorListProjection.deleteMany({
+        where: {
+          OR: [
+            { windowEnd: { lt: cutoff } },
+            ...(monitorIds.length === 0
+              ? []
+              : [{ monitorId: { in: monitorIds } }]),
+          ],
+        },
+      })
+      return observations
     })
     return deleted.count
   }
@@ -877,17 +1342,21 @@ export const monitorService = defineService({
   name: 'monitor',
   uses: [
     databaseStore,
-    cassetteService,
-    profileService,
+    datasetRevisionService,
+    experimentSpecificationService,
     gatewayService,
     replayService,
+    observationPipelineService,
+    instrumentationService,
     runtimeConfig,
   ] as const,
   create: (ctx) => createMonitorService(
     ctx.stores.database,
-    ctx.services.cassette,
-    ctx.services.profile,
+    ctx.services.datasetRevision,
+    ctx.services.experimentSpecification,
     ctx.services.gateway,
+    ctx.services.observationPipeline,
+    ctx.services.instrumentation,
     ctx.configs.runtime,
     (input) => ctx.services.replay.prepare(input),
   ),

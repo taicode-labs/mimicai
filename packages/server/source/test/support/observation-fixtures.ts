@@ -4,13 +4,15 @@ import {
 } from '@modules/execution'
 import type {
   ExperimentUnitContext,
+  MeasurementIssue,
   ObservationPlanFact,
 } from '@modules/measurement'
 import { experimentUnitKey } from '@modules/measurement'
 import { digestJson } from '@modules/simulation'
 import type { Prisma } from '@prisma/generated/client'
+import type { Database } from '@root/stores/database'
 
-interface ObservationFixtureInput {
+export interface ObservationFixtureInput {
   readonly requestId: string
   readonly scopeKey: string
   readonly source: 'Experiment' | 'Monitor'
@@ -20,7 +22,7 @@ interface ObservationFixtureInput {
   readonly monitorId?: string | null
   readonly sequence: number
   readonly scheduledTime?: Date | null
-  readonly offsetMs?: number | null
+  readonly offsetMilliseconds?: number | null
   readonly context: ExecutedObservationContext
   readonly model?: string
   readonly startedTime: Date
@@ -28,16 +30,17 @@ interface ObservationFixtureInput {
   readonly requestBytes?: number
   readonly responseBytes?: number
   readonly statusCode?: number | null
-  readonly ok: boolean
-  readonly latencyMs?: number | null
+  readonly succeeded: boolean
+  readonly latencyMilliseconds?: number | null
   readonly latencySource?: string | null
-  readonly totalDurationMs: number
-  readonly generationDurationMs?: number | null
+  readonly totalDurationMilliseconds: number
+  readonly generationDurationMilliseconds?: number | null
   readonly inputUnits?: number | null
   readonly outputUnits?: number | null
   readonly generationSpeed?: number | null
   readonly throughputSpeed?: number | null
   readonly plan?: ObservationPlanFact | null
+  readonly issues?: readonly MeasurementIssue[]
   readonly errorCode?: string | null
   readonly metadata?: Prisma.InputJsonValue
 }
@@ -58,20 +61,24 @@ export function experimentUnitFixture(runId: string, context: ExperimentUnitCont
   }
 }
 
-export function observationFixture(input: ObservationFixtureInput): Prisma.ObservationCreateManyInput {
+export function observationFixture(input: ObservationFixtureInput): Prisma.ObservationCreateInput {
   const plan = input.plan ?? null
   const context = input.context
+  const inputUnits = input.inputUnits ?? null
+  const outputUnits = input.outputUnits ?? null
+  const generationSpeed = input.generationSpeed ?? null
+  const throughputSpeed = input.throughputSpeed ?? null
+  const issues = input.issues ?? []
   return {
     requestId: input.requestId,
     scopeKey: input.scopeKey,
     source: input.source,
     phase: input.phase,
-    runId: input.runId ?? null,
-    unitId: input.unitId ?? null,
-    monitorId: input.monitorId ?? null,
+    ...(input.runId == null ? {} : { run: { connect: { id: input.runId } } }),
+    ...(input.unitId == null ? {} : { unit: { connect: { id: input.unitId } } }),
+    ...(input.monitorId == null ? {} : { monitor: { connect: { id: input.monitorId } } }),
     sequence: input.sequence,
     scheduledTime: input.scheduledTime ?? null,
-    offsetMs: input.offsetMs ?? null,
     batchId: context.batchId,
     stage: context.stage,
     concurrency: context.concurrency,
@@ -84,34 +91,70 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     requestShapeDigest: context.requestShapeDigest,
     requestDigest: context.requestDigest,
     contextDigest: observationContextDigest(context),
-    ...(plan === null
-      ? {}
+    plan: plan === null
+      ? undefined
       : {
-          planId: `plan:${input.requestId}`,
-          planDigest: digestJson(plan),
-          planProtocol: plan.protocol,
-          planSource: 'cassette',
-          planStreaming: plan.streaming,
-          planAssociationValid: plan.associationValid,
-          planTiming: plan.timing as unknown as Prisma.InputJsonValue,
-          planExpiresAtMs: 0,
-        }),
+          create: {
+            simulationPlanId: `plan:${input.requestId}`,
+            simulationPlanDigest: digestJson(plan),
+            protocol: plan.protocol,
+            source: 'datasetRevision',
+            streaming: plan.streaming,
+            associationValid: plan.associationValid,
+            latencyMilliseconds: plan.timing.latencyMilliseconds,
+            generationSpeed: plan.timing.generationSpeed,
+            generationDurationMilliseconds: plan.timing.generationDurationMilliseconds,
+            totalDurationMilliseconds: plan.timing.totalDurationMilliseconds,
+            inputUnits: plan.timing.inputUnits,
+            outputUnits: plan.timing.outputUnits,
+            expiresTimeMilliseconds: 0,
+          },
+        },
     startedTime: input.startedTime,
     finishedTime: input.finishedTime,
     requestBytes: input.requestBytes ?? 0,
     responseBytes: input.responseBytes ?? 0,
-    statusCode: input.statusCode ?? (input.ok ? 200 : 500),
-    ok: input.ok,
-    latencyMs: input.latencyMs ?? null,
-    latencySource: input.latencySource ?? (input.ok ? 'first_content' : 'not_observed'),
-    totalDurationMs: input.totalDurationMs,
-    generationDurationMs: input.generationDurationMs ?? null,
-    inputUnits: input.inputUnits ?? null,
-    outputUnits: input.outputUnits ?? null,
-    generationSpeed: input.generationSpeed ?? null,
-    throughputSpeed: input.throughputSpeed ?? null,
-    issues: [],
+    statusCode: input.statusCode ?? (input.succeeded ? 200 : 500),
+    succeeded: input.succeeded,
+    timing: {
+      create: {
+        offsetMilliseconds: input.offsetMilliseconds ?? null,
+        latencyMilliseconds: input.latencyMilliseconds ?? null,
+        latencySource: input.latencySource ?? (input.succeeded ? 'first_content' : 'not_observed'),
+        totalDurationMilliseconds: input.totalDurationMilliseconds,
+        generationDurationMilliseconds: input.generationDurationMilliseconds ?? null,
+      },
+    },
+    usage: inputUnits === null
+      && outputUnits === null
+      && generationSpeed === null
+      && throughputSpeed === null
+      ? undefined
+      : {
+          create: {
+            inputUnits,
+            outputUnits,
+            generationSpeed,
+            throughputSpeed,
+          },
+        },
+    issues: issues.length === 0
+      ? undefined
+      : {
+          create: issues.map((issue, sequence) => ({
+            sequence,
+            code: issue.code,
+            severity: issue.severity === 'error' ? 'Error' : 'Warning',
+            message: issue.message ?? null,
+          })),
+        },
     errorCode: input.errorCode ?? null,
     ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+  }
+}
+
+export async function createObservationFixtures(db: Database, inputs: readonly Prisma.ObservationCreateInput[]): Promise<void> {
+  for (const input of inputs) {
+    await db.observation.create({ data: input })
   }
 }

@@ -67,7 +67,7 @@ const AGENT_CASES = [
     requestSize: 'large',
     responseSize: 'medium',
     workload: 'agent-cache',
-    profile: 'p50',
+    percentile: 'p50',
   },
   {
     key: 'agent-heavy',
@@ -79,7 +79,7 @@ const AGENT_CASES = [
     requestSize: 'xlarge',
     responseSize: 'large',
     workload: 'agent-long',
-    profile: 'p95',
+    percentile: 'p95',
   },
 ]
 
@@ -106,20 +106,20 @@ const AGENT_WORKLOADS = {
 
 const AGENT_TIMING = {
   'openai-chat': {
-    'p50': { latencyMs: 1671, totalMs: 3803 },
-    'p95': { latencyMs: 3385, totalMs: 27230 },
+    'p50': { latencyMilliseconds: 1671, totalDurationMilliseconds: 3803 },
+    'p95': { latencyMilliseconds: 3385, totalDurationMilliseconds: 27230 },
   },
   'openai-responses': {
-    'p50': { latencyMs: 2735, totalMs: 4646 },
-    'p95': { latencyMs: 10542, totalMs: 19355 },
+    'p50': { latencyMilliseconds: 2735, totalDurationMilliseconds: 4646 },
+    'p95': { latencyMilliseconds: 10542, totalDurationMilliseconds: 19355 },
   },
   'anthropic-messages': {
-    'p50': { latencyMs: 2752, totalMs: 5282 },
-    'p95': { latencyMs: 6806, totalMs: 26722 },
+    'p50': { latencyMilliseconds: 2752, totalDurationMilliseconds: 5282 },
+    'p95': { latencyMilliseconds: 6806, totalDurationMilliseconds: 26722 },
   },
   'google-gemini': {
-    'p50': { latencyMs: 2400, totalMs: 5000 },
-    'p95': { latencyMs: 8000, totalMs: 25000 },
+    'p50': { latencyMilliseconds: 2400, totalDurationMilliseconds: 5000 },
+    'p95': { latencyMilliseconds: 8000, totalDurationMilliseconds: 25000 },
   },
 }
 
@@ -160,7 +160,7 @@ function contextText(name, chars) {
     'A production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics.',
     'Reliable gateway measurements separate fixed transport overhead from model generation time and report both independently.',
     'Request parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure.',
-    'Reproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing profiles.',
+    'Reproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics.',
   ]
   let text = `Context for ${name}.\n`
   let index = 0
@@ -229,7 +229,7 @@ const TOOL_VERBS = [
   'query',
   'compare',
   'validate',
-  'profile',
+  'measure',
   'summarize',
   'audit',
   'snapshot',
@@ -249,8 +249,8 @@ const TOOL_NOUNS = [
   'request',
   'response',
   'dataset',
-  'cassette',
-  'profile',
+  'measurement',
+  'percentile',
   'metric',
   'report',
   'stream',
@@ -299,7 +299,7 @@ const ARTIFACTS = [
   'tool execution transcript',
   'protocol conformance snapshot',
   'gateway capacity run',
-  'cassette replay manifest',
+  'dataset replay manifest',
 ]
 
 const FOLLOW_UPS = [
@@ -370,10 +370,10 @@ function syntheticProse(seed, chars, subject) {
   return parts.join('')
 }
 
-function agentConfig(spec, protocolId) {
-  const config = AGENT_WORKLOADS[spec.workload]?.[protocolId]
+function agentConfig(datasetCase, protocolId) {
+  const config = AGENT_WORKLOADS[datasetCase.workload]?.[protocolId]
   if (config === undefined) {
-    throw new Error(`Missing agent workload config: ${spec.workload}/${protocolId}`)
+    throw new Error(`Missing agent workload config: ${datasetCase.workload}/${protocolId}`)
   }
   return config
 }
@@ -497,7 +497,7 @@ function syntheticToolResult(seed, name, chars) {
     tool: name,
     fixture: `mimicai-${hashSeed(seed) % 100_000}`,
     scanned: 18 + (hashSeed(`${seed}:scanned`) % 180),
-    latencyBudgetMs: 800 + (hashSeed(`${seed}:budget`) % 1600),
+    latencyBudgetMilliseconds: 800 + (hashSeed(`${seed}:budget`) % 1600),
     warnings: [],
     evidence: preview,
   })
@@ -513,15 +513,15 @@ function syntheticPatchResult(seed, chars) {
   return `${prefix}\n${syntheticProse(seed, Math.max(0, chars - prefix.length - suffix.length), 'synthetic patch evidence')}${suffix}`
 }
 
-function finalAgentPrompt(spec, protocolTitle) {
+function finalAgentPrompt(datasetCase, protocolTitle) {
   return [
-    `Complete the ${protocolTitle} investigation for the ${spec.key} workload.`,
+    `Complete the ${protocolTitle} investigation for the ${datasetCase.key} workload.`,
     'Use the accumulated tool results to identify the main performance risk, confirm that the latest request shape is realistic, and return a concise final assessment.',
   ].join(' ')
 }
 
-function buildAgentChatRequest(spec, protocolId, model) {
-  const config = agentConfig(spec, protocolId)
+function buildAgentChatRequest(datasetCase, protocolId, model) {
+  const config = agentConfig(datasetCase, protocolId)
   const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 3.2))
   const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
   const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
@@ -550,11 +550,11 @@ function buildAgentChatRequest(spec, protocolId, model) {
   for (let index = 0; index < iterations; index += 1) {
     const firstTool = toolName((index * 2) % toolCount)
     const secondTool = toolName((index * 2 + 1) % toolCount)
-    const firstCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_a`
-    const secondCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_b`
+    const firstCallId = `call_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_a`
+    const secondCallId = `call_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_b`
     messages.push({
       role: 'assistant',
-      content: choose(SHORT_NOTES, `${protocolId}:${spec.key}:assistant:${index}`),
+      content: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:assistant:${index}`),
       tool_calls: [
         {
           id: firstCallId,
@@ -577,21 +577,21 @@ function buildAgentChatRequest(spec, protocolId, model) {
     messages.push({
       role: 'tool',
       tool_call_id: firstCallId,
-      content: syntheticToolResult(`${protocolId}:${spec.key}:tool:${index}:a`, firstTool, resultChars),
+      content: syntheticToolResult(`${protocolId}:${datasetCase.key}:tool:${index}:a`, firstTool, resultChars),
     })
     messages.push({
       role: 'tool',
       tool_call_id: secondCallId,
-      content: syntheticToolResult(`${protocolId}:${spec.key}:tool:${index}:b`, secondTool, resultChars),
+      content: syntheticToolResult(`${protocolId}:${datasetCase.key}:tool:${index}:b`, secondTool, resultChars),
     })
     if (index % 9 === 8) {
       messages.push({
         role: 'assistant',
-        content: choose(SHORT_NOTES, `${protocolId}:${spec.key}:assistant-follow:${index}`),
+        content: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:assistant-follow:${index}`),
       })
       messages.push({
         role: 'user',
-        content: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:follow:${index}`),
+        content: choose(FOLLOW_UPS, `${protocolId}:${datasetCase.key}:follow:${index}`),
       })
     }
   }
@@ -601,7 +601,7 @@ function buildAgentChatRequest(spec, protocolId, model) {
   })
   messages.push({
     role: 'user',
-    content: finalAgentPrompt(spec, 'OpenAI Chat Completions'),
+    content: finalAgentPrompt(datasetCase, 'OpenAI Chat Completions'),
   })
   return {
     model,
@@ -612,8 +612,8 @@ function buildAgentChatRequest(spec, protocolId, model) {
     top_p: 0.95,
     parallel_tool_calls: true,
     tool_choice: 'auto',
-    prompt_cache_key: `mimicai-${protocolId}-${spec.key}-fixture-01`,
-    max_completion_tokens: spec.responseTokens,
+    prompt_cache_key: `mimicai-${protocolId}-${datasetCase.key}-fixture-01`,
+    max_completion_tokens: datasetCase.responseTokens,
     messages,
     tools,
   }
@@ -653,15 +653,15 @@ function buildResponseTools(config) {
   }
 }
 
-function buildAgentResponsesRequest(spec, protocolId, model) {
-  const config = agentConfig(spec, protocolId)
+function buildAgentResponsesRequest(datasetCase, protocolId, model) {
+  const config = agentConfig(datasetCase, protocolId)
   const { tools, callable } = buildResponseTools(config)
   const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 5.3))
   const outputChars = Math.max(900, Math.floor(config.contextChars / (iterations * 2.1)))
   const input = [
     {
       type: 'message',
-      id: `msg_fixture_dev_${spec.key}`,
+      id: `msg_fixture_dev_${datasetCase.key}`,
       role: 'developer',
       status: 'completed',
       content: [{
@@ -671,7 +671,7 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
     },
     {
       type: 'message',
-      id: `msg_fixture_user_${spec.key}`,
+      id: `msg_fixture_user_${datasetCase.key}`,
       role: 'user',
       status: 'completed',
       content: [{
@@ -683,10 +683,10 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
   for (let index = 0; index < iterations; index += 1) {
     const first = callable[(index * 2) % callable.length]
     const second = callable[(index * 2 + 1) % callable.length]
-    const firstCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_function`
-    const secondCallId = `call_fixture_${spec.key.replaceAll('-', '_')}_${index}_custom`
+    const firstCallId = `call_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_function`
+    const secondCallId = `call_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_custom`
     const reasoning = syntheticProse(
-      `${protocolId}:${spec.key}:reasoning:${index}`,
+      `${protocolId}:${datasetCase.key}:reasoning:${index}`,
       Math.max(320, Math.floor(outputChars * 0.35)),
       'streaming investigation',
     )
@@ -697,7 +697,7 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
       encrypted_content: 'c3ludGhldGljLWxvbmctY29udGV4dC1yZWFzb25pbmc',
       summary: [{
         type: 'summary_text',
-        text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:summary:${index}`),
+        text: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:summary:${index}`),
       }],
     })
     input.push({
@@ -714,21 +714,21 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
       id: `fco_fixture_${index}`,
       call_id: firstCallId,
       ...(first.namespace === null ? {} : { name: first.name, namespace: first.namespace }),
-      output: syntheticToolResult(`${protocolId}:${spec.key}:response-tool:${index}`, first.name, outputChars),
+      output: syntheticToolResult(`${protocolId}:${datasetCase.key}:response-tool:${index}`, first.name, outputChars),
     })
     input.push({
       type: 'custom_tool_call',
       id: `ctc_fixture_${index}`,
       call_id: secondCallId,
       name: 'apply_patch',
-      input: syntheticPatchResult(`${protocolId}:${spec.key}:patch:${index}`, Math.max(512, Math.floor(outputChars * 0.45))),
+      input: syntheticPatchResult(`${protocolId}:${datasetCase.key}:patch:${index}`, Math.max(512, Math.floor(outputChars * 0.45))),
       status: 'completed',
     })
     input.push({
       type: 'custom_tool_call_output',
       id: `ctco_fixture_${index}`,
       call_id: secondCallId,
-      output: syntheticToolResult(`${protocolId}:${spec.key}:patch-output:${index}`, 'patch verification', Math.max(320, Math.floor(outputChars * 0.2))),
+      output: syntheticToolResult(`${protocolId}:${datasetCase.key}:patch-output:${index}`, 'patch verification', Math.max(320, Math.floor(outputChars * 0.2))),
     })
     if (index % 10 === 9) {
       input.push({
@@ -738,7 +738,7 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
         status: 'completed',
         content: [{
           type: 'output_text',
-          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:message:${index}`),
+          text: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:message:${index}`),
           annotations: [],
         }],
       })
@@ -749,14 +749,14 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
         status: 'completed',
         content: [{
           type: 'input_text',
-          text: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:input:${index}`),
+          text: choose(FOLLOW_UPS, `${protocolId}:${datasetCase.key}:input:${index}`),
         }],
       })
     }
   }
   input.push({
     type: 'message',
-    id: `msg_fixture_handoff_${spec.key}`,
+    id: `msg_fixture_handoff_${datasetCase.key}`,
     role: 'assistant',
     status: 'completed',
     content: [{
@@ -770,7 +770,7 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
     role: 'user',
     content: [{
       type: 'input_text',
-      text: finalAgentPrompt(spec, 'OpenAI Responses'),
+      text: finalAgentPrompt(datasetCase, 'OpenAI Responses'),
     }],
   })
   return {
@@ -779,27 +779,27 @@ function buildAgentResponsesRequest(spec, protocolId, model) {
     store: false,
     parallel_tool_calls: true,
     tool_choice: 'auto',
-    prompt_cache_key: `mimicai-${protocolId}-${spec.key}-fixture-01`,
+    prompt_cache_key: `mimicai-${protocolId}-${datasetCase.key}-fixture-01`,
     reasoning: {
-      effort: spec.workload === 'agent-long' ? 'high' : 'medium',
+      effort: datasetCase.workload === 'agent-long' ? 'high' : 'medium',
       summary: 'auto',
     },
     text: {
-      verbosity: spec.workload === 'agent-long' ? 'high' : 'medium',
+      verbosity: datasetCase.workload === 'agent-long' ? 'high' : 'medium',
     },
     include: ['reasoning.encrypted_content'],
     client_metadata: {
       application: 'mimicai-agent-fixture',
       environment: 'replay',
-      profile: spec.profile,
+      percentile: datasetCase.percentile,
     },
     input,
     tools,
   }
 }
 
-function buildAgentAnthropicRequest(spec, protocolId, model) {
-  const config = agentConfig(spec, protocolId)
+function buildAgentAnthropicRequest(datasetCase, protocolId, model) {
+  const config = agentConfig(datasetCase, protocolId)
   const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 2))
   const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
   const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
@@ -814,14 +814,14 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
   for (let index = 0; index < iterations; index += 1) {
     const firstTool = toolName((index * 2) % toolCount)
     const secondTool = toolName((index * 2 + 1) % toolCount)
-    const firstCallId = `toolu_fixture_${spec.key.replaceAll('-', '_')}_${index}_a`
-    const secondCallId = `toolu_fixture_${spec.key.replaceAll('-', '_')}_${index}_b`
+    const firstCallId = `toolu_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_a`
+    const secondCallId = `toolu_fixture_${datasetCase.key.replaceAll('-', '_')}_${index}_b`
     messages.push({
       role: 'assistant',
       content: [
         {
           type: 'text',
-          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:anthropic:${index}`),
+          text: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:anthropic:${index}`),
         },
         {
           type: 'tool_use',
@@ -843,7 +843,7 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
         tool_use_id: firstCallId,
         content: [{
           type: 'text',
-          text: syntheticToolResult(`${protocolId}:${spec.key}:anthropic-tool:${index}:a`, firstTool, resultChars),
+          text: syntheticToolResult(`${protocolId}:${datasetCase.key}:anthropic-tool:${index}:a`, firstTool, resultChars),
         }],
       },
       {
@@ -851,7 +851,7 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
         tool_use_id: secondCallId,
         content: [{
           type: 'text',
-          text: syntheticToolResult(`${protocolId}:${spec.key}:anthropic-tool:${index}:b`, secondTool, resultChars),
+          text: syntheticToolResult(`${protocolId}:${datasetCase.key}:anthropic-tool:${index}:b`, secondTool, resultChars),
         }],
       },
     ]
@@ -867,14 +867,14 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
         role: 'assistant',
         content: [{
           type: 'text',
-          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:anthropic-turn:${index}`),
+          text: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:anthropic-turn:${index}`),
         }],
       })
       messages.push({
         role: 'user',
         content: [{
           type: 'text',
-          text: choose(FOLLOW_UPS, `${protocolId}:${spec.key}:anthropic-follow:${index}`),
+          text: choose(FOLLOW_UPS, `${protocolId}:${datasetCase.key}:anthropic-follow:${index}`),
         }],
       })
     }
@@ -890,12 +890,12 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
     role: 'user',
     content: [{
       type: 'text',
-      text: finalAgentPrompt(spec, 'Anthropic Messages'),
+      text: finalAgentPrompt(datasetCase, 'Anthropic Messages'),
     }],
   })
   return {
     model,
-    max_tokens: spec.responseTokens,
+    max_tokens: datasetCase.responseTokens,
     stream: true,
     temperature: 0.2,
     system: [{
@@ -908,8 +908,8 @@ function buildAgentAnthropicRequest(spec, protocolId, model) {
   }
 }
 
-function buildAgentGeminiRequest(spec, protocolId, model) {
-  const config = agentConfig(spec, protocolId)
+function buildAgentGeminiRequest(datasetCase, protocolId, model) {
+  const config = agentConfig(datasetCase, protocolId)
   const iterations = Math.max(12, Math.floor((config.itemCount - 4) / 2))
   const resultChars = Math.max(768, Math.floor(config.contextChars / (iterations * 2)))
   const toolCount = Math.min(config.toolCount, TOOL_VERBS.length * TOOL_NOUNS.length)
@@ -927,7 +927,7 @@ function buildAgentGeminiRequest(spec, protocolId, model) {
       role: 'model',
       parts: [
         {
-          text: choose(SHORT_NOTES, `${protocolId}:${spec.key}:gemini:${index}`),
+          text: choose(SHORT_NOTES, `${protocolId}:${datasetCase.key}:gemini:${index}`),
         },
         {
           functionCall: {
@@ -950,7 +950,7 @@ function buildAgentGeminiRequest(spec, protocolId, model) {
           functionResponse: {
             name: firstTool,
             response: {
-              result: syntheticToolResult(`${protocolId}:${spec.key}:gemini-tool:${index}:a`, firstTool, resultChars),
+              result: syntheticToolResult(`${protocolId}:${datasetCase.key}:gemini-tool:${index}:a`, firstTool, resultChars),
             },
           },
         },
@@ -958,7 +958,7 @@ function buildAgentGeminiRequest(spec, protocolId, model) {
           functionResponse: {
             name: secondTool,
             response: {
-              result: syntheticToolResult(`${protocolId}:${spec.key}:gemini-tool:${index}:b`, secondTool, resultChars),
+              result: syntheticToolResult(`${protocolId}:${datasetCase.key}:gemini-tool:${index}:b`, secondTool, resultChars),
             },
           },
         },
@@ -974,7 +974,7 @@ function buildAgentGeminiRequest(spec, protocolId, model) {
   contents.push({
     role: 'user',
     parts: [{
-      text: finalAgentPrompt(spec, 'Google Gemini'),
+      text: finalAgentPrompt(datasetCase, 'Google Gemini'),
     }],
   })
   return {
@@ -986,29 +986,29 @@ function buildAgentGeminiRequest(spec, protocolId, model) {
     contents,
     tools: [{ functionDeclarations }],
     generationConfig: {
-      maxOutputTokens: spec.responseTokens,
+      maxOutputTokens: datasetCase.responseTokens,
       temperature: 0.2,
       topP: 0.95,
     },
   }
 }
 
-function agentResponseParts(spec, protocolId, includeReasoning = true) {
-  const reasoningTokens = includeReasoning ? Math.max(24, Math.round(spec.responseTokens * 0.32)) : 0
-  const answerTokens = Math.max(24, spec.responseTokens - reasoningTokens)
+function agentResponseParts(datasetCase, protocolId, includeReasoning = true) {
+  const reasoningTokens = includeReasoning ? Math.max(24, Math.round(datasetCase.responseTokens * 0.32)) : 0
+  const answerTokens = Math.max(24, datasetCase.responseTokens - reasoningTokens)
   const reasoning = syntheticProse(
-    `${protocolId}:${spec.key}:answer-reasoning`,
+    `${protocolId}:${datasetCase.key}:answer-reasoning`,
     reasoningTokens * 4,
     'final assessment',
   )
-  const title = `${protocolId} ${spec.key} replay fixture`
+  const title = `${protocolId} ${datasetCase.key} replay fixture`
   const answerPrefix = [
     `Assessment for ${title}:`,
     'The observed request shape is dominated by cached tool history. The latest turn is small, while protocol framing and streaming event density remain the main gateway-side costs.',
     '',
   ].join('\n')
   const answerBody = syntheticProse(
-    `${protocolId}:${spec.key}:answer`,
+    `${protocolId}:${datasetCase.key}:answer`,
     Math.max(0, answerTokens * 4 - answerPrefix.length),
     'gateway capacity assessment',
   )
@@ -1019,28 +1019,28 @@ function agentResponseParts(spec, protocolId, includeReasoning = true) {
   }
 }
 
-function agentUsage(spec) {
+function agentUsage(datasetCase) {
   return {
-    inputUnits: spec.inputTokens,
-    outputUnits: spec.responseTokens,
-    totalUnits: spec.inputTokens + spec.responseTokens,
+    inputUnits: datasetCase.inputTokens,
+    outputUnits: datasetCase.responseTokens,
+    totalUnits: datasetCase.inputTokens + datasetCase.responseTokens,
   }
 }
 
-function buildAgentOpenAiChat(spec) {
+function buildAgentOpenAiChat(datasetCase) {
   const model = 'mimicai-demo'
   const protocolId = 'openai-chat'
-  const requestBody = buildAgentChatRequest(spec, protocolId, model)
-  const { reasoning, answer, reasoningTokens } = agentResponseParts(spec, protocolId)
+  const requestBody = buildAgentChatRequest(datasetCase, protocolId, model)
+  const { reasoning, answer, reasoningTokens } = agentResponseParts(datasetCase, protocolId)
   const usage = {
-    prompt_tokens: spec.inputTokens,
-    completion_tokens: spec.responseTokens,
-    total_tokens: spec.inputTokens + spec.responseTokens,
-    prompt_tokens_details: { cached_tokens: spec.cachedInputTokens },
+    prompt_tokens: datasetCase.inputTokens,
+    completion_tokens: datasetCase.responseTokens,
+    total_tokens: datasetCase.inputTokens + datasetCase.responseTokens,
+    prompt_tokens_details: { cached_tokens: datasetCase.cachedInputTokens },
     completion_tokens_details: { reasoning_tokens: reasoningTokens },
   }
   const responseBody = {
-    id: `chatcmpl-mimicai-agent-${spec.key}`,
+    id: `chatcmpl-mimicai-agent-${datasetCase.key}`,
     object: 'chat.completion',
     created: CREATED,
     model,
@@ -1055,7 +1055,7 @@ function buildAgentOpenAiChat(spec) {
     }],
     usage,
   }
-  const totalPieces = Math.min(480, Math.max(72, Math.ceil(spec.responseTokens * 0.45)))
+  const totalPieces = Math.min(480, Math.max(72, Math.ceil(datasetCase.responseTokens * 0.45)))
   const reasoningPieces = Math.max(24, Math.floor(totalPieces * 0.32))
   const answerPieces = Math.max(32, totalPieces - reasoningPieces)
   const stream = [
@@ -1112,18 +1112,18 @@ function buildAgentOpenAiChat(spec) {
     requestBody,
     responseBody,
     stream,
-    usage: agentUsage(spec),
+    usage: agentUsage(datasetCase),
   }
 }
 
-function buildAgentOpenAiResponses(spec) {
+function buildAgentOpenAiResponses(datasetCase) {
   const model = 'gpt-mimicai-demo'
   const protocolId = 'openai-responses'
-  const requestBody = buildAgentResponsesRequest(spec, protocolId, model)
-  const { reasoning, answer, reasoningTokens } = agentResponseParts(spec, protocolId)
-  const responseId = `resp_mimicai_agent_${spec.key}`
+  const requestBody = buildAgentResponsesRequest(datasetCase, protocolId, model)
+  const { reasoning, answer, reasoningTokens } = agentResponseParts(datasetCase, protocolId)
+  const responseId = `resp_mimicai_agent_${datasetCase.key}`
   const reasoningItem = {
-    id: `rs_mimicai_${spec.key}`,
+    id: `rs_mimicai_${datasetCase.key}`,
     type: 'reasoning',
     summary: [{
       type: 'summary_text',
@@ -1133,7 +1133,7 @@ function buildAgentOpenAiResponses(spec) {
     encrypted_content: 'c3ludGhldGljLXN0cmVhbWluZy1yZWFzb25pbmc',
   }
   const messageItem = {
-    id: `msg_mimicai_agent_${spec.key}`,
+    id: `msg_mimicai_agent_${datasetCase.key}`,
     type: 'message',
     status: 'completed',
     role: 'assistant',
@@ -1144,11 +1144,11 @@ function buildAgentOpenAiResponses(spec) {
     }],
   }
   const usage = {
-    input_tokens: spec.inputTokens,
-    input_tokens_details: { cached_tokens: spec.cachedInputTokens },
-    output_tokens: spec.responseTokens,
+    input_tokens: datasetCase.inputTokens,
+    input_tokens_details: { cached_tokens: datasetCase.cachedInputTokens },
+    output_tokens: datasetCase.responseTokens,
     output_tokens_details: { reasoning_tokens: reasoningTokens },
-    total_tokens: spec.inputTokens + spec.responseTokens,
+    total_tokens: datasetCase.inputTokens + datasetCase.responseTokens,
   }
   const responseBody = {
     id: responseId,
@@ -1159,12 +1159,12 @@ function buildAgentOpenAiResponses(spec) {
     output_text: answer,
     output: [reasoningItem, messageItem],
     parallel_tool_calls: true,
-    reasoning: { effort: spec.workload === 'agent-long' ? 'high' : 'medium', summary: 'auto' },
+    reasoning: { effort: datasetCase.workload === 'agent-long' ? 'high' : 'medium', summary: 'auto' },
     store: false,
-    text: { verbosity: spec.workload === 'agent-long' ? 'high' : 'medium' },
+    text: { verbosity: datasetCase.workload === 'agent-long' ? 'high' : 'medium' },
     usage,
   }
-  const deltaPieces = Math.min(2000, Math.max(180, Math.ceil(spec.responseTokens * 3.8)))
+  const deltaPieces = Math.min(2000, Math.max(180, Math.ceil(datasetCase.responseTokens * 3.8)))
   const totalResponseChars = reasoning.length + answer.length
   const reasoningPieces = Math.max(
     80,
@@ -1241,24 +1241,24 @@ function buildAgentOpenAiResponses(spec) {
     requestBody,
     responseBody,
     stream,
-    usage: agentUsage(spec),
+    usage: agentUsage(datasetCase),
   }
 }
 
-function buildAgentAnthropicMessages(spec) {
+function buildAgentAnthropicMessages(datasetCase) {
   const model = 'claude-mimicai'
   const protocolId = 'anthropic-messages'
-  const requestBody = buildAgentAnthropicRequest(spec, protocolId, model)
-  const { answer } = agentResponseParts(spec, protocolId, false)
-  const uncachedInput = Math.max(0, spec.inputTokens - spec.cachedInputTokens)
+  const requestBody = buildAgentAnthropicRequest(datasetCase, protocolId, model)
+  const { answer } = agentResponseParts(datasetCase, protocolId, false)
+  const uncachedInput = Math.max(0, datasetCase.inputTokens - datasetCase.cachedInputTokens)
   const nativeUsage = {
     input_tokens: uncachedInput,
     cache_creation_input_tokens: 0,
-    cache_read_input_tokens: spec.cachedInputTokens,
-    output_tokens: spec.responseTokens,
+    cache_read_input_tokens: datasetCase.cachedInputTokens,
+    output_tokens: datasetCase.responseTokens,
   }
   const responseBody = {
-    id: `msg_mimicai_agent_${spec.key}`,
+    id: `msg_mimicai_agent_${datasetCase.key}`,
     type: 'message',
     role: 'assistant',
     model,
@@ -1267,7 +1267,7 @@ function buildAgentAnthropicMessages(spec) {
     stop_sequence: null,
     usage: nativeUsage,
   }
-  const pieces = Math.min(800, Math.max(64, Math.ceil(spec.responseTokens)))
+  const pieces = Math.min(800, Math.max(64, Math.ceil(datasetCase.responseTokens)))
   const stream = [
     {
       event: 'message_start',
@@ -1309,7 +1309,7 @@ function buildAgentAnthropicMessages(spec) {
       data: JSON.stringify({
         type: 'message_delta',
         delta: { stop_reason: 'end_turn', stop_sequence: null },
-        usage: { output_tokens: spec.responseTokens },
+        usage: { output_tokens: datasetCase.responseTokens },
       }),
     },
     { event: 'message_stop', data: JSON.stringify({ type: 'message_stop' }) },
@@ -1318,20 +1318,20 @@ function buildAgentAnthropicMessages(spec) {
     requestBody,
     responseBody,
     stream,
-    usage: agentUsage(spec),
+    usage: agentUsage(datasetCase),
   }
 }
 
-function buildAgentGoogleGemini(spec) {
+function buildAgentGoogleGemini(datasetCase) {
   const model = 'gemini-mimicai-demo'
   const protocolId = 'google-gemini'
-  const requestBody = buildAgentGeminiRequest(spec, protocolId, model)
-  const { answer } = agentResponseParts(spec, protocolId, false)
+  const requestBody = buildAgentGeminiRequest(datasetCase, protocolId, model)
+  const { answer } = agentResponseParts(datasetCase, protocolId, false)
   const usageMetadata = {
-    promptTokenCount: spec.inputTokens,
-    cachedContentTokenCount: spec.cachedInputTokens,
-    candidatesTokenCount: spec.responseTokens,
-    totalTokenCount: spec.inputTokens + spec.responseTokens,
+    promptTokenCount: datasetCase.inputTokens,
+    cachedContentTokenCount: datasetCase.cachedInputTokens,
+    candidatesTokenCount: datasetCase.responseTokens,
+    totalTokenCount: datasetCase.inputTokens + datasetCase.responseTokens,
   }
   const responseBody = {
     modelVersion: model,
@@ -1341,7 +1341,7 @@ function buildAgentGoogleGemini(spec) {
     }],
     usageMetadata,
   }
-  const pieces = Math.min(800, Math.max(64, Math.ceil(spec.responseTokens * 1.2)))
+  const pieces = Math.min(800, Math.max(64, Math.ceil(datasetCase.responseTokens * 1.2)))
   const answerPieces = splitTextExact(answer, pieces)
   const stream = [
     ...answerPieces.map((piece, index) => ({
@@ -1359,31 +1359,31 @@ function buildAgentGoogleGemini(spec) {
     requestBody,
     responseBody,
     stream,
-    usage: agentUsage(spec),
+    usage: agentUsage(datasetCase),
   }
 }
 
-function requestMessages(spec, model, protocolName) {
-  const context = contextText(`${protocolName}-${spec.key}`, spec.requestChars)
+function requestMessages(datasetCase, model, protocolName) {
+  const context = contextText(`${protocolName}-${datasetCase.key}`, datasetCase.requestChars)
   return {
     context,
-    prompt: `Summarize the gateway replay requirements for ${spec.key} in one short paragraph.`,
+    prompt: `Summarize the gateway replay requirements for ${datasetCase.key} in one short paragraph.`,
   }
 }
 
-function buildOpenAiChat(spec) {
-  if (spec.workload !== undefined) return buildAgentOpenAiChat(spec)
+function buildOpenAiChat(datasetCase) {
+  if (datasetCase.workload !== undefined) return buildAgentOpenAiChat(datasetCase)
   const model = 'mimicai-demo'
-  const { context, prompt } = requestMessages(spec, model, 'openai-chat')
-  const text = responseText(`openai-chat-${spec.key}`, spec.responseTokens)
+  const { context, prompt } = requestMessages(datasetCase, model, 'openai-chat')
+  const text = responseText(`openai-chat-${datasetCase.key}`, datasetCase.responseTokens)
   const inputTokens = Math.max(4, Math.ceil(JSON.stringify(context).length / 4))
   const usage = {
     prompt_tokens: inputTokens,
-    completion_tokens: spec.responseTokens,
-    total_tokens: inputTokens + spec.responseTokens,
+    completion_tokens: datasetCase.responseTokens,
+    total_tokens: inputTokens + datasetCase.responseTokens,
   }
   const responseBody = {
-    id: `chatcmpl-mimicai-${spec.key}`,
+    id: `chatcmpl-mimicai-${datasetCase.key}`,
     object: 'chat.completion',
     created: CREATED,
     model,
@@ -1394,7 +1394,7 @@ function buildOpenAiChat(spec) {
     }],
     usage,
   }
-  const chunks = splitText(text, chunkCount(spec.responseTokens))
+  const chunks = splitText(text, chunkCount(datasetCase.responseTokens))
   const stream = [
     ...chunks.map((piece, index) => ({
       data: JSON.stringify({
@@ -1435,7 +1435,7 @@ function buildOpenAiChat(spec) {
       model,
       stream: true,
       messages: [
-        ...(spec.requestChars > 256 ? [{ role: 'system', content: context }] : []),
+        ...(datasetCase.requestChars > 256 ? [{ role: 'system', content: context }] : []),
         { role: 'user', content: prompt },
       ],
     },
@@ -1443,34 +1443,34 @@ function buildOpenAiChat(spec) {
     stream,
     usage: {
       inputUnits: inputTokens,
-      outputUnits: spec.responseTokens,
-      totalUnits: inputTokens + spec.responseTokens,
+      outputUnits: datasetCase.responseTokens,
+      totalUnits: inputTokens + datasetCase.responseTokens,
     },
   }
 }
 
-function buildOpenAiResponses(spec) {
-  if (spec.workload !== undefined) return buildAgentOpenAiResponses(spec)
+function buildOpenAiResponses(datasetCase) {
+  if (datasetCase.workload !== undefined) return buildAgentOpenAiResponses(datasetCase)
   const model = 'gpt-mimicai-demo'
-  const { context, prompt } = requestMessages(spec, model, 'openai-responses')
-  const text = responseText(`openai-responses-${spec.key}`, spec.responseTokens)
+  const { context, prompt } = requestMessages(datasetCase, model, 'openai-responses')
+  const text = responseText(`openai-responses-${datasetCase.key}`, datasetCase.responseTokens)
   const inputTokens = Math.max(4, Math.ceil((context.length + prompt.length) / 4))
   const usage = {
     input_tokens: inputTokens,
     input_tokens_details: { cached_tokens: 0 },
-    output_tokens: spec.responseTokens,
+    output_tokens: datasetCase.responseTokens,
     output_tokens_details: { reasoning_tokens: 0 },
-    total_tokens: inputTokens + spec.responseTokens,
+    total_tokens: inputTokens + datasetCase.responseTokens,
   }
   const responseBody = {
-    id: `resp_mimicai_${spec.key}`,
+    id: `resp_mimicai_${datasetCase.key}`,
     object: 'response',
     created_at: CREATED,
     status: 'completed',
     model,
     output_text: text,
     output: [{
-      id: `msg_mimicai_${spec.key}`,
+      id: `msg_mimicai_${datasetCase.key}`,
       type: 'message',
       status: 'completed',
       role: 'assistant',
@@ -1483,7 +1483,7 @@ function buildOpenAiResponses(spec) {
       event: 'response.created',
       data: JSON.stringify({ type: 'response.created', response: { ...responseBody, status: 'in_progress', output: [] } }),
     },
-    ...splitText(text, chunkCount(spec.responseTokens)).map((piece) => ({
+    ...splitText(text, chunkCount(datasetCase.responseTokens)).map((piece) => ({
       event: 'response.output_text.delta',
       data: JSON.stringify({ type: 'response.output_text.delta', delta: piece }),
     })),
@@ -1496,27 +1496,27 @@ function buildOpenAiResponses(spec) {
     requestBody: {
       model,
       stream: true,
-      input: spec.requestChars > 256 ? `${context}\n\nQuestion: ${prompt}` : prompt,
+      input: datasetCase.requestChars > 256 ? `${context}\n\nQuestion: ${prompt}` : prompt,
     },
     responseBody,
     stream,
     usage: {
       inputUnits: inputTokens,
-      outputUnits: spec.responseTokens,
-      totalUnits: inputTokens + spec.responseTokens,
+      outputUnits: datasetCase.responseTokens,
+      totalUnits: inputTokens + datasetCase.responseTokens,
     },
   }
 }
 
-function buildAnthropicMessages(spec) {
-  if (spec.workload !== undefined) return buildAgentAnthropicMessages(spec)
+function buildAnthropicMessages(datasetCase) {
+  if (datasetCase.workload !== undefined) return buildAgentAnthropicMessages(datasetCase)
   const model = 'claude-mimicai'
-  const { context, prompt } = requestMessages(spec, model, 'anthropic-messages')
-  const text = responseText(`anthropic-messages-${spec.key}`, spec.responseTokens)
+  const { context, prompt } = requestMessages(datasetCase, model, 'anthropic-messages')
+  const text = responseText(`anthropic-messages-${datasetCase.key}`, datasetCase.responseTokens)
   const inputTokens = Math.max(4, Math.ceil((context.length + prompt.length) / 4))
-  const usage = { input_tokens: inputTokens, output_tokens: spec.responseTokens }
+  const usage = { input_tokens: inputTokens, output_tokens: datasetCase.responseTokens }
   const responseBody = {
-    id: `msg_mimicai_${spec.key}`,
+    id: `msg_mimicai_${datasetCase.key}`,
     type: 'message',
     role: 'assistant',
     model,
@@ -1542,7 +1542,7 @@ function buildAnthropicMessages(spec) {
       event: 'content_block_start',
       data: JSON.stringify({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }),
     },
-    ...splitText(text, chunkCount(spec.responseTokens)).map((piece) => ({
+    ...splitText(text, chunkCount(datasetCase.responseTokens)).map((piece) => ({
       event: 'content_block_delta',
       data: JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } }),
     })),
@@ -1555,7 +1555,7 @@ function buildAnthropicMessages(spec) {
       data: JSON.stringify({
         type: 'message_delta',
         delta: { stop_reason: 'end_turn', stop_sequence: null },
-        usage: { output_tokens: spec.responseTokens },
+        usage: { output_tokens: datasetCase.responseTokens },
       }),
     },
     { event: 'message_stop', data: JSON.stringify({ type: 'message_stop' }) },
@@ -1563,31 +1563,31 @@ function buildAnthropicMessages(spec) {
   return {
     requestBody: {
       model,
-      max_tokens: Math.max(16, spec.responseTokens),
+      max_tokens: Math.max(16, datasetCase.responseTokens),
       stream: true,
-      ...(spec.requestChars > 256 ? { system: context } : {}),
+      ...(datasetCase.requestChars > 256 ? { system: context } : {}),
       messages: [{ role: 'user', content: prompt }],
     },
     responseBody,
     stream,
     usage: {
       inputUnits: inputTokens,
-      outputUnits: spec.responseTokens,
-      totalUnits: inputTokens + spec.responseTokens,
+      outputUnits: datasetCase.responseTokens,
+      totalUnits: inputTokens + datasetCase.responseTokens,
     },
   }
 }
 
-function buildGoogleGemini(spec) {
-  if (spec.workload !== undefined) return buildAgentGoogleGemini(spec)
+function buildGoogleGemini(datasetCase) {
+  if (datasetCase.workload !== undefined) return buildAgentGoogleGemini(datasetCase)
   const model = 'gemini-mimicai-demo'
-  const { context, prompt } = requestMessages(spec, model, 'google-gemini')
-  const text = responseText(`google-gemini-${spec.key}`, spec.responseTokens)
+  const { context, prompt } = requestMessages(datasetCase, model, 'google-gemini')
+  const text = responseText(`google-gemini-${datasetCase.key}`, datasetCase.responseTokens)
   const inputTokens = Math.max(4, Math.ceil((context.length + prompt.length) / 4))
   const usageMetadata = {
     promptTokenCount: inputTokens,
-    candidatesTokenCount: spec.responseTokens,
-    totalTokenCount: inputTokens + spec.responseTokens,
+    candidatesTokenCount: datasetCase.responseTokens,
+    totalTokenCount: inputTokens + datasetCase.responseTokens,
   }
   const responseBody = {
     modelVersion: model,
@@ -1597,7 +1597,7 @@ function buildGoogleGemini(spec) {
     }],
     usageMetadata,
   }
-  const chunks = splitText(text, chunkCount(spec.responseTokens))
+  const chunks = splitText(text, chunkCount(datasetCase.responseTokens))
   const stream = chunks.map((piece, index) => ({
     data: JSON.stringify({
       modelVersion: model,
@@ -1610,60 +1610,60 @@ function buildGoogleGemini(spec) {
   }))
   return {
     requestBody: {
-      ...(spec.requestChars > 256
+      ...(datasetCase.requestChars > 256
         ? { systemInstruction: { parts: [{ text: context }] } }
         : {}),
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { maxOutputTokens: Math.max(16, spec.responseTokens) },
+      generationConfig: { maxOutputTokens: Math.max(16, datasetCase.responseTokens) },
     },
     responseBody,
     stream,
     usage: {
       inputUnits: inputTokens,
-      outputUnits: spec.responseTokens,
-      totalUnits: inputTokens + spec.responseTokens,
+      outputUnits: datasetCase.responseTokens,
+      totalUnits: inputTokens + datasetCase.responseTokens,
     },
   }
 }
 
-function caseTags(spec) {
+function caseTags(datasetCase) {
   const base = [
     'official',
     'case',
-    `request-${spec.requestSize}`,
-    `response-${spec.responseSize}`,
+    `request-${datasetCase.requestSize}`,
+    `response-${datasetCase.responseSize}`,
   ]
-  if (spec.workload === undefined) return base
+  if (datasetCase.workload === undefined) return base
   return [
     ...base,
-    spec.workload,
-    `profile-${spec.profile}`,
+    datasetCase.workload,
+    `percentile-${datasetCase.percentile}`,
     'cache-heavy',
     'tool-session',
   ]
 }
 
-function caseTiming(protocolId, spec) {
-  if (spec.workload === undefined) {
+function caseTiming(protocolId, datasetCase) {
+  if (datasetCase.workload === undefined) {
     return {
-      latencyMs: 300,
-      totalMs: Math.round(300 + (spec.responseTokens / 40) * 1000),
+      latencyMilliseconds: 300,
+      totalDurationMilliseconds: Math.round(300 + (datasetCase.responseTokens / 40) * 1000),
     }
   }
-  return AGENT_TIMING[protocolId][spec.profile]
+  return AGENT_TIMING[protocolId][datasetCase.percentile]
 }
 
 async function main() {
   for (const protocol of PROTOCOLS) {
-    for (const spec of CASES) {
-      const name = `${protocol.id}-${spec.key}`
-      const built = protocol.build(spec)
-      const tags = caseTags(spec)
-      const cassette = {
+    for (const datasetCase of CASES) {
+      const name = `${protocol.id}-${datasetCase.key}`
+      const built = protocol.build(datasetCase)
+      const tags = caseTags(datasetCase)
+      const dataset = {
         schemaVersion: 1,
         name,
-        title: `${protocol.title} · ${spec.title}`,
-        description: spec.description,
+        title: `${protocol.title} · ${datasetCase.title}`,
+        description: datasetCase.description,
         protocol: protocol.id,
         version: '1.0.0',
         tags,
@@ -1679,13 +1679,13 @@ async function main() {
             stream: built.stream,
           },
           usage: built.usage,
-          timing: caseTiming(protocol.id, spec),
-          tags: ['official', spec.key, ...tags.slice(2)],
+          timing: caseTiming(protocol.id, datasetCase),
+          tags: ['official', datasetCase.key, ...tags.slice(2)],
         }],
       }
-      const target = join(DATA_DIR, protocol.id, name, '1.0.0', 'cassette.json')
+      const target = join(DATA_DIR, protocol.id, name, '1.0.0', 'dataset.json')
       await mkdir(dirname(target), { recursive: true })
-      await writeFile(target, `${JSON.stringify(cassette, null, 2)}\n`, 'utf8')
+      await writeFile(target, `${JSON.stringify(dataset, null, 2)}\n`, 'utf8')
     }
   }
   console.log(`[official-datasets] wrote ${PROTOCOLS.length * CASES.length} protocol cases`)

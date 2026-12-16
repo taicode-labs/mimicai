@@ -13,7 +13,21 @@ interface TestRunDetail {
     readonly summary: {
       readonly total: number
       readonly success: number
-      readonly durationMs: number
+      readonly durationMilliseconds: number
+      readonly attribution: {
+        readonly units: Array<{
+          readonly instrumentHealth: {
+            readonly sampleCount: number
+            readonly validity: 'valid' | 'degraded' | 'invalid'
+            readonly metrics: {
+              readonly eventLoopDelayMilliseconds: number | null
+              readonly timerDriftMilliseconds: number | null
+              readonly queueDepth: number | null
+              readonly writeLatencyMilliseconds: number | null
+            }
+          }
+        }>
+      }
     }
   }
 }
@@ -46,7 +60,7 @@ describe('built-in self-test', () => {
     await testApp.app.close()
   })
 
-  it('seeds an immutable gateway, cassette, and self-test task', async () => {
+  it('seeds an immutable gateway, dataset revision, and self-test task', async () => {
     const gateways = await testApp.app.inject({ method: 'POST', url: '/gateway/list', payload: {} })
     const builtInGateway = gateways.json<{
       data: {
@@ -66,9 +80,15 @@ describe('built-in self-test', () => {
       ]),
     })
 
-    const cassettes = await testApp.app.inject({ method: 'POST', url: '/cassette/list', payload: {} })
-    expect(cassettes.json<{ data: { list: Array<{ name: string }> } }>().data.list)
-      .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'openai-chat-agent-cache' })]))
+    const revisions = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/revision/list',
+      payload: {},
+    })
+    expect(revisions.json<{ data: { list: Array<{ datasetName: string }> } }>().data.list)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ datasetName: 'openai-chat-agent-cache' }),
+      ]))
 
     const tasks = await testApp.app.inject({ method: 'POST', url: '/test/task/list', payload: {} })
     const selfTest = tasks.json<{
@@ -77,29 +97,43 @@ describe('built-in self-test', () => {
           id: string
           name: string
           builtIn: boolean
-          gatewayEndpointId: string
-          gatewayId: string
-          cassetteId: string | null
-          cassetteName: string | null
-          timingProfileId: string | null
-          timingProfileName: string | null
-          concurrency: number
-          requestsPerStage: number
+          experimentSpecification: {
+            gatewayEndpoint: { id: string; gatewayId: string }
+            datasetRevision: { id: string; datasetName: string } | null
+            executionConfiguration: {
+              concurrency: number
+              requestsPerStage: number
+            }
+            measurementConfiguration: {
+              timingPresetId: string | null
+              timingPresetName: string | null
+            }
+          }
         }>
       }
     }>().data.list.find((task) => task.id === 'self-test')
     expect(selfTest).toMatchObject({
       name: 'MimicAI 自测',
       builtIn: true,
-      gatewayId: 'system-mimicai',
-      cassetteName: 'openai-chat-agent-cache',
-      timingProfileName: 'fast',
-      concurrency: 4,
-      requestsPerStage: 20,
+      experimentSpecification: {
+        gatewayEndpoint: {
+          gatewayId: 'system-mimicai',
+        },
+        datasetRevision: {
+          datasetName: 'openai-chat-agent-cache',
+        },
+        executionConfiguration: {
+          concurrency: 4,
+          requestsPerStage: 20,
+        },
+        measurementConfiguration: {
+          timingPresetName: 'fast',
+        },
+      },
     })
-    expect(selfTest?.gatewayEndpointId).toBeTruthy()
-    expect(selfTest?.cassetteId).toBeTruthy()
-    expect(selfTest?.timingProfileId).toBeTruthy()
+    expect(selfTest?.experimentSpecification.gatewayEndpoint.id).toBeTruthy()
+    expect(selfTest?.experimentSpecification.datasetRevision?.id).toBeTruthy()
+    expect(selfTest?.experimentSpecification.measurementConfiguration.timingPresetId).toBeTruthy()
 
     const updateTask = await testApp.app.inject({
       method: 'POST',
@@ -154,10 +188,15 @@ describe('built-in self-test', () => {
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('self-test run detail missing')
     expect(detail.data.status).toBe('Success')
-    expect(detail.data.baselineRequestCount).toBe(3)
+    expect(detail.data.baselineRequestCount).toBe(104)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(20)
     expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })
-    expect(detail.data.summary.durationMs).toBeGreaterThanOrEqual(20_000)
+    expect(detail.data.summary.durationMilliseconds).toBeGreaterThanOrEqual(20_000)
+    const health = detail.data.summary.attribution.units[0]?.instrumentHealth
+    expect(health?.sampleCount).toBeGreaterThan(0)
+    expect(['valid', 'degraded']).toContain(health?.validity)
+    expect(health?.metrics.eventLoopDelayMilliseconds).toBeTypeOf('number')
+    expect(health?.metrics.timerDriftMilliseconds).toBeTypeOf('number')
   }, 45_000)
 })

@@ -9,20 +9,20 @@ export const UserError = BaseUserError.define({
   // 协议与回放
   'UNSUPPORTED_PROTOCOL': {} as { protocol?: string; protocols?: string[] },
   'PROTOCOL_REQUIRED': {} as { paths: string[] },
-  'PROTOCOL_CASSETTE_MISMATCH': {} as { protocol: string; cassetteProtocol: string },
+  'PROTOCOL_DATASET_REVISION_MISMATCH': {} as { protocol: string; datasetRevisionProtocol: string },
   'STREAM_RECORDING_ONLY': {} as { source: string; entryId: string | null },
 
-  // Cassette
-  'CASSETTE_NOT_FOUND': {} as { id?: string; name?: string },
-  'CASSETTE_ENTRY_NOT_FOUND': {} as { entryId: string },
-  'CASSETTE_EXISTS': {} as { name: string },
-  'CASSETTE_IN_USE': {} as {
-    cassetteId: string
+  // 数据集版本
+  'DATASET_REVISION_NOT_FOUND': {} as { datasetRevisionId?: string; name?: string },
+  'DATASET_ENTRY_NOT_FOUND': {} as { entryId: string },
+  'DATASET_REVISION_NAME_EXISTS': {} as { name: string },
+  'DATASET_REVISION_IN_USE': {} as {
+    datasetId: string
     taskCount: number
     monitorCount: number
-    specCount: number
+    experimentSpecificationCount: number
   },
-  'INVALID_CASSETTE_ENTRY': {} as { index?: string; requestId?: string; issues?: string[] },
+  'INVALID_DATASET_ENTRY': {} as { index?: string; requestId?: string; issues?: string[] },
 
   // 数据集
   'DATASET_NOT_FOUND': {} as { id: string },
@@ -32,6 +32,9 @@ export const UserError = BaseUserError.define({
   'DATASET_CHECKSUM_MISMATCH': {} as { id: string; expected: string; actual: string },
   'DATASET_REVISION_CONFLICT': {} as { datasetName: string; version: string; sha256: string },
   'OFFICIAL_SOURCE_NOT_CONFIGURED': {} as Record<string, never>,
+
+  // 实验规格
+  'INVALID_EXPERIMENT_SPECIFICATION': {} as { field: string },
 
   // 目标网关
   'GATEWAY_NOT_FOUND': {} as { gatewayId: string },
@@ -43,7 +46,7 @@ export const UserError = BaseUserError.define({
     gatewayId: string
     taskCount: number
     monitorCount: number
-    specCount: number
+    experimentSpecificationCount: number
   },
   'GATEWAY_SECRET_UNAVAILABLE': {} as { gatewayId: string },
   'BUILT_IN_GATEWAY_READ_ONLY': {} as { gatewayId: string },
@@ -53,7 +56,7 @@ export const UserError = BaseUserError.define({
   'MONITOR_NAME_EXISTS': {} as { name: string },
 
   // 时延预设
-  'TIMING_PROFILE_NOT_FOUND': {} as { id?: string; name?: string },
+  'TIMING_PRESET_NOT_FOUND': {} as { id?: string; name?: string },
 
   // 压测任务与运行
   'TEST_TASK_NOT_FOUND': {} as { taskId: string },

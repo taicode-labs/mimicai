@@ -37,6 +37,7 @@ import type {
 export const openaiChatProtocol: ProtocolDescriptor = {
   id: 'openai-chat',
   title: 'OpenAI Chat Completions',
+  iconKey: 'openai',
   description: 'OpenAI Chat Completions API，包含 Chat 请求、SSE 增量与 prompt/completion usage。',
   requestPaths: ['/v1/chat/completions'],
   endpointPathTemplate: '/v1/chat/completions',

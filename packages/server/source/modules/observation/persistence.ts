@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import type {
   ExecutedRequest,
 } from '@modules/execution'
@@ -14,7 +16,7 @@ import {
   observationIssues,
   observationMetadata,
   observationPlanFacts,
-  observationResponseHeadersMs,
+  observationResponseHeadersMilliseconds,
 } from './facts'
 
 export interface PersistObservationInput {
@@ -25,7 +27,7 @@ export interface PersistObservationInput {
   readonly runId?: string
   readonly monitorId?: string
   readonly scheduledTime?: Date | null
-  readonly offsetMs?: number | null
+  readonly offsetMilliseconds?: number | null
   readonly metadata?: Record<string, unknown>
 }
 
@@ -33,6 +35,17 @@ export interface PersistedObservation {
   readonly observationId: string
   readonly unitId: string | null
   readonly eventCount: number
+}
+
+export interface ObservationWriteRecord {
+  readonly id: string
+  readonly input: PersistObservationInput
+}
+
+export interface PersistedObservationBatch {
+  readonly observations: readonly PersistedObservation[]
+  readonly eventCount: number
+  readonly unitCount: number
 }
 
 function ownerIdOf(input: PersistObservationInput): string {
@@ -51,52 +64,23 @@ export function observationScopeKey(input: Pick<
   return `${owner}:${input.phase}:${input.sequence}`
 }
 
-export async function persistObservation(db: Database, input: PersistObservationInput): Promise<PersistedObservation> {
+function observationCreateData(record: ObservationWriteRecord, unitId: string | null): Prisma.ObservationCreateManyInput {
+  const input = record.input
   ownerIdOf(input)
   const result = input.result
   const context = result.context
-  const plan = observationPlanFacts(result)
-  const events = observationEvents(result)
   const metadata = observationMetadata(result, input.metadata)
-
-  return db.$transaction(async (tx) => {
-    const unit = input.runId === undefined
-      ? null
-      : await tx.experimentUnit.upsert({
-          where: {
-            experimentUnitRunKey: {
-              runId: input.runId,
-              key: experimentUnitKey(context),
-            },
-          },
-          update: {},
-          create: {
-            runId: input.runId,
-            key: experimentUnitKey(context),
-            phase: context.phase === 'warmup' ? 'Warmup' : 'Formal',
-            stage: context.stage,
-            concurrency: context.concurrency,
-            connectionMode: context.connectionMode,
-            protocol: context.protocol,
-            method: context.method,
-            path: context.path,
-            streaming: context.streaming,
-            requestShapeDigest: context.requestShapeDigest,
-          },
-        })
-
-    const observation = await tx.observation.create({
-      data: {
+  return {
+        id: record.id,
         requestId: result.requestId,
         scopeKey: observationScopeKey(input),
         source: input.source,
         phase: input.phase,
         runId: input.runId ?? null,
-        unitId: unit?.id ?? null,
+        unitId,
         monitorId: input.monitorId ?? null,
         sequence: input.sequence,
         scheduledTime: input.scheduledTime ?? null,
-        offsetMs: input.offsetMs ?? null,
         batchId: context.batchId,
         stage: context.stage,
         concurrency: context.concurrency,
@@ -109,56 +93,220 @@ export async function persistObservation(db: Database, input: PersistObservation
         requestShapeDigest: result.requestShapeDigest,
         requestDigest: result.requestDigest,
         contextDigest: result.contextDigest,
-        planId: plan?.planId,
-        planDigest: plan?.planDigest,
-        planProtocol: plan?.planProtocol,
-        planSource: plan?.planSource,
-        planStreaming: plan?.planStreaming,
-        planAssociationValid: plan?.planAssociationValid,
-        planTiming: plan?.planTiming,
-        planExpiresAtMs: plan?.planExpiresAtMs,
         startedTime: result.startedTime,
         finishedTime: result.finishedTime,
         requestBytes: result.requestBytes,
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
-        ok: result.ok,
-        latencyMs: result.latencyMs,
-        latencySource: result.latencySource,
-        totalDurationMs: result.totalDurationMs,
-        firstByteMs: result.firstByteMs,
-        firstContentMs: result.firstContentMs,
-        lastChunkMs: result.lastChunkMs,
-        responseHeadersMs: observationResponseHeadersMs(result),
-        generationDurationMs: result.generationDurationMs,
-        inputUnits: result.inputUnits,
-        outputUnits: result.outputUnits,
-        generationSpeed: result.generationSpeed,
-        throughputSpeed: result.throughputSpeed,
-        issues: observationIssues(result),
+        succeeded: result.succeeded,
         errorCode: result.errorCode,
         metadata: metadata as Prisma.InputJsonValue | undefined,
-      },
+  }
+}
+
+export async function persistObservationBatch(db: Database, records: readonly ObservationWriteRecord[]): Promise<PersistedObservationBatch> {
+  if (records.length === 0) {
+    return { observations: [], eventCount: 0, unitCount: 0 }
+  }
+
+  for (const record of records) ownerIdOf(record.input)
+
+  return db.$transaction(async (tx) => {
+    const unitIds = new Map<string, string>()
+    for (const record of records) {
+      const input = record.input
+      if (input.runId === undefined) continue
+      const context = input.result.context
+      const key = `${input.runId}:${experimentUnitKey(context)}`
+      if (unitIds.has(key)) continue
+      const unit = await tx.experimentUnit.upsert({
+        where: {
+          experimentUnitRunKey: {
+            runId: input.runId,
+            key: experimentUnitKey(context),
+          },
+        },
+        update: {},
+        create: {
+          runId: input.runId,
+          key: experimentUnitKey(context),
+          phase: context.phase === 'warmup' ? 'Warmup' : 'Formal',
+          stage: context.stage,
+          concurrency: context.concurrency,
+          connectionMode: context.connectionMode,
+          protocol: context.protocol,
+          method: context.method,
+          path: context.path,
+          streaming: context.streaming,
+          requestShapeDigest: context.requestShapeDigest,
+        },
+        select: { id: true },
+      })
+      unitIds.set(key, unit.id)
+    }
+
+    const observationData = records.map((record) => {
+      const input = record.input
+      const unitId = input.runId === undefined
+        ? null
+        : unitIds.get(`${input.runId}:${experimentUnitKey(input.result.context)}`) ?? null
+      return observationCreateData(record, unitId)
+    })
+    await tx.observation.createMany({
+      data: observationData,
+      skipDuplicates: true,
     })
 
-    if (events.length > 0) {
+    const scopeKeys = records.map((record) => observationScopeKey(record.input))
+    const requestIds = records.map((record) => record.input.result.requestId)
+    const stored = await tx.observation.findMany({
+      where: {
+        OR: [
+          { scopeKey: { in: scopeKeys } },
+          { requestId: { in: requestIds } },
+        ],
+      },
+      select: {
+        id: true,
+        requestId: true,
+        scopeKey: true,
+        unitId: true,
+      },
+    })
+    const byScope = new Map(stored.map((row) => [row.scopeKey, row]))
+    const byRequest = new Map(stored.map((row) => [row.requestId, row]))
+
+    const timingData: Prisma.ObservationTimingCreateManyInput[] = []
+    const usageData: Prisma.ObservationUsageCreateManyInput[] = []
+    const planData: Prisma.ObservationPlanCreateManyInput[] = []
+    const issueData: Prisma.ObservationIssueCreateManyInput[] = []
+    const eventData: Prisma.ObservationEventCreateManyInput[] = []
+    const observations: PersistedObservation[] = []
+    for (const record of records) {
+      const scopeKey = observationScopeKey(record.input)
+      const storedRow = byScope.get(scopeKey)
+        ?? byRequest.get(record.input.result.requestId)
+      const events = observationEvents(record.input.result)
+      if (storedRow !== undefined) {
+        const result = record.input.result
+        timingData.push({
+          observationId: storedRow.id,
+          offsetMilliseconds: record.input.offsetMilliseconds ?? null,
+          latencyMilliseconds: result.latencyMilliseconds,
+          latencySource: result.latencySource,
+          totalDurationMilliseconds: result.totalDurationMilliseconds,
+          firstByteMilliseconds: result.firstByteMilliseconds,
+          firstContentMilliseconds: result.firstContentMilliseconds,
+          lastChunkMilliseconds: result.lastChunkMilliseconds,
+          responseHeadersMilliseconds: observationResponseHeadersMilliseconds(result),
+          generationDurationMilliseconds: result.generationDurationMilliseconds,
+        })
+        if (
+          result.inputUnits !== null
+          || result.outputUnits !== null
+          || result.generationSpeed !== null
+          || result.throughputSpeed !== null
+        ) {
+          usageData.push({
+            observationId: storedRow.id,
+            inputUnits: result.inputUnits,
+            outputUnits: result.outputUnits,
+            generationSpeed: result.generationSpeed,
+            throughputSpeed: result.throughputSpeed,
+          })
+        }
+        const plan = observationPlanFacts(result)
+        if (plan !== null) {
+          planData.push({
+            observationId: storedRow.id,
+            simulationPlanId: plan.planId,
+            simulationPlanDigest: plan.planDigest,
+            protocol: plan.planProtocol,
+            source: plan.planSource,
+            streaming: plan.planStreaming,
+            associationValid: plan.planAssociationValid,
+            latencyMilliseconds: plan.latencyMilliseconds,
+            generationSpeed: plan.generationSpeed,
+            generationDurationMilliseconds: plan.generationDurationMilliseconds,
+            totalDurationMilliseconds: plan.totalDurationMilliseconds,
+            inputUnits: plan.inputUnits,
+            outputUnits: plan.outputUnits,
+            expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
+          })
+        }
+        for (const [index, issue] of observationIssues(result).entries()) {
+          issueData.push({
+            observationId: storedRow.id,
+            sequence: index,
+            code: issue.code,
+            severity: issue.severity === 'error' ? 'Error' : 'Warning',
+            message: issue.message ?? null,
+          })
+        }
+        for (const [index, event] of events.entries()) {
+          eventData.push({
+            observationId: storedRow.id,
+            sequence: index,
+            kind: event.kind,
+            elapsedMilliseconds: event.elapsedMilliseconds,
+            wallTime: event.wallTime,
+            bytes: event.bytes,
+            outputUnits: event.outputUnits,
+          })
+        }
+      }
+      observations.push({
+        observationId: storedRow?.id ?? record.id,
+        unitId: storedRow?.unitId ?? null,
+        eventCount: storedRow === undefined ? 0 : events.length,
+      })
+    }
+
+    await tx.observationTiming.createMany({
+      data: timingData,
+      skipDuplicates: true,
+    })
+    if (usageData.length > 0) {
+      await tx.observationUsage.createMany({
+        data: usageData,
+        skipDuplicates: true,
+      })
+    }
+    if (planData.length > 0) {
+      await tx.observationPlan.createMany({
+        data: planData,
+        skipDuplicates: true,
+      })
+    }
+    if (issueData.length > 0) {
+      await tx.observationIssue.createMany({
+        data: issueData,
+        skipDuplicates: true,
+      })
+    }
+    if (eventData.length > 0) {
       await tx.observationEvent.createMany({
-        data: events.map((event, index) => ({
-          observationId: observation.id,
-          sequence: index,
-          kind: event.kind,
-          atMs: event.atMs,
-          wallTime: event.wallTime,
-          bytes: event.bytes,
-          outputUnits: event.outputUnits,
-        })),
+        data: eventData,
+        skipDuplicates: true,
       })
     }
 
     return {
-      observationId: observation.id,
-      unitId: unit?.id ?? null,
-      eventCount: events.length,
+      observations,
+      eventCount: eventData.length,
+      unitCount: unitIds.size,
     }
   })
+}
+
+export async function persistObservation(db: Database, input: PersistObservationInput): Promise<PersistedObservation> {
+  const result = await persistObservationBatch(db, [{
+    id: randomUUID(),
+    input,
+  }])
+  const observation = result.observations[0]
+  if (observation === undefined) {
+    throw new Error('Observation batch did not return a persisted observation')
+  }
+  return observation
 }

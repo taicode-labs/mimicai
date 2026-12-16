@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "2026.12.15",
-  "updatedTime": "2026-12-15T03:24:52.879Z",
+  "updatedTime": "2026-12-16T08:14:49.695Z",
   "datasets": [
     {
       "id": "anthropic-messages-agent-cache",
@@ -10,15 +10,15 @@
       "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-agent-cache/1.0.0/cassette.json",
-      "sha256": "9b360ae7d726ae11ab25355a169ab2b36e4b851ee7ca913f1f67e25eeabe5364",
+      "file": "protocols/anthropic-messages/anthropic-messages-agent-cache/1.0.0/dataset.json",
+      "sha256": "293d0395654cb5c1e4be434d1a0a7b63cd91511138b217b3a5885ea8c4c0684e",
       "tags": [
         "official",
         "case",
         "request-large",
         "response-medium",
         "agent-cache",
-        "profile-p50",
+        "percentile-p50",
         "cache-heavy",
         "tool-session"
       ],
@@ -26,8 +26,45 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 734044,
+          "max": 734044,
+          "average": 734044
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 37864,
+          "max": 37864,
+          "average": 37864
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 93216,
+          "max": 93216,
+          "average": 93216
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 312,
+          "max": 312,
+          "average": 312
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 317,
+          "max": 317,
+          "average": 317
+        }
+      },
       "requestPath": "/v1/messages",
-      "requestBytes": 731825,
+      "requestBytes": 734044,
       "responseBytes": 37864
     },
     {
@@ -37,15 +74,15 @@
       "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-agent-heavy/1.0.0/cassette.json",
-      "sha256": "d26a92b391714bdbf503e60ff039befae5a3313adf60803dcf77f2b8f4de3f84",
+      "file": "protocols/anthropic-messages/anthropic-messages-agent-heavy/1.0.0/dataset.json",
+      "sha256": "64811b3afc13539d7950673b15a129ac3b333a90bd638011e2b498410522e91b",
       "tags": [
         "official",
         "case",
         "request-xlarge",
         "response-large",
         "agent-long",
-        "profile-p95",
+        "percentile-p95",
         "cache-heavy",
         "tool-session"
       ],
@@ -53,8 +90,45 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 1873739,
+          "max": 1873739,
+          "average": 1873739
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 104442,
+          "max": 104442,
+          "average": 104442
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 224409,
+          "max": 224409,
+          "average": 224409
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2861,
+          "max": 2861,
+          "average": 2861
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 805,
+          "max": 805,
+          "average": 805
+        }
+      },
       "requestPath": "/v1/messages",
-      "requestBytes": 1869105,
+      "requestBytes": 1873739,
       "responseBytes": 104442
     },
     {
@@ -64,8 +138,8 @@
       "description": "中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-balanced/1.0.0/cassette.json",
-      "sha256": "45a06eebd1bc617e6187ed7dfa760ba6ab4b4a9b1903ef5f2b992b5cbeb51153",
+      "file": "protocols/anthropic-messages/anthropic-messages-balanced/1.0.0/dataset.json",
+      "sha256": "5fc696890204c6e993c899931ecc8ecbeb04b810deb902e3c0e1863a582e0caf",
       "tags": [
         "official",
         "case",
@@ -76,6 +150,43 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 8441,
+          "max": 8441,
+          "average": 8441
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 2580,
+          "max": 2580,
+          "average": 2580
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 2068,
+          "max": 2068,
+          "average": 2068
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 256,
+          "max": 256,
+          "average": 256
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 13,
+          "max": 13,
+          "average": 13
+        }
+      },
       "requestPath": "/v1/messages",
       "requestBytes": 8441,
       "responseBytes": 2580
@@ -87,8 +198,8 @@
       "description": "Anthropic Messages API 的基础录制，包含 input/output usage，用于验证网关对 Anthropic 协议的转发。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-demo/1.0.0/cassette.json",
-      "sha256": "ad431a6a1bfa3c19a34b6bdbd2b89b5994cb2e95f2a6c344dca2b2008050d9e5",
+      "file": "protocols/anthropic-messages/anthropic-messages-demo/1.0.0/dataset.json",
+      "sha256": "d8a93ecd6c501ee2998caaaa35906fd910df54d358f50d6b6a46c1657c678a3c",
       "tags": [
         "anthropic",
         "messages",
@@ -98,6 +209,43 @@
         "claude-mimicai"
       ],
       "entryCount": 2,
+      "loadShape": {
+        "entryCount": 2,
+        "responseModes": {
+          "streaming": 0,
+          "nonStreaming": 2
+        },
+        "requestBytes": {
+          "sampleCount": 2,
+          "min": 139,
+          "max": 147,
+          "average": 143
+        },
+        "responseBytes": {
+          "sampleCount": 2,
+          "min": 313,
+          "max": 320,
+          "average": 316.5
+        },
+        "inputUnits": {
+          "sampleCount": 2,
+          "min": 16,
+          "max": 22,
+          "average": 19
+        },
+        "outputUnits": {
+          "sampleCount": 2,
+          "min": 24,
+          "max": 26,
+          "average": 25
+        },
+        "streamEvents": {
+          "sampleCount": 0,
+          "min": null,
+          "max": null,
+          "average": null
+        }
+      },
       "requestPath": "/v1/messages",
       "requestBytes": 147,
       "responseBytes": 320
@@ -109,8 +257,8 @@
       "description": "约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-heavy/1.0.0/cassette.json",
-      "sha256": "3a79722e230b2d9be750d4192e1404ebdf58c0009f6b6f2e2fddf1b79dbcb964",
+      "file": "protocols/anthropic-messages/anthropic-messages-heavy/1.0.0/dataset.json",
+      "sha256": "5b161535d15c07f602f7313e462ba58ba46b69f5c69714a64b7a3d8d7a30ea60",
       "tags": [
         "official",
         "case",
@@ -121,8 +269,45 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 66195,
+          "max": 66195,
+          "average": 66195
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 14347,
+          "max": 14347,
+          "average": 14347
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 16403,
+          "max": 16403,
+          "average": 16403
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2048,
+          "max": 2048,
+          "average": 2048
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 53,
+          "max": 53,
+          "average": 53
+        }
+      },
       "requestPath": "/v1/messages",
-      "requestBytes": 66201,
+      "requestBytes": 66195,
       "responseBytes": 14347
     },
     {
@@ -132,8 +317,8 @@
       "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-output-1k/1.0.0/cassette.json",
-      "sha256": "464785d1359ccb54149eb3ed06cae8a00916a07c3806eae91b9e6112e31e4f05",
+      "file": "protocols/anthropic-messages/anthropic-messages-output-1k/1.0.0/dataset.json",
+      "sha256": "ce88e3b9ca4335c56d13c10d3d48993af8752ab80dc7e42499438a283a4ac009",
       "tags": [
         "official",
         "case",
@@ -144,6 +329,43 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 179,
+          "max": 179,
+          "average": 179
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 8412,
+          "max": 8412,
+          "average": 8412
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 36,
+          "max": 36,
+          "average": 36
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 1024,
+          "max": 1024,
+          "average": 1024
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 37,
+          "max": 37,
+          "average": 37
+        }
+      },
       "requestPath": "/v1/messages",
       "requestBytes": 179,
       "responseBytes": 8412
@@ -155,8 +377,8 @@
       "description": "约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-prompt-32k/1.0.0/cassette.json",
-      "sha256": "9a643c4ce3e260c26bc5396b3d1b44498d38e7dee335dc02a50aa47a25447c17",
+      "file": "protocols/anthropic-messages/anthropic-messages-prompt-32k/1.0.0/dataset.json",
+      "sha256": "a864fc56696e8dd04c924ab389b110299530fa123942511c4c4592dc858bb193",
       "tags": [
         "official",
         "case",
@@ -167,8 +389,45 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 33195,
+          "max": 33195,
+          "average": 33195
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 810,
+          "max": 810,
+          "average": 810
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 8212,
+          "max": 8212,
+          "average": 8212
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 16,
+          "max": 16,
+          "average": 16
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 6,
+          "max": 6,
+          "average": 6
+        }
+      },
       "requestPath": "/v1/messages",
-      "requestBytes": 33198,
+      "requestBytes": 33195,
       "responseBytes": 810
     },
     {
@@ -178,8 +437,8 @@
       "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
       "protocol": "anthropic-messages",
       "version": "1.0.0",
-      "file": "protocols/anthropic-messages/anthropic-messages-tiny/1.0.0/cassette.json",
-      "sha256": "c529e3422a33dcc49a42ab1bf26dad1d495991dcffa4d6828024338853288c1f",
+      "file": "protocols/anthropic-messages/anthropic-messages-tiny/1.0.0/dataset.json",
+      "sha256": "4661a4e1eb96a01033f543e4e00e689d8c73b995f6b974f02d579eaf5e66fb26",
       "tags": [
         "official",
         "case",
@@ -190,6 +449,43 @@
         "claude-mimicai"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 172,
+          "max": 172,
+          "average": 172
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 795,
+          "max": 795,
+          "average": 795
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 34,
+          "max": 34,
+          "average": 34
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 8,
+          "max": 8,
+          "average": 8
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 6,
+          "max": 6,
+          "average": 6
+        }
+      },
       "requestPath": "/v1/messages",
       "requestBytes": 172,
       "responseBytes": 795
@@ -201,15 +497,15 @@
       "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-agent-cache/1.0.0/cassette.json",
-      "sha256": "57cd02494a6a532a9a42ad2541059f89fb9ba9d917281657c17d9d1d6a35530e",
+      "file": "protocols/google-gemini/google-gemini-agent-cache/1.0.0/dataset.json",
+      "sha256": "7f27a98b912d55a49bd2dacf985b7ccb6c50cabef7b042ddac3658fe17d7a4f4",
       "tags": [
         "official",
         "case",
         "request-large",
         "response-medium",
         "agent-cache",
-        "profile-p50",
+        "percentile-p50",
         "cache-heavy",
         "tool-session"
       ],
@@ -217,8 +513,45 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 694447,
+          "max": 694447,
+          "average": 694447
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 43424,
+          "max": 43424,
+          "average": 43424
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 93216,
+          "max": 93216,
+          "average": 93216
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 312,
+          "max": 312,
+          "average": 312
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 375,
+          "max": 375,
+          "average": 375
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
-      "requestBytes": 692400,
+      "requestBytes": 694447,
       "responseBytes": 43424
     },
     {
@@ -228,15 +561,15 @@
       "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-agent-heavy/1.0.0/cassette.json",
-      "sha256": "6114de20deda7d066dde9e8e5eef3c0ef19801f4eaa3e15e5ad8265e275e4492",
+      "file": "protocols/google-gemini/google-gemini-agent-heavy/1.0.0/dataset.json",
+      "sha256": "913db730aba0ac234d4860d0f46587ae5138fa01c3fda2314387ccde0445a03b",
       "tags": [
         "official",
         "case",
         "request-xlarge",
         "response-large",
         "agent-long",
-        "profile-p95",
+        "percentile-p95",
         "cache-heavy",
         "tool-session"
       ],
@@ -244,8 +577,45 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 1809520,
+          "max": 1809520,
+          "average": 1809520
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 101484,
+          "max": 101484,
+          "average": 101484
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 224409,
+          "max": 224409,
+          "average": 224409
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2861,
+          "max": 2861,
+          "average": 2861
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 800,
+          "max": 800,
+          "average": 800
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
-      "requestBytes": 1805186,
+      "requestBytes": 1809520,
       "responseBytes": 101484
     },
     {
@@ -255,8 +625,8 @@
       "description": "中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-balanced/1.0.0/cassette.json",
-      "sha256": "220645a9b755f531b0b9ff14705923b41e06a0796f44492523fa628673d42493",
+      "file": "protocols/google-gemini/google-gemini-balanced/1.0.0/dataset.json",
+      "sha256": "58596d7f7ae44baa24b58daa7552b662c55c2dcc43327d553bfec0f715d54666",
       "tags": [
         "official",
         "case",
@@ -267,6 +637,43 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 8469,
+          "max": 8469,
+          "average": 8469
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 2035,
+          "max": 2035,
+          "average": 2035
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 2068,
+          "max": 2068,
+          "average": 2068
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 256,
+          "max": 256,
+          "average": 256
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 8,
+          "max": 8,
+          "average": 8
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
       "requestBytes": 8469,
       "responseBytes": 2035
@@ -278,8 +685,8 @@
       "description": "Gemini generateContent 与 streamGenerateContent 录制，包含 candidates 与 usageMetadata，用于验证 Gemini 协议的转发和时延。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-demo/1.0.0/cassette.json",
-      "sha256": "30ae7f44c265ea77176d0765ba0a5b5501937740e1c991771d1f00e7bb9189bb",
+      "file": "protocols/google-gemini/google-gemini-demo/1.0.0/dataset.json",
+      "sha256": "0c4440d806c98fe384df4b4a8d81da18f8badbd32e324cdb41e561c2c6776c3b",
       "tags": [
         "google",
         "gemini",
@@ -289,6 +696,43 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 2,
+      "loadShape": {
+        "entryCount": 2,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 1
+        },
+        "requestBytes": {
+          "sampleCount": 2,
+          "min": 132,
+          "max": 145,
+          "average": 138.5
+        },
+        "responseBytes": {
+          "sampleCount": 2,
+          "min": 295,
+          "max": 449,
+          "average": 372
+        },
+        "inputUnits": {
+          "sampleCount": 2,
+          "min": 10,
+          "max": 15,
+          "average": 12.5
+        },
+        "outputUnits": {
+          "sampleCount": 2,
+          "min": 13,
+          "max": 23,
+          "average": 18
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 2,
+          "max": 2,
+          "average": 2
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:streamGenerateContent",
       "requestBytes": 145,
       "responseBytes": 449
@@ -300,8 +744,8 @@
       "description": "约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-heavy/1.0.0/cassette.json",
-      "sha256": "6bcd58a98ef1ceac238f2a80a05c915e899d65a7b074a2b9b2e2bd358db5d4dc",
+      "file": "protocols/google-gemini/google-gemini-heavy/1.0.0/dataset.json",
+      "sha256": "d24b8aa516dca21497a013b7596d879fa1fb14a6fd66c826420302c8ed757449",
       "tags": [
         "official",
         "case",
@@ -312,8 +756,45 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 66224,
+          "max": 66224,
+          "average": 66224
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 13686,
+          "max": 13686,
+          "average": 13686
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 16403,
+          "max": 16403,
+          "average": 16403
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2048,
+          "max": 2048,
+          "average": 2048
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 48,
+          "max": 48,
+          "average": 48
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
-      "requestBytes": 66230,
+      "requestBytes": 66224,
       "responseBytes": 13686
     },
     {
@@ -323,8 +804,8 @@
       "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-output-1k/1.0.0/cassette.json",
-      "sha256": "dd5118ece2e3989aa034f6b6cc8401784aefb723c5307c89b27316fb35a0d8ff",
+      "file": "protocols/google-gemini/google-gemini-output-1k/1.0.0/dataset.json",
+      "sha256": "43314be4223ec3569df85748008794e02396dcd747cd8f555d87478f5f132d8e",
       "tags": [
         "official",
         "case",
@@ -335,6 +816,43 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 175,
+          "max": 175,
+          "average": 175
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 7794,
+          "max": 7794,
+          "average": 7794
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 35,
+          "max": 35,
+          "average": 35
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 1024,
+          "max": 1024,
+          "average": 1024
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 32,
+          "max": 32,
+          "average": 32
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
       "requestBytes": 175,
       "responseBytes": 7794
@@ -346,8 +864,8 @@
       "description": "约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-prompt-32k/1.0.0/cassette.json",
-      "sha256": "22cf7538bb66e36b93acf33aef41a8b3d51391aa10ea443d52030300fe8096cf",
+      "file": "protocols/google-gemini/google-gemini-prompt-32k/1.0.0/dataset.json",
+      "sha256": "551fa42d053877f81925c2ac8c857355916f07ac561c4f3a2faac2f5f90d98a9",
       "tags": [
         "official",
         "case",
@@ -358,8 +876,45 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 33223,
+          "max": 33223,
+          "average": 33223
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 279,
+          "max": 279,
+          "average": 279
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 8212,
+          "max": 8212,
+          "average": 8212
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 16,
+          "max": 16,
+          "average": 16
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 1,
+          "max": 1,
+          "average": 1
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
-      "requestBytes": 33226,
+      "requestBytes": 33223,
       "responseBytes": 279
     },
     {
@@ -369,8 +924,8 @@
       "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
       "protocol": "google-gemini",
       "version": "1.0.0",
-      "file": "protocols/google-gemini/google-gemini-tiny/1.0.0/cassette.json",
-      "sha256": "99adbc1ac22846b00c27f7d34130d35449dcba513d20f90da44f1645f6acab4f",
+      "file": "protocols/google-gemini/google-gemini-tiny/1.0.0/dataset.json",
+      "sha256": "0c22c6bf933d9c81da92b1a9720e6231d2aa817a08070a365084149e2714dbc2",
       "tags": [
         "official",
         "case",
@@ -381,6 +936,43 @@
         "gemini-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 168,
+          "max": 168,
+          "average": 168
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 268,
+          "max": 268,
+          "average": 268
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 33,
+          "max": 33,
+          "average": 33
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 8,
+          "max": 8,
+          "average": 8
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 1,
+          "max": 1,
+          "average": 1
+        }
+      },
       "requestPath": "/v1beta/models/gemini-mimicai-demo:generateContent",
       "requestBytes": 168,
       "responseBytes": 268
@@ -392,15 +984,15 @@
       "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-agent-cache/1.0.0/cassette.json",
-      "sha256": "0e09019cfd84679255eb6fbccc9244e57a9d18768ced6c78ee62db431ee3785f",
+      "file": "protocols/openai-chat/openai-chat-agent-cache/1.0.0/dataset.json",
+      "sha256": "f877e54cf9ad790671e43665b7bd5ce8d17efbbaa0e90dc92f504eb9c780afb0",
       "tags": [
         "official",
         "case",
         "request-large",
         "response-medium",
         "agent-cache",
-        "profile-p50",
+        "percentile-p50",
         "cache-heavy",
         "tool-session"
       ],
@@ -408,8 +1000,45 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 413123,
+          "max": 413123,
+          "average": 413123
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 29899,
+          "max": 29899,
+          "average": 29899
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 93216,
+          "max": 93216,
+          "average": 93216
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 312,
+          "max": 312,
+          "average": 312
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 144,
+          "max": 144,
+          "average": 144
+        }
+      },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 411635,
+      "requestBytes": 413123,
       "responseBytes": 29899
     },
     {
@@ -419,15 +1048,15 @@
       "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-agent-heavy/1.0.0/cassette.json",
-      "sha256": "d2a7ff694e924316c79e37c336c004a2502bbeb650cae8d76a543cf29239cf3e",
+      "file": "protocols/openai-chat/openai-chat-agent-heavy/1.0.0/dataset.json",
+      "sha256": "18b10100b477607b4c36b0ae99118d28d27a725d0b526a336482b5a6ed961510",
       "tags": [
         "official",
         "case",
         "request-xlarge",
         "response-large",
         "agent-long",
-        "profile-p95",
+        "percentile-p95",
         "cache-heavy",
         "tool-session"
       ],
@@ -435,8 +1064,45 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 800248,
+          "max": 800248,
+          "average": 800248
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 107884,
+          "max": 107884,
+          "average": 107884
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 224409,
+          "max": 224409,
+          "average": 224409
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2861,
+          "max": 2861,
+          "average": 2861
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 483,
+          "max": 483,
+          "average": 483
+        }
+      },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 797204,
+      "requestBytes": 800248,
       "responseBytes": 107884
     },
     {
@@ -446,8 +1112,8 @@
       "description": "中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-balanced/1.0.0/cassette.json",
-      "sha256": "3c4912351b8c41fa8912cea39a3b9971227973c4dc5e47a3df78eb154727abb6",
+      "file": "protocols/openai-chat/openai-chat-balanced/1.0.0/dataset.json",
+      "sha256": "0f25948410a37f6f679fe636fea5f7015597bba68b15091ec70ffa22b3cecaf2",
       "tags": [
         "official",
         "case",
@@ -458,6 +1124,43 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 8441,
+          "max": 8441,
+          "average": 8441
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 2938,
+          "max": 2938,
+          "average": 2938
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 2064,
+          "max": 2064,
+          "average": 2064
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 256,
+          "max": 256,
+          "average": 256
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 11,
+          "max": 11,
+          "average": 11
+        }
+      },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 8441,
       "responseBytes": 2938
@@ -469,8 +1172,8 @@
       "description": "三条 OpenAI Chat Completions 录制，覆盖短回答、长回答与固定 usage，可直接用于回放与网关压测。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-demo/1.0.0/cassette.json",
-      "sha256": "cbd23ef8e9850582d42de9d64da30cbcaf1c1c803cf849e3f7c1ab173e656695",
+      "file": "protocols/openai-chat/openai-chat-demo/1.0.0/dataset.json",
+      "sha256": "1cce9212e8ffa4adc7a8bb391c72732c12af2bac8e270af3a8286c1a5c8c5a23",
       "tags": [
         "openai",
         "chat",
@@ -480,6 +1183,43 @@
         "mimicai-demo"
       ],
       "entryCount": 3,
+      "loadShape": {
+        "entryCount": 3,
+        "responseModes": {
+          "streaming": 0,
+          "nonStreaming": 3
+        },
+        "requestBytes": {
+          "sampleCount": 3,
+          "min": 109,
+          "max": 325,
+          "average": 185.66666666666666
+        },
+        "responseBytes": {
+          "sampleCount": 3,
+          "min": 343,
+          "max": 395,
+          "average": 372.3333333333333
+        },
+        "inputUnits": {
+          "sampleCount": 3,
+          "min": 18,
+          "max": 64,
+          "average": 35.333333333333336
+        },
+        "outputUnits": {
+          "sampleCount": 3,
+          "min": 36,
+          "max": 58,
+          "average": 45.333333333333336
+        },
+        "streamEvents": {
+          "sampleCount": 0,
+          "min": null,
+          "max": null,
+          "average": null
+        }
+      },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 325,
       "responseBytes": 395
@@ -491,8 +1231,8 @@
       "description": "约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-heavy/1.0.0/cassette.json",
-      "sha256": "258947e64e14ff423d360424d2504f6986b7c14ddf98207ef3504f8e62465cac",
+      "file": "protocols/openai-chat/openai-chat-heavy/1.0.0/dataset.json",
+      "sha256": "a1b7a54fc844ae6d6d339eb98758d8a03a8edaf8a664bda0fb02b6439df9434b",
       "tags": [
         "official",
         "case",
@@ -503,8 +1243,45 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 66195,
+          "max": 66195,
+          "average": 66195
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 17439,
+          "max": 17439,
+          "average": 17439
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 16503,
+          "max": 16503,
+          "average": 16503
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2048,
+          "max": 2048,
+          "average": 2048
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 51,
+          "max": 51,
+          "average": 51
+        }
+      },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 66201,
+      "requestBytes": 66195,
       "responseBytes": 17439
     },
     {
@@ -514,8 +1291,8 @@
       "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-output-1k/1.0.0/cassette.json",
-      "sha256": "410f1ef191a9cf8242858697cf60373c896f54db9802d3cd26fbf537316d4857",
+      "file": "protocols/openai-chat/openai-chat-output-1k/1.0.0/dataset.json",
+      "sha256": "5275e3efdd11025f378b11f1b50c8faac37f27d3c879577f3e49a8266c2dbd95",
       "tags": [
         "official",
         "case",
@@ -526,6 +1303,43 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 159,
+          "max": 159,
+          "average": 159
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 10531,
+          "max": 10531,
+          "average": 10531
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 15,
+          "max": 15,
+          "average": 15
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 1024,
+          "max": 1024,
+          "average": 1024
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 35,
+          "max": 35,
+          "average": 35
+        }
+      },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 159,
       "responseBytes": 10531
@@ -537,8 +1351,8 @@
       "description": "约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-prompt-32k/1.0.0/cassette.json",
-      "sha256": "311b1c37eb0d1d5771f25bbe535ead8e17ac29798d68d85e52994256b3d7521a",
+      "file": "protocols/openai-chat/openai-chat-prompt-32k/1.0.0/dataset.json",
+      "sha256": "968277a9c081b0e31999fcddf17d808934123beb6690963b9224257999fd2635",
       "tags": [
         "official",
         "case",
@@ -549,8 +1363,45 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 33196,
+          "max": 33196,
+          "average": 33196
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 661,
+          "max": 661,
+          "average": 661
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 8252,
+          "max": 8252,
+          "average": 8252
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 16,
+          "max": 16,
+          "average": 16
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 4,
+          "max": 4,
+          "average": 4
+        }
+      },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 33199,
+      "requestBytes": 33196,
       "responseBytes": 661
     },
     {
@@ -560,8 +1411,8 @@
       "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
       "protocol": "openai-chat",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-tiny/1.0.0/cassette.json",
-      "sha256": "b9597a1995bf10726108d16fe6dac68cf43506d3a9d6218f049f18e91a5606ea",
+      "file": "protocols/openai-chat/openai-chat-tiny/1.0.0/dataset.json",
+      "sha256": "a53c103cb21b3154b823b3aec5a44b563b93d08cfda43b373d063b9f61015639",
       "tags": [
         "official",
         "case",
@@ -572,6 +1423,43 @@
         "mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 154,
+          "max": 154,
+          "average": 154
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 632,
+          "max": 632,
+          "average": 632
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 14,
+          "max": 14,
+          "average": 14
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 8,
+          "max": 8,
+          "average": 8
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 4,
+          "max": 4,
+          "average": 4
+        }
+      },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 154,
       "responseBytes": 632
@@ -583,15 +1471,15 @@
       "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-agent-cache/1.0.0/cassette.json",
-      "sha256": "dac620adc22be1c8218077473c4e2a3ce99e2d1d41bb24e4f692f96d51121959",
+      "file": "protocols/openai-responses/openai-responses-agent-cache/1.0.0/dataset.json",
+      "sha256": "a3726b54b71fe73f47e16dc96c4ba40d7fb7fa1e5936e9a94a5637c7f81c98e2",
       "tags": [
         "official",
         "case",
         "request-large",
         "response-medium",
         "agent-cache",
-        "profile-p50",
+        "percentile-p50",
         "cache-heavy",
         "tool-session"
       ],
@@ -599,8 +1487,45 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 847827,
+          "max": 847827,
+          "average": 847827
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 246096,
+          "max": 246096,
+          "average": 246096
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 93216,
+          "max": 93216,
+          "average": 93216
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 312,
+          "max": 312,
+          "average": 312
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 1197,
+          "max": 1197,
+          "average": 1197
+        }
+      },
       "requestPath": "/v1/responses",
-      "requestBytes": 846743,
+      "requestBytes": 847827,
       "responseBytes": 246096
     },
     {
@@ -610,15 +1535,15 @@
       "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-agent-heavy/1.0.0/cassette.json",
-      "sha256": "f12f8b69021a49e530e24119f09acd9da7a2c4af5d8c8ab73c87bc052ea88dba",
+      "file": "protocols/openai-responses/openai-responses-agent-heavy/1.0.0/dataset.json",
+      "sha256": "0c6995df619ebb7408d3098b238c26368c7a2782989b76428310104fbdaf790d",
       "tags": [
         "official",
         "case",
         "request-xlarge",
         "response-large",
         "agent-long",
-        "profile-p95",
+        "percentile-p95",
         "cache-heavy",
         "tool-session"
       ],
@@ -626,8 +1551,45 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 3750255,
+          "max": 3750255,
+          "average": 3750255
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 464292,
+          "max": 464292,
+          "average": 464292
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 224409,
+          "max": 224409,
+          "average": 224409
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2861,
+          "max": 2861,
+          "average": 2861
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 2011,
+          "max": 2011,
+          "average": 2011
+        }
+      },
       "requestPath": "/v1/responses",
-      "requestBytes": 3748115,
+      "requestBytes": 3750255,
       "responseBytes": 464292
     },
     {
@@ -637,8 +1599,8 @@
       "description": "中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-balanced/1.0.0/cassette.json",
-      "sha256": "e2176fd55f1aee050327a070eb1e46397a15f151fa0fa536322b788f24397c4f",
+      "file": "protocols/openai-responses/openai-responses-balanced/1.0.0/dataset.json",
+      "sha256": "e9dc46cfc38f490d462f18bc4a38d2a0730b0b40f1ac3b81b07b2dca3fb236bd",
       "tags": [
         "official",
         "case",
@@ -649,6 +1611,43 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 8397,
+          "max": 8397,
+          "average": 8397
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 5738,
+          "max": 5738,
+          "average": 5738
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 2068,
+          "max": 2068,
+          "average": 2068
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 256,
+          "max": 256,
+          "average": 256
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 10,
+          "max": 10,
+          "average": 10
+        }
+      },
       "requestPath": "/v1/responses",
       "requestBytes": 8397,
       "responseBytes": 5738
@@ -660,8 +1659,8 @@
       "description": "OpenAI Responses API 的基础录制，使用 input/output usage，覆盖流式合成与网关转发观测。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-demo/1.0.0/cassette.json",
-      "sha256": "353c791b8cabad678bf27fbcc07ed19c638091227b90e9d687071c7d9dbc7e50",
+      "file": "protocols/openai-responses/openai-responses-demo/1.0.0/dataset.json",
+      "sha256": "d10b8792a6656ce20c1e5315da743eff17768779145b2e075cb71bf38a9514c1",
       "tags": [
         "openai",
         "responses",
@@ -671,6 +1670,43 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 2,
+      "loadShape": {
+        "entryCount": 2,
+        "responseModes": {
+          "streaming": 0,
+          "nonStreaming": 2
+        },
+        "requestBytes": {
+          "sampleCount": 2,
+          "min": 94,
+          "max": 111,
+          "average": 102.5
+        },
+        "responseBytes": {
+          "sampleCount": 2,
+          "min": 443,
+          "max": 463,
+          "average": 453
+        },
+        "inputUnits": {
+          "sampleCount": 2,
+          "min": 14,
+          "max": 16,
+          "average": 15
+        },
+        "outputUnits": {
+          "sampleCount": 2,
+          "min": 18,
+          "max": 19,
+          "average": 18.5
+        },
+        "streamEvents": {
+          "sampleCount": 0,
+          "min": null,
+          "max": null,
+          "average": null
+        }
+      },
       "requestPath": "/v1/responses",
       "requestBytes": 111,
       "responseBytes": 463
@@ -682,8 +1718,8 @@
       "description": "约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-heavy/1.0.0/cassette.json",
-      "sha256": "c54cc0ef59a7bf50a3baad4bf00bd300a0a3cdf6123bc278b584beea5d63b7e6",
+      "file": "protocols/openai-responses/openai-responses-heavy/1.0.0/dataset.json",
+      "sha256": "37bdebac0e052750c6b6b4ea6053e61cab953cd7f7fd95366c10dd66ba3ca202",
       "tags": [
         "official",
         "case",
@@ -694,8 +1730,45 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 66151,
+          "max": 66151,
+          "average": 66151
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 38007,
+          "max": 38007,
+          "average": 38007
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 16403,
+          "max": 16403,
+          "average": 16403
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 2048,
+          "max": 2048,
+          "average": 2048
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 50,
+          "max": 50,
+          "average": 50
+        }
+      },
       "requestPath": "/v1/responses",
-      "requestBytes": 66156,
+      "requestBytes": 66151,
       "responseBytes": 38007
     },
     {
@@ -705,8 +1778,8 @@
       "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-output-1k/1.0.0/cassette.json",
-      "sha256": "a8df2d91449ec6a9aa867da7c8bd2508db0fe1145c8456633a3aa323dc86b2d1",
+      "file": "protocols/openai-responses/openai-responses-output-1k/1.0.0/dataset.json",
+      "sha256": "46231bea34d4d508ef0deb9944a47d733bc036943ea8367063287ff740eb2e5a",
       "tags": [
         "official",
         "case",
@@ -717,6 +1790,43 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 132,
+          "max": 132,
+          "average": 132
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 20187,
+          "max": 20187,
+          "average": 20187
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 36,
+          "max": 36,
+          "average": 36
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 1024,
+          "max": 1024,
+          "average": 1024
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 34,
+          "max": 34,
+          "average": 34
+        }
+      },
       "requestPath": "/v1/responses",
       "requestBytes": 132,
       "responseBytes": 20187
@@ -728,8 +1838,8 @@
       "description": "约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-prompt-32k/1.0.0/cassette.json",
-      "sha256": "3dccfe0169f0af06297c91211f3af017c4411d5d30bf2c531b80c22ac90308b7",
+      "file": "protocols/openai-responses/openai-responses-prompt-32k/1.0.0/dataset.json",
+      "sha256": "3045f81b4ea93f243e6724557bba40ebc11261416dbbebe095093c661f428047",
       "tags": [
         "official",
         "case",
@@ -740,8 +1850,45 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 33152,
+          "max": 33152,
+          "average": 33152
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 1240,
+          "max": 1240,
+          "average": 1240
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 8212,
+          "max": 8212,
+          "average": 8212
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 16,
+          "max": 16,
+          "average": 16
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 3,
+          "max": 3,
+          "average": 3
+        }
+      },
       "requestPath": "/v1/responses",
-      "requestBytes": 33155,
+      "requestBytes": 33152,
       "responseBytes": 1240
     },
     {
@@ -751,8 +1898,8 @@
       "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
       "protocol": "openai-responses",
       "version": "1.0.0",
-      "file": "protocols/openai-responses/openai-responses-tiny/1.0.0/cassette.json",
-      "sha256": "0d382cf276c81cfe2ca1da74c0be4ad056c4d2b1d8760f8558e211a6dfbba085",
+      "file": "protocols/openai-responses/openai-responses-tiny/1.0.0/dataset.json",
+      "sha256": "f29011e5c9140f0c0b7d095feff6c7fcb6c881b100b2c6fa49007d8b5f7382dd",
       "tags": [
         "official",
         "case",
@@ -763,6 +1910,43 @@
         "gpt-mimicai-demo"
       ],
       "entryCount": 1,
+      "loadShape": {
+        "entryCount": 1,
+        "responseModes": {
+          "streaming": 1,
+          "nonStreaming": 0
+        },
+        "requestBytes": {
+          "sampleCount": 1,
+          "min": 127,
+          "max": 127,
+          "average": 127
+        },
+        "responseBytes": {
+          "sampleCount": 1,
+          "min": 1188,
+          "max": 1188,
+          "average": 1188
+        },
+        "inputUnits": {
+          "sampleCount": 1,
+          "min": 33,
+          "max": 33,
+          "average": 33
+        },
+        "outputUnits": {
+          "sampleCount": 1,
+          "min": 8,
+          "max": 8,
+          "average": 8
+        },
+        "streamEvents": {
+          "sampleCount": 1,
+          "min": 3,
+          "max": 3,
+          "average": 3
+        }
+      },
       "requestPath": "/v1/responses",
       "requestBytes": 127,
       "responseBytes": 1188

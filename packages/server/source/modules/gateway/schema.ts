@@ -49,6 +49,7 @@ export const GatewayViewSchema = z.object({
   endpoints: z.array(GatewayEndpointViewSchema),
   taskCount: z.number().int(),
   monitorCount: z.number().int(),
+  lastUsedTime: z.iso.datetime().nullable(),
   createdTime: z.iso.datetime(),
   updatedTime: z.iso.datetime(),
 })
@@ -67,16 +68,16 @@ export const GatewayConnectionTestBodySchema = z.object({
 export type GatewayConnectionTestBody = z.infer<typeof GatewayConnectionTestBodySchema>
 
 export const GatewayProbeResultSchema = z.object({
-  ok: z.boolean(),
+  succeeded: z.boolean(),
   statusCode: z.number().int().nullable(),
-  durationMs: z.number().nonnegative(),
+  durationMilliseconds: z.number().nonnegative(),
   message: z.string(),
 })
 
 export type GatewayProbeResult = z.infer<typeof GatewayProbeResultSchema>
 
 export const GatewayConnectionTestViewSchema = z.object({
-  ok: z.boolean(),
+  succeeded: z.boolean(),
   mimicai: GatewayProbeResultSchema,
   gateway: GatewayProbeResultSchema.extend({
     mimicaiDetected: z.boolean(),

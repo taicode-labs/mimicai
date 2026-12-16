@@ -1,5 +1,14 @@
 import {
+  MONITOR_SAMPLE_PHASES,
+} from '@helpers/monitor-stats'
+import {
+  ExperimentSpecificationInputSchema,
+  ExperimentSpecificationPatchSchema,
+  ExperimentSpecificationViewSchema,
+} from '@modules/experiment'
+import {
   AttributedObservationSchema,
+  AttributionConclusionSchema,
   AttributionSummarySchema,
 } from '@modules/measurement'
 import { ProtocolIdSchema } from '@root/protocols'
@@ -8,62 +17,37 @@ import { z } from 'zod'
 const MonitorEditableShape = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional(),
-  gatewayEndpointId: z.string().min(1),
-  model: z.string().trim().min(1).max(200),
-  prompt: z.string().max(20_000).optional(),
-  cassetteId: z.string().min(1).nullable().optional(),
-  timingProfileId: z.string().min(1).nullable().optional(),
-  streaming: z.boolean().optional(),
-  intervalMs: z.number().int().min(1000).max(86_400_000).optional(),
+  experimentSpecification: ExperimentSpecificationInputSchema,
+  intervalMilliseconds: z.number().int().min(1000).max(86_400_000).optional(),
   windowDays: z.number().int().min(1).max(365).optional(),
-  timeoutMs: z.number().int().min(1000).max(600_000).optional(),
-  expectedLatencyMs: z.number().min(0).max(600_000).optional(),
-  expectedLatencyJitter: z.number().min(0).max(1).optional(),
-  expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
-  expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
-  /// 0 关闭；每个采样批次前按配置次数执行真实协议探测
-  baselineRequests: z.number().int().min(0).max(200).optional(),
   enabled: z.boolean().optional(),
 }
 
 export const CreateMonitorBodySchema = z.object(MonitorEditableShape).strict()
 export type CreateMonitorBody = z.infer<typeof CreateMonitorBodySchema>
 
-export const UpdateMonitorBodySchema = z.object(MonitorEditableShape)
-  .partial()
-  .strict()
+export const UpdateMonitorBodySchema = z.object({
+  name: MonitorEditableShape.name.optional(),
+  description: MonitorEditableShape.description,
+  experimentSpecification: ExperimentSpecificationPatchSchema.optional(),
+  intervalMilliseconds: MonitorEditableShape.intervalMilliseconds,
+  windowDays: MonitorEditableShape.windowDays,
+  enabled: MonitorEditableShape.enabled,
+}).strict()
 export type UpdateMonitorBody = z.infer<typeof UpdateMonitorBodySchema>
 
 export const MonitorViewSchema = z.object({
   id: z.string(),
   name: z.string(),
   description: z.string().nullable(),
-  gatewayEndpointId: z.string(),
-  gatewayId: z.string(),
-  gatewayName: z.string(),
-  protocol: ProtocolIdSchema,
-  model: z.string(),
-  /// 由当前代码适配器解析出的展示值，不落监控定义表。
-  path: z.string(),
-  prompt: z.string().nullable(),
-  cassetteId: z.string().nullable(),
-  cassetteName: z.string().nullable(),
-  timingProfileId: z.string().nullable(),
-  timingProfileName: z.string().nullable(),
-  streaming: z.boolean(),
-  intervalMs: z.number().int(),
+  intervalMilliseconds: z.number().int(),
   windowDays: z.number().int(),
-  timeoutMs: z.number().int(),
-  expectedLatencyMs: z.number(),
-  expectedLatencyJitter: z.number(),
-  expectedGenerationSpeed: z.number(),
-  expectedGenerationSpeedJitter: z.number(),
-  baselineRequests: z.number().int(),
   enabled: z.boolean(),
   nextSampleTime: z.iso.datetime().nullable(),
   lastSampleTime: z.iso.datetime().nullable(),
   lastStatus: z.enum(['Success', 'Failed', 'Error']).nullable(),
   lastErrorCode: z.string().nullable(),
+  experimentSpecification: ExperimentSpecificationViewSchema,
   createdTime: z.iso.datetime(),
   updatedTime: z.iso.datetime(),
 })
@@ -76,17 +60,17 @@ export const MonitorWindowSummarySchema = z.object({
   successRate: z.number(),
   baselineCount: z.number().int(),
   baselineSuccess: z.number().int(),
-  baselineP50Ms: z.number().nullable(),
-  baselineP95Ms: z.number().nullable(),
-  latencyAvgMs: z.number().nullable(),
-  latencyP50Ms: z.number().nullable(),
-  latencyP95Ms: z.number().nullable(),
-  totalDurationAvgMs: z.number().nullable(),
-  totalDurationP50Ms: z.number().nullable(),
-  totalDurationP95Ms: z.number().nullable(),
-  generationSpeedAvg: z.number().nullable(),
+  baselineP50Milliseconds: z.number().nullable(),
+  baselineP95Milliseconds: z.number().nullable(),
+  latencyAverageMilliseconds: z.number().nullable(),
+  latencyP50Milliseconds: z.number().nullable(),
+  latencyP95Milliseconds: z.number().nullable(),
+  totalDurationAverageMilliseconds: z.number().nullable(),
+  totalDurationP50Milliseconds: z.number().nullable(),
+  totalDurationP95Milliseconds: z.number().nullable(),
+  generationSpeedAverage: z.number().nullable(),
   generationSpeedP50: z.number().nullable(),
-  throughputSpeedAvg: z.number().nullable(),
+  throughputSpeedAverage: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
   inputUnits: z.number().int(),
   outputUnits: z.number().int(),
@@ -96,8 +80,41 @@ export const MonitorWindowSummarySchema = z.object({
   attribution: AttributionSummarySchema,
 })
 
+export const MonitorCoverageGapSchema = z.object({
+  startTime: z.iso.datetime(),
+  endTime: z.iso.datetime(),
+  reason: z.string(),
+  errorCode: z.string().nullable(),
+})
+
+export const MonitorCoverageSchema = z.object({
+  expected: z.number().int(),
+  observed: z.number().int(),
+  manual: z.number().int(),
+  missed: z.number().int(),
+  rate: z.number().nullable(),
+  gaps: z.array(MonitorCoverageGapSchema),
+})
+export type MonitorCoverage = z.infer<typeof MonitorCoverageSchema>
+
+export const MonitorTrendBucketSchema = z.object({
+  startTime: z.iso.datetime(),
+  endTime: z.iso.datetime(),
+  total: z.number().int(),
+  success: z.number().int(),
+  failed: z.number().int(),
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  gatewayLatencyMilliseconds: z.number().nullable(),
+  generationSpeedLoss: z.number().nullable(),
+  throughputSpeedLoss: z.number().nullable(),
+})
+export type MonitorTrendBucket = z.infer<typeof MonitorTrendBucketSchema>
+
 export const MonitorListItemSchema = MonitorViewSchema.extend({
   summary: MonitorWindowSummarySchema,
+  conclusion: AttributionConclusionSchema,
+  coverage: MonitorCoverageSchema,
+  trend: z.array(MonitorTrendBucketSchema),
 })
 export type MonitorListItem = z.infer<typeof MonitorListItemSchema>
 
@@ -109,10 +126,10 @@ export const MonitorBucketSchema = z.object({
   failed: z.number().int(),
   successRate: z.number(),
   baselineCount: z.number().int(),
-  baselineP50Ms: z.number().nullable(),
-  latencyAvgMs: z.number().nullable(),
-  generationSpeedAvg: z.number().nullable(),
-  throughputSpeedAvg: z.number().nullable(),
+  baselineP50Milliseconds: z.number().nullable(),
+  latencyAverageMilliseconds: z.number().nullable(),
+  generationSpeedAverage: z.number().nullable(),
+  throughputSpeedAverage: z.number().nullable(),
   attribution: AttributionSummarySchema,
 })
 
@@ -124,7 +141,7 @@ export const MonitorErrorCountSchema = z.object({
 export const MonitorSampleViewSchema = z.object({
   id: z.string(),
   monitorId: z.string(),
-  kind: z.enum(['baseline', 'test']),
+  phase: z.enum(MONITOR_SAMPLE_PHASES),
   sequence: z.number().int(),
   scheduledTime: z.iso.datetime(),
   startedTime: z.iso.datetime(),
@@ -137,9 +154,9 @@ export const MonitorSampleViewSchema = z.object({
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
   statusCode: z.number().int().nullable(),
-  ok: z.boolean(),
-  latencyMs: z.number().nullable(),
-  totalDurationMs: z.number(),
+  succeeded: z.boolean(),
+  latencyMilliseconds: z.number().nullable(),
+  totalDurationMilliseconds: z.number(),
   inputUnits: z.number().int().nullable(),
   outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
@@ -156,7 +173,7 @@ export const MonitorDetailSchema = MonitorViewSchema.extend({
   summary: MonitorWindowSummarySchema,
   buckets: z.array(MonitorBucketSchema),
   errors: z.array(MonitorErrorCountSchema),
-  samples: z.array(MonitorSampleViewSchema),
+  monitorSamples: z.array(MonitorSampleViewSchema),
   baselineSamples: z.array(MonitorSampleViewSchema),
 })
 export type MonitorDetail = z.infer<typeof MonitorDetailSchema>

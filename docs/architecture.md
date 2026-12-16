@@ -27,8 +27,8 @@ MimicAI 是一个部署在 AI 网关上游位置的录制回放模拟器，也�
 
 指标名称在 Prisma schema、服务端 API、OpenAPI 客户端、导出和界面中保持一致，使用模型供应商中立的语义，不绑定某类模型专有术语。
 
-`Observation`、`ObservationEvent`、`AnalysisResult` 与 `DatasetEntry.usage` 只保存
-`inputUnits` / `outputUnits` / `totalUnits`。OpenAI 的 `prompt_tokens`、Anthropic 的
+`DatasetResponse.usage`、`ObservationPlan` 与 `ObservationUsage` 只保存
+`inputUnits` / `outputUnits`。OpenAI 的 `prompt_tokens`、Anthropic 的
 `input_tokens`、Gemini 的 `promptTokenCount` 等字段只存在于协议适配器的原始响应边界，
 由适配器映射为统一计量后再进入数据库和指标。
 
@@ -50,28 +50,32 @@ Web、报告和导出展示层自行决定显示精度，并
 
 | 概念 | 字段 | 定义 |
 | --- | --- | --- |
-| 延迟 | `latencyMs` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入首内容延迟；非流式请求为完整响应到达的耗时。 |
-| 总耗时 | `totalDurationMs` | 请求从发出到响应完全读取的耗时。 |
+| 延迟 | `latencyMilliseconds` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入首内容延迟；非流式请求为完整响应到达的耗时。 |
+| 总耗时 | `totalDurationMilliseconds` | 请求从发出到响应完全读取的耗时。 |
 | 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
 | 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / 生成阶段秒数`，用于衡量排除首段延迟后的内容处理速度。 |
-| 实际计划延迟 | `plannedLatencyMs` | 实际执行的不可变 `SimulationPlan` 中经过抖动采样后的延迟；流式取首内容计划时间，非流式取模拟总时长。 |
-| 匹配基础均值 | `baselineMeanMs` | 与正式请求处于同一实验单元的可用基础探测 `totalDurationMs` 均值。 |
-| 网关延迟估计 | `gatewayLatencyMs` | `observedLatencyMs - plannedLatencyMs - baselineMeanMs` 的带符号估计，不截断为 0。 |
+| 实际计划延迟 | `plannedLatencyMilliseconds` | 实际执行的不可变 `SimulationPlan` 中经过抖动采样后的延迟；流式取首内容计划时间，非流式取模拟总时长。 |
+| 匹配基础均值 | `baselineMeanMilliseconds` | 与正式请求处于同一实验单元的可用基础探测 `totalDurationMilliseconds` 均值。 |
+| 网关延迟估计 | `gatewayLatencyMilliseconds` | `observedLatencyMilliseconds - plannedLatencyMilliseconds - baselineMeanMilliseconds` 的带符号估计，不截断为 0。 |
 | 生成速度损失 | `generationSpeedLoss` | `1 - observedGenerationSpeed / plannedGenerationSpeed` 的带符号比例。 |
 | 吞吐速度损失 | `throughputSpeedLoss` | `1 - observedThroughputSpeed / plannedThroughputSpeed` 的带符号比例。 |
-| 置信区间 | `lowerMs` / `upperMs` 等 | 基于正式样本与基础样本方差计算的 95% 置信区间。 |
+| 置信区间 | `lowerMilliseconds` / `upperMilliseconds` 等 | 基于正式样本与基础样本方差计算的 95% 置信区间。 |
 | 有效性 | `validity` / `validityReasons` | `valid`、`degraded` 或 `invalid`，并给出计划关联、样本量、上下文等判定原因。 |
 | 请求吞吐 | `requestsPerSecond` | 测试运行正式请求数除以运行有效耗时，仅用于报告汇总。 |
 
 ### 计算公式
 
 ```text
-baselineMeanMs = mean(同一实验单元内可用基础探测的 totalDurationMs)
-plannedLatencyMs = streaming
-  ? plan.timing.latencyMs
-  : plan.timing.totalDurationMs
+baselineMeanMilliseconds =
+  mean(同一实验单元内可用基础探测的 totalDurationMilliseconds)
+plannedLatencyMilliseconds = streaming
+  ? plan.timing.latencyMilliseconds
+  : plan.timing.totalDurationMilliseconds
 
-gatewayLatencyMs = observedLatencyMs - plannedLatencyMs - baselineMeanMs
+gatewayLatencyMilliseconds =
+  observedLatencyMilliseconds
+  - plannedLatencyMilliseconds
+  - baselineMeanMilliseconds
 generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed
 throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
@@ -80,7 +84,7 @@ throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 - 归因使用不可变 `SimulationPlan` 中实际执行的节奏，不读取任务或监控配置中的期望值。请求头只影响模拟数据面的输入，不是报告扣减来源。
 - 网关延迟与速度损失保留正负号，并同时输出 95% 置信区间、样本量、基础离散度、`methodologyVersion`、`validity` 与原因。
 - 至少需要 3 条可用正式样本和 3 条匹配基础样本。样本不足、基础失败、计划关联无效或上下文不匹配时标记为无效，不伪造 0 基线。
-- 非流式请求的 `latencyMs` 等于 `totalDurationMs`，没有独立的生成阶段，因此生成速度与吞吐速度为空。
+- 非流式请求的 `latencyMilliseconds` 等于 `totalDurationMilliseconds`，没有独立的生成阶段，因此生成速度与吞吐速度为空。
 - `inputUnits` 与 `outputUnits` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
 - 失败请求不计算网关延迟与速度，保留错误码、请求/响应大小、总耗时和诊断 `details`。
 - 原始观测事实不保存由当前算法推导出的网关延迟或速度损失；报告、监控与导出共享同一次 `analyzeObservations` 结果，版本化派生结果写入 `AnalysisResult`。
@@ -120,15 +124,16 @@ flowchart LR
 packages/server/source/
   modules/
     gateway/    网关、协议入口、AES-256-GCM 密钥、内部连接解析
-    cassette/   回放数据集与条目
-    dataset/    官方仓库索引、内置安装、刷新、上传
-    profile/    延迟与生成速度预设
-    replay/     请求匹配、cassette 与合成回放计划、数据面即时基础响应
+    dataset/          官方数据目录、内置安装、刷新与上传
+    dataset-revision/ 不可变数据集版本、条目与响应事实
+    timing-preset/    延迟、生成速度与抖动预设
+    replay/           请求匹配、数据集回放、合成计划与即时基础响应
     execution/  ExecutionTarget、HTTP 执行、基础探测、指标计算
     measurement/ 单调时钟、样本统计、置信区间与带符号归因
     observation/ 统一观测事实、流式事件、实验单元与分析快照持久化
     simulation/ 不可变 SimulationPlan、完整性校验与计划注册表
-    experiment/ 版本化 ExperimentSpec 与持久化边界
+    experiment/ 版本化 ExperimentSpecification 与持久化边界
+    instrumentation/ 队列、事件循环、定时漂移与写入延迟采样
     task/       测试任务定义、Cron 时间计算、引用校验
     runner/     运行快照、并发执行、逐请求落库、统一调度器
     monitor/    持续监控定义、固定网格采样、滚动窗口统计、留存清理
@@ -151,7 +156,7 @@ packages/server/source/
 - `/monitors`、`/monitors/:monitorId`：实时监控管理与最近 `n` 天分析。
 - `/reports`、`/reports/:runId`：报告列表与运行中可实时查看的独立报告页。
 - `/datasets`：按协议管理、安装、刷新、上传测试数据。
-- `/profiles`：时延预设。
+- `/timing-presets`：时延预设。
 
 ## 4. 统一请求执行抽象
 
@@ -168,10 +173,11 @@ interface ExecutionTarget {
   protocol: string
   model: string
   prompt: string | null
-  cassetteId: string | null
+  datasetRevisionId: string | null
+  datasetName: string | null
   streaming: boolean
-  timeoutMs: number
-  timing: TimingOptions
+  timeoutMilliseconds: number
+  timing: SimulationTiming
 }
 ```
 
@@ -181,8 +187,8 @@ interface ExecutionTarget {
 
 - 时间：`startedTime`、`finishedTime`；
 - 请求：`method`、`path`、`requestBytes`；
-- 响应：`statusCode`、`responseBytes`、`ok`、`errorCode`；
-- 原始指标：`latencyMs`、`totalDurationMs`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
+- 响应：`statusCode`、`responseBytes`、`succeeded`、`errorCode`；
+- 原始指标：`latencyMilliseconds`、`totalDurationMilliseconds`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
 - 观测上下文：阶段、批次、并发、连接模式、协议、路径、流式方式、请求形状摘要与完整请求摘要；
 - 执行计划：计划 ID、协议、来源、流式方式、实际节奏、过期时间与关联是否有效；
 - 扩展诊断：`details`。
@@ -191,20 +197,22 @@ interface ExecutionTarget {
 
 任务与实时监控有两种正式请求来源，二者共享同一条目标网关链路与同一套节点控制：
 
-1. **cassette 回放**：选择测试数据时发送 `x-mimicai-cassette`，按协议、请求内容、模型与会话游标匹配录制 entry，并按录制 usage 回放。未匹配时继续保持 `x-mimicai-on-miss` 定义的 `404` 或最近条目行为。
-2. **通用 Prompt 合成回放**：未选择测试数据时，执行器通过 `ProtocolAdapter.buildTaskRequest()` 构造协议请求，并携带 `x-mimicai-synthetic: 1`。回放数据面识别该标记后调用同一适配器的 `buildSyntheticResponse()`，返回该协议合法的 JSON 或 SSE 响应与 usage，再经过 profile、请求级覆盖、延迟和生成速度调度。
+1. **数据集版本回放**：选择测试数据时发送 `x-mimicai-dataset` 与 `x-mimicai-dataset-revision-id`，按协议、请求内容、模型与会话游标匹配不可变录制条目，并按录制 usage 回放。未匹配时继续保持 `MIMICAI_ON_MISS` 定义的 `404` 或最近条目行为。
+2. **通用 Prompt 合成回放**：未选择测试数据时，执行器通过 `ProtocolAdapter.buildTaskRequest()` 构造协议请求，并携带 `x-mimicai-synthetic: 1`。回放数据面识别该标记后调用同一适配器的 `buildSyntheticResponse()`，返回该协议合法的 JSON 或 SSE 响应与 usage，再经过时延预设、请求级覆盖、延迟和生成速度调度。
 
-合成回放不会伪造 cassette、version 或 entry 响应头，而是返回 `x-mimicai-source: synthetic`。只有携带 `x-mimicai-synthetic: 1` 且未指定 cassette 的请求才进入合成分支；缺少该标记且未匹配的普通请求仍返回 `NO_MATCHING_ENTRY`，避免静默吞掉错误请求。四种内置协议均覆盖 JSON 与 SSE 合成响应，任务和实时监控的无 cassette 流程由 `synthetic-replay.test.ts` 端到端验证。
+合成回放不会伪造数据集名称、版本或条目响应头，而是返回 `x-mimicai-source: synthetic`。只有携带 `x-mimicai-synthetic: 1` 且未指定数据集版本的请求才进入合成分支；缺少该标记且未匹配的普通请求仍返回 `NO_MATCHING_ENTRY`，避免静默吞掉错误请求。四种内置协议均覆盖 JSON 与 SSE 合成响应，任务和实时监控的通用 Prompt 流程由 `synthetic-replay.test.ts` 端到端验证。
 
 ### 测试任务执行流水
 
-1. 创建 `ExperimentRun` 时固化不可变 `ExperimentSpec`、实际环境快照与摘要，状态为 `Pending`。
+1. 创建 `ExperimentRun` 时固化不可变 `ExperimentSpecification`、实际环境快照与摘要，状态为 `Pending`。
 2. 后台执行器将运行转为 `Running` 并记录开始时间。
 3. 预热请求按配置顺序执行并写入 `Observation(phase=Warmup)`；预热不参与归因，也不单独采集基础探测。
-4. 每个非空正式批次前执行 `baselineRequests` 次同协议基础探测；基础探测与正式请求通过稳定实验单元键绑定同一 `ExperimentUnit`。每条正式请求先申请不可变 `SimulationPlan`，再以 `Observation` 与 `ObservationEvent` 保存原始事实。
-5. 固定并发模式只有一个正式批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，每一级前重新探测，当任一级出现失败或平均吞吐速度低于上一级时停止。
-6. 每个请求完成后立即写入统一 `Observation`；报告与监控读取原始事实后按实验单元实时归因，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
-7. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
+4. 每个独立实验单元在首个正式批次前补足 `baselineRequests` 次同协议启动基线；固定并发运行只有一个实验单元，Turbo 每个并发级别各自建立实验单元。
+5. 启动基线达标后，后续每个正式批次开始前追加 `probeRequestsPerBatch` 次同协议探测。基础探测与正式请求通过稳定实验单元键绑定同一 `ExperimentUnit`。
+6. 每条正式请求先申请不可变 `SimulationPlan`，再以 `Observation` 与 `ObservationEvent` 保存原始事实。
+7. 固定并发模式只有一个正式批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，当任一级出现失败或平均吞吐速度低于上一级时停止。
+8. 每个请求完成后立即写入统一 `Observation`；报告与监控读取原始事实后按实验单元实时归因，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
+9. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
 服务启动时，遗留的 `Pending`、`Running` 运行会被标记为 `Failed` 并注明服务重启中断，避免幽灵运行永久占用任务。
 
@@ -216,7 +224,7 @@ interface ExecutionTarget {
 x-mimicai-baseline: 1
 ```
 
-数据面在进入 cassette 匹配和模拟节奏前识别该请求头，并调用对应 `ProtocolAdapter.buildBaselineResponse()` 立即返回合法最小响应。
+数据面在进入数据集匹配和模拟节奏前识别该请求头，并调用对应 `ProtocolAdapter.buildBaselineResponse()` 立即返回合法最小响应。
 
 探测经过的链路包括：
 
@@ -227,9 +235,9 @@ x-mimicai-baseline: 1
 
 因此基础探测反映测试目标与 MimicAI 之间的最小协议链路成本，而不是单独旁路接口的延迟。
 
-`baselineRequests` 表示每个非空正式批次的真实采样次数。基础探测与正式请求使用相同的正式上下文但不把批次 ID 和实际请求摘要带入实验单元键；归因按阶段、并发、连接方式、协议、方法、路径、流式方式和请求形状摘要匹配样本，不同上下文的样本不会混合。样本不足或任一必需样本失败时，对应实验单元标记为不可归因。
+`baselineRequests` 表示每个独立实验单元的启动基线目标，默认 `100`；`probeRequestsPerBatch` 表示启动基线达标后每个后续批次前追加的探测次数，默认 `1`。两者都是真实采样次数。基础探测与正式请求使用相同的正式上下文但不把批次 ID 和实际请求摘要带入实验单元键；归因按阶段、并发、连接方式、协议、方法、路径、流式方式和请求形状摘要匹配样本，不同上下文的样本不会混合。启动基线配置为 `1..99` 时产生低样本降级原因；样本不足或任一必需样本失败时，对应实验单元标记为不可归因。
 
-网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将任务或监控的 `baselineRequests` 设为 `0` 可关闭逐批探测，此时不扣除基础延迟。
+网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将 `baselineRequests` 设为 `0` 可关闭启动基线，将 `probeRequestsPerBatch` 设为 `0` 可关闭批间穿插；两者都为 `0` 时不扣除基础延迟。
 
 ## 6. 协议扩展
 
@@ -285,7 +293,7 @@ interface ProtocolAdapter {
 约束：
 
 - `data/index.json` 不能声明新协议，只能引用已注册协议 ID；
-- 用户上传的 cassette 必须声明或推断到已注册协议；
+- 用户上传的数据集版本必须声明或推断到已注册协议；
 - 任务、监控与网关入口遇到未注册协议直接拒绝，不保留 fallback；
 - 公共回放层只负责 SSE framing，不能识别或猜测任何供应商的响应结构；
 - 任务、监控、执行器、报告和控制台不按供应商编写分叉条件。
@@ -310,11 +318,11 @@ interface ProtocolAdapter {
 
 `Monitor` 只保存名称、监控调度窗口和不可变实验规格引用：
 
-- `experimentSpecId` 固化网关入口、模型、数据集、时延预设、流式方式、超时与基础探测次数；
-- `intervalMs`、`windowDays` 定义均匀采样间隔与滚动分析窗口；
+- `experimentSpecificationId` 固化网关入口、模型、数据集、时延预设、流式方式、超时与基础探测次数；
+- `intervalMilliseconds`、`windowDays` 定义均匀采样间隔与滚动分析窗口；
 - `enabled`、`nextSampleTime`、`lastSampleTime`、`lastStatus`、`lastErrorCode` 保存调度游标与最近状态。
 
-监控原始样本与测试运行共享 `Observation`：基础探测写入 `phase=Baseline`，正式采样写入 `phase=Monitor`，两者通过监控上下文归入同一比较组。`phase` 各自从 `0` 编号，避免基础探测数量影响正式样本顺序；`AnalysisResult` 保存按窗口与方法版本生成的派生结果。详情 API 从 `Observation` 还原统一的 `kind=baseline|test` 视图。
+监控原始样本与测试运行共享 `Observation`：基础探测写入 `phase=Baseline`，正式采样写入 `phase=Monitor`，两者通过监控上下文归入同一比较组。`phase` 各自从 `0` 编号，避免基础探测数量影响正式样本顺序；`AnalysisResult` 保存按窗口与方法版本生成的派生结果。详情 API 直接返回 `baselineSamples` 与 `monitorSamples`，每条样本使用 `phase=baseline|monitor` 区分来源。
 
 ### 固定网格调度
 
@@ -334,12 +342,12 @@ next = previousGrid + interval
 3. 服务启动时，把已启用但错过游标的监控对齐到当前时间，不补发停机期间样本。
 4. 手动“立即采样”只执行一次即时作业，不移动已启用的自动网格。
 5. 停用后不再自动采样，重新启用会把下一次采样对齐到当前时间并重置基线。
-6. 修改目标入口、模型、cassette、流式方式或基础探测开关时，重置旧基线；已有历史样本不改写。
-7. 监控与任务一样支持通用 Prompt；未选择 cassette 时按当前协议合成合法响应并应用监控配置的期望节奏。
+6. 服务重启、监控重新启用或采样间隔变化时开启新的基线周期；目标入口、模型、数据集版本或流式方式变化后，旧上下文样本不会被新周期复用；已有历史样本不改写。
+7. 监控与任务一样支持通用 Prompt；未选择数据集版本时按当前协议合成合法响应并应用监控配置的期望节奏。
 
 ### 监控基础探测
 
-1. `baselineRequests > 0` 时，每个采样批次（含定时采样与立即采样）开始前执行 `baselineRequests` 次同协议探测，写入 `Observation(phase=Baseline, monitorId=...)`。
+1. 每个监控基线周期先用 `baselineRequests` 次同协议探测补足启动基线；达标后每个采样批次（含定时采样与立即采样）开始前追加 `probeRequestsPerBatch` 次探测，写入 `Observation(phase=Baseline, monitorId=...)`。
 2. 每条正式样本先申请不可变 `SimulationPlan`，并以实际计划、观测上下文、请求与响应事件写入 `Observation(phase=Monitor, monitorId=...)`。
 3. 监控查询按同一实验单元聚合基础探测与正式样本，计算匹配基础均值、带符号网关延迟、速度损失、95% 置信区间与有效性。
 4. 基础探测失败、样本不足或上下文不匹配时，对应单元标记为无效并给出原因，不使用历史值或 0 代替。
@@ -369,7 +377,7 @@ next = previousGrid + interval
 - 自适应时间桶趋势，桶宽在 1 小时到 7 天之间选择，最多 60 个桶；
 - 最近样本预览与基础探测样本。
 
-不维护需要双写的实时汇总表。窗口查询由 `Observation(monitorId, startedTime)` 索引支持；未来数据量达到需要预聚合时，应通过独立异步流程与新 migration 引入。
+监控窗口详情按请求窗口读取 `Observation(monitorId, startedTime)` 并持久化版本化 `AnalysisResult`；监控列表使用 `MonitorListProjection` 保存摘要、覆盖率与紧凑趋势，避免列表查询随样本量线性读取。投影是读模型，不替代原始观测事实。
 
 ### 留存与删除
 
@@ -380,7 +388,7 @@ next = previousGrid + interval
 
 ## 8. 报告与导出
 
-报告的数据源是统一 `Observation` 表，通过 `runId` 与 `phase=Baseline|Warmup|Formal` 区分阶段；服务层映射为统一的 `phase=baseline|warmup|test` 契约返回。基础探测与正式请求不复制请求事实，而是通过 `unitId` 绑定到同一个 `ExperimentUnit`。
+报告的数据源是统一 `Observation` 表，通过 `runId` 与 `phase=Baseline|Warmup|Formal` 区分阶段；服务层映射为统一的 `phase=baseline|warmup|formal` 契约返回。基础探测与正式请求不复制请求事实，而是通过 `unitId` 绑定到同一个 `ExperimentUnit`。
 
 运行中查看：
 
@@ -419,7 +427,7 @@ data/
     <protocol-id>/
       <dataset-name>/
         <semver>/
-          cassette.json
+          dataset.json
 ```
 
 ### 索引与版本控制
@@ -435,8 +443,8 @@ data/
 约束：
 
 - 协议 ID 必须是 `BUILTIN_ADAPTERS` 中已登记的值；
-- 数据集名称、协议和版本必须与 `cassette.json` 一致；
-- `sha256` 按 cassette 原始文件字节计算；
+- 数据集名称、协议和版本必须与 `dataset.json` 一致；
+- `sha256` 按 `dataset.json` 原始文件字节计算；
 - 同一数据集新版本使用新目录，不覆盖已发布版本；
 - 索引选择最新 SemVer；相同版本但哈希变化会被识别为内容更新。
 
@@ -451,11 +459,11 @@ data/
 
 ### 数据来源
 
-1. **内置**：读取 `MIMICAI_DATA_DIR` 中的索引与 cassette。
+1. **内置**：读取 `MIMICAI_DATA_DIR` 中的索引与 `dataset.json`。
 2. **官方远端**：读取 `MIMICAI_OFFICIAL_DATASET_URL`，按索引解析相对文件 URL 并校验哈希与元数据。
-3. **用户上传**：将 cassette 写入 PostgreSQL，协议必须已注册。
+3. **用户上传**：将完整条目集合写入 PostgreSQL 的不可变 `DatasetRevision`，协议必须已注册。
 
-安装到数据库的是 cassette 与条目；官方仓库本身继续承担可审计、可版本化的静态数据源角色。
+安装到数据库的是数据集版本、条目与响应事实；官方仓库本身继续承担可审计、可版本化的静态数据源角色。
 
 ## 10. 数据库设计与演进
 
@@ -467,44 +475,67 @@ data/
 | --- | --- | --- |
 | `Dataset` | 协议相关数据集 | `name` 唯一 |
 | `DatasetRevision` | 不可变数据版本 | `(datasetId, revisionNumber)`、`(datasetId, version)`、`(datasetId, sha256)` 唯一，记录协议、大小、模型与条目数 |
-| `DatasetEntry` | 单次请求/响应录制 | `(revisionId, sequence)` 唯一；随 revision 删除级联 |
+| `DatasetEntry` | 单条录制的请求身份与标签 | `(revisionId, sequence)` 唯一；随 revision 删除级联 |
+| `DatasetResponse` | 单条录制的响应、流、usage 与录制时延 | `entryId` 唯一；随条目删除级联 |
 | `TimingPreset` | 可复用浮点毫秒延迟、生成速度及抖动预设 | `name` 唯一 |
 | `Gateway` | 被测目标网关 | `name` 唯一，API Key 只保存密文 |
 | `GatewayEndpoint` | 某网关在某协议下的入口 | `(gatewayId, protocol)` 唯一；随网关删除级联 |
-| `ExperimentSpec` | 不可变、版本化完整实验规格 | `(lineageId, version)` 与 `(lineageId, digest)` 唯一；任务、监控和运行只引用规格 ID |
-| `TestTask` | 测试任务定义 | 引用 `experimentSpecId`；`mode` 与 `enabled/nextRunTime` 负责调度 |
+| `ExperimentSpecification` | 不可变、版本化完整实验规格 | 稳定列只保存版本、摘要与引用键；`requestConfiguration`、`executionConfiguration`、`measurementConfiguration` 为严格校验 JSON；`(lineageId, version)` 与 `(lineageId, digest)` 唯一 |
+| `TestTask` | 测试任务定义 | 引用 `experimentSpecificationId`；`mode` 与 `enabled/nextRunTime` 负责调度 |
 | `ExperimentRun` | 单次运行与生命周期 | 固化实验规格、环境快照与摘要；`taskId` 仅在任务删除后置空 |
 | `ExperimentUnit` | 可比实验单元 | `(runId, key)` 唯一；基础探测与正式请求通过同一稳定键共享单元 |
-| `Observation` | 统一请求级原始事实 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一；不保存归因派生字段 |
+| `Observation` | 请求身份、执行上下文与结果状态 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一；不保存归因派生字段 |
+| `ObservationPlan` | 请求实际关联的不可变模拟计划 | `observationId` 唯一；按计划 ID 查询关联有效性 |
+| `ObservationTiming` | 请求端时延与流式关键时间点 | `observationId` 唯一；时间字段全部以 `Milliseconds` 结尾 |
+| `ObservationUsage` | 协议中立的输入输出计量与速度 | `observationId` 唯一；只保存 `inputUnits`、`outputUnits` 与速度 |
+| `ObservationIssue` | 单条请求的结构化告警或错误 | `(observationId, sequence)` 唯一；按错误码查询 |
 | `ObservationEvent` | 流式到达时间线 | `(observationId, sequence)` 唯一；毫秒偏移使用浮点值 |
 | `InstrumentSample` | 仪器健康与自校准 | 按角色与时间记录事件循环延迟、定时漂移、队列深度与写入延迟 |
-| `AnalysisResult` | 版本化派生分析结果 | `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一；支持事实变化或算法升级后追加版本 |
-| `Monitor` | 持续监控定义与游标 | 引用 `experimentSpecId`；`enabled/nextSampleTime` 用于调度，原始样本引用同一 `Observation` |
+| `AnalysisResult` | 版本化派生分析结果主体与完整 JSON 快照 | `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一；支持事实变化或算法升级后追加版本 |
+| `AnalysisValidityReason` | 分析有效性原因 | `(analysisResultId, sequence)` 唯一 |
+| `GatewayLatencyAnalysis` | 网关额外延迟、区间与样本统计 | `analysisResultId` 唯一 |
+| `GenerationSpeedLossAnalysis` | 生成速度损失、区间与样本统计 | `analysisResultId` 唯一 |
+| `ThroughputSpeedLossAnalysis` | 吞吐速度损失、区间与样本统计 | `analysisResultId` 唯一 |
+| `Monitor` | 持续监控定义与游标 | 引用 `experimentSpecificationId`；`enabled/nextSampleTime` 用于调度，原始样本引用同一 `Observation` |
+| `MonitorScheduleInterval`、`MonitorGap` | 监控启停区间与压缩后的未采样区间 | 支撑固定网格槽位计算，不伪造观测样本 |
+| `RunListProjection`、`MonitorListProjection` | 列表页预计算投影 | 摘要与紧凑趋势独立缓存，不改变原始事实 |
 
-有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`，持续时间与延迟使用浮点毫秒。任务与监控只通过 ID 引用可复用配置；不可变 `ExperimentSpec` 固化实验语义，`ExperimentRun.environment` 固化实际执行环境与摘要。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
+有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`，持续时间与延迟使用浮点毫秒。任务与监控只通过 ID 引用可复用配置；不可变 `ExperimentSpecification` 固化实验语义，其中稳定关联进入强类型列，协议请求参数进入 `requestConfiguration`，负载与连接策略进入 `executionConfiguration`，节奏、基线探测与归因输入进入 `measurementConfiguration`。三块 JSON 都由应用侧严格 schema 校验并参与规格摘要，因此新增协议字段只需要调整代码模型，不需要为每种协议扩充数据库列。`ExperimentRun.environment` 继续保存实际执行环境与摘要。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
+
+### 建模约定
+
+1. **按业务边界拆表**：只共享身份与关联键；请求身份、模拟计划、时延、用量、问题、事件、响应内容和分析结论分别落表，避免把不同生命周期与查询语义的数据混在一个宽表里。
+2. **名称表达完整语义**：除 `ID`、`API`、`URL`、`SHA-256`、`JSON` 等稳定技术术语外不使用缩写，例如使用 `ExperimentSpecification`，不使用 `ExperimentSpec`。
+3. **字段名携带单位**：时间类数值使用 `Milliseconds`，体积类数值使用 `Bytes`；比率字段以 `Ratio` 结尾，抖动比例使用 `Jitter`，计量字段保持 `Units`。
+4. **字段分组与排序稳定**：每个模型先标量后关系；标量按“标识与引用 → 配置、上下文与状态 → 事实、指标与结果 → 时间”分组，关系按“上游引用 → 自有关系”分组；组间使用空行并以字段名长度从短到长排列，同长按字母序；约束统一按 `@@unique`、`@@index` 分组。
+5. **聚合不跨生命周期**：`ExperimentSpecification` 作为不可变规格聚合保留；列表投影只保存读模型结果，原始事实与派生分析继续分层。
+6. **扩展配置 JSON 化**：仅把需要外键、唯一约束、索引或稳定查询的字段落为强类型列；协议参数、负载策略、测量策略等可演进配置放入边界清晰的 JSON，并由代码侧 schema 校验。
+7. **干净最终状态**：不保留历史兼容列、别名或旧迁移；首个初始化迁移由 Prisma 根据最终 schema 直接生成。
 
 ### 索引设计
 
 - `GatewayEndpoint(protocol)`：按协议能力筛选网关。
 - `DatasetRevision(protocol)`、`DatasetEntry(revisionId, requestPath, requestModel)`、`DatasetEntry(sessionId)`：数据筛选与回放匹配。
 - `TestTask(enabled, nextRunTime)`、`Monitor(enabled, nextSampleTime)`：到期调度查询。
-- `ExperimentSpec(gatewayEndpointId)`、`ExperimentSpec(datasetRevisionId)`：规格引用校验与数据使用统计。
-- `ExperimentRun(createdTime)`、`ExperimentRun(status)`、`ExperimentRun(taskId, createdTime)`、`ExperimentRun(experimentSpecId)`：报告列表、过滤、分页与规格追踪。
+- `ExperimentSpecification(gatewayEndpointId)`、`ExperimentSpecification(datasetRevisionId)`：规格引用校验与数据使用统计。
+- `ExperimentRun(createdTime)`、`ExperimentRun(status)`、`ExperimentRun(taskId, createdTime)`、`ExperimentRun(experimentSpecificationId)`：报告列表、过滤、分页与规格追踪。
 - `Observation` 的 `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一键：统一事实的幂等写入。
 - `Observation(runId, startedTime)`、`Observation(monitorId, startedTime)`、`Observation(unitId, startedTime)`、`Observation(requestShapeDigest)`：实时报告、滚动窗口、实验单元与负载形状查询。
-- `AnalysisResult(subjectKind, subjectId, computedAt)`、`AnalysisResult(monitorId, windowDays, computedAt)`：按主体读取最新版本与历史重算结果。
+- `AnalysisResult(subjectKind, subjectId, computedTime)`、`AnalysisResult(monitorId, windowDays, computedTime)`：按主体读取最新版本与历史重算结果。
 
 ### 扩展规则
 
-1. **协议不新增表**：新协议只新增并登记 `ProtocolAdapter`；数据库只保存协议 ID、中性执行定义与逐请求事实，不保存协议参数或自由路径。
-2. **跨协议指标保持中性**：新增模型能力时，优先复用 `latencyMs`、`generationSpeed`、`throughputSpeed`、`outputUnits` 与 `details`，不为供应商新增同义列。
+1. **协议不新增表或列**：新协议只新增并登记 `ProtocolAdapter`，并扩展 `ExperimentRequestConfigurationSchema`；数据库只保存协议 ID、通用 JSON 配置与中性逐请求事实，不为单个供应商新增配置列、同义列或自由路径列。
+2. **跨协议指标保持中性**：新增模型能力时，优先复用 `latencyMilliseconds`、`totalDurationMilliseconds`、`generationSpeed`、`throughputSpeed`、`outputUnits` 与 `details`，不为供应商新增同义列。
 3. **任务与监控分域**：新增周期/调度语义时先判断是否属于现有领域；若语义不同，新建领域模型，不向 `TestTask` 堆叠模式字符串。
 4. **事实先落明细**：请求和样本逐条持久化，报告与监控按索引查询；不先引入需要双写一致性的汇总表。
-5. **干净基线与单向演进**：正式基线直接反映最终模型，不携带历史兼容迁移；基线发布后的结构变化只通过新 migration 前进。
+5. **干净基线与单向演进**：项目尚无已发布版本，初始化 migration 直接由 Prisma 根据最终 schema 生成；首次正式发布后，结构变化才通过新 migration 前进。
 6. **运行时无旧兼容层**：当前代码、接口、导出和界面只暴露最终语义字段；不为已移除页面、旧路由或旧字段保留静默别名。
 7. **配置与事实分离**：配置修改只影响后续执行；历史 `ExperimentRun`、`ExperimentUnit`、`Observation` 与 `AnalysisResult` 不因任务、监控或网关改名而重写。
 8. **显式删除拥有关系**：删除监控定义会同时删除其样本；这是明确的用户操作，不通过“保留历史”口径掩盖。
 9. **时间统一**：持续时间、延迟与事件偏移统一使用浮点毫秒，不在采集或计算阶段截断；墙钟时间使用带时区 `DateTime`，API 输出 ISO 8601 字符串。
+10. **不堆叠宽表**：新增数据先判断它属于身份、执行上下文、测量结果、诊断还是派生结论；生命周期或查询模式不同的数据拆分为独立一对一/一对多关系。
+11. **命名与单位可审计**：非专有名词不缩写，带单位的数值字段直接在名称中声明 `Milliseconds`、`Bytes` 等单位，避免 schema 中的隐形约定。
 
 ## 11. 安全与部署
 
@@ -575,12 +606,12 @@ data/
 - 最终提交校验全部字段；若失败，自动切到首个含错误字段的步骤并聚焦错误项。
 - 网关、协议、模型、测试数据、时延预设联动时自动清理不兼容选择。
 - 新建任务或监控时直接选择一个「网关 + 协议入口」；默认优先包含 `openai-chat` 的第一个网关，否则选择第一个可用入口。
-- 提交时只发送 `gatewayEndpointId`、`cassetteId`、`timingProfileId` 等稳定 ID；协议、网关和名称由服务端解析，不在请求体里重复传递。
+- 提交时只发送 `gatewayEndpointId`、`datasetRevisionId`、`timingPresetId` 等稳定 ID；协议、网关和名称由服务端解析，不在请求体里重复传递。
 - 详情页后台轮询只替换只读数据快照，不重新初始化已打开的编辑表单；仅在弹窗打开、关闭或编辑目标变化时重置步骤与字段，避免后台刷新打断用户输入。
 
 ### 导航与页面职责
 
-- 侧栏分组：工作台、测试、资源；底部单独提供 GitHub「开源仓库」外链。
+- 侧栏分组：运行、配置；底部单独提供 GitHub「开源仓库」外链。
 - 概览承载指标、接入说明与流程图，是首次打开默认页。
 - 网关管理与任务管理分离；测试任务只能选已有网关。
 - 任务运行后自动进入对应报告页。
@@ -594,7 +625,7 @@ data/
 | # | 需求或明确决定 | 设计落点 | 实现与验证位置 |
 | --- | --- | --- | --- |
 | 1 | 项目名 `mimicai` | 产品定位 | 根 `package.json`、镜像名、控制台标题 |
-| 2 | 按录制请求、响应和 usage 模拟 AI 上游 | 产品定位、回放数据面 | `modules/replay`、`modules/cassette`、`helpers/usage` |
+| 2 | 按录制请求、响应和 usage 模拟 AI 上游 | 产品定位、回放数据面 | `modules/replay`、`modules/dataset-revision`、`helpers/usage` |
 | 3 | 用固定延迟、生成速度和吞吐速度控制节奏 | 指标语义 | `TimingPreset`、不可变 `SimulationPlan`、`helpers/timing` |
 | 4 | 主要使用方式为 Docker | 安全与部署 | `Dockerfile`、`docker-compose.yml`、`docker/*` |
 | 5 | 与 account/notice 相同的 common 架构，无登录 | 控制台与服务端架构 | `@taicode/common-server`、`@taicode/common-web`、public 路由、`ManageLayout` |
@@ -605,7 +636,7 @@ data/
 | 10 | 新建与编辑任务使用易配置的分步表单 | 控制台分步规范 | `TaskFormDialog`、五步导航与逐步校验 |
 | 11 | 步骤导航可点击切换且提交能定位错误步骤 | 控制台分步规范 | 任务/监控 `openStep()` 与 `form.trigger()` |
 | 12 | 测试数据按协议管理并支持横向扩展 | 数据仓库、协议架构 | `data/protocols/*`、`ProtocolAdapter` |
-| 13 | 官方测试数据仓库带索引、版本与校验 | 数据仓库 | `data/index.json`、`data/protocols/*/*/*/cassette.json`、`scripts/dataset-index.ts` |
+| 13 | 官方测试数据仓库带索引、版本与校验 | 数据仓库 | `data/index.json`、`data/protocols/*/*/*/dataset.json`、`scripts/dataset-index.ts` |
 | 14 | 官方仓库地址可配置且默认指向本仓库 | 数据仓库 | `DEFAULT_OFFICIAL_DATASET_URL`、`MIMICAI_OFFICIAL_DATASET_URL`、Compose |
 | 15 | 支持内置安装、官方刷新和用户上传 | 数据仓库 | `/dataset/*`、`DatasetService`、数据集上传弹窗 |
 | 16 | 不同协议提供不同请求/响应大小的数据矩阵 | 数据仓库 | 4 协议 × 8 数据集，共 32 个；`scripts/generate-official-datasets.mjs` |
@@ -613,15 +644,15 @@ data/
 | 18 | 网关可命名并集中管理 API Key 与协议入口 | 网关管理 | `Gateway`、`GatewayEndpoint`、`/gateway/*`、`/gateways` |
 | 19 | 每个网关统一保存 API Key，各协议分别配置地址 | 网关管理 | `Gateway.apiKeyCiphertext`、`GatewayEndpoint` |
 | 20 | API Key 必须加密且不存在任何读取接口 | 安全与部署 | AES-256-GCM、`apiKeySet`、`GatewayService.resolveConnection()`、网关测试 |
-| 21 | 新建任务只能选择已有网关 | 任务管理 | `TestTask.experimentSpecId -> ExperimentSpec.gatewayEndpointId`、任务表单协议入口下拉 |
+| 21 | 新建任务只能选择已有网关 | 任务管理 | `TestTask.experimentSpecificationId -> ExperimentSpecification.gatewayEndpointId`、任务表单协议入口下拉 |
 | 22 | 支持手动、单次和 Cron 定时任务 | 任务调度 | `TestTask.mode/cron/nextRunTime`、调度器、任务测试 |
-| 23 | 系统始终内置一个自测任务 | 种子与测试 | `builtin-tasks`、`builtin-gateways`、`builtin-cassettes`、`builtin.test.ts` |
+| 23 | 系统始终内置一个自测任务 | 种子与测试 | `builtin-tasks`、`builtin-gateways`、`builtin-dataset-revisions`、`builtin.test.ts` |
 | 24 | 支持基于当前任务复制创建新任务 | 任务管理 | 任务复制入口、独立副本名称、定时副本默认停用 |
 | 25 | 概览展示指标、流程示意图和接入说明 | 控制台 | `/overview`、`OverviewPage`、接入步骤与上游地址复制 |
 | 26 | 删除多余的请求观测页 | 最终信息架构 | 路由、导航与 `/replay/summary/get` 均已移除，测试覆盖 404 |
 | 27 | 基础延迟不使用单独空接口 | 基础探测 | 正式协议路径 + `x-mimicai-baseline: 1` + `ProtocolAdapter` |
 | 28 | 报告展示基础探测曲线并自动扣除 | 报告与指标 | 同单元基础均值、带符号归因、95% 置信区间、报告图表 |
-| 29 | 每个非空正式请求批次前采集匹配基线 | 基础探测 | 固定正式批次与 turbo 每一级前按 `baselineRequests` 执行同协议探测；预热阶段不单独采集 |
+| 29 | 启动补足基线并为后续批次穿插探测 | 基础探测 | 固定运行与 turbo 每一级先执行 `baselineRequests` 次启动基线，之后每批追加 `probeRequestsPerBatch` 次；预热阶段不单独采集 |
 | 30 | 逐请求记录详细信息并支持运行中实时查看 | 报告架构 | 统一 `Observation` / `ObservationEvent` 即时写入，版本化 `AnalysisResult` 按需聚合，详情页轮询 |
 | 31 | 报告使用独立页面，运行中也可查看 | 控制台 | `/reports/:runId`、`ReportDetailPage` |
 | 32 | 运行任务后自动跳转到对应报告 | 任务交互 | `/tasks` 调用 `/test/task/run` 后导航到 `/reports/:runId` |
@@ -629,13 +660,13 @@ data/
 | 34 | 报告支持 Markdown 和详细 CSV 导出 | 报告导出 | `/test/run/export`、「导出报告」下拉菜单 |
 | 35 | 手动标签放在报告名称后 | 控制台表格 | `ReportTable` 名称行内标签 |
 | 36 | 指标统一命名为延迟、生成速度、吞吐速度 | 数据库与接口 | Prisma schema、schema、OpenAPI、导出、UI 统一字段 |
-| 37 | 数据库按最终状态重新建模，避免页面与底层语义错位 | 数据库设计 | 任务/监控引用不可变 `ExperimentSpec`，规格引用入口、数据版本与预设；有限状态使用数据库枚举；时间统一 `TIMESTAMPTZ(3)`，延迟使用浮点毫秒 |
+| 37 | 数据库按最终状态重新建模，避免页面与底层语义错位 | 数据库设计 | 任务/监控引用不可变 `ExperimentSpecification`，规格引用入口、数据版本与预设；有限状态使用数据库枚举；时间统一 `TIMESTAMPTZ(3)`，延迟使用浮点毫秒 |
 | 38 | 数据库只保存中性定义，协议能力通过代码横向扩展 | 数据库演进 | `GatewayEndpoint.protocol`、代码中登记的 `ProtocolAdapter`、中性指标列、逐请求事实表 |
 | 39 | 任务执行与协议处理做好统一抽象 | 执行架构 | `ExecutionTarget`、`ExecutedRequest`、统一 executor、`ProtocolAdapter` |
 | 40 | 表格不应把大量静态文本堆在一起 | 控制台表格 | common `DataTable`、列设置/固定、详情列、截断与格式化 |
-| 41 | 可交互字段遵守 common 交互标签规则 | 控制台引用 | `ReferenceTag`、`GatewayReference`、`ProtocolReference`、`DatasetReference`、`ProfileReference` |
+| 41 | 可交互字段遵守 common 交互标签规则 | 控制台引用 | `ReferenceTag`、`GatewayReference`、`ProtocolReference`、`DatasetReference`、`DatasetRevisionReference`、`TimingPresetReference` |
 | 42 | 数据集表格区分状态、引用、规模与操作 | 控制台 | `DatasetTable` 重排、引用标签、状态列、固定操作列 |
-| 43 | 侧栏名称应为「时延预设」 | 信息架构 | `/profiles` 导航、页面标题、文档 |
+| 43 | 侧栏名称应为「时延预设」 | 信息架构 | `/timing-presets` 导航、页面标题、文档 |
 | 44 | 主题名不使用第三方品牌词 | 主题设置 | 主题显示为 `Neutral`、`Blue` |
 | 45 | 主题弹窗过宽、恢复默认位置尴尬 | 主题设置 | 紧凑宽度、仅在非默认主题时显示底部操作 |
 | 46 | 项目说明不单独占页面，侧栏直达开源仓库 | 控制台 | 侧栏「开源仓库」外链、`project-info.ts` |
@@ -651,13 +682,14 @@ data/
 | 56 | 新建任务和监控应优先生成可直接使用的协议默认值 | 控制台分步表单 | `defaultGatewayEndpoint()`：优先包含 `openai-chat` 的第一个网关，否则第一个可用入口 |
 | 57 | 后台轮询不得重置已打开的编辑表单或打断用户输入 | 控制台异步刷新 | 监控弹窗仅按打开状态与编辑目标初始化，详情轮询保留当前步骤与字段 |
 | 58 | 吞吐速度应包含输入与输出计量，并扣除首段延迟 | 指标语义 | `inputUnits`、`throughputSpeed`、报告与监控统计 |
-| 59 | 测试任务支持 Turbo 阶梯压测以找出最大负载能力 | 压测执行 | `TestTask.turbo`、阶梯并发执行、停止判定与 Turbo 报告汇总 |
-| 60 | 任务、监控通过稳定 ID 引用可复用配置，不保存脆弱名称关系 | 数据库设计 | `TestTask/Monitor -> experimentSpecId`；`ExperimentSpec` 保存 `gatewayEndpointId`、`datasetRevisionId` 与 `timingPresetId`；名称仅作为视图或规格快照 |
+| 59 | 测试任务支持 Turbo 阶梯压测以找出最大负载能力 | 压测执行 | `ExperimentSpecification.executionConfiguration.turbo`、阶梯并发执行、停止判定与 Turbo 报告汇总 |
+| 60 | 任务、监控通过稳定 ID 引用可复用配置，不保存脆弱名称关系 | 数据库设计 | `TestTask/Monitor -> experimentSpecificationId`；`ExperimentSpecification` 强类型引用 `gatewayEndpointId`、`datasetRevisionId`，`measurementConfiguration` 固化时延预设 ID 与生效节奏值 |
 | 61 | 任务与监控表格拆分协议、请求参数和状态 | 控制台表格 | 协议独立列、请求配置 `{...}` 展开、完成状态独立列 |
 | 62 | 报告与监控图表合并同类指标并允许点击图例切换系列 | 控制台图表 | `InteractiveChartLegend`、合并延迟/速度图表、成功率图表 |
 | 63 | 基础探测与正式样本的顺序号互不干扰 | 监控事实模型 | 统一 `Observation` 使用 `(monitorId, phase, sequence)` 唯一键按阶段独立编号 |
 | 64 | 网关、任务和监控分步表单复用同一套步骤导航和完成态语义 | 控制台表单 | 共享 `FormStepNavigation`，仅真实校验通过的步骤显示完成 |
-| 65 | 原始观测、流式事件与派生分析分层，避免派生值污染事实 | 数据库设计 | 基础探测、预热、正式请求和监控样本统一写入 `Observation`，流式时间线写入 `ObservationEvent`，带符号归因和置信区间写入版本化 `AnalysisResult` |
+| 65 | 原始观测、流式事件与派生分析分层，避免派生值污染事实 | 数据库设计 | 原始事实写入 `Observation`，计划、时延、用量、问题和事件分别落子表，带符号归因和置信区间写入版本化 `AnalysisResult` 及其分类子表 |
+| 66 | 数据库按业务拆表，完整命名并显式声明单位 | 数据库设计 | `DatasetEntry/DatasetResponse`、`Observation*`、`AnalysisResult*` 按生命周期拆分；非专有名词不缩写，单位使用 `Milliseconds`、`Bytes` 等后缀 |
 
 ## 14. 交付验证基线
 
@@ -684,10 +716,12 @@ docker compose config --quiet
 
 - [ ] 新主动请求优先复用 `ExecutionTarget`、统一执行器和协议适配器。
 - [ ] 新协议只增代码实现、测试与数据，不进入数据库配置表。
-- [ ] 新指标优先使用中性语义；协议专有行为放入 `ProtocolAdapter`，观测诊断放入 `Observation.metadata`，流式时间线放入 `ObservationEvent`。
+- [ ] 协议参数、执行策略与测量策略放入 `ExperimentSpecification` 的边界 JSON，由代码侧严格 schema 校验；不要为单个协议扩数据库列。
+- [ ] 新指标优先使用中性语义；协议专有行为放入 `ProtocolAdapter`，结构化观测问题放入 `ObservationIssue`，只有非结构化扩展上下文才放入 `Observation.metadata`，流式时间线放入 `ObservationEvent`。
 - [ ] 任务、监控和报告各自保持清晰领域边界，不用模式字符串硬塞进同表。
-- [ ] 基础探测、预热、正式请求和监控样本先落 `Observation` 原始事实，再按索引归因；派生结果写入版本化 `AnalysisResult`，不把归因值写回事实，也不提前引入双写汇总。
-- [ ] 已发布 migration 不改写，结构变化使用新 migration。
+- [ ] 基础探测、预热、正式请求和监控样本先落 `Observation` 与独立事实子表，再按索引归因；派生结果写入版本化 `AnalysisResult` 及其子表，不把归因值写回事实，也不提前引入双写汇总。
+- [ ] 新数据按业务生命周期拆表；非专有名词不缩写，带单位的数值字段显式包含 `Milliseconds`、`Bytes` 等单位后缀；同模型字段按类别与功能分段，段内短字段在前、长字段在后。
+- [ ] 首次正式发布前，初始化 migration 必须从最终 schema 由 Prisma 生成；首次正式发布后，结构变化只追加新 migration。
 - [ ] 运行时不为已删除的旧路由、旧字段或旧页面保留静默兼容层。
 - [ ] API Key 永不出现在查询结果、快照、日志或导出中。
 - [ ] 基础探测继续复用正式协议路径与 `x-mimicai-baseline: 1`。

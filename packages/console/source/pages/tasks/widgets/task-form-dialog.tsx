@@ -57,12 +57,12 @@ import { formatSpeed } from '@root/format'
 import { measurementLabels } from '@root/measurement'
 
 import type {
-  CassetteSummary,
   CreateTestTaskInput,
+  DatasetRevisionSummary,
   DatasetProtocol,
   GatewayView,
   TestTaskView,
-  TimingProfile,
+  TimingPreset,
   UpdateTestTaskInput,
 } from '@root/services/mimicai'
 
@@ -74,9 +74,9 @@ export interface TaskFormValues {
   readonly gatewayId: string
   readonly gatewayEndpointId: string
   readonly prompt: string
-  readonly cassetteId: string
-  readonly timingProfileId: string
-  readonly expectedLatencyMs: string
+  readonly datasetRevisionId: string
+  readonly timingPresetId: string
+  readonly expectedLatencyMilliseconds: string
   readonly expectedLatencyJitter: string
   readonly expectedGenerationSpeed: string
   readonly expectedGenerationSpeedJitter: string
@@ -84,11 +84,12 @@ export interface TaskFormValues {
   readonly turbo: boolean
   readonly requestsPerStage: string
   readonly warmupRequests: string
-  readonly timeoutMs: string
+  readonly timeoutMilliseconds: string
   readonly baselineRequests: string
+  readonly probeRequestsPerBatch: string
   readonly mode: TaskMode
-  readonly cron: string
-  readonly runAt: string
+  readonly cronExpression: string
+  readonly runTime: string
   readonly streaming: boolean
   readonly enabled: boolean
 }
@@ -104,9 +105,9 @@ const EMPTY_TASK: TaskFormValues = {
   gatewayId: '',
   gatewayEndpointId: '',
   prompt: '',
-  cassetteId: '',
-  timingProfileId: '',
-  expectedLatencyMs: '800',
+  datasetRevisionId: '',
+  timingPresetId: '',
+  expectedLatencyMilliseconds: '800',
   expectedLatencyJitter: '0',
   expectedGenerationSpeed: '40',
   expectedGenerationSpeedJitter: '0',
@@ -114,11 +115,12 @@ const EMPTY_TASK: TaskFormValues = {
   turbo: false,
   requestsPerStage: '20',
   warmupRequests: '2',
-  timeoutMs: '120000',
-  baselineRequests: '1',
+  timeoutMilliseconds: '120000',
+  baselineRequests: '100',
+  probeRequestsPerBatch: '1',
   mode: 'manual',
-  cron: '*/30 * * * *',
-  runAt: '',
+  cronExpression: '*/30 * * * *',
+  runTime: '',
   streaming: true,
   enabled: true,
 }
@@ -145,10 +147,10 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     description: '选择测试数据或通用 Prompt，并设定模拟基准延迟与生成速度。',
     fields: [
       'streaming',
-      'cassetteId',
+      'datasetRevisionId',
       'prompt',
-      'timingProfileId',
-      'expectedLatencyMs',
+      'timingPresetId',
+      'expectedLatencyMilliseconds',
       'expectedLatencyJitter',
       'expectedGenerationSpeed',
       'expectedGenerationSpeedJitter',
@@ -158,14 +160,15 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     key: 'load',
     label: '负载',
     title: '负载与基线',
-    description: '控制请求规模，并设置每个请求批次前的基础延迟探测。',
+    description: '控制请求规模，并设置启动基线与后续批次穿插的延迟探测。',
     fields: [
       'concurrency',
       'turbo',
       'requestsPerStage',
       'warmupRequests',
-      'timeoutMs',
+      'timeoutMilliseconds',
       'baselineRequests',
+      'probeRequestsPerBatch',
     ],
   },
   {
@@ -173,7 +176,7 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     label: '调度',
     title: '调度与确认',
     description: '选择任务触发方式与状态，提交前核对关键配置。',
-    fields: ['mode', 'cron', 'runAt', 'enabled'],
+    fields: ['mode', 'cronExpression', 'runTime', 'enabled'],
   },
 ]
 
@@ -182,8 +185,8 @@ interface TaskFormDialogProps {
   readonly task: TestTaskView | null
   readonly template: TestTaskView | null
   readonly gateways: readonly GatewayView[]
-  readonly cassettes: readonly CassetteSummary[]
-  readonly profiles: readonly TimingProfile[]
+  readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly timingPresets: readonly TimingPreset[]
   readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -200,28 +203,42 @@ function toDateTimeLocal(value: string | null): string {
 }
 
 function toFormValues(task: TestTaskView): TaskFormValues {
+  const specification = task.experimentSpecification
   return {
     name: task.name,
     description: task.description ?? '',
-    gatewayId: task.gatewayId,
-    gatewayEndpointId: task.gatewayEndpointId,
-    prompt: task.prompt ?? '',
-    cassetteId: task.cassetteId ?? '',
-    timingProfileId: task.timingProfileId ?? '',
-    expectedLatencyMs: String(task.expectedLatencyMs),
-    expectedLatencyJitter: String(task.expectedLatencyJitter),
-    expectedGenerationSpeed: String(task.expectedGenerationSpeed),
-    expectedGenerationSpeedJitter: String(task.expectedGenerationSpeedJitter),
-    concurrency: String(task.concurrency),
-    turbo: task.turbo,
-    requestsPerStage: String(task.requestsPerStage),
-    warmupRequests: String(task.warmupRequests),
-    timeoutMs: String(task.timeoutMs),
-    baselineRequests: task.baselineRequests > 0 ? '1' : '0',
+    gatewayId: specification.gatewayEndpoint.gatewayId,
+    gatewayEndpointId: specification.gatewayEndpoint.id,
+    prompt: specification.requestConfiguration.prompt ?? '',
+    datasetRevisionId: specification.datasetRevision?.id ?? '',
+    timingPresetId: specification.measurementConfiguration.timingPresetId ?? '',
+    expectedLatencyMilliseconds: String(
+      specification.measurementConfiguration.expectedLatencyMilliseconds,
+    ),
+    expectedLatencyJitter: String(
+      specification.measurementConfiguration.expectedLatencyJitter,
+    ),
+    expectedGenerationSpeed: String(
+      specification.measurementConfiguration.expectedGenerationSpeed,
+    ),
+    expectedGenerationSpeedJitter: String(
+      specification.measurementConfiguration.expectedGenerationSpeedJitter,
+    ),
+    concurrency: String(specification.executionConfiguration.concurrency),
+    turbo: specification.executionConfiguration.turbo,
+    requestsPerStage: String(specification.executionConfiguration.requestsPerStage),
+    warmupRequests: String(specification.executionConfiguration.warmupRequests),
+    timeoutMilliseconds: String(
+      specification.executionConfiguration.timeoutMilliseconds,
+    ),
+    baselineRequests: String(specification.measurementConfiguration.baselineRequests),
+    probeRequestsPerBatch: String(
+      specification.measurementConfiguration.probeRequestsPerBatch,
+    ),
     mode: task.mode === 'once' || task.mode === 'cron' ? task.mode : 'manual',
-    cron: task.cron ?? '*/30 * * * *',
-    runAt: task.mode === 'once' ? toDateTimeLocal(task.nextRunTime) : '',
-    streaming: task.streaming,
+    cronExpression: task.cronExpression ?? '*/30 * * * *',
+    runTime: task.mode === 'once' ? toDateTimeLocal(task.nextRunTime) : '',
+    streaming: specification.requestConfiguration.streaming,
     enabled: task.enabled,
   }
 }
@@ -256,9 +273,20 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   const concurrency = parseInteger(form.concurrency, '并发', 1, 200)
   const requestsPerStage = parseInteger(form.requestsPerStage, '请求数', 1, 20_000)
   const warmupRequests = parseInteger(form.warmupRequests, '预热请求', 0, 2000)
-  const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
-  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '模拟基准延迟', 0, 600_000)
-  const baselineRequests = Number(form.baselineRequests) > 0 ? 1 : 0
+  const timeoutMilliseconds = parseInteger(
+    form.timeoutMilliseconds,
+    '超时',
+    1000,
+    600_000,
+  )
+  const expectedLatencyMilliseconds = parseInteger(
+    form.expectedLatencyMilliseconds,
+    '模拟基准延迟',
+    0,
+    600_000,
+  )
+  const baselineRequests = parseInteger(form.baselineRequests, '启动基线探测', 0, 200)
+  const probeRequestsPerBatch = parseInteger(form.probeRequestsPerBatch, '每批穿插探测', 0, 20)
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
@@ -274,45 +302,54 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
   }
 
-  if (form.mode === 'cron' && form.cron.trim() === '') {
+  if (form.mode === 'cron' && form.cronExpression.trim() === '') {
     throw new Error('定时任务必须填写 cron 表达式')
   }
 
-  let runAt: string | undefined
+  let runTime: string | undefined
   if (form.mode === 'once') {
-    if (form.runAt === '') throw new Error('单次任务必须填写执行时间')
-    const date = new Date(form.runAt)
+    if (form.runTime === '') throw new Error('单次任务必须填写执行时间')
+    const date = new Date(form.runTime)
     if (Number.isNaN(date.getTime())) throw new Error('执行时间格式不正确')
-    runAt = date.toISOString()
+    runTime = date.toISOString()
   }
 
-  const cassetteId = form.cassetteId.trim() || null
-  const timingProfileId = form.timingProfileId.trim() || null
+  const datasetRevisionId = form.datasetRevisionId.trim() || null
+  const timingPresetId = form.timingPresetId.trim() || null
   const prompt = form.prompt.trim() || undefined
   const description = form.description.trim() || undefined
 
   const common = {
     name,
     description,
-    gatewayEndpointId,
-    model: normalizedModel,
-    prompt,
-    cassetteId,
-    timingProfileId,
-    streaming: form.streaming,
-    concurrency,
-    turbo: form.turbo,
-    requestsPerStage,
-    warmupRequests,
-    timeoutMs,
-    expectedLatencyMs,
-    expectedLatencyJitter,
-    expectedGenerationSpeed,
-    expectedGenerationSpeedJitter,
-    baselineRequests,
+    experimentSpecification: {
+      gatewayEndpointId,
+      datasetRevisionId,
+      requestConfiguration: {
+        model: normalizedModel,
+        prompt,
+        streaming: form.streaming,
+      },
+      executionConfiguration: {
+        concurrency,
+        turbo: form.turbo,
+        requestsPerStage,
+        warmupRequests,
+        timeoutMilliseconds,
+      },
+      measurementConfiguration: {
+        timingPresetId,
+        expectedLatencyMilliseconds,
+        expectedLatencyJitter,
+        expectedGenerationSpeed,
+        expectedGenerationSpeedJitter,
+        baselineRequests,
+        probeRequestsPerBatch,
+      },
+    },
     mode: form.mode,
-    cron: form.mode === 'cron' ? form.cron.trim() : '',
-    runAt,
+    cronExpression: form.mode === 'cron' ? form.cronExpression.trim() : undefined,
+    runTime,
     enabled: form.enabled,
   }
 
@@ -332,10 +369,10 @@ function parseJitter(value: string, label: string): number {
 
 function scheduleLabel(values: TaskFormValues): string {
   if (values.mode === 'once') {
-    return values.runAt === '' ? '单次 · 未设置时间' : `单次 · ${values.runAt.replace('T', ' ')}`
+    return values.runTime === '' ? '单次 · 未设置时间' : `单次 · ${values.runTime.replace('T', ' ')}`
   }
   if (values.mode === 'cron') {
-    return `Cron · ${values.cron.trim() || '未填写表达式'}`
+    return `Cron · ${values.cronExpression.trim() || '未填写表达式'}`
   }
   return '手动触发'
 }
@@ -346,8 +383,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     task,
     template,
     gateways,
-    cassettes,
-    profiles,
+    datasetRevisions,
+    timingPresets,
     protocols,
     saving,
     onOpenChange,
@@ -413,8 +450,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     .map((field) => form.getFieldState(field, form.formState).error?.message)
     .filter((message): message is string => message !== undefined)
   const gatewayEndpointId = values.gatewayEndpointId
-  const cassetteId = values.cassetteId
-  const timingProfileId = values.timingProfileId
+  const datasetRevisionId = values.datasetRevisionId
+  const timingPresetId = values.timingPresetId
   const mode = values.mode
   const streaming = values.streaming
   const turbo = values.turbo
@@ -433,26 +470,32 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     : protocolById.get(selectedEndpoint.protocol)
   const labels = measurementLabels(selectedProtocol, streaming)
 
-  const compatibleCassettes = selectedEndpoint === undefined
+  const compatibleDatasetRevisions = selectedEndpoint === undefined
     ? []
-    : cassettes.filter((item) => item.protocol === selectedEndpoint.protocol)
-  const missingCassette = cassetteId !== ''
-    && !compatibleCassettes.some((item) => item.id === cassetteId)
-  const missingProfile = timingProfileId !== ''
-    && !profiles.some((item) => item.id === timingProfileId)
-  const selectedCassette = compatibleCassettes.find((item) => item.id === cassetteId)
-  const selectedProfile = profiles.find((item) => item.id === timingProfileId)
+    : datasetRevisions.filter((item) => item.protocol === selectedEndpoint.protocol)
+  const missingDatasetRevision = datasetRevisionId !== ''
+    && !compatibleDatasetRevisions.some((item) => item.id === datasetRevisionId)
+  const missingTimingPreset = timingPresetId !== ''
+    && !timingPresets.some((item) => item.id === timingPresetId)
+  const selectedDatasetRevision = compatibleDatasetRevisions.find(
+    (item) => item.id === datasetRevisionId,
+  )
+  const selectedTimingPreset = timingPresets.find((item) => item.id === timingPresetId)
 
   useEffect(() => {
     if (!open || formScrollRef.current === null) return
     formScrollRef.current.scrollTop = 0
   }, [open, step])
 
-  const changeProfile = (value: string) => {
-    const selected = profiles.find((item) => item.id === value)
-    form.setValue('timingProfileId', value, { shouldDirty: true, shouldValidate: true })
+  const changeTimingPreset = (value: string) => {
+    const selected = timingPresets.find((item) => item.id === value)
+    form.setValue('timingPresetId', value, { shouldDirty: true, shouldValidate: true })
     if (selected !== undefined) {
-      form.setValue('expectedLatencyMs', String(selected.latencyMs), { shouldDirty: true, shouldValidate: true })
+      form.setValue(
+        'expectedLatencyMilliseconds',
+        String(selected.latencyMilliseconds),
+        { shouldDirty: true, shouldValidate: true },
+      )
       form.setValue('expectedLatencyJitter', String(selected.latencyJitter), { shouldDirty: true, shouldValidate: true })
       form.setValue('expectedGenerationSpeed', String(selected.generationSpeed), { shouldDirty: true, shouldValidate: true })
       form.setValue('expectedGenerationSpeedJitter', String(selected.generationSpeedJitter), { shouldDirty: true, shouldValidate: true })
@@ -468,10 +511,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     if (nextGateway === undefined || nextEndpoint === undefined) return
     form.setValue('gatewayId', nextGateway.id, { shouldDirty: true, shouldValidate: true })
     if (
-      selectedCassette !== undefined
-      && selectedCassette.protocol !== nextEndpoint.protocol
+      selectedDatasetRevision !== undefined
+      && selectedDatasetRevision.protocol !== nextEndpoint.protocol
     ) {
-      form.setValue('cassetteId', '', { shouldDirty: true, shouldValidate: true })
+      form.setValue('datasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
     }
   }
 
@@ -483,7 +526,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       return
     }
     const nextEndpoint = preferredGatewayEndpoint(nextGateway, [
-      selectedCassette?.protocol,
+      selectedDatasetRevision?.protocol,
       selectedEndpoint?.protocol,
     ])
     if (nextEndpoint !== null) changeEndpoint(nextEndpoint.id)
@@ -493,14 +536,14 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
   }
 
-  const changeCassette = (value: string) => {
-    form.setValue('cassetteId', value, { shouldDirty: true, shouldValidate: true })
+  const changeDatasetRevision = (value: string) => {
+    form.setValue('datasetRevisionId', value, { shouldDirty: true, shouldValidate: true })
   }
 
   const changeMode = (value: TaskMode) => {
     form.setValue('mode', value, { shouldDirty: true, shouldValidate: true })
     window.setTimeout(() => {
-      void form.trigger(['cron', 'runAt'])
+      void form.trigger(['cronExpression', 'runTime'])
     }, 0)
   }
 
@@ -685,20 +728,22 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
-                    <Label htmlFor="task-cassette">测试数据</Label>
+                    <Label htmlFor="task-dataset-revision">测试数据</Label>
                     <NativeSelect
-                      id="task-cassette"
-                      value={cassetteId}
-                      onChange={(event) => changeCassette(event.target.value)}
+                      id="task-dataset-revision"
+                      value={datasetRevisionId}
+                      onChange={(event) => changeDatasetRevision(event.target.value)}
                       aria-label="测试数据"
                     >
                       <NativeSelectOption value="">通用 Prompt（协议合成）</NativeSelectOption>
-                      {missingCassette ? (
-                        <NativeSelectOption value={cassetteId}>{cassetteId}（不可用）</NativeSelectOption>
+                      {missingDatasetRevision ? (
+                        <NativeSelectOption value={datasetRevisionId}>
+                          {datasetRevisionId}（不可用）
+                        </NativeSelectOption>
                       ) : null}
-                      {compatibleCassettes.map((item) => (
+                      {compatibleDatasetRevisions.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
+                          {item.datasetName} · v{item.version} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -710,20 +755,22 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
 
                   <Field>
-                    <Label htmlFor="task-profile">时延预设</Label>
+                    <Label htmlFor="task-timing-preset">时延预设</Label>
                     <NativeSelect
-                      id="task-profile"
-                      value={timingProfileId}
-                      onChange={(event) => changeProfile(event.target.value)}
+                      id="task-timing-preset"
+                      value={timingPresetId}
+                      onChange={(event) => changeTimingPreset(event.target.value)}
                       aria-label="时延预设"
                     >
                       <NativeSelectOption value="">自定义</NativeSelectOption>
-                      {missingProfile ? (
-                        <NativeSelectOption value={timingProfileId}>{timingProfileId}（不可用）</NativeSelectOption>
+                      {missingTimingPreset ? (
+                        <NativeSelectOption value={timingPresetId}>
+                          {timingPresetId}（不可用）
+                        </NativeSelectOption>
                       ) : null}
-                      {profiles.map((item) => (
+                      {timingPresets.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
+                          {item.name} · {formatMs(item.latencyMilliseconds)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -731,7 +778,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
                 </div>
 
-                {cassetteId === '' ? (
+                {datasetRevisionId === '' ? (
                   <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="task-prompt">Prompt</Label>
                     <Textarea
@@ -750,26 +797,26 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 ) : (
                   <Alert variant="muted">
                     <AlertDescription>
-                      {selectedCassette === undefined ? (
-                        `当前测试数据「${cassetteId}」不可用，请重新选择。`
+                      {selectedDatasetRevision === undefined ? (
+                        `当前测试数据「${datasetRevisionId}」不可用，请重新选择。`
                       ) : (
                         <div className="space-y-1.5">
                           <div className="font-medium text-foreground">
-                            {selectedCassette.name}
+                            {selectedDatasetRevision.datasetName}
                             <span className="ml-2 font-mono text-ui-2xs text-muted-foreground">
-                              v{selectedCassette.version}
+                              v{selectedDatasetRevision.version}
                             </span>
                           </div>
-                          {selectedCassette.description === null ? null : (
-                            <div>{selectedCassette.description}</div>
+                          {selectedDatasetRevision.description === null ? null : (
+                            <div>{selectedDatasetRevision.description}</div>
                           )}
                           <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
                             <span>
-                              协议 {protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol}
+                              协议 {protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol}
                             </span>
-                            <span>请求 {formatBytes(selectedCassette.requestBytes)}</span>
-                            <span>响应 {formatBytes(selectedCassette.responseBytes)}</span>
-                            <span>{selectedCassette.entryCount} 条请求</span>
+                            <span>请求 {formatBytes(selectedDatasetRevision.requestBytes)}</span>
+                            <span>响应 {formatBytes(selectedDatasetRevision.responseBytes)}</span>
+                            <span>{selectedDatasetRevision.entryCount} 条请求</span>
                           </div>
                         </div>
                       )}
@@ -778,7 +825,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.expectedLatencyMs !== undefined}>
+                  <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
                     <Label htmlFor="task-expected-latency">模拟基准延迟 (ms)</Label>
                     <Input
                       id="task-expected-latency"
@@ -786,12 +833,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={0}
                       max={600000}
                       step="1"
-                      aria-invalid={errors.expectedLatencyMs !== undefined}
-                      {...form.register('expectedLatencyMs', {
+                      aria-invalid={errors.expectedLatencyMilliseconds !== undefined}
+                      {...form.register('expectedLatencyMilliseconds', {
                         validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
                       })}
                     />
-                    <FieldError errors={[errors.expectedLatencyMs]} />
+                    <FieldError errors={[errors.expectedLatencyMilliseconds]} />
                   </Field>
 
                   <Field data-invalid={errors.expectedLatencyJitter !== undefined}>
@@ -860,13 +907,13 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
                 </div>
 
-                {selectedProfile === undefined ? null : (
+                {selectedTimingPreset === undefined ? null : (
                   <Alert variant="muted">
                     <AlertDescription>
-                      预设「{selectedProfile.name}」：模拟基准延迟 {formatMs(selectedProfile.latencyMs)}，模拟基准生成速度{' '}
-                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
-                      {formatPercent(selectedProfile.latencyJitter)}，生成速度抖动{' '}
-                      {formatPercent(selectedProfile.generationSpeedJitter)}。
+                      预设「{selectedTimingPreset.name}」：模拟基准延迟 {formatMs(selectedTimingPreset.latencyMilliseconds)}，模拟基准生成速度{' '}
+                      {formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
+                      {formatPercent(selectedTimingPreset.latencyJitter)}，生成速度抖动{' '}
+                      {formatPercent(selectedTimingPreset.generationSpeedJitter)}。
                     </AlertDescription>
                   </Alert>
                 )}
@@ -955,7 +1002,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     <FieldError errors={[errors.warmupRequests]} />
                   </Field>
 
-                  <Field data-invalid={errors.timeoutMs !== undefined}>
+                  <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
                     <Label htmlFor="task-timeout">超时 (ms)</Label>
                     <Input
                       id="task-timeout"
@@ -963,13 +1010,13 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       min={1000}
                       max={600000}
                       step="1000"
-                      aria-invalid={errors.timeoutMs !== undefined}
-                      {...form.register('timeoutMs', {
+                      aria-invalid={errors.timeoutMilliseconds !== undefined}
+                      {...form.register('timeoutMilliseconds', {
                         validate: (value) => validateInteger(value, '超时', 1000, 600_000),
                       })}
                     />
                     <p className="text-ui-xs text-muted-foreground">单个请求的连接与响应超时时间。</p>
-                    <FieldError errors={[errors.timeoutMs]} />
+                    <FieldError errors={[errors.timeoutMilliseconds]} />
                   </Field>
                 </div>
 
@@ -980,28 +1027,45 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       使用当前协议路径与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
                     </p>
                   </div>
-                  <Field>
-                    <Label>批次开始前探测</Label>
-                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
-                      <Switch
-                        checked={Number(values.baselineRequests) > 0}
-                        onCheckedChange={(checked) => form.setValue(
-                          'baselineRequests',
-                          checked === true ? '1' : '0',
-                          { shouldDirty: true },
-                        )}
-                        aria-label="批次开始前执行基础探测"
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field data-invalid={errors.baselineRequests !== undefined}>
+                      <Label htmlFor="task-baseline-requests">启动基线探测</Label>
+                      <Input
+                        id="task-baseline-requests"
+                        type="number"
+                        min={0}
+                        max={200}
+                        step="1"
+                        aria-invalid={errors.baselineRequests !== undefined}
+                        {...form.register('baselineRequests', {
+                          validate: (value) => validateInteger(value, '启动基线探测', 0, 200),
+                        })}
                       />
-                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {Number(values.baselineRequests) > 0
-                          ? '批次开始前探测一次'
-                          : '不执行基础探测'}
-                      </span>
-                    </div>
-                    <p className="text-ui-xs text-muted-foreground">
-                      每个预热或正式批次开始前发送一次最小探测，并用本次 RTT 校正该批请求。
-                    </p>
-                  </Field>
+                      <p className="text-ui-xs text-muted-foreground">
+                        每次任务启动或每个负载阶段开始时先执行；推荐 100 次，低于 100 次会降低归因可信度。
+                      </p>
+                      <FieldError errors={[errors.baselineRequests]} />
+                    </Field>
+
+                    <Field data-invalid={errors.probeRequestsPerBatch !== undefined}>
+                      <Label htmlFor="task-batch-probes">每批穿插探测</Label>
+                      <Input
+                        id="task-batch-probes"
+                        type="number"
+                        min={0}
+                        max={20}
+                        step="1"
+                        aria-invalid={errors.probeRequestsPerBatch !== undefined}
+                        {...form.register('probeRequestsPerBatch', {
+                          validate: (value) => validateInteger(value, '每批穿插探测', 0, 20),
+                        })}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">
+                        启动基线达标后，每个后续并发批次开始前追加；默认 1 次，0 表示不穿插。
+                      </p>
+                      <FieldError errors={[errors.probeRequestsPerBatch]} />
+                    </Field>
+                  </div>
                 </div>
               </div>
 
@@ -1025,13 +1089,13 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
 
                   {mode === 'once' ? (
-                    <Field data-invalid={errors.runAt !== undefined}>
+                    <Field data-invalid={errors.runTime !== undefined}>
                       <Label htmlFor="task-run-at">执行时间</Label>
                       <Input
                         id="task-run-at"
                         type="datetime-local"
-                        aria-invalid={errors.runAt !== undefined}
-                        {...form.register('runAt', {
+                        aria-invalid={errors.runTime !== undefined}
+                        {...form.register('runTime', {
                           validate: (value) => (
                             form.getValues('mode') !== 'once'
                               || value !== ''
@@ -1039,10 +1103,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                           ),
                         })}
                       />
-                      <FieldError errors={[errors.runAt]} />
+                      <FieldError errors={[errors.runTime]} />
                     </Field>
                   ) : mode === 'cron' ? (
-                    <Field data-invalid={errors.cron !== undefined}>
+                    <Field data-invalid={errors.cronExpression !== undefined}>
                       <Label htmlFor="task-cron">Cron 表达式</Label>
                       <Input
                         id="task-cron"
@@ -1050,8 +1114,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         maxLength={120}
                         className="font-mono"
                         placeholder="*/30 * * * *"
-                        aria-invalid={errors.cron !== undefined}
-                        {...form.register('cron', {
+                        aria-invalid={errors.cronExpression !== undefined}
+                        {...form.register('cronExpression', {
                           validate: (value) => (
                             form.getValues('mode') !== 'cron'
                               || value.trim() !== ''
@@ -1060,7 +1124,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         })}
                       />
                       <p className="text-ui-xs text-muted-foreground">使用 5 段 cron 表达式，例如 */30 * * * *。</p>
-                      <FieldError errors={[errors.cron]} />
+                      <FieldError errors={[errors.cronExpression]} />
                     </Field>
                   ) : (
                     <Alert variant="muted">
@@ -1105,20 +1169,20 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
                     <ExperimentSummaryGroup title="模拟内容">
                       <ExperimentSummaryRow label="请求内容">
-                        {cassetteId === ''
+                        {datasetRevisionId === ''
                           ? '通用 Prompt'
-                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol} v${selectedCassette.version}`}`}
+                          : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="响应方式">
                         {streaming ? 'SSE 流式' : 'JSON 非流式'}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="时延预设">
-                        {selectedProfile?.name ?? '自定义'}
+                        {selectedTimingPreset?.name ?? '自定义'}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="基准延迟">
-                        {values.expectedLatencyMs.trim() === ''
+                        {values.expectedLatencyMilliseconds.trim() === ''
                           ? '-'
-                          : formatMs(Number(values.expectedLatencyMs))}
+                          : formatMs(Number(values.expectedLatencyMilliseconds))}
                         {' ± '}
                         {values.expectedLatencyJitter.trim() === ''
                           ? '-'
@@ -1147,12 +1211,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       <ExperimentSummaryRow label="预热与超时">
                         预热 {values.warmupRequests.trim() === '' ? '-' : values.warmupRequests}
                         {' · '}
-                        {values.timeoutMs || '-'} ms
+                        {values.timeoutMilliseconds || '-'} ms
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="基础探测">
-                        {Number(values.baselineRequests) > 0
-                          ? '批次开始前探测一次'
-                          : '不执行基线探测'}
+                        启动基线 {values.baselineRequests || '-'} 次 · 每批穿插{' '}
+                        {values.probeRequestsPerBatch || '-'} 次
                       </ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 

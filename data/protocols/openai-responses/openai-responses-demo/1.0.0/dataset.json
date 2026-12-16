@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "name": "openai-responses-demo",
+  "title": "OpenAI Responses 样例",
+  "description": "OpenAI Responses API 的基础录制，使用 input/output usage，覆盖流式合成与网关转发观测。",
+  "protocol": "openai-responses",
+  "version": "1.0.0",
+  "tags": [
+    "openai",
+    "responses",
+    "demo"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "model": "gpt-mimicai-demo",
+          "stream": true,
+          "input": "Explain response latency in one sentence."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_mimic_1",
+          "object": "response",
+          "status": "completed",
+          "model": "gpt-mimicai-demo",
+          "output_text": "Response latency is the time between sending a request and receiving the first meaningful response.",
+          "output": [
+            {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Response latency is the time between sending a request and receiving the first meaningful response."
+                }
+              ]
+            }
+          ],
+          "usage": {
+            "input_tokens": 14,
+            "output_tokens": 18,
+            "total_tokens": 32
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 390,
+        "totalDurationMilliseconds": 1120
+      },
+      "tags": [
+        "demo",
+        "stream"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "model": "gpt-mimicai-demo",
+          "stream": false,
+          "input": "List the two inputs needed to calculate generation speed."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_mimic_2",
+          "object": "response",
+          "status": "completed",
+          "model": "gpt-mimicai-demo",
+          "output_text": "Use the generated output token count and divide it by the generation duration in seconds.",
+          "output": [
+            {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Use the generated output token count and divide it by the generation duration in seconds."
+                }
+              ]
+            }
+          ],
+          "usage": {
+            "input_tokens": 16,
+            "output_tokens": 19,
+            "total_tokens": 35
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 410,
+        "totalDurationMilliseconds": 1200
+      },
+      "tags": [
+        "demo",
+        "non-stream"
+      ]
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteCassetteData, DeleteCassetteErrors, DeleteCassetteResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingProfileData, DeleteTimingProfileErrors, DeleteTimingProfileResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetCassetteData, GetCassetteEntryData, GetCassetteEntryErrors, GetCassetteEntryResponses, GetCassetteErrors, GetCassetteResponses, GetCassetteStatsData, GetCassetteStatsErrors, GetCassetteStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportCassetteData, ImportCassetteErrors, ImportCassetteResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListCassetteData, ListCassetteErrors, ListCassetteResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingProfileData, ListTimingProfileErrors, ListTimingProfileResponses, QueryCassetteEntryData, QueryCassetteEntryErrors, QueryCassetteEntryResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingProfileData, UpsertTimingProfileErrors, UpsertTimingProfileResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingPresetData, DeleteTimingPresetErrors, DeleteTimingPresetResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetDatasetRevisionData, GetDatasetRevisionEntryData, GetDatasetRevisionEntryErrors, GetDatasetRevisionEntryResponses, GetDatasetRevisionErrors, GetDatasetRevisionResponses, GetDatasetRevisionStatsData, GetDatasetRevisionStatsErrors, GetDatasetRevisionStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportDatasetRevisionData, ImportDatasetRevisionErrors, ImportDatasetRevisionResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListDatasetRevisionData, ListDatasetRevisionErrors, ListDatasetRevisionResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingPresetData, ListTimingPresetErrors, ListTimingPresetResponses, QueryDatasetRevisionEntryData, QueryDatasetRevisionEntryErrors, QueryDatasetRevisionEntryResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingPresetData, UpsertTimingPresetErrors, UpsertTimingPresetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -19,26 +19,26 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * Cassette 列表
+ * 数据集版本列表
  *
- * Cassette 列表
+ * 返回每个数据集的最新不可变版本。
  */
-export const listCassette = <ThrowOnError extends boolean = false>(options?: Options<ListCassetteData, ThrowOnError>) => (options?.client ?? client).post<ListCassetteResponses, ListCassetteErrors, ThrowOnError>({ url: '/cassette/list', ...options });
+export const listDatasetRevision = <ThrowOnError extends boolean = false>(options?: Options<ListDatasetRevisionData, ThrowOnError>) => (options?.client ?? client).post<ListDatasetRevisionResponses, ListDatasetRevisionErrors, ThrowOnError>({ url: '/dataset/revision/list', ...options });
 
 /**
- * Cassette 统计
+ * 数据集版本统计
  *
- * 返回已保存的 Cassette、条目和会话数量快照。
+ * 返回已保存的数据集、最新数据版本、条目和会话数量快照。
  */
-export const getCassetteStats = <ThrowOnError extends boolean = false>(options?: Options<GetCassetteStatsData, ThrowOnError>) => (options?.client ?? client).post<GetCassetteStatsResponses, GetCassetteStatsErrors, ThrowOnError>({ url: '/cassette/stats/get', ...options });
+export const getDatasetRevisionStats = <ThrowOnError extends boolean = false>(options?: Options<GetDatasetRevisionStatsData, ThrowOnError>) => (options?.client ?? client).post<GetDatasetRevisionStatsResponses, GetDatasetRevisionStatsErrors, ThrowOnError>({ url: '/dataset/revision/stats/get', ...options });
 
 /**
- * 导入 Cassette
+ * 导入数据集版本
  *
- * 导入完整 Cassette 聚合。目标名称已存在时必须显式传 replace=true；条目既可以是完整 entry，也可以是按 requestId 合并的 request/response 原始事件。
+ * 导入不可变的数据版本。数据集已存在时必须显式传 replace=true。
  */
-export const importCassette = <ThrowOnError extends boolean = false>(options: Options<ImportCassetteData, ThrowOnError>) => (options.client ?? client).post<ImportCassetteResponses, ImportCassetteErrors, ThrowOnError>({
-    url: '/cassette/import',
+export const importDatasetRevision = <ThrowOnError extends boolean = false>(options: Options<ImportDatasetRevisionData, ThrowOnError>) => (options.client ?? client).post<ImportDatasetRevisionResponses, ImportDatasetRevisionErrors, ThrowOnError>({
+    url: '/dataset/revision/import',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -47,19 +47,19 @@ export const importCassette = <ThrowOnError extends boolean = false>(options: Op
 });
 
 /**
- * Cassette 详情
+ * 数据集版本详情
  *
- * Cassette 详情
+ * 数据集版本详情
  */
-export const getCassette = <ThrowOnError extends boolean = false>(options: Options<GetCassetteData, ThrowOnError>) => (options.client ?? client).post<GetCassetteResponses, GetCassetteErrors, ThrowOnError>({ url: '/cassette/get/{cassetteName}', ...options });
+export const getDatasetRevision = <ThrowOnError extends boolean = false>(options: Options<GetDatasetRevisionData, ThrowOnError>) => (options.client ?? client).post<GetDatasetRevisionResponses, GetDatasetRevisionErrors, ThrowOnError>({ url: '/dataset/revision/get/{datasetRevisionId}', ...options });
 
 /**
- * Cassette 条目分页查询
+ * 数据集版本条目分页查询
  *
- * Cassette 条目分页查询
+ * 数据集版本条目分页查询
  */
-export const queryCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<QueryCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<QueryCassetteEntryResponses, QueryCassetteEntryErrors, ThrowOnError>({
-    url: '/cassette/entry/query/{cassetteName}',
+export const queryDatasetRevisionEntry = <ThrowOnError extends boolean = false>(options: Options<QueryDatasetRevisionEntryData, ThrowOnError>) => (options.client ?? client).post<QueryDatasetRevisionEntryResponses, QueryDatasetRevisionEntryErrors, ThrowOnError>({
+    url: '/dataset/revision/entry/query/{datasetRevisionId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -68,18 +68,11 @@ export const queryCassetteEntry = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Cassette 条目详情
+ * 数据集条目详情
  *
- * Cassette 条目详情
+ * 数据集条目详情
  */
-export const getCassetteEntry = <ThrowOnError extends boolean = false>(options: Options<GetCassetteEntryData, ThrowOnError>) => (options.client ?? client).post<GetCassetteEntryResponses, GetCassetteEntryErrors, ThrowOnError>({ url: '/cassette/entry/get/{entryId}', ...options });
-
-/**
- * 删除 Cassette
- *
- * 删除 Cassette
- */
-export const deleteCassette = <ThrowOnError extends boolean = false>(options: Options<DeleteCassetteData, ThrowOnError>) => (options.client ?? client).post<DeleteCassetteResponses, DeleteCassetteErrors, ThrowOnError>({ url: '/cassette/delete/{cassetteName}', ...options });
+export const getDatasetRevisionEntry = <ThrowOnError extends boolean = false>(options: Options<GetDatasetRevisionEntryData, ThrowOnError>) => (options.client ?? client).post<GetDatasetRevisionEntryResponses, GetDatasetRevisionEntryErrors, ThrowOnError>({ url: '/dataset/revision/entry/get/{entryId}', ...options });
 
 /**
  * 测试数据列表
@@ -254,15 +247,15 @@ export const sampleMonitor = <ThrowOnError extends boolean = false>(options: Opt
  *
  * 时延预设列表
  */
-export const listTimingProfile = <ThrowOnError extends boolean = false>(options?: Options<ListTimingProfileData, ThrowOnError>) => (options?.client ?? client).post<ListTimingProfileResponses, ListTimingProfileErrors, ThrowOnError>({ url: '/timing/profile/list', ...options });
+export const listTimingPreset = <ThrowOnError extends boolean = false>(options?: Options<ListTimingPresetData, ThrowOnError>) => (options?.client ?? client).post<ListTimingPresetResponses, ListTimingPresetErrors, ThrowOnError>({ url: '/timing/preset/list', ...options });
 
 /**
  * 创建或更新时延预设
  *
  * 创建或更新时延预设
  */
-export const upsertTimingProfile = <ThrowOnError extends boolean = false>(options: Options<UpsertTimingProfileData, ThrowOnError>) => (options.client ?? client).post<UpsertTimingProfileResponses, UpsertTimingProfileErrors, ThrowOnError>({
-    url: '/timing/profile/upsert/{profileName}',
+export const upsertTimingPreset = <ThrowOnError extends boolean = false>(options: Options<UpsertTimingPresetData, ThrowOnError>) => (options.client ?? client).post<UpsertTimingPresetResponses, UpsertTimingPresetErrors, ThrowOnError>({
+    url: '/timing/preset/upsert/{timingPresetName}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -275,7 +268,7 @@ export const upsertTimingProfile = <ThrowOnError extends boolean = false>(option
  *
  * 删除时延预设
  */
-export const deleteTimingProfile = <ThrowOnError extends boolean = false>(options: Options<DeleteTimingProfileData, ThrowOnError>) => (options.client ?? client).post<DeleteTimingProfileResponses, DeleteTimingProfileErrors, ThrowOnError>({ url: '/timing/profile/delete/{profileName}', ...options });
+export const deleteTimingPreset = <ThrowOnError extends boolean = false>(options: Options<DeleteTimingPresetData, ThrowOnError>) => (options.client ?? client).post<DeleteTimingPresetResponses, DeleteTimingPresetErrors, ThrowOnError>({ url: '/timing/preset/delete/{timingPresetName}', ...options });
 
 /**
  * 支持的协议列表

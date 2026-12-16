@@ -63,7 +63,7 @@ function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons
   const values: number[] = []
   for (const observation of baseline) {
     observationIssues(observation, reasons)
-    if (!observation.ok) {
+    if (!observation.succeeded) {
       reasons.add({
         code: 'BASELINE_OBSERVATION_FAILED',
         severity: 'error',
@@ -81,11 +81,11 @@ function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons
     }
     if (
       !hasErrorIssue(observation)
-      && observation.totalDurationMs !== null
-      && Number.isFinite(observation.totalDurationMs)
-      && observation.totalDurationMs >= 0
+      && observation.totalDurationMilliseconds !== null
+      && Number.isFinite(observation.totalDurationMilliseconds)
+      && observation.totalDurationMilliseconds >= 0
     ) {
-      values.push(observation.totalDurationMs)
+      values.push(observation.totalDurationMilliseconds)
     }
   }
   return values
@@ -103,7 +103,7 @@ function usableFormalObservations(formal: readonly FormalObservation[], reasons:
       })
       continue
     }
-    if (!observation.ok || hasErrorIssue(observation)) continue
+    if (!observation.succeeded || hasErrorIssue(observation)) continue
     values.push(observation)
   }
   return values
@@ -130,15 +130,15 @@ function createDurationEstimate(input: DurationEstimateInput): DurationEstimate 
   }
   const interval = meanConfidenceInterval(summary.mean, components)
   return {
-    estimateMs: summary.mean,
-    lowerMs: interval?.lower ?? null,
-    upperMs: interval?.upper ?? null,
-    standardErrorMs: interval?.standardError ?? null,
+    estimateMilliseconds: summary.mean,
+    lowerMilliseconds: interval?.lower ?? null,
+    upperMilliseconds: interval?.upper ?? null,
+    standardErrorMilliseconds: interval?.standardError ?? null,
     confidenceLevel: CONFIDENCE_LEVEL,
     sampleSize: summary.count,
     baselineSampleSize: baselineSummary.count,
-    baselineMeanMs: input.baselineMean,
-    baselineDispersionMs: baselineSummary.sampleStandardDeviation,
+    baselineMeanMilliseconds: input.baselineMean,
+    baselineDispersionMilliseconds: baselineSummary.sampleStandardDeviation,
     degreesOfFreedom: interval?.degreesOfFreedom ?? null,
   }
 }
@@ -203,8 +203,8 @@ function validityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
 export function attributeMeasurement(input: AttributionInput): AttributionResult {
   const policy = input.policy ?? DEFAULT_ATTRIBUTION_POLICY
   const reasons = createReasonCollector()
-  const formalSuccessful = input.formal.filter((observation) => observation.ok)
-  const baselineSuccessful = input.baseline.filter((observation) => observation.ok)
+  const formalSuccessful = input.formal.filter((observation) => observation.succeeded)
+  const baselineSuccessful = input.baseline.filter((observation) => observation.succeeded)
 
   for (const issue of input.instrumentIssues ?? []) {
     reasons.add(issue)
@@ -231,15 +231,15 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
   const baselineSummary = summarizeSamples(baselineValues)
   const baselineMean = baselineSummary.mean
   const latencyCandidates = formalValues.filter((observation): observation is FormalObservation & {
-    readonly observedLatencyMs: number
-    readonly plannedLatencyMs: number
+    readonly observedLatencyMilliseconds: number
+    readonly plannedLatencyMilliseconds: number
   } => (
-    observation.observedLatencyMs !== null
-    && observation.plannedLatencyMs !== null
-    && Number.isFinite(observation.observedLatencyMs)
-    && Number.isFinite(observation.plannedLatencyMs)
-    && observation.observedLatencyMs >= 0
-    && observation.plannedLatencyMs >= 0
+    observation.observedLatencyMilliseconds !== null
+    && observation.plannedLatencyMilliseconds !== null
+    && Number.isFinite(observation.observedLatencyMilliseconds)
+    && Number.isFinite(observation.plannedLatencyMilliseconds)
+    && observation.observedLatencyMilliseconds >= 0
+    && observation.plannedLatencyMilliseconds >= 0
   ))
 
   if (latencyCandidates.length < policy.minimumFormalSamples) {
@@ -253,8 +253,8 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
   const latencyResiduals = baselineMean === null
     ? []
     : latencyCandidates.map((observation) => (
-        observation.observedLatencyMs
-        - observation.plannedLatencyMs
+        observation.observedLatencyMilliseconds
+        - observation.plannedLatencyMilliseconds
         - baselineMean
       ))
 
@@ -284,7 +284,7 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
     validity: validityOf(validityReasons),
     validityReasons,
     methodologyVersion: policy.version,
-    computedAt: input.computedAt ?? new Date().toISOString(),
+    computedTime: input.computedTime ?? new Date().toISOString(),
     counts: {
       formalTotal: input.formal.length,
       formalSuccessful: formalSuccessful.length,

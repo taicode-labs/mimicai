@@ -1,14 +1,14 @@
 import { normalizeUsage } from '@helpers/usage'
-import { UsageSchema } from '@modules/cassette/schema'
+import { UsageSchema } from '@modules/dataset-revision/schema'
 import { requireProtocolAdapter } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
 describe('protocol response usage', () => {
-  it('normalizes legacy cassette usage without exposing token fields', () => {
+  it('normalizes protocol-neutral unit fields without exposing token fields', () => {
     expect(UsageSchema.parse({
-      inputTokens: 2,
-      outputTokens: 3,
-      totalTokens: 5,
+      inputUnits: 2,
+      outputUnits: 3,
+      totalUnits: 5,
     })).toEqual({
       inputUnits: 2,
       outputUnits: 3,
@@ -16,8 +16,8 @@ describe('protocol response usage', () => {
     })
 
     expect(normalizeUsage({
-      inputTokens: 4,
-      outputTokens: 6,
+      inputUnits: 4,
+      outputUnits: 6,
     })).toEqual({
       inputUnits: 4,
       outputUnits: 6,
@@ -32,6 +32,12 @@ describe('protocol response usage', () => {
       outputUnits: 8,
       totalUnits: 15,
     })
+
+    expect(normalizeUsage({
+      inputTokens: 2,
+      outputTokens: 3,
+      totalTokens: 5,
+    })).toBeNull()
   })
 
   it('counts Anthropic cache creation and cache reads as input tokens', () => {

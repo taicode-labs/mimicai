@@ -1,13 +1,13 @@
-import { CassetteSummarySchema } from '@modules/cassette/schema'
+import { DatasetRevisionSummarySchema } from '@modules/dataset-revision/schema'
 import { defineRouter, listResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
   DatasetInstallBodySchema,
   DatasetRefreshResponseSchema,
-  DatasetSourceSchema,
   DatasetUploadBodySchema,
   DatasetViewSchema,
+  OfficialDatasetSourceSchema,
 } from './schema'
 import { datasetService } from './service'
 
@@ -45,7 +45,7 @@ export const datasetRoutes = [
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
-    response: DatasetSourceSchema,
+    response: OfficialDatasetSourceSchema,
     handler(_request, ctx) {
       return ctx.services.dataset.source()
     },
@@ -79,7 +79,7 @@ export const datasetRoutes = [
       params: DatasetInstallParamsSchema,
       body: DatasetInstallBodySchema,
     },
-    response: CassetteSummarySchema,
+    response: DatasetRevisionSummarySchema,
     async handler(request, ctx) {
       return ctx.services.dataset.install(request.params.datasetId, request.body)
     },
@@ -95,7 +95,7 @@ export const datasetRoutes = [
     access: 'public',
     uses: [datasetService] as const,
     request: { body: DatasetUploadBodySchema },
-    response: CassetteSummarySchema,
+    response: DatasetRevisionSummarySchema,
     async handler(request, ctx) {
       return ctx.services.dataset.upload(request.body)
     },

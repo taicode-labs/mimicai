@@ -37,6 +37,7 @@ import type {
 export const anthropicMessagesProtocol: ProtocolDescriptor = {
   id: 'anthropic-messages',
   title: 'Anthropic Messages',
+  iconKey: 'anthropic',
   description: 'Anthropic Messages API，包含流式 SSE 与 input/output usage。',
   requestPaths: ['/v1/messages'],
   endpointPathTemplate: '/v1/messages',

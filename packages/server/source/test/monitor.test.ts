@@ -1,11 +1,13 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import type { Prisma } from '@prisma/generated/client'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
-import { observationFixture } from './support/observation-fixtures'
+import {
+  createObservationFixtures,
+  observationFixture,
+} from './support/observation-fixtures'
 
 interface MonitorDetailResponse {
   data: {
@@ -20,16 +22,16 @@ interface MonitorDetailResponse {
       successRate: number
       baselineCount: number
       baselineSuccess: number
-      baselineP50Ms: number | null
+      baselineP50Milliseconds: number | null
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
         methodologyVersion: string | null
         gatewayLatency: {
           sampleSize: number
-          averageMs: number | null
-          p50Ms: number | null
-          p95Ms: number | null
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
         }
         generationSpeedLoss: {
           sampleSize: number
@@ -45,9 +47,9 @@ interface MonitorDetailResponse {
         }
         plan: {
           sampleSize: number
-          latencyAvgMs: number | null
-          generationSpeedAvg: number | null
-          throughputSpeedAvg: number | null
+          latencyAverageMilliseconds: number | null
+          generationSpeedAverage: number | null
+          throughputSpeedAverage: number | null
         }
         units: Array<{
           result: {
@@ -59,8 +61,8 @@ interface MonitorDetailResponse {
               baselineUsable: number
             }
             gatewayLatency: {
-              estimateMs: number
-              baselineMeanMs: number | null
+              estimateMilliseconds: number
+              baselineMeanMilliseconds: number | null
               sampleSize: number
               baselineSampleSize: number
             } | null
@@ -74,7 +76,7 @@ interface MonitorDetailResponse {
     }
     buckets: Array<{
       total: number
-      baselineP50Ms: number | null
+      baselineP50Milliseconds: number | null
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         gatewayLatency: {
@@ -83,21 +85,21 @@ interface MonitorDetailResponse {
       }
     }>
     errors: Array<{ code: string; count: number }>
-    samples: Array<{
-      kind: 'baseline' | 'test'
+    monitorSamples: Array<{
+      phase: 'monitor'
       sequence: number
       scheduledTime: string
-      ok: boolean
-      latencyMs: number | null
-      totalDurationMs: number
+      succeeded: boolean
+      latencyMilliseconds: number | null
+      totalDurationMilliseconds: number
       attribution: {
-        gatewayLatencyMs: number | null
+        gatewayLatencyMilliseconds: number | null
         validity: 'valid' | 'degraded' | 'invalid'
       } | null
       outputUnits: number | null
       details: Record<string, unknown> | null
     }>
-    baselineSamples: Array<{ kind: 'baseline'; sequence: number }>
+    baselineSamples: Array<{ phase: 'baseline'; sequence: number }>
   }
 }
 
@@ -184,17 +186,62 @@ interface SampleInput {
   monitorId: string
   sequence: number
   startedTime: Date
-  ok?: boolean
-  latencyMs?: number | null
-  totalMs?: number
+  succeeded?: boolean
+  latencyMilliseconds?: number | null
+  totalDurationMilliseconds?: number
   errorCode?: string | null
+  stage?: 'manual' | 'scheduled'
+}
+
+interface MonitorSpecificationOptions {
+  model?: string
+  prompt?: string
+  datasetRevisionId?: string
+  timingPresetId?: string
+  expectedLatencyMilliseconds?: number
+  expectedGenerationSpeed?: number
+  baselineRequests?: number
+  probeRequestsPerBatch?: number
+}
+
+function monitorCreatePayload(name: string, gatewayEndpointId: string, options: MonitorSpecificationOptions = {}): Record<string, unknown> {
+  return {
+    name,
+    experimentSpecification: {
+      gatewayEndpointId,
+      ...(options.datasetRevisionId === undefined
+        ? {}
+        : { datasetRevisionId: options.datasetRevisionId }),
+      requestConfiguration: {
+        model: options.model ?? 'mimicai-demo',
+        ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
+      },
+      measurementConfiguration: {
+        ...(options.timingPresetId === undefined
+          ? {}
+          : { timingPresetId: options.timingPresetId }),
+        ...(options.expectedLatencyMilliseconds === undefined
+          ? {}
+          : { expectedLatencyMilliseconds: options.expectedLatencyMilliseconds }),
+        ...(options.expectedGenerationSpeed === undefined
+          ? {}
+          : { expectedGenerationSpeed: options.expectedGenerationSpeed }),
+        ...(options.baselineRequests === undefined
+          ? {}
+          : { baselineRequests: options.baselineRequests }),
+        ...(options.probeRequestsPerBatch === undefined
+          ? {}
+          : { probeRequestsPerBatch: options.probeRequestsPerBatch }),
+      },
+    },
+  }
 }
 
 function observationContext(input: SampleInput) {
   return {
     phase: 'monitor',
     batchId: `monitor-batch-${input.sequence}`,
-    stage: 'manual',
+    stage: input.stage ?? 'manual',
     concurrency: 1,
     connectionMode: 'shared-agent',
     protocol: 'openai-chat',
@@ -211,18 +258,18 @@ const monitoredPlan = {
   streaming: true,
   associationValid: true,
   timing: {
-    latencyMs: 25,
+    latencyMilliseconds: 25,
     generationSpeed: 20,
-    generationDurationMs: 500,
-    totalDurationMs: 525,
+    generationDurationMilliseconds: 500,
+    totalDurationMilliseconds: 525,
     inputUnits: 0,
     outputUnits: 10,
   },
 } as const
 
-function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Prisma.ObservationCreateManyInput {
-  const ok = input.ok ?? true
-  const totalMs = input.totalMs ?? input.latencyMs ?? 100
+function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): ReturnType<typeof observationFixture> {
+  const succeeded = input.succeeded ?? true
+  const totalDurationMilliseconds = input.totalDurationMilliseconds ?? input.latencyMilliseconds ?? 100
   const context = observationContext(input)
   return observationFixture({
     requestId: `monitor:${input.monitorId}:${phase}:${input.sequence}`,
@@ -234,36 +281,41 @@ function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Pr
     scheduledTime: input.startedTime,
     context,
     startedTime: input.startedTime,
-    finishedTime: new Date(input.startedTime.getTime() + totalMs),
+    finishedTime: new Date(input.startedTime.getTime() + totalDurationMilliseconds),
     requestBytes: 128,
     responseBytes: 64,
-    statusCode: ok ? 200 : 500,
-    ok,
-    latencyMs: input.latencyMs ?? 100,
-    totalDurationMs: totalMs,
-    errorCode: input.errorCode ?? (ok ? null : 'HTTP_500'),
+    statusCode: succeeded ? 200 : 500,
+    succeeded,
+    latencyMilliseconds: input.latencyMilliseconds ?? 100,
+    totalDurationMilliseconds: totalDurationMilliseconds,
+    errorCode: input.errorCode ?? (succeeded ? null : 'HTTP_500'),
     plan: phase === 'Monitor' ? monitoredPlan : null,
   })
 }
 
 function baselineSampleData(
   input: SampleInput,
-): Prisma.ObservationCreateManyInput {
+): ReturnType<typeof observationFixture> {
   return commonSampleData(input, 'Baseline')
 }
 
 function testSampleData(
   input: SampleInput,
-): Prisma.ObservationCreateManyInput {
+): ReturnType<typeof observationFixture> {
   const sample = commonSampleData(input, 'Monitor')
-  const ok = sample.ok
+  const ok = sample.succeeded
   return {
     ...sample,
-    inputUnits: ok ? 0 : null,
-    outputUnits: ok ? 10 : null,
-    generationDurationMs: ok ? 500 : null,
-    generationSpeed: ok ? 15 : null,
-    throughputSpeed: ok ? 12 : null,
+    usage: ok
+      ? {
+          create: {
+            inputUnits: 0,
+            outputUnits: 10,
+            generationSpeed: 15,
+            throughputSpeed: 12,
+          },
+        }
+      : undefined,
   }
 }
 
@@ -326,7 +378,7 @@ describe('realtime gateway monitors', () => {
   })
 
   it('validates monitor configuration and protects referenced gateways', async () => {
-    const [revision, profile] = await Promise.all([
+    const [revision, timingPreset] = await Promise.all([
       testApp.stores.database.datasetRevision.findFirstOrThrow({
         where: { dataset: { name: 'openai-chat-agent-cache' } },
         orderBy: { revisionNumber: 'desc' },
@@ -337,32 +389,37 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '核心网关实时监控',
+        ...monitorCreatePayload('核心网关实时监控', openaiEndpointId, {
+          datasetRevisionId: revision.id,
+          timingPresetId: timingPreset.id,
+          baselineRequests: 1,
+        }),
         description: '最近七天持续观测',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        cassetteId: revision.id,
-        timingProfileId: profile.id,
-        intervalMs: 60_000,
+        intervalMilliseconds: 60_000,
         windowDays: 7,
-        baselineRequests: 1,
       },
     })
     expect(created.statusCode).toBe(200)
-    const monitor = created.json<{ data: { id: string; protocol: string; path: string } }>().data
+    const monitor = created.json<{
+      data: {
+        id: string
+        experimentSpecification: {
+          gatewayEndpoint: { protocol: string }
+          resolvedPath: string
+        }
+      }
+    }>().data
     expect(monitor).toMatchObject({
-      protocol: 'openai-chat',
-      path: '/v1/chat/completions',
+      experimentSpecification: {
+        gatewayEndpoint: { protocol: 'openai-chat' },
+        resolvedPath: '/v1/chat/completions',
+      },
     })
 
     const duplicate = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
-      payload: {
-        name: '核心网关实时监控',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-      },
+      payload: monitorCreatePayload('核心网关实时监控', openaiEndpointId),
     })
     expect(duplicate.statusCode).toBe(400)
     expect(duplicate.body).toContain('MONITOR_NAME_EXISTS')
@@ -370,28 +427,22 @@ describe('realtime gateway monitors', () => {
     const mismatch = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
-      payload: {
-        name: '协议不一致',
-        gatewayEndpointId: anthropicEndpointId,
-        cassetteId: revision.id,
-        model: 'mimicai-demo',
-      },
+      payload: monitorCreatePayload('协议不一致', anthropicEndpointId, {
+        datasetRevisionId: revision.id,
+      }),
     })
     expect(mismatch.statusCode).toBe(400)
-    expect(mismatch.body).toContain('PROTOCOL_CASSETTE_MISMATCH')
+    expect(mismatch.body).toContain('PROTOCOL_DATASET_REVISION_MISMATCH')
 
-    const missingProfile = await testApp.app.inject({
+    const missingPreset = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
-      payload: {
-        name: '缺失时延预设',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        timingProfileId: 'missing-profile',
-      },
+      payload: monitorCreatePayload('缺失时延预设', openaiEndpointId, {
+        timingPresetId: 'missing-timing-preset',
+      }),
     })
-    expect(missingProfile.statusCode).toBe(400)
-    expect(missingProfile.body).toContain('TIMING_PROFILE_NOT_FOUND')
+    expect(missingPreset.statusCode).toBe(400)
+    expect(missingPreset.body).toContain('TIMING_PRESET_NOT_FOUND')
 
     const gatewayList = await testApp.app.inject({
       method: 'POST',
@@ -427,9 +478,10 @@ describe('realtime gateway monitors', () => {
         method: 'POST',
         url: '/test/monitor/create',
         payload: {
-          name: `removed-monitor-field-${Object.keys(removed)[0]}`,
-          gatewayEndpointId: openaiEndpointId,
-          model: 'mimicai-demo',
+          ...monitorCreatePayload(
+            `removed-monitor-field-${Object.keys(removed)[0]}`,
+            openaiEndpointId,
+          ),
           ...removed,
         },
       })
@@ -442,62 +494,62 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '窗口统计',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
+        ...monitorCreatePayload('窗口统计', openaiEndpointId),
         windowDays: 7,
       },
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = Date.now()
     await Promise.all([
-      testApp.stores.database.observation.createMany({
-        data: [10, 11, 12].map((latencyMs, sequence) => baselineSampleData({
+      createObservationFixtures(
+        testApp.stores.database,
+        [10, 11, 12].map((latencyMilliseconds, sequence) => baselineSampleData({
           monitorId,
           sequence,
           startedTime: new Date(now - 50_000 + sequence * 1_000),
-          latencyMs,
+          latencyMilliseconds,
         })),
-      }),
-      testApp.stores.database.observation.createMany({
-        data: [
+      ),
+      createObservationFixtures(
+        testApp.stores.database,
+        [
           testSampleData({
             monitorId,
             sequence: 0,
             startedTime: new Date(now - 30_000),
-            latencyMs: 60,
-            totalMs: 525,
+            latencyMilliseconds: 60,
+            totalDurationMilliseconds: 525,
           }),
           testSampleData({
             monitorId,
             sequence: 1,
             startedTime: new Date(now - 25_000),
-            latencyMs: 61,
-            totalMs: 525,
+            latencyMilliseconds: 61,
+            totalDurationMilliseconds: 525,
           }),
           testSampleData({
             monitorId,
             sequence: 2,
             startedTime: new Date(now - 20_000),
-            latencyMs: 62,
-            totalMs: 525,
+            latencyMilliseconds: 62,
+            totalDurationMilliseconds: 525,
           }),
           testSampleData({
             monitorId,
             sequence: 3,
             startedTime: new Date(now - 20_000),
-            ok: false,
-            latencyMs: 90,
+            succeeded: false,
+            latencyMilliseconds: 90,
             errorCode: 'HTTP_502',
           }),
           testSampleData({
             monitorId,
             sequence: 4,
             startedTime: new Date(now - 10 * 86_400_000),
-            latencyMs: 999,
+            latencyMilliseconds: 999,
           }),
         ],
-      }),
+      ),
     ])
 
     const response = await testApp.app.inject({
@@ -514,7 +566,7 @@ describe('realtime gateway monitors', () => {
       successRate: 0.75,
       baselineCount: 3,
       baselineSuccess: 3,
-      baselineP50Ms: 11,
+      baselineP50Milliseconds: 11,
     })
     expect(detail.summary.attribution.units).toHaveLength(1)
     expect(detail.summary.attribution.units[0]?.result).toMatchObject({
@@ -525,8 +577,8 @@ describe('realtime gateway monitors', () => {
         baselineUsable: 3,
       },
       gatewayLatency: {
-        estimateMs: 25,
-        baselineMeanMs: 11,
+        estimateMilliseconds: 25,
+        baselineMeanMilliseconds: 11,
         sampleSize: 3,
         baselineSampleSize: 3,
       },
@@ -541,9 +593,9 @@ describe('realtime gateway monitors', () => {
       methodologyVersion: 'mimicai-attribution-v1',
       gatewayLatency: {
         sampleSize: 3,
-        averageMs: 25,
-        p50Ms: 25,
-        p95Ms: 26,
+        averageMilliseconds: 25,
+        p50Milliseconds: 25,
+        p95Milliseconds: 26,
       },
       generationSpeedLoss: {
         sampleSize: 3,
@@ -553,9 +605,9 @@ describe('realtime gateway monitors', () => {
       },
       plan: {
         sampleSize: 4,
-        latencyAvgMs: 25,
-        generationSpeedAvg: 20,
-        throughputSpeedAvg: 20,
+        latencyAverageMilliseconds: 25,
+        generationSpeedAverage: 20,
+        throughputSpeedAverage: 20,
       },
     })
     expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.25, 10)
@@ -566,39 +618,48 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(0.4, 10)
     const storedWindow = await testApp.stores.database.analysisResult.findFirstOrThrow({
       where: { monitorId, subjectKind: 'MonitorWindow' },
+      include: {
+        gatewayLatency: true,
+        generationSpeedLoss: true,
+        throughputSpeedLoss: true,
+        validityReasons: true,
+      },
     })
     expect(storedWindow).toMatchObject({
       validity: 'Valid',
       methodologyVersion: 'mimicai-attribution-v1',
-      gatewayLatencyMs: 25,
-      formalSampleSize: 3,
-      baselineSampleSize: 3,
       result: {
         validity: 'valid',
         gatewayLatency: {
           sampleSize: 3,
-          averageMs: 25,
+          averageMilliseconds: 25,
         },
         plan: {
           sampleSize: 4,
-          latencyAvgMs: 25,
-          generationSpeedAvg: 20,
-          throughputSpeedAvg: 20,
+          latencyAverageMilliseconds: 25,
+          generationSpeedAverage: 20,
+          throughputSpeedAverage: 20,
         },
       },
     })
-    expect(storedWindow.generationSpeedLoss).toBeCloseTo(0.25, 10)
-    expect(storedWindow.throughputSpeedLoss).toBeCloseTo(0.4, 10)
+    expect(storedWindow.gatewayLatency).toMatchObject({
+      estimateMilliseconds: 25,
+      formalSampleSize: 3,
+      baselineSampleSize: 3,
+      baselineMeanMilliseconds: 11,
+    })
+    expect(storedWindow.generationSpeedLoss?.estimateRatio).toBeCloseTo(0.25, 10)
+    expect(storedWindow.throughputSpeedLoss?.estimateRatio).toBeCloseTo(0.4, 10)
+    expect(storedWindow.validityReasons).toEqual([])
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
-    const formalSamples = detail.samples.filter((sample) => sample.kind === 'test')
-    expect(formalSamples.map((sample) => sample.attribution?.gatewayLatencyMs)).toEqual([
+    expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
       null,
       26,
       25,
       24,
     ])
-    expect(formalSamples[1]?.attribution?.validity).toBe('valid')
-    expect(detail.samples).toHaveLength(7)
+    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('valid')
+    expect(detail.monitorSamples).toHaveLength(4)
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
       bucket.total === 0
@@ -607,19 +668,174 @@ describe('realtime gateway monitors', () => {
     ))).toBe(true)
   })
 
-  it('probes before every sample and preserves baseline and immutable plan facts', async () => {
+  it('serves monitor lists from a compact projection with coverage, gaps, and trend', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '延迟校正',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        prompt: 'stable monitor probe',
-        expectedLatencyMs: 25,
-        expectedGenerationSpeed: 20,
-        intervalMs: 1000,
-        baselineRequests: 3,
+        ...monitorCreatePayload('列表投影', openaiEndpointId),
+        windowDays: 1,
+        intervalMilliseconds: 1000,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const now = Date.now()
+    const intervalStart = new Date(now - 9_500)
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: {
+        enabled: true,
+        nextSampleTime: new Date(now + 1_000),
+      },
+    })
+    await testApp.stores.database.monitorScheduleInterval.create({
+      data: {
+        monitorId,
+        startTime: intervalStart,
+        intervalMilliseconds: 1_000,
+      },
+    })
+    await testApp.stores.database.monitorGap.create({
+      data: {
+        monitorId,
+        startTime: new Date(now - 2_000),
+        endTime: new Date(now - 1_000),
+        reason: 'target_unavailable',
+        errorCode: 'CONNECT_TIMEOUT',
+      },
+    })
+    await createObservationFixtures(
+      testApp.stores.database,
+      [
+        ...[10, 11, 12].map((latencyMilliseconds, sequence) => baselineSampleData({
+          monitorId,
+          sequence,
+          startedTime: new Date(now - 9_000 + sequence * 100),
+          latencyMilliseconds,
+          stage: 'scheduled',
+        })),
+        ...[0, 1, 2, 3, 4, 5, 6].map((sequence) => testSampleData({
+          monitorId,
+          sequence,
+          startedTime: new Date(now - 8_000 + sequence * 1_000),
+          latencyMilliseconds: 60 + sequence,
+          totalDurationMilliseconds: 525,
+          stage: 'scheduled',
+        })),
+        ...[7, 8].map((sequence) => testSampleData({
+          monitorId,
+          sequence,
+          startedTime: new Date(now - 1_500 + (sequence - 7) * 200),
+          latencyMilliseconds: 70,
+          totalDurationMilliseconds: 525,
+          stage: 'manual',
+        })),
+      ],
+    )
+
+    const first = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/list',
+      payload: {},
+    })
+    expect(first.statusCode).toBe(200)
+    const firstItem = first.json<{
+      data: {
+        list: Array<{
+          id: string
+          summary: { total: number; success: number }
+          conclusion: {
+            validity: string
+            formal: { total: number }
+          }
+          coverage: {
+            expected: number
+            observed: number
+            manual: number
+            missed: number
+            rate: number | null
+            gaps: Array<{ reason: string; errorCode: string | null }>
+          }
+          trend: Array<{
+            total: number
+            validity: string
+            gatewayLatencyMilliseconds: number | null
+            generationSpeedLoss: number | null
+            throughputSpeedLoss: number | null
+          }>
+        }>
+      }
+    }>().data.list.find((item) => item.id === monitorId)
+    expect(firstItem).toMatchObject({
+      id: monitorId,
+      summary: {
+        total: 9,
+        success: 9,
+      },
+      conclusion: {
+        validity: 'valid',
+        formal: {
+          total: 9,
+        },
+      },
+      coverage: {
+        observed: 7,
+        manual: 2,
+        gaps: [
+          {
+            reason: 'target_unavailable',
+            errorCode: 'CONNECT_TIMEOUT',
+          },
+        ],
+      },
+    })
+    expect(firstItem?.coverage.expected).toBeGreaterThanOrEqual(9)
+    expect(firstItem?.coverage.missed).toBe(
+      (firstItem?.coverage.expected ?? 0) - 7,
+    )
+    expect(firstItem?.coverage.rate).toBeGreaterThan(0)
+    expect(firstItem?.trend.length).toBeGreaterThan(0)
+    expect(firstItem?.trend.some((bucket) => bucket.total > 0)).toBe(true)
+
+    const projection = await testApp.stores.database.monitorListProjection.findUniqueOrThrow({
+      where: { monitorId },
+    })
+    expect(projection.windowDays).toBe(1)
+    expect(projection.summary).toMatchObject({
+      total: 9,
+    })
+    expect(projection.coverage).toMatchObject({
+      observed: 7,
+      manual: 2,
+    })
+    expect(Array.isArray(projection.trend)).toBe(true)
+
+    await testApp.stores.database.observation.deleteMany({ where: { monitorId } })
+    const second = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/list',
+      payload: {},
+    })
+    const secondItem = second.json<{
+      data: { list: Array<{ id: string; summary: { total: number } }> }
+    }>().data.list.find((item) => item.id === monitorId)
+    expect(secondItem?.summary.total).toBe(9)
+  })
+
+  it('fills the startup baseline, then probes before every subsequent sample', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('延迟校正', openaiEndpointId, {
+          prompt: 'stable monitor probe',
+          expectedLatencyMilliseconds: 25,
+          expectedGenerationSpeed: 20,
+          baselineRequests: 2,
+          probeRequestsPerBatch: 1,
+        }),
+        intervalMilliseconds: 1000,
         enabled: false,
       },
     })
@@ -642,38 +858,46 @@ describe('realtime gateway monitors', () => {
     const detail = response.json<MonitorDetailResponse>().data
     expect(detail.summary.total).toBe(3)
     expect(detail.summary.success).toBe(3)
-    expect(detail.summary.baselineCount).toBe(9)
-    expect(detail.summary.baselineSuccess).toBe(9)
-    expect(detail.summary.baselineP50Ms).not.toBeNull()
-    expect(detail.baselineSamples).toHaveLength(9)
+    expect(detail.summary.baselineCount).toBe(4)
+    expect(detail.summary.baselineSuccess).toBe(4)
+    expect(detail.summary.baselineP50Milliseconds).not.toBeNull()
+    expect(detail.baselineSamples).toHaveLength(4)
     expect(detail.baselineSamples[0]?.sequence).toBe(0)
-    expect(detail.baselineSamples.at(-1)?.sequence).toBe(8)
+    expect(detail.baselineSamples.at(-1)?.sequence).toBe(3)
     expect(detail.summary.attribution.units).toHaveLength(1)
-    expect(detail.summary.attribution.units[0]?.result.validity).toBe('valid')
+    expect(detail.summary.attribution.units[0]?.result.validity).toBe('degraded')
+    expect(detail.summary.attribution.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('BASELINE_SAMPLE_SIZE_LOW')
 
-    const formal = detail.samples.filter((sample) => sample.kind === 'test')
+    const formal = [...detail.monitorSamples]
+      .sort((left, right) => left.sequence - right.sequence)
     expect(formal).toHaveLength(3)
     expect(formal.every((sample) => (
-      sample.ok
+      sample.succeeded
       && sample.outputUnits === 8
-      && sample.totalDurationMs > 0
+      && sample.totalDurationMilliseconds > 0
       && sample.attribution !== null
-      && sample.attribution.validity === 'valid'
-      && sample.attribution.gatewayLatencyMs !== null
+      && sample.attribution.validity === 'degraded'
+      && sample.attribution.gatewayLatencyMilliseconds !== null
       && sample.details?.planAssociationValid === true
     ))).toBe(true)
-    for (const sample of formal) {
+    const expectedBaselineCounts = [2, 1, 1]
+    for (const [index, sample] of formal.entries()) {
       expect(sample.details).toMatchObject({
         baselineState: 'refreshed',
-        baselineExpectedCount: 3,
-        baselineSampleCount: 3,
-        baselineSuccessfulCount: 3,
+        baselinePolicy: index === 0 ? 'startup' : 'interspersed',
+        baselineTargetCount: 2,
+        baselinePerBatchCount: 1,
+        baselineRetainedCount: index === 0 ? 0 : index === 1 ? 2 : 3,
+        baselineExpectedCount: expectedBaselineCounts[index],
+        baselineSampleCount: expectedBaselineCounts[index],
+        baselineSuccessfulCount: expectedBaselineCounts[index],
         baselineFailedCount: 0,
         plan: {
           streaming: true,
           associationValid: true,
           timing: {
-            latencyMs: 25,
+            latencyMilliseconds: 25,
             generationSpeed: 20,
             outputUnits: 8,
           },
@@ -681,20 +905,29 @@ describe('realtime gateway monitors', () => {
       })
       expect(sample.details?.contextDigest).toBeTypeOf('string')
       expect(sample.details?.baselineBatchId).toBeTypeOf('string')
+      expect(sample.details?.baselineEpochStartTime).toBeTypeOf('string')
     }
 
     const baselineRequests = target.requests.filter((request) => request.baseline)
     const formalRequests = target.requests.filter((request) => !request.baseline)
-    expect(baselineRequests).toHaveLength(9)
+    expect(baselineRequests).toHaveLength(4)
     expect(formalRequests).toHaveLength(3)
     expect(baselineRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
     expect(formalRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
-    for (let batch = 0; batch < 3; batch += 1) {
+    let requestOffset = 0
+    for (const baselineCount of expectedBaselineCounts) {
+      const batchRequestCount = baselineCount + 1
       const batchBodies = target.requests
-        .slice(batch * 4, batch * 4 + 4)
+        .slice(requestOffset, requestOffset + batchRequestCount)
         .map((request) => request.body)
       expect(new Set(batchBodies).size).toBe(1)
+      requestOffset += batchRequestCount
     }
+    const gateway = await testApp.stores.database.gateway.findUniqueOrThrow({
+      where: { id: gatewayId },
+      select: { lastUsedTime: true },
+    })
+    expect(gateway.lastUsedTime).not.toBeNull()
   })
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {
@@ -706,12 +939,11 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '网格调度',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        cassetteId: revision.id,
-        intervalMs: 1000,
-        baselineRequests: 1,
+        ...monitorCreatePayload('网格调度', openaiEndpointId, {
+          datasetRevisionId: revision.id,
+          baselineRequests: 1,
+        }),
+        intervalMilliseconds: 1000,
         enabled: false,
       },
     })
@@ -732,16 +964,89 @@ describe('realtime gateway monitors', () => {
     expect(afterSample.nextSampleTime).not.toBeNull()
     expect(afterSample.nextSampleTime?.getTime()).toBeGreaterThan(Date.now())
 
-    const reconciledAt = new Date(Date.now() + 10_000)
+    const reconciledTime = new Date(Date.now() + 10_000)
     await testApp.stores.database.monitor.update({
       where: { id: monitorId },
-      data: { nextSampleTime: new Date(reconciledAt.getTime() - 60_000) },
+      data: { nextSampleTime: new Date(reconciledTime.getTime() - 60_000) },
     })
-    expect(await testApp.services.monitor.reconcileSchedules(reconciledAt)).toBe(1)
+    expect(await testApp.services.monitor.reconcileSchedules(reconciledTime)).toBe(1)
     const reconciled = await testApp.stores.database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
     })
-    expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledAt.getTime())
+    expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledTime.getTime())
+    const gaps = await testApp.stores.database.monitorGap.findMany({
+      where: { monitorId },
+      orderBy: { startTime: 'asc' },
+    })
+    const reconciledGaps = gaps.filter((gap) => gap.reason === 'schedule_reconciled')
+    expect(reconciledGaps).toHaveLength(1)
+    expect(reconciledGaps[0]).toMatchObject({
+      reason: 'schedule_reconciled',
+    })
+    expect(reconciledGaps[0]?.startTime.getTime()).toBe(reconciledTime.getTime() - 60_000)
+    expect(reconciledGaps[0]?.endTime.getTime()).toBe(reconciledTime.getTime())
+    expect(gaps.some((gap) => gap.reason === 'sampling_overrun')).toBe(true)
+  })
+
+  it('opens and closes schedule intervals when enabling or changing the sampling interval', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('调度区间', openaiEndpointId),
+        intervalMilliseconds: 2_000,
+        enabled: false,
+      },
+    })
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+
+    const enabled = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/update/${monitorId}`,
+      payload: { enabled: true, intervalMilliseconds: 2_000 },
+    })
+    expect(enabled.statusCode).toBe(200)
+    let intervals = await testApp.stores.database.monitorScheduleInterval.findMany({
+      where: { monitorId },
+      orderBy: { startTime: 'asc' },
+    })
+    expect(intervals).toHaveLength(1)
+    expect(intervals[0]).toMatchObject({
+      intervalMilliseconds: 2_000,
+      endTime: null,
+    })
+
+    const changed = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/update/${monitorId}`,
+      payload: { intervalMilliseconds: 5_000 },
+    })
+    expect(changed.statusCode).toBe(200)
+    intervals = await testApp.stores.database.monitorScheduleInterval.findMany({
+      where: { monitorId },
+      orderBy: { startTime: 'asc' },
+    })
+    expect(intervals).toHaveLength(2)
+    expect(intervals[0]).toMatchObject({
+      intervalMilliseconds: 2_000,
+    })
+    expect(intervals[0]?.endTime).not.toBeNull()
+    expect(intervals[1]).toMatchObject({
+      intervalMilliseconds: 5_000,
+      endTime: null,
+    })
+
+    const disabled = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/update/${monitorId}`,
+      payload: { enabled: false },
+    })
+    expect(disabled.statusCode).toBe(200)
+    intervals = await testApp.stores.database.monitorScheduleInterval.findMany({
+      where: { monitorId },
+      orderBy: { startTime: 'asc' },
+    })
+    expect(intervals.every((interval) => interval.endTime !== null)).toBe(true)
   })
 
   it('schedules an immediate sample for every enabled monitor on service startup', async () => {
@@ -749,10 +1054,9 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '启动基线重置',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        baselineRequests: 1,
+        ...monitorCreatePayload('启动基线重置', openaiEndpointId, {
+          baselineRequests: 1,
+        }),
         enabled: true,
       },
     })
@@ -763,13 +1067,93 @@ describe('realtime gateway monitors', () => {
         nextSampleTime: new Date(Date.now() + 60_000),
       },
     })
-    const startedAt = new Date()
+    const startedTime = new Date()
 
-    expect(await testApp.services.monitor.scheduleEnabledMonitors(startedAt)).toBe(1)
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(startedTime)).toBe(1)
     const reset = await testApp.stores.database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
     })
-    expect(reset.nextSampleTime?.getTime()).toBe(startedAt.getTime())
+    expect(reset.nextSampleTime?.getTime()).toBe(startedTime.getTime())
+  })
+
+  it('replenishes startup baseline after service restart and then only adds configured batch probes', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('重启基线补足', openaiEndpointId, {
+          prompt: 'restart baseline probe',
+          expectedLatencyMilliseconds: 20,
+          expectedGenerationSpeed: 50,
+          baselineRequests: 2,
+          probeRequestsPerBatch: 1,
+        }),
+        intervalMilliseconds: 60_000,
+        enabled: true,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const startedTime = new Date()
+
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(startedTime)).toBe(1)
+    expect(await testApp.services.monitor.dispatchDue(startedTime)).toBe(1)
+    await testApp.services.monitor.flush()
+
+    const afterFirst = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+      select: { nextSampleTime: true },
+    })
+    expect(afterFirst.nextSampleTime).not.toBeNull()
+    const secondScheduledTime = afterFirst.nextSampleTime
+    if (secondScheduledTime === null) throw new Error('second schedule missing')
+    expect(await testApp.services.monitor.dispatchDue(secondScheduledTime)).toBe(1)
+    await testApp.services.monitor.flush()
+
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    const restartedTime = new Date()
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(restartedTime)).toBe(1)
+    expect(await testApp.services.monitor.dispatchDue(restartedTime)).toBe(1)
+    await testApp.services.monitor.flush()
+
+    const [baseline, formal] = await Promise.all([
+      testApp.stores.database.observation.findMany({
+        where: { monitorId, phase: 'Baseline' },
+        orderBy: { sequence: 'asc' },
+      }),
+      testApp.stores.database.observation.findMany({
+        where: { monitorId, phase: 'Monitor' },
+        orderBy: { sequence: 'asc' },
+      }),
+    ])
+    expect(baseline).toHaveLength(5)
+    expect(formal).toHaveLength(3)
+    const metadata = formal.map((row) => row.metadata as Record<string, unknown>)
+    expect(metadata.map((item) => ({
+      baselinePolicy: item.baselinePolicy,
+      baselineRetainedCount: item.baselineRetainedCount,
+      baselineExpectedCount: item.baselineExpectedCount,
+      baselineEpochStartTime: item.baselineEpochStartTime,
+    }))).toEqual([
+      {
+        baselinePolicy: 'startup',
+        baselineRetainedCount: 0,
+        baselineExpectedCount: 2,
+        baselineEpochStartTime: startedTime.toISOString(),
+      },
+      {
+        baselinePolicy: 'interspersed',
+        baselineRetainedCount: 2,
+        baselineExpectedCount: 1,
+        baselineEpochStartTime: startedTime.toISOString(),
+      },
+      {
+        baselinePolicy: 'startup',
+        baselineRetainedCount: 0,
+        baselineExpectedCount: 2,
+        baselineEpochStartTime: restartedTime.toISOString(),
+      },
+    ])
   })
 
   it('keeps referenced protocol endpoints immutable at the database boundary', async () => {
@@ -777,11 +1161,10 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: '协议入口引用保护',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-        intervalMs: 1000,
-        baselineRequests: 1,
+        ...monitorCreatePayload('协议入口引用保护', openaiEndpointId, {
+          baselineRequests: 1,
+        }),
+        intervalMilliseconds: 1000,
         enabled: false,
       },
     })
@@ -796,16 +1179,13 @@ describe('realtime gateway monitors', () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
-      payload: {
-        name: '留存清理',
-        gatewayEndpointId: openaiEndpointId,
-        model: 'mimicai-demo',
-      },
+      payload: monitorCreatePayload('留存清理', openaiEndpointId),
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = new Date()
-    await testApp.stores.database.observation.createMany({
-      data: [
+    await createObservationFixtures(
+      testApp.stores.database,
+      [
         testSampleData({
           monitorId,
           sequence: 0,
@@ -817,7 +1197,7 @@ describe('realtime gateway monitors', () => {
           startedTime: new Date(now.getTime() - 89 * 86_400_000),
         }),
       ],
-    })
+    )
 
     expect(await testApp.services.monitor.cleanupExpired(now)).toBe(1)
     const remaining = await testApp.stores.database.observation.findMany({

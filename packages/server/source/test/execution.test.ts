@@ -50,7 +50,7 @@ const EXECUTION_CONTEXT: ObservationContext = {
 interface PlannedRequesterInput {
   readonly outputUnits?: number
   readonly inputUnits?: number
-  readonly latencyMs?: number
+  readonly latencyMilliseconds?: number
   readonly generationSpeed?: number
 }
 
@@ -69,11 +69,12 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
     protocol: 'openai-chat',
     model: 'timing-model',
     prompt: null,
-    cassetteId: null,
+    datasetRevisionId: null,
+    datasetName: null,
     streaming: true,
-    timeoutMs: 5000,
+    timeoutMilliseconds: 5000,
     timing: {
-      latencyMs: 90,
+      latencyMilliseconds: 90,
       generationSpeed: 100,
       latencyJitter: 0,
       generationSpeedJitter: 0,
@@ -87,14 +88,14 @@ function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanReque
   const inputUnits = input.inputUnits ?? 2
   return async (request) => {
     const streaming = request.headers.accept === 'text/event-stream'
-    const latencyMs = input.latencyMs ?? request.timing.latencyMs
+    const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
     const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
-    const generationDurationMs = outputUnits / generationSpeed * 1000
+    const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
     const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat'
-    const createdAtMs = Date.now()
+    const createdTimeMilliseconds = Date.now()
     const plan = createSimulationPlan({
       id: request.planId,
-      specDigest: request.specDigest,
+      specificationDigest: request.specificationDigest,
       binding: {
         protocol,
         method: request.method,
@@ -103,10 +104,10 @@ function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanReque
         requestDigest: digestJson(request.body),
       },
       timing: {
-        latencyMs,
+        latencyMilliseconds,
         generationSpeed,
-        generationDurationMs,
-        totalDurationMs: latencyMs + generationDurationMs,
+        generationDurationMilliseconds,
+        totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
         inputUnits,
         outputUnits,
       },
@@ -116,25 +117,25 @@ function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanReque
         streaming,
       },
       seed: request.seed,
-      createdAtMs,
-      expiresAtMs: createdAtMs + 60_000,
+      createdTimeMilliseconds,
+      expiresTimeMilliseconds: createdTimeMilliseconds + 60_000,
     })
     return {
-      ok: true,
+      succeeded: true,
       plan,
       planId: request.planId,
       protocol,
       source: 'synthetic',
       streaming,
       timing: {
-        latencyMs,
+        latencyMilliseconds,
         generationSpeed,
-        generationDurationMs,
-        totalDurationMs: latencyMs + generationDurationMs,
+        generationDurationMilliseconds,
+        totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
         inputUnits,
         outputUnits,
       },
-      expiresAtMs: plan.expiresAtMs,
+      expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
     }
   }
 }
@@ -170,11 +171,12 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
         protocol: 'openai-chat',
         model: 'baseline-model',
         prompt: null,
-        cassetteId: null,
+        datasetRevisionId: null,
+        datasetName: null,
         streaming: input.streaming ?? false,
-        timeoutMs: 3000,
+        timeoutMilliseconds: 3000,
         timing: {
-          latencyMs: 10,
+          latencyMilliseconds: 10,
           generationSpeed: 100,
           latencyJitter: 0,
           generationSpeedJitter: 0,
@@ -225,15 +227,16 @@ describe('formal request execution against immutable plans', () => {
     try {
       const result = await executeFormalRequest({
         target: targetFor(port, {
-          cassetteId: 'revision-pinned',
+          datasetRevisionId: 'revision-pinned',
+          datasetName: 'dataset-pinned',
           streaming: false,
         }),
         entries: [{
           id: 'entry-pinned',
-          cassetteId: 'revision-pinned',
-          cassetteName: 'dataset-pinned',
+          datasetRevisionId: 'revision-pinned',
+          datasetName: 'dataset-pinned',
           protocol: 'openai-chat',
-          cassetteVersion: '1.0.0',
+          datasetVersion: '1.0.0',
           sequence: 0,
           sessionId: null,
           request: {
@@ -258,10 +261,10 @@ describe('formal request execution against immutable plans', () => {
         planRequester: plannedRequester(),
       })
 
-      expect(result.ok).toBe(true)
+      expect(result.succeeded).toBe(true)
       expect(receivedHeaders).toHaveLength(1)
-      expect(receivedHeaders[0]?.['x-mimicai-cassette']).toBe('dataset-pinned')
-      expect(receivedHeaders[0]?.['x-mimicai-dataset-revision']).toBe('revision-pinned')
+      expect(receivedHeaders[0]?.['x-mimicai-dataset']).toBe('dataset-pinned')
+      expect(receivedHeaders[0]?.['x-mimicai-dataset-revision-id']).toBe('revision-pinned')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -321,7 +324,7 @@ describe('formal request execution against immutable plans', () => {
         target: targetFor(port, {
           protocol: 'openai-responses',
           timing: {
-            latencyMs: 90,
+            latencyMilliseconds: 90,
             generationSpeed: 100,
             latencyJitter: 0,
             generationSpeedJitter: 0,
@@ -337,10 +340,10 @@ describe('formal request execution against immutable plans', () => {
         planRequester: plannedRequester(),
       })
 
-      expect(result.ok).toBe(true)
-      expect(result.latencyMs).not.toBeNull()
-      expect(result.latencyMs!).toBeGreaterThanOrEqual(70)
-      expect(result.latencyMs!).toBeLessThan(190)
+      expect(result.succeeded).toBe(true)
+      expect(result.latencyMilliseconds).not.toBeNull()
+      expect(result.latencyMilliseconds!).toBeGreaterThanOrEqual(70)
+      expect(result.latencyMilliseconds!).toBeLessThan(190)
       expect(result.latencySource).toBe('first_content')
       expect(result.outputUnits).toBe(4)
       expect(result.plan).toMatchObject({
@@ -348,10 +351,10 @@ describe('formal request execution against immutable plans', () => {
         streaming: true,
         associationValid: true,
         timing: {
-          latencyMs: 90,
+          latencyMilliseconds: 90,
           generationSpeed: 100,
-          generationDurationMs: 40,
-          totalDurationMs: 130,
+          generationDurationMilliseconds: 40,
+          totalDurationMilliseconds: 130,
           inputUnits: 2,
           outputUnits: 4,
         },
@@ -367,7 +370,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
       expect(receivedHeaders[0]?.['x-mimicai-plan-id']).toBe(result.plan?.id)
-      expect(receivedHeaders[0]?.['x-mimicai-latency-ms']).toBeUndefined()
+      expect(receivedHeaders[0]?.['x-mimicai-latency-milliseconds']).toBeUndefined()
       expect(receivedHeaders[0]?.['x-mimicai-generation-speed']).toBeUndefined()
       expect(receivedHeaders[0]?.['x-mimicai-latency-jitter']).toBeUndefined()
       expect(receivedHeaders[0]?.['x-mimicai-generation-speed-jitter']).toBeUndefined()
@@ -418,11 +421,11 @@ describe('formal request execution against immutable plans', () => {
         planRequester: plannedRequester(),
       })
 
-      expect(result.ok).toBe(true)
+      expect(result.succeeded).toBe(true)
       expect(result.latencySource).toBe('response_complete')
-      expect(result.latencyMs).toBe(result.totalDurationMs)
-      expect(result.totalDurationMs).toBeGreaterThanOrEqual(70)
-      expect(result.generationDurationMs).toBeNull()
+      expect(result.latencyMilliseconds).toBe(result.totalDurationMilliseconds)
+      expect(result.totalDurationMilliseconds).toBeGreaterThanOrEqual(70)
+      expect(result.generationDurationMilliseconds).toBeNull()
       expect(result.plan?.associationValid).toBe(true)
       expect(result.outputUnits).toBe(4)
     } finally {
@@ -445,7 +448,7 @@ describe('formal request execution against immutable plans', () => {
     const port = (server.address() as AddressInfo).port
     const dispatcher = new Agent()
     const failingRequester: ExecutionPlanRequester = async () => ({
-      ok: false,
+      succeeded: false,
       status: 404,
       code: 'NO_MATCHING_ENTRY',
       message: '没有匹配的录制条目',
@@ -466,8 +469,8 @@ describe('formal request execution against immutable plans', () => {
 
       expect(requestCount).toBe(0)
       expect(result).toMatchObject({
-        ok: false,
-        latencyMs: null,
+        succeeded: false,
+        latencyMilliseconds: null,
         plan: null,
         errorCode: 'PLAN_PREPARE_FAILED',
       })
@@ -496,14 +499,14 @@ describe('formal request execution against immutable plans', () => {
     const validRequester = plannedRequester()
     const tamperedRequester: ExecutionPlanRequester = async (request) => {
       const result = await validRequester(request)
-      if (!result.ok) return result
+      if (!result.succeeded) return result
       return {
         ...result,
         plan: {
           ...result.plan,
           timing: {
             ...result.plan.timing,
-            latencyMs: result.plan.timing.latencyMs + 1,
+            latencyMilliseconds: result.plan.timing.latencyMilliseconds + 1,
           },
         },
       }
@@ -524,8 +527,8 @@ describe('formal request execution against immutable plans', () => {
 
       expect(requestCount).toBe(0)
       expect(result).toMatchObject({
-        ok: false,
-        latencyMs: null,
+        succeeded: false,
+        latencyMilliseconds: null,
         plan: null,
         errorCode: 'PLAN_INTEGRITY_INVALID',
       })
@@ -572,7 +575,7 @@ describe('formal request execution against immutable plans', () => {
         planRequester: plannedRequester({ outputUnits: 1 }),
       })
 
-      expect(result.ok).toBe(true)
+      expect(result.succeeded).toBe(true)
       expect(result.plan?.associationValid).toBe(false)
       expect(result.issues).toEqual(expect.arrayContaining([
         expect.objectContaining({ code: 'PLAN_RESPONSE_ID_MISMATCH', severity: 'error' }),
@@ -600,7 +603,7 @@ describe('executeBaselineRequest response validation', () => {
       body: VALID_BASELINE_BODY,
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.succeeded).toBe(true)
     expect(result.errorCode).toBeNull()
     expect(result.responseBytes).toBeGreaterThan(0)
     expect(result.details.baselineValidationIssues).toEqual([])
@@ -617,7 +620,7 @@ describe('executeBaselineRequest response validation', () => {
       streaming: true,
     })
 
-    expect(result.ok).toBe(true)
+    expect(result.succeeded).toBe(true)
     expect(result.errorCode).toBeNull()
     expect(result.details.baselineValidationIssues).toEqual([])
   })
@@ -628,7 +631,7 @@ describe('executeBaselineRequest response validation', () => {
       body: 'not a protocol response',
     })
 
-    expect(result.ok).toBe(false)
+    expect(result.succeeded).toBe(false)
     expect(result.statusCode).toBe(200)
     expect(result.errorCode).toBe('BASELINE_HEADER_INVALID')
     expect(result.details.baselineValidationIssues).toEqual([

@@ -4,14 +4,14 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
-export type ListCassetteData = {
+export type ListDatasetRevisionData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/cassette/list';
+    url: '/dataset/revision/list';
 };
 
-export type ListCassetteErrors = {
+export type ListDatasetRevisionErrors = {
     /**
      * Bad Request
      */
@@ -30,9 +30,9 @@ export type ListCassetteErrors = {
     };
 };
 
-export type ListCassetteError = ListCassetteErrors[keyof ListCassetteErrors];
+export type ListDatasetRevisionError = ListDatasetRevisionErrors[keyof ListDatasetRevisionErrors];
 
-export type ListCassetteResponses = {
+export type ListDatasetRevisionResponses = {
     /**
      * OK
      */
@@ -49,34 +49,72 @@ export type ListCassetteResponses = {
              */
             list: Array<{
                 id: string;
-                name: string;
+                datasetId: string;
+                datasetName: string;
+                revisionNumber: number;
                 description: string | null;
                 source: 'builtin' | 'official' | 'upload';
                 protocol: string;
                 version: string;
-                sha256: string | null;
+                sha256: string;
                 requestPath: string | null;
                 requestBytes: number;
                 responseBytes: number;
                 entryCount: number;
                 models: Array<string>;
+                loadShape: {
+                    entryCount: number;
+                    responseModes: {
+                        streaming: number;
+                        nonStreaming: number;
+                    };
+                    requestBytes: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    responseBytes: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    inputUnits: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    outputUnits: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    streamEvents: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                } | null;
                 createdTime: string;
-                updatedTime: string;
             }>;
         };
     };
 };
 
-export type ListCassetteResponse = ListCassetteResponses[keyof ListCassetteResponses];
+export type ListDatasetRevisionResponse = ListDatasetRevisionResponses[keyof ListDatasetRevisionResponses];
 
-export type GetCassetteStatsData = {
+export type GetDatasetRevisionStatsData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/cassette/stats/get';
+    url: '/dataset/revision/stats/get';
 };
 
-export type GetCassetteStatsErrors = {
+export type GetDatasetRevisionStatsErrors = {
     /**
      * Bad Request
      */
@@ -95,9 +133,9 @@ export type GetCassetteStatsErrors = {
     };
 };
 
-export type GetCassetteStatsError = GetCassetteStatsErrors[keyof GetCassetteStatsErrors];
+export type GetDatasetRevisionStatsError = GetDatasetRevisionStatsErrors[keyof GetDatasetRevisionStatsErrors];
 
-export type GetCassetteStatsResponses = {
+export type GetDatasetRevisionStatsResponses = {
     /**
      * OK
      */
@@ -105,18 +143,19 @@ export type GetCassetteStatsResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            cassettes: number;
+            datasets: number;
+            revisions: number;
             entries: number;
             sessions: number;
         };
     };
 };
 
-export type GetCassetteStatsResponse = GetCassetteStatsResponses[keyof GetCassetteStatsResponses];
+export type GetDatasetRevisionStatsResponse = GetDatasetRevisionStatsResponses[keyof GetDatasetRevisionStatsResponses];
 
-export type ImportCassetteData = {
+export type ImportDatasetRevisionData = {
     body: {
-        name: string;
+        datasetName: string;
         description?: string;
         source?: 'builtin' | 'official' | 'upload';
         protocol?: string;
@@ -127,10 +166,10 @@ export type ImportCassetteData = {
     };
     path?: never;
     query?: never;
-    url: '/cassette/import';
+    url: '/dataset/revision/import';
 };
 
-export type ImportCassetteErrors = {
+export type ImportDatasetRevisionErrors = {
     /**
      * Bad Request
      */
@@ -149,9 +188,9 @@ export type ImportCassetteErrors = {
     };
 };
 
-export type ImportCassetteError = ImportCassetteErrors[keyof ImportCassetteErrors];
+export type ImportDatasetRevisionError = ImportDatasetRevisionErrors[keyof ImportDatasetRevisionErrors];
 
-export type ImportCassetteResponses = {
+export type ImportDatasetRevisionResponses = {
     /**
      * OK
      */
@@ -160,35 +199,73 @@ export type ImportCassetteResponses = {
         message: string;
         data: {
             id: string;
-            name: string;
+            datasetId: string;
+            datasetName: string;
+            revisionNumber: number;
             description: string | null;
             source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
-            sha256: string | null;
+            sha256: string;
             requestPath: string | null;
             requestBytes: number;
             responseBytes: number;
             entryCount: number;
             models: Array<string>;
+            loadShape: {
+                entryCount: number;
+                responseModes: {
+                    streaming: number;
+                    nonStreaming: number;
+                };
+                requestBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                responseBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                inputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                outputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                streamEvents: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+            } | null;
             createdTime: string;
-            updatedTime: string;
         };
     };
 };
 
-export type ImportCassetteResponse = ImportCassetteResponses[keyof ImportCassetteResponses];
+export type ImportDatasetRevisionResponse = ImportDatasetRevisionResponses[keyof ImportDatasetRevisionResponses];
 
-export type GetCassetteData = {
+export type GetDatasetRevisionData = {
     body?: never;
     path: {
-        cassetteName: string;
+        datasetRevisionId: string;
     };
     query?: never;
-    url: '/cassette/get/{cassetteName}';
+    url: '/dataset/revision/get/{datasetRevisionId}';
 };
 
-export type GetCassetteErrors = {
+export type GetDatasetRevisionErrors = {
     /**
      * Bad Request
      */
@@ -207,9 +284,9 @@ export type GetCassetteErrors = {
     };
 };
 
-export type GetCassetteError = GetCassetteErrors[keyof GetCassetteErrors];
+export type GetDatasetRevisionError = GetDatasetRevisionErrors[keyof GetDatasetRevisionErrors];
 
-export type GetCassetteResponses = {
+export type GetDatasetRevisionResponses = {
     /**
      * OK
      */
@@ -218,26 +295,64 @@ export type GetCassetteResponses = {
         message: string;
         data: {
             id: string;
-            name: string;
+            datasetId: string;
+            datasetName: string;
+            revisionNumber: number;
             description: string | null;
             source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
-            sha256: string | null;
+            sha256: string;
             requestPath: string | null;
             requestBytes: number;
             responseBytes: number;
             entryCount: number;
             models: Array<string>;
+            loadShape: {
+                entryCount: number;
+                responseModes: {
+                    streaming: number;
+                    nonStreaming: number;
+                };
+                requestBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                responseBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                inputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                outputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                streamEvents: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+            } | null;
             createdTime: string;
-            updatedTime: string;
         };
     };
 };
 
-export type GetCassetteResponse = GetCassetteResponses[keyof GetCassetteResponses];
+export type GetDatasetRevisionResponse = GetDatasetRevisionResponses[keyof GetDatasetRevisionResponses];
 
-export type QueryCassetteEntryData = {
+export type QueryDatasetRevisionEntryData = {
     body: {
         /**
          * 过滤条件
@@ -264,13 +379,13 @@ export type QueryCassetteEntryData = {
         sort?: unknown;
     };
     path: {
-        cassetteName: string;
+        datasetRevisionId: string;
     };
     query?: never;
-    url: '/cassette/entry/query/{cassetteName}';
+    url: '/dataset/revision/entry/query/{datasetRevisionId}';
 };
 
-export type QueryCassetteEntryErrors = {
+export type QueryDatasetRevisionEntryErrors = {
     /**
      * Bad Request
      */
@@ -289,9 +404,9 @@ export type QueryCassetteEntryErrors = {
     };
 };
 
-export type QueryCassetteEntryError = QueryCassetteEntryErrors[keyof QueryCassetteEntryErrors];
+export type QueryDatasetRevisionEntryError = QueryDatasetRevisionEntryErrors[keyof QueryDatasetRevisionEntryErrors];
 
-export type QueryCassetteEntryResponses = {
+export type QueryDatasetRevisionEntryResponses = {
     /**
      * OK
      */
@@ -322,18 +437,18 @@ export type QueryCassetteEntryResponses = {
     };
 };
 
-export type QueryCassetteEntryResponse = QueryCassetteEntryResponses[keyof QueryCassetteEntryResponses];
+export type QueryDatasetRevisionEntryResponse = QueryDatasetRevisionEntryResponses[keyof QueryDatasetRevisionEntryResponses];
 
-export type GetCassetteEntryData = {
+export type GetDatasetRevisionEntryData = {
     body?: never;
     path: {
         entryId: string;
     };
     query?: never;
-    url: '/cassette/entry/get/{entryId}';
+    url: '/dataset/revision/entry/get/{entryId}';
 };
 
-export type GetCassetteEntryErrors = {
+export type GetDatasetRevisionEntryErrors = {
     /**
      * Bad Request
      */
@@ -352,9 +467,9 @@ export type GetCassetteEntryErrors = {
     };
 };
 
-export type GetCassetteEntryError = GetCassetteEntryErrors[keyof GetCassetteEntryErrors];
+export type GetDatasetRevisionEntryError = GetDatasetRevisionEntryErrors[keyof GetDatasetRevisionEntryErrors];
 
-export type GetCassetteEntryResponses = {
+export type GetDatasetRevisionEntryResponses = {
     /**
      * OK
      */
@@ -363,10 +478,10 @@ export type GetCassetteEntryResponses = {
         message: string;
         data: {
             id: string;
-            cassetteId: string;
-            cassetteName: string;
+            datasetRevisionId: string;
+            datasetName: string;
             protocol: string;
-            cassetteVersion: string;
+            datasetVersion: string;
             sequence: number;
             sessionId: string | null;
             request: {
@@ -396,58 +511,15 @@ export type GetCassetteEntryResponses = {
                 totalUnits?: number;
             } | null;
             timing: {
-                latencyMs?: number;
-                totalMs?: number;
+                latencyMilliseconds?: number;
+                totalDurationMilliseconds?: number;
             } | null;
             tags: Array<string>;
         };
     };
 };
 
-export type GetCassetteEntryResponse = GetCassetteEntryResponses[keyof GetCassetteEntryResponses];
-
-export type DeleteCassetteData = {
-    body?: never;
-    path: {
-        cassetteName: string;
-    };
-    query?: never;
-    url: '/cassette/delete/{cassetteName}';
-};
-
-export type DeleteCassetteErrors = {
-    /**
-     * Bad Request
-     */
-    400: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-    /**
-     * Internal Server Error
-     */
-    500: {
-        status: string;
-        message: string;
-        data: unknown;
-    };
-};
-
-export type DeleteCassetteError = DeleteCassetteErrors[keyof DeleteCassetteErrors];
-
-export type DeleteCassetteResponses = {
-    /**
-     * OK
-     */
-    200: {
-        status: 'SUCCESS';
-        message: string;
-        data: boolean;
-    };
-};
-
-export type DeleteCassetteResponse = DeleteCassetteResponses[keyof DeleteCassetteResponses];
+export type GetDatasetRevisionEntryResponse = GetDatasetRevisionEntryResponses[keyof GetDatasetRevisionEntryResponses];
 
 export type ListDatasetData = {
     body?: never;
@@ -508,13 +580,52 @@ export type ListDatasetResponses = {
                 tags: Array<string>;
                 models: Array<string>;
                 entryCount: number | null;
-                origin: 'builtin' | 'official' | 'upload';
+                loadShape: {
+                    entryCount: number;
+                    responseModes: {
+                        streaming: number;
+                        nonStreaming: number;
+                    };
+                    requestBytes: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    responseBytes: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    inputUnits: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    outputUnits: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                    streamEvents: {
+                        sampleCount: number;
+                        min: number | null;
+                        max: number | null;
+                        average: number | null;
+                    };
+                } | null;
+                source: 'builtin' | 'official' | 'upload';
                 installed: boolean;
+                installedRevisionId: string | null;
+                installedRevisionNumber: number | null;
                 installedVersion: string | null;
                 installedSha256: string | null;
                 updateAvailable: boolean;
                 installedEntryCount: number | null;
-                installedUpdatedTime: string | null;
+                installedCreatedTime: string | null;
             }>;
         };
     };
@@ -561,7 +672,7 @@ export type GetDatasetSourceResponses = {
             officialConfigured: boolean;
             officialUrl: string | null;
             remoteError: string | null;
-            remoteFetchedAt: string | null;
+            remoteFetchedTime: string | null;
         };
     };
 };
@@ -606,7 +717,7 @@ export type RefreshDatasetResponses = {
         data: {
             officialConfigured: boolean;
             count: number;
-            fetchedAt: string | null;
+            fetchedTime: string | null;
             error: string | null;
         };
     };
@@ -655,19 +766,57 @@ export type InstallDatasetResponses = {
         message: string;
         data: {
             id: string;
-            name: string;
+            datasetId: string;
+            datasetName: string;
+            revisionNumber: number;
             description: string | null;
             source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
-            sha256: string | null;
+            sha256: string;
             requestPath: string | null;
             requestBytes: number;
             responseBytes: number;
             entryCount: number;
             models: Array<string>;
+            loadShape: {
+                entryCount: number;
+                responseModes: {
+                    streaming: number;
+                    nonStreaming: number;
+                };
+                requestBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                responseBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                inputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                outputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                streamEvents: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+            } | null;
             createdTime: string;
-            updatedTime: string;
         };
     };
 };
@@ -718,19 +867,57 @@ export type UploadDatasetResponses = {
         message: string;
         data: {
             id: string;
-            name: string;
+            datasetId: string;
+            datasetName: string;
+            revisionNumber: number;
             description: string | null;
             source: 'builtin' | 'official' | 'upload';
             protocol: string;
             version: string;
-            sha256: string | null;
+            sha256: string;
             requestPath: string | null;
             requestBytes: number;
             responseBytes: number;
             entryCount: number;
             models: Array<string>;
+            loadShape: {
+                entryCount: number;
+                responseModes: {
+                    streaming: number;
+                    nonStreaming: number;
+                };
+                requestBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                responseBytes: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                inputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                outputUnits: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+                streamEvents: {
+                    sampleCount: number;
+                    min: number | null;
+                    max: number | null;
+                    average: number | null;
+                };
+            } | null;
             createdTime: string;
-            updatedTime: string;
         };
     };
 };
@@ -838,6 +1025,7 @@ export type ListGatewayResponses = {
                 }>;
                 taskCount: number;
                 monitorCount: number;
+                lastUsedTime: string | null;
                 createdTime: string;
                 updatedTime: string;
             }>;
@@ -907,6 +1095,7 @@ export type CreateGatewayResponses = {
             }>;
             taskCount: number;
             monitorCount: number;
+            lastUsedTime: string | null;
             createdTime: string;
             updatedTime: string;
         };
@@ -977,6 +1166,7 @@ export type UpdateGatewayResponses = {
             }>;
             taskCount: number;
             monitorCount: number;
+            lastUsedTime: string | null;
             createdTime: string;
             updatedTime: string;
         };
@@ -1071,17 +1261,17 @@ export type TestGatewayResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            ok: boolean;
+            succeeded: boolean;
             mimicai: {
-                ok: boolean;
+                succeeded: boolean;
                 statusCode: number | null;
-                durationMs: number;
+                durationMilliseconds: number;
                 message: string;
             };
             gateway: {
-                ok: boolean;
+                succeeded: boolean;
                 statusCode: number | null;
-                durationMs: number;
+                durationMilliseconds: number;
                 message: string;
                 mimicaiDetected: boolean;
             };
@@ -1138,31 +1328,59 @@ export type ListMonitorResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                gatewayEndpointId: string;
-                gatewayId: string;
-                gatewayName: string;
-                protocol: string;
-                model: string;
-                path: string;
-                prompt: string | null;
-                cassetteId: string | null;
-                cassetteName: string | null;
-                timingProfileId: string | null;
-                timingProfileName: string | null;
-                streaming: boolean;
-                intervalMs: number;
+                intervalMilliseconds: number;
                 windowDays: number;
-                timeoutMs: number;
-                expectedLatencyMs: number;
-                expectedLatencyJitter: number;
-                expectedGenerationSpeed: number;
-                expectedGenerationSpeedJitter: number;
-                baselineRequests: number;
                 enabled: boolean;
                 nextSampleTime: string | null;
                 lastSampleTime: string | null;
                 lastStatus: 'Success' | 'Failed' | 'Error';
                 lastErrorCode: string | null;
+                experimentSpecification: {
+                    id: string;
+                    lineageId: string;
+                    digest: string;
+                    version: number;
+                    requestConfiguration: {
+                        model: string;
+                        prompt: string | null;
+                        streaming: boolean;
+                    };
+                    executionConfiguration: {
+                        concurrency: number;
+                        turbo: boolean;
+                        requestsPerStage: number;
+                        warmupRequests: number;
+                        timeoutMilliseconds: number;
+                        connectionMode: 'shared-agent';
+                    };
+                    measurementConfiguration: {
+                        timingPresetId: string | null;
+                        timingPresetName: string | null;
+                        expectedLatencyMilliseconds: number;
+                        expectedLatencyJitter: number;
+                        expectedGenerationSpeed: number;
+                        expectedGenerationSpeedJitter: number;
+                        baselineRequests: number;
+                        probeRequestsPerBatch: number;
+                    };
+                    gatewayEndpoint: {
+                        id: string;
+                        gatewayId: string;
+                        gatewayName: string;
+                        protocol: string;
+                    };
+                    datasetRevision: {
+                        id: string;
+                        datasetId: string;
+                        datasetName: string;
+                        revisionNumber: number;
+                        version: string;
+                        protocol: string;
+                        requestPath: string | null;
+                    } | null;
+                    resolvedPath: string;
+                    createdTime: string;
+                };
                 createdTime: string;
                 updatedTime: string;
                 summary: {
@@ -1172,17 +1390,17 @@ export type ListMonitorResponses = {
                     successRate: number;
                     baselineCount: number;
                     baselineSuccess: number;
-                    baselineP50Ms: number | null;
-                    baselineP95Ms: number | null;
-                    latencyAvgMs: number | null;
-                    latencyP50Ms: number | null;
-                    latencyP95Ms: number | null;
-                    totalDurationAvgMs: number | null;
-                    totalDurationP50Ms: number | null;
-                    totalDurationP95Ms: number | null;
-                    generationSpeedAvg: number | null;
+                    baselineP50Milliseconds: number | null;
+                    baselineP95Milliseconds: number | null;
+                    latencyAverageMilliseconds: number | null;
+                    latencyP50Milliseconds: number | null;
+                    latencyP95Milliseconds: number | null;
+                    totalDurationAverageMilliseconds: number | null;
+                    totalDurationP50Milliseconds: number | null;
+                    totalDurationP95Milliseconds: number | null;
+                    generationSpeedAverage: number | null;
                     generationSpeedP50: number | null;
-                    throughputSpeedAvg: number | null;
+                    throughputSpeedAverage: number | null;
                     throughputSpeedP50: number | null;
                     inputUnits: number;
                     outputUnits: number;
@@ -1218,7 +1436,7 @@ export type ListMonitorResponses = {
                                     message: string;
                                 }>;
                                 methodologyVersion: string;
-                                computedAt: string;
+                                computedTime: string;
                                 counts: {
                                     formalTotal: number;
                                     formalSuccessful: number;
@@ -1230,15 +1448,15 @@ export type ListMonitorResponses = {
                                     baselineUsable: number;
                                 };
                                 gatewayLatency: {
-                                    estimateMs: number;
-                                    lowerMs: number | null;
-                                    upperMs: number | null;
-                                    standardErrorMs: number | null;
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
                                     confidenceLevel: 0.95;
                                     sampleSize: number;
                                     baselineSampleSize: number;
-                                    baselineMeanMs: number | null;
-                                    baselineDispersionMs: number | null;
+                                    baselineMeanMilliseconds: number | null;
+                                    baselineDispersionMilliseconds: number | null;
                                     degreesOfFreedom: number | null;
                                 } | null;
                                 speedLoss: {
@@ -1262,12 +1480,116 @@ export type ListMonitorResponses = {
                                     } | null;
                                 };
                             };
+                            instrumentHealth: {
+                                policyVersion: string;
+                                validity: 'valid' | 'degraded' | 'invalid';
+                                readonly issues: Array<{
+                                    code: string;
+                                    severity: 'warning' | 'error';
+                                    message?: string;
+                                }>;
+                                sampleCount: number;
+                                metrics: {
+                                    eventLoopDelayMilliseconds: number | null;
+                                    timerDriftMilliseconds: number | null;
+                                    writeLatencyMilliseconds: number | null;
+                                    queueDepth: number | null;
+                                    queueCapacity: number | null;
+                                    queueOverflowCount: number;
+                                    queueDroppedCount: number;
+                                    writeFailureCount: number;
+                                    instrumentBufferOverflowCount: number;
+                                    instrumentBufferDroppedCount: number;
+                                    memoryUsedRatio: number | null;
+                                    cpuPercent: number | null;
+                                };
+                            };
                         }>;
+                        conclusion: {
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            overallValidity: 'valid' | 'degraded' | 'invalid';
+                            readonly overallValidityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            methodologyVersion: string | null;
+                            selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                            primaryUnit: {
+                                key: string;
+                                stage: string | null;
+                                concurrency: number | null;
+                                validity: 'valid' | 'degraded' | 'invalid';
+                                readonly validityReasons: Array<{
+                                    code: string;
+                                    severity: 'warning' | 'error';
+                                    message: string;
+                                }>;
+                                counts: {
+                                    formalTotal: number;
+                                    formalSuccessful: number;
+                                    formalFailed: number;
+                                    formalUsable: number;
+                                    baselineTotal: number;
+                                    baselineSuccessful: number;
+                                    baselineFailed: number;
+                                    baselineUsable: number;
+                                };
+                                gatewayLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    baselineSampleSize: number;
+                                    baselineMeanMilliseconds: number | null;
+                                    baselineDispersionMilliseconds: number | null;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                generationSpeedLoss: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                throughputSpeedLoss: {
+                                    estimate: number;
+                                    lower: number | null;
+                                    upper: number | null;
+                                    standardError: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                            } | null;
+                            formal: {
+                                total: number;
+                                successful: number;
+                                failed: number;
+                                usable: number;
+                                failureRate: number | null;
+                            };
+                            units: {
+                                total: number;
+                                valid: number;
+                                degraded: number;
+                                invalid: number;
+                            };
+                        };
                         gatewayLatency: {
                             sampleSize: number;
-                            averageMs: number | null;
-                            p50Ms: number | null;
-                            p95Ms: number | null;
+                            averageMilliseconds: number | null;
+                            p50Milliseconds: number | null;
+                            p95Milliseconds: number | null;
                         };
                         generationSpeedLoss: {
                             sampleSize: number;
@@ -1283,12 +1605,116 @@ export type ListMonitorResponses = {
                         };
                         plan: {
                             sampleSize: number;
-                            latencyAvgMs: number | null;
-                            generationSpeedAvg: number | null;
-                            throughputSpeedAvg: number | null;
+                            latencyAverageMilliseconds: number | null;
+                            generationSpeedAverage: number | null;
+                            throughputSpeedAverage: number | null;
                         };
                     };
                 };
+                conclusion: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    overallValidity: 'valid' | 'degraded' | 'invalid';
+                    readonly overallValidityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                    primaryUnit: {
+                        key: string;
+                        stage: string | null;
+                        concurrency: number | null;
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        counts: {
+                            formalTotal: number;
+                            formalSuccessful: number;
+                            formalFailed: number;
+                            formalUsable: number;
+                            baselineTotal: number;
+                            baselineSuccessful: number;
+                            baselineFailed: number;
+                            baselineUsable: number;
+                        };
+                        gatewayLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            baselineSampleSize: number;
+                            baselineMeanMilliseconds: number | null;
+                            baselineDispersionMilliseconds: number | null;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        generationSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        throughputSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                    } | null;
+                    formal: {
+                        total: number;
+                        successful: number;
+                        failed: number;
+                        usable: number;
+                        failureRate: number | null;
+                    };
+                    units: {
+                        total: number;
+                        valid: number;
+                        degraded: number;
+                        invalid: number;
+                    };
+                };
+                coverage: {
+                    expected: number;
+                    observed: number;
+                    manual: number;
+                    missed: number;
+                    rate: number | null;
+                    gaps: Array<{
+                        startTime: string;
+                        endTime: string;
+                        reason: string;
+                        errorCode: string | null;
+                    }>;
+                };
+                trend: Array<{
+                    startTime: string;
+                    endTime: string;
+                    total: number;
+                    success: number;
+                    failed: number;
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    gatewayLatencyMilliseconds: number | null;
+                    generationSpeedLoss: number | null;
+                    throughputSpeedLoss: number | null;
+                }>;
             }>;
         };
     };
@@ -1339,31 +1765,59 @@ export type GetMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
-            gatewayEndpointId: string;
-            gatewayId: string;
-            gatewayName: string;
-            protocol: string;
-            model: string;
-            path: string;
-            prompt: string | null;
-            cassetteId: string | null;
-            cassetteName: string | null;
-            timingProfileId: string | null;
-            timingProfileName: string | null;
-            streaming: boolean;
-            intervalMs: number;
+            intervalMilliseconds: number;
             windowDays: number;
-            timeoutMs: number;
-            expectedLatencyMs: number;
-            expectedLatencyJitter: number;
-            expectedGenerationSpeed: number;
-            expectedGenerationSpeedJitter: number;
-            baselineRequests: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
+            };
             createdTime: string;
             updatedTime: string;
             analysisWindowDays: number;
@@ -1375,17 +1829,17 @@ export type GetMonitorResponses = {
                 successRate: number;
                 baselineCount: number;
                 baselineSuccess: number;
-                baselineP50Ms: number | null;
-                baselineP95Ms: number | null;
-                latencyAvgMs: number | null;
-                latencyP50Ms: number | null;
-                latencyP95Ms: number | null;
-                totalDurationAvgMs: number | null;
-                totalDurationP50Ms: number | null;
-                totalDurationP95Ms: number | null;
-                generationSpeedAvg: number | null;
+                baselineP50Milliseconds: number | null;
+                baselineP95Milliseconds: number | null;
+                latencyAverageMilliseconds: number | null;
+                latencyP50Milliseconds: number | null;
+                latencyP95Milliseconds: number | null;
+                totalDurationAverageMilliseconds: number | null;
+                totalDurationP50Milliseconds: number | null;
+                totalDurationP95Milliseconds: number | null;
+                generationSpeedAverage: number | null;
                 generationSpeedP50: number | null;
-                throughputSpeedAvg: number | null;
+                throughputSpeedAverage: number | null;
                 throughputSpeedP50: number | null;
                 inputUnits: number;
                 outputUnits: number;
@@ -1421,7 +1875,7 @@ export type GetMonitorResponses = {
                                 message: string;
                             }>;
                             methodologyVersion: string;
-                            computedAt: string;
+                            computedTime: string;
                             counts: {
                                 formalTotal: number;
                                 formalSuccessful: number;
@@ -1433,15 +1887,15 @@ export type GetMonitorResponses = {
                                 baselineUsable: number;
                             };
                             gatewayLatency: {
-                                estimateMs: number;
-                                lowerMs: number | null;
-                                upperMs: number | null;
-                                standardErrorMs: number | null;
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
                                 baselineSampleSize: number;
-                                baselineMeanMs: number | null;
-                                baselineDispersionMs: number | null;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -1465,12 +1919,116 @@ export type GetMonitorResponses = {
                                 } | null;
                             };
                         };
+                        instrumentHealth: {
+                            policyVersion: string;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly issues: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message?: string;
+                            }>;
+                            sampleCount: number;
+                            metrics: {
+                                eventLoopDelayMilliseconds: number | null;
+                                timerDriftMilliseconds: number | null;
+                                writeLatencyMilliseconds: number | null;
+                                queueDepth: number | null;
+                                queueCapacity: number | null;
+                                queueOverflowCount: number;
+                                queueDroppedCount: number;
+                                writeFailureCount: number;
+                                instrumentBufferOverflowCount: number;
+                                instrumentBufferDroppedCount: number;
+                                memoryUsedRatio: number | null;
+                                cpuPercent: number | null;
+                            };
+                        };
                     }>;
+                    conclusion: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        overallValidity: 'valid' | 'degraded' | 'invalid';
+                        readonly overallValidityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                        primaryUnit: {
+                            key: string;
+                            stage: string | null;
+                            concurrency: number | null;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            generationSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            throughputSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                        } | null;
+                        formal: {
+                            total: number;
+                            successful: number;
+                            failed: number;
+                            usable: number;
+                            failureRate: number | null;
+                        };
+                        units: {
+                            total: number;
+                            valid: number;
+                            degraded: number;
+                            invalid: number;
+                        };
+                    };
                     gatewayLatency: {
                         sampleSize: number;
-                        averageMs: number | null;
-                        p50Ms: number | null;
-                        p95Ms: number | null;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
@@ -1486,9 +2044,9 @@ export type GetMonitorResponses = {
                     };
                     plan: {
                         sampleSize: number;
-                        latencyAvgMs: number | null;
-                        generationSpeedAvg: number | null;
-                        throughputSpeedAvg: number | null;
+                        latencyAverageMilliseconds: number | null;
+                        generationSpeedAverage: number | null;
+                        throughputSpeedAverage: number | null;
                     };
                 };
             };
@@ -1500,10 +2058,10 @@ export type GetMonitorResponses = {
                 failed: number;
                 successRate: number;
                 baselineCount: number;
-                baselineP50Ms: number | null;
-                latencyAvgMs: number | null;
-                generationSpeedAvg: number | null;
-                throughputSpeedAvg: number | null;
+                baselineP50Milliseconds: number | null;
+                latencyAverageMilliseconds: number | null;
+                generationSpeedAverage: number | null;
+                throughputSpeedAverage: number | null;
                 attribution: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{
@@ -1533,7 +2091,7 @@ export type GetMonitorResponses = {
                                 message: string;
                             }>;
                             methodologyVersion: string;
-                            computedAt: string;
+                            computedTime: string;
                             counts: {
                                 formalTotal: number;
                                 formalSuccessful: number;
@@ -1545,15 +2103,15 @@ export type GetMonitorResponses = {
                                 baselineUsable: number;
                             };
                             gatewayLatency: {
-                                estimateMs: number;
-                                lowerMs: number | null;
-                                upperMs: number | null;
-                                standardErrorMs: number | null;
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
                                 baselineSampleSize: number;
-                                baselineMeanMs: number | null;
-                                baselineDispersionMs: number | null;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -1577,12 +2135,116 @@ export type GetMonitorResponses = {
                                 } | null;
                             };
                         };
+                        instrumentHealth: {
+                            policyVersion: string;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly issues: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message?: string;
+                            }>;
+                            sampleCount: number;
+                            metrics: {
+                                eventLoopDelayMilliseconds: number | null;
+                                timerDriftMilliseconds: number | null;
+                                writeLatencyMilliseconds: number | null;
+                                queueDepth: number | null;
+                                queueCapacity: number | null;
+                                queueOverflowCount: number;
+                                queueDroppedCount: number;
+                                writeFailureCount: number;
+                                instrumentBufferOverflowCount: number;
+                                instrumentBufferDroppedCount: number;
+                                memoryUsedRatio: number | null;
+                                cpuPercent: number | null;
+                            };
+                        };
                     }>;
+                    conclusion: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        overallValidity: 'valid' | 'degraded' | 'invalid';
+                        readonly overallValidityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                        primaryUnit: {
+                            key: string;
+                            stage: string | null;
+                            concurrency: number | null;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            generationSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            throughputSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                        } | null;
+                        formal: {
+                            total: number;
+                            successful: number;
+                            failed: number;
+                            usable: number;
+                            failureRate: number | null;
+                        };
+                        units: {
+                            total: number;
+                            valid: number;
+                            degraded: number;
+                            invalid: number;
+                        };
+                    };
                     gatewayLatency: {
                         sampleSize: number;
-                        averageMs: number | null;
-                        p50Ms: number | null;
-                        p95Ms: number | null;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
@@ -1598,9 +2260,9 @@ export type GetMonitorResponses = {
                     };
                     plan: {
                         sampleSize: number;
-                        latencyAvgMs: number | null;
-                        generationSpeedAvg: number | null;
-                        throughputSpeedAvg: number | null;
+                        latencyAverageMilliseconds: number | null;
+                        generationSpeedAverage: number | null;
+                        throughputSpeedAverage: number | null;
                     };
                 };
             }>;
@@ -1608,10 +2270,10 @@ export type GetMonitorResponses = {
                 code: string;
                 count: number;
             }>;
-            samples: Array<{
+            monitorSamples: Array<{
                 id: string;
                 monitorId: string;
-                kind: 'baseline' | 'test';
+                phase: 'baseline' | 'monitor';
                 sequence: number;
                 scheduledTime: string;
                 startedTime: string;
@@ -1624,9 +2286,9 @@ export type GetMonitorResponses = {
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
-                ok: boolean;
-                latencyMs: number | null;
-                totalDurationMs: number;
+                succeeded: boolean;
+                latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
@@ -1634,11 +2296,11 @@ export type GetMonitorResponses = {
                 errorCode: string | null;
                 attribution: {
                     unitKey: string;
-                    plannedLatencyMs: number | null;
+                    plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMs: number | null;
-                    gatewayLatencyMs: number | null;
+                    baselineMeanMilliseconds: number | null;
+                    gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
                     planAssociationValid: boolean;
@@ -1657,7 +2319,7 @@ export type GetMonitorResponses = {
             baselineSamples: Array<{
                 id: string;
                 monitorId: string;
-                kind: 'baseline' | 'test';
+                phase: 'baseline' | 'monitor';
                 sequence: number;
                 scheduledTime: string;
                 startedTime: string;
@@ -1670,9 +2332,9 @@ export type GetMonitorResponses = {
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
-                ok: boolean;
-                latencyMs: number | null;
-                totalDurationMs: number;
+                succeeded: boolean;
+                latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
@@ -1680,11 +2342,11 @@ export type GetMonitorResponses = {
                 errorCode: string | null;
                 attribution: {
                     unitKey: string;
-                    plannedLatencyMs: number | null;
+                    plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMs: number | null;
-                    gatewayLatencyMs: number | null;
+                    baselineMeanMilliseconds: number | null;
+                    gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
                     planAssociationValid: boolean;
@@ -1710,20 +2372,34 @@ export type CreateMonitorData = {
     body: {
         name: string;
         description?: string;
-        gatewayEndpointId: string;
-        model: string;
-        prompt?: string;
-        cassetteId?: string | null;
-        timingProfileId?: string | null;
-        streaming?: boolean;
-        intervalMs?: number;
+        experimentSpecification: {
+            gatewayEndpointId: string;
+            datasetRevisionId?: string | null;
+            requestConfiguration: {
+                model: string;
+                prompt?: string | null;
+                streaming?: boolean;
+            };
+            executionConfiguration?: {
+                concurrency?: number;
+                turbo?: boolean;
+                requestsPerStage?: number;
+                warmupRequests?: number;
+                timeoutMilliseconds?: number;
+                connectionMode?: 'shared-agent';
+            };
+            measurementConfiguration?: {
+                timingPresetId?: string | null;
+                expectedLatencyMilliseconds?: number;
+                expectedLatencyJitter?: number;
+                expectedGenerationSpeed?: number;
+                expectedGenerationSpeedJitter?: number;
+                baselineRequests?: number;
+                probeRequestsPerBatch?: number;
+            };
+        };
+        intervalMilliseconds?: number;
         windowDays?: number;
-        timeoutMs?: number;
-        expectedLatencyMs?: number;
-        expectedLatencyJitter?: number;
-        expectedGenerationSpeed?: number;
-        expectedGenerationSpeedJitter?: number;
-        baselineRequests?: number;
         enabled?: boolean;
     };
     path?: never;
@@ -1763,31 +2439,59 @@ export type CreateMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
-            gatewayEndpointId: string;
-            gatewayId: string;
-            gatewayName: string;
-            protocol: string;
-            model: string;
-            path: string;
-            prompt: string | null;
-            cassetteId: string | null;
-            cassetteName: string | null;
-            timingProfileId: string | null;
-            timingProfileName: string | null;
-            streaming: boolean;
-            intervalMs: number;
+            intervalMilliseconds: number;
             windowDays: number;
-            timeoutMs: number;
-            expectedLatencyMs: number;
-            expectedLatencyJitter: number;
-            expectedGenerationSpeed: number;
-            expectedGenerationSpeedJitter: number;
-            baselineRequests: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
+            };
             createdTime: string;
             updatedTime: string;
         };
@@ -1800,20 +2504,34 @@ export type UpdateMonitorData = {
     body: {
         name?: string;
         description?: string;
-        gatewayEndpointId?: string;
-        model?: string;
-        prompt?: string;
-        cassetteId?: string | null;
-        timingProfileId?: string | null;
-        streaming?: boolean;
-        intervalMs?: number;
+        experimentSpecification?: {
+            gatewayEndpointId?: string;
+            datasetRevisionId?: string | null;
+            requestConfiguration?: {
+                model?: string;
+                prompt?: string | null;
+                streaming?: boolean;
+            };
+            executionConfiguration?: {
+                concurrency?: number;
+                turbo?: boolean;
+                requestsPerStage?: number;
+                warmupRequests?: number;
+                timeoutMilliseconds?: number;
+                connectionMode?: 'shared-agent';
+            };
+            measurementConfiguration?: {
+                timingPresetId?: string | null;
+                expectedLatencyMilliseconds?: number;
+                expectedLatencyJitter?: number;
+                expectedGenerationSpeed?: number;
+                expectedGenerationSpeedJitter?: number;
+                baselineRequests?: number;
+                probeRequestsPerBatch?: number;
+            };
+        };
+        intervalMilliseconds?: number;
         windowDays?: number;
-        timeoutMs?: number;
-        expectedLatencyMs?: number;
-        expectedLatencyJitter?: number;
-        expectedGenerationSpeed?: number;
-        expectedGenerationSpeedJitter?: number;
-        baselineRequests?: number;
         enabled?: boolean;
     };
     path: {
@@ -1855,31 +2573,59 @@ export type UpdateMonitorResponses = {
             id: string;
             name: string;
             description: string | null;
-            gatewayEndpointId: string;
-            gatewayId: string;
-            gatewayName: string;
-            protocol: string;
-            model: string;
-            path: string;
-            prompt: string | null;
-            cassetteId: string | null;
-            cassetteName: string | null;
-            timingProfileId: string | null;
-            timingProfileName: string | null;
-            streaming: boolean;
-            intervalMs: number;
+            intervalMilliseconds: number;
             windowDays: number;
-            timeoutMs: number;
-            expectedLatencyMs: number;
-            expectedLatencyJitter: number;
-            expectedGenerationSpeed: number;
-            expectedGenerationSpeedJitter: number;
-            baselineRequests: number;
             enabled: boolean;
             nextSampleTime: string | null;
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
+            };
             createdTime: string;
             updatedTime: string;
         };
@@ -1976,14 +2722,14 @@ export type SampleMonitorResponses = {
 
 export type SampleMonitorResponse = SampleMonitorResponses[keyof SampleMonitorResponses];
 
-export type ListTimingProfileData = {
+export type ListTimingPresetData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/timing/profile/list';
+    url: '/timing/preset/list';
 };
 
-export type ListTimingProfileErrors = {
+export type ListTimingPresetErrors = {
     /**
      * Bad Request
      */
@@ -2002,9 +2748,9 @@ export type ListTimingProfileErrors = {
     };
 };
 
-export type ListTimingProfileError = ListTimingProfileErrors[keyof ListTimingProfileErrors];
+export type ListTimingPresetError = ListTimingPresetErrors[keyof ListTimingPresetErrors];
 
-export type ListTimingProfileResponses = {
+export type ListTimingPresetResponses = {
     /**
      * OK
      */
@@ -2023,7 +2769,7 @@ export type ListTimingProfileResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                latencyMs: number;
+                latencyMilliseconds: number;
                 generationSpeed: number;
                 latencyJitter: number;
                 generationSpeedJitter: number;
@@ -2034,24 +2780,24 @@ export type ListTimingProfileResponses = {
     };
 };
 
-export type ListTimingProfileResponse = ListTimingProfileResponses[keyof ListTimingProfileResponses];
+export type ListTimingPresetResponse = ListTimingPresetResponses[keyof ListTimingPresetResponses];
 
-export type UpsertTimingProfileData = {
+export type UpsertTimingPresetData = {
     body: {
         description?: string;
-        latencyMs: number;
+        latencyMilliseconds: number;
         generationSpeed: number;
         latencyJitter?: number;
         generationSpeedJitter?: number;
     };
     path: {
-        profileName: string;
+        timingPresetName: string;
     };
     query?: never;
-    url: '/timing/profile/upsert/{profileName}';
+    url: '/timing/preset/upsert/{timingPresetName}';
 };
 
-export type UpsertTimingProfileErrors = {
+export type UpsertTimingPresetErrors = {
     /**
      * Bad Request
      */
@@ -2070,9 +2816,9 @@ export type UpsertTimingProfileErrors = {
     };
 };
 
-export type UpsertTimingProfileError = UpsertTimingProfileErrors[keyof UpsertTimingProfileErrors];
+export type UpsertTimingPresetError = UpsertTimingPresetErrors[keyof UpsertTimingPresetErrors];
 
-export type UpsertTimingProfileResponses = {
+export type UpsertTimingPresetResponses = {
     /**
      * OK
      */
@@ -2083,7 +2829,7 @@ export type UpsertTimingProfileResponses = {
             id: string;
             name: string;
             description: string | null;
-            latencyMs: number;
+            latencyMilliseconds: number;
             generationSpeed: number;
             latencyJitter: number;
             generationSpeedJitter: number;
@@ -2093,18 +2839,18 @@ export type UpsertTimingProfileResponses = {
     };
 };
 
-export type UpsertTimingProfileResponse = UpsertTimingProfileResponses[keyof UpsertTimingProfileResponses];
+export type UpsertTimingPresetResponse = UpsertTimingPresetResponses[keyof UpsertTimingPresetResponses];
 
-export type DeleteTimingProfileData = {
+export type DeleteTimingPresetData = {
     body?: never;
     path: {
-        profileName: string;
+        timingPresetName: string;
     };
     query?: never;
-    url: '/timing/profile/delete/{profileName}';
+    url: '/timing/preset/delete/{timingPresetName}';
 };
 
-export type DeleteTimingProfileErrors = {
+export type DeleteTimingPresetErrors = {
     /**
      * Bad Request
      */
@@ -2123,9 +2869,9 @@ export type DeleteTimingProfileErrors = {
     };
 };
 
-export type DeleteTimingProfileError = DeleteTimingProfileErrors[keyof DeleteTimingProfileErrors];
+export type DeleteTimingPresetError = DeleteTimingPresetErrors[keyof DeleteTimingPresetErrors];
 
-export type DeleteTimingProfileResponses = {
+export type DeleteTimingPresetResponses = {
     /**
      * OK
      */
@@ -2136,7 +2882,7 @@ export type DeleteTimingProfileResponses = {
     };
 };
 
-export type DeleteTimingProfileResponse = DeleteTimingProfileResponses[keyof DeleteTimingProfileResponses];
+export type DeleteTimingPresetResponse = DeleteTimingPresetResponses[keyof DeleteTimingPresetResponses];
 
 export type ListProtocolData = {
     body?: never;
@@ -2184,6 +2930,7 @@ export type ListProtocolResponses = {
             list: Array<{
                 id: string;
                 title: string;
+                iconKey: string;
                 description: string;
                 requestPaths: Array<string>;
                 endpointPathTemplate: string;
@@ -2282,187 +3029,105 @@ export type QueryTestRunResponses = {
                 id: string;
                 taskId: string | null;
                 taskName: string;
-                gatewayId: string | null;
+                gatewayId: string;
                 gatewayName: string;
+                protocol: string;
                 trigger: 'manual' | 'schedule';
                 status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 startedTime: string | null;
                 finishedTime: string | null;
-                config: {
-                    version: 1;
-                    gatewayId: string;
-                    gatewayName: string;
-                    gatewayEndpointId: string;
-                    gatewayBaseUrl: string;
-                    protocol: string;
-                    model: string;
-                    path: string;
-                    prompt: string | null;
-                    cassetteId: string | null;
-                    cassetteName: string | null;
-                    timingProfileId: string | null;
-                    timingProfileName: string | null;
-                    streaming: boolean;
-                    concurrency: number;
-                    turbo: boolean;
-                    requestsPerStage: number;
-                    warmupRequests: number;
-                    timeoutMs: number;
-                    expectedLatencyMs: number;
-                    expectedLatencyJitter: number;
-                    expectedGenerationSpeed: number;
-                    expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                };
-                summary: {
-                    total: number;
-                    success: number;
-                    failed: number;
-                    errorRate: number;
-                    durationMs: number;
-                    requestsPerSecond: number;
-                    inputUnits: number;
-                    outputUnits: number;
-                    totalUnits: number;
-                    baselineP50Ms: number | null;
-                    baselineP95Ms: number | null;
-                    baselineErrorRate: number | null;
-                    latencyAvgMs: number | null;
-                    latencyP50Ms: number | null;
-                    latencyP90Ms: number | null;
-                    latencyP95Ms: number | null;
-                    latencyP99Ms: number | null;
-                    latencyMaxMs: number | null;
-                    totalDurationP50Ms: number | null;
-                    totalDurationP95Ms: number | null;
-                    totalDurationP99Ms: number | null;
-                    generationSpeedAvg: number | null;
-                    generationSpeedP50: number | null;
-                    throughputSpeedAvg: number | null;
-                    throughputSpeedP50: number | null;
-                    attribution: {
+                createdTime: string;
+                errorMessage: string | null;
+                requestCount: number;
+                formalRequestCount: number;
+                baselineRequestCount: number;
+                warmupRequestCount: number;
+                conclusion: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    overallValidity: 'valid' | 'degraded' | 'invalid';
+                    readonly overallValidityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                    primaryUnit: {
+                        key: string;
+                        stage: string | null;
+                        concurrency: number | null;
                         validity: 'valid' | 'degraded' | 'invalid';
                         readonly validityReasons: Array<{
                             code: string;
                             severity: 'warning' | 'error';
                             message: string;
                         }>;
-                        methodologyVersion: string | null;
-                        readonly units: Array<{
-                            key: string;
-                            context: {
-                                phase: 'warmup' | 'formal' | 'monitor';
-                                stage: string;
-                                concurrency: number | null;
-                                connectionMode: string;
-                                protocol: string;
-                                method: string;
-                                path: string;
-                                streaming: boolean;
-                                requestShapeDigest: string;
-                            } | null;
-                            result: {
-                                validity: 'valid' | 'degraded' | 'invalid';
-                                readonly validityReasons: Array<{
-                                    code: string;
-                                    severity: 'warning' | 'error';
-                                    message: string;
-                                }>;
-                                methodologyVersion: string;
-                                computedAt: string;
-                                counts: {
-                                    formalTotal: number;
-                                    formalSuccessful: number;
-                                    formalFailed: number;
-                                    formalUsable: number;
-                                    baselineTotal: number;
-                                    baselineSuccessful: number;
-                                    baselineFailed: number;
-                                    baselineUsable: number;
-                                };
-                                gatewayLatency: {
-                                    estimateMs: number;
-                                    lowerMs: number | null;
-                                    upperMs: number | null;
-                                    standardErrorMs: number | null;
-                                    confidenceLevel: 0.95;
-                                    sampleSize: number;
-                                    baselineSampleSize: number;
-                                    baselineMeanMs: number | null;
-                                    baselineDispersionMs: number | null;
-                                    degreesOfFreedom: number | null;
-                                } | null;
-                                speedLoss: {
-                                    generation: {
-                                        estimate: number;
-                                        lower: number | null;
-                                        upper: number | null;
-                                        standardError: number | null;
-                                        confidenceLevel: 0.95;
-                                        sampleSize: number;
-                                        degreesOfFreedom: number | null;
-                                    } | null;
-                                    throughput: {
-                                        estimate: number;
-                                        lower: number | null;
-                                        upper: number | null;
-                                        standardError: number | null;
-                                        confidenceLevel: 0.95;
-                                        sampleSize: number;
-                                        degreesOfFreedom: number | null;
-                                    } | null;
-                                };
-                            };
-                        }>;
+                        counts: {
+                            formalTotal: number;
+                            formalSuccessful: number;
+                            formalFailed: number;
+                            formalUsable: number;
+                            baselineTotal: number;
+                            baselineSuccessful: number;
+                            baselineFailed: number;
+                            baselineUsable: number;
+                        };
                         gatewayLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
                             sampleSize: number;
-                            averageMs: number | null;
-                            p50Ms: number | null;
-                            p95Ms: number | null;
-                        };
+                            baselineSampleSize: number;
+                            baselineMeanMilliseconds: number | null;
+                            baselineDispersionMilliseconds: number | null;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         generationSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
                             sampleSize: number;
-                            average: number | null;
-                            p50: number | null;
-                            p95: number | null;
-                        };
+                            degreesOfFreedom: number | null;
+                        } | null;
                         throughputSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
                             sampleSize: number;
-                            average: number | null;
-                            p50: number | null;
-                            p95: number | null;
-                        };
-                        plan: {
-                            sampleSize: number;
-                            latencyAvgMs: number | null;
-                            generationSpeedAvg: number | null;
-                            throughputSpeedAvg: number | null;
-                        };
-                    };
-                    turbo: {
-                        enabled: boolean;
-                        maxStableConcurrency: number | null;
-                        peakThroughputSpeed: number | null;
-                        stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
-                        stages: Array<{
-                            concurrency: number;
-                            total: number;
-                            success: number;
-                            failed: number;
-                            complete: boolean;
-                            durationMs: number;
-                            requestsPerSecond: number;
-                            throughputSpeedAvg: number | null;
-                            generationSpeedAvg: number | null;
-                        }>;
+                            degreesOfFreedom: number | null;
+                        } | null;
                     } | null;
+                    formal: {
+                        total: number;
+                        successful: number;
+                        failed: number;
+                        usable: number;
+                        failureRate: number | null;
+                    };
+                    units: {
+                        total: number;
+                        valid: number;
+                        degraded: number;
+                        invalid: number;
+                    };
                 };
-                errorMessage: string | null;
-                createdTime: string;
-                requestCount: number;
-                formalRequestCount: number;
-                baselineRequestCount: number;
-                warmupRequestCount: number;
+                turbo: {
+                    enabled: true;
+                    maxStableConcurrency: number | null;
+                    peakThroughputSpeed: number | null;
+                    stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                } | null;
             }>;
         };
     };
@@ -2511,63 +3176,91 @@ export type GetTestRunResponses = {
             id: string;
             taskId: string | null;
             taskName: string;
-            gatewayId: string | null;
-            gatewayName: string;
             trigger: 'manual' | 'schedule';
             status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
             startedTime: string | null;
             finishedTime: string | null;
-            config: {
+            environment: {
                 version: 1;
                 gatewayId: string;
                 gatewayName: string;
                 gatewayEndpointId: string;
                 gatewayBaseUrl: string;
                 protocol: string;
-                model: string;
-                path: string;
-                prompt: string | null;
-                cassetteId: string | null;
-                cassetteName: string | null;
-                timingProfileId: string | null;
-                timingProfileName: string | null;
-                streaming: boolean;
-                concurrency: number;
-                turbo: boolean;
-                requestsPerStage: number;
-                warmupRequests: number;
-                timeoutMs: number;
-                expectedLatencyMs: number;
-                expectedLatencyJitter: number;
-                expectedGenerationSpeed: number;
-                expectedGenerationSpeedJitter: number;
-                baselineRequests: number;
+                datasetRevisionId: string | null;
+                datasetName: string | null;
+            };
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
             };
             summary: {
                 total: number;
                 success: number;
                 failed: number;
                 errorRate: number;
-                durationMs: number;
+                durationMilliseconds: number;
                 requestsPerSecond: number;
                 inputUnits: number;
                 outputUnits: number;
                 totalUnits: number;
-                baselineP50Ms: number | null;
-                baselineP95Ms: number | null;
+                baselineP50Milliseconds: number | null;
+                baselineP95Milliseconds: number | null;
                 baselineErrorRate: number | null;
-                latencyAvgMs: number | null;
-                latencyP50Ms: number | null;
-                latencyP90Ms: number | null;
-                latencyP95Ms: number | null;
-                latencyP99Ms: number | null;
-                latencyMaxMs: number | null;
-                totalDurationP50Ms: number | null;
-                totalDurationP95Ms: number | null;
-                totalDurationP99Ms: number | null;
-                generationSpeedAvg: number | null;
+                latencyAverageMilliseconds: number | null;
+                latencyP50Milliseconds: number | null;
+                latencyP90Milliseconds: number | null;
+                latencyP95Milliseconds: number | null;
+                latencyP99Milliseconds: number | null;
+                latencyMaxMilliseconds: number | null;
+                totalDurationP50Milliseconds: number | null;
+                totalDurationP95Milliseconds: number | null;
+                totalDurationP99Milliseconds: number | null;
+                generationSpeedAverage: number | null;
                 generationSpeedP50: number | null;
-                throughputSpeedAvg: number | null;
+                throughputSpeedAverage: number | null;
                 throughputSpeedP50: number | null;
                 attribution: {
                     validity: 'valid' | 'degraded' | 'invalid';
@@ -2598,7 +3291,7 @@ export type GetTestRunResponses = {
                                 message: string;
                             }>;
                             methodologyVersion: string;
-                            computedAt: string;
+                            computedTime: string;
                             counts: {
                                 formalTotal: number;
                                 formalSuccessful: number;
@@ -2610,15 +3303,15 @@ export type GetTestRunResponses = {
                                 baselineUsable: number;
                             };
                             gatewayLatency: {
-                                estimateMs: number;
-                                lowerMs: number | null;
-                                upperMs: number | null;
-                                standardErrorMs: number | null;
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
                                 baselineSampleSize: number;
-                                baselineMeanMs: number | null;
-                                baselineDispersionMs: number | null;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -2642,12 +3335,116 @@ export type GetTestRunResponses = {
                                 } | null;
                             };
                         };
+                        instrumentHealth: {
+                            policyVersion: string;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly issues: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message?: string;
+                            }>;
+                            sampleCount: number;
+                            metrics: {
+                                eventLoopDelayMilliseconds: number | null;
+                                timerDriftMilliseconds: number | null;
+                                writeLatencyMilliseconds: number | null;
+                                queueDepth: number | null;
+                                queueCapacity: number | null;
+                                queueOverflowCount: number;
+                                queueDroppedCount: number;
+                                writeFailureCount: number;
+                                instrumentBufferOverflowCount: number;
+                                instrumentBufferDroppedCount: number;
+                                memoryUsedRatio: number | null;
+                                cpuPercent: number | null;
+                            };
+                        };
                     }>;
+                    conclusion: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        overallValidity: 'valid' | 'degraded' | 'invalid';
+                        readonly overallValidityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                        primaryUnit: {
+                            key: string;
+                            stage: string | null;
+                            concurrency: number | null;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            generationSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            throughputSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                        } | null;
+                        formal: {
+                            total: number;
+                            successful: number;
+                            failed: number;
+                            usable: number;
+                            failureRate: number | null;
+                        };
+                        units: {
+                            total: number;
+                            valid: number;
+                            degraded: number;
+                            invalid: number;
+                        };
+                    };
                     gatewayLatency: {
                         sampleSize: number;
-                        averageMs: number | null;
-                        p50Ms: number | null;
-                        p95Ms: number | null;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
@@ -2663,9 +3460,9 @@ export type GetTestRunResponses = {
                     };
                     plan: {
                         sampleSize: number;
-                        latencyAvgMs: number | null;
-                        generationSpeedAvg: number | null;
-                        throughputSpeedAvg: number | null;
+                        latencyAverageMilliseconds: number | null;
+                        generationSpeedAverage: number | null;
+                        throughputSpeedAverage: number | null;
                     };
                 };
                 turbo: {
@@ -2679,10 +3476,10 @@ export type GetTestRunResponses = {
                         success: number;
                         failed: number;
                         complete: boolean;
-                        durationMs: number;
+                        durationMilliseconds: number;
                         requestsPerSecond: number;
-                        throughputSpeedAvg: number | null;
-                        generationSpeedAvg: number | null;
+                        throughputSpeedAverage: number | null;
+                        generationSpeedAverage: number | null;
                     }>;
                 } | null;
             };
@@ -2695,9 +3492,9 @@ export type GetTestRunResponses = {
             requests: Array<{
                 id: string;
                 runId: string;
-                phase: 'baseline' | 'warmup' | 'test';
+                phase: 'baseline' | 'warmup' | 'formal';
                 sequence: number;
-                offsetMs: number;
+                offsetMilliseconds: number;
                 startedTime: string;
                 finishedTime: string;
                 method: string;
@@ -2708,9 +3505,9 @@ export type GetTestRunResponses = {
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
-                ok: boolean;
-                latencyMs: number | null;
-                totalDurationMs: number;
+                succeeded: boolean;
+                latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
@@ -2719,11 +3516,11 @@ export type GetTestRunResponses = {
                 errorCode: string | null;
                 attribution: {
                     unitKey: string;
-                    plannedLatencyMs: number | null;
+                    plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMs: number | null;
-                    gatewayLatencyMs: number | null;
+                    baselineMeanMilliseconds: number | null;
+                    gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
                     planAssociationValid: boolean;
@@ -2841,35 +3638,154 @@ export type ListTestTaskResponses = {
                 id: string;
                 name: string;
                 description: string | null;
-                gatewayEndpointId: string;
-                gatewayId: string;
-                gatewayName: string;
                 builtIn: boolean;
-                protocol: string;
-                model: string;
-                path: string;
-                prompt: string | null;
-                cassetteId: string | null;
-                cassetteName: string | null;
-                timingProfileId: string | null;
-                timingProfileName: string | null;
-                streaming: boolean;
-                concurrency: number;
-                turbo: boolean;
-                requestsPerStage: number;
-                warmupRequests: number;
-                timeoutMs: number;
-                expectedLatencyMs: number;
-                expectedLatencyJitter: number;
-                expectedGenerationSpeed: number;
-                expectedGenerationSpeedJitter: number;
-                baselineRequests: number;
                 mode: 'manual' | 'once' | 'cron';
-                cron: string | null;
+                cronExpression: string | null;
                 enabled: boolean;
                 nextRunTime: string | null;
-                lastRunTime: string | null;
-                lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+                lastRun: {
+                    runId: string;
+                    status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+                    startedTime: string | null;
+                    finishedTime: string | null;
+                    errorMessage: string | null;
+                    requestCount: number;
+                    formalRequestCount: number;
+                    baselineRequestCount: number;
+                    warmupRequestCount: number;
+                    conclusion: {
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        overallValidity: 'valid' | 'degraded' | 'invalid';
+                        readonly overallValidityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        methodologyVersion: string | null;
+                        selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                        primaryUnit: {
+                            key: string;
+                            stage: string | null;
+                            concurrency: number | null;
+                            validity: 'valid' | 'degraded' | 'invalid';
+                            readonly validityReasons: Array<{
+                                code: string;
+                                severity: 'warning' | 'error';
+                                message: string;
+                            }>;
+                            counts: {
+                                formalTotal: number;
+                                formalSuccessful: number;
+                                formalFailed: number;
+                                formalUsable: number;
+                                baselineTotal: number;
+                                baselineSuccessful: number;
+                                baselineFailed: number;
+                                baselineUsable: number;
+                            };
+                            gatewayLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                baselineSampleSize: number;
+                                baselineMeanMilliseconds: number | null;
+                                baselineDispersionMilliseconds: number | null;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            generationSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            throughputSpeedLoss: {
+                                estimate: number;
+                                lower: number | null;
+                                upper: number | null;
+                                standardError: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                        } | null;
+                        formal: {
+                            total: number;
+                            successful: number;
+                            failed: number;
+                            usable: number;
+                            failureRate: number | null;
+                        };
+                        units: {
+                            total: number;
+                            valid: number;
+                            degraded: number;
+                            invalid: number;
+                        };
+                    };
+                    turbo: {
+                        enabled: true;
+                        maxStableConcurrency: number | null;
+                        peakThroughputSpeed: number | null;
+                        stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                    } | null;
+                } | null;
+                experimentSpecification: {
+                    id: string;
+                    lineageId: string;
+                    digest: string;
+                    version: number;
+                    requestConfiguration: {
+                        model: string;
+                        prompt: string | null;
+                        streaming: boolean;
+                    };
+                    executionConfiguration: {
+                        concurrency: number;
+                        turbo: boolean;
+                        requestsPerStage: number;
+                        warmupRequests: number;
+                        timeoutMilliseconds: number;
+                        connectionMode: 'shared-agent';
+                    };
+                    measurementConfiguration: {
+                        timingPresetId: string | null;
+                        timingPresetName: string | null;
+                        expectedLatencyMilliseconds: number;
+                        expectedLatencyJitter: number;
+                        expectedGenerationSpeed: number;
+                        expectedGenerationSpeedJitter: number;
+                        baselineRequests: number;
+                        probeRequestsPerBatch: number;
+                    };
+                    gatewayEndpoint: {
+                        id: string;
+                        gatewayId: string;
+                        gatewayName: string;
+                        protocol: string;
+                    };
+                    datasetRevision: {
+                        id: string;
+                        datasetId: string;
+                        datasetName: string;
+                        revisionNumber: number;
+                        version: string;
+                        protocol: string;
+                        requestPath: string | null;
+                    } | null;
+                    resolvedPath: string;
+                    createdTime: string;
+                };
                 createdTime: string;
                 updatedTime: string;
             }>;
@@ -2883,25 +3799,35 @@ export type CreateTestTaskData = {
     body: {
         name: string;
         description?: string;
-        gatewayEndpointId: string;
-        model: string;
-        prompt?: string;
-        cassetteId?: string | null;
-        timingProfileId?: string | null;
-        streaming?: boolean;
-        concurrency?: number;
-        turbo?: boolean;
-        requestsPerStage?: number;
-        warmupRequests?: number;
-        timeoutMs?: number;
-        expectedLatencyMs?: number;
-        expectedLatencyJitter?: number;
-        expectedGenerationSpeed?: number;
-        expectedGenerationSpeedJitter?: number;
-        baselineRequests?: number;
+        experimentSpecification: {
+            gatewayEndpointId: string;
+            datasetRevisionId?: string | null;
+            requestConfiguration: {
+                model: string;
+                prompt?: string | null;
+                streaming?: boolean;
+            };
+            executionConfiguration?: {
+                concurrency?: number;
+                turbo?: boolean;
+                requestsPerStage?: number;
+                warmupRequests?: number;
+                timeoutMilliseconds?: number;
+                connectionMode?: 'shared-agent';
+            };
+            measurementConfiguration?: {
+                timingPresetId?: string | null;
+                expectedLatencyMilliseconds?: number;
+                expectedLatencyJitter?: number;
+                expectedGenerationSpeed?: number;
+                expectedGenerationSpeedJitter?: number;
+                baselineRequests?: number;
+                probeRequestsPerBatch?: number;
+            };
+        };
         mode?: 'manual' | 'once' | 'cron';
-        cron?: string;
-        runAt?: string;
+        cronExpression?: string;
+        runTime?: string;
         enabled?: boolean;
     };
     path?: never;
@@ -2941,35 +3867,154 @@ export type CreateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
-            gatewayEndpointId: string;
-            gatewayId: string;
-            gatewayName: string;
             builtIn: boolean;
-            protocol: string;
-            model: string;
-            path: string;
-            prompt: string | null;
-            cassetteId: string | null;
-            cassetteName: string | null;
-            timingProfileId: string | null;
-            timingProfileName: string | null;
-            streaming: boolean;
-            concurrency: number;
-            turbo: boolean;
-            requestsPerStage: number;
-            warmupRequests: number;
-            timeoutMs: number;
-            expectedLatencyMs: number;
-            expectedLatencyJitter: number;
-            expectedGenerationSpeed: number;
-            expectedGenerationSpeedJitter: number;
-            baselineRequests: number;
             mode: 'manual' | 'once' | 'cron';
-            cron: string | null;
+            cronExpression: string | null;
             enabled: boolean;
             nextRunTime: string | null;
-            lastRunTime: string | null;
-            lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+            lastRun: {
+                runId: string;
+                status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+                startedTime: string | null;
+                finishedTime: string | null;
+                errorMessage: string | null;
+                requestCount: number;
+                formalRequestCount: number;
+                baselineRequestCount: number;
+                warmupRequestCount: number;
+                conclusion: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    overallValidity: 'valid' | 'degraded' | 'invalid';
+                    readonly overallValidityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                    primaryUnit: {
+                        key: string;
+                        stage: string | null;
+                        concurrency: number | null;
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        counts: {
+                            formalTotal: number;
+                            formalSuccessful: number;
+                            formalFailed: number;
+                            formalUsable: number;
+                            baselineTotal: number;
+                            baselineSuccessful: number;
+                            baselineFailed: number;
+                            baselineUsable: number;
+                        };
+                        gatewayLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            baselineSampleSize: number;
+                            baselineMeanMilliseconds: number | null;
+                            baselineDispersionMilliseconds: number | null;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        generationSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        throughputSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                    } | null;
+                    formal: {
+                        total: number;
+                        successful: number;
+                        failed: number;
+                        usable: number;
+                        failureRate: number | null;
+                    };
+                    units: {
+                        total: number;
+                        valid: number;
+                        degraded: number;
+                        invalid: number;
+                    };
+                };
+                turbo: {
+                    enabled: true;
+                    maxStableConcurrency: number | null;
+                    peakThroughputSpeed: number | null;
+                    stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                } | null;
+            } | null;
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
+            };
             createdTime: string;
             updatedTime: string;
         };
@@ -2982,25 +4027,35 @@ export type UpdateTestTaskData = {
     body: {
         name?: string;
         description?: string;
-        gatewayEndpointId?: string;
-        model?: string;
-        prompt?: string;
-        cassetteId?: string | null;
-        timingProfileId?: string | null;
-        streaming?: boolean;
-        concurrency?: number;
-        turbo?: boolean;
-        requestsPerStage?: number;
-        warmupRequests?: number;
-        timeoutMs?: number;
-        expectedLatencyMs?: number;
-        expectedLatencyJitter?: number;
-        expectedGenerationSpeed?: number;
-        expectedGenerationSpeedJitter?: number;
-        baselineRequests?: number;
+        experimentSpecification?: {
+            gatewayEndpointId?: string;
+            datasetRevisionId?: string | null;
+            requestConfiguration?: {
+                model?: string;
+                prompt?: string | null;
+                streaming?: boolean;
+            };
+            executionConfiguration?: {
+                concurrency?: number;
+                turbo?: boolean;
+                requestsPerStage?: number;
+                warmupRequests?: number;
+                timeoutMilliseconds?: number;
+                connectionMode?: 'shared-agent';
+            };
+            measurementConfiguration?: {
+                timingPresetId?: string | null;
+                expectedLatencyMilliseconds?: number;
+                expectedLatencyJitter?: number;
+                expectedGenerationSpeed?: number;
+                expectedGenerationSpeedJitter?: number;
+                baselineRequests?: number;
+                probeRequestsPerBatch?: number;
+            };
+        };
         mode?: 'manual' | 'once' | 'cron';
-        cron?: string;
-        runAt?: string;
+        cronExpression?: string;
+        runTime?: string;
         enabled?: boolean;
     };
     path: {
@@ -3042,35 +4097,154 @@ export type UpdateTestTaskResponses = {
             id: string;
             name: string;
             description: string | null;
-            gatewayEndpointId: string;
-            gatewayId: string;
-            gatewayName: string;
             builtIn: boolean;
-            protocol: string;
-            model: string;
-            path: string;
-            prompt: string | null;
-            cassetteId: string | null;
-            cassetteName: string | null;
-            timingProfileId: string | null;
-            timingProfileName: string | null;
-            streaming: boolean;
-            concurrency: number;
-            turbo: boolean;
-            requestsPerStage: number;
-            warmupRequests: number;
-            timeoutMs: number;
-            expectedLatencyMs: number;
-            expectedLatencyJitter: number;
-            expectedGenerationSpeed: number;
-            expectedGenerationSpeedJitter: number;
-            baselineRequests: number;
             mode: 'manual' | 'once' | 'cron';
-            cron: string | null;
+            cronExpression: string | null;
             enabled: boolean;
             nextRunTime: string | null;
-            lastRunTime: string | null;
-            lastRunStatus: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+            lastRun: {
+                runId: string;
+                status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+                startedTime: string | null;
+                finishedTime: string | null;
+                errorMessage: string | null;
+                requestCount: number;
+                formalRequestCount: number;
+                baselineRequestCount: number;
+                warmupRequestCount: number;
+                conclusion: {
+                    validity: 'valid' | 'degraded' | 'invalid';
+                    readonly validityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    overallValidity: 'valid' | 'degraded' | 'invalid';
+                    readonly overallValidityReasons: Array<{
+                        code: string;
+                        severity: 'warning' | 'error';
+                        message: string;
+                    }>;
+                    methodologyVersion: string | null;
+                    selection: 'single_unit' | 'highest_valid_concurrency' | 'highest_degraded_concurrency' | 'highest_invalid_concurrency' | 'no_units';
+                    primaryUnit: {
+                        key: string;
+                        stage: string | null;
+                        concurrency: number | null;
+                        validity: 'valid' | 'degraded' | 'invalid';
+                        readonly validityReasons: Array<{
+                            code: string;
+                            severity: 'warning' | 'error';
+                            message: string;
+                        }>;
+                        counts: {
+                            formalTotal: number;
+                            formalSuccessful: number;
+                            formalFailed: number;
+                            formalUsable: number;
+                            baselineTotal: number;
+                            baselineSuccessful: number;
+                            baselineFailed: number;
+                            baselineUsable: number;
+                        };
+                        gatewayLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            baselineSampleSize: number;
+                            baselineMeanMilliseconds: number | null;
+                            baselineDispersionMilliseconds: number | null;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        generationSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        throughputSpeedLoss: {
+                            estimate: number;
+                            lower: number | null;
+                            upper: number | null;
+                            standardError: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                    } | null;
+                    formal: {
+                        total: number;
+                        successful: number;
+                        failed: number;
+                        usable: number;
+                        failureRate: number | null;
+                    };
+                    units: {
+                        total: number;
+                        valid: number;
+                        degraded: number;
+                        invalid: number;
+                    };
+                };
+                turbo: {
+                    enabled: true;
+                    maxStableConcurrency: number | null;
+                    peakThroughputSpeed: number | null;
+                    stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
+                } | null;
+            } | null;
+            experimentSpecification: {
+                id: string;
+                lineageId: string;
+                digest: string;
+                version: number;
+                requestConfiguration: {
+                    model: string;
+                    prompt: string | null;
+                    streaming: boolean;
+                };
+                executionConfiguration: {
+                    concurrency: number;
+                    turbo: boolean;
+                    requestsPerStage: number;
+                    warmupRequests: number;
+                    timeoutMilliseconds: number;
+                    connectionMode: 'shared-agent';
+                };
+                measurementConfiguration: {
+                    timingPresetId: string | null;
+                    timingPresetName: string | null;
+                    expectedLatencyMilliseconds: number;
+                    expectedLatencyJitter: number;
+                    expectedGenerationSpeed: number;
+                    expectedGenerationSpeedJitter: number;
+                    baselineRequests: number;
+                    probeRequestsPerBatch: number;
+                };
+                gatewayEndpoint: {
+                    id: string;
+                    gatewayId: string;
+                    gatewayName: string;
+                    protocol: string;
+                };
+                datasetRevision: {
+                    id: string;
+                    datasetId: string;
+                    datasetName: string;
+                    revisionNumber: number;
+                    version: string;
+                    protocol: string;
+                    requestPath: string | null;
+                } | null;
+                resolvedPath: string;
+                createdTime: string;
+            };
             createdTime: string;
             updatedTime: string;
         };

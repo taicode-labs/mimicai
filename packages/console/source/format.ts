@@ -1,5 +1,4 @@
 import { formatDate, formatDateTime } from '@taicode/common-base/datetime'
-import { formatMs } from '@taicode/common-base/format'
 
 export const MISSING_VALUE = '—'
 
@@ -11,27 +10,22 @@ export function formatOptionalDateTime(value: string | null | undefined): string
   return value === null || value === undefined ? MISSING_VALUE : formatDateTime(value)
 }
 
-export function formatOptionalMs(value: number | null | undefined): string {
-  return value === null || value === undefined ? MISSING_VALUE : formatMs(value)
-}
-
 export function formatSpeed(value: number | null | undefined, unit: string, digits = 1): string {
   if (value === null || value === undefined) return MISSING_VALUE
   return `${value.toFixed(digits)} ${unit}`
 }
 
-export function responseModeLabel(streaming: boolean): string {
-  return streaming ? 'SSE 流式' : 'JSON 非流式'
-}
-
-export function requestSummaryLabel(streaming: boolean, cassetteName: string | null): string {
-  return `${streaming ? 'SSE' : 'JSON'} · ${cassetteName ?? '通用 Prompt'}`
+export function formatCompactSpeed(value: number | null | undefined, unit: string, digits = 1): string {
+  if (value === null || value === undefined) return MISSING_VALUE
+  const magnitude = Math.abs(value)
+  if (magnitude >= 1_000_000) return `${(value / 1_000_000).toFixed(digits)}M ${unit}`
+  if (magnitude >= 10_000) return `${(value / 1_000).toFixed(digits)}k ${unit}`
+  return formatSpeed(value, unit, digits)
 }
 
 export function statusTone(status: string): 'success' | 'danger' | 'warning' | 'info' | 'neutral' {
   switch (status.toLowerCase()) {
     case 'success':
-    case 'ok':
       return 'success'
     case 'failed':
     case 'error':
@@ -69,10 +63,7 @@ export function runTriggerLabel(trigger: string): string {
     case 'manual':
       return '手动'
     case 'schedule':
-    case 'scheduled':
       return '定时'
-    case 'once':
-      return '单次'
     default:
       return trigger
   }

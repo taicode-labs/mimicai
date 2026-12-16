@@ -13,9 +13,9 @@ import { definePlugin, routerSchema } from '@taicode/common-server'
 
 const clock = createSystemMonotonicClock()
 
-async function waitUntil(deadlineMs: number, monotonicClock: MonotonicClock): Promise<void> {
+async function waitUntil(deadlineMilliseconds: number, monotonicClock: MonotonicClock): Promise<void> {
   for (;;) {
-    const remaining = deadlineMs - monotonicClock.now().monotonicMs
+    const remaining = deadlineMilliseconds - monotonicClock.now().monotonicMilliseconds
     if (remaining <= 0) return
     if (remaining > 32) {
       // Windows 定时器存在约 16ms 粒度，再叠加一次事件循环调度延迟；
@@ -29,8 +29,8 @@ async function waitUntil(deadlineMs: number, monotonicClock: MonotonicClock): Pr
 
 function writeAsync(stream: NodeJS.WritableStream, chunk: string): Promise<boolean> {
   return new Promise((resolve) => {
-    const ok = stream.write(chunk)
-    if (ok) {
+    const accepted = stream.write(chunk)
+    if (accepted) {
       resolve(true)
       return
     }
@@ -104,7 +104,7 @@ export const protocolPlugin = definePlugin({
           return
         }
 
-        const startedAt = clock.now().monotonicMs
+        const startedMilliseconds = clock.now().monotonicMilliseconds
         const result = await ctx.services.replay.begin({
           method: request.method,
           path,
@@ -113,7 +113,7 @@ export const protocolPlugin = definePlugin({
           query: request.query as Record<string, string | undefined>,
         })
 
-        if (!result.ok) {
+        if (!result.succeeded) {
           reply.status(result.status).headers(result.headers).send(result.body)
           return
         }
@@ -124,15 +124,15 @@ export const protocolPlugin = definePlugin({
         if (plan.mode === 'json') {
           let completed = false
           try {
-            const wait = plan.events[0]?.atMs ?? 0
-            if (wait > 0) await waitUntil(startedAt + wait, clock)
+            const wait = plan.events[0]?.elapsedMilliseconds ?? 0
+            if (wait > 0) await waitUntil(startedMilliseconds + wait, clock)
             reply.status(plan.status).headers(plan.headers).send(plan.body)
             completed = true
           } finally {
             if (planId !== null) {
               ctx.services.replay.completePlan({
                 planId,
-                ok: completed,
+                succeeded: completed,
                 ...(completed ? {} : { failureCode: 'PLAN_EXECUTION_FAILED' }),
               })
             }
@@ -157,7 +157,7 @@ export const protocolPlugin = definePlugin({
           for (let index = 0; index < plan.events.length;) {
             const event = plan.events[index]
             if (event === undefined) break
-            await waitUntil(startedAt + event.atMs, clock)
+            await waitUntil(startedMilliseconds + event.elapsedMilliseconds, clock)
             if (aborted || raw.destroyed) {
               streamFailureCode = 'CLIENT_ABORTED'
               break
@@ -165,13 +165,13 @@ export const protocolPlugin = definePlugin({
 
             let frames = event.frame
             index += 1
-            while (index < plan.events.length && plan.events[index]?.atMs === event.atMs) {
+            while (index < plan.events.length && plan.events[index]?.elapsedMilliseconds === event.elapsedMilliseconds) {
               frames += plan.events[index]?.frame ?? ''
               index += 1
             }
 
-            const ok = await writeAsync(raw, frames)
-            if (!ok) {
+            const wrote = await writeAsync(raw, frames)
+            if (!wrote) {
               streamFailureCode = 'STREAM_WRITE_FAILED'
               break
             }
@@ -187,7 +187,7 @@ export const protocolPlugin = definePlugin({
           if (planId !== null) {
             ctx.services.replay.completePlan({
               planId,
-              ok: streamCompleted,
+              succeeded: streamCompleted,
               ...(streamCompleted
                 ? {}
                 : { failureCode: streamFailureCode ?? 'PLAN_EXECUTION_FAILED' }),

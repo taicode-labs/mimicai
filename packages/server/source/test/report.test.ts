@@ -1,9 +1,10 @@
-import { ensureExperimentSpec } from '@modules/experiment/persistence'
+import { ensureExperimentSpecification } from '@modules/experiment/persistence'
 import { digestJson } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 import {
+  createObservationFixtures,
   experimentUnitFixture,
   observationFixture,
 } from './support/observation-fixtures'
@@ -19,23 +20,23 @@ interface ReportResponse {
       total: number
       success: number
       failed: number
-      baselineP50Ms: number | null
-      latencyP50Ms: number | null
-      totalDurationP50Ms: number | null
+      baselineP50Milliseconds: number | null
+      latencyP50Milliseconds: number | null
+      totalDurationP50Milliseconds: number | null
       inputUnits: number
       outputUnits: number
       totalUnits: number
-      generationSpeedAvg: number | null
-      throughputSpeedAvg: number | null
+      generationSpeedAverage: number | null
+      throughputSpeedAverage: number | null
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
         methodologyVersion: string | null
         gatewayLatency: {
           sampleSize: number
-          averageMs: number | null
-          p50Ms: number | null
-          p95Ms: number | null
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
         }
         generationSpeedLoss: {
           sampleSize: number
@@ -51,12 +52,29 @@ interface ReportResponse {
         }
         plan: {
           sampleSize: number
-          latencyAvgMs: number | null
-          generationSpeedAvg: number | null
-          throughputSpeedAvg: number | null
+          latencyAverageMilliseconds: number | null
+          generationSpeedAverage: number | null
+          throughputSpeedAverage: number | null
         }
         units: Array<{
           key: string
+          instrumentHealth: {
+            policyVersion: string
+            validity: 'valid' | 'degraded' | 'invalid'
+            sampleCount: number
+            issues: Array<{ code: string }>
+            metrics: {
+              eventLoopDelayMilliseconds: number | null
+              timerDriftMilliseconds: number | null
+              queueDepth: number | null
+              queueCapacity: number | null
+              writeLatencyMilliseconds: number | null
+              instrumentBufferOverflowCount: number
+              instrumentBufferDroppedCount: number
+              cpuPercent: number | null
+              memoryUsedRatio: number | null
+            }
+          }
           result: {
             validity: 'valid' | 'degraded' | 'invalid'
             validityReasons: Array<{ code: string }>
@@ -67,10 +85,10 @@ interface ReportResponse {
               baselineUsable: number
             }
             gatewayLatency: {
-              estimateMs: number
-              lowerMs: number | null
-              upperMs: number | null
-              baselineMeanMs: number | null
+              estimateMilliseconds: number
+              lowerMilliseconds: number | null
+              upperMilliseconds: number | null
+              baselineMeanMilliseconds: number | null
               sampleSize: number
               baselineSampleSize: number
             } | null
@@ -85,11 +103,11 @@ interface ReportResponse {
     requests: Array<{
       phase: string
       sequence: number
-      ok: boolean
-      latencyMs: number | null
-      totalDurationMs: number
+      succeeded: boolean
+      latencyMilliseconds: number | null
+      totalDurationMilliseconds: number
       attribution: {
-        gatewayLatencyMs: number | null
+        gatewayLatencyMilliseconds: number | null
         generationSpeedLoss: number | null
         throughputSpeedLoss: number | null
         validity: 'valid' | 'degraded' | 'invalid'
@@ -152,10 +170,10 @@ describe('realtime report and export', () => {
     streaming: true,
     associationValid: true,
     timing: {
-      latencyMs: 100,
+      latencyMilliseconds: 100,
       generationSpeed: 100,
-      generationDurationMs: 1000,
-      totalDurationMs: 1100,
+      generationDurationMilliseconds: 1000,
+      totalDurationMilliseconds: 1100,
       inputUnits: 10,
       outputUnits: 90,
     },
@@ -174,7 +192,7 @@ describe('realtime report and export', () => {
   })
 
   async function seedReport(): Promise<string> {
-    const startedAt = new Date('2026-12-14T08:00:00.000Z')
+    const startedTime = new Date('2026-12-14T08:00:00.000Z')
     const database = testApp.stores.database
     await database.gateway.create({
       data: {
@@ -189,25 +207,32 @@ describe('realtime report and export', () => {
         },
       },
     })
-    const spec = await ensureExperimentSpec(database, {
+    const experimentSpecification = await ensureExperimentSpecification(database, {
       gatewayEndpointId: 'gateway-report-openai-chat',
-      model: 'mimicai-demo',
-      prompt: null,
       datasetRevisionId: null,
-      timingPresetId: null,
-      timingPresetName: null,
-      streaming: true,
-      concurrency: 2,
-      turbo: false,
-      requestsPerStage: 10,
-      warmupRequests: 0,
-      timeoutMs: 120_000,
-      expectedLatencyMs: 40,
-      expectedLatencyJitter: 0,
-      expectedGenerationSpeed: 12.5,
-      expectedGenerationSpeedJitter: 0,
-      baselineRequests: 0,
-      connectionMode: 'shared-agent',
+      requestConfiguration: {
+        model: 'mimicai-demo',
+        prompt: null,
+        streaming: true,
+      },
+      executionConfiguration: {
+        concurrency: 2,
+        turbo: false,
+        requestsPerStage: 10,
+        warmupRequests: 0,
+        timeoutMilliseconds: 120_000,
+        connectionMode: 'shared-agent',
+      },
+      measurementConfiguration: {
+        timingPresetId: null,
+        timingPresetName: null,
+        expectedLatencyMilliseconds: 40,
+        expectedLatencyJitter: 0,
+        expectedGenerationSpeed: 12.5,
+        expectedGenerationSpeedJitter: 0,
+        baselineRequests: 0,
+        probeRequestsPerBatch: 0,
+      },
     })
     const environment = {
       version: 1,
@@ -216,34 +241,18 @@ describe('realtime report and export', () => {
       gatewayEndpointId: 'gateway-report-openai-chat',
       gatewayBaseUrl: 'http://gateway.test',
       protocol: 'openai-chat',
-      model: 'mimicai-demo',
-      path: '/v1/chat/completions',
-      prompt: null,
-      cassetteId: null,
-      cassetteName: null,
-      timingProfileId: null,
-      timingProfileName: null,
-      streaming: true,
-      concurrency: 2,
-      turbo: false,
-      requestsPerStage: 10,
-      warmupRequests: 0,
-      timeoutMs: 120_000,
-      expectedLatencyMs: 40,
-      expectedLatencyJitter: 0,
-      expectedGenerationSpeed: 12.5,
-      expectedGenerationSpeedJitter: 0,
-      baselineRequests: 0,
+      datasetRevisionId: null,
+      datasetName: null,
     } as const
     const run = await database.experimentRun.create({
       data: {
         taskName: '实时报告验收',
-        experimentSpecId: spec.id,
+        experimentSpecificationId: experimentSpecification.id,
         environment,
         environmentFingerprint: digestJson(environment),
         trigger: 'manual',
         status: 'Running',
-        startedTime: startedAt,
+        startedTime: startedTime,
       },
     })
     const formalContext = {
@@ -267,7 +276,7 @@ describe('realtime report and export', () => {
         data: experimentUnitFixture(run.id, warmupContext),
       }),
     ])
-    const baseline = [10, 12, 11].map((totalMs, sequence) => {
+    const baseline = [10, 12, 11].map((totalDurationMilliseconds, sequence) => {
       const context = {
         ...observationContext,
         batchId: 'baseline-batch',
@@ -281,14 +290,14 @@ describe('realtime report and export', () => {
         runId: run.id,
         unitId: formalUnit.id,
         sequence,
-        offsetMs: sequence * 30,
+        offsetMilliseconds: sequence * 30,
         context,
-        startedTime: new Date(startedAt.getTime() + sequence * 30),
-        finishedTime: new Date(startedAt.getTime() + sequence * 30 + totalMs),
-        ok: true,
-        latencyMs: totalMs,
+        startedTime: new Date(startedTime.getTime() + sequence * 30),
+        finishedTime: new Date(startedTime.getTime() + sequence * 30 + totalDurationMilliseconds),
+        succeeded: true,
+        latencyMilliseconds: totalDurationMilliseconds,
         latencySource: 'response_complete',
-        totalDurationMs: totalMs,
+        totalDurationMilliseconds: totalDurationMilliseconds,
       })
     })
     const warmup = observationFixture({
@@ -299,54 +308,54 @@ describe('realtime report and export', () => {
       runId: run.id,
       unitId: warmupUnit.id,
       sequence: 0,
-      offsetMs: 0,
+      offsetMilliseconds: 0,
       context: warmupContext,
-      startedTime: new Date(startedAt.getTime() + 100),
-      finishedTime: new Date(startedAt.getTime() + 500),
-      ok: true,
-      latencyMs: 150,
-      totalDurationMs: 400,
+      startedTime: new Date(startedTime.getTime() + 100),
+      finishedTime: new Date(startedTime.getTime() + 500),
+      succeeded: true,
+      latencyMilliseconds: 150,
+      totalDurationMilliseconds: 400,
     })
     const formal = [
       {
         sequence: 0,
-        offsetMs: 0,
-        startedOffsetMs: 600,
-        latencyMs: 95,
-        totalDurationMs: 1_050,
+        offsetMilliseconds: 0,
+        startedOffsetMilliseconds: 600,
+        latencyMilliseconds: 95,
+        totalDurationMilliseconds: 1_050,
         generationSpeed: 120,
         throughputSpeed: 110,
         metadata: { note: 'first, "quoted"\nnext line' } as const,
       },
       {
         sequence: 1,
-        offsetMs: 100,
-        startedOffsetMs: 700,
-        latencyMs: 90,
-        totalDurationMs: 1_025,
+        offsetMilliseconds: 100,
+        startedOffsetMilliseconds: 700,
+        latencyMilliseconds: 90,
+        totalDurationMilliseconds: 1_025,
         generationSpeed: 110,
         throughputSpeed: 120,
       },
       {
         sequence: 2,
-        offsetMs: 200,
-        startedOffsetMs: 800,
-        latencyMs: 85,
-        totalDurationMs: 1_000,
+        offsetMilliseconds: 200,
+        startedOffsetMilliseconds: 800,
+        latencyMilliseconds: 85,
+        totalDurationMilliseconds: 1_000,
         generationSpeed: 115,
         throughputSpeed: 130,
       },
       {
         sequence: 3,
-        offsetMs: 300,
-        startedOffsetMs: 900,
-        latencyMs: null,
-        totalDurationMs: 200,
+        offsetMilliseconds: 300,
+        startedOffsetMilliseconds: 900,
+        latencyMilliseconds: null,
+        totalDurationMilliseconds: 200,
         generationSpeed: null,
         throughputSpeed: null,
       },
     ].map((item) => {
-      const succeeded = item.latencyMs !== null
+      const succeeded = item.latencyMilliseconds !== null
       const context = {
         ...observationContext,
         batchId: 'formal-batch',
@@ -360,14 +369,14 @@ describe('realtime report and export', () => {
         runId: run.id,
         unitId: formalUnit.id,
         sequence: item.sequence,
-        offsetMs: item.offsetMs,
+        offsetMilliseconds: item.offsetMilliseconds,
         context,
-        startedTime: new Date(startedAt.getTime() + item.startedOffsetMs),
-        finishedTime: new Date(startedAt.getTime() + item.startedOffsetMs + item.totalDurationMs),
-        ok: succeeded,
+        startedTime: new Date(startedTime.getTime() + item.startedOffsetMilliseconds),
+        finishedTime: new Date(startedTime.getTime() + item.startedOffsetMilliseconds + item.totalDurationMilliseconds),
+        succeeded,
         statusCode: succeeded ? 200 : 502,
-        latencyMs: item.latencyMs,
-        totalDurationMs: item.totalDurationMs,
+        latencyMilliseconds: item.latencyMilliseconds,
+        totalDurationMilliseconds: item.totalDurationMilliseconds,
         inputUnits: succeeded ? 10 : null,
         outputUnits: succeeded ? 90 : null,
         generationSpeed: item.generationSpeed,
@@ -377,8 +386,22 @@ describe('realtime report and export', () => {
         ...(item.metadata === undefined ? {} : { metadata: item.metadata }),
       })
     })
-    await database.observation.createMany({
-      data: [...baseline, warmup, ...formal],
+    await createObservationFixtures(database, [...baseline, warmup, ...formal])
+    await database.instrumentSample.create({
+      data: {
+        role: 'experiment-executor',
+        runId: run.id,
+        recordedTime: new Date(startedTime.getTime() + 1_500),
+        eventLoopDelayMilliseconds: 6.2,
+        timerDriftMilliseconds: 1.5,
+        queueDepth: 4,
+        writeLatencyMilliseconds: 11,
+        metadata: {
+          queueCapacity: 100,
+          cpuPercent: 25,
+          memoryUsedRatio: 0.2,
+        },
+      },
     })
     return run.id
   }
@@ -402,25 +425,42 @@ describe('realtime report and export', () => {
       'baseline',
       'baseline',
       'warmup',
-      'test',
-      'test',
-      'test',
-      'test',
+      'formal',
+      'formal',
+      'formal',
+      'formal',
     ])
     expect(report.summary).toMatchObject({
       total: 4,
       success: 3,
       failed: 1,
-      baselineP50Ms: 11,
-      latencyP50Ms: 90,
-      totalDurationP50Ms: 1_025,
+      baselineP50Milliseconds: 11,
+      latencyP50Milliseconds: 90,
+      totalDurationP50Milliseconds: 1_025,
       inputUnits: 30,
       outputUnits: 270,
       totalUnits: 300,
-      generationSpeedAvg: 115,
-      throughputSpeedAvg: 120,
+      generationSpeedAverage: 115,
+      throughputSpeedAverage: 120,
     })
     expect(report.summary.attribution.units).toHaveLength(1)
+    expect(report.summary.attribution.units[0]?.instrumentHealth).toMatchObject({
+      policyVersion: 'mimicai-instrument-health-v1',
+      validity: 'valid',
+      sampleCount: 1,
+      issues: [],
+      metrics: {
+        eventLoopDelayMilliseconds: 6.2,
+        timerDriftMilliseconds: 1.5,
+        queueDepth: 4,
+        queueCapacity: 100,
+        writeLatencyMilliseconds: 11,
+        instrumentBufferOverflowCount: 0,
+        instrumentBufferDroppedCount: 0,
+        cpuPercent: 25,
+        memoryUsedRatio: 0.2,
+      },
+    })
     expect(report.summary.attribution.units[0]?.result).toMatchObject({
       validity: 'valid',
       counts: {
@@ -430,8 +470,8 @@ describe('realtime report and export', () => {
         baselineUsable: 3,
       },
       gatewayLatency: {
-        estimateMs: -21,
-        baselineMeanMs: 11,
+        estimateMilliseconds: -21,
+        baselineMeanMilliseconds: 11,
         sampleSize: 3,
         baselineSampleSize: 3,
       },
@@ -446,9 +486,9 @@ describe('realtime report and export', () => {
       methodologyVersion: 'mimicai-attribution-v1',
       gatewayLatency: {
         sampleSize: 3,
-        averageMs: -21,
-        p50Ms: -21,
-        p95Ms: -16,
+        averageMilliseconds: -21,
+        p50Milliseconds: -21,
+        p95Milliseconds: -16,
       },
       generationSpeedLoss: {
         sampleSize: 3,
@@ -458,9 +498,9 @@ describe('realtime report and export', () => {
       },
       plan: {
         sampleSize: 4,
-        latencyAvgMs: 100,
-        generationSpeedAvg: 100,
-        throughputSpeedAvg: 100,
+        latencyAverageMilliseconds: 100,
+        generationSpeedAverage: 100,
+        throughputSpeedAverage: 100,
       },
     })
     expect(report.summary.attribution.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
@@ -469,8 +509,8 @@ describe('realtime report and export', () => {
     expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(-0.2, 10)
     expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(-0.2, 10)
     expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
-    const formal = report.requests.filter((request) => request.phase === 'test')
-    expect(formal.map((request) => request.attribution?.gatewayLatencyMs)).toEqual([
+    const formal = report.requests.filter((request) => request.phase === 'formal')
+    expect(formal.map((request) => request.attribution?.gatewayLatencyMilliseconds)).toEqual([
       -16,
       -21,
       -26,
@@ -481,6 +521,67 @@ describe('realtime report and export', () => {
     expect(formal[0]?.attribution?.throughputSpeedLoss).toBeCloseTo(-0.1, 6)
     expect(formal[1]?.attribution?.generationSpeedLoss).toBeCloseTo(-0.1, 6)
     expect(formal[2]?.attribution?.throughputSpeedLoss).toBeCloseTo(-0.3, 6)
+  })
+
+  it('serves report lists from the projection without reading request facts', async () => {
+    const runId = await seedReport()
+    await testApp.stores.database.experimentRun.update({
+      where: { id: runId },
+      data: { status: 'Success', finishedTime: new Date() },
+    })
+
+    const query = {
+      filter: {},
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'createdTime', order: 'DESC' }],
+    }
+    const first = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: query,
+    })
+    expect(first.statusCode).toBe(200)
+    const firstItem = first.json<{
+      data: {
+        total: number
+        list: Array<Record<string, unknown> & {
+          id: string
+          requestCount: number
+          conclusion: {
+            validity: string
+            formal: { total: number; usable: number }
+            primaryUnit: { key: string } | null
+          }
+        }>
+      }
+    }>().data.list.find((item) => item.id === runId)
+    expect(firstItem).toMatchObject({
+      id: runId,
+      requestCount: 8,
+      conclusion: {
+        validity: 'valid',
+        formal: {
+          total: 4,
+          usable: 3,
+        },
+      },
+      turbo: null,
+    })
+    expect(firstItem?.conclusion.primaryUnit?.key).toBeTypeOf('string')
+    expect(firstItem).not.toHaveProperty('config')
+    expect(firstItem).not.toHaveProperty('summary')
+
+    await testApp.stores.database.observation.deleteMany({ where: { runId } })
+    const second = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: query,
+    })
+    expect(second.statusCode).toBe(200)
+    const secondItem = second.json<{
+      data: { list: Array<{ id: string; requestCount: number }> }
+    }>().data.list.find((item) => item.id === runId)
+    expect(secondItem?.requestCount).toBe(8)
   })
 
   it('exports a Markdown report and a complete escaped CSV of every phase', async () => {
@@ -515,7 +616,7 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('### 请求执行')
     expect(markdownData.content).toContain('## 计算口径')
     expect(markdownData.content).toContain(
-      'gatewayLatencyMs = observedLatencyMs - plannedLatencyMs - baselineMeanMs',
+      'gatewayLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - baselineMeanMilliseconds',
     )
     expect(markdownData.content).toContain(
       'generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed',
@@ -524,7 +625,7 @@ describe('realtime report and export', () => {
       'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
     )
     expect(markdownData.content).toContain(
-      'baselineMeanMs = mean(matching baseline totalDurationMs in the same experiment unit)',
+      'baselineMeanMilliseconds = mean(matching baseline totalDurationMilliseconds in the same experiment unit)',
     )
     expect(markdownData.content).not.toContain('max(0')
     expect(markdownData.content).toContain('基础探测 | 3')
@@ -534,6 +635,10 @@ describe('realtime report and export', () => {
     expect(markdownData.content).not.toContain('TTFT')
     expect(markdownData.content).toContain('Token/s')
     expect(markdownData.content).toContain('输入 Token |')
+    expect(markdownData.content).toContain('### 测量仪器健康')
+    expect(markdownData.content).toContain('mimicai-instrument-health-v1')
+    expect(markdownData.content).toContain('6.2 ms')
+    expect(markdownData.content).toContain('4/100')
 
     const csv = await testApp.app.inject({
       method: 'POST',
@@ -552,18 +657,32 @@ describe('realtime report and export', () => {
     expect(rows).toHaveLength(9)
     expect(rows[0]).toEqual(expect.arrayContaining([
       'phase',
-      'latencyMs',
-      'totalDurationMs',
+      'latencyMilliseconds',
+      'totalDurationMilliseconds',
       'attributionUnitKey',
-      'plannedLatencyMs',
-      'comparisonBaselineMeanMs',
-      'gatewayLatencyMs',
+      'plannedLatencyMilliseconds',
+      'comparisonBaselineMeanMilliseconds',
+      'gatewayLatencyMilliseconds',
       'generationSpeedLoss',
       'throughputSpeedLoss',
       'planAssociationValid',
       'attributionValidity',
       'attributionValidityReasons',
       'methodologyVersion',
+      'instrumentHealthValidity',
+      'instrumentHealthSampleCount',
+      'instrumentEventLoopP95Milliseconds',
+      'instrumentTimerDriftMilliseconds',
+      'instrumentQueueDepth',
+      'instrumentQueueCapacity',
+      'instrumentQueueOverflowCount',
+      'instrumentBufferOverflowCount',
+      'instrumentBufferDroppedCount',
+      'instrumentWriteLatencyMilliseconds',
+      'instrumentCpuPercent',
+      'instrumentMemoryUsedRatio',
+      'instrumentHealthPolicyVersion',
+      'instrumentHealthReasons',
       'inputUnits',
       'generationSpeed',
       'throughputSpeed',
@@ -574,25 +693,31 @@ describe('realtime report and export', () => {
       'baseline',
       'baseline',
       'warmup',
-      'test',
-      'test',
-      'test',
-      'test',
+      'formal',
+      'formal',
+      'formal',
+      'formal',
     ])
     const usageUnitIndex = rows[0]?.indexOf('usageUnit') ?? -1
     expect(rows[1]?.[usageUnitIndex]).toBe('token')
-    const gatewayLatencyIndex = rows[0]?.indexOf('gatewayLatencyMs') ?? -1
+    const gatewayLatencyIndex = rows[0]?.indexOf('gatewayLatencyMilliseconds') ?? -1
     expect(rows[5]?.[gatewayLatencyIndex]).toBe('-16')
     expect(rows[6]?.[gatewayLatencyIndex]).toBe('-21')
     expect(rows[7]?.[gatewayLatencyIndex]).toBe('-26')
     expect(rows[8]?.[gatewayLatencyIndex]).toBe('')
-    const plannedLatencyIndex = rows[0]?.indexOf('plannedLatencyMs') ?? -1
+    const plannedLatencyIndex = rows[0]?.indexOf('plannedLatencyMilliseconds') ?? -1
     expect(rows[5]?.[plannedLatencyIndex]).toBe('100')
-    const baselineMeanIndex = rows[0]?.indexOf('comparisonBaselineMeanMs') ?? -1
+    const baselineMeanIndex = rows[0]?.indexOf('comparisonBaselineMeanMilliseconds') ?? -1
     expect(rows[5]?.[baselineMeanIndex]).toBe('11')
     const detailsIndex = rows[0]?.indexOf('details') ?? -1
     expect(rows[5]?.[detailsIndex]).toContain('\\"quoted\\"')
     expect(rows[5]?.[detailsIndex]).toContain('\\nnext line')
+    const healthValidityIndex = rows[0]?.indexOf('instrumentHealthValidity') ?? -1
+    const healthSamplesIndex = rows[0]?.indexOf('instrumentHealthSampleCount') ?? -1
+    const eventLoopIndex = rows[0]?.indexOf('instrumentEventLoopP95Milliseconds') ?? -1
+    expect(rows[5]?.[healthValidityIndex]).toBe('valid')
+    expect(rows[5]?.[healthSamplesIndex]).toBe('1')
+    expect(rows[5]?.[eventLoopIndex]).toBe('6.2')
   })
 
   it('marks insufficient samples and missing plans as invalid in the report contract', async () => {
@@ -622,8 +747,8 @@ describe('realtime report and export', () => {
         'INSUFFICIENT_FORMAL_SAMPLES',
       ]),
     )
-    const formal = report.requests.filter((request) => request.phase === 'test')
-    expect(formal.every((request) => request.attribution?.gatewayLatencyMs === null)).toBe(true)
+    const formal = report.requests.filter((request) => request.phase === 'formal')
+    expect(formal.every((request) => request.attribution?.gatewayLatencyMilliseconds === null)).toBe(true)
     expect(formal.every((request) => request.attribution?.validity === 'invalid')).toBe(true)
   })
 })

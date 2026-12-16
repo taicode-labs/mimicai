@@ -194,6 +194,14 @@ function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry
   return { ...payload, entry }
 }
 
+export function executionRequestIdentity(target: ExecutionTarget, entries: readonly ReplayEntry[], requestIndex: number): { readonly path: string; readonly requestShapeDigest: string } {
+  const payload = payloadForTarget(target, entries, requestIndex)
+  return {
+    path: payload.path,
+    requestShapeDigest: digestJson(payload.body),
+  }
+}
+
 function usageOfResponse(protocol: string, streaming: boolean, text: string): {
   readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
   readonly fallbackText: string
@@ -222,15 +230,16 @@ function usageOfResponse(protocol: string, streaming: boolean, text: string): {
   }
 }
 
-function planSpecDigest(target: ExecutionTarget): string {
+function executionSpecificationDigest(target: ExecutionTarget): string {
   return digestJson({
     gatewayId: target.gatewayId,
     protocol: target.protocol,
     model: target.model,
     streaming: target.streaming,
-    timeoutMs: target.timeoutMs,
+    timeoutMilliseconds: target.timeoutMilliseconds,
     timing: target.timing,
-    cassetteId: target.cassetteId,
+    datasetRevisionId: target.datasetRevisionId,
+    datasetName: target.datasetName,
     prompt: target.prompt,
   })
 }
@@ -256,16 +265,16 @@ function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
     requestBytes: input.requestBytes,
     responseBytes: 0,
     statusCode: null,
-    ok: false,
-    latencyMs: null,
+    succeeded: false,
+    latencyMilliseconds: null,
     latencySource: 'not_observed',
-    totalDurationMs: 0,
-    firstByteMs: null,
-    firstContentMs: null,
-    lastChunkMs: null,
+    totalDurationMilliseconds: 0,
+    firstByteMilliseconds: null,
+    firstContentMilliseconds: null,
+    lastChunkMilliseconds: null,
     inputUnits: null,
     outputUnits: null,
-    generationDurationMs: null,
+    generationDurationMilliseconds: null,
     generationSpeed: null,
     throughputSpeed: null,
     plan: null,
@@ -309,8 +318,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     ...(payload.entry === null
       ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
       : {
-          'x-mimicai-cassette': payload.entry.cassetteName,
-          'x-mimicai-dataset-revision': payload.entry.cassetteId,
+          'x-mimicai-dataset': payload.entry.datasetName,
+          'x-mimicai-dataset-revision-id': payload.entry.datasetRevisionId,
         }),
   }
   const correlated = correlateProtocolPlanRequest(target.protocol, {
@@ -334,7 +343,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   try {
     prepared = await planRequester({
       planId,
-      specDigest: planSpecDigest(target),
+      specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
       method: 'POST',
       path: correlated.path,
@@ -342,11 +351,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       headers: correlated.headers,
       query: {},
       timing: target.timing,
-      ttlMs: target.timeoutMs + 30_000,
+      timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
     })
   } catch (error) {
     const now = clock.now()
-    const epoch = epochMillisecondsToDate(now.epochMs)
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
     return emptyRequestResult({
       requestId: planId,
       context: preparedContext,
@@ -369,15 +378,15 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
-        cassetteName: payload.entry?.cassetteName ?? null,
-        cassetteEntryId: payload.entry?.id ?? null,
+        datasetName: payload.entry?.datasetName ?? null,
+        datasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
 
-  if (!prepared.ok) {
+  if (!prepared.succeeded) {
     const now = clock.now()
-    const epoch = epochMillisecondsToDate(now.epochMs)
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
     return emptyRequestResult({
       requestId: planId,
       context: preparedContext,
@@ -404,14 +413,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
         planPrepareStatus: prepared.status,
-        cassetteName: payload.entry?.cassetteName ?? null,
-        cassetteEntryId: payload.entry?.id ?? null,
+        datasetName: payload.entry?.datasetName ?? null,
+        datasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
   if (prepared.plan.id !== planId || !verifySimulationPlan(prepared.plan)) {
     const now = clock.now()
-    const epoch = epochMillisecondsToDate(now.epochMs)
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
     return emptyRequestResult({
       requestId: planId,
       context: preparedContext,
@@ -433,18 +442,18 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
-        cassetteName: payload.entry?.cassetteName ?? null,
-        cassetteEntryId: payload.entry?.id ?? null,
+        datasetName: payload.entry?.datasetName ?? null,
+        datasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
 
   const url = `${target.gatewayBaseUrl}${correlated.path}`
   const started = clock.now()
-  const startedTime = epochMillisecondsToDate(started.epochMs)
+  const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
   const issues: MeasurementIssue[] = []
   let clockRegressed = false
-  const elapsedAt = (instant: ReturnType<MonotonicClock['now']>): number => {
+  const elapsedMillisecondsOf = (instant: ReturnType<MonotonicClock['now']>): number => {
     const duration = elapsedMonotonic(started, instant)
     if (duration.regressed && !clockRegressed) {
       clockRegressed = true
@@ -454,22 +463,22 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         message: '执行器单调时钟出现逆序读数',
       })
     }
-    return duration.durationMs
+    return duration.durationMilliseconds
   }
   let associationValid = false
-  let responseHeadersMs: number | null = null
+  let responseHeadersMilliseconds: number | null = null
 
   try {
     const response = await request(url, {
       method: 'POST',
       headers: correlated.headers,
       body: actualBody,
-      headersTimeout: target.timeoutMs,
-      bodyTimeout: target.timeoutMs,
+      headersTimeout: target.timeoutMilliseconds,
+      bodyTimeout: target.timeoutMilliseconds,
       dispatcher,
       signal,
     })
-    responseHeadersMs = elapsedAt(clock.now())
+    responseHeadersMilliseconds = elapsedMillisecondsOf(clock.now())
     const plannedHeader = responseHeader(response.headers, 'x-mimicai-planned').trim()
     const responsePlanId = responseHeader(response.headers, 'x-mimicai-plan-id').trim()
     if (plannedHeader !== '1') {
@@ -486,9 +495,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     }
     associationValid = plannedHeader === '1' && responsePlanId === planId
 
-    let firstByteMs: number | null = null
-    let firstContentMs: number | null = null
-    let lastChunkMs: number | null = null
+    let firstByteMilliseconds: number | null = null
+    let firstContentMilliseconds: number | null = null
+    let lastChunkMilliseconds: number | null = null
     let chunkCount = 0
     let sseRemainder = ''
     const sseDecoder = target.streaming ? new TextDecoder() : null
@@ -496,9 +505,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     for await (const chunk of response.body) {
       const buffer = Buffer.from(chunk)
       if (buffer.byteLength > 0) {
-        const arrivedMs = elapsedAt(clock.now())
-        firstByteMs ??= arrivedMs
-        lastChunkMs = arrivedMs
+        const arrivedMilliseconds = elapsedMillisecondsOf(clock.now())
+        firstByteMilliseconds ??= arrivedMilliseconds
+        lastChunkMilliseconds = arrivedMilliseconds
         chunkCount += 1
 
         if (sseDecoder !== null) {
@@ -506,28 +515,28 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
           const drained = drainCompleteSseEvents(sseRemainder + decoded)
           sseRemainder = drained.remainder
           if (
-            firstContentMs === null
+            firstContentMilliseconds === null
             && streamingAdapter !== null
             && drained.events.some((event) => streamingAdapter.sseEventWeight(event) > 0)
           ) {
-            firstContentMs = arrivedMs
+            firstContentMilliseconds = arrivedMilliseconds
           }
         }
       }
       chunks.push(buffer)
     }
     const finished = clock.now()
-    const finishedTime = epochMillisecondsToDate(finished.epochMs)
-    const totalDurationMs = elapsedAt(finished)
+    const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
+    const totalDurationMilliseconds = elapsedMillisecondsOf(finished)
     if (sseDecoder !== null) {
       const pending = sseRemainder + sseDecoder.decode()
       if (
-        firstContentMs === null
+        firstContentMilliseconds === null
         && pending.trim() !== ''
         && streamingAdapter !== null
         && parseSseText(pending).some((event) => streamingAdapter.sseEventWeight(event) > 0)
       ) {
-        firstContentMs = lastChunkMs ?? totalDurationMs
+        firstContentMilliseconds = lastChunkMilliseconds ?? totalDurationMilliseconds
       }
     }
 
@@ -535,17 +544,17 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
     const statusCode = response.statusCode
-    const ok = statusCode >= 200 && statusCode < 300
-    let latencyMs: number
+    const succeeded = statusCode >= 200 && statusCode < 300
+    let latencyMilliseconds: number
     let latencySource: ExecutedRequest['latencySource']
     if (!target.streaming) {
-      latencyMs = totalDurationMs
+      latencyMilliseconds = totalDurationMilliseconds
       latencySource = 'response_complete'
-    } else if (firstContentMs !== null) {
-      latencyMs = firstContentMs
+    } else if (firstContentMilliseconds !== null) {
+      latencyMilliseconds = firstContentMilliseconds
       latencySource = 'first_content'
-    } else if (firstByteMs !== null) {
-      latencyMs = firstByteMs
+    } else if (firstByteMilliseconds !== null) {
+      latencyMilliseconds = firstByteMilliseconds
       latencySource = 'first_chunk'
       issues.push({
         code: 'STREAM_CONTENT_LATENCY_FALLBACK',
@@ -553,7 +562,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         message: '流式响应未观察到有效内容事件，延迟回退为首个数据分片',
       })
     } else {
-      latencyMs = totalDurationMs
+      latencyMilliseconds = totalDurationMilliseconds
       latencySource = 'response_complete'
       issues.push({
         code: 'STREAM_CONTENT_LATENCY_FALLBACK',
@@ -562,20 +571,20 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       })
     }
 
-    const { usage, fallbackText } = ok
+    const { usage, fallbackText } = succeeded
       ? usageOfResponse(target.protocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
     const requestText = inspectProtocolRequest(target.protocol, {
       path: correlated.path,
       body: correlated.body,
     }).text
-    const inputUnits = ok ? usage?.inputUnits ?? estimateUnits(requestText) : null
-    const outputUnits = ok ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
-    let generationDurationMs: number | null = null
+    const inputUnits = succeeded ? usage?.inputUnits ?? estimateUnits(requestText) : null
+    const outputUnits = succeeded ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
+    let generationDurationMilliseconds: number | null = null
     if (target.streaming) {
-      const duration = totalDurationMs - latencyMs
+      const duration = totalDurationMilliseconds - latencyMilliseconds
       if (duration >= 0) {
-        generationDurationMs = duration
+        generationDurationMilliseconds = duration
       } else {
         issues.push({
           code: 'DURATION_INCONSISTENT',
@@ -584,18 +593,18 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         })
       }
     }
-    const generationSpeed = ok
-      && generationDurationMs !== null
-      && generationDurationMs > 0
+    const generationSpeed = succeeded
+      && generationDurationMilliseconds !== null
+      && generationDurationMilliseconds > 0
       && outputUnits !== null
-      ? outputUnits / (generationDurationMs / 1000)
+      ? outputUnits / (generationDurationMilliseconds / 1000)
       : null
-    const throughputSpeed = ok
-      && generationDurationMs !== null
-      && generationDurationMs > 0
+    const throughputSpeed = succeeded
+      && generationDurationMilliseconds !== null
+      && generationDurationMilliseconds > 0
       && inputUnits !== null
       && outputUnits !== null
-      ? (inputUnits + outputUnits) / (generationDurationMs / 1000)
+      ? (inputUnits + outputUnits) / (generationDurationMilliseconds / 1000)
       : null
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
@@ -603,13 +612,13 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresAtMs: prepared.plan.expiresAtMs,
+      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
       associationValid,
       immutablePlan: prepared.plan,
     }
-    const plannedLatencyMs = plan.streaming
-      ? plan.timing.latencyMs
-      : plan.timing.totalDurationMs
+    const plannedLatencyMilliseconds = plan.streaming
+      ? plan.timing.latencyMilliseconds
+      : plan.timing.totalDurationMilliseconds
 
     return {
       requestId: planId,
@@ -627,21 +636,21 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestBytes,
       responseBytes,
       statusCode,
-      ok,
-      latencyMs,
+      succeeded,
+      latencyMilliseconds,
       latencySource,
-      totalDurationMs,
-      firstByteMs,
-      firstContentMs,
-      lastChunkMs,
+      totalDurationMilliseconds,
+      firstByteMilliseconds,
+      firstContentMilliseconds,
+      lastChunkMilliseconds,
       inputUnits,
       outputUnits,
-      generationDurationMs,
+      generationDurationMilliseconds,
       generationSpeed,
       throughputSpeed,
       plan,
       issues,
-      errorCode: ok ? null : `HTTP_${statusCode}`,
+      errorCode: succeeded ? null : `HTTP_${statusCode}`,
       details: {
         executionId,
         planId: plan.id,
@@ -652,16 +661,16 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
-        plannedLatencyMs,
-        plannedTimingMs: plan.timing,
-        responseHeadersMs,
-        firstByteMs,
-        firstContentMs,
-        lastChunkMs,
+        plannedLatencyMilliseconds,
+        plannedTimingMilliseconds: plan.timing,
+        responseHeadersMilliseconds,
+        firstByteMilliseconds,
+        firstContentMilliseconds,
+        lastChunkMilliseconds,
         chunkCount,
         latencySource,
-        cassetteName: payload.entry?.cassetteName ?? null,
-        cassetteEntryId: payload.entry?.id ?? null,
+        datasetName: payload.entry?.datasetName ?? null,
+        datasetEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
         planResponseHeader: plannedHeader,
         planResponseId: responsePlanId || null,
@@ -670,8 +679,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   } catch (error) {
     const failure = errorInfo(error, signal.aborted)
     const finished = clock.now()
-    const finishedTime = epochMillisecondsToDate(finished.epochMs)
-    const totalDurationMs = elapsedAt(finished)
+    const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
+    const totalDurationMilliseconds = elapsedMillisecondsOf(finished)
     if (!associationValid) {
       issues.push(planIssue(
         'PLAN_RESPONSE_NOT_OBSERVED',
@@ -684,7 +693,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresAtMs: prepared.plan.expiresAtMs,
+      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
       associationValid,
       immutablePlan: prepared.plan,
     }
@@ -704,16 +713,16 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestBytes,
       responseBytes: 0,
       statusCode: null,
-      ok: false,
-      latencyMs: null,
+      succeeded: false,
+      latencyMilliseconds: null,
       latencySource: 'not_observed',
-      totalDurationMs,
-      firstByteMs: null,
-      firstContentMs: null,
-      lastChunkMs: null,
+      totalDurationMilliseconds,
+      firstByteMilliseconds: null,
+      firstContentMilliseconds: null,
+      lastChunkMilliseconds: null,
       inputUnits: null,
       outputUnits: null,
-      generationDurationMs: null,
+      generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
       plan,
@@ -729,13 +738,13 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
-        plannedLatencyMs: plan.streaming
-          ? plan.timing.latencyMs
-          : plan.timing.totalDurationMs,
-        plannedTimingMs: plan.timing,
-        responseHeadersMs,
-        cassetteName: payload.entry?.cassetteName ?? null,
-        cassetteEntryId: payload.entry?.id ?? null,
+        plannedLatencyMilliseconds: plan.streaming
+          ? plan.timing.latencyMilliseconds
+          : plan.timing.totalDurationMilliseconds,
+        plannedTimingMilliseconds: plan.timing,
+        responseHeadersMilliseconds,
+        datasetName: payload.entry?.datasetName ?? null,
+        datasetEntryId: payload.entry?.id ?? null,
         errorName: failure.name,
         errorMessage: failure.message,
       },
@@ -777,12 +786,12 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
     'user-agent': 'mimicai-baseline/0.2',
   }
   const started = clock.now()
-  const startedTime = epochMillisecondsToDate(started.epochMs)
+  const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
   const requestId = randomUUID()
   const startedRecorded = started
   const issues: MeasurementIssue[] = []
   let clockRegressed = false
-  const elapsedAt = (instant: ReturnType<MonotonicClock['now']>): number => {
+  const elapsedMillisecondsOf = (instant: ReturnType<MonotonicClock['now']>): number => {
     const duration = elapsedMonotonic(startedRecorded, instant)
     if (duration.regressed && !clockRegressed) {
       clockRegressed = true
@@ -792,7 +801,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         message: '基础探测的单调时钟出现逆序读数',
       })
     }
-    return duration.durationMs
+    return duration.durationMilliseconds
   }
 
   try {
@@ -800,26 +809,26 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       method: 'POST',
       headers,
       body: serialized,
-      headersTimeout: target.timeoutMs,
-      bodyTimeout: target.timeoutMs,
+      headersTimeout: target.timeoutMilliseconds,
+      bodyTimeout: target.timeoutMilliseconds,
       dispatcher,
       signal,
     })
     const chunks: Buffer[] = []
-    let firstByteMs: number | null = null
-    let lastChunkMs: number | null = null
+    let firstByteMilliseconds: number | null = null
+    let lastChunkMilliseconds: number | null = null
     for await (const chunk of response.body) {
       const buffer = Buffer.from(chunk)
       if (buffer.byteLength > 0) {
-        const arrivedMs = elapsedAt(clock.now())
-        firstByteMs ??= arrivedMs
-        lastChunkMs = arrivedMs
+        const arrivedMilliseconds = elapsedMillisecondsOf(clock.now())
+        firstByteMilliseconds ??= arrivedMilliseconds
+        lastChunkMilliseconds = arrivedMilliseconds
       }
       chunks.push(buffer)
     }
     const finished = clock.now()
-    const finishedTime = epochMillisecondsToDate(finished.epochMs)
-    const durationMs = elapsedAt(finished)
+    const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
+    const durationMilliseconds = elapsedMillisecondsOf(finished)
     const raw = Buffer.concat(chunks)
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
@@ -833,7 +842,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         })
       : { errorCode: null, issues: [] }
     const clockFailure = issues.find((issue) => issue.severity === 'error')
-    const ok = statusOk && validation.errorCode === null && clockFailure === undefined
+    const succeeded = statusOk && validation.errorCode === null && clockFailure === undefined
     const resultErrorCode = statusOk
       ? validation.errorCode ?? clockFailure?.code ?? null
       : `HTTP_${response.statusCode}`
@@ -853,16 +862,16 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestBytes,
       responseBytes,
       statusCode: response.statusCode,
-      ok,
-      latencyMs: durationMs,
+      succeeded,
+      latencyMilliseconds: durationMilliseconds,
       latencySource: 'response_complete',
-      totalDurationMs: durationMs,
-      firstByteMs,
-      firstContentMs: null,
-      lastChunkMs,
+      totalDurationMilliseconds: durationMilliseconds,
+      firstByteMilliseconds,
+      firstContentMilliseconds: null,
+      lastChunkMilliseconds,
       inputUnits: null,
       outputUnits: null,
-      generationDurationMs: null,
+      generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
       plan: null,
@@ -888,15 +897,15 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         baselineResponseHeader: responseHeader(response.headers, BASELINE_HEADER),
         baselineValidationIssues: validation.issues,
         baselineResponsePreview: text.slice(0, 200),
-        firstByteMs,
-        lastChunkMs,
+        firstByteMilliseconds,
+        lastChunkMilliseconds,
       },
     }
   } catch (error) {
     const failure = errorInfo(error, signal.aborted)
     const finished = clock.now()
-    const finishedTime = epochMillisecondsToDate(finished.epochMs)
-    const durationMs = elapsedAt(finished)
+    const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
+    const durationMilliseconds = elapsedMillisecondsOf(finished)
     return {
       requestId,
       context: executedContext,
@@ -913,16 +922,16 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestBytes,
       responseBytes: 0,
       statusCode: null,
-      ok: false,
-      latencyMs: null,
+      succeeded: false,
+      latencyMilliseconds: null,
       latencySource: 'not_observed',
-      totalDurationMs: durationMs,
-      firstByteMs: null,
-      firstContentMs: null,
-      lastChunkMs: null,
+      totalDurationMilliseconds: durationMilliseconds,
+      firstByteMilliseconds: null,
+      firstContentMilliseconds: null,
+      lastChunkMilliseconds: null,
       inputUnits: null,
       outputUnits: null,
-      generationDurationMs: null,
+      generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
       plan: null,

@@ -8,8 +8,8 @@ import type {
 } from './types'
 
 interface AnchoredMonotonicClockInput {
-  readonly monotonicNowMs: () => number
-  readonly epochNowMs: () => number
+  readonly monotonicNowMilliseconds: () => number
+  readonly epochNowMilliseconds: () => number
 }
 
 function assertFiniteMilliseconds(value: number, label: string): number {
@@ -21,13 +21,13 @@ function assertFiniteMilliseconds(value: number, label: string): number {
 
 export function createAnchoredMonotonicClock(input: AnchoredMonotonicClockInput): MonotonicClock {
   const initialMonotonic = assertFiniteMilliseconds(
-    input.monotonicNowMs(),
+    input.monotonicNowMilliseconds(),
     '单调时钟读数',
   )
-  const initialEpoch = assertFiniteMilliseconds(input.epochNowMs(), 'epoch 时间')
+  const initialEpoch = assertFiniteMilliseconds(input.epochNowMilliseconds(), 'epoch 时间')
   const anchor: ClockAnchor = Object.freeze({
-    monotonicMs: initialMonotonic,
-    epochMs: initialEpoch,
+    monotonicMilliseconds: initialMonotonic,
+    epochMilliseconds: initialEpoch,
   })
   let lastMonotonic = initialMonotonic
 
@@ -35,15 +35,15 @@ export function createAnchoredMonotonicClock(input: AnchoredMonotonicClockInput)
     anchor,
     now(): MonotonicInstant {
       const candidate = assertFiniteMilliseconds(
-        input.monotonicNowMs(),
+        input.monotonicNowMilliseconds(),
         '单调时钟读数',
       )
       if (candidate > lastMonotonic) {
         lastMonotonic = candidate
       }
       return {
-        monotonicMs: lastMonotonic,
-        epochMs: anchor.epochMs + (lastMonotonic - anchor.monotonicMs),
+        monotonicMilliseconds: lastMonotonic,
+        epochMilliseconds: anchor.epochMilliseconds + (lastMonotonic - anchor.monotonicMilliseconds),
       }
     },
   }
@@ -51,8 +51,8 @@ export function createAnchoredMonotonicClock(input: AnchoredMonotonicClockInput)
 
 export function createSystemMonotonicClock(): MonotonicClock {
   return createAnchoredMonotonicClock({
-    monotonicNowMs: () => performance.now(),
-    epochNowMs: () => Date.now(),
+    monotonicNowMilliseconds: () => performance.now(),
+    epochNowMilliseconds: () => Date.now(),
   })
 }
 
@@ -61,13 +61,13 @@ export function createSystemMonotonicClock(): MonotonicClock {
  * 返回零时长并显式标记 regressed，避免静默制造负耗时事实。
  */
 export function elapsedMonotonic(started: MonotonicInstant, finished: MonotonicInstant): MonotonicDuration {
-  const delta = finished.monotonicMs - started.monotonicMs
+  const delta = finished.monotonicMilliseconds - started.monotonicMilliseconds
   if (delta < 0) {
-    return { durationMs: 0, regressed: true }
+    return { durationMilliseconds: 0, regressed: true }
   }
-  return { durationMs: delta, regressed: false }
+  return { durationMilliseconds: delta, regressed: false }
 }
 
-export function epochMillisecondsToDate(epochMs: number): Date {
-  return new Date(assertFiniteMilliseconds(epochMs, 'epoch 时间'))
+export function epochMillisecondsToDate(epochMilliseconds: number): Date {
+  return new Date(assertFiniteMilliseconds(epochMilliseconds, 'epoch 时间'))
 }

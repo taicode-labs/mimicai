@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/generated/client'
 
 export interface ObservationEventFact {
   readonly kind: string
-  readonly atMs: number
+  readonly elapsedMilliseconds: number
   readonly wallTime: Date
   readonly bytes: number | null
   readonly outputUnits: number | null
@@ -18,8 +18,13 @@ export interface ObservationPlanFacts {
   readonly planSource: string
   readonly planStreaming: boolean
   readonly planAssociationValid: boolean
-  readonly planTiming: Prisma.InputJsonValue
-  readonly planExpiresAtMs: number
+  readonly latencyMilliseconds: number
+  readonly generationSpeed: number
+  readonly generationDurationMilliseconds: number
+  readonly totalDurationMilliseconds: number
+  readonly inputUnits: number | null
+  readonly outputUnits: number
+  readonly expiresTimeMilliseconds: number
 }
 
 interface ObservationEventInput {
@@ -36,12 +41,12 @@ const DUPLICATED_DETAIL_KEYS = new Set([
   'planAssociationValid',
   'planProtocol',
   'planSource',
-  'plannedLatencyMs',
-  'plannedTimingMs',
-  'responseHeadersMs',
-  'firstByteMs',
-  'firstContentMs',
-  'lastChunkMs',
+  'plannedLatencyMilliseconds',
+  'plannedTimingMilliseconds',
+  'responseHeadersMilliseconds',
+  'firstByteMilliseconds',
+  'firstContentMilliseconds',
+  'lastChunkMilliseconds',
   'latencySource',
   'issues',
 ])
@@ -52,12 +57,12 @@ function finiteTiming(value: unknown): number | null {
     : null
 }
 
-function event(result: ExecutedRequest, kind: string, atMs: number | null, input: ObservationEventInput = {}): ObservationEventFact | null {
-  if (atMs === null || !Number.isFinite(atMs) || atMs < 0) return null
+function event(result: ExecutedRequest, kind: string, elapsedMilliseconds: number | null, input: ObservationEventInput = {}): ObservationEventFact | null {
+  if (elapsedMilliseconds === null || !Number.isFinite(elapsedMilliseconds) || elapsedMilliseconds < 0) return null
   return {
     kind,
-    atMs,
-    wallTime: new Date(result.startedTime.getTime() + atMs),
+    elapsedMilliseconds,
+    wallTime: new Date(result.startedTime.getTime() + elapsedMilliseconds),
     bytes: input.bytes ?? null,
     outputUnits: input.outputUnits ?? null,
   }
@@ -65,6 +70,7 @@ function event(result: ExecutedRequest, kind: string, atMs: number | null, input
 
 export function observationPlanFacts(result: ExecutedRequest): ObservationPlanFacts | null {
   if (result.plan === null) return null
+  const timing = result.plan.timing
   return {
     planId: result.plan.id,
     planDigest: digestJson(result.plan.immutablePlan),
@@ -72,27 +78,32 @@ export function observationPlanFacts(result: ExecutedRequest): ObservationPlanFa
     planSource: result.plan.source,
     planStreaming: result.plan.streaming,
     planAssociationValid: result.plan.associationValid,
-    planTiming: result.plan.timing as unknown as Prisma.InputJsonValue,
-    planExpiresAtMs: result.plan.expiresAtMs,
+    latencyMilliseconds: timing.latencyMilliseconds,
+    generationSpeed: timing.generationSpeed,
+    generationDurationMilliseconds: timing.generationDurationMilliseconds,
+    totalDurationMilliseconds: timing.totalDurationMilliseconds,
+    inputUnits: timing.inputUnits,
+    outputUnits: timing.outputUnits,
+    expiresTimeMilliseconds: result.plan.expiresTimeMilliseconds,
   }
 }
 
 export function observationEvents(result: ExecutedRequest): ObservationEventFact[] {
-  const responseHeadersMs = observationResponseHeadersMs(result)
+  const responseHeadersMilliseconds = observationResponseHeadersMilliseconds(result)
   return [
-    event(result, 'response_headers', responseHeadersMs),
-    event(result, 'first_byte', result.firstByteMs),
-    event(result, 'first_content', result.firstContentMs),
-    event(result, 'last_chunk', result.lastChunkMs, { bytes: result.responseBytes }),
-    event(result, 'response_complete', result.totalDurationMs, {
+    event(result, 'response_headers', responseHeadersMilliseconds),
+    event(result, 'first_byte', result.firstByteMilliseconds),
+    event(result, 'first_content', result.firstContentMilliseconds),
+    event(result, 'last_chunk', result.lastChunkMilliseconds, { bytes: result.responseBytes }),
+    event(result, 'response_complete', result.totalDurationMilliseconds, {
       bytes: result.responseBytes,
       outputUnits: result.outputUnits,
     }),
   ].filter((item): item is ObservationEventFact => item !== null)
 }
 
-export function observationResponseHeadersMs(result: ExecutedRequest): number | null {
-  return finiteTiming(result.details.responseHeadersMs)
+export function observationResponseHeadersMilliseconds(result: ExecutedRequest): number | null {
+  return finiteTiming(result.details.responseHeadersMilliseconds)
 }
 
 export function observationMetadata(result: ExecutedRequest, extra: Record<string, unknown> = {}): Prisma.InputJsonValue | undefined {
@@ -109,12 +120,8 @@ export function observationMetadata(result: ExecutedRequest, extra: Record<strin
     : metadata as Prisma.InputJsonValue
 }
 
-export function observationIssues(result: ExecutedRequest): Prisma.InputJsonValue {
-  return result.issues.map((issue) => ({
-    code: issue.code,
-    severity: issue.severity,
-    ...(issue.message === undefined ? {} : { message: issue.message }),
-  })) as unknown as Prisma.InputJsonValue
+export function observationIssues(result: ExecutedRequest): readonly MeasurementIssue[] {
+  return result.issues
 }
 
 export function metadataRecord(value: Prisma.JsonValue | null): Record<string, unknown> {
@@ -123,23 +130,16 @@ export function metadataRecord(value: Prisma.JsonValue | null): Record<string, u
     : {}
 }
 
-export function issuesOf(value: Prisma.JsonValue): MeasurementIssue[] {
-  if (!Array.isArray(value)) return []
-  const issues: MeasurementIssue[] = []
-  for (const item of value) {
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) continue
-    const record = item as Record<string, unknown>
-    if (
-      typeof record.code !== 'string'
-      || (record.severity !== 'warning' && record.severity !== 'error')
-    ) {
-      continue
-    }
-    issues.push({
-      code: record.code,
-      severity: record.severity,
-      ...(typeof record.message === 'string' ? { message: record.message } : {}),
-    })
-  }
-  return issues
+interface ObservationIssueSource {
+  readonly code: string
+  readonly severity: 'Warning' | 'Error'
+  readonly message: string | null
+}
+
+export function issuesOf(rows: readonly ObservationIssueSource[]): MeasurementIssue[] {
+  return rows.map((row) => ({
+    code: row.code,
+    severity: row.severity === 'Error' ? 'error' : 'warning',
+    ...(row.message === null ? {} : { message: row.message }),
+  }))
 }

@@ -3,31 +3,34 @@ import { join } from 'node:path'
 
 import { SystemError, UserError } from '@errors'
 import { resolveDataDirectory } from '@helpers/data-directory'
-import { DEFAULT_DATASET_VERSION, sha256Buffer } from '@helpers/dataset'
-import type { CassetteSummary } from '@modules/cassette/schema'
-import type { CassetteService } from '@modules/cassette/service'
-import { cassetteService } from '@modules/cassette/service'
+import {
+  type DatasetSource,
+  DEFAULT_DATASET_VERSION,
+  sha256Buffer,
+} from '@helpers/dataset'
+import type { DatasetLoadShape } from '@helpers/load-shape'
+import type { DatasetRevisionSummary } from '@modules/dataset-revision/schema'
+import type { DatasetRevisionService } from '@modules/dataset-revision/service'
+import { datasetRevisionService } from '@modules/dataset-revision/service'
 import { runtimeConfig } from '@root/configs'
 import { getBuiltinProtocol, listBuiltinProtocols } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
 import type {
-  DatasetCassetteFile,
   DatasetCatalogFile,
+  DatasetFile,
   DatasetInstallBody,
-  DatasetSource,
   DatasetUploadBody,
   DatasetView,
+  OfficialDatasetSource,
 } from './schema'
 import {
-  DatasetCassetteFileSchema,
   DatasetCatalogFileSchema,
+  DatasetFileSchema,
   DatasetUploadBodySchema,
 } from './schema'
 
 export type DatasetService = ReturnType<typeof createDatasetService>
-
-type Origin = 'builtin' | 'official' | 'upload'
 
 interface CatalogEntry {
   id: string
@@ -44,7 +47,8 @@ interface CatalogEntry {
   tags: string[]
   models: string[]
   entryCount: number | null
-  origin: Exclude<Origin, 'upload'>
+  loadShape: DatasetLoadShape | null
+  source: Exclude<DatasetSource, 'upload'>
 }
 
 interface CatalogState {
@@ -53,11 +57,11 @@ interface CatalogState {
 
 interface RemoteState {
   entries: CatalogEntry[]
-  fetchedAt: Date | null
+  fetchedTime: Date | null
   error: string | null
 }
 
-function toEntries(rawDatasets: DatasetCatalogFile['datasets'], origin: CatalogEntry['origin']): CatalogEntry[] {
+function toEntries(rawDatasets: DatasetCatalogFile['datasets'], source: CatalogEntry['source']): CatalogEntry[] {
   return rawDatasets.map((raw) => ({
     id: raw.id,
     name: raw.name,
@@ -73,17 +77,18 @@ function toEntries(rawDatasets: DatasetCatalogFile['datasets'], origin: CatalogE
     tags: raw.tags ?? [],
     models: raw.models ?? [],
     entryCount: raw.entryCount ?? null,
-    origin,
+    loadShape: raw.loadShape ?? null,
+    source,
   }))
 }
 
-function parseCatalog(payload: unknown, origin: CatalogEntry['origin'], path?: string): CatalogState {
+function parseCatalog(payload: unknown, source: CatalogEntry['source'], path?: string): CatalogState {
   const parsed = DatasetCatalogFileSchema.safeParse(payload)
   if (!parsed.success) {
     throw new UserError(
       'DATASET_CATALOG_INVALID',
-      { path: path ?? origin, issues: parsed.error.issues.map((issue) => issue.message) },
-      `${origin === 'builtin' ? '内置' : '官方'} index.json 格式不正确`,
+      { path: path ?? source, issues: parsed.error.issues.map((issue) => issue.message) },
+      `${source === 'builtin' ? '内置' : '官方'} index.json 格式不正确`,
     )
   }
   const registered = new Set(listBuiltinProtocols().map((protocol) => protocol.id))
@@ -100,7 +105,7 @@ function parseCatalog(payload: unknown, origin: CatalogEntry['origin'], path?: s
     )
   }
   return {
-    entries: toEntries(parsed.data.datasets, origin),
+    entries: toEntries(parsed.data.datasets, source),
   }
 }
 
@@ -180,9 +185,9 @@ async function fetchJson(url: URL): Promise<unknown> {
   return JSON.parse(buffer.toString('utf8')) as unknown
 }
 
-export function createDatasetService(dataDir: string, officialDatasetUrl: string | null, cassettes: CassetteService) {
+export function createDatasetService(dataDir: string, officialDatasetUrl: string | null, revisions: DatasetRevisionService) {
   let resolvedDir: Promise<string> | null = null
-  let remote: RemoteState = { entries: [], fetchedAt: null, error: null }
+  let remote: RemoteState = { entries: [], fetchedTime: null, error: null }
   let refreshInFlight: Promise<RemoteState> | null = null
 
   function directory(): Promise<string> {
@@ -206,7 +211,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
 
   async function performRefresh(): Promise<RemoteState> {
     if (officialDatasetUrl === null) {
-      remote = { entries: [], fetchedAt: null, error: null }
+      remote = { entries: [], fetchedTime: null, error: null }
       return remote
     }
     try {
@@ -214,7 +219,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
       const catalog = parseCatalog(payload, 'official')
       remote = {
         entries: catalog.entries,
-        fetchedAt: new Date(),
+        fetchedTime: new Date(),
         error: null,
       }
     } catch (error) {
@@ -235,7 +240,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
   }
 
   async function ensureRemoteLoaded(): Promise<void> {
-    if (officialDatasetUrl !== null && remote.fetchedAt === null && remote.error === null) {
+    if (officialDatasetUrl !== null && remote.fetchedTime === null && remote.error === null) {
       await refresh()
     }
   }
@@ -246,11 +251,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
     const byId = new Map(builtin.entries.map((entry) => [entry.id, entry]))
     for (const candidate of remote.entries) {
       const existing = byId.get(candidate.id)
-      if (
-        existing === undefined
-        || compareDatasetVersions(candidate.version, existing.version) > 0
-        || (candidate.version === existing.version && candidate.sha256 !== existing.sha256)
-      ) {
+      if (existing === undefined || compareDatasetVersions(candidate.version, existing.version) > 0) {
         byId.set(candidate.id, candidate)
       }
     }
@@ -259,18 +260,14 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
     }
   }
 
-  async function installedMap(): Promise<Map<string, CassetteSummary>> {
-    const list = await cassettes.list()
-    return new Map(list.map((item) => [item.name, item]))
+  async function installedMap(): Promise<Map<string, DatasetRevisionSummary>> {
+    const list = await revisions.list()
+    return new Map(list.map((item) => [item.datasetName, item]))
   }
 
-  function updateAvailable(entry: CatalogEntry, installed: CassetteSummary | null): boolean {
+  function updateAvailable(entry: CatalogEntry, installed: DatasetRevisionSummary | null): boolean {
     if (installed === null) return false
-    const versionOrder = compareDatasetVersions(entry.version, installed.version)
-    if (versionOrder > 0) return true
-    return versionOrder === 0
-      && installed.sha256 !== null
-      && installed.sha256.toLowerCase() !== entry.sha256.toLowerCase()
+    return compareDatasetVersions(entry.version, installed.version) > 0
   }
 
   async function list(): Promise<DatasetView[]> {
@@ -305,27 +302,27 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
         tags: entry.tags,
         models: entry.models,
         entryCount: entry.entryCount,
-        origin: entry.origin,
+        loadShape: entry.loadShape ?? summary?.loadShape ?? null,
+        source: entry.source,
         installed: summary !== null,
+        installedRevisionId: summary?.id ?? null,
+        installedRevisionNumber: summary?.revisionNumber ?? null,
         installedVersion: summary?.version ?? null,
         installedSha256: summary?.sha256 ?? null,
         updateAvailable: updateAvailable(entry, summary),
         installedEntryCount: summary?.entryCount ?? null,
-        installedUpdatedTime: summary?.updatedTime ?? null,
+        installedCreatedTime: summary?.createdTime ?? null,
       }
     })
 
     for (const summary of installed.values()) {
-      if (catalogNames.has(summary.name)) continue
+      if (catalogNames.has(summary.datasetName)) continue
       const protocol = protocolMap.get(summary.protocol)
       if (protocol === undefined) continue
-      const origin: Origin = summary.source === 'builtin' || summary.source === 'official'
-        ? summary.source
-        : 'upload'
       datasets.push({
-        id: summary.name,
-        name: summary.name,
-        title: summary.name,
+        id: summary.datasetName,
+        name: summary.datasetName,
+        title: summary.datasetName,
         description: summary.description,
         file: '',
         protocol: summary.protocol,
@@ -338,32 +335,35 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
         tags: [],
         models: summary.models,
         entryCount: summary.entryCount,
-        origin,
+        loadShape: summary.loadShape,
+        source: summary.source,
         installed: true,
+        installedRevisionId: summary.id,
+        installedRevisionNumber: summary.revisionNumber,
         installedVersion: summary.version,
         installedSha256: summary.sha256,
         updateAvailable: false,
         installedEntryCount: summary.entryCount,
-        installedUpdatedTime: summary.updatedTime,
+        installedCreatedTime: summary.createdTime,
       })
     }
 
     return datasets
   }
 
-  async function source(): Promise<DatasetSource> {
+  async function source(): Promise<OfficialDatasetSource> {
     await ensureRemoteLoaded()
     return {
       officialConfigured: officialDatasetUrl !== null,
       officialUrl: officialDatasetUrl,
       remoteError: remote.error,
-      remoteFetchedAt: remote.fetchedAt?.toISOString() ?? null,
+      remoteFetchedTime: remote.fetchedTime?.toISOString() ?? null,
     }
   }
 
-  async function readCassetteFile(entry: CatalogEntry): Promise<DatasetCassetteFile> {
+  async function readDatasetFile(entry: CatalogEntry): Promise<DatasetFile> {
     let bytes: Buffer
-    if (entry.origin === 'official') {
+    if (entry.source === 'official') {
       if (officialDatasetUrl === null) {
         throw new UserError('OFFICIAL_SOURCE_NOT_CONFIGURED', {}, '未配置 MIMICAI_OFFICIAL_DATASET_URL')
       }
@@ -397,7 +397,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
     } catch {
       throw new UserError('DATASET_FILE_INVALID', { id: entry.id }, '数据集文件不是有效 JSON')
     }
-    const parsed = DatasetCassetteFileSchema.safeParse(payload)
+    const parsed = DatasetFileSchema.safeParse(payload)
     if (!parsed.success) {
       throw new UserError(
         'DATASET_FILE_INVALID',
@@ -417,12 +417,12 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
     return parsed.data
   }
 
-  async function install(datasetId: string, body: DatasetInstallBody): Promise<CassetteSummary> {
+  async function install(datasetId: string, body: DatasetInstallBody): Promise<DatasetRevisionSummary> {
     const catalog = await catalogState()
     const entry = catalog.entries.find((candidate) => candidate.id === datasetId || candidate.name === datasetId)
     if (entry === undefined) throw new UserError('DATASET_NOT_FOUND', { id: datasetId })
 
-    const file = await readCassetteFile(entry)
+    const file = await readDatasetFile(entry)
     if (getBuiltinProtocol(entry.protocol) === null) {
       throw new UserError(
         'UNSUPPORTED_PROTOCOL',
@@ -430,10 +430,10 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
         `协议「${entry.protocol}」未在代码注册表中登记`,
       )
     }
-    return cassettes.importCassette({
-      name: entry.name,
+    return revisions.importRevision({
+      datasetName: entry.name,
       description: file.description ?? entry.description ?? entry.title,
-      source: entry.origin,
+      source: entry.source,
       protocol: entry.protocol,
       version: entry.version,
       sha256: entry.sha256,
@@ -442,10 +442,10 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
     })
   }
 
-  async function upload(body: DatasetUploadBody): Promise<CassetteSummary> {
+  async function upload(body: DatasetUploadBody): Promise<DatasetRevisionSummary> {
     const parsed = DatasetUploadBodySchema.parse(body)
-    return cassettes.importCassette({
-      name: parsed.name,
+    return revisions.importRevision({
+      datasetName: parsed.name,
       description: parsed.description,
       source: 'upload',
       ...(parsed.protocol === undefined ? {} : { protocol: parsed.protocol }),
@@ -456,7 +456,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
   }
 
   async function remove(name: string): Promise<boolean> {
-    return cassettes.remove(name)
+    return revisions.removeDataset(name)
   }
 
   return {
@@ -467,7 +467,7 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
       return {
         officialConfigured: officialDatasetUrl !== null,
         count: state.entries.length,
-        fetchedAt: state.fetchedAt?.toISOString() ?? null,
+        fetchedTime: state.fetchedTime?.toISOString() ?? null,
         error: state.error,
       }
     },
@@ -480,10 +480,10 @@ export function createDatasetService(dataDir: string, officialDatasetUrl: string
 
 export const datasetService = defineService({
   name: 'dataset',
-  uses: [runtimeConfig, cassetteService] as const,
+  uses: [runtimeConfig, datasetRevisionService] as const,
   create: (ctx) => createDatasetService(
     ctx.configs.runtime.dataDir,
     ctx.configs.runtime.officialDatasetUrl,
-    ctx.services.cassette,
+    ctx.services.datasetRevision,
   ),
 })

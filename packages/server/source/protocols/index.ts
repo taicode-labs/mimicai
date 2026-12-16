@@ -34,8 +34,8 @@ export {
   MIMICAI_LATENCY_HEADER,
   MIMICAI_LATENCY_JITTER_HEADER,
   MIMICAI_PLAN_HEADER,
-  MIMICAI_PROFILE_HEADER,
   MIMICAI_SYNTHETIC_HEADER,
+  MIMICAI_TIMING_PRESET_HEADER,
   SYNTHETIC_OUTPUT_TEXT,
 } from './shared'
 export type {
@@ -60,6 +60,7 @@ export type {
   TaskRequestInput,
 } from './types'
 export {
+  GENERIC_PROTOCOL_ICON_KEY,
   ProtocolDescriptorSchema,
   ProtocolIdSchema,
 } from './types'

@@ -5,47 +5,68 @@ import {
   metadataRecord,
 } from './facts'
 
-interface ObservationViewRow {
-  readonly latencySource: string | null
-  readonly totalDurationMs: number
-  readonly firstByteMs: number | null
-  readonly firstContentMs: number | null
-  readonly lastChunkMs: number | null
-  readonly responseHeadersMs: number | null
-  readonly generationDurationMs: number | null
-  readonly issues: Prisma.JsonValue
-  readonly metadata: Prisma.JsonValue | null
-  readonly contextDigest: string
-  readonly planProtocol: string | null
-  readonly planStreaming: boolean | null
-  readonly planAssociationValid: boolean | null
-  readonly planTiming: Prisma.JsonValue | null
-}
+export const observationDetailsInclude = {
+  timing: true,
+  usage: true,
+  issues: {
+    orderBy: { sequence: 'asc' },
+    select: {
+      code: true,
+      severity: true,
+      message: true,
+    },
+  },
+  plan: {
+    select: {
+      protocol: true,
+      streaming: true,
+      associationValid: true,
+      latencyMilliseconds: true,
+      generationSpeed: true,
+      generationDurationMilliseconds: true,
+      totalDurationMilliseconds: true,
+      inputUnits: true,
+      outputUnits: true,
+    },
+  },
+} as const satisfies Prisma.ObservationInclude
+
+export type ObservationDetailsRow = Prisma.ObservationGetPayload<{
+  include: typeof observationDetailsInclude
+}>
 
 export function observationApiDetails(
-  row: ObservationViewRow,
+  row: ObservationDetailsRow,
 ): Record<string, unknown> | null {
   const metadata = metadataRecord(row.metadata)
+  const timing = row.timing
   const details: Record<string, unknown> = {
     ...metadata,
     contextDigest: row.contextDigest,
-    latencySource: row.latencySource,
-    totalDurationMs: row.totalDurationMs,
-    firstByteMs: row.firstByteMs,
-    firstContentMs: row.firstContentMs,
-    lastChunkMs: row.lastChunkMs,
-    responseHeadersMs: row.responseHeadersMs,
-    generationDurationMs: row.generationDurationMs,
+    latencySource: timing?.latencySource ?? null,
+    totalDurationMilliseconds: timing?.totalDurationMilliseconds ?? null,
+    firstByteMilliseconds: timing?.firstByteMilliseconds ?? null,
+    firstContentMilliseconds: timing?.firstContentMilliseconds ?? null,
+    lastChunkMilliseconds: timing?.lastChunkMilliseconds ?? null,
+    responseHeadersMilliseconds: timing?.responseHeadersMilliseconds ?? null,
+    generationDurationMilliseconds: timing?.generationDurationMilliseconds ?? null,
     issues: issuesOf(row.issues),
   }
-  if (row.planProtocol !== null && row.planStreaming !== null && row.planTiming !== null) {
+  if (row.plan !== null) {
     details.plan = {
-      protocol: row.planProtocol,
-      streaming: row.planStreaming,
-      associationValid: row.planAssociationValid ?? false,
-      timing: row.planTiming,
+      protocol: row.plan.protocol,
+      streaming: row.plan.streaming,
+      associationValid: row.plan.associationValid,
+      timing: {
+        latencyMilliseconds: row.plan.latencyMilliseconds,
+        generationSpeed: row.plan.generationSpeed,
+        generationDurationMilliseconds: row.plan.generationDurationMilliseconds,
+        totalDurationMilliseconds: row.plan.totalDurationMilliseconds,
+        inputUnits: row.plan.inputUnits,
+        outputUnits: row.plan.outputUnits,
+      },
     }
-    details.planAssociationValid = row.planAssociationValid ?? false
+    details.planAssociationValid = row.plan.associationValid
   }
   return Object.keys(details).length === 0 ? null : details
 }

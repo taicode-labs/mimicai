@@ -1,0 +1,217 @@
+{
+  "schemaVersion": 1,
+  "name": "openai-responses-output-1k",
+  "title": "OpenAI Responses · 小请求 · 大响应",
+  "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
+  "protocol": "openai-responses",
+  "version": "1.0.0",
+  "tags": [
+    "official",
+    "case",
+    "request-small",
+    "response-large"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "model": "gpt-mimicai-demo",
+          "stream": true,
+          "input": "Summarize the gateway replay requirements for output-1k in one short paragraph."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_mimicai_output-1k",
+          "object": "response",
+          "created_at": 1765660800,
+          "status": "completed",
+          "model": "gpt-mimicai-demo",
+          "output_text": "Replay output for openai-responses-output-1k.\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference",
+          "output": [
+            {
+              "id": "msg_mimicai_output-1k",
+              "type": "message",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "Replay output for openai-responses-output-1k.\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference",
+                  "annotations": []
+                }
+              ]
+            }
+          ],
+          "usage": {
+            "input_tokens": 36,
+            "input_tokens_details": {
+              "cached_tokens": 0
+            },
+            "output_tokens": 1024,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 1060
+          }
+        },
+        "stream": [
+          {
+            "event": "response.created",
+            "data": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_mimicai_output-1k\",\"object\":\"response\",\"created_at\":1765660800,\"status\":\"in_progress\",\"model\":\"gpt-mimicai-demo\",\"output_text\":\"Replay output for openai-responses-output-1k.\\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference\",\"output\":[],\"usage\":{\"input_tokens\":36,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":1024,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":1060}}}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"Replay output for openai-responses-output-1k.\\nGateway observability records request size, response size, first byte time and sus\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"tained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested g\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one inst\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway lat\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 00\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"5. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming \"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline pr\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"obe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway obse\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"rvability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns determinis\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"tic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request siz\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"e, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the me\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"asured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation wi\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ndow instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport o\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"verhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte \"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from \"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output spe\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\". Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. \"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI return\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"s deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distri\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"buted across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the s\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"ame protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol fram\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"es so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured g\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"eneration window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size,\"}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\" first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference\"}"
+          },
+          {
+            "event": "response.completed",
+            "data": "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_mimicai_output-1k\",\"object\":\"response\",\"created_at\":1765660800,\"status\":\"completed\",\"model\":\"gpt-mimicai-demo\",\"output_text\":\"Replay output for openai-responses-output-1k.\\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference\",\"output\":[{\"id\":\"msg_mimicai_output-1k\",\"type\":\"message\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Replay output for openai-responses-output-1k.\\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured difference\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":36,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":1024,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":1060}}}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 36,
+        "outputUnits": 1024,
+        "totalUnits": 1060
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 25900
+      },
+      "tags": [
+        "official",
+        "output-1k",
+        "request-small",
+        "response-large"
+      ]
+    }
+  ]
+}

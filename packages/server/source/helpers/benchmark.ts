@@ -1,15 +1,21 @@
-import type { AttributionSummary } from '@modules/measurement'
+import {
+  type AttributionSummary,
+  average,
+  percentile,
+} from '@modules/measurement'
 
-import { average, percentile } from './stats'
+export const RUN_REQUEST_PHASES = ['baseline', 'warmup', 'formal'] as const
+
+export type RunRequestPhase = (typeof RUN_REQUEST_PHASES)[number]
 
 export interface RunRequestMetricRow {
   readonly id: string
-  readonly phase: string
+  readonly phase: RunRequestPhase
   readonly protocol: string | null
   readonly streaming: boolean
-  readonly ok: boolean
-  readonly latencyMs: number | null
-  readonly totalDurationMs: number
+  readonly succeeded: boolean
+  readonly latencyMilliseconds: number | null
+  readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
   readonly outputUnits: number | null
   readonly generationSpeed: number | null
@@ -25,10 +31,10 @@ export interface TurboStageMetrics {
   success: number
   failed: number
   complete: boolean
-  durationMs: number
+  durationMilliseconds: number
   requestsPerSecond: number
-  throughputSpeedAvg: number | null
-  generationSpeedAvg: number | null
+  throughputSpeedAverage: number | null
+  generationSpeedAverage: number | null
 }
 
 export interface TurboSummaryMetrics {
@@ -44,26 +50,26 @@ export interface RunSummaryMetrics {
   success: number
   failed: number
   errorRate: number
-  durationMs: number
+  durationMilliseconds: number
   requestsPerSecond: number
   inputUnits: number
   outputUnits: number
   totalUnits: number
-  baselineP50Ms: number | null
-  baselineP95Ms: number | null
+  baselineP50Milliseconds: number | null
+  baselineP95Milliseconds: number | null
   baselineErrorRate: number | null
-  latencyAvgMs: number | null
-  latencyP50Ms: number | null
-  latencyP90Ms: number | null
-  latencyP95Ms: number | null
-  latencyP99Ms: number | null
-  latencyMaxMs: number | null
-  totalDurationP50Ms: number | null
-  totalDurationP95Ms: number | null
-  totalDurationP99Ms: number | null
-  generationSpeedAvg: number | null
+  latencyAverageMilliseconds: number | null
+  latencyP50Milliseconds: number | null
+  latencyP90Milliseconds: number | null
+  latencyP95Milliseconds: number | null
+  latencyP99Milliseconds: number | null
+  latencyMaxMilliseconds: number | null
+  totalDurationP50Milliseconds: number | null
+  totalDurationP95Milliseconds: number | null
+  totalDurationP99Milliseconds: number | null
+  generationSpeedAverage: number | null
   generationSpeedP50: number | null
-  throughputSpeedAvg: number | null
+  throughputSpeedAverage: number | null
   throughputSpeedP50: number | null
   attribution: AttributionSummary
   turbo: TurboSummaryMetrics | null
@@ -89,7 +95,7 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
 
   const grouped = new Map<number, RunRequestMetricRow[]>()
   for (const row of rows) {
-    if (row.phase !== 'test' || row.concurrency === null) continue
+    if (row.phase !== 'formal' || row.concurrency === null) continue
     const group = grouped.get(row.concurrency) ?? []
     group.push(row)
     grouped.set(row.concurrency, group)
@@ -98,22 +104,22 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
   const stages = [...grouped.entries()]
     .sort(([left], [right]) => left - right)
     .map(([concurrency, stageRows]): TurboStageMetrics => {
-      const successful = stageRows.filter((row) => row.ok)
+      const successful = stageRows.filter((row) => row.succeeded)
       const started = Math.min(...stageRows.map((row) => row.startedTime.getTime()))
       const finished = Math.max(...stageRows.map((row) => row.finishedTime.getTime()))
-      const durationMs = Math.max(0, finished - started)
+      const durationMilliseconds = Math.max(0, finished - started)
       return {
         concurrency,
         total: stageRows.length,
         success: successful.length,
         failed: stageRows.length - successful.length,
         complete: stageRows.length >= Math.max(1, expected.requestsPerStage),
-        durationMs,
-        requestsPerSecond: durationMs === 0
+        durationMilliseconds,
+        requestsPerSecond: durationMilliseconds === 0
           ? 0
-          : stageRows.length / (durationMs / 1000),
-        throughputSpeedAvg: average(numericValues(successful, (row) => row.throughputSpeed)),
-        generationSpeedAvg: average(numericValues(successful, (row) => row.generationSpeed)),
+          : stageRows.length / (durationMilliseconds / 1000),
+        throughputSpeedAverage: average(numericValues(successful, (row) => row.throughputSpeed)),
+        generationSpeedAverage: average(numericValues(successful, (row) => row.generationSpeed)),
       }
     })
 
@@ -122,14 +128,14 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
   let previousScore: number | null = null
   for (const stage of stages) {
     if (!stage.complete) continue
-    const score = stage.throughputSpeedAvg ?? stage.requestsPerSecond
+    const score = stage.throughputSpeedAverage ?? stage.requestsPerSecond
     const declined = stage.failed > 0 || (
       previousScore !== null && score < previousScore
     )
     if (declined) break
     maxStableConcurrency = stage.concurrency
-    if (stage.throughputSpeedAvg !== null) {
-      peakThroughputSpeed = Math.max(peakThroughputSpeed ?? stage.throughputSpeedAvg, stage.throughputSpeedAvg)
+    if (stage.throughputSpeedAverage !== null) {
+      peakThroughputSpeed = Math.max(peakThroughputSpeed ?? stage.throughputSpeedAverage, stage.throughputSpeedAverage)
     }
     previousScore = score
   }
@@ -142,8 +148,8 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
     const previous = completeStages.length > 1 ? completeStages[completeStages.length - 2] : null
     const previousScore = previous === null
       ? null
-      : previous.throughputSpeedAvg ?? previous.requestsPerSecond
-    const currentScore = last.throughputSpeedAvg ?? last.requestsPerSecond
+      : previous.throughputSpeedAverage ?? previous.requestsPerSecond
+    const currentScore = last.throughputSpeedAverage ?? last.requestsPerSecond
     const concurrencyLimit = Math.min(200, Math.max(1, expected.requestsPerStage))
     if (last.failed > 0) {
       stopReason = 'request_failure'
@@ -164,19 +170,19 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
 }
 
 export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expected: SummarizeRunRequestsExpectations): RunSummaryMetrics {
-  const formal = rows.filter((row) => row.phase === 'test')
+  const formal = rows.filter((row) => row.phase === 'formal')
   const baseline = rows.filter((row) => row.phase === 'baseline')
-  const successful = formal.filter((row) => row.ok)
-  const successfulBaseline = baseline.filter((row) => row.ok)
-  const latencies = numericValues(successful, (row) => row.latencyMs)
+  const successful = formal.filter((row) => row.succeeded)
+  const successfulBaseline = baseline.filter((row) => row.succeeded)
+  const latencies = numericValues(successful, (row) => row.latencyMilliseconds)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
-  const totals = successful.map((row) => row.totalDurationMs)
-  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMs)
+  const totals = successful.map((row) => row.totalDurationMilliseconds)
+  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMilliseconds)
   const sortedFormal = [...formal].sort(
     (left, right) => left.startedTime.getTime() - right.startedTime.getTime(),
   )
-  const durationMs = sortedFormal.length === 0
+  const durationMilliseconds = sortedFormal.length === 0
     ? 0
     : Math.max(0,
         Math.max(...sortedFormal.map((row) => row.finishedTime.getTime()))
@@ -192,26 +198,26 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     success: successful.length,
     failed,
     errorRate: formal.length === 0 ? 0 : failed / formal.length,
-    durationMs,
-    requestsPerSecond: durationMs <= 0 ? 0 : formal.length / (durationMs / 1000),
+    durationMilliseconds,
+    requestsPerSecond: durationMilliseconds <= 0 ? 0 : formal.length / (durationMilliseconds / 1000),
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,
-    baselineP50Ms: percentile(baselineDurations, 0.5),
-    baselineP95Ms: percentile(baselineDurations, 0.95),
+    baselineP50Milliseconds: percentile(baselineDurations, 0.5),
+    baselineP95Milliseconds: percentile(baselineDurations, 0.95),
     baselineErrorRate: baseline.length === 0 ? null : baselineFailed / baseline.length,
-    latencyAvgMs: average(latencies),
-    latencyP50Ms: percentile(latencies, 0.5),
-    latencyP90Ms: percentile(latencies, 0.9),
-    latencyP95Ms: percentile(latencies, 0.95),
-    latencyP99Ms: percentile(latencies, 0.99),
-    latencyMaxMs: latencies.length === 0 ? null : Math.max(...latencies),
-    totalDurationP50Ms: percentile(totals, 0.5),
-    totalDurationP95Ms: percentile(totals, 0.95),
-    totalDurationP99Ms: percentile(totals, 0.99),
-    generationSpeedAvg: average(generationSpeeds),
+    latencyAverageMilliseconds: average(latencies),
+    latencyP50Milliseconds: percentile(latencies, 0.5),
+    latencyP90Milliseconds: percentile(latencies, 0.9),
+    latencyP95Milliseconds: percentile(latencies, 0.95),
+    latencyP99Milliseconds: percentile(latencies, 0.99),
+    latencyMaxMilliseconds: latencies.length === 0 ? null : Math.max(...latencies),
+    totalDurationP50Milliseconds: percentile(totals, 0.5),
+    totalDurationP95Milliseconds: percentile(totals, 0.95),
+    totalDurationP99Milliseconds: percentile(totals, 0.99),
+    generationSpeedAverage: average(generationSpeeds),
     generationSpeedP50: percentile(generationSpeeds, 0.5),
-    throughputSpeedAvg: average(throughputSpeeds),
+    throughputSpeedAverage: average(throughputSpeeds),
     throughputSpeedP50: percentile(throughputSpeeds, 0.5),
     attribution: expected.attribution,
     turbo: summarizeTurboStages(rows, {

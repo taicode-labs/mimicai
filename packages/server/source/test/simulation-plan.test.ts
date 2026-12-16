@@ -22,10 +22,10 @@ const BINDING = {
 } as const
 
 const TIMING = {
-  latencyMs: 40,
+  latencyMilliseconds: 40,
   generationSpeed: 80,
-  generationDurationMs: 100,
-  totalDurationMs: 140,
+  generationDurationMilliseconds: 100,
+  totalDurationMilliseconds: 140,
   inputUnits: 12,
   outputUnits: 8,
 } as const
@@ -33,14 +33,14 @@ const TIMING = {
 function planInput(id = 'request-1') {
   return {
     id,
-    specDigest: digestJson({ name: 'test-spec' }),
+    specificationDigest: digestJson({ name: 'test-experiment-specification' }),
     binding: BINDING,
     timing: TIMING,
     payload: {
       source: 'synthetic',
       events: [
-        { atMs: 40, frame: 'data: first\n\n' },
-        { atMs: 140, frame: 'data: [DONE]\n\n' },
+        { elapsedMilliseconds: 40, frame: 'data: first\n\n' },
+        { elapsedMilliseconds: 140, frame: 'data: [DONE]\n\n' },
       ],
     },
     seed: 'execution-1:request-1',
@@ -69,8 +69,8 @@ describe('immutable simulation plan', () => {
     const input = planInput()
     const plan = createSimulationPlan({
       ...input,
-      createdAtMs: 1_000,
-      expiresAtMs: 31_000,
+      createdTimeMilliseconds: 1_000,
+      expiresTimeMilliseconds: 31_000,
     })
 
     input.payload.events[0]!.frame = 'tampered'
@@ -82,23 +82,23 @@ describe('immutable simulation plan', () => {
     expect(verifySimulationPlan(plan)).toBe(true)
     expect(verifySimulationPlan({
       ...plan,
-      timing: { ...plan.timing, latencyMs: 41 },
+      timing: { ...plan.timing, latencyMilliseconds: 41 },
     })).toBe(false)
   })
 })
 
 describe('simulation plan registry', () => {
-  function registryWithClock(initialNowMs = 10_000) {
-    let nowMs = initialNowMs
+  function registryWithClock(initialNowMilliseconds = 10_000) {
+    let nowMilliseconds = initialNowMilliseconds
     const registry = createSimulationPlanRegistry({
-      nowMs: () => nowMs,
-      defaultTtlMs: 5_000,
-      retentionMs: 60_000,
+      nowMilliseconds: () => nowMilliseconds,
+      defaultTimeToLiveMilliseconds: 5_000,
+      retentionMilliseconds: 60_000,
     })
     return {
       registry,
       advance(ms: number) {
-        nowMs += ms
+        nowMilliseconds += ms
       },
     }
   }
@@ -106,33 +106,33 @@ describe('simulation plan registry', () => {
   it('claims a prepared plan once and records execution completion', () => {
     const { registry } = registryWithClock()
     const prepared = registry.prepare(planInput())
-    expect(prepared.ok).toBe(true)
-    if (!prepared.ok) return
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) return
 
     expect(registry.get(prepared.plan.id)).toEqual(prepared.plan)
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
 
     const claimed = registry.claim(prepared.plan.id, BINDING)
-    expect(claimed.ok).toBe(true)
+    expect(claimed.succeeded).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'claimed',
-      claimedAtMs: 10_000,
-      completedAtMs: null,
+      claimedTimeMilliseconds: 10_000,
+      completedTimeMilliseconds: null,
       failureCode: null,
     })
     expect(registry.claim(prepared.plan.id, BINDING)).toEqual({
-      ok: false,
+      succeeded: false,
       code: 'PLAN_ALREADY_USED',
     })
     expect(registry.complete({
       id: prepared.plan.id,
-      ok: true,
-      completedAtMs: 10_140,
+      succeeded: true,
+      completedTimeMilliseconds: 10_140,
     })).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'executed',
-      claimedAtMs: 10_000,
-      completedAtMs: 10_140,
+      claimedTimeMilliseconds: 10_000,
+      completedTimeMilliseconds: 10_140,
       failureCode: null,
     })
   })
@@ -140,39 +140,39 @@ describe('simulation plan registry', () => {
   it('rejects mismatched bindings without consuming the plan', () => {
     const { registry } = registryWithClock()
     const prepared = registry.prepare(planInput())
-    expect(prepared.ok).toBe(true)
-    if (!prepared.ok) return
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) return
 
     expect(registry.claim(prepared.plan.id, {
       ...BINDING,
       path: '/v1/responses',
     })).toEqual({
-      ok: false,
+      succeeded: false,
       code: 'PLAN_BINDING_MISMATCH',
     })
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
-    expect(registry.claim(prepared.plan.id, BINDING).ok).toBe(true)
+    expect(registry.claim(prepared.plan.id, BINDING).succeeded).toBe(true)
   })
 
   it('expires plans before execution and invalidates claimed plans on demand', () => {
     const { registry, advance } = registryWithClock()
     const expired = registry.prepare(planInput('expired-request'))
     const invalidated = registry.prepare(planInput('invalidated-request'))
-    expect(expired.ok).toBe(true)
-    expect(invalidated.ok).toBe(true)
-    if (!expired.ok || !invalidated.ok) return
+    expect(expired.succeeded).toBe(true)
+    expect(invalidated.succeeded).toBe(true)
+    if (!expired.succeeded || !invalidated.succeeded) return
 
-    expect(registry.claim(invalidated.plan.id, BINDING).ok).toBe(true)
+    expect(registry.claim(invalidated.plan.id, BINDING).succeeded).toBe(true)
     expect(registry.invalidate(invalidated.plan.id, 'TARGET_ABORTED')).toBe(true)
     expect(registry.status(invalidated.plan.id)).toMatchObject({
       state: 'invalidated',
       failureCode: 'TARGET_ABORTED',
     })
-    expect(registry.complete({ id: invalidated.plan.id, ok: true })).toBe(false)
+    expect(registry.complete({ id: invalidated.plan.id, succeeded: true })).toBe(false)
 
     advance(5_001)
     expect(registry.claim(expired.plan.id, BINDING)).toEqual({
-      ok: false,
+      succeeded: false,
       code: 'PLAN_EXPIRED',
     })
     expect(registry.status(expired.plan.id)?.state).toBe('expired')
@@ -181,11 +181,11 @@ describe('simulation plan registry', () => {
   it('keeps plan IDs unique and prunes only after the retention window', () => {
     const { registry, advance } = registryWithClock()
     const prepared = registry.prepare(planInput())
-    expect(prepared.ok).toBe(true)
-    if (!prepared.ok) return
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) return
 
     expect(registry.prepare(planInput())).toEqual({
-      ok: false,
+      succeeded: false,
       code: 'DUPLICATE_PLAN_ID',
     })
     advance(60_001)

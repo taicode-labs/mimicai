@@ -10,15 +10,15 @@ interface TaskRunDetail {
   baselineRequestCount: number
   formalRequestCount: number
   requests: Array<{
-    phase: 'baseline' | 'warmup' | 'test'
+    phase: 'baseline' | 'warmup' | 'formal'
     protocol: string | null
     path: string
-    ok: boolean
+    succeeded: boolean
     statusCode: number | null
-    latencyMs: number | null
-    totalDurationMs: number
+    latencyMilliseconds: number | null
+    totalDurationMilliseconds: number
     attribution: {
-      gatewayLatencyMs: number | null
+      gatewayLatencyMilliseconds: number | null
       validity: 'valid' | 'degraded' | 'invalid'
     } | null
     outputUnits: number | null
@@ -35,9 +35,9 @@ interface MonitorDetail {
     baselineCount: number
     baselineSuccess: number
   }
-  samples: Array<{
-    kind: 'baseline' | 'test'
-    ok: boolean
+  monitorSamples: Array<{
+    phase: 'monitor'
+    succeeded: boolean
     statusCode: number | null
     outputUnits: number | null
     generationSpeed: number | null
@@ -162,25 +162,39 @@ describe('generic prompt synthetic replay', () => {
         url: '/test/task/create',
         payload: {
           name: `通用 Prompt · ${item.protocol}`,
-          gatewayEndpointId: endpointIds.get(item.protocol),
-          model: item.model,
-          prompt: `mimicai generic prompt ${item.protocol}`,
-          expectedLatencyMs: 25,
-          expectedGenerationSpeed: 100,
-          streaming: true,
-          concurrency: 1,
-          requestsPerStage: 2,
-          warmupRequests: 0,
-          baselineRequests: 1,
+          experimentSpecification: {
+            gatewayEndpointId: endpointIds.get(item.protocol),
+            requestConfiguration: {
+              model: item.model,
+              prompt: `mimicai generic prompt ${item.protocol}`,
+              streaming: true,
+            },
+            executionConfiguration: {
+              concurrency: 1,
+              requestsPerStage: 2,
+              warmupRequests: 0,
+            },
+            measurementConfiguration: {
+              expectedLatencyMilliseconds: 25,
+              expectedGenerationSpeed: 100,
+              baselineRequests: 1,
+              probeRequestsPerBatch: 0,
+            },
+          },
         },
       })
       expect(created.statusCode).toBe(200)
-      const taskId = created.json<{ data: { id: string; cassetteName: string | null } }>().data
-      expect(taskId.cassetteName).toBeNull()
+      const task = created.json<{
+        data: {
+          id: string
+          experimentSpecification: { datasetRevision: unknown | null }
+        }
+      }>().data
+      expect(task.experimentSpecification.datasetRevision).toBeNull()
 
       const run = await testApp.app.inject({
         method: 'POST',
-        url: `/test/task/run/${taskId.id}`,
+        url: `/test/task/run/${task.id}`,
       })
       expect(run.statusCode).toBe(200)
       const runId = run.json<{ data: { runId: string } }>().data.runId
@@ -200,25 +214,25 @@ describe('generic prompt synthetic replay', () => {
       expect(detail?.status).toBe('Success')
       expect(detail?.baselineRequestCount).toBe(1)
       expect(detail?.formalRequestCount).toBe(2)
-      const formal = detail?.requests.filter((request) => request.phase === 'test') ?? []
+      const formal = detail?.requests.filter((request) => request.phase === 'formal') ?? []
       expect(formal).toHaveLength(2)
       for (const request of formal) {
         expect(request).toMatchObject({
           protocol: item.protocol,
           path: item.path,
-          ok: true,
+          succeeded: true,
           statusCode: 200,
           outputUnits: 8,
         })
-        expect(request.latencyMs).not.toBeNull()
-        expect(request.latencyMs!).toBeGreaterThanOrEqual(20)
-        expect(request.latencyMs!).toBeLessThan(110)
+        expect(request.latencyMilliseconds).not.toBeNull()
+        expect(request.latencyMilliseconds!).toBeGreaterThanOrEqual(20)
+        expect(request.latencyMilliseconds!).toBeLessThan(110)
         expect(request.generationSpeed).not.toBeNull()
         expect(request.generationSpeed!).toBeGreaterThan(70)
         expect(request.generationSpeed!).toBeLessThan(135)
-        expect(request.totalDurationMs).toBeGreaterThan(0)
+        expect(request.totalDurationMilliseconds).toBeGreaterThan(0)
         expect(request.attribution).toMatchObject({
-          gatewayLatencyMs: null,
+          gatewayLatencyMilliseconds: null,
           validity: 'invalid',
         })
         expect(request.details).toMatchObject({
@@ -228,7 +242,7 @@ describe('generic prompt synthetic replay', () => {
             streaming: true,
             associationValid: true,
             timing: {
-              latencyMs: 25,
+              latencyMilliseconds: 25,
               generationSpeed: 100,
               outputUnits: 8,
             },
@@ -238,31 +252,43 @@ describe('generic prompt synthetic replay', () => {
     }
   })
 
-  it('samples generic prompt monitors without requiring a cassette', async () => {
+  it('samples generic prompt monitors without requiring a dataset revision', async () => {
     for (const item of PROTOCOLS) {
       const created = await testApp.app.inject({
         method: 'POST',
         url: '/test/monitor/create',
         payload: {
           name: `通用 Prompt 监控 · ${item.protocol}`,
-          gatewayEndpointId: endpointIds.get(item.protocol),
-          model: item.model,
-          prompt: `mimicai monitor prompt ${item.protocol}`,
-          expectedLatencyMs: 20,
-          expectedGenerationSpeed: 100,
-          streaming: true,
-          intervalMs: 60_000,
-          baselineRequests: 1,
+          experimentSpecification: {
+            gatewayEndpointId: endpointIds.get(item.protocol),
+            requestConfiguration: {
+              model: item.model,
+              prompt: `mimicai monitor prompt ${item.protocol}`,
+              streaming: true,
+            },
+            measurementConfiguration: {
+              expectedLatencyMilliseconds: 20,
+              expectedGenerationSpeed: 100,
+              baselineRequests: 1,
+              probeRequestsPerBatch: 0,
+            },
+          },
+          intervalMilliseconds: 60_000,
           enabled: false,
         },
       })
       expect(created.statusCode).toBe(200)
-      const monitorId = created.json<{ data: { id: string; cassetteName: string | null } }>().data
-      expect(monitorId.cassetteName).toBeNull()
+      const monitor = created.json<{
+        data: {
+          id: string
+          experimentSpecification: { datasetRevision: unknown | null }
+        }
+      }>().data
+      expect(monitor.experimentSpecification.datasetRevision).toBeNull()
 
       const sampled = await testApp.app.inject({
         method: 'POST',
-        url: `/test/monitor/sample/${monitorId.id}`,
+        url: `/test/monitor/sample/${monitor.id}`,
       })
       expect(sampled.statusCode).toBe(200)
       expect(sampled.json<{ data: { started: boolean } }>().data.started).toBe(true)
@@ -270,7 +296,7 @@ describe('generic prompt synthetic replay', () => {
 
       const response = await testApp.app.inject({
         method: 'POST',
-        url: `/test/monitor/get/${monitorId.id}`,
+        url: `/test/monitor/get/${monitor.id}`,
       })
       expect(response.statusCode).toBe(200)
       const detail = response.json<{ data: MonitorDetail }>().data
@@ -281,9 +307,9 @@ describe('generic prompt synthetic replay', () => {
         baselineCount: 1,
         baselineSuccess: 1,
       })
-      const sample = detail.samples.find((entry) => entry.kind === 'test')
+      const sample = detail.monitorSamples[0]
       expect(sample).toMatchObject({
-        ok: true,
+        succeeded: true,
         statusCode: 200,
         outputUnits: 8,
       })

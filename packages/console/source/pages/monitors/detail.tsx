@@ -43,6 +43,7 @@ import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
+  formatCompactSpeed,
   formatOptionalDateTime,
   formatSpeed,
   monitorStatusLabel,
@@ -56,7 +57,7 @@ import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
 
-const POLL_INTERVAL_MS = 2_000
+const POLL_INTERVAL_MILLISECONDS = 2_000
 const WINDOW_OPTIONS = [
   { value: 1, label: '当天' },
   { value: 7, label: '7 天' },
@@ -174,7 +175,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             setError(cause)
             schedule()
           })
-      }, POLL_INTERVAL_MS)
+      }, POLL_INTERVAL_MILLISECONDS)
     }
 
     schedule()
@@ -208,8 +209,13 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     }
   }
 
-  const selectedProtocol = tasks.protocols.find((item) => item.id === detail?.protocol)
-  const labels = measurementLabels(selectedProtocol, detail?.streaming ?? true)
+  const selectedProtocol = tasks.protocols.find((item) => (
+    item.id === detail?.experimentSpecification.gatewayEndpoint.protocol
+  ))
+  const labels = measurementLabels(
+    selectedProtocol,
+    detail?.experimentSpecification.requestConfiguration.streaming ?? true,
+  )
   const configuredWindow = detail?.analysisWindowDays ?? windowDays ?? 7
   const availableWindowOptions = WINDOW_OPTIONS.filter((option) => (
     detail === null || option.value <= detail.retentionDays
@@ -232,17 +238,26 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             {monitorStatusLabel(detail.lastStatus, detail.enabled)}
           </StatusText>
           <GatewayReference
-            name={detail.gatewayName}
+            name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
             fields={[
-              { label: '网关标识', value: detail.gatewayId, mono: true },
+              {
+                label: '网关标识',
+                value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
+                mono: true,
+              },
               ...(detail.description === null ? [] : [{ label: '监控说明', value: detail.description }]),
             ]}
           />
           <ProtocolReference
-            protocol={detail.protocol}
+            protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
             label={selectedProtocol?.title}
+            iconKey={selectedProtocol?.iconKey}
             fields={[
-              { label: '请求路径', value: detail.path, mono: true },
+              {
+                label: '请求路径',
+                value: detail.experimentSpecification.resolvedPath,
+                mono: true,
+              },
             ]}
           />
           <IdCell value={detail.id} />
@@ -321,24 +336,24 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             <StatGroup columns={4}>
               <Stat
                 label="网关额外延迟 P50"
-                value={formatMs(detail.summary.attribution.gatewayLatency.p50Ms)}
-                hint={`平均 ${formatMs(detail.summary.attribution.gatewayLatency.averageMs)} · P95 ${formatMs(detail.summary.attribution.gatewayLatency.p95Ms)}`}
+                value={formatMs(detail.summary.attribution.gatewayLatency.p50Milliseconds)}
+                hint={`平均 ${formatMs(detail.summary.attribution.gatewayLatency.averageMilliseconds)} · P95 ${formatMs(detail.summary.attribution.gatewayLatency.p95Milliseconds)}`}
                 icon={TimerIcon}
               />
               <Stat
                 label="生成速度"
-                value={formatSpeed(detail.summary.generationSpeedAvg, labels.speedUnit)}
-                hint={detail.summary.generationSpeedAvg === null
+                value={formatCompactSpeed(detail.summary.generationSpeedAverage, labels.speedUnit)}
+                hint={detail.summary.generationSpeedAverage === null
                   ? '当前窗口暂无生成速度样本'
-                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatSpeed(detail.summary.attribution.plan.generationSpeedAvg, labels.speedUnit)}`}
+                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatCompactSpeed(detail.summary.attribution.plan.generationSpeedAverage, labels.speedUnit)}`}
                 icon={ZapIcon}
               />
               <Stat
                 label="吞吐速度"
-                value={formatSpeed(detail.summary.throughputSpeedAvg, labels.speedUnit)}
-                hint={detail.summary.throughputSpeedAvg === null
+                value={formatCompactSpeed(detail.summary.throughputSpeedAverage, labels.speedUnit)}
+                hint={detail.summary.throughputSpeedAverage === null
                   ? '当前窗口暂无吞吐速度样本'
-                  : `P50 ${formatSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}`}
+                  : `P50 ${formatCompactSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}`}
                 icon={ActivityIcon}
               />
               <Stat
@@ -362,6 +377,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             labels={labels}
             refreshing={loading || refreshing}
             protocolTitle={selectedProtocol?.title}
+            protocolIconKey={selectedProtocol?.iconKey}
           />
 
           <SurfaceCard
@@ -373,29 +389,54 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">目标与协议</dt>
                 <dd className="mt-1 break-all font-mono text-ui-xs text-foreground">
-                  {detail.gatewayName} · {selectedProtocol?.title ?? detail.protocol}
+                  {detail.experimentSpecification.gatewayEndpoint.gatewayName}
+                  {' · '}
+                  {selectedProtocol?.title ?? detail.experimentSpecification.gatewayEndpoint.protocol}
                 </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.cassetteName ?? '通用 Prompt'} · {detail.streaming ? 'SSE 流式' : 'JSON 非流式'}
+                  {detail.experimentSpecification.datasetRevision?.datasetName ?? '通用 Prompt'}
+                  {' · '}
+                  {detail.experimentSpecification.requestConfiguration.streaming
+                    ? 'SSE 流式'
+                    : 'JSON 非流式'}
                 </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.timingProfileName ?? '自定义'} · 模拟基准延迟{' '}
-                  {formatMs(detail.expectedLatencyMs)} ±{' '}
-                  {formatPercent(detail.expectedLatencyJitter)} / 模拟基准生成速度{' '}
-                  {formatSpeed(detail.expectedGenerationSpeed, labels.speedUnit)} ±{' '}
-                  {formatPercent(detail.expectedGenerationSpeedJitter)}
+                  {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? '自定义'}
+                  {' · '}
+                  模拟基准延迟{' '}
+                  {formatMs(
+                    detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
+                  )}{' '}
+                  ±{' '}
+                  {formatPercent(
+                    detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
+                  )}
+                  {' / '}
+                  模拟基准生成速度{' '}
+                  {formatSpeed(
+                    detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
+                    labels.speedUnit,
+                  )}{' '}
+                  ±{' '}
+                  {formatPercent(
+                    detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
+                  )}
                 </dd>
               </div>
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">采样节奏</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  每 {formatDuration(detail.intervalMs)} · 超时 {formatMs(detail.timeoutMs)}
+                  每 {formatDuration(detail.intervalMilliseconds)}
+                  {' · '}
+                  超时 {formatMs(
+                    detail.experimentSpecification.executionConfiguration.timeoutMilliseconds,
+                  )}
                 </dd>
               </div>
               <div className="min-w-0">
@@ -407,9 +448,17 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               <div className="min-w-0">
                 <dt className="text-ui-2xs text-muted-foreground">基础探测</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.baselineRequests === 0
+                  {detail.experimentSpecification.measurementConfiguration.baselineRequests === 0
+                    && detail.experimentSpecification.measurementConfiguration.probeRequestsPerBatch === 0
                     ? '未配置'
-                    : `窗口 P50 ${formatMs(detail.summary.baselineP50Ms)} / P95 ${formatMs(detail.summary.baselineP95Ms)}`}
+                    : `启动基线 ${detail.experimentSpecification.measurementConfiguration.baselineRequests} 次 · 每批穿插 ${detail.experimentSpecification.measurementConfiguration.probeRequestsPerBatch} 次`}
+                  {detail.summary.baselineCount > 0 ? (
+                    <span className="mt-0.5 block text-muted-foreground">
+                      窗口 P50 {formatMs(detail.summary.baselineP50Milliseconds)}
+                      {' / '}
+                      P95 {formatMs(detail.summary.baselineP95Milliseconds)}
+                    </span>
+                  ) : null}
                 </dd>
               </div>
               <div className="min-w-0">

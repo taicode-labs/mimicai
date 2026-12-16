@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "name": "openai-responses-tiny",
+  "title": "OpenAI Responses · 极小请求与响应",
+  "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
+  "protocol": "openai-responses",
+  "version": "1.0.0",
+  "tags": [
+    "official",
+    "case",
+    "request-small",
+    "response-small"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/responses",
+        "body": {
+          "model": "gpt-mimicai-demo",
+          "stream": true,
+          "input": "Summarize the gateway replay requirements for tiny in one short paragraph."
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_mimicai_tiny",
+          "object": "response",
+          "created_at": 1765660800,
+          "status": "completed",
+          "model": "gpt-mimicai-demo",
+          "output_text": "MimicAI replay case openai-responses-tiny is ready.",
+          "output": [
+            {
+              "id": "msg_mimicai_tiny",
+              "type": "message",
+              "status": "completed",
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "output_text",
+                  "text": "MimicAI replay case openai-responses-tiny is ready.",
+                  "annotations": []
+                }
+              ]
+            }
+          ],
+          "usage": {
+            "input_tokens": 33,
+            "input_tokens_details": {
+              "cached_tokens": 0
+            },
+            "output_tokens": 8,
+            "output_tokens_details": {
+              "reasoning_tokens": 0
+            },
+            "total_tokens": 41
+          }
+        },
+        "stream": [
+          {
+            "event": "response.created",
+            "data": "{\"type\":\"response.created\",\"response\":{\"id\":\"resp_mimicai_tiny\",\"object\":\"response\",\"created_at\":1765660800,\"status\":\"in_progress\",\"model\":\"gpt-mimicai-demo\",\"output_text\":\"MimicAI replay case openai-responses-tiny is ready.\",\"output\":[],\"usage\":{\"input_tokens\":33,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":8,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":41}}}"
+          },
+          {
+            "event": "response.output_text.delta",
+            "data": "{\"type\":\"response.output_text.delta\",\"delta\":\"MimicAI replay case openai-responses-tiny is ready.\"}"
+          },
+          {
+            "event": "response.completed",
+            "data": "{\"type\":\"response.completed\",\"response\":{\"id\":\"resp_mimicai_tiny\",\"object\":\"response\",\"created_at\":1765660800,\"status\":\"completed\",\"model\":\"gpt-mimicai-demo\",\"output_text\":\"MimicAI replay case openai-responses-tiny is ready.\",\"output\":[{\"id\":\"msg_mimicai_tiny\",\"type\":\"message\",\"status\":\"completed\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"MimicAI replay case openai-responses-tiny is ready.\",\"annotations\":[]}]}],\"usage\":{\"input_tokens\":33,\"input_tokens_details\":{\"cached_tokens\":0},\"output_tokens\":8,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":41}}}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 33,
+        "outputUnits": 8,
+        "totalUnits": 41
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 500
+      },
+      "tags": [
+        "official",
+        "tiny",
+        "request-small",
+        "response-small"
+      ]
+    }
+  ]
+}

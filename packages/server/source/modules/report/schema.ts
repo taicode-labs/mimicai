@@ -1,24 +1,28 @@
+import { RUN_REQUEST_PHASES } from '@helpers/benchmark'
+import { ExperimentSpecificationViewSchema } from '@modules/experiment'
 import {
   AttributedObservationSchema,
+  AttributionConclusionSchema,
   AttributionSummarySchema,
 } from '@modules/measurement'
 import {
-  RunConfigSchema,
+  RunEnvironmentSchema,
   RunStatusSchema,
   RunTriggerSchema,
+  RunTurboOutcomeSchema,
 } from '@modules/runner/schema'
 import { ProtocolIdSchema } from '@root/protocols'
 import { queryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
-export const RunPhaseSchema = z.enum(['baseline', 'warmup', 'test'])
+export const RunRequestPhaseSchema = z.enum(RUN_REQUEST_PHASES)
 
 export const TestRunRequestViewSchema = z.object({
   id: z.string(),
   runId: z.string(),
-  phase: RunPhaseSchema,
+  phase: RunRequestPhaseSchema,
   sequence: z.number().int(),
-  offsetMs: z.number(),
+  offsetMilliseconds: z.number(),
   startedTime: z.iso.datetime(),
   finishedTime: z.iso.datetime(),
   method: z.string(),
@@ -29,9 +33,9 @@ export const TestRunRequestViewSchema = z.object({
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
   statusCode: z.number().int().nullable(),
-  ok: z.boolean(),
-  latencyMs: z.number().nullable(),
-  totalDurationMs: z.number(),
+  succeeded: z.boolean(),
+  latencyMilliseconds: z.number().nullable(),
+  totalDurationMilliseconds: z.number(),
   inputUnits: z.number().int().nullable(),
   outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
@@ -50,10 +54,10 @@ export const TurboStageSchema = z.object({
   success: z.number().int(),
   failed: z.number().int(),
   complete: z.boolean(),
-  durationMs: z.number(),
+  durationMilliseconds: z.number(),
   requestsPerSecond: z.number(),
-  throughputSpeedAvg: z.number().nullable(),
-  generationSpeedAvg: z.number().nullable(),
+  throughputSpeedAverage: z.number().nullable(),
+  generationSpeedAverage: z.number().nullable(),
 })
 
 export const TurboSummarySchema = z.object({
@@ -69,26 +73,26 @@ export const RunSummarySchema = z.object({
   success: z.number().int(),
   failed: z.number().int(),
   errorRate: z.number(),
-  durationMs: z.number(),
+  durationMilliseconds: z.number(),
   requestsPerSecond: z.number(),
   inputUnits: z.number().int(),
   outputUnits: z.number().int(),
   totalUnits: z.number().int(),
-  baselineP50Ms: z.number().nullable(),
-  baselineP95Ms: z.number().nullable(),
+  baselineP50Milliseconds: z.number().nullable(),
+  baselineP95Milliseconds: z.number().nullable(),
   baselineErrorRate: z.number().nullable(),
-  latencyAvgMs: z.number().nullable(),
-  latencyP50Ms: z.number().nullable(),
-  latencyP90Ms: z.number().nullable(),
-  latencyP95Ms: z.number().nullable(),
-  latencyP99Ms: z.number().nullable(),
-  latencyMaxMs: z.number().nullable(),
-  totalDurationP50Ms: z.number().nullable(),
-  totalDurationP95Ms: z.number().nullable(),
-  totalDurationP99Ms: z.number().nullable(),
-  generationSpeedAvg: z.number().nullable(),
+  latencyAverageMilliseconds: z.number().nullable(),
+  latencyP50Milliseconds: z.number().nullable(),
+  latencyP90Milliseconds: z.number().nullable(),
+  latencyP95Milliseconds: z.number().nullable(),
+  latencyP99Milliseconds: z.number().nullable(),
+  latencyMaxMilliseconds: z.number().nullable(),
+  totalDurationP50Milliseconds: z.number().nullable(),
+  totalDurationP95Milliseconds: z.number().nullable(),
+  totalDurationP99Milliseconds: z.number().nullable(),
+  generationSpeedAverage: z.number().nullable(),
   generationSpeedP50: z.number().nullable(),
-  throughputSpeedAvg: z.number().nullable(),
+  throughputSpeedAverage: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
   attribution: AttributionSummarySchema,
   turbo: TurboSummarySchema.nullable(),
@@ -96,17 +100,16 @@ export const RunSummarySchema = z.object({
 
 export type RunSummary = z.infer<typeof RunSummarySchema>
 
-export const TestRunViewSchema = z.object({
+export const TestRunBaseSchema = z.object({
   id: z.string(),
   taskId: z.string().nullable(),
   taskName: z.string(),
-  gatewayId: z.string().nullable(),
-  gatewayName: z.string(),
   trigger: RunTriggerSchema,
   status: RunStatusSchema,
   startedTime: z.iso.datetime().nullable(),
   finishedTime: z.iso.datetime().nullable(),
-  config: RunConfigSchema,
+  environment: RunEnvironmentSchema,
+  experimentSpecification: ExperimentSpecificationViewSchema,
   summary: RunSummarySchema,
   errorMessage: z.string().nullable(),
   createdTime: z.iso.datetime(),
@@ -116,13 +119,36 @@ export const TestRunViewSchema = z.object({
   warmupRequestCount: z.number().int(),
 })
 
-export type TestRunView = z.infer<typeof TestRunViewSchema>
+export type TestRunBase = z.infer<typeof TestRunBaseSchema>
 
-export const TestRunDetailSchema = TestRunViewSchema.extend({
+export const TestRunDetailSchema = TestRunBaseSchema.extend({
   requests: z.array(TestRunRequestViewSchema),
 })
 
 export type TestRunDetail = z.infer<typeof TestRunDetailSchema>
+
+export const TestRunListItemSchema = z.object({
+  id: z.string(),
+  taskId: z.string().nullable(),
+  taskName: z.string(),
+  gatewayId: z.string(),
+  gatewayName: z.string(),
+  protocol: ProtocolIdSchema,
+  trigger: RunTriggerSchema,
+  status: RunStatusSchema,
+  startedTime: z.iso.datetime().nullable(),
+  finishedTime: z.iso.datetime().nullable(),
+  createdTime: z.iso.datetime(),
+  errorMessage: z.string().nullable(),
+  requestCount: z.number().int(),
+  formalRequestCount: z.number().int(),
+  baselineRequestCount: z.number().int(),
+  warmupRequestCount: z.number().int(),
+  conclusion: AttributionConclusionSchema,
+  turbo: RunTurboOutcomeSchema.nullable(),
+})
+
+export type TestRunListItem = z.infer<typeof TestRunListItemSchema>
 
 export const TestRunFilterSchema = z.object({
   taskId: z.string().trim().min(1).optional(),

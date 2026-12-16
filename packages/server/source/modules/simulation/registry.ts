@@ -12,14 +12,14 @@ import type {
   SimulationRequestBinding,
 } from './types'
 
-const DEFAULT_TTL_MS = 30_000
-const DEFAULT_RETENTION_MS = 300_000
+const DEFAULT_TIME_TO_LIVE_MILLISECONDS = 30_000
+const DEFAULT_RETENTION_MILLISECONDS = 300_000
 
 interface RegistryEntry<TPayload> {
   readonly plan: SimulationPlan<TPayload>
   state: SimulationPlanState
-  claimedAtMs: number | null
-  completedAtMs: number | null
+  claimedTimeMilliseconds: number | null
+  completedTimeMilliseconds: number | null
   failureCode: string | null
 }
 
@@ -35,12 +35,12 @@ export interface SimulationPlanRegistry {
   ): SimulationPlanClaimResult<TPayload>
   complete(input: {
     readonly id: string
-    readonly ok: boolean
-    readonly completedAtMs?: number
+    readonly succeeded: boolean
+    readonly completedTimeMilliseconds?: number
     readonly failureCode?: string
   }): boolean
   invalidate(id: string, reason: string): boolean
-  prune(nowMs?: number): number
+  prune(nowMilliseconds?: number): number
 }
 
 function bindingMatches(expected: SimulationRequestBinding, actual: SimulationRequestBinding): boolean {
@@ -55,22 +55,28 @@ export function createSimulationPlanRegistry(
   options: SimulationPlanRegistryOptions = {},
 ): SimulationPlanRegistry {
   const systemClock = createSystemMonotonicClock()
-  const nowMs = options.nowMs ?? (() => systemClock.now().epochMs)
-  const defaultTtlMs = options.defaultTtlMs ?? DEFAULT_TTL_MS
-  const retentionMs = options.retentionMs ?? DEFAULT_RETENTION_MS
-  if (!Number.isFinite(defaultTtlMs) || defaultTtlMs <= 0) {
+  const nowMilliseconds = options.nowMilliseconds
+    ?? (() => systemClock.now().epochMilliseconds)
+  const defaultTimeToLiveMilliseconds = options.defaultTimeToLiveMilliseconds
+    ?? DEFAULT_TIME_TO_LIVE_MILLISECONDS
+  const retentionMilliseconds = options.retentionMilliseconds
+    ?? DEFAULT_RETENTION_MILLISECONDS
+  if (!Number.isFinite(defaultTimeToLiveMilliseconds) || defaultTimeToLiveMilliseconds <= 0) {
     throw new RangeError('默认计划有效期必须是正数毫秒')
   }
-  if (!Number.isFinite(retentionMs) || retentionMs < 0) {
+  if (!Number.isFinite(retentionMilliseconds) || retentionMilliseconds < 0) {
     throw new RangeError('计划保留时长不能为负数')
   }
 
   const entries = new Map<string, RegistryEntry<unknown>>()
 
-  function prune(currentMs = nowMs()): number {
+  function prune(currentMilliseconds = nowMilliseconds()): number {
     let removed = 0
     for (const [id, entry] of entries) {
-      if (currentMs > entry.plan.expiresAtMs + retentionMs) {
+      if (
+        currentMilliseconds
+        > entry.plan.expiresTimeMilliseconds + retentionMilliseconds
+      ) {
         entries.delete(id)
         removed += 1
       }
@@ -82,26 +88,27 @@ export function createSimulationPlanRegistry(
     prepare<TPayload>(input: PrepareSimulationPlanInput<TPayload>) {
       prune()
       if (entries.has(input.id)) {
-        return { ok: false, code: 'DUPLICATE_PLAN_ID' }
+        return { succeeded: false, code: 'DUPLICATE_PLAN_ID' }
       }
-      const createdAtMs = nowMs()
-      const ttlMs = input.ttlMs ?? defaultTtlMs
-      if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+      const createdTimeMilliseconds = nowMilliseconds()
+      const timeToLiveMilliseconds = input.timeToLiveMilliseconds
+        ?? defaultTimeToLiveMilliseconds
+      if (!Number.isFinite(timeToLiveMilliseconds) || timeToLiveMilliseconds <= 0) {
         throw new RangeError('计划有效期必须是正数毫秒')
       }
       const plan = createSimulationPlan({
         ...input,
-        createdAtMs,
-        expiresAtMs: createdAtMs + ttlMs,
+        createdTimeMilliseconds,
+        expiresTimeMilliseconds: createdTimeMilliseconds + timeToLiveMilliseconds,
       })
       entries.set(input.id, {
         plan,
         state: 'prepared',
-        claimedAtMs: null,
-        completedAtMs: null,
+        claimedTimeMilliseconds: null,
+        completedTimeMilliseconds: null,
         failureCode: null,
       })
-      return { ok: true, plan }
+      return { succeeded: true, plan }
     },
 
     get<TPayload = unknown>(id: string): SimulationPlan<TPayload> | null {
@@ -115,49 +122,52 @@ export function createSimulationPlanRegistry(
       if (entry === undefined) return null
       return {
         state: entry.state,
-        claimedAtMs: entry.claimedAtMs,
-        completedAtMs: entry.completedAtMs,
+        claimedTimeMilliseconds: entry.claimedTimeMilliseconds,
+        completedTimeMilliseconds: entry.completedTimeMilliseconds,
         failureCode: entry.failureCode,
       }
     },
 
     claim<TPayload = unknown>(id: string, binding: SimulationRequestBinding): SimulationPlanClaimResult<TPayload> {
       const entry = entries.get(id)
-      if (entry === undefined) return { ok: false, code: 'PLAN_NOT_FOUND' }
+      if (entry === undefined) return { succeeded: false, code: 'PLAN_NOT_FOUND' }
       if (!verifySimulationPlan(entry.plan)) {
         entry.state = 'invalidated'
         entry.failureCode = 'PLAN_INTEGRITY_INVALID'
-        return { ok: false, code: 'PLAN_INTEGRITY_INVALID' }
+        return { succeeded: false, code: 'PLAN_INTEGRITY_INVALID' }
       }
       if (entry.state === 'invalidated') {
-        return { ok: false, code: 'PLAN_INVALIDATED' }
+        return { succeeded: false, code: 'PLAN_INVALIDATED' }
       }
-      const currentMs = nowMs()
-      if (currentMs > entry.plan.expiresAtMs) {
+      const currentMilliseconds = nowMilliseconds()
+      if (currentMilliseconds > entry.plan.expiresTimeMilliseconds) {
         entry.state = 'expired'
-        return { ok: false, code: 'PLAN_EXPIRED' }
+        return { succeeded: false, code: 'PLAN_EXPIRED' }
       }
       if (!bindingMatches(entry.plan.binding, binding)) {
-        return { ok: false, code: 'PLAN_BINDING_MISMATCH' }
+        return { succeeded: false, code: 'PLAN_BINDING_MISMATCH' }
       }
       if (entry.state !== 'prepared') {
-        return { ok: false, code: 'PLAN_ALREADY_USED' }
+        return { succeeded: false, code: 'PLAN_ALREADY_USED' }
       }
       entry.state = 'claimed'
-      entry.claimedAtMs = currentMs
+      entry.claimedTimeMilliseconds = currentMilliseconds
       return {
-        ok: true,
+        succeeded: true,
         plan: entry.plan as SimulationPlan<TPayload>,
-        claimedAtMs: currentMs,
+        claimedTimeMilliseconds: currentMilliseconds,
       }
     },
 
     complete(input): boolean {
       const entry = entries.get(input.id)
       if (entry === undefined || entry.state !== 'claimed') return false
-      entry.state = input.ok ? 'executed' : 'failed'
-      entry.completedAtMs = input.completedAtMs ?? nowMs()
-      entry.failureCode = input.ok ? null : input.failureCode ?? 'PLAN_EXECUTION_FAILED'
+      entry.state = input.succeeded ? 'executed' : 'failed'
+      entry.completedTimeMilliseconds = input.completedTimeMilliseconds
+        ?? nowMilliseconds()
+      entry.failureCode = input.succeeded
+        ? null
+        : input.failureCode ?? 'PLAN_EXECUTION_FAILED'
       return true
     },
 

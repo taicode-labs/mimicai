@@ -2,15 +2,15 @@ import { defineServer } from '@taicode/common-server'
 
 import packageJson from '../package.json'
 import { configs } from './configs/index'
-import { cassetteRoutes } from './modules/cassette/index'
 import { datasetRoutes } from './modules/dataset/index'
+import { datasetRevisionRoutes } from './modules/dataset-revision/index'
 import { gatewayRoutes } from './modules/gateway/index'
 import { monitorRoutes } from './modules/monitor/index'
-import { profileRoutes } from './modules/profile/index'
 import { protocolRoutes } from './modules/protocol/index'
 import { reportRoutes } from './modules/report/index'
 import { runnerRoutes } from './modules/runner/index'
 import { taskRoutes } from './modules/task/index'
+import { timingPresetRoutes } from './modules/timing-preset/index'
 import { adminAuthPlugin } from './plugins/admin-auth'
 import { protocolPlugin } from './plugins/protocol'
 import { seedSyncPlugin } from './plugins/seed-sync'
@@ -35,11 +35,11 @@ export const server = defineServer({
   services,
   plugins: [adminAuthPlugin, protocolPlugin, seedSyncPlugin],
   routes: [
-    ...cassetteRoutes,
+    ...datasetRevisionRoutes,
     ...datasetRoutes,
     ...gatewayRoutes,
     ...monitorRoutes,
-    ...profileRoutes,
+    ...timingPresetRoutes,
     ...protocolRoutes,
     ...reportRoutes,
     ...taskRoutes,

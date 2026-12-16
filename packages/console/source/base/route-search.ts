@@ -37,7 +37,7 @@ export const monitorsListSearch = defineSearch({
 export type MonitorsListSearch = SearchOf<typeof monitorsListSearch>
 
 export const datasetsListSearch = defineSearch({
-  origin: searchField.enum(
+  source: searchField.enum(
     ['builtin', 'official', 'upload'] as const,
     { optional: true },
   ),
@@ -48,11 +48,11 @@ export const datasetsListSearch = defineSearch({
 
 export type DatasetsListSearch = SearchOf<typeof datasetsListSearch>
 
-export const profilesListSearch = defineSearch({
+export const timingPresetsListSearch = defineSearch({
   keyword: searchField.string({ default: '', trim: true }),
 })
 
-export type ProfilesListSearch = SearchOf<typeof profilesListSearch>
+export type TimingPresetsListSearch = SearchOf<typeof timingPresetsListSearch>
 
 export const monitorDetailSearch = defineSearch({
   days: searchField.number({

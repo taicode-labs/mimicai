@@ -1,0 +1,631 @@
+import type { ExecutedRequest } from '@modules/execution'
+import type {
+  InstrumentationService,
+  InstrumentCaptureOverrides,
+  InstrumentCaptureScope,
+} from '@modules/instrumentation'
+import { createInstrumentationService } from '@modules/instrumentation'
+import {
+  analyzeObservations,
+  evaluateInstrumentHealth,
+  experimentUnitKey,
+  type InstrumentSampleFacts,
+  instrumentSamplesForScope,
+  type ObservationAnalysisRow,
+  type ObservationContextFact,
+  type ObservationPlanFact,
+} from '@modules/measurement'
+import {
+  createObservationPipeline,
+  type ObservationWriteRecord,
+  type PersistedObservationBatch,
+  type PersistObservationInput,
+} from '@modules/observation'
+import type { Database } from '@root/stores/database'
+import { describe, expect, it } from 'vitest'
+
+const observationContext: ObservationContextFact = {
+  phase: 'formal',
+  batchId: 'batch-fixed',
+  stage: 'fixed',
+  concurrency: 4,
+  connectionMode: 'shared-agent',
+  protocol: 'openai-chat',
+  method: 'POST',
+  path: '/v1/chat/completions',
+  streaming: true,
+  requestShapeDigest: 'shape-fixed',
+  requestDigest: 'request-fixed',
+}
+
+const observationPlan: ObservationPlanFact = {
+  protocol: 'openai-chat',
+  streaming: true,
+  associationValid: true,
+  timing: {
+    latencyMilliseconds: 100,
+    generationSpeed: 50,
+    generationDurationMilliseconds: 1_000,
+    totalDurationMilliseconds: 1_100,
+    inputUnits: 50,
+    outputUnits: 50,
+  },
+}
+
+function instrumentSample(overrides: Partial<InstrumentSampleFacts> = {}): InstrumentSampleFacts {
+  return {
+    role: 'combined',
+    runId: 'run-instrument',
+    monitorId: null,
+    recordedTime: new Date('2026-12-16T01:00:00.000Z'),
+    eventLoopDelayMilliseconds: 4,
+    timerDriftMilliseconds: 2,
+    queueDepth: 2,
+    writeLatencyMilliseconds: 8,
+    metadata: {
+      queueCapacity: 100,
+      memoryUsedRatio: 0.2,
+      cpuPercent: 20,
+    },
+    ...overrides,
+  }
+}
+
+function analysisObservations(): ObservationAnalysisRow[] {
+  const baseline = [0, 1, 2].map((index): ObservationAnalysisRow => ({
+    id: `baseline-${index}`,
+    kind: 'baseline',
+    succeeded: true,
+    protocol: 'openai-chat',
+    streaming: true,
+    latencyMilliseconds: 10,
+    totalDurationMilliseconds: 10 + index,
+    generationSpeed: null,
+    throughputSpeed: null,
+    inputUnits: null,
+    outputUnits: null,
+    context: observationContext,
+    plan: null,
+    issues: [],
+    startedTime: new Date(1_000 + index),
+    finishedTime: new Date(1_010 + index),
+  }))
+  const formal = [0, 1, 2].map((index): ObservationAnalysisRow => ({
+    id: `formal-${index}`,
+    kind: 'formal',
+    succeeded: true,
+    protocol: 'openai-chat',
+    streaming: true,
+    latencyMilliseconds: 120,
+    totalDurationMilliseconds: 1_100,
+    generationSpeed: 50,
+    throughputSpeed: 100,
+    inputUnits: 50,
+    outputUnits: 50,
+    context: observationContext,
+    plan: observationPlan,
+    issues: [],
+    startedTime: new Date(2_000 + index),
+    finishedTime: new Date(2_100 + index),
+  }))
+  return [...baseline, ...formal]
+}
+
+function executedRequest(sequence: number): ExecutedRequest {
+  const startedTime = new Date(1_700_000_000_000 + sequence * 1_000)
+  const resultContext: ExecutedRequest['context'] = {
+    phase: 'formal',
+    batchId: observationContext.batchId,
+    stage: observationContext.stage,
+    concurrency: observationContext.concurrency,
+    connectionMode: 'shared-agent',
+    protocol: observationContext.protocol,
+    method: 'POST',
+    path: observationContext.path,
+    streaming: observationContext.streaming,
+    requestShapeDigest: observationContext.requestShapeDigest,
+    requestDigest: `request-${sequence}`,
+  }
+  return {
+    requestId: `request-${sequence}`,
+    context: resultContext,
+    contextDigest: `context-${sequence}`,
+    requestShapeDigest: resultContext.requestShapeDigest,
+    requestDigest: resultContext.requestDigest,
+    startedTime,
+    finishedTime: new Date(startedTime.getTime() + 120),
+    method: 'POST',
+    path: resultContext.path,
+    protocol: resultContext.protocol,
+    model: 'mimicai-demo',
+    streaming: true,
+    requestBytes: 120,
+    responseBytes: 240,
+    statusCode: 200,
+    succeeded: true,
+    latencyMilliseconds: 120,
+    latencySource: 'first_content',
+    totalDurationMilliseconds: 120,
+    firstByteMilliseconds: 5,
+    firstContentMilliseconds: 110,
+    lastChunkMilliseconds: 119,
+    inputUnits: 50,
+    outputUnits: 50,
+    generationDurationMilliseconds: 100,
+    generationSpeed: 50,
+    throughputSpeed: 100,
+    plan: null,
+    issues: [],
+    errorCode: null,
+    details: {},
+  }
+}
+
+function observationInput(sequence: number): PersistObservationInput {
+  return {
+    source: 'Experiment',
+    phase: 'Formal',
+    runId: 'run-pipeline',
+    sequence,
+    result: executedRequest(sequence),
+  }
+}
+
+function emptyBatch(records: readonly ObservationWriteRecord[]): PersistedObservationBatch {
+  return {
+    observations: records.map((record) => ({
+      observationId: record.id,
+      unitId: 'unit-pipeline',
+      eventCount: 0,
+    })),
+    eventCount: 0,
+    unitCount: 1,
+  }
+}
+
+function fakeInstrumentation() {
+  const captures: Array<{
+    readonly scope: InstrumentCaptureScope
+    readonly overrides: InstrumentCaptureOverrides
+  }> = []
+  const service = {
+    capture(scope: InstrumentCaptureScope, overrides: InstrumentCaptureOverrides = {}) {
+      captures.push({ scope, overrides })
+    },
+  } as unknown as InstrumentationService
+  return { service, captures }
+}
+
+interface PipelineWithOptions {
+  readonly capacity?: number
+  readonly batchSize?: number
+  readonly maxWriteAttempts?: number
+}
+
+interface FakeInstrumentSampleInput {
+  readonly data: readonly Record<string, unknown>[]
+}
+
+function pipelineWith(writer: (db: Database, records: readonly ObservationWriteRecord[]) => Promise<PersistedObservationBatch>, options: PipelineWithOptions = {}) {
+  const instrumentation = fakeInstrumentation()
+  const pipeline = createObservationPipeline(
+    {} as Database,
+    instrumentation.service,
+    {
+      capacity: options.capacity ?? 10,
+      batchSize: options.batchSize ?? 5,
+      flushIntervalMilliseconds: 10_000,
+      maxWriteAttempts: options.maxWriteAttempts ?? 1,
+      writer,
+    },
+  )
+  return { pipeline, captures: instrumentation.captures }
+}
+
+describe('instrument health evaluation', () => {
+  it('keeps healthy samples valid and turns warnings and errors into degraded or invalid', () => {
+    expect(evaluateInstrumentHealth([instrumentSample()]).validity).toBe('valid')
+
+    const degraded = evaluateInstrumentHealth([
+      instrumentSample({ timerDriftMilliseconds: 150 }),
+    ])
+    expect(degraded.validity).toBe('degraded')
+    expect(degraded.issues.map((issue) => issue.code)).toContain(
+      'INSTRUMENT_TIMER_DRIFT_WARNING',
+    )
+
+    const invalid = evaluateInstrumentHealth([
+      instrumentSample({
+        metadata: {
+          queueCapacity: 100,
+          queueOverflowCount: 2,
+          queueDroppedCount: 2,
+        },
+      }),
+    ])
+    expect(invalid.validity).toBe('invalid')
+    expect(invalid.issues.map((issue) => issue.code)).toContain(
+      'INSTRUMENT_QUEUE_OVERFLOW',
+    )
+    expect(invalid.metrics.queueDroppedCount).toBe(2)
+
+    const bufferInvalid = evaluateInstrumentHealth([
+      instrumentSample({
+        metadata: {
+          queueCapacity: 100,
+          instrumentBufferOverflowCount: 1,
+          instrumentBufferDroppedCount: 3,
+        },
+      }),
+    ])
+    expect(bufferInvalid.validity).toBe('invalid')
+    expect(bufferInvalid.issues.map((issue) => issue.code)).toContain(
+      'INSTRUMENT_BUFFER_OVERFLOW',
+    )
+    expect(bufferInvalid.metrics.instrumentBufferDroppedCount).toBe(3)
+  })
+
+  it('allows a declared unit scope and rejects another unit', () => {
+    const context = observationContext
+    const unitKey = experimentUnitKey(context)
+    const sample = instrumentSample({ metadata: { unitKey } })
+    expect(instrumentSamplesForScope([sample], { unitKey })).toHaveLength(1)
+    expect(instrumentSamplesForScope([sample], { unitKey: 'another-unit' })).toHaveLength(0)
+  })
+})
+
+describe('instrument health attribution', () => {
+  it('invalidates a unit when the observation path overflows or blocks', () => {
+    const unitKey = experimentUnitKey(observationContext)
+    const sample = instrumentSample({
+      eventLoopDelayMilliseconds: 300,
+      metadata: {
+        unitKey,
+        queueCapacity: 100,
+        memoryUsedRatio: 0.2,
+        cpuPercent: 20,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [sample],
+    })
+
+    expect(analysis.units).toHaveLength(1)
+    expect(analysis.units[0]?.result.validity).toBe('invalid')
+    expect(analysis.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('INSTRUMENT_EVENT_LOOP_BLOCKED')
+    expect(analysis.observations.get('formal-0')?.gatewayLatencyMilliseconds).toBeNull()
+  })
+
+  it('degrades a unit for timer drift without discarding the estimate', () => {
+    const unitKey = experimentUnitKey(observationContext)
+    const sample = instrumentSample({
+      timerDriftMilliseconds: 150,
+      metadata: {
+        unitKey,
+        queueCapacity: 100,
+        memoryUsedRatio: 0.2,
+        cpuPercent: 20,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [sample],
+    })
+
+    expect(analysis.units[0]?.result.validity).toBe('degraded')
+    expect(analysis.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('INSTRUMENT_TIMER_DRIFT_WARNING')
+    expect(analysis.units[0]?.result.gatewayLatency).not.toBeNull()
+  })
+})
+
+describe('instrumentation service', () => {
+  it('binds run and monitor samples to their owning execution', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'experiment',
+      sampleIntervalMilliseconds: 1_000,
+    })
+
+    const run = service.beginRun('run-1')
+    run.setContext({
+      stage: 'turbo',
+      concurrency: 16,
+      connectionMode: 'shared-agent',
+      unitKey: 'unit-turbo',
+    })
+    run.end()
+    const monitor = service.beginMonitor('monitor-1', {
+      stage: 'scheduled',
+      concurrency: 1,
+      connectionMode: 'shared-agent',
+    })
+    monitor.end()
+
+    expect(service.activeRunCount()).toBe(0)
+    expect(service.activeMonitorCount()).toBe(0)
+    await service.flush()
+    await service.dispose()
+
+    const runSamples = stored.filter((sample) => sample.runId === 'run-1')
+    const monitorSamples = stored.filter((sample) => sample.monitorId === 'monitor-1')
+    expect(runSamples).toHaveLength(2)
+    expect(runSamples[1]?.metadata).toMatchObject({
+      stage: 'turbo',
+      concurrency: 16,
+      unitKey: 'unit-turbo',
+    })
+    expect(monitorSamples).toHaveLength(2)
+    expect(monitorSamples[1]?.metadata).toMatchObject({
+      stage: 'scheduled',
+      concurrency: 1,
+    })
+  })
+
+  it('periodically records active monitor health and timer drift', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'experiment',
+      sampleIntervalMilliseconds: 20,
+    })
+    service.start()
+    const monitor = service.beginMonitor('monitor-periodic', {
+      stage: 'scheduled',
+      concurrency: 1,
+      connectionMode: 'shared-agent',
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 55))
+    monitor.end()
+    await service.dispose()
+
+    const monitorSamples = stored.filter(
+      (sample) => sample.monitorId === 'monitor-periodic',
+    )
+    expect(monitorSamples.length).toBeGreaterThanOrEqual(2)
+    expect(monitorSamples.some(
+      (sample) => typeof sample.timerDriftMilliseconds === 'number',
+    )).toBe(true)
+    expect(monitorSamples.every(
+      (sample) => typeof (sample.metadata as Record<string, unknown>)?.cpuCount === 'number',
+    )).toBe(true)
+  })
+
+  it('uses the active monitor context when a capture only supplies monitorId', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'experiment',
+      sampleIntervalMilliseconds: 1_000,
+    })
+
+    const monitor = service.beginMonitor('monitor-fallback', {
+      stage: 'scheduled',
+      concurrency: 1,
+      connectionMode: 'shared-agent',
+    })
+    service.capture({ monitorId: 'monitor-fallback' })
+    monitor.end()
+    await service.dispose()
+
+    const monitorSamples = stored.filter(
+      (sample) => sample.monitorId === 'monitor-fallback',
+    )
+    expect(monitorSamples).toHaveLength(3)
+    expect(monitorSamples[1]?.metadata).toMatchObject({
+      stage: 'scheduled',
+      concurrency: 1,
+      connectionMode: 'shared-agent',
+    })
+  })
+
+  it('marks the active run when the instrument sample buffer itself overflows', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'experiment',
+      sampleIntervalMilliseconds: 1_000,
+      bufferCapacity: 2,
+    })
+
+    const run = service.beginRun('run-overflow', {
+      stage: 'fixed',
+      concurrency: 4,
+      connectionMode: 'shared-agent',
+    })
+    for (let index = 0; index < 4; index += 1) {
+      service.capture({ runId: 'run-overflow' })
+    }
+    run.end()
+    await service.dispose()
+
+    const runSamples = stored.filter((sample) => sample.runId === 'run-overflow')
+    expect(runSamples.at(-1)?.metadata).toMatchObject({
+      instrumentBufferOverflowCount: expect.any(Number),
+      instrumentBufferDroppedCount: expect.any(Number),
+    })
+    const finalMetadata = runSamples.at(-1)?.metadata as Record<string, unknown>
+    expect(finalMetadata.instrumentBufferOverflowCount).toBeGreaterThan(0)
+    expect(finalMetadata.instrumentBufferDroppedCount).toBeGreaterThan(0)
+    expect(service.stats()).toMatchObject({
+      bufferCapacity: 2,
+      bufferOverflowCount: expect.any(Number),
+      bufferDroppedCount: expect.any(Number),
+    })
+    expect(service.stats().bufferDroppedCount).toBeGreaterThan(0)
+  })
+})
+
+describe('bounded observation pipeline', () => {
+  it('returns immediately while the writer is still blocked', async () => {
+    const gateControl: { release?: () => void } = {}
+    const gate = new Promise<void>((resolve) => {
+      gateControl.release = resolve
+    })
+    const { pipeline } = pipelineWith(async (_db, records) => {
+      await gate
+      return emptyBatch(records)
+    }, { batchSize: 5 })
+
+    const results = [0, 1, 2, 3, 4].map((sequence) => (
+      pipeline.enqueue(observationInput(sequence))
+    ))
+    expect(results.every((result) => result.accepted)).toBe(true)
+
+    let settled = false
+    const flushing = pipeline.flush().then((result) => {
+      settled = true
+      return result
+    })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    gateControl.release?.()
+    await expect(flushing).resolves.toMatchObject({ flushed: 5, batches: 1 })
+  })
+
+  it('serializes concurrent flushes and leaves no duplicate writes', async () => {
+    let writes = 0
+    let activeWrites = 0
+    let peakWrites = 0
+    const { pipeline } = pipelineWith(async (_db, records) => {
+      writes += 1
+      activeWrites += 1
+      peakWrites = Math.max(peakWrites, activeWrites)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      activeWrites -= 1
+      return emptyBatch(records)
+    }, { batchSize: 100 })
+
+    for (let sequence = 0; sequence < 5; sequence += 1) {
+      pipeline.enqueue(observationInput(sequence))
+    }
+    const [first, second] = await Promise.all([pipeline.flush(), pipeline.flush()])
+
+    expect(writes).toBe(1)
+    expect(peakWrites).toBe(1)
+    expect(first.flushed).toBe(5)
+    expect(second.flushed).toBe(5)
+    expect(pipeline.stats().queueDepth).toBe(0)
+  })
+
+  it('retries with the same record identities and reports exhaustion when writes never recover', async () => {
+    const attempts: string[][] = []
+    let shouldFail = true
+    const { pipeline, captures } = pipelineWith(async (_db, records) => {
+      attempts.push(records.map((record) => record.id))
+      if (shouldFail) throw new Error('database unavailable')
+      return emptyBatch(records)
+    }, { maxWriteAttempts: 2 })
+
+    pipeline.enqueue(observationInput(0))
+    await expect(pipeline.flush()).rejects.toThrow('database unavailable')
+    expect(attempts).toHaveLength(2)
+    expect(attempts[0]).toEqual(attempts[1])
+    expect(pipeline.stats()).toMatchObject({
+      queueDepth: 1,
+      writeFailures: 1,
+    })
+    expect(captures.some(({ overrides }) => overrides.writeFailureCount === 1)).toBe(true)
+
+    shouldFail = false
+    await expect(pipeline.flush()).resolves.toMatchObject({ flushed: 1 })
+    expect(pipeline.stats().queueDepth).toBe(0)
+  })
+
+  it('records an attributable overflow for every rejected experiment unit', async () => {
+    const { pipeline, captures } = pipelineWith(
+      async (_db, records) => emptyBatch(records),
+      { capacity: 2, batchSize: 2 },
+    )
+
+    const first = pipeline.enqueue(observationInput(0))
+    const second = pipeline.enqueue(observationInput(1))
+    const third = pipeline.enqueue(observationInput(2))
+
+    expect(first.accepted).toBe(true)
+    expect(second.accepted).toBe(true)
+    expect(third).toMatchObject({
+      accepted: false,
+      reason: 'overflow',
+      queueDepth: 2,
+      capacity: 2,
+    })
+
+    const result = await pipeline.flush()
+    expect(result).toMatchObject({ flushed: 2, overflowed: 1, dropped: 1 })
+    expect(captures).toHaveLength(1)
+    expect(captures[0]?.scope.runId).toBe('run-pipeline')
+    expect(captures[0]?.scope.context?.unitKey)
+      .toBe(experimentUnitKey(observationContext))
+    expect(captures[0]?.overrides).toMatchObject({
+      queueCapacity: 2,
+      queueOverflowCount: 1,
+      queueDroppedCount: 1,
+    })
+    expect(pipeline.stats()).toMatchObject({
+      totalAccepted: 2,
+      totalOverflowed: 1,
+      totalDropped: 1,
+    })
+  })
+
+  it('keeps enqueueing requests while a tenfold slower observation writer is blocked', async () => {
+    const gateControl: { release?: () => void } = {}
+    const gate = new Promise<void>((resolve) => {
+      gateControl.release = resolve
+    })
+    const { pipeline } = pipelineWith(async (_db, records) => {
+      await gate
+      return emptyBatch(records)
+    }, {
+      capacity: 1_000,
+      batchSize: 5,
+      maxWriteAttempts: 1,
+    })
+
+    const startedMilliseconds = performance.now()
+    const results = Array.from({ length: 500 }, (_, sequence) => (
+      pipeline.enqueue(observationInput(sequence))
+    ))
+    const enqueueDurationMilliseconds = performance.now() - startedMilliseconds
+
+    expect(results.every((result) => result.accepted)).toBe(true)
+    expect(pipeline.stats().queueDepth).toBe(500)
+    expect(enqueueDurationMilliseconds).toBeLessThan(100)
+
+    gateControl.release?.()
+    await expect(pipeline.flush()).resolves.toMatchObject({ flushed: 500 })
+    expect(pipeline.stats().queueDepth).toBe(0)
+  })
+})

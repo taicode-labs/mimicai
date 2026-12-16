@@ -6,7 +6,7 @@ import {
   RunExportBodySchema,
   RunExportResponseSchema,
   TestRunDetailSchema,
-  TestRunViewSchema,
+  TestRunListItemSchema,
 } from './schema'
 import { reportService } from './service'
 
@@ -24,7 +24,7 @@ export const reportRoutes = [
     access: 'public',
     uses: [reportService] as const,
     request: { body: QueryTestRunBodySchema },
-    response: queryResultSchema(TestRunViewSchema),
+    response: queryResultSchema(TestRunListItemSchema),
     async handler(request, ctx) {
       return ctx.services.report.listRuns(request.body)
     },

@@ -1,7 +1,6 @@
 import { UserError } from '@errors'
-import { average } from '@helpers/stats'
-import type { CassetteService } from '@modules/cassette/service'
-import { cassetteService } from '@modules/cassette/service'
+import type { DatasetRevisionService } from '@modules/dataset-revision/service'
+import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   ExecutedRequest,
   ExecutionPlanRequester,
@@ -13,17 +12,25 @@ import {
   executeFormalRequest,
   resolveExecutionPath,
 } from '@modules/execution'
+import type {
+  ExperimentSpecificationDefinition,
+  ExperimentSpecificationService,
+} from '@modules/experiment'
+import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
+import type { InstrumentationService } from '@modules/instrumentation'
+import { instrumentationService } from '@modules/instrumentation'
 import {
+  average,
   createSystemMonotonicClock,
   elapsedMonotonic,
+  withBaselineSamplePolicy,
 } from '@modules/measurement'
-import {
-  persistObservation,
-  refreshRunAnalysis,
-} from '@modules/observation'
+import type { ObservationPipeline } from '@modules/observation'
+import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
+import { refreshRunListProjection } from '@modules/report/projection'
 import { digestJson } from '@modules/simulation'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
@@ -33,100 +40,80 @@ import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
-import { parseRunConfig } from './config'
-import type { RunConfig, RunTrigger } from './schema'
+import type { RunEnvironment, RunTrigger } from './schema'
+import { RunEnvironmentSchema } from './schema'
 
 export type RunnerService = ReturnType<typeof createRunnerService>
 
-export interface RunnerTaskSnapshot extends ExecutionTarget {
+export interface RunnerTaskSnapshot {
   readonly id: string
   readonly name: string
-  readonly gatewayEndpointId: string
-  readonly path: string
-  readonly cassetteName: string | null
-  readonly timingProfileId: string | null
-  readonly timingProfileName: string | null
-  readonly concurrency: number
-  readonly turbo: boolean
-  readonly requestsPerStage: number
-  readonly warmupRequests: number
-  readonly baselineRequests: number
+  readonly experimentSpecificationId: string
+  readonly definition: ExperimentSpecificationDefinition
+  readonly environment: RunEnvironment
+  readonly target: ExecutionTarget
 }
 
-async function snapshotOf(task: TaskRow, gateways: GatewayService): Promise<RunnerTaskSnapshot> {
-  const spec = task.experimentSpec
-  const connection = await gateways.resolveEndpointConnection(spec.gatewayEndpointId)
+async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: ExperimentSpecificationService): Promise<RunnerTaskSnapshot> {
+  const experimentSpecification = task.experimentSpecification
+  const definition = experiments.definitionOf(experimentSpecification)
+  const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
   const path = resolveExecutionPath(connection.protocol, {
-    model: spec.model,
-    streaming: spec.streaming,
-    recordedPath: spec.datasetRevision?.requestPath ?? null,
+    model: definition.requestConfiguration.model,
+    streaming: definition.requestConfiguration.streaming,
+    recordedPath: experimentSpecification.datasetRevision?.requestPath ?? null,
+  })
+  if (path.trim() === '') {
+    throw new UserError(
+      'INVALID_EXPERIMENT_SPECIFICATION',
+      { field: 'requestConfiguration.model' },
+      '实验规格无法解析请求路径',
+    )
+  }
+  const datasetName = experimentSpecification.datasetRevision?.dataset.name ?? null
+  const environment = RunEnvironmentSchema.parse({
+    version: 1,
+    gatewayId: connection.gatewayId,
+    gatewayName: connection.gatewayName,
+    gatewayEndpointId: connection.gatewayEndpointId,
+    gatewayBaseUrl: connection.baseUrl,
+    protocol: connection.protocol,
+    datasetRevisionId: experimentSpecification.datasetRevisionId,
+    datasetName,
   })
   return {
     id: task.id,
     name: task.name,
-    gatewayEndpointId: connection.gatewayEndpointId,
-    gatewayId: connection.gatewayId,
-    gatewayName: connection.gatewayName,
-    gatewayBaseUrl: connection.baseUrl,
-    apiKey: connection.apiKey,
-    protocol: connection.protocol,
-    model: spec.model,
-    path,
-    prompt: spec.prompt,
-    cassetteId: spec.datasetRevisionId,
-    cassetteName: spec.datasetRevision?.dataset.name ?? null,
-    timingProfileId: spec.timingPresetId,
-    timingProfileName: spec.timingPresetName,
-    streaming: spec.streaming,
-    concurrency: spec.concurrency,
-    turbo: spec.turbo,
-    requestsPerStage: spec.requestsPerStage,
-    warmupRequests: spec.warmupRequests,
-    timeoutMs: spec.timeoutMs,
-    timing: {
-      latencyMs: spec.expectedLatencyMs,
-      generationSpeed: spec.expectedGenerationSpeed,
-      latencyJitter: spec.expectedLatencyJitter,
-      generationSpeedJitter: spec.expectedGenerationSpeedJitter,
+    experimentSpecificationId: task.experimentSpecificationId,
+    definition,
+    environment,
+    target: {
+      gatewayId: connection.gatewayId,
+      gatewayName: connection.gatewayName,
+      gatewayBaseUrl: connection.baseUrl,
+      apiKey: connection.apiKey,
+      protocol: connection.protocol,
+      model: definition.requestConfiguration.model,
+      prompt: definition.requestConfiguration.prompt,
+      datasetRevisionId: experimentSpecification.datasetRevisionId,
+      datasetName,
+      streaming: definition.requestConfiguration.streaming,
+      timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
+      timing: {
+        latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,
+        generationSpeed: definition.measurementConfiguration.expectedGenerationSpeed,
+        latencyJitter: definition.measurementConfiguration.expectedLatencyJitter,
+        generationSpeedJitter: definition.measurementConfiguration.expectedGenerationSpeedJitter,
+      },
     },
-    baselineRequests: spec.baselineRequests,
   }
-}
-
-function configSnapshot(task: RunnerTaskSnapshot): RunConfig {
-  return parseRunConfig({
-    version: 1,
-    gatewayEndpointId: task.gatewayEndpointId,
-    gatewayId: task.gatewayId,
-    gatewayName: task.gatewayName,
-    gatewayBaseUrl: task.gatewayBaseUrl,
-    protocol: task.protocol,
-    model: task.model,
-    path: task.path,
-    prompt: task.prompt,
-    cassetteId: task.cassetteId,
-    cassetteName: task.cassetteName,
-    timingProfileId: task.timingProfileId,
-    timingProfileName: task.timingProfileName,
-    streaming: task.streaming,
-    concurrency: task.concurrency,
-    turbo: task.turbo,
-    requestsPerStage: task.requestsPerStage,
-    warmupRequests: task.warmupRequests,
-    timeoutMs: task.timeoutMs,
-    expectedLatencyMs: task.timing.latencyMs,
-    expectedLatencyJitter: task.timing.latencyJitter,
-    expectedGenerationSpeed: task.timing.generationSpeed,
-    expectedGenerationSpeedJitter: task.timing.generationSpeedJitter,
-    baselineRequests: task.baselineRequests,
-  })
 }
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function createRunnerService(db: Database, cassettes: CassetteService, tasks: TaskService, gateways: GatewayService, planRequester: ExecutionPlanRequester) {
+export function createRunnerService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planRequester: ExecutionPlanRequester) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -136,9 +123,12 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
-  async function executeRun(runId: string, target: RunnerTaskSnapshot): Promise<void> {
+  async function executeRun(runId: string, snapshot: RunnerTaskSnapshot): Promise<void> {
     const run = await db.experimentRun.findUnique({ where: { id: runId } })
     if (run === null || run.status !== 'Pending') return
+    const target = snapshot.target
+    const executionConfiguration = snapshot.definition.executionConfiguration
+    const measurementConfiguration = snapshot.definition.measurementConfiguration
 
     const controller = new AbortController()
     controllers.set(runId, controller)
@@ -151,42 +141,55 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
       controllers.delete(runId)
       return
     }
-    await tasks.markRunTime(target.id, startedTime).catch(() => {
-      // 任务可能在运行期间被删除；运行快照仍可完成并保留报告。
+    const instrumentRun = instrumentation.beginRun(runId)
+    let instrumentRunEnded = false
+    function endInstrumentRun(): void {
+      if (instrumentRunEnded) return
+      instrumentRunEnded = true
+      instrumentRun.end()
+    }
+    await gateways.markUsed(target.gatewayId, startedTime).catch(() => {
+      // 网关最近使用时间是展示元数据，不应阻断运行。
     })
 
-    const entries = target.cassetteId === null ? [] : cassettes.entriesOfCassetteId(target.cassetteId)
-    const baselineEnabled = target.baselineRequests > 0
+    const entries = target.datasetRevisionId === null
+      ? []
+      : datasets.entriesOfDatasetRevisionId(target.datasetRevisionId)
     const runStarted = clock.now()
     let baselineSequence = 0
 
     function offsetFrom(started: ReturnType<typeof clock.now>): number {
-      return elapsedMonotonic(started, clock.now()).durationMs
+      return elapsedMonotonic(started, clock.now()).durationMilliseconds
     }
 
-    async function probeBaseline(context: ObservationContext, requestIndex: number): Promise<void> {
-      if (!baselineEnabled || controller.signal.aborted) return
-      for (let sampleIndex = 0; sampleIndex < target.baselineRequests; sampleIndex += 1) {
+    async function probeBaseline(context: ObservationContext, requestIndex: number, sampleCount: number): Promise<void> {
+      if (sampleCount <= 0 || controller.signal.aborted) return
+      instrumentRun.setContext({
+        stage: context.stage,
+        concurrency: context.concurrency,
+        connectionMode: context.connectionMode,
+      })
+      for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
         if (controller.signal.aborted) break
-        const offsetMs = offsetFrom(runStarted)
-        const result = await executeBaselineRequest({
+        const offsetMilliseconds = offsetFrom(runStarted)
+        const result = withBaselineSamplePolicy(await executeBaselineRequest({
           target,
           entries,
           executionId: runId,
           requestIndex,
           sampleIndex,
-          sampleCount: target.baselineRequests,
+          sampleCount,
           context,
           signal: controller.signal,
           dispatcher,
           clock,
-        })
-        await persistObservation(db, {
+        }), measurementConfiguration.baselineRequests)
+        pipeline.enqueue({
           source: 'Experiment',
           phase: 'Baseline',
           runId,
           sequence: baselineSequence,
-          offsetMs,
+          offsetMilliseconds,
           result,
         })
         baselineSequence += 1
@@ -198,81 +201,119 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         phase: 'warmup',
         batchId: `${runId}:warmup`,
         stage: 'warmup',
-        concurrency: 1,
-        connectionMode: 'shared-agent',
+        concurrency: executionConfiguration.concurrency,
+        connectionMode: executionConfiguration.connectionMode,
       }
+      instrumentRun.setContext({
+        stage: warmupContext.stage,
+        concurrency: warmupContext.concurrency,
+        connectionMode: warmupContext.connectionMode,
+      })
       const warmupStarted = clock.now()
-      for (let index = 0; index < target.warmupRequests; index += 1) {
-        if (controller.signal.aborted) break
-        const offsetMs = offsetFrom(warmupStarted)
-        const result = await executeFormalRequest({
-          target,
-          entries,
-          executionId: runId,
-          index,
-          requestKey: `warmup:${index}`,
-          context: warmupContext,
-          signal: controller.signal,
-          dispatcher,
-          planRequester,
-          clock,
-        })
-        await persistObservation(db, {
-          source: 'Experiment',
-          phase: 'Warmup',
-          runId,
-          sequence: index,
-          offsetMs,
-          result,
-        })
-      }
+      const warmupWorkerCount = Math.min(
+        executionConfiguration.concurrency,
+        executionConfiguration.warmupRequests,
+      )
+      await Promise.all(Array.from({ length: warmupWorkerCount }, async (_, workerIndex) => {
+        for (
+          let index = workerIndex;
+          index < executionConfiguration.warmupRequests;
+          index += warmupWorkerCount
+        ) {
+          if (controller.signal.aborted) return
+          const offsetMilliseconds = offsetFrom(warmupStarted)
+          const result = await executeFormalRequest({
+            target,
+            entries,
+            executionId: runId,
+            index,
+            requestKey: `warmup:${index}`,
+            context: warmupContext,
+            signal: controller.signal,
+            dispatcher,
+            planRequester,
+            clock,
+          })
+          pipeline.enqueue({
+            source: 'Experiment',
+            phase: 'Warmup',
+            runId,
+            sequence: index,
+            offsetMilliseconds,
+            result,
+          })
+        }
+      }))
 
       const formalStarted = clock.now()
       let nextIndex = 0
+      let startupBaselineCompleted = false
       async function runFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
-        const workerCount = Math.min(concurrency, Math.max(1, requestCount))
+        instrumentRun.setContext({
+          stage: context.stage,
+          concurrency: context.concurrency,
+          connectionMode: context.connectionMode,
+        })
         const results: ExecutedRequest[] = []
         let cursor = 0
 
-        async function worker(): Promise<void> {
-          for (;;) {
-            if (controller.signal.aborted) return
-            const batchIndex = cursor
-            cursor += 1
-            if (batchIndex >= requestCount) return
-            const sequence = nextIndex
-            nextIndex += 1
-            const offsetMs = offsetFrom(formalStarted)
-            const result = await executeFormalRequest({
-              target,
-              entries,
-              executionId: runId,
-              index: sequence,
-              requestKey: `formal:${sequence}`,
-              context,
-              signal: controller.signal,
-              dispatcher,
-              planRequester,
-              clock,
-            })
-            results.push(result)
-            await persistObservation(db, {
-              source: 'Experiment',
-              phase: 'Formal',
-              runId,
-              sequence,
-              offsetMs,
-              result,
-            })
-          }
+        if (!startupBaselineCompleted) {
+          await probeBaseline(context, nextIndex, measurementConfiguration.baselineRequests)
+          startupBaselineCompleted = true
         }
 
-        await Promise.all(Array.from({ length: workerCount }, () => worker()))
+        while (cursor < requestCount && !controller.signal.aborted) {
+          if (cursor > 0 && measurementConfiguration.probeRequestsPerBatch > 0) {
+            await probeBaseline(
+              context,
+              nextIndex,
+              measurementConfiguration.probeRequestsPerBatch,
+            )
+            if (controller.signal.aborted) break
+          }
+          const batchStart = cursor
+          const batchEnd = Math.min(requestCount, batchStart + Math.max(1, concurrency))
+          cursor = batchEnd
+          const workerCount = Math.min(concurrency, batchEnd - batchStart)
+          await Promise.all(Array.from({ length: workerCount }, async (_, workerIndex) => {
+            for (let batchIndex = batchStart + workerIndex; batchIndex < batchEnd; batchIndex += workerCount) {
+              if (controller.signal.aborted) return
+              const sequence = nextIndex
+              nextIndex += 1
+              const offsetMilliseconds = offsetFrom(formalStarted)
+              const result = await executeFormalRequest({
+                target,
+                entries,
+                executionId: runId,
+                index: sequence,
+                requestKey: `formal:${sequence}`,
+                context,
+                signal: controller.signal,
+                dispatcher,
+                planRequester,
+                clock,
+              })
+              results.push(result)
+              pipeline.enqueue({
+                source: 'Experiment',
+                phase: 'Formal',
+                runId,
+                sequence,
+                offsetMilliseconds,
+                result,
+              })
+            }
+          }))
+        }
         return results
       }
 
-      if (target.turbo) {
-        let concurrency = Math.min(200, target.concurrency, target.requestsPerStage)
+      if (executionConfiguration.turbo) {
+        let concurrency = Math.min(
+          200,
+          executionConfiguration.concurrency,
+          executionConfiguration.requestsPerStage,
+        )
         let previousScore: number | null = null
         for (;;) {
           if (controller.signal.aborted) break
@@ -281,46 +322,60 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
             batchId: `${runId}:formal:turbo:${concurrency}`,
             stage: 'turbo',
             concurrency,
-            connectionMode: 'shared-agent',
+            connectionMode: executionConfiguration.connectionMode,
           }
-          await probeBaseline(context, nextIndex)
           const stageStarted = clock.now()
-          const results = await runFormalBatch(target.requestsPerStage, concurrency, context)
-          const stageDurationMs = offsetFrom(stageStarted)
+          const results = await runFormalBatch(
+            executionConfiguration.requestsPerStage,
+            concurrency,
+            context,
+          )
+          const stageDurationMilliseconds = offsetFrom(stageStarted)
           if (controller.signal.aborted) break
 
-          const successful = results.filter((result) => result.ok)
+          const successful = results.filter((result) => result.succeeded)
           const throughputSpeeds = successful
             .map((result) => result.throughputSpeed)
             .filter((value): value is number => value !== null)
-          const requestsPerSecond = stageDurationMs > 0
-            ? results.length / (stageDurationMs / 1000)
+          const requestsPerSecond = stageDurationMilliseconds > 0
+            ? results.length / (stageDurationMilliseconds / 1000)
             : 0
           const score = average(throughputSpeeds) ?? requestsPerSecond
-          const degraded = results.length < target.requestsPerStage || successful.length !== results.length
+          const degraded = results.length < executionConfiguration.requestsPerStage
+            || successful.length !== results.length
 
           if (degraded) break
           if (previousScore !== null && score !== null && score < previousScore) break
           if (score !== null) previousScore = score
 
-          const nextConcurrency = Math.min(200, target.requestsPerStage, concurrency * 2)
+          const nextConcurrency = Math.min(
+            200,
+            executionConfiguration.requestsPerStage,
+            concurrency * 2,
+          )
           if (nextConcurrency <= concurrency) break
           concurrency = nextConcurrency
         }
       } else {
         const context: ObservationContext = {
           phase: 'formal',
-          batchId: `${runId}:formal:fixed:${target.concurrency}`,
+          batchId: `${runId}:formal:fixed:${executionConfiguration.concurrency}`,
           stage: 'fixed',
-          concurrency: target.concurrency,
-          connectionMode: 'shared-agent',
+          concurrency: executionConfiguration.concurrency,
+          connectionMode: executionConfiguration.connectionMode,
         }
-        await probeBaseline(context, nextIndex)
-        await runFormalBatch(target.requestsPerStage, target.concurrency, context)
+        await runFormalBatch(
+          executionConfiguration.requestsPerStage,
+          executionConfiguration.concurrency,
+          context,
+        )
       }
 
+      endInstrumentRun()
+      await pipeline.flush()
+      await instrumentation.flush()
       const formalSuccess = await db.observation.count({
-        where: { runId, phase: 'Formal', ok: true },
+        where: { runId, phase: 'Formal', succeeded: true },
       })
       const status = controller.signal.aborted
         ? 'Cancelled'
@@ -335,8 +390,21 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
           errorMessage: status === 'Failed' ? '正式请求均未成功' : null,
         },
       })
-      await refreshRunAnalysis(db, runId)
+      await refreshRunListProjection(db, runId)
     } catch (error) {
+      await pipeline.flush().catch((flushError: unknown) => {
+        console.error('[runner] failed to flush observations after error', {
+          runId,
+          error: flushError,
+        })
+      })
+      endInstrumentRun()
+      await instrumentation.flush().catch((flushError: unknown) => {
+        console.error('[runner] failed to flush instrument samples after error', {
+          runId,
+          error: flushError,
+        })
+      })
       await db.experimentRun.update({
         where: { id: runId },
         data: {
@@ -345,7 +413,14 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
           errorMessage: errorText(error).slice(0, 1000),
         },
       }).catch(() => {})
+      await refreshRunListProjection(db, runId).catch((projectionError: unknown) => {
+        console.error('[runner] failed to refresh failed-run projection', {
+          runId,
+          error: projectionError,
+        })
+      })
     } finally {
+      endInstrumentRun()
       controllers.delete(runId)
     }
   }
@@ -364,13 +439,13 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
     if (await tasks.busy(task.id)) {
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
-    const snapshot = await snapshotOf(task, gateways)
-    const environment = configSnapshot(snapshot)
+    const snapshot = await snapshotOf(task, gateways, experiments)
+    const environment = snapshot.environment
     const run = await db.experimentRun.create({
       data: {
         taskId: task.id,
         taskName: task.name,
-        experimentSpecId: task.experimentSpecId,
+        experimentSpecificationId: snapshot.experimentSpecificationId,
         environment: environment as unknown as Prisma.InputJsonValue,
         environmentFingerprint: digestJson(environment),
         trigger,
@@ -403,6 +478,10 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
   }
 
   async function reconcileInterruptedRuns(): Promise<void> {
+    const interrupted = await db.experimentRun.findMany({
+      where: { status: { in: ['Pending', 'Running'] } },
+      select: { id: true },
+    })
     await db.experimentRun.updateMany({
       where: { status: { in: ['Pending', 'Running'] } },
       data: {
@@ -411,6 +490,11 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
         errorMessage: '服务重启，运行已中断',
       },
     })
+    await Promise.all(interrupted.map((run) => (
+      refreshRunListProjection(db, run.id).catch((error: unknown) => {
+        console.error('[runner] failed to reconcile list projection', { runId: run.id, error })
+      })
+    )))
   }
 
   return {
@@ -428,12 +512,24 @@ export function createRunnerService(db: Database, cassettes: CassetteService, ta
 
 export const runnerService = defineService({
   name: 'runner',
-  uses: [databaseStore, cassetteService, taskService, gatewayService, replayService] as const,
+  uses: [
+    databaseStore,
+    datasetRevisionService,
+    experimentSpecificationService,
+    taskService,
+    gatewayService,
+    replayService,
+    observationPipelineService,
+    instrumentationService,
+  ] as const,
   create: (ctx) => createRunnerService(
     ctx.stores.database,
-    ctx.services.cassette,
+    ctx.services.datasetRevision,
+    ctx.services.experimentSpecification,
     ctx.services.task,
     ctx.services.gateway,
+    ctx.services.observationPipeline,
+    ctx.services.instrumentation,
     (input) => ctx.services.replay.prepare(input),
   ),
   async init(service) {

@@ -31,7 +31,7 @@ import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
 const EMPTY_DATASETS = [] as const
 const EMPTY_PROTOCOLS = [] as const
 
-type OriginFilter = NonNullable<DatasetsListSearch['origin']>
+type SourceFilter = NonNullable<DatasetsListSearch['source']>
 
 export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsListSearch>) {
   const { search, updateSearch } = props
@@ -39,7 +39,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   const mimicaiService = useServices().mimicai
   const { datasets } = useServiceState(mimicaiService)
   const keyword = search.keyword
-  const origin = search.origin
+  const source = search.source
   const protocol = search.protocol
   const installedOnly = search.installed
   const [refreshing, setRefreshing] = useState(false)
@@ -59,7 +59,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
     return rows.filter((dataset) => {
-      if (origin !== undefined && dataset.origin !== origin) return false
+      if (source !== undefined && dataset.source !== source) return false
       if (protocol !== undefined && dataset.protocol !== protocol) return false
       if (installedOnly && !dataset.installed) return false
       if (needle === '') return true
@@ -76,12 +76,12 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         ...dataset.models,
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
-  }, [installedOnly, keyword, origin, protocol, rows])
+  }, [installedOnly, keyword, protocol, rows, source])
 
-  const filtering = keyword.trim() !== '' || origin !== undefined || protocol !== undefined || installedOnly
+  const filtering = keyword.trim() !== '' || source !== undefined || protocol !== undefined || installedOnly
   const clearFilters = () => {
     updateSearch({
-      origin: undefined,
+      source: undefined,
       protocol: undefined,
       keyword: '',
       installed: false,
@@ -153,16 +153,16 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
 
   const fields = [
     createSelectFilterField({
-      key: 'origin',
+      key: 'source',
       label: '数据来源',
-      value: origin,
+      value: source,
       options: [
         { value: 'builtin', label: '内置' },
         { value: 'official', label: '官方' },
         { value: 'upload', label: '上传' },
       ],
       onChange: (value) => {
-        updateSearch({ origin: value as OriginFilter | undefined }, { replace: true })
+        updateSearch({ source: value as SourceFilter | undefined }, { replace: true })
       },
       allLabel: '全部来源',
       defaultActive: true,
@@ -208,7 +208,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   ]
 
   const description = data?.officialConfigured === true
-    ? `管理内置、上传与官方测试数据。官方仓库最近刷新：${formatDate(data.remoteFetchedAt)}。`
+    ? `管理内置、上传与官方测试数据。官方仓库最近刷新：${formatDate(data.remoteFetchedTime)}。`
     : '管理内置、上传与官方测试数据。官方仓库未配置，当前使用仓库内置数据。'
 
   return (
@@ -309,7 +309,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         confirmText="删除"
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>删除后，引用该 Cassette 的测试任务需要重新选择数据，之后仍可重新安装。</span>}
+        impact={<span>已创建的实验规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。</span>}
         onConfirm={remove}
       />
     </ManageContent>

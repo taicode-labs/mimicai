@@ -14,14 +14,14 @@ export interface ValidityReason extends MeasurementIssue {
 
 export interface MonotonicInstant {
   /** 当前进程内单调时钟的毫秒读数。 */
-  readonly monotonicMs: number
+  readonly monotonicMilliseconds: number
   /** 通过进程启动锚点映射的 Unix epoch 毫秒，不随墙钟回拨变化。 */
-  readonly epochMs: number
+  readonly epochMilliseconds: number
 }
 
 export interface ClockAnchor {
-  readonly monotonicMs: number
-  readonly epochMs: number
+  readonly monotonicMilliseconds: number
+  readonly epochMilliseconds: number
 }
 
 export interface MonotonicClock {
@@ -30,20 +30,20 @@ export interface MonotonicClock {
 }
 
 export interface MonotonicDuration {
-  readonly durationMs: number
+  readonly durationMilliseconds: number
   readonly regressed: boolean
 }
 
 export interface DurationEstimate {
-  readonly estimateMs: number
-  readonly lowerMs: number | null
-  readonly upperMs: number | null
-  readonly standardErrorMs: number | null
+  readonly estimateMilliseconds: number
+  readonly lowerMilliseconds: number | null
+  readonly upperMilliseconds: number | null
+  readonly standardErrorMilliseconds: number | null
   readonly confidenceLevel: 0.95
   readonly sampleSize: number
   readonly baselineSampleSize: number
-  readonly baselineMeanMs: number | null
-  readonly baselineDispersionMs: number | null
+  readonly baselineMeanMilliseconds: number | null
+  readonly baselineDispersionMilliseconds: number | null
   readonly degreesOfFreedom: number | null
 }
 
@@ -78,7 +78,7 @@ export interface AttributionResult {
   readonly validity: MeasurementValidity
   readonly validityReasons: readonly ValidityReason[]
   readonly methodologyVersion: string
-  readonly computedAt: string
+  readonly computedTime: string
   readonly counts: AttributionCounts
   readonly gatewayLatency: DurationEstimate | null
   readonly speedLoss: SpeedLossEstimates
@@ -86,9 +86,9 @@ export interface AttributionResult {
 
 export interface DurationDistribution {
   readonly sampleSize: number
-  readonly averageMs: number | null
-  readonly p50Ms: number | null
-  readonly p95Ms: number | null
+  readonly averageMilliseconds: number | null
+  readonly p50Milliseconds: number | null
+  readonly p95Milliseconds: number | null
 }
 
 export interface RatioDistribution {
@@ -100,9 +100,61 @@ export interface RatioDistribution {
 
 export interface AttributionPlanSummary {
   readonly sampleSize: number
-  readonly latencyAvgMs: number | null
-  readonly generationSpeedAvg: number | null
-  readonly throughputSpeedAvg: number | null
+  readonly latencyAverageMilliseconds: number | null
+  readonly generationSpeedAverage: number | null
+  readonly throughputSpeedAverage: number | null
+}
+
+export type AttributionUnitSelection =
+  | 'single_unit'
+  | 'highest_valid_concurrency'
+  | 'highest_degraded_concurrency'
+  | 'highest_invalid_concurrency'
+  | 'no_units'
+
+export interface AttributionPrimaryUnit {
+  readonly key: string
+  readonly stage: string | null
+  readonly concurrency: number | null
+  readonly validity: MeasurementValidity
+  readonly validityReasons: readonly ValidityReason[]
+  readonly counts: AttributionCounts
+  readonly gatewayLatency: DurationEstimate | null
+  readonly generationSpeedLoss: RatioEstimate | null
+  readonly throughputSpeedLoss: RatioEstimate | null
+}
+
+export interface AttributionFormalCounts {
+  readonly total: number
+  readonly successful: number
+  readonly failed: number
+  readonly usable: number
+  readonly failureRate: number | null
+}
+
+export interface AttributionUnitCounts {
+  readonly total: number
+  readonly valid: number
+  readonly degraded: number
+  readonly invalid: number
+}
+
+/**
+ * 列表、报告和导出共用的主结论。
+ *
+ * 主单元只按确定性规则选择一次；Turbo 多阶段运行仍保留总体有效性，
+ * 因此某个无效阶段不会掩盖已经得到的最高稳定并发有效结论。
+ */
+export interface AttributionConclusion {
+  readonly validity: MeasurementValidity
+  readonly validityReasons: readonly ValidityReason[]
+  readonly overallValidity: MeasurementValidity
+  readonly overallValidityReasons: readonly ValidityReason[]
+  readonly methodologyVersion: string | null
+  readonly selection: AttributionUnitSelection
+  readonly primaryUnit: AttributionPrimaryUnit | null
+  readonly formal: AttributionFormalCounts
+  readonly units: AttributionUnitCounts
 }
 
 export interface AttributionPolicy {
@@ -113,10 +165,10 @@ export interface AttributionPolicy {
 
 export interface FormalObservation {
   readonly id: string
-  readonly ok: boolean
+  readonly succeeded: boolean
   readonly validPlan: boolean
-  readonly observedLatencyMs: number | null
-  readonly plannedLatencyMs: number | null
+  readonly observedLatencyMilliseconds: number | null
+  readonly plannedLatencyMilliseconds: number | null
   readonly observedGenerationSpeed?: number | null
   readonly plannedGenerationSpeed?: number | null
   readonly observedThroughputSpeed?: number | null
@@ -126,8 +178,8 @@ export interface FormalObservation {
 
 export interface BaselineObservation {
   readonly id: string
-  readonly ok: boolean
-  readonly totalDurationMs: number | null
+  readonly succeeded: boolean
+  readonly totalDurationMilliseconds: number | null
   readonly contextMatches: boolean
   readonly issues?: readonly MeasurementIssue[]
 }
@@ -140,5 +192,5 @@ export interface AttributionInput {
   readonly requiredSpeedMetrics?: readonly SpeedMetric[]
   readonly instrumentIssues?: readonly MeasurementIssue[]
   readonly policy?: AttributionPolicy
-  readonly computedAt?: string
+  readonly computedTime?: string
 }

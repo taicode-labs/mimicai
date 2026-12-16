@@ -28,16 +28,13 @@ function usageNumber(value: unknown): number | undefined {
 
 /**
  * 将持久化的 usage 归一化为模型无关计量。
- *
- * `inputTokens` 等旧 key 仅用于兼容历史 Cassette；新写入和对外模型一律使用
- * `inputUnits` / `outputUnits` / `totalUnits`。
  */
 export function normalizeUsage(value: unknown): Usage | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
-  const inputUnits = usageNumber(record.inputUnits) ?? usageNumber(record.inputTokens)
-  const outputUnits = usageNumber(record.outputUnits) ?? usageNumber(record.outputTokens)
-  const explicitTotal = usageNumber(record.totalUnits) ?? usageNumber(record.totalTokens)
+  const inputUnits = usageNumber(record.inputUnits)
+  const outputUnits = usageNumber(record.outputUnits)
+  const explicitTotal = usageNumber(record.totalUnits)
 
   if (inputUnits === undefined && outputUnits === undefined && explicitTotal === undefined) {
     return null

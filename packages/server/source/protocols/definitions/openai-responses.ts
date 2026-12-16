@@ -37,6 +37,7 @@ import type {
 export const openaiResponsesProtocol: ProtocolDescriptor = {
   id: 'openai-responses',
   title: 'OpenAI Responses',
+  iconKey: 'openai',
   description: 'OpenAI Responses API，包含 input、response 事件流与 input/output usage。',
   requestPaths: ['/v1/responses'],
   endpointPathTemplate: '/v1/responses',

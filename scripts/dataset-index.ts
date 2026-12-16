@@ -5,12 +5,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { listBuiltinProtocols } from '../packages/server/source/protocols/index.ts'
+import { summarizeDatasetLoadShape } from '../packages/server/source/helpers/load-shape.ts'
+import { getProtocolAdapter, listBuiltinProtocols } from '../packages/server/source/protocols/index.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA_DIR = join(ROOT, 'data')
 const INDEX_PATH = join(DATA_DIR, 'index.json')
-const CASSETTE_ROOT = join(DATA_DIR, 'protocols')
+const DATASET_ROOT = join(DATA_DIR, 'protocols')
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 const PROTOCOL_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const REGISTERED_PROTOCOLS = new Set(listBuiltinProtocols().map((protocol) => protocol.id))
@@ -44,14 +45,14 @@ function compareVersion(left, right) {
   return a.prerelease.localeCompare(b.prerelease)
 }
 
-async function findCassetteFiles(directory) {
+async function findDatasetFiles(directory) {
   const found = []
   const entries = await readdir(directory, { withFileTypes: true })
   for (const entry of entries) {
     const path = join(directory, entry.name)
     if (entry.isDirectory()) {
-      found.push(...await findCassetteFiles(path))
-    } else if (entry.isFile() && entry.name === 'cassette.json') {
+      found.push(...await findDatasetFiles(path))
+    } else if (entry.isFile() && entry.name === 'dataset.json') {
       found.push(path)
     }
   }
@@ -114,10 +115,10 @@ function trafficOf(entries) {
   return { requestPath, requestBytes, responseBytes }
 }
 
-async function readCassette(path) {
+async function readDataset(path) {
   const pathParts = relative(DATA_DIR, path).split(sep).join('/').split('/')
-  if (pathParts.length !== 5 || pathParts[0] !== 'protocols' || pathParts[4] !== 'cassette.json') {
-    fail(`cassette 路径必须为 protocols/<protocol>/<name>/<version>/cassette.json：${path}`)
+  if (pathParts.length !== 5 || pathParts[0] !== 'protocols' || pathParts[4] !== 'dataset.json') {
+    fail(`数据集路径必须为 protocols/<protocol>/<name>/<version>/dataset.json：${path}`)
   }
   const [, protocol, name, version] = pathParts
   if (!PROTOCOL_ID.test(protocol)) fail(`协议 ID 不合法：${protocol}`)
@@ -134,21 +135,22 @@ async function readCassette(path) {
   } catch {
     fail(`不是有效 JSON：${relative(ROOT, path)}`)
   }
-  if (!isRecord(payload)) fail(`cassette 必须是对象：${relative(ROOT, path)}`)
+  if (!isRecord(payload)) fail(`数据集必须是对象：${relative(ROOT, path)}`)
   if (payload.schemaVersion !== 1) fail(`schemaVersion 必须为 1：${relative(ROOT, path)}`)
-  if (payload.protocol !== protocol) fail(`cassette.protocol 与目录不一致：${relative(ROOT, path)}`)
-  if (payload.name !== name) fail(`cassette.name 与目录不一致：${relative(ROOT, path)}`)
-  if (payload.version !== version) fail(`cassette.version 与目录不一致：${relative(ROOT, path)}`)
+  if (payload.protocol !== protocol) fail(`dataset.protocol 与目录不一致：${relative(ROOT, path)}`)
+  if (payload.name !== name) fail(`dataset.name 与目录不一致：${relative(ROOT, path)}`)
+  if (payload.version !== version) fail(`dataset.version 与目录不一致：${relative(ROOT, path)}`)
   if (typeof payload.title !== 'string' || payload.title.trim() === '') {
-    fail(`cassette.title 不能为空：${relative(ROOT, path)}`)
+    fail(`dataset.title 不能为空：${relative(ROOT, path)}`)
   }
   if (!Array.isArray(payload.entries) || payload.entries.length === 0) {
-    fail(`cassette.entries 至少需要 1 条：${relative(ROOT, path)}`)
+    fail(`dataset.entries 至少需要 1 条：${relative(ROOT, path)}`)
   }
   const tags = Array.isArray(payload.tags)
     ? payload.tags.filter((tag) => typeof tag === 'string' && tag.trim() !== '')
     : []
   const traffic = trafficOf(payload.entries)
+  const loadShape = summarizeDatasetLoadShape(payload.entries, getProtocolAdapter(protocol))
 
   return {
     id: name,
@@ -162,6 +164,7 @@ async function readCassette(path) {
     tags,
     models: modelsOf(payload.entries),
     entryCount: payload.entries.length,
+    loadShape,
     ...traffic,
   }
 }
@@ -176,8 +179,8 @@ async function main() {
   if ('protocols' in index) fail('data/index.json 不应声明 protocols；协议只由代码 ProtocolAdapter 注册表提供')
   if (!SEMVER.test(index.version)) fail('data/index.json 的 version 必须是 SemVer')
 
-  const files = await findCassetteFiles(CASSETTE_ROOT)
-  const scanned = await Promise.all(files.map((path) => readCassette(path)))
+  const files = await findDatasetFiles(DATASET_ROOT)
+  const scanned = await Promise.all(files.map((path) => readDataset(path)))
   const latest = new Map()
   for (const item of scanned) {
     const existing = latest.get(item.id)
@@ -190,7 +193,7 @@ async function main() {
     }
     const order = compareVersion(item.version, existing.version)
     if (order > 0) latest.set(item.id, item)
-    if (order === 0) fail(`同一版本存在重复 cassette：${item.id}@${item.version}`)
+    if (order === 0) fail(`同一版本存在重复数据集：${item.id}@${item.version}`)
   }
   const datasets = [...latest.values()].sort((left, right) => {
     const protocolOrder = left.protocol.localeCompare(right.protocol)

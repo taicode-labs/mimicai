@@ -1,8 +1,11 @@
-import { DatasetChecksumSchema, DatasetVersionSchema } from '@helpers/dataset'
+import {
+  DatasetChecksumSchema,
+  DatasetSourceSchema,
+  DatasetVersionSchema,
+} from '@helpers/dataset'
+import { DatasetLoadShapeSchema } from '@helpers/load-shape'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
-
-export const DatasetOriginSchema = z.enum(['builtin', 'official', 'upload'])
 
 export const DatasetViewSchema = z.object({
   id: z.string(),
@@ -20,25 +23,28 @@ export const DatasetViewSchema = z.object({
   tags: z.array(z.string()),
   models: z.array(z.string()),
   entryCount: z.number().int().nullable(),
-  origin: DatasetOriginSchema,
+  loadShape: DatasetLoadShapeSchema.nullable(),
+  source: DatasetSourceSchema,
   installed: z.boolean(),
+  installedRevisionId: z.string().nullable(),
+  installedRevisionNumber: z.number().int().nullable(),
   installedVersion: z.string().nullable(),
   installedSha256: z.string().nullable(),
   updateAvailable: z.boolean(),
   installedEntryCount: z.number().int().nullable(),
-  installedUpdatedTime: z.iso.datetime().nullable(),
+  installedCreatedTime: z.iso.datetime().nullable(),
 })
 
 export type DatasetView = z.infer<typeof DatasetViewSchema>
 
-export const DatasetSourceSchema = z.object({
+export const OfficialDatasetSourceSchema = z.object({
   officialConfigured: z.boolean(),
   officialUrl: z.string().url().nullable(),
   remoteError: z.string().nullable(),
-  remoteFetchedAt: z.iso.datetime().nullable(),
+  remoteFetchedTime: z.iso.datetime().nullable(),
 })
 
-export type DatasetSource = z.infer<typeof DatasetSourceSchema>
+export type OfficialDatasetSource = z.infer<typeof OfficialDatasetSourceSchema>
 
 export const DatasetCatalogFileSchema = z.strictObject({
   schemaVersion: z.literal(1),
@@ -59,12 +65,13 @@ export const DatasetCatalogFileSchema = z.strictObject({
     requestPath: z.string().nullable().optional(),
     requestBytes: z.number().int().nonnegative().optional(),
     responseBytes: z.number().int().nonnegative().optional(),
+    loadShape: DatasetLoadShapeSchema.optional(),
   })),
 })
 
 export type DatasetCatalogFile = z.infer<typeof DatasetCatalogFileSchema>
 
-export const DatasetCassetteFileSchema = z.object({
+export const DatasetFileSchema = z.object({
   schemaVersion: z.literal(1).optional(),
   name: z.string().min(1).max(120),
   title: z.string().min(1).max(200).optional(),
@@ -75,7 +82,7 @@ export const DatasetCassetteFileSchema = z.object({
   entries: z.array(z.unknown()).min(1),
 })
 
-export type DatasetCassetteFile = z.infer<typeof DatasetCassetteFileSchema>
+export type DatasetFile = z.infer<typeof DatasetFileSchema>
 
 export const DatasetInstallBodySchema = z.object({
   replace: z.boolean().optional(),
@@ -97,6 +104,6 @@ export type DatasetUploadBody = z.infer<typeof DatasetUploadBodySchema>
 export const DatasetRefreshResponseSchema = z.object({
   officialConfigured: z.boolean(),
   count: z.number().int(),
-  fetchedAt: z.iso.datetime().nullable(),
+  fetchedTime: z.iso.datetime().nullable(),
   error: z.string().nullable(),
 })

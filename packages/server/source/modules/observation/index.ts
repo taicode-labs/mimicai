@@ -15,18 +15,34 @@ export {
   observationIssues,
   observationMetadata,
   observationPlanFacts,
-  observationResponseHeadersMs,
+  observationResponseHeadersMilliseconds,
 } from './facts'
 export type {
+  ObservationWriteRecord,
   PersistedObservation,
+  PersistedObservationBatch,
   PersistObservationInput,
 } from './persistence'
 export {
   observationScopeKey,
   persistObservation,
+  persistObservationBatch,
 } from './persistence'
+export type {
+  ObservationEnqueueResult,
+  ObservationPipeline,
+  ObservationPipelineFlushResult,
+  ObservationPipelineOptions,
+  ObservationPipelineStats,
+} from './pipeline'
+export {
+  createObservationPipeline,
+  observationPipelineService,
+} from './pipeline'
+export type { ObservationDetailsRow } from './view'
 export {
   observationApiDetails,
+  observationDetailsInclude,
 } from './view'
 export type {
   ObservationAnalysisRow,

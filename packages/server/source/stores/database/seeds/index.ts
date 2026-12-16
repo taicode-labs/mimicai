@@ -1,11 +1,11 @@
-import { builtInCassettesSeed } from './builtin-cassettes'
+import { builtInDatasetRevisionsSeed } from './builtin-dataset-revisions'
 import { builtInGatewaysSeed } from './builtin-gateways'
 import { builtInTasksSeed } from './builtin-tasks'
-import { timingProfilesSeed } from './profiles'
+import { timingPresetsSeed } from './timing-presets'
 
 export const databaseSeeds = [
-  timingProfilesSeed,
-  builtInCassettesSeed,
+  timingPresetsSeed,
+  builtInDatasetRevisionsSeed,
   builtInGatewaysSeed,
   builtInTasksSeed,
 ] as const

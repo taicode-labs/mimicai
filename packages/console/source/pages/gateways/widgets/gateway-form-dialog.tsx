@@ -120,15 +120,15 @@ function fullEndpointPreview(baseUrl: string, protocol: DatasetProtocol, model: 
   return `${resolvedBaseUrl}${endpointPathOf(protocol, model)}`
 }
 
-function durationLabel(durationMs: number): string {
-  if (durationMs < 1000) return `${durationMs} ms`
-  return `${(durationMs / 1000).toFixed(1)} 秒`
+function durationLabel(durationMilliseconds: number): string {
+  if (durationMilliseconds < 1000) return `${durationMilliseconds} ms`
+  return `${(durationMilliseconds / 1000).toFixed(1)} 秒`
 }
 
 interface GatewayProbeSummary {
-  readonly ok: boolean
+  readonly succeeded: boolean
   readonly statusCode: number | null
-  readonly durationMs: number
+  readonly durationMilliseconds: number
   readonly message: string
 }
 
@@ -139,7 +139,7 @@ interface ProbeLineProps {
 
 function ProbeLine(props: ProbeLineProps) {
   const { label, probe } = props
-  const Icon = probe.ok ? CheckCircle2Icon : CircleAlertIcon
+  const Icon = probe.succeeded ? CheckCircle2Icon : CircleAlertIcon
   return (
     <div className="flex items-start gap-2 text-current">
       <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -149,7 +149,7 @@ function ProbeLine(props: ProbeLineProps) {
           <span className="text-ui-2xs tabular-nums opacity-70">
             {probe.statusCode === null ? '未连接' : `HTTP ${probe.statusCode}`}
             {' · '}
-            {durationLabel(probe.durationMs)}
+            {durationLabel(probe.durationMilliseconds)}
           </span>
         </div>
         <p className="mt-0.5 text-ui-xs leading-5 opacity-80">{probe.message}</p>
@@ -853,15 +853,15 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                           )}
                           {testResult === undefined ? null : (
                             <Alert
-                              variant={testResult.ok ? 'default' : 'destructive'}
+                              variant={testResult.succeeded ? 'default' : 'destructive'}
                               className="mt-3"
                             >
-                              {testResult.ok ? (
+                              {testResult.succeeded ? (
                                 <CheckCircle2Icon className="text-(--cf-success)" />
                               ) : (
                                 <CircleAlertIcon />
                               )}
-                              <AlertTitle>{testResult.ok ? '链路连接通过' : '链路尚未接通'}</AlertTitle>
+                              <AlertTitle>{testResult.succeeded ? '链路连接通过' : '链路尚未接通'}</AlertTitle>
                               <AlertDescription>
                                 <div className="mt-1 grid gap-2 sm:grid-cols-2">
                                   <ProbeLine label="MimicAI 地址" probe={testResult.mimicai} />

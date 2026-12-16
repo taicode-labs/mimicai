@@ -59,12 +59,12 @@ import { formatSpeed } from '@root/format'
 import { measurementLabels } from '@root/measurement'
 
 import type {
-  CassetteSummary,
   CreateMonitorInput,
+  DatasetRevisionSummary,
   DatasetProtocol,
   GatewayView,
   MonitorView,
-  TimingProfile,
+  TimingPreset,
   UpdateMonitorInput,
 } from '@root/services/mimicai'
 
@@ -74,16 +74,17 @@ export interface MonitorFormValues {
   readonly gatewayId: string
   readonly gatewayEndpointId: string
   readonly prompt: string
-  readonly cassetteId: string
-  readonly timingProfileId: string
-  readonly expectedLatencyMs: string
+  readonly datasetRevisionId: string
+  readonly timingPresetId: string
+  readonly expectedLatencyMilliseconds: string
   readonly expectedLatencyJitter: string
   readonly expectedGenerationSpeed: string
   readonly expectedGenerationSpeedJitter: string
-  readonly intervalMs: string
+  readonly intervalMilliseconds: string
   readonly windowDays: string
-  readonly timeoutMs: string
+  readonly timeoutMilliseconds: string
   readonly baselineRequests: string
+  readonly probeRequestsPerBatch: string
   readonly streaming: boolean
   readonly enabled: boolean
 }
@@ -99,16 +100,17 @@ const EMPTY_MONITOR: MonitorFormValues = {
   gatewayId: '',
   gatewayEndpointId: '',
   prompt: '',
-  cassetteId: '',
-  timingProfileId: '',
-  expectedLatencyMs: '800',
+  datasetRevisionId: '',
+  timingPresetId: '',
+  expectedLatencyMilliseconds: '800',
   expectedLatencyJitter: '0',
   expectedGenerationSpeed: '40',
   expectedGenerationSpeedJitter: '0',
-  intervalMs: '60000',
+  intervalMilliseconds: '60000',
   windowDays: '7',
-  timeoutMs: '120000',
-  baselineRequests: '1',
+  timeoutMilliseconds: '120000',
+  baselineRequests: '100',
+  probeRequestsPerBatch: '1',
   streaming: true,
   enabled: true,
 }
@@ -135,10 +137,10 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     description: '选择测试数据或通用 Prompt，并设定 MimicAI 的模拟基准延迟与生成速度。',
     fields: [
       'streaming',
-      'cassetteId',
+      'datasetRevisionId',
       'prompt',
-      'timingProfileId',
-      'expectedLatencyMs',
+      'timingPresetId',
+      'expectedLatencyMilliseconds',
       'expectedLatencyJitter',
       'expectedGenerationSpeed',
       'expectedGenerationSpeedJitter',
@@ -148,12 +150,13 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     key: 'cadence',
     label: '节奏',
     title: '采样节奏与基线',
-    description: '设置均匀采样间隔、滚动统计窗口和逐批基础探测策略。',
+    description: '设置均匀采样间隔、滚动统计窗口，以及启动基线与后续批次穿插探测策略。',
     fields: [
-      'intervalMs',
+      'intervalMilliseconds',
       'windowDays',
-      'timeoutMs',
+      'timeoutMilliseconds',
       'baselineRequests',
+      'probeRequestsPerBatch',
       'enabled',
     ],
   },
@@ -163,8 +166,8 @@ interface MonitorFormDialogProps {
   readonly open: boolean
   readonly monitor: MonitorView | null
   readonly gateways: readonly GatewayView[]
-  readonly cassettes: readonly CassetteSummary[]
-  readonly profiles: readonly TimingProfile[]
+  readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly timingPresets: readonly TimingPreset[]
   readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
   readonly onOpenChange: (open: boolean) => void
@@ -173,23 +176,37 @@ interface MonitorFormDialogProps {
 }
 
 function toFormValues(monitor: MonitorView): MonitorFormValues {
+  const specification = monitor.experimentSpecification
   return {
     name: monitor.name,
     description: monitor.description ?? '',
-    gatewayId: monitor.gatewayId,
-    gatewayEndpointId: monitor.gatewayEndpointId,
-    prompt: monitor.prompt ?? '',
-    cassetteId: monitor.cassetteId ?? '',
-    timingProfileId: monitor.timingProfileId ?? '',
-    expectedLatencyMs: String(monitor.expectedLatencyMs),
-    expectedLatencyJitter: String(monitor.expectedLatencyJitter),
-    expectedGenerationSpeed: String(monitor.expectedGenerationSpeed),
-    expectedGenerationSpeedJitter: String(monitor.expectedGenerationSpeedJitter),
-    intervalMs: String(monitor.intervalMs),
+    gatewayId: specification.gatewayEndpoint.gatewayId,
+    gatewayEndpointId: specification.gatewayEndpoint.id,
+    prompt: specification.requestConfiguration.prompt ?? '',
+    datasetRevisionId: specification.datasetRevision?.id ?? '',
+    timingPresetId: specification.measurementConfiguration.timingPresetId ?? '',
+    expectedLatencyMilliseconds: String(
+      specification.measurementConfiguration.expectedLatencyMilliseconds,
+    ),
+    expectedLatencyJitter: String(
+      specification.measurementConfiguration.expectedLatencyJitter,
+    ),
+    expectedGenerationSpeed: String(
+      specification.measurementConfiguration.expectedGenerationSpeed,
+    ),
+    expectedGenerationSpeedJitter: String(
+      specification.measurementConfiguration.expectedGenerationSpeedJitter,
+    ),
+    intervalMilliseconds: String(monitor.intervalMilliseconds),
     windowDays: String(monitor.windowDays),
-    timeoutMs: String(monitor.timeoutMs),
-    baselineRequests: monitor.baselineRequests > 0 ? '1' : '0',
-    streaming: monitor.streaming,
+    timeoutMilliseconds: String(
+      specification.executionConfiguration.timeoutMilliseconds,
+    ),
+    baselineRequests: String(specification.measurementConfiguration.baselineRequests),
+    probeRequestsPerBatch: String(
+      specification.measurementConfiguration.probeRequestsPerBatch,
+    ),
+    streaming: specification.requestConfiguration.streaming,
     enabled: monitor.enabled,
   }
 }
@@ -212,12 +229,33 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
     return Number(value)
   }
 
-  const expectedLatencyMs = parseInteger(form.expectedLatencyMs, '模拟基准延迟', 0, 600_000)
+  const expectedLatencyMilliseconds = parseInteger(
+    form.expectedLatencyMilliseconds,
+    '模拟基准延迟',
+    0,
+    600_000,
+  )
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
-  const intervalMs = parseInteger(form.intervalMs, '采样间隔', 1000, 86_400_000)
+  const intervalMilliseconds = parseInteger(
+    form.intervalMilliseconds,
+    '采样间隔',
+    1000,
+    86_400_000,
+  )
   const windowDays = parseInteger(form.windowDays, '统计窗口', 1, 365)
-  const timeoutMs = parseInteger(form.timeoutMs, '超时', 1000, 600_000)
-  const baselineRequests = Number(form.baselineRequests) > 0 ? 1 : 0
+  const timeoutMilliseconds = parseInteger(
+    form.timeoutMilliseconds,
+    '超时',
+    1000,
+    600_000,
+  )
+  const baselineRequests = parseInteger(form.baselineRequests, '启动基线探测', 0, 200)
+  const probeRequestsPerBatch = parseInteger(
+    form.probeRequestsPerBatch,
+    '每批穿插探测',
+    0,
+    20,
+  )
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
     '速度抖动',
@@ -234,22 +272,34 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
   const description = form.description.trim()
   const prompt = form.prompt.trim()
-  const cassetteId = form.cassetteId.trim() || null
-  const timingProfileId = form.timingProfileId.trim() || null
+  const datasetRevisionId = form.datasetRevisionId.trim() || null
+  const timingPresetId = form.timingPresetId.trim() || null
 
   const common = {
     name,
-    gatewayEndpointId,
-    model: normalizedModel,
-    streaming: form.streaming,
-    expectedLatencyMs,
-    expectedLatencyJitter,
-    expectedGenerationSpeed,
-    expectedGenerationSpeedJitter,
-    intervalMs,
+    experimentSpecification: {
+      gatewayEndpointId,
+      datasetRevisionId,
+      requestConfiguration: {
+        model: normalizedModel,
+        prompt: prompt || null,
+        streaming: form.streaming,
+      },
+      executionConfiguration: {
+        timeoutMilliseconds,
+      },
+      measurementConfiguration: {
+        timingPresetId,
+        expectedLatencyMilliseconds,
+        expectedLatencyJitter,
+        expectedGenerationSpeed,
+        expectedGenerationSpeedJitter,
+        baselineRequests,
+        probeRequestsPerBatch,
+      },
+    },
+    intervalMilliseconds,
     windowDays,
-    timeoutMs,
-    baselineRequests,
     enabled: form.enabled,
   }
 
@@ -257,16 +307,10 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
     create: {
       ...common,
       ...(description === '' ? {} : { description }),
-      ...(prompt === '' ? {} : { prompt }),
-      cassetteId,
-      timingProfileId,
     },
     update: {
       ...common,
       description,
-      prompt,
-      cassetteId,
-      timingProfileId,
     },
   }
 }
@@ -290,8 +334,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     open,
     monitor,
     gateways,
-    cassettes,
-    profiles,
+    datasetRevisions,
+    timingPresets,
     protocols,
     saving,
     onOpenChange,
@@ -348,8 +392,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     .map((field) => form.getFieldState(field, form.formState).error?.message)
     .filter((message): message is string => message !== undefined)
   const gatewayEndpointId = values.gatewayEndpointId
-  const cassetteId = values.cassetteId
-  const timingProfileId = values.timingProfileId
+  const datasetRevisionId = values.datasetRevisionId
+  const timingPresetId = values.timingPresetId
   const streaming = values.streaming
   const enabled = values.enabled
   const protocolById = new Map(protocols.map((item) => [item.id, item]))
@@ -365,26 +409,32 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     ? undefined
     : protocolById.get(selectedEndpoint.protocol)
   const labels = measurementLabels(selectedProtocol, streaming)
-  const compatibleCassettes = selectedEndpoint === undefined
+  const compatibleDatasetRevisions = selectedEndpoint === undefined
     ? []
-    : cassettes.filter((item) => item.protocol === selectedEndpoint.protocol)
-  const missingCassette = cassetteId !== ''
-    && !compatibleCassettes.some((item) => item.id === cassetteId)
-  const missingProfile = timingProfileId !== ''
-    && !profiles.some((item) => item.id === timingProfileId)
-  const selectedCassette = compatibleCassettes.find((item) => item.id === cassetteId)
-  const selectedProfile = profiles.find((item) => item.id === timingProfileId)
+    : datasetRevisions.filter((item) => item.protocol === selectedEndpoint.protocol)
+  const missingDatasetRevision = datasetRevisionId !== ''
+    && !compatibleDatasetRevisions.some((item) => item.id === datasetRevisionId)
+  const missingTimingPreset = timingPresetId !== ''
+    && !timingPresets.some((item) => item.id === timingPresetId)
+  const selectedDatasetRevision = compatibleDatasetRevisions.find(
+    (item) => item.id === datasetRevisionId,
+  )
+  const selectedTimingPreset = timingPresets.find((item) => item.id === timingPresetId)
 
   useEffect(() => {
     if (!open || formScrollRef.current === null) return
     formScrollRef.current.scrollTop = 0
   }, [open, step])
 
-  const changeProfile = (value: string) => {
-    const selected = profiles.find((item) => item.id === value)
-    form.setValue('timingProfileId', value, { shouldDirty: true, shouldValidate: true })
+  const changeTimingPreset = (value: string) => {
+    const selected = timingPresets.find((item) => item.id === value)
+    form.setValue('timingPresetId', value, { shouldDirty: true, shouldValidate: true })
     if (selected !== undefined) {
-      form.setValue('expectedLatencyMs', String(selected.latencyMs), { shouldDirty: true, shouldValidate: true })
+      form.setValue(
+        'expectedLatencyMilliseconds',
+        String(selected.latencyMilliseconds),
+        { shouldDirty: true, shouldValidate: true },
+      )
       form.setValue('expectedLatencyJitter', String(selected.latencyJitter), { shouldDirty: true, shouldValidate: true })
       form.setValue('expectedGenerationSpeed', String(selected.generationSpeed), { shouldDirty: true, shouldValidate: true })
       form.setValue('expectedGenerationSpeedJitter', String(selected.generationSpeedJitter), { shouldDirty: true, shouldValidate: true })
@@ -400,10 +450,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     if (nextGateway === undefined || nextEndpoint === undefined) return
     form.setValue('gatewayId', nextGateway.id, { shouldDirty: true, shouldValidate: true })
     if (
-      selectedCassette !== undefined
-      && selectedCassette.protocol !== nextEndpoint.protocol
+      selectedDatasetRevision !== undefined
+      && selectedDatasetRevision.protocol !== nextEndpoint.protocol
     ) {
-      form.setValue('cassetteId', '', { shouldDirty: true, shouldValidate: true })
+      form.setValue('datasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
     }
   }
 
@@ -415,7 +465,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       return
     }
     const nextEndpoint = preferredGatewayEndpoint(nextGateway, [
-      selectedCassette?.protocol,
+      selectedDatasetRevision?.protocol,
       selectedEndpoint?.protocol,
     ])
     if (nextEndpoint !== null) changeEndpoint(nextEndpoint.id)
@@ -425,8 +475,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     form.setValue('streaming', checked, { shouldDirty: true, shouldValidate: true })
   }
 
-  const changeCassette = (value: string) => {
-    form.setValue('cassetteId', value, { shouldDirty: true, shouldValidate: true })
+  const changeDatasetRevision = (value: string) => {
+    form.setValue('datasetRevisionId', value, { shouldDirty: true, shouldValidate: true })
   }
 
   function openStep(index: number) {
@@ -475,6 +525,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const formId = 'mimicai-monitor-form'
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
   const baselineDisabled = Number(values.baselineRequests) === 0
+    && Number(values.probeRequestsPerBatch) === 0
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
@@ -607,20 +658,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
-                    <Label htmlFor="monitor-cassette">测试数据</Label>
+                    <Label htmlFor="monitor-dataset-revision">测试数据</Label>
                     <NativeSelect
-                      id="monitor-cassette"
-                      value={cassetteId}
+                      id="monitor-dataset-revision"
+                      value={datasetRevisionId}
                       aria-label="测试数据"
-                      onChange={(event) => changeCassette(event.target.value)}
+                      onChange={(event) => changeDatasetRevision(event.target.value)}
                     >
                       <NativeSelectOption value="">通用 Prompt（协议合成）</NativeSelectOption>
-                      {missingCassette ? (
-                        <NativeSelectOption value={cassetteId}>{cassetteId}（不可用）</NativeSelectOption>
+                      {missingDatasetRevision ? (
+                        <NativeSelectOption value={datasetRevisionId}>
+                          {datasetRevisionId}（不可用）
+                        </NativeSelectOption>
                       ) : null}
-                      {compatibleCassettes.map((item) => (
+                      {compatibleDatasetRevisions.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
+                          {item.datasetName} · v{item.version} · 请求 {formatBytes(item.requestBytes)} / 响应 {formatBytes(item.responseBytes)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -630,20 +683,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
 
                   <Field>
-                    <Label htmlFor="monitor-profile">时延预设</Label>
+                    <Label htmlFor="monitor-timing-preset">时延预设</Label>
                     <NativeSelect
-                      id="monitor-profile"
-                      value={timingProfileId}
+                      id="monitor-timing-preset"
+                      value={timingPresetId}
                       aria-label="时延预设"
-                      onChange={(event) => changeProfile(event.target.value)}
+                      onChange={(event) => changeTimingPreset(event.target.value)}
                     >
                       <NativeSelectOption value="">自定义</NativeSelectOption>
-                      {missingProfile ? (
-                        <NativeSelectOption value={timingProfileId}>{timingProfileId}（不可用）</NativeSelectOption>
+                      {missingTimingPreset ? (
+                        <NativeSelectOption value={timingPresetId}>
+                          {timingPresetId}（不可用）
+                        </NativeSelectOption>
                       ) : null}
-                      {profiles.map((item) => (
+                      {timingPresets.map((item) => (
                         <NativeSelectOption key={item.id} value={item.id}>
-                          {item.name} · {formatMs(item.latencyMs)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
+                          {item.name} · {formatMs(item.latencyMilliseconds)} / {formatSpeed(item.generationSpeed, labels.speedUnit)}
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
@@ -651,7 +706,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
                 </div>
 
-                {cassetteId === '' ? (
+                {datasetRevisionId === '' ? (
                   <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="monitor-prompt">Prompt</Label>
                     <Textarea
@@ -670,26 +725,26 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 ) : (
                   <Alert variant="muted">
                     <AlertDescription>
-                      {selectedCassette === undefined ? (
-                        `当前测试数据「${cassetteId}」不可用，请重新选择。`
+                      {selectedDatasetRevision === undefined ? (
+                        `当前测试数据「${datasetRevisionId}」不可用，请重新选择。`
                       ) : (
                         <div className="space-y-1.5">
                           <div className="font-medium text-foreground">
-                            {selectedCassette.name}
+                            {selectedDatasetRevision.datasetName}
                             <span className="ml-2 font-mono text-ui-2xs text-muted-foreground">
-                              v{selectedCassette.version}
+                              v{selectedDatasetRevision.version}
                             </span>
                           </div>
-                          {selectedCassette.description === null ? null : (
-                            <div>{selectedCassette.description}</div>
+                          {selectedDatasetRevision.description === null ? null : (
+                            <div>{selectedDatasetRevision.description}</div>
                           )}
                           <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
                             <span>
-                              协议 {protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol}
+                              协议 {protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol}
                             </span>
-                            <span>请求 {formatBytes(selectedCassette.requestBytes)}</span>
-                            <span>响应 {formatBytes(selectedCassette.responseBytes)}</span>
-                            <span>{selectedCassette.entryCount} 条请求</span>
+                            <span>请求 {formatBytes(selectedDatasetRevision.requestBytes)}</span>
+                            <span>响应 {formatBytes(selectedDatasetRevision.responseBytes)}</span>
+                            <span>{selectedDatasetRevision.entryCount} 条请求</span>
                           </div>
                         </div>
                       )}
@@ -698,7 +753,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.expectedLatencyMs !== undefined}>
+                  <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
                     <Label htmlFor="monitor-expected-latency">模拟基准延迟 (ms)</Label>
                     <Input
                       id="monitor-expected-latency"
@@ -706,12 +761,12 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       min={0}
                       max={600000}
                       step="1"
-                      aria-invalid={errors.expectedLatencyMs !== undefined}
-                      {...form.register('expectedLatencyMs', {
+                      aria-invalid={errors.expectedLatencyMilliseconds !== undefined}
+                      {...form.register('expectedLatencyMilliseconds', {
                         validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
                       })}
                     />
-                    <FieldError errors={[errors.expectedLatencyMs]} />
+                    <FieldError errors={[errors.expectedLatencyMilliseconds]} />
                   </Field>
 
                   <Field data-invalid={errors.expectedLatencyJitter !== undefined}>
@@ -780,13 +835,13 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
                 </div>
 
-                {selectedProfile === undefined ? null : (
+                {selectedTimingPreset === undefined ? null : (
                   <Alert variant="muted">
                     <AlertDescription>
-                      预设「{selectedProfile.name}」：模拟基准延迟 {formatMs(selectedProfile.latencyMs)}，模拟基准生成速度{' '}
-                      {formatSpeed(selectedProfile.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
-                      {formatPercent(selectedProfile.latencyJitter)}，生成速度抖动{' '}
-                      {formatPercent(selectedProfile.generationSpeedJitter)}。
+                      预设「{selectedTimingPreset.name}」：模拟基准延迟 {formatMs(selectedTimingPreset.latencyMilliseconds)}，模拟基准生成速度{' '}
+                      {formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
+                      {formatPercent(selectedTimingPreset.latencyJitter)}，生成速度抖动{' '}
+                      {formatPercent(selectedTimingPreset.generationSpeedJitter)}。
                     </AlertDescription>
                   </Alert>
                 )}
@@ -794,7 +849,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
               <div className={step === 3 ? 'space-y-5' : 'hidden'}>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.intervalMs !== undefined}>
+                  <Field data-invalid={errors.intervalMilliseconds !== undefined}>
                     <Label htmlFor="monitor-interval">采样间隔 (ms)</Label>
                     <Input
                       id="monitor-interval"
@@ -802,15 +857,15 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       min={1000}
                       max={86400000}
                       step={1000}
-                      aria-invalid={errors.intervalMs !== undefined}
-                      {...form.register('intervalMs', {
+                      aria-invalid={errors.intervalMilliseconds !== undefined}
+                      {...form.register('intervalMilliseconds', {
                         validate: (value) => validateInteger(value, '采样间隔', 1000, 86_400_000),
                       })}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      当前 {formatInterval(values.intervalMs)}；监控按均匀时间网格持续发送单请求。
+                      当前 {formatInterval(values.intervalMilliseconds)}；监控按均匀时间网格持续发送单请求。
                     </p>
-                    <FieldError errors={[errors.intervalMs]} />
+                    <FieldError errors={[errors.intervalMilliseconds]} />
                   </Field>
 
                   <Field data-invalid={errors.windowDays !== undefined}>
@@ -826,11 +881,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                         validate: (value) => validateInteger(value, '默认统计窗口', 1, 365),
                       })}
                     />
-                    <p className="text-ui-xs text-muted-foreground">详情页仍可在 1、3、7、14、30 天之间切换。</p>
+                    <p className="text-ui-xs text-muted-foreground">详情页仍可在当天、7、30、90 天之间切换。</p>
                     <FieldError errors={[errors.windowDays]} />
                   </Field>
 
-                  <Field data-invalid={errors.timeoutMs !== undefined}>
+                  <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
                     <Label htmlFor="monitor-timeout">单次请求超时 (ms)</Label>
                     <Input
                       id="monitor-timeout"
@@ -838,34 +893,61 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       min={1000}
                       max={600000}
                       step={1000}
-                      aria-invalid={errors.timeoutMs !== undefined}
-                      {...form.register('timeoutMs', {
+                      aria-invalid={errors.timeoutMilliseconds !== undefined}
+                      {...form.register('timeoutMilliseconds', {
                         validate: (value) => validateInteger(value, '超时', 1000, 600_000),
                       })}
                     />
-                    <FieldError errors={[errors.timeoutMs]} />
+                    <FieldError errors={[errors.timeoutMilliseconds]} />
                   </Field>
+                </div>
 
-                  <Field>
-                    <Label>基础延迟探测</Label>
-                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
-                      <Switch
-                        checked={values.baselineRequests !== '0'}
-                        onCheckedChange={(checked) => form.setValue(
-                          'baselineRequests',
-                          checked === true ? '1' : '0',
-                          { shouldDirty: true },
-                        )}
-                        aria-label="批次开始前执行基础探测"
-                      />
-                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {values.baselineRequests !== '0' ? '批次开始前探测一次' : '不执行基础探测'}
-                      </span>
-                    </div>
-                    <p className="text-ui-xs text-muted-foreground">
-                      每个采样批次开始前发送一次同协议探测，并以本次 RTT 校正该批请求。
+                <div className="border-t border-border pt-4">
+                  <div className="mb-3">
+                    <h4 className="text-ui-sm font-semibold text-foreground">基础延迟探测</h4>
+                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                      使用当前协议路径与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 建立网络基础延迟参照。
                     </p>
-                  </Field>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field data-invalid={errors.baselineRequests !== undefined}>
+                      <Label htmlFor="monitor-baseline-requests">启动基线探测</Label>
+                      <Input
+                        id="monitor-baseline-requests"
+                        type="number"
+                        min={0}
+                        max={200}
+                        step="1"
+                        aria-invalid={errors.baselineRequests !== undefined}
+                        {...form.register('baselineRequests', {
+                          validate: (value) => validateInteger(value, '启动基线探测', 0, 200),
+                        })}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">
+                        服务每次启动后的首个采样批次先补足；推荐 100 次，低于 100 次会降低归因可信度。
+                      </p>
+                      <FieldError errors={[errors.baselineRequests]} />
+                    </Field>
+
+                    <Field data-invalid={errors.probeRequestsPerBatch !== undefined}>
+                      <Label htmlFor="monitor-batch-probes">每批穿插探测</Label>
+                      <Input
+                        id="monitor-batch-probes"
+                        type="number"
+                        min={0}
+                        max={20}
+                        step="1"
+                        aria-invalid={errors.probeRequestsPerBatch !== undefined}
+                        {...form.register('probeRequestsPerBatch', {
+                          validate: (value) => validateInteger(value, '每批穿插探测', 0, 20),
+                        })}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">
+                        启动基线达标后，每个采样批次开始前追加；默认 1 次，0 表示不穿插。
+                      </p>
+                      <FieldError errors={[errors.probeRequestsPerBatch]} />
+                    </Field>
+                  </div>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -906,20 +988,20 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
                     <ExperimentSummaryGroup title="模拟内容">
                       <ExperimentSummaryRow label="请求内容">
-                        {cassetteId === ''
+                        {datasetRevisionId === ''
                           ? '通用 Prompt'
-                          : `测试数据 · ${selectedCassette?.name ?? cassetteId}${selectedCassette === undefined ? '' : ` · ${protocolById.get(selectedCassette.protocol)?.title ?? selectedCassette.protocol} v${selectedCassette.version}`}`}
+                          : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="响应方式">
                         {streaming ? 'SSE 流式' : 'JSON 非流式'}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="时延预设">
-                        {selectedProfile?.name ?? '自定义'}
+                        {selectedTimingPreset?.name ?? '自定义'}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="基准延迟">
-                        {values.expectedLatencyMs.trim() === ''
+                        {values.expectedLatencyMilliseconds.trim() === ''
                           ? '-'
-                          : formatMs(Number(values.expectedLatencyMs))}
+                          : formatMs(Number(values.expectedLatencyMilliseconds))}
                         {' ± '}
                         {values.expectedLatencyJitter.trim() === ''
                           ? '-'
@@ -938,18 +1020,18 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
                     <ExperimentSummaryGroup title="采样节奏">
                       <ExperimentSummaryRow label="采样间隔">
-                        每 {formatInterval(values.intervalMs)}
+                        每 {formatInterval(values.intervalMilliseconds)}
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="统计窗口">
                         最近 {values.windowDays || '-'} 天
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="单次超时">
-                        {values.timeoutMs || '-'} ms
+                        {values.timeoutMilliseconds || '-'} ms
                       </ExperimentSummaryRow>
                       <ExperimentSummaryRow label="基础探测">
                         {baselineDisabled
                           ? '不执行基础探测'
-                          : '批次开始前探测一次'}
+                          : `启动基线 ${values.baselineRequests || '-'} 次 · 每批穿插 ${values.probeRequestsPerBatch || '-'} 次`}
                       </ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 

@@ -1,4 +1,4 @@
-import type { TimingOptions } from '@helpers/types'
+import type { SimulationTiming } from '@helpers/types'
 import type { MeasurementIssue } from '@modules/measurement'
 import type { SimulationPlan, SimulationPlanTiming } from '@modules/simulation'
 
@@ -31,38 +31,39 @@ export interface ExecutionTarget {
   readonly protocol: string
   readonly model: string
   readonly prompt: string | null
-  readonly cassetteId: string | null
+  readonly datasetRevisionId: string | null
+  readonly datasetName: string | null
   readonly streaming: boolean
-  readonly timeoutMs: number
-  readonly timing: TimingOptions
+  readonly timeoutMilliseconds: number
+  readonly timing: SimulationTiming
 }
 
 export interface PrepareExecutionPlanInput {
   readonly planId: string
-  readonly specDigest: string
+  readonly specificationDigest: string
   readonly seed: string
   readonly method: string
   readonly path: string
   readonly body: unknown
   readonly headers: Record<string, string>
   readonly query: Record<string, string | undefined>
-  readonly timing: TimingOptions
-  readonly ttlMs?: number
+  readonly timing: SimulationTiming
+  readonly timeToLiveMilliseconds?: number
 }
 
 export type PrepareExecutionPlanResult =
   | {
-      readonly ok: true
+      readonly succeeded: true
       readonly plan: SimulationPlan<unknown>
       readonly planId: string
       readonly protocol: string
-      readonly source: 'cassette' | 'synthetic'
+      readonly source: 'datasetRevision' | 'synthetic'
       readonly streaming: boolean
       readonly timing: SimulationPlanTiming
-      readonly expiresAtMs: number
+      readonly expiresTimeMilliseconds: number
     }
   | {
-      readonly ok: false
+      readonly succeeded: false
       readonly status: number
       readonly code: string
       readonly message: string
@@ -75,10 +76,10 @@ export type ExecutionPlanRequester = (
 export interface ExecutedSimulationPlan {
   readonly id: string
   readonly protocol: string
-  readonly source: 'cassette' | 'synthetic'
+  readonly source: 'datasetRevision' | 'synthetic'
   readonly streaming: boolean
   readonly timing: SimulationPlanTiming
-  readonly expiresAtMs: number
+  readonly expiresTimeMilliseconds: number
   readonly associationValid: boolean
   readonly immutablePlan: SimulationPlan<unknown>
 }
@@ -99,20 +100,20 @@ export interface ExecutedRequest {
   readonly requestBytes: number
   readonly responseBytes: number
   readonly statusCode: number | null
-  readonly ok: boolean
-  readonly latencyMs: number | null
+  readonly succeeded: boolean
+  readonly latencyMilliseconds: number | null
   readonly latencySource:
     | 'first_content'
     | 'first_chunk'
     | 'response_complete'
     | 'not_observed'
-  readonly totalDurationMs: number
-  readonly firstByteMs: number | null
-  readonly firstContentMs: number | null
-  readonly lastChunkMs: number | null
+  readonly totalDurationMilliseconds: number
+  readonly firstByteMilliseconds: number | null
+  readonly firstContentMilliseconds: number | null
+  readonly lastChunkMilliseconds: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number | null
-  readonly generationDurationMs: number | null
+  readonly generationDurationMilliseconds: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly plan: ExecutedSimulationPlan | null

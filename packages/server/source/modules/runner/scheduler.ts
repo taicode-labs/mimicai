@@ -4,8 +4,8 @@ import { defineService } from '@taicode/common-server'
 
 import { runnerService } from './service'
 
-const TICK_MS = 1000
-const CLEANUP_INTERVAL_MS = 3_600_000
+const TICK_MILLISECONDS = 1000
+const CLEANUP_INTERVAL_MILLISECONDS = 3_600_000
 
 export const schedulerService = defineService({
   name: 'scheduler',
@@ -29,8 +29,8 @@ export const schedulerService = defineService({
               console.error('[scheduler] failed to start task', { taskId: task.id, error })
               continue
             }
-            const next = task.mode === 'cron' && task.cron !== null
-              ? ctx.services.task.nextRunTime(task.cron)
+            const next = task.mode === 'cron' && task.cronExpression !== null
+              ? ctx.services.task.nextRunTime(task.cronExpression)
               : null
             await ctx.services.task.advanceScheduledTask(task.id, next)
           }
@@ -45,7 +45,7 @@ export const schedulerService = defineService({
         }
 
         if (Date.now() >= nextCleanupTime) {
-          nextCleanupTime = Date.now() + CLEANUP_INTERVAL_MS
+          nextCleanupTime = Date.now() + CLEANUP_INTERVAL_MILLISECONDS
           try {
             await ctx.services.monitor.cleanupExpired()
           } catch (error) {
@@ -62,7 +62,7 @@ export const schedulerService = defineService({
     return {
       async start() {
         await tick()
-        timer = setInterval(() => { void tick() }, TICK_MS)
+        timer = setInterval(() => { void tick() }, TICK_MILLISECONDS)
         timer.unref()
       },
       async stop() {

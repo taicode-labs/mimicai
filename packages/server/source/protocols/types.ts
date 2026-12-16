@@ -7,9 +7,12 @@ export const ProtocolIdSchema = z.string()
   .max(80)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, '协议 ID 只能包含小写字母、数字和连字符')
 
+export const GENERIC_PROTOCOL_ICON_KEY = 'generic'
+
 export const ProtocolDescriptorSchema = z.object({
   id: ProtocolIdSchema,
   title: z.string().min(1).max(120),
+  iconKey: z.string().trim().min(1).max(40),
   description: z.string().max(500).default(''),
   requestPaths: z.array(z.string().min(1).max(300)).default([]),
   endpointPathTemplate: z.string().min(1).max(300),
@@ -28,6 +31,8 @@ export const ProtocolDescriptorSchema = z.object({
 export interface ProtocolDescriptor {
   readonly id: string
   readonly title: string
+  /** 控制台可稳定解析的品牌图标键；未知品牌使用通用回退。 */
+  readonly iconKey: string
   readonly description: string
   readonly requestPaths: readonly string[]
   /** 单个请求的规范路径模板；动态协议可使用 `{model}` 占位符。 */

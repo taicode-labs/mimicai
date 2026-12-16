@@ -1,11 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
 import { resolveTiming } from '@helpers/timing'
-import type { TimingOptions, TimingResolution, Usage } from '@helpers/types'
-import type { CassetteService } from '@modules/cassette/service'
-import { cassetteService } from '@modules/cassette/service'
-import type { ProfileService } from '@modules/profile/service'
-import { profileService } from '@modules/profile/service'
+import type { SimulationTiming, TimingResolution, Usage } from '@helpers/types'
+import type { DatasetRevisionService } from '@modules/dataset-revision/service'
+import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   SimulationPlan,
   SimulationPlanRegistry,
@@ -17,6 +15,8 @@ import {
   createSimulationPlanRegistry,
   digestJson,
 } from '@modules/simulation'
+import type { TimingPresetService } from '@modules/timing-preset/service'
+import { timingPresetService } from '@modules/timing-preset/service'
 import { runtimeConfig } from '@root/configs'
 import {
   extractProtocolPlanId,
@@ -27,7 +27,7 @@ import {
   MIMICAI_GENERATION_SPEED_JITTER_HEADER,
   MIMICAI_LATENCY_HEADER,
   MIMICAI_LATENCY_JITTER_HEADER,
-  MIMICAI_PROFILE_HEADER,
+  MIMICAI_TIMING_PRESET_HEADER,
 } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
@@ -49,26 +49,26 @@ export interface ReplayBeginInput {
 
 export interface ReplayPrepareInput extends ReplayBeginInput {
   readonly planId: string
-  readonly specDigest: string
+  readonly specificationDigest: string
   readonly seed: string
-  readonly timing: TimingOptions
-  readonly ttlMs?: number
+  readonly timing: SimulationTiming
+  readonly timeToLiveMilliseconds?: number
 }
 
 export interface ReplayPrepareSuccess {
-  readonly ok: true
+  readonly succeeded: true
   readonly plan: SimulationPlan<ReplayPlanPayload>
   readonly planId: string
   readonly protocol: string
-  readonly source: 'cassette' | 'synthetic'
+  readonly source: 'datasetRevision' | 'synthetic'
   readonly streaming: boolean
   readonly model: string | null
   readonly timing: SimulationPlanTiming
-  readonly expiresAtMs: number
+  readonly expiresTimeMilliseconds: number
 }
 
 export interface ReplayPrepareFailure {
-  readonly ok: false
+  readonly succeeded: false
   readonly status: number
   readonly code: string
   readonly message: string
@@ -77,11 +77,11 @@ export interface ReplayPrepareFailure {
 export type ReplayPrepareResult = ReplayPrepareSuccess | ReplayPrepareFailure
 
 export interface ReplaySuccess {
-  readonly ok: true
+  readonly succeeded: true
   readonly requestId: string
   readonly path: string
   readonly protocol: string
-  readonly source: 'cassette' | 'synthetic'
+  readonly source: 'datasetRevision' | 'synthetic'
   readonly plan: ReplayPlan
   readonly streaming: boolean
   readonly model: string | null
@@ -90,7 +90,7 @@ export interface ReplaySuccess {
 }
 
 export interface ReplayFailure {
-  readonly ok: false
+  readonly succeeded: false
   readonly requestId: string
   readonly path: string
   readonly protocol: string | null
@@ -106,11 +106,11 @@ export interface ReplayFailure {
 export type ReplayBeginResult = ReplaySuccess | ReplayFailure
 
 interface ResolvedReplaySuccess {
-  readonly ok: true
+  readonly succeeded: true
   readonly requestId: string
   readonly path: string
   readonly protocol: string
-  readonly source: 'cassette' | 'synthetic'
+  readonly source: 'datasetRevision' | 'synthetic'
   readonly plan: ReplayPlan
   readonly timing: TimingResolution
   readonly usage: Usage | null
@@ -145,7 +145,7 @@ interface WithPlanHeadersInput {
 }
 
 interface ReplayServiceRuntime {
-  defaultLatencyMs: number
+  defaultLatencyMilliseconds: number
   defaultGenerationSpeed: number
   onMiss: 'error' | 'nearest'
   matchThreshold: number
@@ -154,12 +154,12 @@ interface ReplayServiceRuntime {
 interface ResolveReplayOptions {
   readonly requestId: string
   readonly seed: string | null
-  readonly timingOverrides?: TimingOptions
+  readonly timingOverrides?: SimulationTiming
 }
 
 interface CompletePlanInput {
   readonly planId: string
-  readonly ok: boolean
+  readonly succeeded: boolean
   readonly failureCode?: string
 }
 
@@ -201,7 +201,7 @@ function errorBody(code: string, message: string): string {
 
 function failure(input: ReplayFailureInput): ReplayFailure {
   return {
-    ok: false,
+    succeeded: false,
     requestId: input.requestId,
     path: input.path,
     protocol: input.protocol,
@@ -256,10 +256,10 @@ function requestBinding(input: ReplayBeginInput, protocol: string, streaming: bo
 
 function simulationTiming(resolved: ResolvedReplaySuccess): SimulationPlanTiming {
   return {
-    latencyMs: resolved.timing.latencyMs,
+    latencyMilliseconds: resolved.timing.latencyMilliseconds,
     generationSpeed: resolved.timing.generationSpeed,
-    generationDurationMs: resolved.timing.generationMs,
-    totalDurationMs: resolved.timing.totalMs,
+    generationDurationMilliseconds: resolved.timing.generationDurationMilliseconds,
+    totalDurationMilliseconds: resolved.timing.totalDurationMilliseconds,
     inputUnits: resolved.usage?.inputUnits ?? null,
     outputUnits: resolved.timing.outputUnits,
   }
@@ -279,7 +279,7 @@ function withPlanHeaders(plan: ReplayPlan, input: WithPlanHeadersInput): ReplayP
 function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>): ReplaySuccess {
   const payload = plan.payload
   return {
-    ok: true,
+    succeeded: true,
     requestId: payload.headers['x-mimicai-request-id'] ?? plan.id,
     path: input.path,
     protocol: payload.protocol,
@@ -292,17 +292,21 @@ function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<Repla
   }
 }
 
-export function createReplayService(runtime: ReplayServiceRuntime, cassettes: CassetteService, profiles: ProfileService) {
+export function createReplayService(runtime: ReplayServiceRuntime, datasets: DatasetRevisionService, timingPresets: TimingPresetService) {
   const cursors = new Map<string, number>()
   const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
 
   async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
     const { requestId, seed, timingOverrides } = options
-    const cassetteName = queryValue(input.query, 'cassette') ?? header(input.headers, 'x-mimicai-cassette')
-    const datasetRevisionId = queryValue(input.query, 'dataset_revision')
-      ?? header(input.headers, 'x-mimicai-dataset-revision')
-    const entryId = queryValue(input.query, 'entry') ?? header(input.headers, 'x-mimicai-entry')
-    const synthetic = isSyntheticRequest(input.headers) && cassetteName === undefined
+    const datasetName = queryValue(input.query, 'dataset_name')
+      ?? header(input.headers, 'x-mimicai-dataset')
+    const datasetRevisionId = queryValue(input.query, 'dataset_revision_id')
+      ?? header(input.headers, 'x-mimicai-dataset-revision-id')
+    const entryId = queryValue(input.query, 'entry_id')
+      ?? header(input.headers, 'x-mimicai-entry-id')
+    const synthetic = isSyntheticRequest(input.headers)
+      && datasetName === undefined
+      && datasetRevisionId === undefined
     const protocolHint = queryValue(input.query, 'protocol')
       ?? header(input.headers, 'x-mimicai-protocol')
       ?? inferProtocolFromPath(input.path)?.id
@@ -339,25 +343,28 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     })
     const model = observation.model
     const streaming = observation.streaming
-    const sessionId = queryValue(input.query, 'session') ?? observation.sessionId ?? undefined
+    const sessionId = queryValue(input.query, 'session_id') ?? observation.sessionId ?? undefined
 
-    const profileName = queryValue(input.query, 'profile') ?? header(input.headers, MIMICAI_PROFILE_HEADER)
-    const profile = profileName === undefined ? null : await profiles.find(profileName)
-    if (profileName !== undefined && profile === null) {
+    const timingPresetName = queryValue(input.query, 'timing_preset')
+      ?? header(input.headers, MIMICAI_TIMING_PRESET_HEADER)
+    const timingPreset = timingPresetName === undefined
+      ? null
+      : await timingPresets.find(timingPresetName)
+    if (timingPresetName !== undefined && timingPreset === null) {
       return failure({
         requestId,
         path: input.path,
         protocol: protocolHint,
         status: 404,
-        code: 'TIMING_PROFILE_NOT_FOUND',
-        message: `时延预设「${profileName}」不存在`,
+        code: 'TIMING_PRESET_NOT_FOUND',
+        message: `时延预设「${timingPresetName}」不存在`,
         model,
         streaming,
       })
     }
 
     const latencyOverride = nonNegativeNumber(
-      queryValue(input.query, 'latency_ms') ?? header(input.headers, MIMICAI_LATENCY_HEADER),
+      queryValue(input.query, 'latency_milliseconds') ?? header(input.headers, MIMICAI_LATENCY_HEADER),
     )
     const generationSpeedOverride = positiveNumber(
       queryValue(input.query, 'generation_speed') ?? header(input.headers, MIMICAI_GENERATION_SPEED_HEADER),
@@ -375,7 +382,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       && generationSpeedJitterOverride === undefined
       ? undefined
       : {
-          ...(latencyOverride === undefined ? {} : { latencyMs: latencyOverride }),
+          ...(latencyOverride === undefined ? {} : { latencyMilliseconds: latencyOverride }),
           ...(generationSpeedOverride === undefined ? {} : { generationSpeed: generationSpeedOverride }),
           ...(latencyJitterOverride === undefined ? {} : { latencyJitter: latencyJitterOverride }),
           ...(generationSpeedJitterOverride === undefined
@@ -396,16 +403,16 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
         ...(reply.stream === undefined ? {} : { stream: reply.stream }),
       })
       const timing = resolveTiming({
-        profile: profile === null ? null : {
-          name: profile.name,
-          latencyMs: profile.latencyMs,
-          generationSpeed: profile.generationSpeed,
-          latencyJitter: profile.latencyJitter,
-          generationSpeedJitter: profile.generationSpeedJitter,
+        timingPreset: timingPreset === null ? null : {
+          name: timingPreset.name,
+          latencyMilliseconds: timingPreset.latencyMilliseconds,
+          generationSpeed: timingPreset.generationSpeed,
+          latencyJitter: timingPreset.latencyJitter,
+          generationSpeedJitter: timingPreset.generationSpeedJitter,
         },
         overrides,
         defaults: {
-          latencyMs: runtime.defaultLatencyMs,
+          latencyMilliseconds: runtime.defaultLatencyMilliseconds,
           generationSpeed: runtime.defaultGenerationSpeed,
           latencyJitter: 0,
           generationSpeedJitter: 0,
@@ -428,7 +435,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
         timing,
       })
       return {
-        ok: true,
+        succeeded: true,
         requestId,
         path: input.path,
         protocol: protocolHint,
@@ -441,14 +448,14 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       }
     }
 
-    const sessionKey = `${datasetRevisionId ?? cassetteName ?? '*'}:${sessionId ?? ''}`
+    const sessionKey = `${datasetRevisionId ?? datasetName ?? '*'}:${sessionId ?? ''}`
     const cursor = cursors.get(sessionKey)
-    const match = cassettes.match(
+    const match = datasets.match(
       { method: input.method, path: input.path, body: input.body, headers: input.headers },
       {
         threshold: runtime.matchThreshold,
         onMiss: runtime.onMiss,
-        ...(cassetteName === undefined ? {} : { cassetteName }),
+        ...(datasetName === undefined ? {} : { datasetName }),
         ...(datasetRevisionId === undefined ? {} : { datasetRevisionId }),
         ...(entryId === undefined ? {} : { entryId }),
         ...(protocolHint === null ? {} : { protocol: protocolHint }),
@@ -473,17 +480,17 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     if (sessionId !== undefined) cursors.set(sessionKey, match.entry.sequence)
 
     const timing = resolveTiming({
-      profile: profile === null ? null : {
-        name: profile.name,
-        latencyMs: profile.latencyMs,
-        generationSpeed: profile.generationSpeed,
-        latencyJitter: profile.latencyJitter,
-        generationSpeedJitter: profile.generationSpeedJitter,
+      timingPreset: timingPreset === null ? null : {
+        name: timingPreset.name,
+        latencyMilliseconds: timingPreset.latencyMilliseconds,
+        generationSpeed: timingPreset.generationSpeed,
+        latencyJitter: timingPreset.latencyJitter,
+        generationSpeedJitter: timingPreset.generationSpeedJitter,
       },
       recorded: match.entry.timing,
       overrides,
       defaults: {
-        latencyMs: runtime.defaultLatencyMs,
+        latencyMilliseconds: runtime.defaultLatencyMilliseconds,
         generationSpeed: runtime.defaultGenerationSpeed,
         latencyJitter: 0,
         generationSpeedJitter: 0,
@@ -500,7 +507,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     let plan: ReplayPlan
     try {
       plan = buildReplayPlan({
-        source: { kind: 'cassette', entry: match.entry },
+        source: { kind: 'datasetRevision', entry: match.entry },
         requestId,
         stream: streaming,
         timing,
@@ -519,11 +526,11 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     }
 
     return {
-      ok: true,
+      succeeded: true,
       requestId,
       path: input.path,
       protocol: match.entry.protocol,
-      source: 'cassette',
+      source: 'datasetRevision',
       plan,
       timing,
       usage: match.entry.usage,
@@ -541,9 +548,9 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       seed: input.seed,
       timingOverrides: input.timing,
     })
-    if (!resolved.ok) {
+    if (!resolved.succeeded) {
       return {
-        ok: false,
+        succeeded: false,
         status: resolved.status,
         code: resolved.code,
         message: resolved.message,
@@ -561,16 +568,16 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     const timing = simulationTiming(resolved)
     const prepared = planRegistry.prepare<ReplayPlanPayload>({
       id: planId,
-      specDigest: input.specDigest,
+      specificationDigest: input.specificationDigest,
       binding: requestBinding(input, resolved.protocol, resolved.streaming),
       timing,
       payload,
       seed: input.seed,
-      ...(input.ttlMs === undefined ? {} : { ttlMs: input.ttlMs }),
+      ...(input.timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds: input.timeToLiveMilliseconds }),
     })
-    if (!prepared.ok) {
+    if (!prepared.succeeded) {
       return {
-        ok: false,
+        succeeded: false,
         status: 409,
         code: prepared.code,
         message: '模拟计划 ID 已存在',
@@ -578,7 +585,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
     }
 
     return {
-      ok: true,
+      succeeded: true,
       plan: prepared.plan,
       planId,
       protocol: resolved.protocol,
@@ -586,7 +593,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       streaming: resolved.streaming,
       model: resolved.model,
       timing,
-      expiresAtMs: prepared.plan.expiresAtMs,
+      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
     }
   }
 
@@ -612,7 +619,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
           planId,
           requestBinding(input, protocolHint, observation.streaming),
         )
-        if (!claimed.ok) {
+        if (!claimed.succeeded) {
           return planClaimFailure(input, {
             requestId: planId,
             protocol: protocolHint,
@@ -630,9 +637,9 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
       requestId,
       seed: null,
     })
-    if (!resolved.ok) return resolved
+    if (!resolved.succeeded) return resolved
     return {
-      ok: true,
+      succeeded: true,
       requestId: resolved.requestId,
       path: resolved.path,
       protocol: resolved.protocol,
@@ -648,8 +655,8 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
   function completePlan(input: CompletePlanInput): boolean {
     return planRegistry.complete({
       id: input.planId,
-      ok: input.ok,
-      completedAtMs: Date.now(),
+      succeeded: input.succeeded,
+      completedTimeMilliseconds: Date.now(),
       ...(input.failureCode === undefined ? {} : { failureCode: input.failureCode }),
     })
   }
@@ -671,10 +678,10 @@ export function createReplayService(runtime: ReplayServiceRuntime, cassettes: Ca
 
 export const replayService = defineService({
   name: 'replay',
-  uses: [runtimeConfig, cassetteService, profileService] as const,
+  uses: [runtimeConfig, datasetRevisionService, timingPresetService] as const,
   create: (ctx) => createReplayService(
     ctx.configs.runtime,
-    ctx.services.cassette,
-    ctx.services.profile,
+    ctx.services.datasetRevision,
+    ctx.services.timingPreset,
   ),
 })

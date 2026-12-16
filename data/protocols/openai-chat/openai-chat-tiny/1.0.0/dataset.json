@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "name": "openai-chat-tiny",
+  "title": "OpenAI Chat Completions · 极小请求与响应",
+  "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
+  "protocol": "openai-chat",
+  "version": "1.0.0",
+  "tags": [
+    "official",
+    "case",
+    "request-small",
+    "response-small"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "mimicai-demo",
+          "stream": true,
+          "messages": [
+            {
+              "role": "user",
+              "content": "Summarize the gateway replay requirements for tiny in one short paragraph."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-mimicai-tiny",
+          "object": "chat.completion",
+          "created": 1765660800,
+          "model": "mimicai-demo",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "MimicAI replay case openai-chat-tiny is ready."
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 14,
+            "completion_tokens": 8,
+            "total_tokens": 22
+          }
+        },
+        "stream": [
+          {
+            "data": "{\"id\":\"chatcmpl-mimicai-tiny\",\"object\":\"chat.completion.chunk\",\"created\":1765660800,\"model\":\"mimicai-demo\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"MimicAI replay case openai-chat-tiny is ready.\"},\"finish_reason\":null}]}"
+          },
+          {
+            "data": "{\"id\":\"chatcmpl-mimicai-tiny\",\"object\":\"chat.completion.chunk\",\"created\":1765660800,\"model\":\"mimicai-demo\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}"
+          },
+          {
+            "data": "{\"id\":\"chatcmpl-mimicai-tiny\",\"object\":\"chat.completion.chunk\",\"created\":1765660800,\"model\":\"mimicai-demo\",\"choices\":[],\"usage\":{\"prompt_tokens\":14,\"completion_tokens\":8,\"total_tokens\":22}}"
+          },
+          {
+            "data": "[DONE]"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 14,
+        "outputUnits": 8,
+        "totalUnits": 22
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 500
+      },
+      "tags": [
+        "official",
+        "tiny",
+        "request-small",
+        "response-small"
+      ]
+    }
+  ]
+}

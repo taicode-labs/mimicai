@@ -3,6 +3,7 @@ import {
   observationContextDigest,
 } from '@modules/execution'
 import type {
+  MeasurementIssue,
   ObservationAnalysisRow,
   ObservationContextFact,
   ObservationPlanFact,
@@ -15,62 +16,63 @@ import {
   experimentUnitKey,
   meanConfidenceInterval,
   summarizeObservationAnalysis,
+  withBaselineSamplePolicy,
 } from '@modules/measurement'
 import { describe, expect, it } from 'vitest'
 
 describe('monotonic measurement clock', () => {
   it('measures elapsed milliseconds when wall time moves backwards', () => {
-    let monotonicMs = 100
-    let epochMs = 1_700_000_000_000
+    let monotonicMilliseconds = 100
+    let epochMilliseconds = 1_700_000_000_000
     const clock = createAnchoredMonotonicClock({
-      monotonicNowMs: () => monotonicMs,
-      epochNowMs: () => epochMs,
+      monotonicNowMilliseconds: () => monotonicMilliseconds,
+      epochNowMilliseconds: () => epochMilliseconds,
     })
     const started = clock.now()
 
-    monotonicMs = 105
-    epochMs -= 60_000
+    monotonicMilliseconds = 105
+    epochMilliseconds -= 60_000
     const finished = clock.now()
     const elapsed = elapsedMonotonic(started, finished)
 
-    expect(elapsed).toEqual({ durationMs: 5, regressed: false })
-    expect(finished.epochMs - started.epochMs).toBe(5)
+    expect(elapsed).toEqual({ durationMilliseconds: 5, regressed: false })
+    expect(finished.epochMilliseconds - started.epochMilliseconds).toBe(5)
   })
 
   it('never lets a clock regression produce negative elapsed time', () => {
-    let monotonicMs = 100
+    let monotonicMilliseconds = 100
     const clock = createAnchoredMonotonicClock({
-      monotonicNowMs: () => monotonicMs,
-      epochNowMs: () => 1_700_000_000_000,
+      monotonicNowMilliseconds: () => monotonicMilliseconds,
+      epochNowMilliseconds: () => 1_700_000_000_000,
     })
     const first = clock.now()
-    monotonicMs = 99
+    monotonicMilliseconds = 99
     const regressedClockReading = clock.now()
     const rawRegression = elapsedMonotonic(
-      { monotonicMs: 2_000, epochMs: 2_000 },
-      { monotonicMs: 1_999, epochMs: 1_999 },
+      { monotonicMilliseconds: 2_000, epochMilliseconds: 2_000 },
+      { monotonicMilliseconds: 1_999, epochMilliseconds: 1_999 },
     )
 
     expect(regressedClockReading).toEqual(first)
-    expect(rawRegression).toEqual({ durationMs: 0, regressed: true })
+    expect(rawRegression).toEqual({ durationMilliseconds: 0, regressed: true })
   })
 })
 
 describe('signed gateway attribution', () => {
-  const baseline = [10, 12, 11].map((totalDurationMs, index) => ({
+  const baseline = [10, 12, 11].map((totalDurationMilliseconds, index) => ({
     id: `baseline-${index + 1}`,
-    ok: true,
-    totalDurationMs,
+    succeeded: true,
+    totalDurationMilliseconds,
     contextMatches: true,
   }))
 
   const formal = [
     {
       id: 'request-1',
-      ok: true,
+      succeeded: true,
       validPlan: true,
-      observedLatencyMs: 100,
-      plannedLatencyMs: 100,
+      observedLatencyMilliseconds: 100,
+      plannedLatencyMilliseconds: 100,
       observedGenerationSpeed: 120,
       plannedGenerationSpeed: 100,
       observedThroughputSpeed: 220,
@@ -78,10 +80,10 @@ describe('signed gateway attribution', () => {
     },
     {
       id: 'request-2',
-      ok: true,
+      succeeded: true,
       validPlan: true,
-      observedLatencyMs: 95,
-      plannedLatencyMs: 100,
+      observedLatencyMilliseconds: 95,
+      plannedLatencyMilliseconds: 100,
       observedGenerationSpeed: 110,
       plannedGenerationSpeed: 100,
       observedThroughputSpeed: 220,
@@ -89,10 +91,10 @@ describe('signed gateway attribution', () => {
     },
     {
       id: 'request-3',
-      ok: true,
+      succeeded: true,
       validPlan: true,
-      observedLatencyMs: 98,
-      plannedLatencyMs: 100,
+      observedLatencyMilliseconds: 98,
+      plannedLatencyMilliseconds: 100,
       observedGenerationSpeed: 115,
       plannedGenerationSpeed: 100,
       observedThroughputSpeed: 230,
@@ -105,16 +107,16 @@ describe('signed gateway attribution', () => {
       formal,
       baseline,
       requiredSpeedMetrics: ['generation', 'throughput'],
-      computedAt: '2026-12-15T00:00:00.000Z',
+      computedTime: '2026-12-15T00:00:00.000Z',
     })
 
     expect(result.validity).toBe('valid')
     expect(result.methodologyVersion).toBe('mimicai-attribution-v1')
     expect(result.gatewayLatency).not.toBeNull()
-    expect(result.gatewayLatency!.estimateMs).toBeLessThan(0)
-    expect(result.gatewayLatency!.lowerMs).toBeLessThan(result.gatewayLatency!.estimateMs)
-    expect(result.gatewayLatency!.upperMs).toBeGreaterThan(result.gatewayLatency!.estimateMs)
-    expect(result.gatewayLatency!.baselineDispersionMs).toBeCloseTo(1, 6)
+    expect(result.gatewayLatency!.estimateMilliseconds).toBeLessThan(0)
+    expect(result.gatewayLatency!.lowerMilliseconds).toBeLessThan(result.gatewayLatency!.estimateMilliseconds)
+    expect(result.gatewayLatency!.upperMilliseconds).toBeGreaterThan(result.gatewayLatency!.estimateMilliseconds)
+    expect(result.gatewayLatency!.baselineDispersionMilliseconds).toBeCloseTo(1, 6)
     expect(result.speedLoss.generation).not.toBeNull()
     expect(result.speedLoss.generation!.estimate).toBeCloseTo(-0.15, 6)
     expect(result.speedLoss.generation!.upper).toBeLessThan(0)
@@ -153,8 +155,8 @@ describe('signed gateway attribution', () => {
         ...baseline,
         {
           id: 'baseline-mismatch',
-          ok: true,
-          totalDurationMs: 1,
+          succeeded: true,
+          totalDurationMilliseconds: 1,
           contextMatches: false,
         },
       ],
@@ -166,7 +168,7 @@ describe('signed gateway attribution', () => {
     )
     expect(result.counts.baselineUsable).toBe(3)
     expect(result.gatewayLatency!.baselineSampleSize).toBe(3)
-    expect(result.gatewayLatency!.estimateMs).toBeLessThan(0)
+    expect(result.gatewayLatency!.estimateMilliseconds).toBeLessThan(0)
   })
 
   it('turns warning observations into degraded and error observations into invalid', () => {
@@ -192,6 +194,38 @@ describe('signed gateway attribution', () => {
     })
     expect(invalid.validity).toBe('invalid')
     expect(invalid.validityReasons[0]?.code).toBe('EVENT_LOOP_BLOCKED')
+  })
+
+  it('degrades explicitly low startup baseline configurations and keeps 100 samples valid', () => {
+    const samplesWithPolicy = (configuredSamples: number) => Array.from(
+      { length: configuredSamples },
+      (_, index) => withBaselineSamplePolicy({
+        id: `baseline-${configuredSamples}-${index}`,
+        succeeded: true,
+        totalDurationMilliseconds: 10 + (index % 3),
+        contextMatches: true,
+        issues: [],
+      }, configuredSamples),
+    )
+
+    const low = attributeMeasurement({
+      formal,
+      baseline: samplesWithPolicy(99),
+    })
+    expect(low.validity).toBe('degraded')
+    expect(low.validityReasons.map((reason) => reason.code))
+      .toContain('BASELINE_SAMPLE_SIZE_LOW')
+
+    const recommended = attributeMeasurement({
+      formal,
+      baseline: samplesWithPolicy(100),
+    })
+    expect(recommended.validity).toBe('valid')
+    expect(recommended.validityReasons).toEqual([])
+
+    expect(withBaselineSamplePolicy({ issues: [] as MeasurementIssue[] }, 1).issues.map((issue) => issue.code))
+      .toEqual(['BASELINE_SAMPLE_SIZE_LOW'])
+    expect(withBaselineSamplePolicy({ issues: [] }, 0).issues).toEqual([])
   })
 })
 
@@ -230,24 +264,24 @@ const simulationPlan: ObservationPlanFact = {
   streaming: true,
   associationValid: true,
   timing: {
-    latencyMs: 100,
+    latencyMilliseconds: 100,
     generationSpeed: 100,
-    generationDurationMs: 1000,
-    totalDurationMs: 1100,
+    generationDurationMilliseconds: 1000,
+    totalDurationMilliseconds: 1100,
     inputUnits: 100,
     outputUnits: 100,
   },
 }
 
-function baselineRow(id: string, totalDurationMs: number, context = experimentContext, ok = true): ObservationAnalysisRow {
+function baselineRow(id: string, totalDurationMilliseconds: number, context = experimentContext, succeeded = true): ObservationAnalysisRow {
   return {
     id,
     kind: 'baseline',
-    ok,
+    succeeded,
     protocol: context.protocol,
     streaming: context.streaming,
-    latencyMs: totalDurationMs,
-    totalDurationMs,
+    latencyMilliseconds: totalDurationMilliseconds,
+    totalDurationMilliseconds,
     generationSpeed: null,
     throughputSpeed: null,
     inputUnits: null,
@@ -258,15 +292,15 @@ function baselineRow(id: string, totalDurationMs: number, context = experimentCo
   }
 }
 
-function formalRow(id: string, latencyMs: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context = experimentContext, plan: ObservationPlanFact | null = simulationPlan): ObservationAnalysisRow {
+function formalRow(id: string, latencyMilliseconds: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context = experimentContext, plan: ObservationPlanFact | null = simulationPlan): ObservationAnalysisRow {
   return {
     id,
     kind: 'formal',
-    ok: true,
+    succeeded: true,
     protocol: context.protocol,
     streaming: context.streaming,
-    latencyMs,
-    totalDurationMs: 1200,
+    latencyMilliseconds,
+    totalDurationMilliseconds: 1200,
     generationSpeed: observedGenerationSpeed,
     throughputSpeed: observedThroughputSpeed,
     inputUnits: 100,
@@ -308,25 +342,25 @@ describe('observation attribution analysis', () => {
       formalRow('formal-3', 98, 115, 230, formalContext),
     ]
 
-    const analysis = analyzeObservations(rows, { computedAt: '2026-12-15T00:00:00.000Z' })
+    const analysis = analyzeObservations(rows, { computedTime: '2026-12-15T00:00:00.000Z' })
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
     expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v1')
-    expect(analysis.units[0]?.result.gatewayLatency?.estimateMs).toBeCloseTo(-40 / 3, 6)
-    expect(analysis.units[0]?.result.gatewayLatency?.baselineMeanMs).toBeCloseTo(11, 6)
-    expect(analysis.units[0]?.result.gatewayLatency?.baselineDispersionMs).toBeCloseTo(1, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds).toBeCloseTo(-40 / 3, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.baselineMeanMilliseconds).toBeCloseTo(11, 6)
+    expect(analysis.units[0]?.result.gatewayLatency?.baselineDispersionMilliseconds).toBeCloseTo(1, 6)
     expect(analysis.units[0]?.result.gatewayLatency?.baselineSampleSize).toBe(3)
     expect(analysis.units[0]?.result.speedLoss.generation?.estimate).toBeCloseTo(-0.15, 6)
     expect(analysis.units[0]?.result.speedLoss.throughput?.estimate).toBeCloseTo(-0.1166666667, 6)
     expect(analysis.observations.get('formal-1')).toMatchObject({
-      baselineMeanMs: 11,
-      gatewayLatencyMs: -11,
+      baselineMeanMilliseconds: 11,
+      gatewayLatencyMilliseconds: -11,
       planAssociationValid: true,
       validity: 'valid',
       methodologyVersion: 'mimicai-attribution-v1',
     })
-    expect(analysis.observations.get('formal-2')?.gatewayLatencyMs).toBeCloseTo(-16, 6)
+    expect(analysis.observations.get('formal-2')?.gatewayLatencyMilliseconds).toBeCloseTo(-16, 6)
     expect(analysis.observations.get('formal-3')?.generationSpeedLoss).toBeCloseTo(-0.15, 6)
     expect(analysis.observations.has('baseline-1')).toBe(false)
   })
@@ -345,7 +379,7 @@ describe('observation attribution analysis', () => {
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.observations.get('formal-1')?.gatewayLatencyMs).toBeCloseTo(-11, 6)
+    expect(analysis.observations.get('formal-1')?.gatewayLatencyMilliseconds).toBeCloseTo(-11, 6)
 
     const baselineExecution = createExecutedObservationContext({
       context: {
@@ -399,12 +433,12 @@ describe('observation attribution analysis', () => {
 
     expect(analysis.units).toHaveLength(3)
     const estimates = analysis.units
-      .map((unit) => unit.result.gatewayLatency?.estimateMs)
+      .map((unit) => unit.result.gatewayLatency?.estimateMilliseconds)
       .sort((left, right) => (left ?? 0) - (right ?? 0))
     expect(estimates).toEqual([0, 10, 10])
-    expect(analysis.observations.get('low-formal-1')?.gatewayLatencyMs).toBe(0)
-    expect(analysis.observations.get('high-formal-1')?.gatewayLatencyMs).toBe(10)
-    expect(analysis.observations.get('staged-formal-1')?.gatewayLatencyMs).toBe(10)
+    expect(analysis.observations.get('low-formal-1')?.gatewayLatencyMilliseconds).toBe(0)
+    expect(analysis.observations.get('high-formal-1')?.gatewayLatencyMilliseconds).toBe(10)
+    expect(analysis.observations.get('staged-formal-1')?.gatewayLatencyMilliseconds).toBe(10)
     expect(analysis.observations.get('high-formal-1')?.unitKey)
       .not.toBe(analysis.observations.get('staged-formal-1')?.unitKey)
   })
@@ -435,7 +469,7 @@ describe('observation attribution analysis', () => {
     )
     expect(analysis.observations.get('formal-mismatched')).toMatchObject({
       planAssociationValid: false,
-      gatewayLatencyMs: null,
+      gatewayLatencyMilliseconds: null,
       generationSpeedLoss: null,
       throughputSpeedLoss: null,
       validity: 'invalid',
@@ -453,7 +487,7 @@ describe('observation attribution analysis', () => {
     expect(missingPlanAnalysis.units[0]?.result.validity).toBe('invalid')
     expect(missingPlanAnalysis.units[0]?.result.validityReasons.map((reason) => reason.code))
       .toContain('PLAN_ASSOCIATION_INVALID')
-    expect(missingPlanAnalysis.observations.get('missing-formal-1')?.gatewayLatencyMs).toBeNull()
+    expect(missingPlanAnalysis.observations.get('missing-formal-1')?.gatewayLatencyMilliseconds).toBeNull()
   })
 
   it('marks insufficient or failed baselines as invalid without fabricating costs', () => {
@@ -469,8 +503,8 @@ describe('observation attribution analysis', () => {
       .toContain('INSUFFICIENT_BASELINE_SAMPLES')
     expect(insufficient.units[0]?.result.gatewayLatency?.baselineSampleSize).toBe(2)
     expect(insufficient.observations.get('formal-1')).toMatchObject({
-      baselineMeanMs: 10.5,
-      gatewayLatencyMs: null,
+      baselineMeanMilliseconds: 10.5,
+      gatewayLatencyMilliseconds: null,
       generationSpeedLoss: null,
       throughputSpeedLoss: null,
       validity: 'invalid',
@@ -520,7 +554,7 @@ describe('observation attribution analysis', () => {
       formalRow('formal-1', 100, 120, 220),
       formalRow('formal-2', 95, 110, 220),
       formalRow('formal-3', 98, 115, 230),
-    ], { computedAt: '2026-12-15T00:00:00.000Z' })
+    ], { computedTime: '2026-12-15T00:00:00.000Z' })
 
     const summary = summarizeObservationAnalysis(analysis)
 
@@ -529,9 +563,9 @@ describe('observation attribution analysis', () => {
     expect(summary.methodologyVersion).toBe('mimicai-attribution-v1')
     expect(summary.units).toHaveLength(1)
     expect(summary.gatewayLatency.sampleSize).toBe(3)
-    expect(summary.gatewayLatency.averageMs).toBeCloseTo(-40 / 3, 10)
-    expect(summary.gatewayLatency.p50Ms).toBe(-13)
-    expect(summary.gatewayLatency.p95Ms).toBe(-11)
+    expect(summary.gatewayLatency.averageMilliseconds).toBeCloseTo(-40 / 3, 10)
+    expect(summary.gatewayLatency.p50Milliseconds).toBe(-13)
+    expect(summary.gatewayLatency.p95Milliseconds).toBe(-11)
     expect(summary.generationSpeedLoss.sampleSize).toBe(3)
     expect(summary.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
     expect(summary.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
@@ -542,9 +576,9 @@ describe('observation attribution analysis', () => {
     expect(summary.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
     expect(summary.plan).toEqual({
       sampleSize: 3,
-      latencyAvgMs: 100,
-      generationSpeedAvg: 100,
-      throughputSpeedAvg: 200,
+      latencyAverageMilliseconds: 100,
+      generationSpeedAverage: 100,
+      throughputSpeedAverage: 200,
     })
   })
 
@@ -572,7 +606,7 @@ describe('observation attribution analysis', () => {
     expect(summary.validity).toBe('invalid')
     expect(summary.units).toHaveLength(2)
     expect(summary.gatewayLatency.sampleSize).toBe(3)
-    expect(summary.gatewayLatency.averageMs).toBeCloseTo(-40 / 3, 10)
+    expect(summary.gatewayLatency.averageMilliseconds).toBeCloseTo(-40 / 3, 10)
     expect(summary.generationSpeedLoss.sampleSize).toBe(3)
     expect(summary.throughputSpeedLoss.sampleSize).toBe(3)
     expect(summary.plan.sampleSize).toBe(3)
@@ -636,9 +670,9 @@ describe('observation attribution analysis', () => {
       methodologyVersion: null,
       gatewayLatency: {
         sampleSize: 0,
-        averageMs: null,
-        p50Ms: null,
-        p95Ms: null,
+        averageMilliseconds: null,
+        p50Milliseconds: null,
+        p95Milliseconds: null,
       },
     })
     expect(empty.validityReasons.map((reason) => reason.code)).toContain(
@@ -666,5 +700,57 @@ describe('observation attribution analysis', () => {
     expect(mixed.validityReasons.map((reason) => reason.code)).toContain(
       'MIXED_METHODOLOGY_VERSIONS',
     )
+  })
+
+  it('selects the highest valid turbo stage without hiding an invalid higher stage', () => {
+    const stableContext = {
+      ...experimentContext,
+      stage: 'turbo',
+      concurrency: 2,
+    }
+    const unstableContext = {
+      ...experimentContext,
+      stage: 'turbo',
+      concurrency: 4,
+    }
+    const analysis = analyzeObservations([
+      baselineRow('stable-baseline-1', 10, stableContext),
+      baselineRow('stable-baseline-2', 11, stableContext),
+      baselineRow('stable-baseline-3', 12, stableContext),
+      formalRow('stable-formal-1', 110, 100, 200, stableContext),
+      formalRow('stable-formal-2', 111, 100, 200, stableContext),
+      formalRow('stable-formal-3', 112, 100, 200, stableContext),
+      baselineRow('unstable-baseline-1', 10, unstableContext),
+      baselineRow('unstable-baseline-2', 11, unstableContext),
+      baselineRow('unstable-baseline-3', 12, unstableContext),
+      formalRow('unstable-formal-1', 140, 80, 160, unstableContext),
+    ])
+
+    const summary = summarizeObservationAnalysis(analysis)
+
+    expect(summary.validity).toBe('invalid')
+    expect(summary.conclusion).toMatchObject({
+      validity: 'valid',
+      overallValidity: 'invalid',
+      selection: 'highest_valid_concurrency',
+      primaryUnit: {
+        concurrency: 2,
+        validity: 'valid',
+      },
+      formal: {
+        total: 4,
+        successful: 4,
+        failed: 0,
+        usable: 3,
+      },
+      units: {
+        total: 2,
+        valid: 1,
+        degraded: 0,
+        invalid: 1,
+      },
+    })
+    expect(summary.conclusion.overallValidityReasons.map((reason) => reason.code))
+      .toContain('INSUFFICIENT_FORMAL_SAMPLES')
   })
 })

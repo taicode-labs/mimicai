@@ -6,9 +6,12 @@ import { summarizeJsonValue } from '@taicode/common-web/components/json-value-ta
 import { JsonView } from '@taicode/common-web/components/json-view/lazy'
 import { formatBytes } from '@taicode/common-base/format'
 
+import { ProtocolLogo } from '@root/base/protocol-logo'
+
 interface ProtocolReferenceProps {
   readonly protocol: string
   readonly label?: string | null
+  readonly iconKey?: string | null
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
@@ -17,6 +20,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
   const {
     protocol,
     label,
+    iconKey,
     description = 'AI 协议引用',
     fields = [],
   } = props
@@ -36,7 +40,10 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
         copyValue: protocol,
       }}
     >
-      <span className="min-w-0 truncate">{display}</span>
+      <span className="inline-flex min-w-0 items-center gap-1.5">
+        <ProtocolLogo iconKey={iconKey} className="size-3.5" />
+        <span className="min-w-0 truncate">{display}</span>
+      </span>
     </ReferenceTag>
   )
 }
@@ -49,22 +56,32 @@ interface GatewayProtocolsReferenceProps {
   readonly protocols?: readonly {
     readonly id: string
     readonly title: string
+    readonly iconKey: string
   }[]
 }
 
 export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps) {
-  const { endpoints } = props
-  const protocolById = new Map(
-    (props.protocols ?? []).map((protocol) => [protocol.id, protocol.title]),
+  const protocols = props.protocols ?? []
+  const protocolOrder = new Map(
+    protocols.map((protocol, index) => [protocol.id, index]),
   )
-  const names = endpoints.map((endpoint) => (
-    protocolById.get(endpoint.protocol) ?? endpoint.protocol
+  const protocolById = new Map(
+    protocols.map((protocol) => [protocol.id, protocol]),
+  )
+  const endpoints = [...props.endpoints].sort((left, right) => (
+    (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
+    - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
   ))
+  const names = endpoints.map((endpoint) => (
+    protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol
+  ))
+  const visible = endpoints.slice(0, 3)
 
   return (
     <ReferenceTag
       neutral
       truncate
+      aria-label={`${endpoints.length} 个协议入口`}
       detail={{
         title: '支持的协议',
         description: `${endpoints.length} 个协议的网关入口配置`,
@@ -74,16 +91,24 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
             {endpoints.map((endpoint) => (
               <div
                 key={endpoint.protocol}
-                className="min-w-0 rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) px-2.5 py-2"
+                className="flex min-w-0 items-start gap-2 rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) px-2.5 py-2"
               >
-                <div className="truncate text-ui-xs font-medium text-foreground">
-                  {protocolById.get(endpoint.protocol) ?? endpoint.protocol}
-                </div>
-                <div
-                  className="truncate font-mono text-ui-2xs text-muted-foreground"
-                  title={endpoint.baseUrl}
-                >
-                  {endpoint.baseUrl}
+                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md border border-(--cf-line) bg-background text-foreground">
+                  <ProtocolLogo
+                    iconKey={protocolById.get(endpoint.protocol)?.iconKey}
+                    className="size-3.5"
+                  />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-ui-xs font-medium text-foreground">
+                    {protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol}
+                  </div>
+                  <div
+                    className="truncate font-mono text-ui-2xs text-muted-foreground"
+                    title={endpoint.baseUrl}
+                  >
+                    {endpoint.baseUrl}
+                  </div>
                 </div>
               </div>
             ))}
@@ -93,20 +118,30 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
     >
       <span className="inline-flex min-w-0 items-center gap-1.5">
         <span className="sr-only">支持的协议：{names.join('、')}</span>
-        {names[0] === undefined ? (
+        {visible.length === 0 ? (
           <span className="text-ui-xs text-muted-foreground">未配置</span>
         ) : (
-          <span
-            className={`min-w-0 truncate text-ui-xs ${
-              names.length > 1 ? 'max-w-[7.5rem]' : 'max-w-full'
-            }`}
-          >
-            {names[0]}
+          <span className="flex items-center">
+            {visible.map((endpoint, index) => (
+              <span
+                key={endpoint.protocol}
+                className={[
+                  'grid size-6 place-items-center rounded-full border border-(--cf-line) bg-background text-foreground shadow-xs',
+                  index === 0 ? '' : '-ml-1.5',
+                ].join(' ')}
+                title={protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol}
+              >
+                <ProtocolLogo
+                  iconKey={protocolById.get(endpoint.protocol)?.iconKey}
+                  className="size-3.5"
+                />
+              </span>
+            ))}
           </span>
         )}
-        {names.length > 1 ? (
+        {endpoints.length > visible.length && visible.length > 0 ? (
           <span className="shrink-0 text-ui-2xs text-muted-foreground tabular-nums">
-            +{names.length - 1}
+            +{endpoints.length - visible.length}
           </span>
         ) : null}
       </span>
@@ -120,24 +155,35 @@ interface RequestDefinitionReferenceProps {
   readonly gatewayId?: string | null
   readonly protocol?: string
   readonly protocolTitle?: string | null
+  readonly model?: string
   readonly streaming: boolean
   readonly path: string
   readonly prompt: string | null
-  readonly cassetteName: string | null
+  readonly datasetRevisionName: string | null
+  readonly timingPresetName?: string | null
+  readonly loadLabel?: string
+  readonly baselineRequests?: number
+  readonly probeRequestsPerBatch?: number
+  readonly warmupRequests?: number
 }
 
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
-  const responseShort = props.streaming ? 'SSE' : 'JSON'
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
-  const cassetteLabel = props.cassetteName ?? '通用 Prompt'
+  const datasetRevisionLabel = props.datasetRevisionName ?? '通用 Prompt'
   const protocolDisplay = props.protocol === undefined
     ? null
     : props.protocolTitle ?? props.protocol
-  const title = `${protocolDisplay === null ? '' : `${protocolDisplay} · `}${cassetteLabel} · ${responseShort}`
+  const title = datasetRevisionLabel
   const requestDefinition = JSON.stringify({
+    model: props.model,
     stream: props.streaming,
     prompt: props.prompt,
-    cassette: props.cassetteName,
+    datasetRevision: props.datasetRevisionName,
+    timingPreset: props.timingPresetName,
+    load: props.loadLabel,
+    baselineRequests: props.baselineRequests,
+    probeRequestsPerBatch: props.probeRequestsPerBatch,
+    warmupRequests: props.warmupRequests,
   }, null, 2)
 
   return (
@@ -149,7 +195,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       className="max-w-full"
       detail={{
         title,
-        description: '当前监控使用的目标网关、协议、请求内容与响应参数',
+        description: '当前任务使用的目标网关、协议、请求内容与执行参数',
         widthClassName: 'w-96',
         fields: [
           ...(props.gatewayName === undefined
@@ -166,9 +212,27 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
                 { label: '协议', value: protocolDisplay },
                 { label: '协议标识', value: props.protocol, mono: true },
               ]),
+          ...(props.model === undefined
+            ? []
+            : [{ label: '模型', value: props.model, mono: true }]),
           { label: '请求路径', value: props.path, mono: true },
           { label: '响应方式', value: responseMode },
-          { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
+          { label: '测试数据', value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+          ...(props.timingPresetName === undefined
+            ? []
+            : [{ label: '时延预设', value: props.timingPresetName ?? '自定义节奏' }]),
+          ...(props.loadLabel === undefined
+            ? []
+            : [{ label: '执行负载', value: props.loadLabel }]),
+          ...(props.baselineRequests === undefined
+            ? []
+            : [{ label: '启动基线', value: `${props.baselineRequests} 次` }]),
+          ...(props.probeRequestsPerBatch === undefined
+            ? []
+            : [{ label: '每批穿插', value: `${props.probeRequestsPerBatch} 次` }]),
+          ...(props.warmupRequests === undefined
+            ? []
+            : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
         ],
         content: (
           <div>
@@ -180,18 +244,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
         ),
       }}
     >
-      {props.protocol === undefined ? (
-        <span className="truncate">
-          {`${cassetteLabel} · ${responseShort}`}
-        </span>
-      ) : (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
-          <span className="min-w-0 max-w-[45%] truncate text-ui-2xs text-muted-foreground">
-            {protocolDisplay}
-          </span>
-          <span className="min-w-0 truncate">{cassetteLabel}</span>
-        </span>
-      )}
+      <span className="min-w-0 truncate">{datasetRevisionLabel}</span>
     </ReferenceTag>
   )
 }
@@ -308,30 +361,34 @@ interface ExperimentReferenceProps {
   readonly protocolTitle?: string | null
   readonly path: string
   readonly streaming: boolean
-  readonly cassetteName: string | null
+  readonly datasetRevisionName: string | null
   readonly prompt: string | null
-  readonly profileName: string | null
+  readonly timingPresetName: string | null
   readonly concurrency: number
   readonly requestsPerStage: number
   readonly turbo?: boolean
   readonly baselineRequests?: number
+  readonly probeRequestsPerBatch?: number
   readonly warmupRequests?: number
 }
 
 export function ExperimentReference(props: ExperimentReferenceProps) {
   const protocolDisplay = props.protocolTitle ?? props.protocol
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
-  const cassetteLabel = props.cassetteName ?? '通用 Prompt'
-  const profileLabel = props.profileName ?? '自定义节奏'
+  const datasetRevisionLabel = props.datasetRevisionName ?? '通用 Prompt'
+  const timingPresetLabel = props.timingPresetName ?? '自定义节奏'
   const loadLabel = props.turbo === true
     ? `${props.concurrency} 起并发阶梯翻倍 · 每级 ${props.requestsPerStage} 次`
     : `${props.concurrency} 并发 · ${props.requestsPerStage} 次请求`
-  const title = `${protocolDisplay} · ${cassetteLabel}`
+  const title = `${protocolDisplay} · ${datasetRevisionLabel}`
   const requestDefinition = JSON.stringify({
     protocol: props.protocol,
     stream: props.streaming,
     prompt: props.prompt,
-    cassette: props.cassetteName,
+    datasetRevision: props.datasetRevisionName,
+    baselineRequests: props.baselineRequests,
+    probeRequestsPerBatch: props.probeRequestsPerBatch,
+    warmupRequests: props.warmupRequests,
   }, null, 2)
 
   return (
@@ -361,15 +418,18 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
           { label: '协议标识', value: props.protocol, mono: true },
           { label: '请求路径', value: props.path, mono: true },
           { label: '响应方式', value: responseMode },
-          { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
-          { label: '时延预设', value: profileLabel },
+          { label: '测试数据', value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+          { label: '时延预设', value: timingPresetLabel },
           { label: '执行负载', value: loadLabel },
           ...(props.warmupRequests === undefined
             ? []
             : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
           ...(props.baselineRequests === undefined
             ? []
-            : [{ label: '基础探测', value: `${props.baselineRequests} 次` }]),
+            : [{ label: '启动基线', value: `${props.baselineRequests} 次` }]),
+          ...(props.probeRequestsPerBatch === undefined
+            ? []
+            : [{ label: '每批穿插', value: `${props.probeRequestsPerBatch} 次` }]),
         ],
         content: (
           <div>
@@ -385,20 +445,20 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
         <span className="min-w-0 max-w-[45%] truncate text-ui-2xs text-muted-foreground">
           {protocolDisplay}
         </span>
-        <span className="min-w-0 truncate">{cassetteLabel}</span>
+        <span className="min-w-0 truncate">{datasetRevisionLabel}</span>
       </span>
     </ReferenceTag>
   )
 }
 
-interface CassetteReferenceProps {
+interface DatasetRevisionReferenceProps {
   readonly name: string
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
-export function CassetteReference(props: CassetteReferenceProps) {
-  const { name, description = '回放测试数据引用', fields = [] } = props
+export function DatasetRevisionReference(props: DatasetRevisionReferenceProps) {
+  const { name, description = '测试数据版本引用', fields = [] } = props
 
   return (
     <ReferenceTag
@@ -420,13 +480,13 @@ export function CassetteReference(props: CassetteReferenceProps) {
   )
 }
 
-interface ProfileReferenceProps {
+interface TimingPresetReferenceProps {
   readonly name: string
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
 }
 
-export function ProfileReference(props: ProfileReferenceProps) {
+export function TimingPresetReference(props: TimingPresetReferenceProps) {
   const { name, description = '时延预设引用', fields = [] } = props
 
   return (

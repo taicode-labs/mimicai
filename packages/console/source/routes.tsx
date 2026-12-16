@@ -8,10 +8,10 @@ import {
   MonitorDetailPage,
   MonitorsPage,
   OverviewPage,
-  ProfilesPage,
   ReportDetailPage,
   ReportsPage,
   TasksPage,
+  TimingPresetsPage,
 } from '@root/base/lazy-pages'
 import { ManageLayout } from '@root/base/layout/manage/layout'
 import {
@@ -19,9 +19,9 @@ import {
   gatewaysListSearch,
   monitorDetailSearch,
   monitorsListSearch,
-  profilesListSearch,
   reportsListSearch,
   tasksListSearch,
+  timingPresetsListSearch,
 } from '@root/base/route-search'
 import { mimicai } from '@root/services/mimicai'
 
@@ -115,10 +115,10 @@ export const routes = [
         component: DatasetsPage,
       }),
       defineRoute({
-        path: 'profiles',
+        path: 'timing-presets',
         title: '时延预设',
-        search: profilesListSearch,
-        component: ProfilesPage,
+        search: timingPresetsListSearch,
+        component: TimingPresetsPage,
       }),
     ],
   }),

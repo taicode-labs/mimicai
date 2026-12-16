@@ -57,16 +57,19 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     return tasks.tasks.filter((task) => {
       if (mode !== undefined && task.mode !== mode) return false
       if (needle === '') return true
-      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === task.protocol)?.title ?? ''
+      const specification = task.experimentSpecification
+      const endpoint = specification.gatewayEndpoint
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === endpoint.protocol)?.title ?? ''
       return [
         task.name,
         task.description ?? '',
-        task.gatewayName,
-        task.path,
-        task.protocol,
+        endpoint.gatewayName,
+        specification.resolvedPath,
+        endpoint.protocol,
         protocolTitle,
-        task.cassetteName ?? '',
-        task.timingProfileName ?? '',
+        specification.requestConfiguration.model,
+        specification.datasetRevision?.datasetName ?? '',
+        specification.measurementConfiguration.timingPresetName ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
   }, [keyword, mode, tasks.protocols, tasks.tasks])
@@ -249,8 +252,8 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         task={editing}
         template={template}
         gateways={gateways.gateways}
-        cassettes={tasks.cassettes}
-        profiles={tasks.profiles}
+        datasetRevisions={tasks.datasetRevisions}
+        timingPresets={tasks.timingPresets}
         protocols={tasks.protocols}
         saving={saving}
         onOpenChange={(open) => {

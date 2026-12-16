@@ -71,7 +71,7 @@ function parseDatasetFile(payload: unknown): Pick<ParsedDatasetFile, 'name' | 'd
       entries: payload.entries,
     }
   }
-  throw new Error('数据集文件必须是 cassette 对象（含 entries）或 entry 数组')
+  throw new Error('数据集文件必须是包含 entries 的对象，或直接提供 entry 数组')
 }
 
 function inferProtocol(entries: readonly unknown[], protocols: readonly DatasetProtocol[]): DatasetProtocol | undefined {
@@ -188,7 +188,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       open={open}
       onOpenChange={(next) => { if (!next) onOpenChange(false) }}
       title="上传测试数据"
-      description="导入后即可在测试任务中作为 Cassette 使用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。"
+      description="导入后会生成不可变数据集版本，可供测试任务引用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。"
       size="xl"
       bodyClassName="grid gap-4"
       loading={saving || parsing}
@@ -199,7 +199,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       <Alert variant="muted">
         <FileJsonIcon />
         <AlertDescription>
-          支持完整的 <code className="font-mono">{' { entries: [...] } '}</code> cassette 文件，或直接上传 entry 数组。
+          支持完整的 <code className="font-mono">{' { entries: [...] } '}</code> 数据集文件，或直接上传 entry 数组。
         </AlertDescription>
       </Alert>
 

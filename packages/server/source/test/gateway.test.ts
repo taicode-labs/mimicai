@@ -46,6 +46,7 @@ describe('encrypted gateway management', () => {
       apiKeySet: true,
       mimicaiBaseUrl: 'http://mimicai:8451',
       defaultModel: 'mimicai-demo',
+      lastUsedTime: null,
       endpoints: expect.arrayContaining([
         expect.objectContaining({ protocol: 'openai-chat', baseUrl: 'https://gateway.example.com' }),
       ]),
@@ -67,6 +68,18 @@ describe('encrypted gateway management', () => {
     expect(list.body).not.toContain(String(stored.apiKeyCiphertext))
     expect(list.json<{ data: { list: Array<Record<string, unknown>> } }>().data.list[0])
       .not.toHaveProperty('apiKeyCiphertext')
+
+    const usedTime = new Date('2026-12-16T08:30:00.000Z')
+    await testApp.services.gateway.markUsed(String(view.id), usedTime)
+    const usedList = await testApp.app.inject({
+      method: 'POST',
+      url: '/gateway/list',
+      payload: {},
+    })
+    expect(usedList.json<{
+      data: { list: Array<{ id: string; lastUsedTime: string | null }> }
+    }>().data.list.find((item) => item.id === view.id)?.lastUsedTime)
+      .toBe(usedTime.toISOString())
 
     const updated = await testApp.app.inject({
       method: 'POST',
@@ -121,8 +134,10 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'missing-gateway',
-        gatewayEndpointId: 'does-not-exist',
-        model: 'demo',
+        experimentSpecification: {
+          gatewayEndpointId: 'does-not-exist',
+          requestConfiguration: { model: 'demo' },
+        },
       },
     })
     expect(missing.statusCode).toBe(400)
@@ -133,8 +148,10 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'unsupported-protocol',
-        gatewayEndpointId: endpointId,
-        model: 'demo',
+        experimentSpecification: {
+          gatewayEndpointId: endpointId,
+          requestConfiguration: { model: 'demo' },
+        },
       },
     })
     expect(unsupported.statusCode).toBe(200)
@@ -144,17 +161,27 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'gateway-reference',
-        gatewayEndpointId: endpointId,
-        model: 'demo',
+        experimentSpecification: {
+          gatewayEndpointId: endpointId,
+          requestConfiguration: { model: 'demo' },
+        },
       },
     })
     expect(task.statusCode).toBe(200)
     expect(task.json<{
-      data: { gatewayEndpointId: string; gatewayId: string; gatewayName: string }
+      data: {
+        experimentSpecification: {
+          gatewayEndpoint: { id: string; gatewayId: string; gatewayName: string }
+        }
+      }
     }>().data).toMatchObject({
-      gatewayEndpointId: endpointId,
-      gatewayId,
-      gatewayName: 'OpenAI only',
+      experimentSpecification: {
+        gatewayEndpoint: {
+          id: endpointId,
+          gatewayId,
+          gatewayName: 'OpenAI only',
+        },
+      },
     })
 
     const removeEndpoint = await testApp.app.inject({
@@ -191,18 +218,18 @@ describe('encrypted gateway management', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json<{
       data: {
-        ok: boolean
-        mimicai: { ok: boolean; statusCode: number }
-        gateway: { ok: boolean; mimicaiDetected: boolean; statusCode: number }
+        succeeded: boolean
+        mimicai: { succeeded: boolean; statusCode: number }
+        gateway: { succeeded: boolean; mimicaiDetected: boolean; statusCode: number }
       }
     }>().data).toMatchObject({
-      ok: true,
+      succeeded: true,
       mimicai: {
-        ok: true,
+        succeeded: true,
         statusCode: 200,
       },
       gateway: {
-        ok: true,
+        succeeded: true,
         mimicaiDetected: true,
         statusCode: 200,
       },

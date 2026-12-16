@@ -1,35 +1,48 @@
 import { UserError } from '@errors'
+import type { RunRequestPhase, RunSummaryMetrics } from '@helpers/benchmark'
 import {
-  type RunRequestMetricRow,
-  type RunSummaryMetrics,
-  summarizeRunRequests,
-} from '@helpers/benchmark'
+  experimentSpecificationViewInclude,
+  experimentSpecificationViewOf,
+} from '@modules/experiment'
 import type {
   AttributedObservation,
   DurationDistribution,
-  ObservationAnalysis,
   ObservationAttributionUnit,
   RatioDistribution,
 } from '@modules/measurement'
-import { summarizeObservationAnalysis } from '@modules/measurement'
+import { AttributionConclusionSchema } from '@modules/measurement'
+import type { ObservationDetailsRow } from '@modules/observation'
 import {
   observationApiDetails,
+  observationDetailsInclude,
   refreshRunAnalysis,
 } from '@modules/observation'
-import { parseRunConfig } from '@modules/runner/config'
-import type { RunConfig, RunStatus, RunTrigger } from '@modules/runner/schema'
-import type { Observation, Prisma } from '@prisma/generated/client'
+import {
+  RunEnvironmentSchema,
+  type RunStatus,
+  type RunTrigger,
+  RunTurboOutcomeSchema,
+} from '@modules/runner/schema'
+import type { Prisma } from '@prisma/generated/client'
 import { getBuiltinProtocol } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
+import {
+  metricRowsByRun,
+  metricRowsForRuns,
+  refreshRunListProjection,
+  type RunListProjectionData,
+  summarizeRunMetrics,
+} from './projection'
 import type {
   QueryTestRunBody,
   RunExportBody,
+  TestRunBase,
   TestRunDetail,
+  TestRunListItem,
   TestRunRequestView,
-  TestRunView,
 } from './schema'
 
 export type ReportService = ReturnType<typeof createReportService>
@@ -37,22 +50,10 @@ export type ReportService = ReturnType<typeof createReportService>
 const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
 const WARMUP_PREVIEW_LIMIT = 100
-const PHASE_ORDER = { baseline: 0, warmup: 1, test: 2 } as const
-
-interface MetricSource {
-  readonly id: string
-  readonly protocol: string
-  readonly streaming: boolean
-  readonly ok: boolean
-  readonly latencyMs: number | null
-  readonly totalDurationMs: number
-  readonly inputUnits: number | null
-  readonly outputUnits: number | null
-  readonly generationSpeed: number | null
-  readonly throughputSpeed: number | null
-  readonly concurrency: number | null
-  readonly startedTime: Date
-  readonly finishedTime: Date
+const PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
+  baseline: 0,
+  warmup: 1,
+  formal: 2,
 }
 
 interface PhaseRow {
@@ -66,28 +67,23 @@ interface PhaseCounts {
   warmupRequestCount: number
 }
 
-interface RunViewSource {
-  id: string
-  taskId: string | null
-  taskName: string
-  trigger: RunTrigger
-  status: RunStatus
-  startedTime: Date | null
-  finishedTime: Date | null
-  environment: Prisma.JsonValue
-  errorMessage: string | null
-  createdTime: Date
-}
+const runViewInclude = {
+  experimentSpecification: {
+    include: experimentSpecificationViewInclude,
+  },
+} as const satisfies Prisma.ExperimentRunInclude
+
+type RunViewSource = Prisma.ExperimentRunGetPayload<{ include: typeof runViewInclude }>
 
 interface RequestSources {
-  readonly baseline: readonly Observation[]
-  readonly warmup: readonly Observation[]
-  readonly test: readonly Observation[]
+  readonly baseline: readonly ObservationDetailsRow[]
+  readonly warmup: readonly ObservationDetailsRow[]
+  readonly formal: readonly ObservationDetailsRow[]
 }
 
 type RunExportInput = RunExportBody & { readonly runId: string }
 
-function requestView(row: Observation, phase: 'baseline' | 'warmup' | 'test', attribution: AttributedObservation | null): TestRunRequestView {
+function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestView {
   if (row.runId === null) {
     throw new Error('Run report observation is missing runId')
   }
@@ -96,7 +92,7 @@ function requestView(row: Observation, phase: 'baseline' | 'warmup' | 'test', at
     runId: row.runId,
     phase,
     sequence: row.sequence,
-    offsetMs: row.offsetMs ?? 0,
+    offsetMilliseconds: row.timing?.offsetMilliseconds ?? 0,
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
     method: row.method,
@@ -107,51 +103,24 @@ function requestView(row: Observation, phase: 'baseline' | 'warmup' | 'test', at
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
-    ok: row.ok,
-    latencyMs: row.latencyMs,
-    totalDurationMs: row.totalDurationMs,
-    inputUnits: row.inputUnits,
-    outputUnits: row.outputUnits,
-    generationSpeed: row.generationSpeed,
-    throughputSpeed: row.throughputSpeed,
+    succeeded: row.succeeded,
+    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
+    inputUnits: row.usage?.inputUnits ?? null,
+    outputUnits: row.usage?.outputUnits ?? null,
+    generationSpeed: row.usage?.generationSpeed ?? null,
+    throughputSpeed: row.usage?.throughputSpeed ?? null,
     concurrency: row.concurrency,
     errorCode: row.errorCode,
-    attribution: phase === 'test' ? attribution : null,
+    attribution: phase === 'formal' ? attribution : null,
     details: observationApiDetails(row),
   }
-}
-
-function metricRowOf(row: MetricSource, phase: 'baseline' | 'warmup' | 'test'): RunRequestMetricRow {
-  return {
-    id: row.id,
-    phase,
-    protocol: row.protocol,
-    streaming: row.streaming,
-    ok: row.ok,
-    latencyMs: row.latencyMs,
-    totalDurationMs: row.totalDurationMs,
-    inputUnits: row.inputUnits,
-    outputUnits: row.outputUnits,
-    generationSpeed: row.generationSpeed,
-    throughputSpeed: row.throughputSpeed,
-    concurrency: row.concurrency,
-    startedTime: row.startedTime,
-    finishedTime: row.finishedTime,
-  }
-}
-
-function summarizeFor(config: RunConfig, rows: readonly RunRequestMetricRow[], analysis: ObservationAnalysis): RunSummaryMetrics {
-  return summarizeRunRequests(rows, {
-    turbo: config.turbo,
-    turboRequestsPerStage: config.requestsPerStage,
-    attribution: summarizeObservationAnalysis(analysis),
-  })
 }
 
 function phaseCounts(rows: readonly PhaseRow[]): PhaseCounts {
   const baselineRequestCount = rows.filter((row) => row.phase === 'baseline').length
   const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
-  const formalRequestCount = rows.filter((row) => row.phase === 'test').length
+  const formalRequestCount = rows.filter((row) => row.phase === 'formal').length
   return {
     requestCount: baselineRequestCount + warmupRequestCount + formalRequestCount,
     formalRequestCount,
@@ -190,9 +159,9 @@ function decimalMetric(value: number | null, suffix = ''): string {
 
 function durationDistributionText(distribution: DurationDistribution): string {
   return [
-    decimalMetric(distribution.averageMs, ' ms'),
-    decimalMetric(distribution.p50Ms, ' ms'),
-    decimalMetric(distribution.p95Ms, ' ms'),
+    decimalMetric(distribution.averageMilliseconds, ' ms'),
+    decimalMetric(distribution.p50Milliseconds, ' ms'),
+    decimalMetric(distribution.p95Milliseconds, ' ms'),
   ].join(' / ')
 }
 
@@ -207,16 +176,49 @@ function ratioDistributionText(distribution: RatioDistribution): string {
 function durationEstimateText(unit: ObservationAttributionUnit): string {
   const estimate = unit.result.gatewayLatency
   if (estimate === null) return '-'
-  const interval = estimate.lowerMs === null || estimate.upperMs === null
+  const interval = estimate.lowerMilliseconds === null || estimate.upperMilliseconds === null
     ? 'CI 不可用'
-    : `95% CI ${estimate.lowerMs.toFixed(2)} ~ ${estimate.upperMs.toFixed(2)} ms`
-  return `${estimate.estimateMs.toFixed(2)} ms（${interval}；正式 n=${estimate.sampleSize}，基线 n=${estimate.baselineSampleSize}）`
+    : `95% CI ${estimate.lowerMilliseconds.toFixed(2)} ~ ${estimate.upperMilliseconds.toFixed(2)} ms`
+  return `${estimate.estimateMilliseconds.toFixed(2)} ms（${interval}；正式 n=${estimate.sampleSize}，基线 n=${estimate.baselineSampleSize}）`
 }
 
 function validityLabel(value: ObservationAttributionUnit['result']['validity']): string {
   if (value === 'valid') return '有效'
   if (value === 'degraded') return '降级'
   return '无效'
+}
+
+function instrumentHealthLabel(unit: ObservationAttributionUnit): string {
+  if (unit.instrumentHealth.sampleCount === 0) return '未采样'
+  if (unit.instrumentHealth.validity === 'valid') return '正常'
+  if (unit.instrumentHealth.validity === 'degraded') return '降级'
+  return '失效'
+}
+
+function optionalMilliseconds(value: number | null): string {
+  return value === null ? '-' : `${value.toFixed(1)} ms`
+}
+
+function optionalPercent(value: number | null): string {
+  return value === null ? '-' : `${(value * 100).toFixed(1)}%`
+}
+
+function instrumentQueueText(unit: ObservationAttributionUnit): string {
+  const { queueDepth, queueCapacity, queueOverflowCount, queueDroppedCount } = unit.instrumentHealth.metrics
+  const depth = queueDepth === null
+    ? '-'
+    : queueCapacity === null
+      ? String(queueDepth)
+      : `${queueDepth}/${queueCapacity}`
+  const dropped = Math.max(queueOverflowCount, queueDroppedCount)
+  return dropped > 0 ? `${depth}（溢出 ${dropped}）` : depth
+}
+
+function instrumentHealthReasonsText(unit: ObservationAttributionUnit): string {
+  const reasons = unit.instrumentHealth.issues
+    .filter((reason) => reason.code.startsWith('INSTRUMENT_') || reason.code.startsWith('OBSERVATION_'))
+    .map((reason) => `${reason.severity}:${reason.code}${reason.message === undefined ? '' : `:${reason.message}`}`)
+  return reasons.length === 0 ? '-' : reasons.join('; ')
 }
 
 function unitContextText(unit: ObservationAttributionUnit): string {
@@ -279,11 +281,15 @@ function measurementOf(protocolId: string) {
   }
 }
 
-function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
-  const config = run.config
-  const gateway = `${config.gatewayName} (${config.gatewayBaseUrl})`
-  const measurement = measurementOf(config.protocol)
-  const latencyLabel = config.streaming
+function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
+  const environment = run.environment
+  const specification = run.experimentSpecification
+  const request = specification.requestConfiguration
+  const execution = specification.executionConfiguration
+  const measurementConfiguration = specification.measurementConfiguration
+  const gateway = `${environment.gatewayName} (${environment.gatewayBaseUrl})`
+  const measurement = measurementOf(environment.protocol)
+  const latencyLabel = request.streaming
     ? measurement.streamingLatencyLabel
     : measurement.latencyLabel
   const attribution = summary.attribution
@@ -310,17 +316,17 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '| 项目 | 值 |',
     '| --- | --- |',
     markdownRow('目标网关', gateway),
-    markdownRow('协议', config.protocol ?? '-'),
-    markdownRow('模型', config.model ?? '-'),
-    markdownRow('请求路径', config.path ?? '-'),
-    markdownRow('测试数据', config.cassetteName ?? '通用 Prompt'),
-    markdownRow('时延预设', config.timingProfileName ?? '自定义'),
+    markdownRow('协议', environment.protocol),
+    markdownRow('模型', request.model),
+    markdownRow('请求路径', specification.resolvedPath),
+    markdownRow('测试数据', specification.datasetRevision?.datasetName ?? '通用 Prompt'),
+    markdownRow('时延预设', measurementConfiguration.timingPresetName ?? '自定义'),
     markdownRow('计量单位', `${measurement.usageLabel} (${measurement.usageUnit})`),
-    markdownRow('负载模式', config.turbo === true ? 'Turbo 阶梯压测' : '固定并发'),
-    markdownRow(config.turbo ? '起始并发' : '并发', config.concurrency),
-    ...(config.turbo ? [markdownRow('每级请求数', config.requestsPerStage)] : []),
-    markdownRow('预热请求', config.warmupRequests),
-    markdownRow('响应方式', config.streaming ? 'SSE 流式' : 'JSON 非流式'),
+    markdownRow('负载模式', execution.turbo ? 'Turbo 阶梯压测' : '固定并发'),
+    markdownRow(execution.turbo ? '起始并发' : '并发', execution.concurrency),
+    ...(execution.turbo ? [markdownRow('每级请求数', execution.requestsPerStage)] : []),
+    markdownRow('预热请求', execution.warmupRequests),
+    markdownRow('响应方式', request.streaming ? 'SSE 流式' : 'JSON 非流式'),
     '',
     '## 网关归因',
     '',
@@ -337,7 +343,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     markdownRow('吞吐速度损失', ratioDistributionText(attribution.throughputSpeedLoss)),
     markdownRow(
       '实际计划均值',
-      `延迟 ${decimalMetric(attribution.plan.latencyAvgMs, ' ms')}，生成速度 ${decimalMetric(attribution.plan.generationSpeedAvg, planSpeedSuffix)}，吞吐速度 ${decimalMetric(attribution.plan.throughputSpeedAvg, planSpeedSuffix)}`,
+      `延迟 ${decimalMetric(attribution.plan.latencyAverageMilliseconds, ' ms')}，生成速度 ${decimalMetric(attribution.plan.generationSpeedAverage, planSpeedSuffix)}，吞吐速度 ${decimalMetric(attribution.plan.throughputSpeedAverage, planSpeedSuffix)}`,
     ),
     markdownRow('方法版本', attribution.methodologyVersion ?? '-'),
     '',
@@ -375,13 +381,46 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     )
   }
   lines.push(
+    '### 测量仪器健康',
+    '',
+    '| 实验单元 | 状态 | 样本数 | 事件循环 P95 | 定时漂移 | 观测队列 | 写入耗时 | CPU | 内存 | 原因 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...units.map((unit) => [
+      '|',
+      markdownCell(unit.key),
+      '|',
+      instrumentHealthLabel(unit),
+      '|',
+      unit.instrumentHealth.sampleCount,
+      '|',
+      optionalMilliseconds(unit.instrumentHealth.metrics.eventLoopDelayMilliseconds),
+      '|',
+      optionalMilliseconds(unit.instrumentHealth.metrics.timerDriftMilliseconds),
+      '|',
+      markdownCell(instrumentQueueText(unit)),
+      '|',
+      optionalMilliseconds(unit.instrumentHealth.metrics.writeLatencyMilliseconds),
+      '|',
+      optionalPercent(unit.instrumentHealth.metrics.cpuPercent),
+      '|',
+      optionalPercent(unit.instrumentHealth.metrics.memoryUsedRatio),
+      '|',
+      markdownCell(instrumentHealthReasonsText(unit)),
+      '|',
+    ].join(' ')),
+    '',
+    `- 健康策略版本：${units[0]?.instrumentHealth.policyVersion ?? '-'}`,
+    '- 仪器样本与实验单元按请求上下文或时间窗口匹配；事件循环、定时漂移、队列溢出或写入失败会降低归因可信度。',
+    '',
+  )
+  lines.push(
     '## 指标明细',
     '',
     '### 请求执行',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('执行耗时', metric(summary.durationMs, ' ms')),
+    markdownRow('执行耗时', metric(summary.durationMilliseconds, ' ms')),
     markdownRow('请求吞吐', metric(summary.requestsPerSecond, ' req/s')),
     markdownRow(`输入 ${measurement.usageLabel}`, summary.inputUnits),
     markdownRow(`输出 ${measurement.usageLabel}`, summary.outputUnits),
@@ -393,27 +432,27 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('平均延迟', metric(summary.latencyAvgMs, ' ms')),
-    markdownRow('P50', metric(summary.latencyP50Ms, ' ms')),
-    markdownRow('P90', metric(summary.latencyP90Ms, ' ms')),
-    markdownRow('P95', metric(summary.latencyP95Ms, ' ms')),
-    markdownRow('P99', metric(summary.latencyP99Ms, ' ms')),
-    markdownRow('最大值', metric(summary.latencyMaxMs, ' ms')),
+    markdownRow('平均延迟', metric(summary.latencyAverageMilliseconds, ' ms')),
+    markdownRow('P50', metric(summary.latencyP50Milliseconds, ' ms')),
+    markdownRow('P90', metric(summary.latencyP90Milliseconds, ' ms')),
+    markdownRow('P95', metric(summary.latencyP95Milliseconds, ' ms')),
+    markdownRow('P99', metric(summary.latencyP99Milliseconds, ' ms')),
+    markdownRow('最大值', metric(summary.latencyMaxMilliseconds, ' ms')),
     '',
     '### 基础探测与端到端耗时',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('基础探测 P50 / P95', `${metric(summary.baselineP50Ms)} / ${metric(summary.baselineP95Ms)} ms`),
+    markdownRow('基础探测 P50 / P95', `${metric(summary.baselineP50Milliseconds)} / ${metric(summary.baselineP95Milliseconds)} ms`),
     markdownRow('基础探测失败率', percentMetric(summary.baselineErrorRate)),
-    markdownRow('端到端总耗时 P50 / P95 / P99', `${metric(summary.totalDurationP50Ms)} / ${metric(summary.totalDurationP95Ms)} / ${metric(summary.totalDurationP99Ms)} ms`),
+    markdownRow('端到端总耗时 P50 / P95 / P99', `${metric(summary.totalDurationP50Milliseconds)} / ${metric(summary.totalDurationP95Milliseconds)} / ${metric(summary.totalDurationP99Milliseconds)} ms`),
     '',
     '### 生成速度与吞吐速度',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('生成速度平均 / P50', `${metric(summary.generationSpeedAvg)} / ${metric(summary.generationSpeedP50)} ${measurement.usageLabel}/s`),
-    markdownRow('吞吐速度平均 / P50', `${metric(summary.throughputSpeedAvg)} / ${metric(summary.throughputSpeedP50)} ${measurement.usageLabel}/s`),
+    markdownRow('生成速度平均 / P50', `${metric(summary.generationSpeedAverage)} / ${metric(summary.generationSpeedP50)} ${measurement.usageLabel}/s`),
+    markdownRow('吞吐速度平均 / P50', `${metric(summary.throughputSpeedAverage)} / ${metric(summary.throughputSpeedP50)} ${measurement.usageLabel}/s`),
   )
   if (summary.turbo !== null && summary.turbo.enabled) {
     lines.push(
@@ -431,7 +470,7 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
           : stage.failed > 0
             ? '有失败'
             : '正常'
-        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedAvg, ` ${measurement.usageLabel}/s`)} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
+        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedAverage, ` ${measurement.usageLabel}/s`)} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
       }),
       '',
     )
@@ -440,12 +479,12 @@ function createMarkdown(run: TestRunView, summary: RunSummaryMetrics): string {
     '## 计算口径',
     '',
     '```text',
-    'streaming plannedLatencyMs = plan.timing.latencyMs',
-    'nonStreaming plannedLatencyMs = plan.timing.totalDurationMs',
-    'gatewayLatencyMs = observedLatencyMs - plannedLatencyMs - baselineMeanMs',
+    'streaming plannedLatencyMilliseconds = plan.timing.latencyMilliseconds',
+    'nonStreaming plannedLatencyMilliseconds = plan.timing.totalDurationMilliseconds',
+    'gatewayLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - baselineMeanMilliseconds',
     'generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed',
     'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
-    'baselineMeanMs = mean(matching baseline totalDurationMs in the same experiment unit)',
+    'baselineMeanMilliseconds = mean(matching baseline totalDurationMilliseconds in the same experiment unit)',
     '```',
     '',
     '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与请求形状摘要分组；批次标识不参与分组。',
@@ -463,16 +502,16 @@ function csvAttributionValue(row: TestRunRequestView, key: string): unknown {
   switch (key) {
     case 'attributionUnitKey':
       return attribution?.unitKey
-    case 'plannedLatencyMs':
-      return attribution?.plannedLatencyMs
+    case 'plannedLatencyMilliseconds':
+      return attribution?.plannedLatencyMilliseconds
     case 'plannedGenerationSpeed':
       return attribution?.plannedGenerationSpeed
     case 'plannedThroughputSpeed':
       return attribution?.plannedThroughputSpeed
-    case 'comparisonBaselineMeanMs':
-      return attribution?.baselineMeanMs
-    case 'gatewayLatencyMs':
-      return attribution?.gatewayLatencyMs
+    case 'comparisonBaselineMeanMilliseconds':
+      return attribution?.baselineMeanMilliseconds
+    case 'gatewayLatencyMilliseconds':
+      return attribution?.gatewayLatencyMilliseconds
     case 'generationSpeedLoss':
       return attribution?.generationSpeedLoss
     case 'throughputSpeedLoss':
@@ -490,11 +529,50 @@ function csvAttributionValue(row: TestRunRequestView, key: string): unknown {
   }
 }
 
-function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): string {
+function csvInstrumentHealthValue(health: ObservationAttributionUnit['instrumentHealth'] | undefined, key: string): unknown {
+  if (health === undefined) return undefined
+  switch (key) {
+    case 'instrumentHealthValidity':
+      return health.sampleCount === 0 ? 'unobserved' : health.validity
+    case 'instrumentHealthSampleCount':
+      return health.sampleCount
+    case 'instrumentEventLoopP95Milliseconds':
+      return health.metrics.eventLoopDelayMilliseconds
+    case 'instrumentTimerDriftMilliseconds':
+      return health.metrics.timerDriftMilliseconds
+    case 'instrumentQueueDepth':
+      return health.metrics.queueDepth
+    case 'instrumentQueueCapacity':
+      return health.metrics.queueCapacity
+    case 'instrumentQueueOverflowCount':
+      return health.metrics.queueOverflowCount
+    case 'instrumentBufferOverflowCount':
+      return health.metrics.instrumentBufferOverflowCount
+    case 'instrumentBufferDroppedCount':
+      return health.metrics.instrumentBufferDroppedCount
+    case 'instrumentWriteLatencyMilliseconds':
+      return health.metrics.writeLatencyMilliseconds
+    case 'instrumentCpuPercent':
+      return health.metrics.cpuPercent
+    case 'instrumentMemoryUsedRatio':
+      return health.metrics.memoryUsedRatio
+    case 'instrumentHealthPolicyVersion':
+      return health.policyVersion
+    case 'instrumentHealthReasons':
+      return health.issues
+        .filter((issue) => issue.code.startsWith('INSTRUMENT_') || issue.code.startsWith('OBSERVATION_'))
+        .map((issue) => issue.code)
+        .join(';')
+    default:
+      return undefined
+  }
+}
+
+function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healthByUnit: ReadonlyMap<string, ObservationAttributionUnit['instrumentHealth']>): string {
   const headers = [
     'phase',
     'sequence',
-    'offsetMs',
+    'offsetMilliseconds',
     'startedTime',
     'finishedTime',
     'method',
@@ -506,25 +584,39 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): stri
     'requestBytes',
     'responseBytes',
     'statusCode',
-    'ok',
-    'latencyMs',
-    'totalDurationMs',
+    'succeeded',
+    'latencyMilliseconds',
+    'totalDurationMilliseconds',
     'inputUnits',
     'outputUnits',
     'generationSpeed',
     'throughputSpeed',
     'attributionUnitKey',
-    'plannedLatencyMs',
+    'plannedLatencyMilliseconds',
     'plannedGenerationSpeed',
     'plannedThroughputSpeed',
-    'comparisonBaselineMeanMs',
-    'gatewayLatencyMs',
+    'comparisonBaselineMeanMilliseconds',
+    'gatewayLatencyMilliseconds',
     'generationSpeedLoss',
     'throughputSpeedLoss',
     'planAssociationValid',
     'attributionValidity',
     'attributionValidityReasons',
     'methodologyVersion',
+    'instrumentHealthValidity',
+    'instrumentHealthSampleCount',
+    'instrumentEventLoopP95Milliseconds',
+    'instrumentTimerDriftMilliseconds',
+    'instrumentQueueDepth',
+    'instrumentQueueCapacity',
+    'instrumentQueueOverflowCount',
+    'instrumentBufferOverflowCount',
+    'instrumentBufferDroppedCount',
+    'instrumentWriteLatencyMilliseconds',
+    'instrumentCpuPercent',
+    'instrumentMemoryUsedRatio',
+    'instrumentHealthPolicyVersion',
+    'instrumentHealthReasons',
     'errorCode',
     'details',
     'usageUnit',
@@ -533,6 +625,11 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): stri
     headers.join(','),
     ...rows.map((row) => headers.map((key) => {
       if (key === 'usageUnit') return csvCell(usageUnit)
+      const health = row.attribution === null
+        ? undefined
+        : healthByUnit.get(row.attribution.unitKey)
+      const healthValue = csvInstrumentHealthValue(health, key)
+      if (healthValue !== undefined) return csvCell(healthValue)
       const attributionValue = csvAttributionValue(row, key)
       return csvCell(
         attributionValue === undefined
@@ -545,43 +642,6 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string): stri
 }
 
 export function createReportService(db: Database) {
-  async function metricRows(runIds: string[]): Promise<Map<string, RunRequestMetricRow[]>> {
-    if (runIds.length === 0) return new Map()
-    const observations = await db.observation.findMany({
-      where: { runId: { in: runIds } },
-      select: {
-        id: true,
-        runId: true,
-        phase: true,
-        protocol: true,
-        streaming: true,
-        ok: true,
-        latencyMs: true,
-        totalDurationMs: true,
-        inputUnits: true,
-        outputUnits: true,
-        generationSpeed: true,
-        throughputSpeed: true,
-        concurrency: true,
-        startedTime: true,
-        finishedTime: true,
-      },
-    })
-    const grouped = new Map<string, RunRequestMetricRow[]>()
-    for (const row of observations) {
-      if (row.runId === null) continue
-      const phase = row.phase === 'Baseline'
-        ? 'baseline'
-        : row.phase === 'Warmup'
-          ? 'warmup'
-          : 'test'
-      const list = grouped.get(row.runId) ?? []
-      list.push(metricRowOf(row, phase))
-      grouped.set(row.runId, list)
-    }
-    return grouped
-  }
-
   async function requestCounts(runIds: string[]): Promise<Map<string, PhaseCounts>> {
     if (runIds.length === 0) return new Map()
     const groups = await db.observation.groupBy({
@@ -608,18 +668,17 @@ export function createReportService(db: Database) {
     return result
   }
 
-  function viewOf(run: RunViewSource, config: RunConfig, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunView {
+  function viewOf(run: RunViewSource, environment: ReturnType<typeof RunEnvironmentSchema.parse>, experimentSpecification: ReturnType<typeof experimentSpecificationViewOf>, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunBase {
     return {
       id: run.id,
       taskId: run.taskId,
       taskName: run.taskName,
-      gatewayId: config.gatewayId,
-      gatewayName: config.gatewayName,
       trigger: run.trigger,
       status: run.status,
       startedTime: run.startedTime?.toISOString() ?? null,
       finishedTime: run.finishedTime?.toISOString() ?? null,
-      config,
+      environment,
+      experimentSpecification,
       summary,
       errorMessage: run.errorMessage,
       createdTime: run.createdTime.toISOString(),
@@ -629,14 +688,15 @@ export function createReportService(db: Database) {
 
   async function listRuns(
     options: QueryTestRunBody,
-  ): Promise<{ total: number; list: TestRunView[] }> {
+  ): Promise<{ total: number; list: TestRunListItem[] }> {
     const where: Prisma.ExperimentRunWhereInput = {
       ...(options.filter.taskId === undefined ? {} : { taskId: options.filter.taskId }),
       ...(options.filter.gatewayId === undefined
         ? {}
         : {
-            experimentSpec: {
-              gatewayEndpoint: { gatewayId: options.filter.gatewayId },
+            environment: {
+              path: ['gatewayId'],
+              equals: options.filter.gatewayId,
             },
           }),
       ...(options.filter.status === undefined ? {} : { status: options.filter.status }),
@@ -667,56 +727,98 @@ export function createReportService(db: Database) {
           environment: true,
           errorMessage: true,
           createdTime: true,
+          listProjection: true,
         },
       }),
     ])
-    const ids = runs.map((run) => run.id)
-    const [counts, groupedRows, analyses] = await Promise.all([
-      requestCounts(ids),
-      metricRows(ids),
-      Promise.all(ids.map((id) => refreshRunAnalysis(db, id))),
-    ])
-    const analysisByRun = new Map(ids.map((id, index) => [id, analyses[index]!]))
-    const list = runs.map((run) => {
-      const config = parseRunConfig(run.environment)
-      const rows = groupedRows.get(run.id) ?? []
-      const analysis = analysisByRun.get(run.id)
-      if (analysis === undefined) throw new Error(`Missing analysis for run ${run.id}`)
-      return viewOf(run, config, summarizeFor(config, rows, analysis), counts.get(run.id) ?? {
-        requestCount: 0,
-        formalRequestCount: 0,
-        baselineRequestCount: 0,
-        warmupRequestCount: 0,
-      })
+
+    const refreshIds = runs
+      .filter((run) => (
+        run.listProjection === null
+        || run.status === 'Pending'
+        || run.status === 'Running'
+      ))
+      .map((run) => run.id)
+    const refreshed = new Map<string, RunListProjectionData>()
+    await Promise.all(refreshIds.map(async (runId) => {
+      refreshed.set(runId, await refreshRunListProjection(db, runId))
+    }))
+
+    const list = runs.map((run): TestRunListItem => {
+      const environment = RunEnvironmentSchema.parse(run.environment)
+      const projection = refreshed.get(run.id) ?? (
+        run.listProjection === null
+          ? null
+          : {
+              conclusion: AttributionConclusionSchema.parse(run.listProjection.conclusion),
+              turbo: run.listProjection.turbo === null
+                ? null
+                : RunTurboOutcomeSchema.parse(run.listProjection.turbo),
+              requestCount: run.listProjection.requestCount,
+              formalRequestCount: run.listProjection.formalRequestCount,
+              baselineRequestCount: run.listProjection.baselineRequestCount,
+              warmupRequestCount: run.listProjection.warmupRequestCount,
+            }
+      )
+      if (projection === null) {
+        throw new Error(`Missing list projection for run ${run.id}`)
+      }
+      return {
+        id: run.id,
+        taskId: run.taskId,
+        taskName: run.taskName,
+        gatewayId: environment.gatewayId,
+        gatewayName: environment.gatewayName,
+        protocol: environment.protocol,
+        trigger: run.trigger,
+        status: run.status,
+        startedTime: run.startedTime?.toISOString() ?? null,
+        finishedTime: run.finishedTime?.toISOString() ?? null,
+        createdTime: run.createdTime.toISOString(),
+        errorMessage: run.errorMessage,
+        requestCount: projection.requestCount,
+        formalRequestCount: projection.formalRequestCount,
+        baselineRequestCount: projection.baselineRequestCount,
+        warmupRequestCount: projection.warmupRequestCount,
+        conclusion: projection.conclusion,
+        turbo: projection.turbo,
+      }
     })
     return { total, list }
   }
 
   async function requireRun(runId: string) {
-    const run = await db.experimentRun.findUnique({ where: { id: runId } })
+    const run = await db.experimentRun.findUnique({
+      where: { id: runId },
+      include: runViewInclude,
+    })
     if (run === null) throw new UserError('TEST_RUN_NOT_FOUND', { runId })
     return run
   }
 
   async function getRun(runId: string): Promise<TestRunDetail> {
     const run = await requireRun(runId)
-    const config = parseRunConfig(run.environment)
-    const [groupedMetrics, countsByRun, analysis, baseline, warmup, test] = await Promise.all([
-      metricRows([runId]),
+    const environment = RunEnvironmentSchema.parse(run.environment)
+    const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
+    const [groupedMetrics, countsByRun, analysis, baseline, warmup, formal] = await Promise.all([
+      metricRowsForRuns(db, [runId]),
       requestCounts([runId]),
       refreshRunAnalysis(db, runId),
       db.observation.findMany({
         where: { runId, phase: 'Baseline' },
+        include: observationDetailsInclude,
         orderBy: { sequence: 'asc' },
         take: BASELINE_PREVIEW_LIMIT,
       }),
       db.observation.findMany({
         where: { runId, phase: 'Warmup' },
+        include: observationDetailsInclude,
         orderBy: { sequence: 'desc' },
         take: WARMUP_PREVIEW_LIMIT,
       }),
       db.observation.findMany({
         where: { runId, phase: 'Formal' },
+        include: observationDetailsInclude,
         orderBy: { sequence: 'desc' },
         take: PREVIEW_LIMIT,
       }),
@@ -731,9 +833,9 @@ export function createReportService(db: Database) {
     const previewRows = [
       ...baseline.map((row) => requestView(row, 'baseline', null)),
       ...warmup.map((row) => requestView(row, 'warmup', null)),
-      ...test.map((row) => requestView(
+      ...formal.map((row) => requestView(
         row,
-        'test',
+        'formal',
         analysis.observations.get(row.id) ?? null,
       )),
     ]
@@ -743,7 +845,13 @@ export function createReportService(db: Database) {
         || left.sequence - right.sequence
       ))
     return {
-      ...viewOf(run, config, summarizeFor(config, metrics, analysis), counts),
+      ...viewOf(
+        run,
+        environment,
+        experimentSpecification,
+        summarizeRunMetrics(experimentSpecification.executionConfiguration, metrics, analysis),
+        counts,
+      ),
       requests: previewRows,
     }
   }
@@ -754,12 +862,13 @@ export function createReportService(db: Database) {
         runId,
         phase: { in: ['Baseline', 'Warmup', 'Formal'] },
       },
+      include: observationDetailsInclude,
       orderBy: { sequence: 'asc' },
     })
     return {
       baseline: rows.filter((row) => row.phase === 'Baseline'),
       warmup: rows.filter((row) => row.phase === 'Warmup'),
-      test: rows.filter((row) => row.phase === 'Formal'),
+      formal: rows.filter((row) => row.phase === 'Formal'),
     }
   }
 
@@ -769,33 +878,41 @@ export function createReportService(db: Database) {
     content: string
   }> {
     const run = await requireRun(body.runId)
-    const config = parseRunConfig(run.environment)
+    const environment = RunEnvironmentSchema.parse(run.environment)
+    const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
     const [sources, analysis] = await Promise.all([
       allRequestSources(body.runId),
       refreshRunAnalysis(db, body.runId),
     ])
-    const metrics = [
-      ...sources.baseline.map((row) => metricRowOf(row, 'baseline')),
-      ...sources.warmup.map((row) => metricRowOf(row, 'warmup')),
-      ...sources.test.map((row) => metricRowOf(row, 'test')),
-    ]
     const rows = [
       ...sources.baseline.map((row) => requestView(row, 'baseline', null)),
       ...sources.warmup.map((row) => requestView(row, 'warmup', null)),
-      ...sources.test.map((row) => requestView(
+      ...sources.formal.map((row) => requestView(
         row,
-        'test',
+        'formal',
         analysis.observations.get(row.id) ?? null,
       )),
     ]
-    const summary = summarizeFor(config, metrics, analysis)
-    const view = viewOf(run, config, summary, phaseCounts(rows))
+    const metrics = metricRowsByRun([
+      ...sources.baseline,
+      ...sources.warmup,
+      ...sources.formal,
+    ]).get(body.runId) ?? []
+    const summary = summarizeRunMetrics(experimentSpecification.executionConfiguration, metrics, analysis)
+    const view = viewOf(run, environment, experimentSpecification, summary, phaseCounts(rows))
     const suffix = run.id.slice(0, 8)
     if (body.format === 'csv') {
+      const healthByUnit = new Map(
+        analysis.units.map((unit) => [unit.key, unit.instrumentHealth]),
+      )
       return {
         filename: `mimicai-report-${suffix}.csv`,
         contentType: 'text/csv; charset=utf-8',
-        content: createCsv(rows, measurementOf(config.protocol).usageUnit),
+        content: createCsv(
+          rows,
+          measurementOf(environment.protocol).usageUnit,
+          healthByUnit,
+        ),
       }
     }
     return {

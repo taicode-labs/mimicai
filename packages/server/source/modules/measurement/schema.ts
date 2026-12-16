@@ -11,15 +11,15 @@ export const ValidityReasonSchema = MeasurementIssueSchema.extend({
 })
 
 export const DurationEstimateSchema = z.object({
-  estimateMs: z.number(),
-  lowerMs: z.number().nullable(),
-  upperMs: z.number().nullable(),
-  standardErrorMs: z.number().nullable(),
+  estimateMilliseconds: z.number(),
+  lowerMilliseconds: z.number().nullable(),
+  upperMilliseconds: z.number().nullable(),
+  standardErrorMilliseconds: z.number().nullable(),
   confidenceLevel: z.literal(0.95),
   sampleSize: z.number().int(),
   baselineSampleSize: z.number().int(),
-  baselineMeanMs: z.number().nullable(),
-  baselineDispersionMs: z.number().nullable(),
+  baselineMeanMilliseconds: z.number().nullable(),
+  baselineDispersionMilliseconds: z.number().nullable(),
   degreesOfFreedom: z.number().nullable(),
 })
 
@@ -33,21 +33,23 @@ export const RatioEstimateSchema = z.object({
   degreesOfFreedom: z.number().nullable(),
 })
 
+export const AttributionCountsSchema = z.object({
+  formalTotal: z.number().int(),
+  formalSuccessful: z.number().int(),
+  formalFailed: z.number().int(),
+  formalUsable: z.number().int(),
+  baselineTotal: z.number().int(),
+  baselineSuccessful: z.number().int(),
+  baselineFailed: z.number().int(),
+  baselineUsable: z.number().int(),
+})
+
 export const AttributionResultSchema = z.object({
   validity: z.enum(['valid', 'degraded', 'invalid']),
   validityReasons: z.array(ValidityReasonSchema).readonly(),
   methodologyVersion: z.string(),
-  computedAt: z.iso.datetime(),
-  counts: z.object({
-    formalTotal: z.number().int(),
-    formalSuccessful: z.number().int(),
-    formalFailed: z.number().int(),
-    formalUsable: z.number().int(),
-    baselineTotal: z.number().int(),
-    baselineSuccessful: z.number().int(),
-    baselineFailed: z.number().int(),
-    baselineUsable: z.number().int(),
-  }),
+  computedTime: z.iso.datetime(),
+  counts: AttributionCountsSchema,
   gatewayLatency: DurationEstimateSchema.nullable(),
   speedLoss: z.object({
     generation: RatioEstimateSchema.nullable(),
@@ -67,19 +69,43 @@ export const ExperimentUnitContextSchema = z.object({
   requestShapeDigest: z.string(),
 })
 
+export const InstrumentHealthMetricsSchema = z.object({
+  eventLoopDelayMilliseconds: z.number().nullable(),
+  timerDriftMilliseconds: z.number().nullable(),
+  writeLatencyMilliseconds: z.number().nullable(),
+  queueDepth: z.number().nullable(),
+  queueCapacity: z.number().nullable(),
+  queueOverflowCount: z.number().int(),
+  queueDroppedCount: z.number().int(),
+  writeFailureCount: z.number().int(),
+  instrumentBufferOverflowCount: z.number().int(),
+  instrumentBufferDroppedCount: z.number().int(),
+  memoryUsedRatio: z.number().nullable(),
+  cpuPercent: z.number().nullable(),
+})
+
+export const InstrumentHealthResultSchema = z.object({
+  policyVersion: z.string(),
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  issues: z.array(MeasurementIssueSchema).readonly(),
+  sampleCount: z.number().int(),
+  metrics: InstrumentHealthMetricsSchema,
+})
+
 export const ObservationAttributionUnitSchema = z.object({
   key: z.string(),
   context: ExperimentUnitContextSchema.nullable(),
   result: AttributionResultSchema,
+  instrumentHealth: InstrumentHealthResultSchema,
 })
 
 export const AttributedObservationSchema = z.object({
   unitKey: z.string(),
-  plannedLatencyMs: z.number().nullable(),
+  plannedLatencyMilliseconds: z.number().nullable(),
   plannedGenerationSpeed: z.number().nullable(),
   plannedThroughputSpeed: z.number().nullable(),
-  baselineMeanMs: z.number().nullable(),
-  gatewayLatencyMs: z.number().nullable(),
+  baselineMeanMilliseconds: z.number().nullable(),
+  gatewayLatencyMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
   planAssociationValid: z.boolean(),
@@ -90,9 +116,9 @@ export const AttributedObservationSchema = z.object({
 
 export const DurationDistributionSchema = z.object({
   sampleSize: z.number().int(),
-  averageMs: z.number().nullable(),
-  p50Ms: z.number().nullable(),
-  p95Ms: z.number().nullable(),
+  averageMilliseconds: z.number().nullable(),
+  p50Milliseconds: z.number().nullable(),
+  p95Milliseconds: z.number().nullable(),
 })
 
 export const RatioDistributionSchema = z.object({
@@ -104,9 +130,52 @@ export const RatioDistributionSchema = z.object({
 
 export const AttributionPlanSummarySchema = z.object({
   sampleSize: z.number().int(),
-  latencyAvgMs: z.number().nullable(),
-  generationSpeedAvg: z.number().nullable(),
-  throughputSpeedAvg: z.number().nullable(),
+  latencyAverageMilliseconds: z.number().nullable(),
+  generationSpeedAverage: z.number().nullable(),
+  throughputSpeedAverage: z.number().nullable(),
+})
+
+export const AttributionUnitSelectionSchema = z.enum([
+  'single_unit',
+  'highest_valid_concurrency',
+  'highest_degraded_concurrency',
+  'highest_invalid_concurrency',
+  'no_units',
+])
+
+export const AttributionPrimaryUnitSchema = z.object({
+  key: z.string(),
+  stage: z.string().nullable(),
+  concurrency: z.number().int().nullable(),
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  validityReasons: z.array(ValidityReasonSchema).readonly(),
+  counts: AttributionCountsSchema,
+  gatewayLatency: DurationEstimateSchema.nullable(),
+  generationSpeedLoss: RatioEstimateSchema.nullable(),
+  throughputSpeedLoss: RatioEstimateSchema.nullable(),
+})
+
+export const AttributionConclusionSchema = z.object({
+  validity: z.enum(['valid', 'degraded', 'invalid']),
+  validityReasons: z.array(ValidityReasonSchema).readonly(),
+  overallValidity: z.enum(['valid', 'degraded', 'invalid']),
+  overallValidityReasons: z.array(ValidityReasonSchema).readonly(),
+  methodologyVersion: z.string().nullable(),
+  selection: AttributionUnitSelectionSchema,
+  primaryUnit: AttributionPrimaryUnitSchema.nullable(),
+  formal: z.object({
+    total: z.number().int(),
+    successful: z.number().int(),
+    failed: z.number().int(),
+    usable: z.number().int(),
+    failureRate: z.number().nullable(),
+  }),
+  units: z.object({
+    total: z.number().int(),
+    valid: z.number().int(),
+    degraded: z.number().int(),
+    invalid: z.number().int(),
+  }),
 })
 
 export const AttributionSummarySchema = z.object({
@@ -114,6 +183,7 @@ export const AttributionSummarySchema = z.object({
   validityReasons: z.array(ValidityReasonSchema).readonly(),
   methodologyVersion: z.string().nullable(),
   units: z.array(ObservationAttributionUnitSchema).readonly(),
+  conclusion: AttributionConclusionSchema,
   gatewayLatency: DurationDistributionSchema,
   generationSpeedLoss: RatioDistributionSchema,
   throughputSpeedLoss: RatioDistributionSchema,

@@ -54,8 +54,8 @@ export function indexEntry(entry: ReplayEntry): IndexedEntry {
   if (adapter === null) {
     throw new SystemError(
       'UNKNOWN_ERROR',
-      { module: 'cassette', operation: 'indexEntry' },
-      `Cassette entry uses unregistered protocol: ${entry.protocol}`,
+      { module: 'dataset-revision', operation: 'indexEntry' },
+      `测试数据条目使用了未注册协议：${entry.protocol}`,
     )
   }
   const observation = adapter.inspectRequest({
@@ -84,7 +84,7 @@ export interface MatchRequest {
 export interface MatchOptions {
   readonly threshold: number
   readonly onMiss: 'error' | 'nearest'
-  readonly cassetteName?: string
+  readonly datasetName?: string
   readonly datasetRevisionId?: string
   readonly entryId?: string
   readonly protocol?: string
@@ -101,7 +101,7 @@ export interface MatchResult {
 /**
  * 选择回放条目。
  *
- * 优先级：显式 entryId > 指定 cassette 的 session 游标 > 内容相似度。
+ * 优先级：显式 entryId > 指定数据集的 session 游标 > 内容相似度。
  * 请求的模型、流式语义、文本、会话与路径变体全部由协议适配器解释；
  * 公共匹配器只负责排序和筛选。
  */
@@ -125,9 +125,9 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
     if (!candidate.paths.some((path) => variants.includes(path))) return false
     if (
       options.datasetRevisionId !== undefined
-      && candidate.entry.cassetteId !== options.datasetRevisionId
+      && candidate.entry.datasetRevisionId !== options.datasetRevisionId
     ) return false
-    if (options.cassetteName !== undefined && candidate.entry.cassetteName !== options.cassetteName) return false
+    if (options.datasetName !== undefined && candidate.entry.datasetName !== options.datasetName) return false
     if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
     if (observation.model !== null && candidate.model !== null && candidate.model !== observation.model) {
       return false
@@ -135,15 +135,15 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
     return true
   })
 
-  if (candidates.length === 0 && options.cassetteName !== undefined) {
+  if (candidates.length === 0 && options.datasetName !== undefined) {
     candidates = entries.filter((candidate) => {
       if (candidate.entry.request.method !== method) return false
       if (
         options.datasetRevisionId !== undefined
-        && candidate.entry.cassetteId !== options.datasetRevisionId
+        && candidate.entry.datasetRevisionId !== options.datasetRevisionId
       ) return false
       if (options.protocol !== undefined && candidate.entry.protocol !== options.protocol) return false
-      return candidate.entry.cassetteName === options.cassetteName
+      return candidate.entry.datasetName === options.datasetName
         && candidate.paths.some((path) => variants.includes(path))
     })
   }

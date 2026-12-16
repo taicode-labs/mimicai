@@ -28,6 +28,12 @@ describe('protocol registry', () => {
       'anthropic-messages',
       'google-gemini',
     ])
+    expect(listBuiltinProtocols().map((protocol) => protocol.iconKey)).toEqual([
+      'openai',
+      'openai',
+      'anthropic',
+      'google',
+    ])
     expect(getBuiltinProtocol('acme-completion')).toBeNull()
   })
 

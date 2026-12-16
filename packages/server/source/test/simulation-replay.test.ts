@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
-const CASSETTE_NAME = 'planned-replay-test'
+const DATASET_NAME = 'planned-replay-test'
 const REQUEST_PATH = '/v1/chat/completions'
 const REQUEST_BODY = {
   model: 'mimicai-planned-test',
@@ -13,8 +13,8 @@ const REQUEST_BODY = {
   messages: [{ role: 'user', content: 'plan this response' }],
 }
 
-const CASSETTE = {
-  name: CASSETTE_NAME,
+const DATASET = {
+  datasetName: DATASET_NAME,
   entries: [{
     sequence: 0,
     request: {
@@ -54,13 +54,13 @@ const CASSETTE = {
 }
 
 const QUERY = {
-  cassette: CASSETTE_NAME,
-  latency_ms: '999',
+  dataset_name: DATASET_NAME,
+  latency_milliseconds: '999',
   generation_speed: '1',
 } as const
 
 const TIMING = {
-  latencyMs: 35,
+  latencyMilliseconds: 35,
   generationSpeed: 80,
   latencyJitter: 0,
   generationSpeedJitter: 0,
@@ -80,8 +80,8 @@ describe('planned replay data plane', () => {
     await testApp.reset()
     const imported = await testApp.app.inject({
       method: 'POST',
-      url: '/cassette/import',
-      payload: { ...CASSETTE, replace: true },
+      url: '/dataset/revision/import',
+      payload: { ...DATASET, replace: true },
     })
     expect(imported.statusCode).toBe(200)
   })
@@ -90,10 +90,10 @@ describe('planned replay data plane', () => {
     await testApp.app.close()
   })
 
-  function prepare(planId: string, ttlMs?: number) {
+  function prepare(planId: string, timeToLiveMilliseconds?: number) {
     return testApp.services.replay.prepare({
       planId,
-      specDigest: digestJson({ task: 'planned-replay', planId }),
+      specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
       method: 'POST',
       path: REQUEST_PATH,
@@ -101,12 +101,12 @@ describe('planned replay data plane', () => {
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       query: QUERY,
       timing: TIMING,
-      ...(ttlMs === undefined ? {} : { ttlMs }),
+      ...(timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds }),
     })
   }
 
   async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, extraHeaders: Record<string, string> = {}) {
-    return await fetch(`${baseUrl}${REQUEST_PATH}?cassette=${CASSETTE_NAME}`, {
+    return await fetch(`${baseUrl}${REQUEST_PATH}?dataset_name=${DATASET_NAME}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -121,21 +121,21 @@ describe('planned replay data plane', () => {
   it('executes the immutable plan once without recomputing timing from request headers', async () => {
     const prepared = await prepare('plan-once')
     expect(prepared).toMatchObject({
-      ok: true,
+      succeeded: true,
       planId: 'plan-once',
       protocol: 'openai-chat',
-      source: 'cassette',
+      source: 'datasetRevision',
       streaming: true,
       timing: {
-        latencyMs: 35,
+        latencyMilliseconds: 35,
         generationSpeed: 80,
-        generationDurationMs: 50,
-        totalDurationMs: 85,
+        generationDurationMilliseconds: 50,
+        totalDurationMilliseconds: 85,
         inputUnits: 3,
         outputUnits: 4,
       },
     })
-    if (!prepared.ok) return
+    if (!prepared.succeeded) return
     expect(prepared.plan).toMatchObject({
       id: 'plan-once',
       seed: 'seed:plan-once',
@@ -147,7 +147,7 @@ describe('planned replay data plane', () => {
       },
       payload: {
         protocol: 'openai-chat',
-        source: 'cassette',
+        source: 'datasetRevision',
         streaming: true,
       },
     })
@@ -157,13 +157,13 @@ describe('planned replay data plane', () => {
     expect(testApp.services.replay.planStatus('plan-once')?.state).toBe('prepared')
 
     const response = await sendPlanned('plan-once', REQUEST_BODY, {
-      'x-mimicai-latency-ms': '999',
+      'x-mimicai-latency-milliseconds': '999',
       'x-mimicai-generation-speed': '1',
     })
     expect(response.status).toBe(200)
     expect(response.headers.get('x-mimicai-planned')).toBe('1')
     expect(response.headers.get('x-mimicai-plan-id')).toBe('plan-once')
-    expect(response.headers.get('x-mimicai-latency-ms')).toBe('35')
+    expect(response.headers.get('x-mimicai-latency-milliseconds')).toBe('35')
     expect(response.headers.get('x-mimicai-generation-speed')).toBe('80.000')
     expect(await response.text()).toContain('planned pong')
     expect(testApp.services.replay.planStatus('plan-once')).toMatchObject({
@@ -180,7 +180,7 @@ describe('planned replay data plane', () => {
 
   it('rejects a changed request without consuming a valid plan', async () => {
     const prepared = await prepare('plan-binding')
-    expect(prepared.ok).toBe(true)
+    expect(prepared.succeeded).toBe(true)
 
     const mismatched = await sendPlanned('plan-binding', {
       ...REQUEST_BODY,
@@ -200,7 +200,7 @@ describe('planned replay data plane', () => {
 
   it('returns an explicit error for an expired plan', async () => {
     const prepared = await prepare('plan-expired', 5)
-    expect(prepared.ok).toBe(true)
+    expect(prepared.succeeded).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 20))
 
     const response = await sendPlanned('plan-expired')
@@ -213,7 +213,7 @@ describe('planned replay data plane', () => {
 
   it('marks direct playback as uncalibrated when no plan is attached', async () => {
     const response = await fetch(
-      `${baseUrl}${REQUEST_PATH}?cassette=${CASSETTE_NAME}&latency_ms=1&generation_speed=1000`,
+      `${baseUrl}${REQUEST_PATH}?dataset_name=${DATASET_NAME}&latency_milliseconds=1&generation_speed=1000`,
       {
         method: 'POST',
         headers: {

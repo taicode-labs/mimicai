@@ -1,4 +1,4 @@
-import type { EntryTiming, TimingOptions, TimingResolution, Usage } from './types'
+import type { RecordedTiming, SimulationTiming, TimingResolution, Usage } from './types'
 import { estimateUnits } from './usage'
 
 function hashSeed(seed: string): number {
@@ -23,45 +23,45 @@ export function applyJitter(value: number, fraction: number, seed: string): numb
 }
 
 interface ResolveTimingInput {
-  profile?: (TimingOptions & { name: string }) | null
-  recorded?: EntryTiming | null
-  overrides?: Partial<TimingOptions>
-  defaults: TimingOptions
+  timingPreset?: (SimulationTiming & { name: string }) | null
+  recorded?: RecordedTiming | null
+  overrides?: Partial<SimulationTiming>
+  defaults: SimulationTiming
   usage: Usage | null
   fallbackText: string
   seed: string
 }
 
 export function resolveTiming(input: ResolveTimingInput): TimingResolution {
-  const base = input.profile ?? input.defaults
-  const latencyMs = input.overrides?.latencyMs
-    ?? input.profile?.latencyMs
-    ?? input.recorded?.latencyMs
-    ?? base.latencyMs
-  const generationSpeed = input.overrides?.generationSpeed ?? input.profile?.generationSpeed ?? base.generationSpeed
+  const base = input.timingPreset ?? input.defaults
+  const latencyMilliseconds = input.overrides?.latencyMilliseconds
+    ?? input.timingPreset?.latencyMilliseconds
+    ?? input.recorded?.latencyMilliseconds
+    ?? base.latencyMilliseconds
+  const generationSpeed = input.overrides?.generationSpeed ?? input.timingPreset?.generationSpeed ?? base.generationSpeed
   const latencyJitter = input.overrides?.latencyJitter ?? base.latencyJitter
   const generationSpeedJitter = input.overrides?.generationSpeedJitter ?? base.generationSpeedJitter
 
   const outputUnits = input.usage?.outputUnits ?? estimateUnits(input.fallbackText)
-  const effectiveLatency = applyJitter(latencyMs, latencyJitter, `${input.seed}:latency`)
+  const effectiveLatency = applyJitter(latencyMilliseconds, latencyJitter, `${input.seed}:latency`)
   const effectiveGenerationSpeed = Math.max(
     0.001,
     applyJitter(generationSpeed, generationSpeedJitter, `${input.seed}:generation-speed`),
   )
-  const generationMs = (outputUnits / effectiveGenerationSpeed) * 1000
+  const generationDurationMilliseconds = (outputUnits / effectiveGenerationSpeed) * 1000
 
   return {
-    latencyMs: effectiveLatency,
+    latencyMilliseconds: effectiveLatency,
     generationSpeed: effectiveGenerationSpeed,
     latencyJitter,
     generationSpeedJitter,
     source: input.overrides !== undefined
       ? 'override'
-      : input.profile === undefined || input.profile === null
+      : input.timingPreset === undefined || input.timingPreset === null
         ? 'defaults'
-        : input.profile.name,
+        : input.timingPreset.name,
     outputUnits,
-    generationMs,
-    totalMs: effectiveLatency + generationMs,
+    generationDurationMilliseconds,
+    totalDurationMilliseconds: effectiveLatency + generationDurationMilliseconds,
   }
 }

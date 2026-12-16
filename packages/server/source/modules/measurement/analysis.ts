@@ -1,10 +1,21 @@
 import { digestJson } from '@modules/simulation'
 
 import { attributeMeasurement } from './attribution'
+import {
+  DEFAULT_INSTRUMENT_HEALTH_POLICY,
+  evaluateInstrumentHealth,
+  type InstrumentHealthPolicy,
+  type InstrumentHealthResult,
+  type InstrumentHealthScope,
+  type InstrumentSampleFacts,
+  instrumentSamplesForScope,
+} from './instrument-health'
 import { average, percentile } from './statistics'
 import type {
+  AttributionConclusion,
   AttributionPlanSummary,
   AttributionResult,
+  AttributionUnitSelection,
   BaselineObservation,
   DurationDistribution,
   FormalObservation,
@@ -33,10 +44,10 @@ export interface ObservationContextFact extends ExperimentUnitContext {
 }
 
 export interface ObservationPlanTiming {
-  readonly latencyMs: number
+  readonly latencyMilliseconds: number
   readonly generationSpeed: number
-  readonly generationDurationMs: number
-  readonly totalDurationMs: number
+  readonly generationDurationMilliseconds: number
+  readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
   readonly outputUnits: number
 }
@@ -51,11 +62,11 @@ export interface ObservationPlanFact {
 export interface ObservationAnalysisRow {
   readonly id: string
   readonly kind: 'baseline' | 'formal'
-  readonly ok: boolean
+  readonly succeeded: boolean
   readonly protocol: string | null
   readonly streaming: boolean
-  readonly latencyMs: number | null
-  readonly totalDurationMs: number | null
+  readonly latencyMilliseconds: number | null
+  readonly totalDurationMilliseconds: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly inputUnits: number | null
@@ -63,15 +74,17 @@ export interface ObservationAnalysisRow {
   readonly context: ObservationContextFact | null
   readonly plan: ObservationPlanFact | null
   readonly issues: readonly MeasurementIssue[]
+  readonly startedTime?: Date
+  readonly finishedTime?: Date
 }
 
 export interface AttributedObservation {
   readonly unitKey: string
-  readonly plannedLatencyMs: number | null
+  readonly plannedLatencyMilliseconds: number | null
   readonly plannedGenerationSpeed: number | null
   readonly plannedThroughputSpeed: number | null
-  readonly baselineMeanMs: number | null
-  readonly gatewayLatencyMs: number | null
+  readonly baselineMeanMilliseconds: number | null
+  readonly gatewayLatencyMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
   readonly planAssociationValid: boolean
@@ -84,6 +97,7 @@ export interface ObservationAttributionUnit {
   readonly key: string
   readonly context: ExperimentUnitContext | null
   readonly result: AttributionResult
+  readonly instrumentHealth: InstrumentHealthResult
 }
 
 export interface AttributionSummary {
@@ -91,6 +105,7 @@ export interface AttributionSummary {
   readonly validityReasons: readonly ValidityReason[]
   readonly methodologyVersion: string | null
   readonly units: readonly ObservationAttributionUnit[]
+  readonly conclusion: AttributionConclusion
   readonly gatewayLatency: DurationDistribution
   readonly generationSpeedLoss: RatioDistribution
   readonly throughputSpeedLoss: RatioDistribution
@@ -105,7 +120,7 @@ export interface ObservationAnalysis {
 interface PreparedFormalObservation {
   readonly row: ObservationAnalysisRow
   readonly input: FormalObservation
-  readonly plannedLatencyMs: number | null
+  readonly plannedLatencyMilliseconds: number | null
   readonly plannedGenerationSpeed: number | null
   readonly plannedThroughputSpeed: number | null
   readonly planAssociationValid: boolean
@@ -119,7 +134,9 @@ interface AnalysisGroup {
 }
 
 interface AnalyzeObservationsOptions {
-  readonly computedAt?: string
+  readonly computedTime?: string
+  readonly instrumentSamples?: readonly InstrumentSampleFacts[]
+  readonly instrumentHealthPolicy?: InstrumentHealthPolicy
 }
 
 function issue(code: string, message: string): MeasurementIssue {
@@ -158,13 +175,40 @@ function plannedThroughput(plan: ObservationPlanFact): number | null {
   if (
     !plan.streaming
     || plan.timing.inputUnits === null
-    || plan.timing.generationDurationMs <= 0
+    || plan.timing.generationDurationMilliseconds <= 0
     || plan.timing.outputUnits <= 0
   ) {
     return null
   }
   return (plan.timing.inputUnits + plan.timing.outputUnits)
-    / (plan.timing.generationDurationMs / 1000)
+    / (plan.timing.generationDurationMilliseconds / 1000)
+}
+
+function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
+  let startedTimeMilliseconds: number | null = null
+  let finishedTimeMilliseconds: number | null = null
+  for (const row of [...group.baselineRows, ...group.formalRows]) {
+    if (row.startedTime !== undefined) {
+      const value = row.startedTime.getTime()
+      if (Number.isFinite(value)) {
+        startedTimeMilliseconds = startedTimeMilliseconds === null ? value : Math.min(startedTimeMilliseconds, value)
+      }
+    }
+    if (row.finishedTime !== undefined) {
+      const value = row.finishedTime.getTime()
+      if (Number.isFinite(value)) {
+        finishedTimeMilliseconds = finishedTimeMilliseconds === null ? value : Math.max(finishedTimeMilliseconds, value)
+      }
+    }
+  }
+  return {
+    unitKey: group.key,
+    stage: group.context?.stage ?? null,
+    concurrency: group.context?.concurrency ?? null,
+    connectionMode: group.context?.connectionMode ?? null,
+    startedTimeMilliseconds,
+    finishedTimeMilliseconds,
+  }
 }
 
 function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalObservation {
@@ -193,13 +237,13 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
     ))
   }
 
-  const plannedLatencyMs = plan === null
+  const plannedLatencyMilliseconds = plan === null
     ? null
     : plan.streaming
-      ? plan.timing.latencyMs
-      : plan.timing.totalDurationMs
+      ? plan.timing.latencyMilliseconds
+      : plan.timing.totalDurationMilliseconds
   const plannedGenerationSpeed = plan !== null && plan.streaming
-    && plan.timing.generationDurationMs > 0
+    && plan.timing.generationDurationMilliseconds > 0
     && plan.timing.outputUnits > 0
     ? plan.timing.generationSpeed
     : null
@@ -209,17 +253,17 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
     row,
     input: {
       id: row.id,
-      ok: row.ok,
+      succeeded: row.succeeded,
       validPlan,
-      observedLatencyMs: row.ok ? row.latencyMs : null,
-      plannedLatencyMs: validPlan ? plannedLatencyMs : null,
+      observedLatencyMilliseconds: row.succeeded ? row.latencyMilliseconds : null,
+      plannedLatencyMilliseconds: validPlan ? plannedLatencyMilliseconds : null,
       observedGenerationSpeed: row.streaming ? row.generationSpeed : null,
       plannedGenerationSpeed: validPlan ? plannedGenerationSpeed : null,
       observedThroughputSpeed: row.streaming ? row.throughputSpeed : null,
       plannedThroughputSpeed: validPlan ? plannedThroughputSpeed : null,
       issues,
     },
-    plannedLatencyMs,
+    plannedLatencyMilliseconds,
     plannedGenerationSpeed,
     plannedThroughputSpeed,
     planAssociationValid: validPlan,
@@ -250,24 +294,24 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
   if (row.kind !== 'formal') return null
 
   const prepared = prepareFormalObservation(row)
-  const baselineMeanMs = result.gatewayLatency?.baselineMeanMs ?? null
+  const baselineMeanMilliseconds = result.gatewayLatency?.baselineMeanMilliseconds ?? null
   const attributionUsable = result.validity !== 'invalid'
-  const observedLatencyMs = prepared.row.ok ? prepared.row.latencyMs : null
-  const gatewayLatencyMs = attributionUsable
+  const observedLatencyMilliseconds = prepared.row.succeeded ? prepared.row.latencyMilliseconds : null
+  const gatewayLatencyMilliseconds = attributionUsable
     && prepared.input.validPlan
-    && observedLatencyMs !== null
-    && prepared.plannedLatencyMs !== null
-    && baselineMeanMs !== null
-    ? observedLatencyMs - prepared.plannedLatencyMs - baselineMeanMs
+    && observedLatencyMilliseconds !== null
+    && prepared.plannedLatencyMilliseconds !== null
+    && baselineMeanMilliseconds !== null
+    ? observedLatencyMilliseconds - prepared.plannedLatencyMilliseconds - baselineMeanMilliseconds
     : null
 
   return {
     unitKey,
-    plannedLatencyMs: prepared.plannedLatencyMs,
+    plannedLatencyMilliseconds: prepared.plannedLatencyMilliseconds,
     plannedGenerationSpeed: prepared.plannedGenerationSpeed,
     plannedThroughputSpeed: prepared.plannedThroughputSpeed,
-    baselineMeanMs,
-    gatewayLatencyMs,
+    baselineMeanMilliseconds,
+    gatewayLatencyMilliseconds,
     generationSpeedLoss: attributionUsable && prepared.input.validPlan
       ? speedLoss(prepared.row.generationSpeed, prepared.plannedGenerationSpeed)
       : null,
@@ -311,6 +355,9 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
 
   const units: ObservationAttributionUnit[] = []
   const observations = new Map<string, AttributedObservation>()
+  const instrumentSamples = options.instrumentSamples ?? []
+  const instrumentHealthPolicy = options.instrumentHealthPolicy
+    ?? DEFAULT_INSTRUMENT_HEALTH_POLICY
 
   for (const group of groups.values()) {
     if (group.formalRows.length === 0) continue
@@ -318,9 +365,9 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
     const preparedFormal = group.formalRows.map(prepareFormalObservation)
     const baseline: BaselineObservation[] = group.baselineRows.map((row) => ({
       id: row.id,
-      ok: row.ok,
-      totalDurationMs: row.totalDurationMs !== null && Number.isFinite(row.totalDurationMs)
-        ? row.totalDurationMs
+      succeeded: row.succeeded,
+      totalDurationMilliseconds: row.totalDurationMilliseconds !== null && Number.isFinite(row.totalDurationMilliseconds)
+        ? row.totalDurationMilliseconds
         : null,
       contextMatches: row.context !== null,
       issues: row.issues,
@@ -332,16 +379,25 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
     if (preparedFormal.some((item) => item.input.validPlan && item.plannedThroughputSpeed !== null)) {
       requiredSpeedMetrics.push('throughput')
     }
+    const scopedInstrumentSamples = instrumentSamples.length === 0
+      ? []
+      : instrumentSamplesForScope(instrumentSamples, instrumentScopeOf(group))
+    const instrumentHealth = evaluateInstrumentHealth(
+      scopedInstrumentSamples,
+      instrumentHealthPolicy,
+    )
     const result = attributeMeasurement({
       formal: preparedFormal.map(({ input }) => input),
       baseline,
       requiredSpeedMetrics,
-      ...(options.computedAt === undefined ? {} : { computedAt: options.computedAt }),
+      instrumentIssues: instrumentHealth.issues,
+      ...(options.computedTime === undefined ? {} : { computedTime: options.computedTime }),
     })
     units.push({
       key: group.key,
       context: group.context,
       result,
+      instrumentHealth,
     })
 
     for (const row of group.formalRows) {
@@ -376,9 +432,9 @@ function durationDistribution(values: readonly (number | null)[]): DurationDistr
   const samples = numericValues(values)
   return {
     sampleSize: samples.length,
-    averageMs: average(samples),
-    p50Ms: percentile(samples, 0.5),
-    p95Ms: percentile(samples, 0.95),
+    averageMilliseconds: average(samples),
+    p50Milliseconds: percentile(samples, 0.5),
+    p95Milliseconds: percentile(samples, 0.95),
   }
 }
 
@@ -406,6 +462,104 @@ function deduplicatedReasons(reasons: readonly MeasurementIssue[]): ValidityReas
     || left.code.localeCompare(right.code)
     || left.message.localeCompare(right.message)
   ))
+}
+
+const UNIT_VALIDITY_RANK: Record<MeasurementValidity, number> = {
+  valid: 0,
+  degraded: 1,
+  invalid: 2,
+}
+
+/**
+ * 为列表、报告和导出选择一个确定性的主实验单元。
+ *
+ * 优先级：有效性 > 更高并发 > 稳定上下文键。null 并发排在具体并发之后。
+ */
+export function selectAttributionUnit(
+  units: readonly ObservationAttributionUnit[],
+): ObservationAttributionUnit | null {
+  if (units.length === 0) return null
+  return [...units].sort((left, right) => {
+    const validityOrder = UNIT_VALIDITY_RANK[left.result.validity]
+      - UNIT_VALIDITY_RANK[right.result.validity]
+    if (validityOrder !== 0) return validityOrder
+
+    const leftConcurrency = left.context?.concurrency ?? null
+    const rightConcurrency = right.context?.concurrency ?? null
+    if (leftConcurrency !== rightConcurrency) {
+      if (leftConcurrency === null) return 1
+      if (rightConcurrency === null) return -1
+      return rightConcurrency - leftConcurrency
+    }
+
+    const stageOrder = (left.context?.stage ?? '').localeCompare(right.context?.stage ?? '')
+    if (stageOrder !== 0) return stageOrder
+    return left.key.localeCompare(right.key)
+  })[0] ?? null
+}
+
+function selectionOf(units: readonly ObservationAttributionUnit[], primary: ObservationAttributionUnit | null): AttributionUnitSelection {
+  if (primary === null) return 'no_units'
+  if (units.length === 1) return 'single_unit'
+  if (primary.result.validity === 'valid') return 'highest_valid_concurrency'
+  if (primary.result.validity === 'degraded') return 'highest_degraded_concurrency'
+  return 'highest_invalid_concurrency'
+}
+
+function conclusionOf(analysis: ObservationAnalysis, validity: MeasurementValidity, validityReasons: readonly ValidityReason[], methodologyVersion: string | null): AttributionConclusion {
+  const primary = selectAttributionUnit(analysis.units)
+  const formalCounts = analysis.units.reduce((counts, unit) => ({
+    total: counts.total + unit.result.counts.formalTotal,
+    successful: counts.successful + unit.result.counts.formalSuccessful,
+    failed: counts.failed + unit.result.counts.formalFailed,
+    usable: counts.usable + (
+      unit.result.validity === 'invalid'
+        ? 0
+        : unit.result.counts.formalUsable
+    ),
+  }), {
+    total: 0,
+    successful: 0,
+    failed: 0,
+    usable: 0,
+  })
+  const unitCounts = analysis.units.reduce((counts, unit) => ({
+    total: counts.total + 1,
+    valid: counts.valid + (unit.result.validity === 'valid' ? 1 : 0),
+    degraded: counts.degraded + (unit.result.validity === 'degraded' ? 1 : 0),
+    invalid: counts.invalid + (unit.result.validity === 'invalid' ? 1 : 0),
+  }), {
+    total: 0,
+    valid: 0,
+    degraded: 0,
+    invalid: 0,
+  })
+  return {
+    validity: primary?.result.validity ?? 'invalid',
+    validityReasons: primary?.result.validityReasons ?? validityReasons,
+    overallValidity: validity,
+    overallValidityReasons: validityReasons,
+    methodologyVersion,
+    selection: selectionOf(analysis.units, primary),
+    primaryUnit: primary === null
+      ? null
+      : {
+          key: primary.key,
+          stage: primary.context?.stage ?? null,
+          concurrency: primary.context?.concurrency ?? null,
+          validity: primary.result.validity,
+          validityReasons: primary.result.validityReasons,
+          counts: primary.result.counts,
+          gatewayLatency: primary.result.gatewayLatency,
+          generationSpeedLoss: primary.result.speedLoss.generation,
+          throughputSpeedLoss: primary.result.speedLoss.throughput,
+        },
+    formal: {
+      ...formalCounts,
+      failureRate: formalCounts.total === 0 ? null : formalCounts.failed / formalCounts.total,
+    },
+    units: unitCounts,
+  }
 }
 
 /**
@@ -454,16 +608,18 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     : hasDegradedUnit || validityReasons.some((reason) => reason.severity === 'warning')
       ? 'degraded'
       : 'valid'
+  const methodologyVersion = methodologyVersions.length === 1
+    ? methodologyVersions[0] ?? null
+    : null
 
   return {
     validity,
     validityReasons,
-    methodologyVersion: methodologyVersions.length === 1
-      ? methodologyVersions[0] ?? null
-      : null,
+    methodologyVersion,
     units: analysis.units,
+    conclusion: conclusionOf(analysis, validity, validityReasons, methodologyVersion),
     gatewayLatency: durationDistribution(
-      comparableObservations.map((item) => item.gatewayLatencyMs),
+      comparableObservations.map((item) => item.gatewayLatencyMilliseconds),
     ),
     generationSpeedLoss: ratioDistribution(
       comparableObservations.map((item) => item.generationSpeedLoss),
@@ -473,13 +629,13 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     ),
     plan: {
       sampleSize: comparableObservations.length,
-      latencyAvgMs: average(numericValues(
-        comparableObservations.map((item) => item.plannedLatencyMs),
+      latencyAverageMilliseconds: average(numericValues(
+        comparableObservations.map((item) => item.plannedLatencyMilliseconds),
       )),
-      generationSpeedAvg: average(numericValues(
+      generationSpeedAverage: average(numericValues(
         comparableObservations.map((item) => item.plannedGenerationSpeed),
       )),
-      throughputSpeedAvg: average(numericValues(
+      throughputSpeedAverage: average(numericValues(
         comparableObservations.map((item) => item.plannedThroughputSpeed),
       )),
     },

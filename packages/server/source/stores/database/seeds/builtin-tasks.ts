@@ -1,11 +1,12 @@
 import {
-  ensureExperimentSpec,
-  pruneExperimentSpecLineage,
+  ensureExperimentSpecification,
+  pruneExperimentSpecificationLineage,
 } from '@modules/experiment/persistence'
+import { ExperimentSpecificationDefinitionSchema } from '@modules/experiment/schema'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
-import { BUILTIN_SELF_TEST_CASSETTE_ID } from './builtin-cassettes'
+import { BUILTIN_SELF_TEST_DATASET_NAME } from './builtin-dataset-revisions'
 import { BUILTIN_GATEWAY_ID } from './builtin-gateways'
 
 export const BUILTIN_SELF_TEST_TASK_ID = 'self-test'
@@ -14,11 +15,11 @@ const BUILTIN_SELF_TEST_LINEAGE_ID = 'builtin-self-test'
 export const builtInTasksSeed = defineStoreSeed<Database>({
   name: 'builtin-tasks',
   environments: ALL_SEED_ENVIRONMENTS,
-  deps: ['builtin-cassettes', 'builtin-gateways', 'timing-profiles'],
+  deps: ['builtin-dataset-revisions', 'builtin-gateways', 'timing-presets'],
   async load(db) {
-    const [revision, endpoint, profile] = await Promise.all([
+    const [revision, endpoint, timingPreset] = await Promise.all([
       db.datasetRevision.findFirstOrThrow({
-        where: { dataset: { name: BUILTIN_SELF_TEST_CASSETTE_ID } },
+        where: { dataset: { name: BUILTIN_SELF_TEST_DATASET_NAME } },
         orderBy: { revisionNumber: 'desc' },
       }),
       db.gatewayEndpoint.findUniqueOrThrow({
@@ -31,40 +32,49 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
       }),
       db.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
-    const experimentInput = {
+    const definition = ExperimentSpecificationDefinitionSchema.parse({
       gatewayEndpointId: endpoint.id,
-      model: 'mimicai-demo',
-      prompt: null,
       datasetRevisionId: revision.id,
-      timingPresetId: profile.id,
-      timingPresetName: profile.name,
-      streaming: true,
-      concurrency: 4,
-      turbo: false,
-      requestsPerStage: 20,
-      warmupRequests: 1,
-      timeoutMs: 120_000,
-      expectedLatencyMs: profile.latencyMs,
-      expectedLatencyJitter: profile.latencyJitter,
-      expectedGenerationSpeed: profile.generationSpeed,
-      expectedGenerationSpeedJitter: profile.generationSpeedJitter,
-      baselineRequests: 3,
-      connectionMode: 'shared-agent' as const,
-    }
+      requestConfiguration: {
+        model: 'mimicai-demo',
+        prompt: null,
+        streaming: true,
+      },
+      executionConfiguration: {
+        concurrency: 4,
+        turbo: false,
+        requestsPerStage: 20,
+        warmupRequests: 1,
+        timeoutMilliseconds: 120_000,
+        connectionMode: 'shared-agent' as const,
+      },
+      measurementConfiguration: {
+        timingPresetId: timingPreset.id,
+        timingPresetName: timingPreset.name,
+        expectedLatencyMilliseconds: timingPreset.latencyMilliseconds,
+        expectedLatencyJitter: timingPreset.latencyJitter,
+        expectedGenerationSpeed: timingPreset.generationSpeed,
+        expectedGenerationSpeedJitter: timingPreset.generationSpeedJitter,
+        baselineRequests: 100,
+        probeRequestsPerBatch: 1,
+      },
+    })
 
     await db.$transaction(async (tx) => {
-      const spec = await ensureExperimentSpec(tx, experimentInput, {
-        lineageId: BUILTIN_SELF_TEST_LINEAGE_ID,
-      })
+      const experimentSpecification = await ensureExperimentSpecification(
+        tx,
+        definition,
+        { lineageId: BUILTIN_SELF_TEST_LINEAGE_ID },
+      )
       await tx.testTask.upsert({
         where: { id: BUILTIN_SELF_TEST_TASK_ID },
         update: {
           name: 'MimicAI 自测',
           description: '使用真实 Agent 会话验证 MimicAI 数据面、基础延迟探测与完整报告链路，单次运行约 25 秒。',
-          experimentSpecId: spec.id,
+          experimentSpecificationId: experimentSpecification.id,
           builtIn: true,
           mode: 'manual',
-          cron: null,
+          cronExpression: null,
           enabled: true,
           nextRunTime: null,
         },
@@ -72,15 +82,15 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
           id: BUILTIN_SELF_TEST_TASK_ID,
           name: 'MimicAI 自测',
           description: '使用真实 Agent 会话验证 MimicAI 数据面、基础延迟探测与完整报告链路，单次运行约 25 秒。',
-          experimentSpecId: spec.id,
+          experimentSpecificationId: experimentSpecification.id,
           builtIn: true,
           mode: 'manual',
-          cron: null,
+          cronExpression: null,
           enabled: true,
           nextRunTime: null,
         },
       })
-      await pruneExperimentSpecLineage(tx, BUILTIN_SELF_TEST_LINEAGE_ID)
+      await pruneExperimentSpecificationLineage(tx, BUILTIN_SELF_TEST_LINEAGE_ID)
     })
   },
 })

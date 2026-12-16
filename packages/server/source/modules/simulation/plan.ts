@@ -36,16 +36,16 @@ function validateBinding(binding: SimulationRequestBinding): void {
 }
 
 function validateTiming(timing: SimulationPlanTiming): void {
-  assertFiniteNumber(timing.latencyMs, '模拟延迟')
+  assertFiniteNumber(timing.latencyMilliseconds, '模拟延迟')
   assertFiniteNumber(timing.generationSpeed, '模拟生成速度')
-  assertFiniteNumber(timing.generationDurationMs, '模拟生成时长')
-  assertFiniteNumber(timing.totalDurationMs, '模拟总时长')
+  assertFiniteNumber(timing.generationDurationMilliseconds, '模拟生成时长')
+  assertFiniteNumber(timing.totalDurationMilliseconds, '模拟总时长')
   assertFiniteNumber(timing.outputUnits, '输出单位')
   if (
-    timing.latencyMs < 0
+    timing.latencyMilliseconds < 0
     || timing.generationSpeed <= 0
-    || timing.generationDurationMs < 0
-    || timing.totalDurationMs < 0
+    || timing.generationDurationMilliseconds < 0
+    || timing.totalDurationMilliseconds < 0
     || timing.outputUnits < 0
   ) {
     throw new RangeError('模拟计划时间与输出单位必须是非负数，生成速度必须大于零')
@@ -86,13 +86,13 @@ export function createSimulationPlan<TPayload>(
   input: CreateSimulationPlanInput<TPayload>,
 ): SimulationPlan<TPayload> {
   assertNonEmptyString(input.id, '计划 ID')
-  assertSha256(input.specDigest, '运行规格摘要')
+  assertSha256(input.specificationDigest, '运行规格摘要')
   validateBinding(input.binding)
   validateTiming(input.timing)
   assertNonEmptyString(input.seed, '随机种子')
-  assertFiniteNumber(input.createdAtMs, '计划创建时间')
-  assertFiniteNumber(input.expiresAtMs, '计划过期时间')
-  if (input.expiresAtMs <= input.createdAtMs) {
+  assertFiniteNumber(input.createdTimeMilliseconds, '计划创建时间')
+  assertFiniteNumber(input.expiresTimeMilliseconds, '计划过期时间')
+  if (input.expiresTimeMilliseconds <= input.createdTimeMilliseconds) {
     throw new RangeError('计划过期时间必须晚于创建时间')
   }
 
@@ -102,13 +102,13 @@ export function createSimulationPlan<TPayload>(
   const content = {
     schemaVersion: 1 as const,
     id: input.id,
-    specDigest: input.specDigest,
+    specificationDigest: input.specificationDigest,
     binding: deepFreeze(structuredClone(input.binding)),
     timing: deepFreeze(structuredClone(input.timing)),
     payload: immutablePayload,
     seed: input.seed,
-    createdAtMs: input.createdAtMs,
-    expiresAtMs: input.expiresAtMs,
+    createdTimeMilliseconds: input.createdTimeMilliseconds,
+    expiresTimeMilliseconds: input.expiresTimeMilliseconds,
   }
   const integrity = computeIntegrity(content)
   return deepFreeze({ ...content, integrity })

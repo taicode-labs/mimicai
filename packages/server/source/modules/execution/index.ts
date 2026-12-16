@@ -8,6 +8,7 @@ export {
 export {
   executeBaselineRequest,
   executeFormalRequest,
+  executionRequestIdentity,
 } from './executor'
 export type {
   ConnectionMode,

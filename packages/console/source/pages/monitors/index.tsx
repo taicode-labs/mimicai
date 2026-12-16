@@ -61,20 +61,23 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
     return monitors.monitors.filter((monitor) => {
-      if (gatewayId !== undefined && monitor.gatewayId !== gatewayId) return false
+      const specification = monitor.experimentSpecification
+      const endpoint = specification.gatewayEndpoint
+      if (gatewayId !== undefined && endpoint.gatewayId !== gatewayId) return false
       if (status === 'enabled' && !monitor.enabled) return false
       if (status === 'disabled' && monitor.enabled) return false
       if (needle === '') return true
-      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === monitor.protocol)?.title ?? ''
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === endpoint.protocol)?.title ?? ''
       return [
         monitor.name,
         monitor.description ?? '',
-        monitor.gatewayName,
-        monitor.protocol,
+        endpoint.gatewayName,
+        endpoint.protocol,
         protocolTitle,
-        monitor.path,
-        monitor.cassetteName ?? '',
-        monitor.timingProfileName ?? '',
+        specification.resolvedPath,
+        specification.requestConfiguration.model,
+        specification.datasetRevision?.datasetName ?? '',
+        specification.measurementConfiguration.timingPresetName ?? '',
         monitor.lastErrorCode ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
@@ -279,8 +282,8 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
         open={formOpen}
         monitor={editing}
         gateways={gateways.gateways}
-        cassettes={tasks.cassettes}
-        profiles={tasks.profiles}
+        datasetRevisions={tasks.datasetRevisions}
+        timingPresets={tasks.timingPresets}
         protocols={tasks.protocols}
         saving={saving}
         onOpenChange={(open) => {

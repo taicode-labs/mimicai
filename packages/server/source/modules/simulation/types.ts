@@ -7,10 +7,10 @@ export interface SimulationRequestBinding {
 }
 
 export interface SimulationPlanTiming {
-  readonly latencyMs: number
+  readonly latencyMilliseconds: number
   readonly generationSpeed: number
-  readonly generationDurationMs: number
-  readonly totalDurationMs: number
+  readonly generationDurationMilliseconds: number
+  readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
   readonly outputUnits: number
 }
@@ -18,25 +18,25 @@ export interface SimulationPlanTiming {
 export interface SimulationPlan<TPayload = unknown> {
   readonly schemaVersion: 1
   readonly id: string
-  readonly specDigest: string
+  readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
   readonly payload: TPayload
   readonly seed: string
-  readonly createdAtMs: number
-  readonly expiresAtMs: number
+  readonly createdTimeMilliseconds: number
+  readonly expiresTimeMilliseconds: number
   readonly integrity: string
 }
 
 export interface CreateSimulationPlanInput<TPayload = unknown> {
   readonly id: string
-  readonly specDigest: string
+  readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
   readonly payload: TPayload
   readonly seed: string
-  readonly createdAtMs: number
-  readonly expiresAtMs: number
+  readonly createdTimeMilliseconds: number
+  readonly expiresTimeMilliseconds: number
 }
 
 export type SimulationPlanState =
@@ -49,21 +49,21 @@ export type SimulationPlanState =
 
 export interface PrepareSimulationPlanInput<TPayload = unknown> {
   readonly id: string
-  readonly specDigest: string
+  readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
   readonly payload: TPayload
   readonly seed: string
-  readonly ttlMs?: number
+  readonly timeToLiveMilliseconds?: number
 }
 
 export type SimulationPlanPrepareResult<TPayload = unknown> =
   | {
-      readonly ok: true
+      readonly succeeded: true
       readonly plan: SimulationPlan<TPayload>
     }
   | {
-      readonly ok: false
+      readonly succeeded: false
       readonly code: 'DUPLICATE_PLAN_ID'
     }
 
@@ -77,24 +77,24 @@ export type SimulationPlanClaimFailureCode =
 
 export type SimulationPlanClaimResult<TPayload = unknown> =
   | {
-      readonly ok: true
+      readonly succeeded: true
       readonly plan: SimulationPlan<TPayload>
-      readonly claimedAtMs: number
+      readonly claimedTimeMilliseconds: number
     }
   | {
-      readonly ok: false
+      readonly succeeded: false
       readonly code: SimulationPlanClaimFailureCode
     }
 
 export interface SimulationPlanStatus {
   readonly state: SimulationPlanState
-  readonly claimedAtMs: number | null
-  readonly completedAtMs: number | null
+  readonly claimedTimeMilliseconds: number | null
+  readonly completedTimeMilliseconds: number | null
   readonly failureCode: string | null
 }
 
 export interface SimulationPlanRegistryOptions {
-  readonly nowMs?: () => number
-  readonly defaultTtlMs?: number
-  readonly retentionMs?: number
+  readonly nowMilliseconds?: () => number
+  readonly defaultTimeToLiveMilliseconds?: number
+  readonly retentionMilliseconds?: number
 }

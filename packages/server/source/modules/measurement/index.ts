@@ -14,6 +14,7 @@ export {
   analyzeObservations,
   experimentUnitKey,
   projectObservationAttribution,
+  selectAttributionUnit,
   summarizeObservationAnalysis,
 } from './analysis'
 export {
@@ -21,19 +22,43 @@ export {
   DEFAULT_ATTRIBUTION_POLICY,
 } from './attribution'
 export {
+  baselineSampleSizeIssue,
+  RECOMMENDED_BASELINE_SAMPLES,
+  withBaselineSamplePolicy,
+} from './baseline-policy'
+export {
   createAnchoredMonotonicClock,
   createSystemMonotonicClock,
   elapsedMonotonic,
   epochMillisecondsToDate,
 } from './clock'
+export type {
+  InstrumentHealthMetrics,
+  InstrumentHealthPolicy,
+  InstrumentHealthResult,
+  InstrumentHealthScope,
+  InstrumentSampleFacts,
+} from './instrument-health'
+export {
+  DEFAULT_INSTRUMENT_HEALTH_POLICY,
+  evaluateInstrumentHealth,
+  instrumentSampleMatchesScope,
+  instrumentSamplesForScope,
+} from './instrument-health'
 export {
   AttributedObservationSchema,
+  AttributionConclusionSchema,
+  AttributionCountsSchema,
   AttributionPlanSummarySchema,
+  AttributionPrimaryUnitSchema,
   AttributionResultSchema,
   AttributionSummarySchema,
+  AttributionUnitSelectionSchema,
   DurationDistributionSchema,
   DurationEstimateSchema,
   ExperimentUnitContextSchema,
+  InstrumentHealthMetricsSchema,
+  InstrumentHealthResultSchema,
   MeasurementIssueSchema,
   ObservationAttributionUnitSchema,
   RatioDistributionSchema,
@@ -47,11 +72,16 @@ export {
   summarizeSamples,
 } from './statistics'
 export type {
+  AttributionConclusion,
   AttributionCounts,
+  AttributionFormalCounts,
   AttributionInput,
   AttributionPlanSummary,
   AttributionPolicy,
+  AttributionPrimaryUnit,
   AttributionResult,
+  AttributionUnitCounts,
+  AttributionUnitSelection,
   BaselineObservation,
   ClockAnchor,
   DurationDistribution,

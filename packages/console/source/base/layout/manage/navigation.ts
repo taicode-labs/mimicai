@@ -32,7 +32,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     items: [
       { title: '网关', url: '/gateways', icon: Network },
       { title: '测试数据', url: '/datasets', icon: Database },
-      { title: '时延预设', url: '/profiles', icon: Gauge },
+      { title: '时延预设', url: '/timing-presets', icon: Gauge },
     ],
   },
 ]

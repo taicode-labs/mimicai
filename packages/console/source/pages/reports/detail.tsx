@@ -72,6 +72,7 @@ import {
   ProtocolReference,
 } from '@root/base/reference'
 import {
+  formatCompactSpeed,
   formatOptionalDateTime,
   formatSpeed,
   isRunActive,
@@ -87,8 +88,8 @@ import { ReportTrends } from './widgets/report-trends'
 
 import type { RunSample, RunSummary, TestRunDetail } from '@root/services/mimicai'
 
-const POLL_INTERVAL_MS = 2_000
-const MIN_REFRESH_FEEDBACK_MS = 400
+const POLL_INTERVAL_MILLISECONDS = 2_000
+const MIN_REFRESH_FEEDBACK_MILLISECONDS = 400
 
 type UiTone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
@@ -134,7 +135,7 @@ function turboStopReasonLabel(reason: string | null): string {
 function formalFailureGroups(requests: readonly RunSample[]): FailureGroup[] {
   const counts = new Map<string, number>()
   for (const request of requests) {
-    if (request.phase !== 'test' || request.ok) continue
+    if (request.phase !== 'formal' || request.succeeded) continue
     const code = request.errorCode
       ?? (request.statusCode === null ? '未知错误' : `HTTP ${request.statusCode}`)
     counts.set(code, (counts.get(code) ?? 0) + 1)
@@ -219,6 +220,29 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
     }
   }
 
+  const instrumentReasons = summary.attribution.validityReasons.filter((reason) => (
+    reason.code.startsWith('INSTRUMENT_')
+    || reason.code.startsWith('OBSERVATION_')
+  ))
+  if (instrumentReasons.some((reason) => reason.severity === 'error')) {
+    return {
+      title: '测量环境异常，当前结论不可信',
+      summary: instrumentReasons
+        .map((reason) => reason.message)
+        .join('；'),
+      tone: 'danger',
+      icon: TriangleAlertIcon,
+    }
+  }
+  if (instrumentReasons.length > 0) {
+    return {
+      title: '测量环境已降级',
+      summary: `${instrumentReasons.map((reason) => reason.message).join('；')}。结果仍保留，但可信度已降低。`,
+      tone: 'warning',
+      icon: TriangleAlertIcon,
+    }
+  }
+
   if (summary.total === 0) {
     return {
       title: '没有正式样本',
@@ -229,15 +253,15 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
   }
 
   const evidence = [
-    summary.attribution.gatewayLatency.p50Ms === null
+    summary.attribution.gatewayLatency.p50Milliseconds === null
       ? null
-      : `网关额外延迟 P50 ${formatMs(summary.attribution.gatewayLatency.p50Ms)}`,
-    summary.generationSpeedAvg === null
+      : `网关额外延迟 P50 ${formatMs(summary.attribution.gatewayLatency.p50Milliseconds)}`,
+    summary.generationSpeedAverage === null
       ? null
-      : `生成速度 ${formatSpeed(summary.generationSpeedAvg, labels.speedUnit)}`,
-    summary.throughputSpeedAvg === null
+      : `生成速度 ${formatSpeed(summary.generationSpeedAverage, labels.speedUnit)}`,
+    summary.throughputSpeedAverage === null
       ? null
-      : `吞吐速度 ${formatSpeed(summary.throughputSpeedAvg, labels.speedUnit)}`,
+      : `吞吐速度 ${formatSpeed(summary.throughputSpeedAverage, labels.speedUnit)}`,
   ].filter((item): item is string => item !== null)
 
   return {
@@ -250,12 +274,16 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
   }
 }
 
-function displayMs(value: number | null): string {
+function displayMilliseconds(value: number | null): string {
   return value === null ? '—' : formatMs(value)
 }
 
 function displaySpeed(value: number | null, unit: string): string {
   return value === null ? '—' : formatSpeed(value, unit)
+}
+
+function displayCompactSpeed(value: number | null, unit: string): string {
+  return value === null ? '—' : formatCompactSpeed(value, unit)
 }
 
 function displayPercent(value: number | null): string {
@@ -306,6 +334,8 @@ interface ReportHeroProps {
 
 function ReportHero(props: ReportHeroProps) {
   const { detail } = props
+  const { environment, experimentSpecification: specification } = detail
+  const { executionConfiguration: execution, requestConfiguration: request } = specification
   const outcome = outcomeFor(detail, props.failures, props.labels)
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
@@ -343,38 +373,38 @@ function ReportHero(props: ReportHeroProps) {
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--cf-line) pt-3 text-ui-xs">
         <IdCell value={detail.id} />
+        <ProtocolReference
+          protocol={environment.protocol}
+          label={props.protocolTitle}
+          fields={[
+            { label: '请求路径', value: specification.resolvedPath, mono: true },
+            {
+              label: '响应方式',
+              value: request.streaming ? 'SSE 流式' : 'JSON 非流式',
+            },
+          ]}
+        />
+        <GatewayReference
+          name={environment.gatewayName}
+          fields={[
+            { label: '网关标识', value: environment.gatewayId, mono: true },
+            { label: '请求地址', value: environment.gatewayBaseUrl, mono: true },
+          ]}
+        />
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {execution.turbo
+              ? `Turbo 阶梯，起始 ${execution.concurrency} 并发`
+              : `${execution.concurrency} 并发`}
+          </span>
+        </span>
         {timeLabel === null ? null : (
           <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
             <Clock3Icon className="size-3.5 shrink-0" aria-hidden="true" />
             <span>{timeLabel}</span>
           </span>
         )}
-        <ProtocolReference
-          protocol={detail.config.protocol}
-          label={props.protocolTitle}
-          fields={[
-            { label: '请求路径', value: detail.config.path, mono: true },
-            {
-              label: '响应方式',
-              value: detail.config.streaming ? 'SSE 流式' : 'JSON 非流式',
-            },
-          ]}
-        />
-        <GatewayReference
-          name={detail.gatewayName}
-          fields={[
-            { label: '网关标识', value: detail.config.gatewayId, mono: true },
-            { label: '请求地址', value: detail.config.gatewayBaseUrl, mono: true },
-          ]}
-        />
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            {detail.config.turbo
-              ? `Turbo 阶梯，起始 ${detail.config.concurrency} 并发`
-              : `${detail.config.concurrency} 并发`}
-          </span>
-        </span>
       </div>
     </SurfaceCard>
   )
@@ -389,19 +419,19 @@ function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
   const gatewayLatency = summary.attribution.gatewayLatency
   const gatewayLatencyHint = [
-    gatewayLatency.averageMs === null
+    gatewayLatency.averageMilliseconds === null
       ? null
-      : `平均 ${formatMs(gatewayLatency.averageMs)}`,
-    gatewayLatency.p95Ms === null
+      : `平均 ${formatMs(gatewayLatency.averageMilliseconds)}`,
+    gatewayLatency.p95Milliseconds === null
       ? null
-      : `P95 ${formatMs(gatewayLatency.p95Ms)}`,
+      : `P95 ${formatMs(gatewayLatency.p95Milliseconds)}`,
   ].filter((item): item is string => item !== null).join(' · ')
-  const generationSpeedHint = summary.generationSpeedAvg === null
+  const generationSpeedHint = summary.generationSpeedAverage === null
     ? '当前没有可用的生成速度样本'
-    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displaySpeed(summary.attribution.plan.generationSpeedAvg, props.labels.speedUnit)}`
-  const throughputSpeedHint = summary.throughputSpeedAvg === null
+    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displayCompactSpeed(summary.attribution.plan.generationSpeedAverage, props.labels.speedUnit)}`
+  const throughputSpeedHint = summary.throughputSpeedAverage === null
     ? '当前没有可用的吞吐速度样本'
-    : `P50 ${displaySpeed(summary.throughputSpeedP50, props.labels.speedUnit)}`
+    : `P50 ${displayCompactSpeed(summary.throughputSpeedP50, props.labels.speedUnit)}`
 
   return (
     <section aria-label="网关测量结论" className="min-w-0">
@@ -409,19 +439,19 @@ function KeyReadings(props: KeyReadingsProps) {
         <Stat
           icon={TimerIcon}
           label="网关额外延迟 P50"
-          value={displayMs(gatewayLatency.p50Ms)}
+          value={displayMilliseconds(gatewayLatency.p50Milliseconds)}
           hint={gatewayLatencyHint || '已扣除模拟耗时与基础探测'}
         />
         <Stat
           icon={ZapIcon}
           label="生成速度"
-          value={displaySpeed(summary.generationSpeedAvg, props.labels.speedUnit)}
+          value={displayCompactSpeed(summary.generationSpeedAverage, props.labels.speedUnit)}
           hint={generationSpeedHint}
         />
         <Stat
           icon={ActivityIcon}
           label="吞吐速度"
-          value={displaySpeed(summary.throughputSpeedAvg, props.labels.speedUnit)}
+          value={displayCompactSpeed(summary.throughputSpeedAverage, props.labels.speedUnit)}
           hint={throughputSpeedHint}
         />
         <Stat
@@ -461,7 +491,7 @@ function TurboSection(props: TurboSectionProps) {
           />
           <Stat
             label="峰值吞吐"
-            value={displaySpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
+            value={displayCompactSpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
             hint="稳定级别中的最高平均吞吐速度"
             icon={ZapIcon}
           />
@@ -505,7 +535,7 @@ function TurboSection(props: TurboSectionProps) {
                 </span>
               </TableCell>
               <TableCell className="text-right font-mono tabular-nums">
-                {displaySpeed(stage.throughputSpeedAvg, labels.speedUnit)}
+                {displaySpeed(stage.throughputSpeedAverage, labels.speedUnit)}
               </TableCell>
               <TableCell className="text-right font-mono tabular-nums">
                 {formatNumber(stage.requestsPerSecond, 2)} req/s
@@ -606,9 +636,9 @@ function DetailedMetrics(props: DetailedMetricsProps) {
       <MetricGroup
         title="网关额外延迟"
         rows={[
-          { label: '平均', value: displayMs(attribution.gatewayLatency.averageMs) },
-          { label: 'P50', value: displayMs(attribution.gatewayLatency.p50Ms) },
-          { label: 'P95', value: displayMs(attribution.gatewayLatency.p95Ms) },
+          { label: '平均', value: displayMilliseconds(attribution.gatewayLatency.averageMilliseconds) },
+          { label: 'P50', value: displayMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
+          { label: 'P95', value: displayMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
           { label: '失败请求', value: summary.failed },
           {
             label: '失败率',
@@ -621,7 +651,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         rows={[
           {
             label: '生成速度平均',
-            value: displaySpeed(summary.generationSpeedAvg, labels.speedUnit),
+            value: displaySpeed(summary.generationSpeedAverage, labels.speedUnit),
           },
           {
             label: '生成速度 P50',
@@ -629,11 +659,11 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           },
           {
             label: '模拟基准生成速度',
-            value: displaySpeed(attribution.plan.generationSpeedAvg, labels.speedUnit),
+            value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
           },
           {
             label: '吞吐速度平均',
-            value: displaySpeed(summary.throughputSpeedAvg, labels.speedUnit),
+            value: displaySpeed(summary.throughputSpeedAverage, labels.speedUnit),
           },
           {
             label: '吞吐速度 P50',
@@ -644,24 +674,24 @@ function DetailedMetrics(props: DetailedMetricsProps) {
       <MetricGroup
         title="实测延迟与端到端耗时"
         rows={[
-          { label: `${labels.latencyLabel}平均`, value: displayMs(summary.latencyAvgMs) },
-          { label: `${labels.latencyLabel} P50`, value: displayMs(summary.latencyP50Ms) },
-          { label: 'P90', value: displayMs(summary.latencyP90Ms) },
-          { label: 'P95', value: displayMs(summary.latencyP95Ms) },
-          { label: 'P99', value: displayMs(summary.latencyP99Ms) },
-          { label: '最大值', value: displayMs(summary.latencyMaxMs) },
-          { label: '端到端 P50', value: displayMs(summary.totalDurationP50Ms) },
-          { label: '端到端 P95', value: displayMs(summary.totalDurationP95Ms) },
-          { label: '端到端 P99', value: displayMs(summary.totalDurationP99Ms) },
+          { label: `${labels.latencyLabel}平均`, value: displayMilliseconds(summary.latencyAverageMilliseconds) },
+          { label: `${labels.latencyLabel} P50`, value: displayMilliseconds(summary.latencyP50Milliseconds) },
+          { label: 'P90', value: displayMilliseconds(summary.latencyP90Milliseconds) },
+          { label: 'P95', value: displayMilliseconds(summary.latencyP95Milliseconds) },
+          { label: 'P99', value: displayMilliseconds(summary.latencyP99Milliseconds) },
+          { label: '最大值', value: displayMilliseconds(summary.latencyMaxMilliseconds) },
+          { label: '端到端 P50', value: displayMilliseconds(summary.totalDurationP50Milliseconds) },
+          { label: '端到端 P95', value: displayMilliseconds(summary.totalDurationP95Milliseconds) },
+          { label: '端到端 P99', value: displayMilliseconds(summary.totalDurationP99Milliseconds) },
         ]}
       />
       <MetricGroup
         title="基础探测与执行"
         rows={[
-          { label: '基础探测 P50', value: displayMs(summary.baselineP50Ms) },
-          { label: '基础探测 P95', value: displayMs(summary.baselineP95Ms) },
+          { label: '基础探测 P50', value: displayMilliseconds(summary.baselineP50Milliseconds) },
+          { label: '基础探测 P95', value: displayMilliseconds(summary.baselineP95Milliseconds) },
           { label: '基础探测失败率', value: displayPercent(summary.baselineErrorRate) },
-          { label: '执行耗时', value: formatDuration(summary.durationMs) },
+          { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
           {
             label: '请求吞吐',
             value: `${formatNumber(summary.requestsPerSecond, 2)} req/s`,
@@ -669,10 +699,10 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
-          { label: '模拟基准延迟', value: displayMs(attribution.plan.latencyAvgMs) },
+          { label: '模拟基准延迟', value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
           {
             label: '模拟基准生成速度',
-            value: displaySpeed(attribution.plan.generationSpeedAvg, labels.speedUnit),
+            value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
           },
         ]}
       />
@@ -701,48 +731,61 @@ function ConfigItem(props: ConfigItemProps) {
   )
 }
 
-interface RunConfigProps {
+interface RunConfigurationProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
   readonly protocolTitle: string
 }
 
-function RunConfig(props: RunConfigProps) {
-  const config = props.detail.config
+function RunConfiguration(props: RunConfigurationProps) {
+  const { environment, experimentSpecification: specification } = props.detail
+  const { executionConfiguration: execution, measurementConfiguration: measurement } = specification
+  const { requestConfiguration: request } = specification
 
   return (
     <div className="space-y-5">
       <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
-        <ConfigItem label="被测网关">{config.gatewayName}</ConfigItem>
-        <ConfigItem label="网关地址" mono>{config.gatewayBaseUrl}</ConfigItem>
+        <ConfigItem label="被测网关">{environment.gatewayName}</ConfigItem>
+        <ConfigItem label="网关地址" mono>{environment.gatewayBaseUrl}</ConfigItem>
         <ConfigItem label="协议">{props.protocolTitle}</ConfigItem>
-        <ConfigItem label="请求路径" mono>{config.path}</ConfigItem>
+        <ConfigItem label="请求路径" mono>{specification.resolvedPath}</ConfigItem>
         <ConfigItem label="响应方式">
-          {config.streaming ? 'SSE 流式' : 'JSON 非流式'}
+          {request.streaming ? 'SSE 流式' : 'JSON 非流式'}
         </ConfigItem>
-        <ConfigItem label="超时时间">{formatMs(config.timeoutMs)}</ConfigItem>
-        <ConfigItem label="数据集" mono>{config.cassetteName ?? '使用默认数据'}</ConfigItem>
-        <ConfigItem label="时延预设" mono>{config.timingProfileName ?? '无'}</ConfigItem>
+        <ConfigItem label="超时时间">
+          {formatMs(execution.timeoutMilliseconds)}
+        </ConfigItem>
+        <ConfigItem label="数据集" mono>
+          {specification.datasetRevision?.datasetName ?? environment.datasetName ?? '使用默认数据'}
+        </ConfigItem>
+        <ConfigItem label="时延预设" mono>
+          {measurement.timingPresetName ?? '无'}
+        </ConfigItem>
         <ConfigItem label="并发策略">
-          {config.turbo ? `Turbo 阶梯，起始 ${config.concurrency}` : `${config.concurrency} 并发`}
+          {execution.turbo
+            ? `Turbo 阶梯，起始 ${execution.concurrency}`
+            : `${execution.concurrency} 并发`}
         </ConfigItem>
-        <ConfigItem label="每级请求数">{config.requestsPerStage}</ConfigItem>
-        <ConfigItem label="预热请求">{config.warmupRequests}</ConfigItem>
-        <ConfigItem label="基础探测">{config.baselineRequests}</ConfigItem>
+        <ConfigItem label="每级请求数">{execution.requestsPerStage}</ConfigItem>
+        <ConfigItem label="预热请求">{execution.warmupRequests}</ConfigItem>
+        <ConfigItem label="启动基线探测">{measurement.baselineRequests}</ConfigItem>
+        <ConfigItem label="每批穿插探测">{measurement.probeRequestsPerBatch}</ConfigItem>
         <ConfigItem label="模拟基准延迟">
-          {formatMs(config.expectedLatencyMs)} ± {formatMs(config.expectedLatencyJitter)}
+          {formatMs(measurement.expectedLatencyMilliseconds)}
+          {' ± '}
+          {formatMs(measurement.expectedLatencyJitter)}
         </ConfigItem>
         <ConfigItem label="模拟基准生成速度">
-          {formatSpeed(config.expectedGenerationSpeed, props.labels.speedUnit)}
+          {formatSpeed(measurement.expectedGenerationSpeed, props.labels.speedUnit)}
           {' '}±{' '}
-          {formatSpeed(config.expectedGenerationSpeedJitter, props.labels.speedUnit)}
+          {formatSpeed(measurement.expectedGenerationSpeedJitter, props.labels.speedUnit)}
         </ConfigItem>
       </dl>
-      {config.prompt === null ? null : (
+      {request.prompt === null ? null : (
         <div className="min-w-0">
           <p className="text-ui-2xs text-muted-foreground">提示词覆盖</p>
           <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-ui-sm) bg-muted p-3 font-mono text-ui-xs leading-5 text-foreground">
-            {config.prompt}
+            {request.prompt}
           </pre>
         </div>
       )}
@@ -797,7 +840,124 @@ interface SupplementalDataProps {
   readonly protocolTitle: string
 }
 
+interface InstrumentHealthDisplay {
+  readonly sampleCount: number
+  readonly validity: 'valid' | 'degraded' | 'invalid'
+}
+
+interface InstrumentHealthPanelProps {
+  readonly units: TestRunDetail['summary']['attribution']['units']
+}
+
+function instrumentHealthLabel(input: InstrumentHealthDisplay): string {
+  if (input.sampleCount === 0) return '未采样'
+  if (input.validity === 'valid') return '正常'
+  if (input.validity === 'degraded') return '降级'
+  return '失效'
+}
+
+function instrumentHealthTone(input: InstrumentHealthDisplay): 'neutral' | 'danger' | 'warning' {
+  if (input.sampleCount === 0) return 'neutral'
+  if (input.validity === 'invalid') return 'danger'
+  if (input.validity === 'degraded') return 'warning'
+  return 'neutral'
+}
+
+function InstrumentHealthPanel(props: InstrumentHealthPanelProps) {
+  if (props.units.length === 0) {
+    return (
+      <p className="text-ui-xs text-muted-foreground">
+        当前运行没有可匹配到实验单元的仪器健康样本。
+      </p>
+    )
+  }
+
+  return (
+    <div className="space-y-3">
+      <Table
+        className="min-w-[820px] [&_td]:h-10 [&_td]:px-4 [&_td]:py-2 [&_td]:text-ui-xs [&_th]:h-9 [&_th]:bg-(--cf-surface-recessed) [&_th]:px-4 [&_th]:py-2 [&_th]:text-ui-2xs"
+        containerClassName="overflow-x-auto rounded-(--radius-ui-sm) border border-(--cf-line)"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col">实验单元</TableHead>
+            <TableHead scope="col">状态</TableHead>
+            <TableHead scope="col" className="text-right">样本</TableHead>
+            <TableHead scope="col" className="text-right">事件循环 P95</TableHead>
+            <TableHead scope="col" className="text-right">定时漂移</TableHead>
+            <TableHead scope="col" className="text-right">观测队列</TableHead>
+            <TableHead scope="col" className="text-right">写入耗时</TableHead>
+            <TableHead scope="col" className="text-right">CPU / 内存</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {props.units.map((unit) => {
+            const health = unit.instrumentHealth
+            const metrics = health.metrics
+            const dropped = Math.max(
+              metrics.queueOverflowCount,
+              metrics.queueDroppedCount,
+              metrics.instrumentBufferDroppedCount,
+            )
+            const unitLabel = unit.context === null
+              ? unit.key
+              : `${unit.context.stage}${unit.context.concurrency === null ? '' : ` · ${unit.context.concurrency} 并发`}`
+            return (
+              <TableRow key={unit.key} className="border-b border-(--cf-line) last:border-0">
+                <TableCell className="max-w-64">
+                  <span className="block truncate font-medium text-foreground" title={unitLabel}>
+                    {unitLabel}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <StatusText
+                    tone={instrumentHealthTone(health)}
+                    size="xs"
+                  >
+                    {instrumentHealthLabel(health)}
+                  </StatusText>
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {health.sampleCount}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {displayMilliseconds(metrics.eventLoopDelayMilliseconds)}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {displayMilliseconds(metrics.timerDriftMilliseconds)}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {metrics.queueDepth === null
+                    ? '—'
+                    : metrics.queueCapacity === null
+                      ? metrics.queueDepth
+                      : `${metrics.queueDepth}/${metrics.queueCapacity}`}
+                  {dropped > 0 ? (
+                    <span className="ml-1 text-destructive">溢出 {dropped}</span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {displayMilliseconds(metrics.writeLatencyMilliseconds)}
+                </TableCell>
+                <TableCell className="text-right font-mono tabular-nums">
+                  {metrics.cpuPercent === null ? '—' : `${formatNumber(metrics.cpuPercent, 0)}%`}
+                  {' / '}
+                  {metrics.memoryUsedRatio === null ? '—' : formatPercent(metrics.memoryUsedRatio)}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+      <p className="text-ui-2xs leading-5 text-muted-foreground">
+        健康策略 {props.units[0]?.instrumentHealth.policyVersion ?? '—'}。仪器样本按实验上下文或时间窗口匹配；队列溢出、事件循环阻塞或调度漂移会使结果降级或失效。
+      </p>
+    </div>
+  )
+}
+
 function SupplementalData(props: SupplementalDataProps) {
+  const instrumentUnits = props.detail.summary.attribution.units
   return (
     <>
       <CollapsibleSurface
@@ -813,11 +973,17 @@ function SupplementalData(props: SupplementalDataProps) {
         title="任务配置"
         description="本次运行使用的网关、协议、请求参数与负载目标"
       >
-        <RunConfig
+        <RunConfiguration
           detail={props.detail}
           labels={props.labels}
           protocolTitle={props.protocolTitle}
         />
+      </CollapsibleSurface>
+      <CollapsibleSurface
+        title="测量仪器健康"
+        description="事件循环、调度漂移、观测队列、落库耗时与资源压力证据"
+      >
+        <InstrumentHealthPanel units={instrumentUnits} />
       </CollapsibleSurface>
     </>
   )
@@ -838,9 +1004,9 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   const [error, setError] = useState<unknown>(null)
   const requestId = useRef(0)
 
-  async function refresh(initial: boolean, minimumFeedbackMs = 0) {
+  async function refresh(initial: boolean, minimumFeedbackMilliseconds = 0) {
     const current = ++requestId.current
-    const startedAt = performance.now()
+    const startedMilliseconds = performance.now()
     if (initial) {
       setLoading(true)
       setError(null)
@@ -856,8 +1022,8 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
       if (current === requestId.current) setError(cause)
     } finally {
       if (current === requestId.current) {
-        if (minimumFeedbackMs > 0) {
-          const remaining = minimumFeedbackMs - (performance.now() - startedAt)
+        if (minimumFeedbackMilliseconds > 0) {
+          const remaining = minimumFeedbackMilliseconds - (performance.now() - startedMilliseconds)
           if (remaining > 0) {
             await new Promise<void>((resolve) => {
               window.setTimeout(resolve, remaining)
@@ -903,7 +1069,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             setError(cause)
             schedule()
           })
-      }, POLL_INTERVAL_MS)
+      }, POLL_INTERVAL_MILLISECONDS)
     }
 
     schedule()
@@ -941,11 +1107,16 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   }
 
   const selectedProtocol = tasks.protocols.find((protocol) => (
-    protocol.id === detail?.config.protocol
+    protocol.id === detail?.experimentSpecification.gatewayEndpoint.protocol
   ))
-  const labels = measurementLabels(selectedProtocol, detail?.config.streaming ?? true)
+  const labels = measurementLabels(
+    selectedProtocol,
+    detail?.experimentSpecification.requestConfiguration.streaming ?? true,
+  )
   const protocolTitle = selectedProtocol?.title
-    ?? (detail === null ? '—' : detail.config.protocol)
+    ?? (detail === null
+      ? '—'
+      : detail.experimentSpecification.gatewayEndpoint.protocol)
   const failures = detail === null ? [] : formalFailureGroups(detail.requests)
 
   return (
@@ -990,7 +1161,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           <RefreshButton
             label="刷新"
             loading={refreshing}
-            onClick={() => { void refresh(false, MIN_REFRESH_FEEDBACK_MS) }}
+            onClick={() => { void refresh(false, MIN_REFRESH_FEEDBACK_MILLISECONDS) }}
           />
           {active ? (
             <LoadingButton
@@ -1048,10 +1219,13 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
 
           <ReportRequestTable
             requests={detail.requests}
-            totalCount={detail.requestCount}
             loading={loading || refreshing}
             labels={labels}
             protocolTitle={protocolTitle}
+            protocolIconKey={selectedProtocol?.iconKey}
+            formalCount={detail.formalRequestCount}
+            warmupCount={detail.warmupRequestCount}
+            baselineCount={detail.baselineRequestCount}
           />
 
           <SupplementalData
