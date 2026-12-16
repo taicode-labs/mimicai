@@ -13,7 +13,6 @@ import {
   ChevronRightIcon,
   CircleSlash2Icon,
   Clock3Icon,
-  CpuIcon,
   DownloadIcon,
   FileSpreadsheetIcon,
   FileTextIcon,
@@ -350,18 +349,10 @@ function ReportHero(props: ReportHeroProps) {
             <span>{timeLabel}</span>
           </span>
         )}
-        <span className="inline-flex min-w-0 items-center gap-1.5">
-          <CpuIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="text-muted-foreground">模型</span>
-          <code className="max-w-52 truncate font-mono text-foreground" title={detail.config.model}>
-            {detail.config.model}
-          </code>
-        </span>
         <ProtocolReference
           protocol={detail.config.protocol}
           label={props.protocolTitle}
           fields={[
-            { label: '模型', value: detail.config.model, mono: true },
             { label: '请求路径', value: detail.config.path, mono: true },
             {
               label: '响应方式',
@@ -723,7 +714,6 @@ function RunConfig(props: RunConfigProps) {
         <ConfigItem label="被测网关">{config.gatewayName}</ConfigItem>
         <ConfigItem label="网关地址" mono>{config.gatewayBaseUrl}</ConfigItem>
         <ConfigItem label="协议">{props.protocolTitle}</ConfigItem>
-        <ConfigItem label="模型" mono>{config.model}</ConfigItem>
         <ConfigItem label="请求路径" mono>{config.path}</ConfigItem>
         <ConfigItem label="响应方式">
           {config.streaming ? 'SSE 流式' : 'JSON 非流式'}

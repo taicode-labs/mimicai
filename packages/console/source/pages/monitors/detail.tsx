@@ -242,7 +242,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             protocol={detail.protocol}
             label={selectedProtocol?.title}
             fields={[
-              { label: '模型', value: detail.model, mono: true },
               { label: '请求路径', value: detail.path, mono: true },
             ]}
           />
@@ -372,9 +371,9 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           >
             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
               <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">目标与模型</dt>
+                <dt className="text-ui-2xs text-muted-foreground">目标与协议</dt>
                 <dd className="mt-1 break-all font-mono text-ui-xs text-foreground">
-                  {detail.gatewayName} · {selectedProtocol?.title ?? detail.protocol} · {detail.model}
+                  {detail.gatewayName} · {selectedProtocol?.title ?? detail.protocol}
                 </dd>
               </div>
               <div className="min-w-0">

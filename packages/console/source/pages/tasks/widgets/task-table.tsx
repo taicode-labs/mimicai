@@ -120,7 +120,6 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             gatewayId={task.gatewayId}
             protocol={task.protocol}
             protocolTitle={protocolTitle}
-            model={task.model}
             path={task.path}
             streaming={task.streaming}
             cassetteName={task.cassetteName}
@@ -256,7 +255,6 @@ export function TaskTable(props: TaskTableProps) {
       sortValue: (row) => [
         row.gatewayName,
         protocolById.get(row.protocol)?.title ?? row.protocol,
-        row.model,
         row.cassetteName ?? '',
       ].join(':'),
       cell: (row) => (
@@ -269,7 +267,6 @@ export function TaskTable(props: TaskTableProps) {
                 gatewayId={row.gatewayId}
                 protocol={row.protocol}
                 protocolTitle={protocolById.get(row.protocol)?.title}
-                model={row.model}
                 path={row.path}
                 streaming={row.streaming}
                 cassetteName={row.cassetteName}

@@ -63,7 +63,6 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         task.description ?? '',
         task.gatewayName,
         task.path,
-        task.model,
         task.protocol,
         protocolTitle,
         task.cassetteName ?? '',
@@ -169,7 +168,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索任务、目标网关、模型或配置',
+      inputPlaceholder: '搜索任务、目标网关、协议或配置',
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,

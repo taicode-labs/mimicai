@@ -70,7 +70,6 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
         monitor.name,
         monitor.description ?? '',
         monitor.gatewayName,
-        monitor.model,
         monitor.protocol,
         protocolTitle,
         monitor.path,
@@ -200,7 +199,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索监控、网关、模型或错误码',
+      inputPlaceholder: '搜索监控、网关、协议或错误码',
       defaultActive: true,
       editorWidth: 300,
       debounceMs: 400,

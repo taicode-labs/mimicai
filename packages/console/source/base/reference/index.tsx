@@ -120,7 +120,6 @@ interface RequestDefinitionReferenceProps {
   readonly gatewayId?: string | null
   readonly protocol?: string
   readonly protocolTitle?: string | null
-  readonly model: string
   readonly streaming: boolean
   readonly path: string
   readonly prompt: string | null
@@ -128,13 +127,14 @@ interface RequestDefinitionReferenceProps {
 }
 
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
+  const responseShort = props.streaming ? 'SSE' : 'JSON'
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
   const cassetteLabel = props.cassetteName ?? '通用 Prompt'
   const protocolDisplay = props.protocol === undefined
     ? null
     : props.protocolTitle ?? props.protocol
+  const title = `${protocolDisplay === null ? '' : `${protocolDisplay} · `}${cassetteLabel} · ${responseShort}`
   const requestDefinition = JSON.stringify({
-    model: props.model,
     stream: props.streaming,
     prompt: props.prompt,
     cassette: props.cassetteName,
@@ -145,10 +145,10 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       neutral
       truncate
       aria-label={props.ariaLabel}
-      title={protocolDisplay === null ? props.model : `${protocolDisplay} · ${props.model}`}
+      title={title}
       className="max-w-full"
       detail={{
-        title: protocolDisplay === null ? props.model : `${protocolDisplay} · ${props.model}`,
+        title,
         description: '当前监控使用的目标网关、协议、请求内容与响应参数',
         widthClassName: 'w-96',
         fields: [
@@ -166,7 +166,6 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
                 { label: '协议', value: protocolDisplay },
                 { label: '协议标识', value: props.protocol, mono: true },
               ]),
-          { label: '模型', value: props.model, mono: true },
           { label: '请求路径', value: props.path, mono: true },
           { label: '响应方式', value: responseMode },
           { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
@@ -182,15 +181,15 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       }}
     >
       {props.protocol === undefined ? (
-        <span className="truncate font-mono">
-          {`${props.model} · ${cassetteLabel} · ${props.streaming ? 'SSE' : 'JSON'}`}
+        <span className="truncate">
+          {`${cassetteLabel} · ${responseShort}`}
         </span>
       ) : (
         <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
           <span className="min-w-0 max-w-[45%] truncate text-ui-2xs text-muted-foreground">
             {protocolDisplay}
           </span>
-          <span className="min-w-0 truncate">{props.model}</span>
+          <span className="min-w-0 truncate">{cassetteLabel}</span>
         </span>
       )}
     </ReferenceTag>
@@ -201,7 +200,6 @@ interface ObservedRequestReferenceProps {
   readonly ariaLabel: string
   readonly protocol: string | null
   readonly protocolTitle?: string | null
-  readonly model: string | null
   readonly method?: string | null
   readonly path: string
   readonly streaming: boolean
@@ -210,11 +208,10 @@ interface ObservedRequestReferenceProps {
 }
 
 export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
-  const model = props.model ?? '未知模型'
   const protocolDisplay = props.protocol === null
     ? null
     : props.protocolTitle ?? props.protocol
-  const title = protocolDisplay === null ? model : `${protocolDisplay} · ${model}`
+  const title = protocolDisplay === null ? props.path : `${protocolDisplay} · ${props.path}`
   const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
 
   return (
@@ -226,7 +223,7 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: '本次请求使用的协议、模型、路径与响应参数',
+        description: '本次请求使用的协议、路径与响应参数',
         widthClassName: 'w-96',
         fields: [
           ...(props.protocol === null
@@ -235,7 +232,6 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
                 { label: '协议', value: protocolDisplay },
                 { label: '协议标识', value: props.protocol, mono: true },
               ]),
-          { label: '模型', value: model, mono: true },
           ...(props.method === undefined || props.method === null
             ? []
             : [{ label: '请求方法', value: props.method, mono: true }]),
@@ -256,7 +252,7 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
             {protocolDisplay}
           </span>
         )}
-        <span className="min-w-0 truncate">{model}</span>
+        <span className="min-w-0 truncate font-mono">{props.path}</span>
       </span>
     </ReferenceTag>
   )
@@ -310,7 +306,6 @@ interface ExperimentReferenceProps {
   readonly gatewayBaseUrl?: string | null
   readonly protocol: string
   readonly protocolTitle?: string | null
-  readonly model: string
   readonly path: string
   readonly streaming: boolean
   readonly cassetteName: string | null
@@ -331,9 +326,9 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
   const loadLabel = props.turbo === true
     ? `${props.concurrency} 起并发阶梯翻倍 · 每级 ${props.requestsPerStage} 次`
     : `${props.concurrency} 并发 · ${props.requestsPerStage} 次请求`
+  const title = `${protocolDisplay} · ${cassetteLabel}`
   const requestDefinition = JSON.stringify({
     protocol: props.protocol,
-    model: props.model,
     stream: props.streaming,
     prompt: props.prompt,
     cassette: props.cassetteName,
@@ -344,10 +339,10 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
       truncate
       toneKey={props.protocol}
       aria-label={props.ariaLabel}
-      title={`${protocolDisplay} · ${props.model}`}
+      title={title}
       className="max-w-full"
       detail={{
-        title: `${protocolDisplay} · ${props.model}`,
+        title,
         description: '实验使用的目标网关、协议、请求内容、测试数据与模拟节奏',
         widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
         fields: [
@@ -364,7 +359,6 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
               ]),
           { label: '协议', value: protocolDisplay },
           { label: '协议标识', value: props.protocol, mono: true },
-          { label: '模型', value: props.model, mono: true },
           { label: '请求路径', value: props.path, mono: true },
           { label: '响应方式', value: responseMode },
           { label: '测试数据', value: cassetteLabel, mono: props.cassetteName !== null },
@@ -391,7 +385,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
         <span className="min-w-0 max-w-[45%] truncate text-ui-2xs text-muted-foreground">
           {protocolDisplay}
         </span>
-        <span className="min-w-0 truncate">{props.model}</span>
+        <span className="min-w-0 truncate">{cassetteLabel}</span>
       </span>
     </ReferenceTag>
   )

@@ -112,7 +112,6 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             gatewayId={monitor.gatewayId}
             protocol={monitor.protocol}
             protocolTitle={protocolTitle}
-            model={monitor.model}
             streaming={monitor.streaming}
             path={monitor.path}
             prompt={monitor.prompt}
@@ -281,7 +280,6 @@ export function MonitorTable(props: MonitorTableProps) {
       sortValue: (row) => [
         row.gatewayName,
         protocolById.get(row.protocol)?.title ?? row.protocol,
-        row.model,
       ].join(':'),
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -295,7 +293,6 @@ export function MonitorTable(props: MonitorTableProps) {
                 gatewayId={row.gatewayId}
                 protocol={row.protocol}
                 protocolTitle={protocol?.title}
-                model={row.model}
                 streaming={row.streaming}
                 path={row.path}
                 prompt={row.prompt}

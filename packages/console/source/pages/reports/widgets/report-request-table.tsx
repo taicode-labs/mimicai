@@ -89,7 +89,6 @@ function RequestMobileItem(props: RequestMobileItemProps) {
           ariaLabel={`查看${phaseLabel(request.phase)}第 ${request.sequence + 1} 条请求的请求配置`}
           protocol={request.protocol}
           protocolTitle={protocolTitle}
-          model={request.model}
           method={request.method}
           path={request.path}
           streaming={request.streaming}
@@ -182,7 +181,6 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
             ariaLabel={`查看${phaseLabel(row.phase)}第 ${row.sequence + 1} 条请求的请求配置`}
             protocol={row.protocol}
             protocolTitle={row.protocol === null ? null : protocolTitle}
-            model={row.model}
             method={row.method}
             path={row.path}
             streaming={row.streaming}
@@ -207,19 +205,6 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
               {row.concurrency}
             </span>
           ),
-    },
-    {
-      key: 'model',
-      header: '模型',
-      minWidth: 168,
-      defaultHidden: true,
-      sortValue: (row) => row.model ?? '',
-      filterValue: (row) => row.model ?? '',
-      cell: (row) => (
-        <span className="block max-w-[220px] truncate font-medium" title={row.model ?? undefined}>
-          {row.model ?? '—'}
-        </span>
-      ),
     },
     {
       key: 'protocol',

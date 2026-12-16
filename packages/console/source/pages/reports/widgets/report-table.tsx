@@ -105,7 +105,6 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             gatewayBaseUrl={run.config.gatewayBaseUrl}
             protocol={run.config.protocol}
             protocolTitle={protocolTitle}
-            model={run.config.model}
             path={run.config.path}
             streaming={run.config.streaming}
             cassetteName={run.config.cassetteName}
@@ -238,7 +237,6 @@ export function ReportTable(props: ReportTableProps) {
       sortValue: (row) => [
         row.gatewayName,
         protocolById.get(row.config.protocol)?.title ?? row.config.protocol,
-        row.config.model,
         row.config.cassetteName ?? '',
       ].join(':'),
       cell: (row) => (
@@ -252,7 +250,6 @@ export function ReportTable(props: ReportTableProps) {
                 gatewayBaseUrl={row.config.gatewayBaseUrl}
                 protocol={row.config.protocol}
                 protocolTitle={protocolById.get(row.config.protocol)?.title}
-                model={row.config.model}
                 path={row.config.path}
                 streaming={row.config.streaming}
                 cassetteName={row.config.cassetteName}

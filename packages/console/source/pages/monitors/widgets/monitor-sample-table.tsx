@@ -90,7 +90,6 @@ function SampleMobileItem(props: SampleMobileItemProps) {
           ariaLabel={`查看${kindLabel(sample.kind)}第 ${sample.sequence + 1} 条样本的请求配置`}
           protocol={sample.protocol}
           protocolTitle={protocolTitle}
-          model={sample.model}
           method={sample.method}
           path={sample.path}
           streaming={sample.streaming}
@@ -194,7 +193,6 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
               ariaLabel={`查看${kindLabel(row.kind)}第 ${row.sequence + 1} 条样本的请求配置`}
               protocol={row.protocol}
               protocolTitle={protocolTitle}
-              model={row.model}
               method={row.method}
               path={row.path}
               streaming={row.streaming}
@@ -363,19 +361,6 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
       ),
     },
     {
-      key: 'model',
-      header: '模型',
-      minWidth: 168,
-      defaultHidden: true,
-      sortValue: (row) => row.model,
-      filterValue: (row) => row.model,
-      cell: (row) => (
-        <span className="block max-w-[220px] truncate font-medium" title={row.model}>
-          {row.model}
-        </span>
-      ),
-    },
-    {
       key: 'protocol',
       header: '协议',
       minWidth: 184,
@@ -388,7 +373,6 @@ function sampleColumns(baselineMode: boolean, labels: MeasurementLabels, protoco
           label={protocolTitle}
           fields={[
             { label: '请求路径', value: row.path, mono: true },
-            { label: '模型', value: row.model, mono: true },
           ]}
         />
       ),
