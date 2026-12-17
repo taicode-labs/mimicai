@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+import { BUILTIN_SELF_MONITOR_ID } from '@root/stores/database/seeds/builtin-monitors'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -364,6 +365,9 @@ describe('realtime gateway monitors', () => {
   beforeEach(async () => {
     await testApp.services.monitor.flush()
     await testApp.reset()
+    await testApp.stores.database.monitor.delete({
+      where: { id: BUILTIN_SELF_MONITOR_ID },
+    })
     target.requests.length = 0
     const gateway = await createGateway(target.url)
     gatewayId = gateway.gatewayId

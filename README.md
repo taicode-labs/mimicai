@@ -100,6 +100,7 @@ Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。容器启动时先执行
 - 内置网关「MimicAI 内置」与全部已注册协议入口；
 - `openai-chat-agent-cache` 自测数据集；
 - 内置任务「MimicAI 自测」，单次运行约 25 秒。
+- 默认定时监控「MimicAI 自身监控」，每 60 秒持续采样内置链路并汇总延迟损失与速度损失。
 
 | 地址 | 用途 |
 | --- | --- |
@@ -108,7 +109,7 @@ Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。容器启动时先执行
 | `http://localhost:8451/v1` | 模拟 AI 上游入口 |
 | `http://localhost:8451/health` | 健康检查 |
 
-启动后可直接在「测试任务」运行内置自测任务。其余官方测试数据需在「测试数据」页安装。
+启动后可直接在「实时监控」查看默认自身监控，或在「测试任务」运行内置自测任务。其余官方测试数据需在「测试数据」页安装。
 
 PostgreSQL 数据保存在 `mimicai-postgres` volume；自动生成的加密密钥保存在 `mimicai-state` volume。保留 `mimicai-state`，否则数据库中已加密的网关 API Key 将无法解密。
 

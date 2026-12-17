@@ -135,6 +135,83 @@ describe('built-in self-test', () => {
     expect(selfTest?.experimentSpecification.datasetRevision?.id).toBeTruthy()
     expect(selfTest?.experimentSpecification.measurementConfiguration.timingPresetId).toBeTruthy()
 
+    const monitors = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/list',
+      payload: {},
+    })
+    const selfMonitor = monitors.json<{
+      data: {
+        list: Array<{
+          id: string
+          name: string
+          enabled: boolean
+          intervalMilliseconds: number
+          windowDays: number
+          nextSampleTime: string | null
+          experimentSpecification: {
+            gatewayEndpoint: { id: string; gatewayId: string; protocol: string }
+            datasetRevision: { id: string; datasetName: string } | null
+            requestConfiguration: {
+              model: string
+              streaming: boolean
+            }
+            executionConfiguration: {
+              concurrency: number
+              requestsPerStage: number
+              warmupRequests: number
+            }
+            measurementConfiguration: {
+              timingPresetId: string | null
+              timingPresetName: string | null
+              baselineRequests: number
+              probeRequestsPerBatch: number
+            }
+          }
+        }>
+      }
+    }>().data.list.find((monitor) => monitor.id === 'self-monitor')
+    expect(selfMonitor).toMatchObject({
+      name: 'MimicAI 自身监控',
+      enabled: true,
+      intervalMilliseconds: 60_000,
+      windowDays: 7,
+      experimentSpecification: {
+        gatewayEndpoint: {
+          id: selfTest?.experimentSpecification.gatewayEndpoint.id,
+          gatewayId: 'system-mimicai',
+          protocol: 'openai-chat',
+        },
+        datasetRevision: {
+          id: selfTest?.experimentSpecification.datasetRevision?.id,
+          datasetName: 'openai-chat-agent-cache',
+        },
+        requestConfiguration: {
+          model: 'mimicai-demo',
+          streaming: true,
+        },
+        executionConfiguration: {
+          concurrency: 1,
+          requestsPerStage: 1,
+          warmupRequests: 0,
+        },
+        measurementConfiguration: {
+          timingPresetId: selfTest?.experimentSpecification.measurementConfiguration.timingPresetId,
+          timingPresetName: 'fast',
+          baselineRequests: 100,
+          probeRequestsPerBatch: 1,
+        },
+      },
+    })
+    expect(selfMonitor?.nextSampleTime).toBeTruthy()
+    const openSchedule = await testApp.stores.database.monitorScheduleInterval.findFirst({
+      where: { monitorId: 'self-monitor', endTime: null },
+    })
+    expect(openSchedule).toMatchObject({
+      intervalMilliseconds: 60_000,
+      endTime: null,
+    })
+
     const updateTask = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/update/self-test',

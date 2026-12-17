@@ -646,7 +646,7 @@ data/
 | 20 | API Key 必须加密且不存在任何读取接口 | 安全与部署 | AES-256-GCM、`apiKeySet`、`GatewayService.resolveConnection()`、网关测试 |
 | 21 | 新建任务只能选择已有网关 | 任务管理 | `TestTask.experimentSpecificationId -> ExperimentSpecification.gatewayEndpointId`、任务表单协议入口下拉 |
 | 22 | 支持手动、单次和 Cron 定时任务 | 任务调度 | `TestTask.mode/cron/nextRunTime`、调度器、任务测试 |
-| 23 | 系统始终内置一个自测任务 | 种子与测试 | `builtin-tasks`、`builtin-gateways`、`builtin-dataset-revisions`、`builtin.test.ts` |
+| 23 | 系统始终内置一个自测任务与默认自身监控 | 种子与测试 | `builtin-tasks`、`builtin-monitors`、`builtin-gateways`、`builtin-dataset-revisions`、`builtin.test.ts` |
 | 24 | 支持基于当前任务复制创建新任务 | 任务管理 | 任务复制入口、独立副本名称、定时副本默认停用 |
 | 25 | 概览展示指标、流程示意图和接入说明 | 控制台 | `/overview`、`OverviewPage`、接入步骤与上游地址复制 |
 | 26 | 删除多余的请求观测页 | 最终信息架构 | 路由、导航与 `/replay/summary/get` 均已移除，测试覆盖 404 |
