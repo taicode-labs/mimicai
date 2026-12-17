@@ -5022,7 +5022,7 @@
                                                 "streaming": {
                                                   "type": "boolean"
                                                 },
-                                                "requestShapeDigest": {
+                                                "requestDigest": {
                                                   "type": "string"
                                                 }
                                               },
@@ -5035,7 +5035,7 @@
                                                 "method",
                                                 "path",
                                                 "streaming",
-                                                "requestShapeDigest"
+                                                "requestDigest"
                                               ],
                                               "additionalProperties": false
                                             },
@@ -7285,7 +7285,7 @@
                                           "streaming": {
                                             "type": "boolean"
                                           },
-                                          "requestShapeDigest": {
+                                          "requestDigest": {
                                             "type": "string"
                                           }
                                         },
@@ -7298,7 +7298,7 @@
                                           "method",
                                           "path",
                                           "streaming",
-                                          "requestShapeDigest"
+                                          "requestDigest"
                                         ],
                                         "additionalProperties": false
                                       },
@@ -8470,7 +8470,7 @@
                                             "streaming": {
                                               "type": "boolean"
                                             },
-                                            "requestShapeDigest": {
+                                            "requestDigest": {
                                               "type": "string"
                                             }
                                           },
@@ -8483,7 +8483,7 @@
                                             "method",
                                             "path",
                                             "streaming",
-                                            "requestShapeDigest"
+                                            "requestDigest"
                                           ],
                                           "additionalProperties": false
                                         },
@@ -9541,240 +9541,11 @@
                                   "monitor"
                                 ]
                               },
-                              "sequence": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "scheduledTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "startedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "finishedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "method": {
-                                "type": "string"
-                              },
-                              "path": {
-                                "type": "string"
-                              },
-                              "protocol": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "streaming": {
-                                "type": "boolean"
-                              },
-                              "requestBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "responseBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "statusCode": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "succeeded": {
-                                "type": "boolean"
-                              },
-                              "latencyMilliseconds": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "totalDurationMilliseconds": {
-                                "type": "number"
-                              },
-                              "inputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "outputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "generationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "throughputSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "errorCode": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "attribution": {
-                                "nullable": true,
-                                "type": "object",
-                                "properties": {
-                                  "unitKey": {
-                                    "type": "string"
-                                  },
-                                  "plannedLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedGenerationSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedThroughputSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "baselineMeanMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "generationSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "throughputSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "planAssociationValid": {
-                                    "type": "boolean"
-                                  },
-                                  "validity": {
-                                    "type": "string",
-                                    "enum": [
-                                      "valid",
-                                      "degraded",
-                                      "invalid"
-                                    ]
-                                  },
-                                  "validityReasons": {
-                                    "readOnly": true,
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "code": {
-                                          "type": "string"
-                                        },
-                                        "severity": {
-                                          "type": "string",
-                                          "enum": [
-                                            "warning",
-                                            "error"
-                                          ]
-                                        },
-                                        "message": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": [
-                                        "code",
-                                        "severity",
-                                        "message"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "methodologyVersion": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "unitKey",
-                                  "plannedLatencyMilliseconds",
-                                  "plannedGenerationSpeed",
-                                  "plannedThroughputSpeed",
-                                  "baselineMeanMilliseconds",
-                                  "gatewayLatencyMilliseconds",
-                                  "generationSpeedLoss",
-                                  "throughputSpeedLoss",
-                                  "planAssociationValid",
-                                  "validity",
-                                  "validityReasons",
-                                  "methodologyVersion"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "details": {
-                                "nullable": true,
-                                "type": "object",
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "monitorId",
-                              "phase",
-                              "sequence",
-                              "scheduledTime",
-                              "startedTime",
-                              "finishedTime",
-                              "method",
-                              "path",
-                              "protocol",
-                              "model",
-                              "streaming",
-                              "requestBytes",
-                              "responseBytes",
-                              "statusCode",
-                              "succeeded",
-                              "latencyMilliseconds",
-                              "totalDurationMilliseconds",
-                              "inputUnits",
-                              "outputUnits",
-                              "generationSpeed",
-                              "throughputSpeed",
-                              "errorCode",
-                              "attribution",
-                              "details"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "baselineSamples": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "monitorId": {
-                                "type": "string"
-                              },
-                              "phase": {
+                              "trigger": {
                                 "type": "string",
                                 "enum": [
-                                  "baseline",
-                                  "monitor"
+                                  "manual",
+                                  "schedule"
                                 ]
                               },
                               "sequence": {
@@ -9969,6 +9740,251 @@
                               "id",
                               "monitorId",
                               "phase",
+                              "trigger",
+                              "sequence",
+                              "scheduledTime",
+                              "startedTime",
+                              "finishedTime",
+                              "method",
+                              "path",
+                              "protocol",
+                              "model",
+                              "streaming",
+                              "requestBytes",
+                              "responseBytes",
+                              "statusCode",
+                              "succeeded",
+                              "latencyMilliseconds",
+                              "totalDurationMilliseconds",
+                              "inputUnits",
+                              "outputUnits",
+                              "generationSpeed",
+                              "throughputSpeed",
+                              "errorCode",
+                              "attribution",
+                              "details"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "baselineSamples": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "monitorId": {
+                                "type": "string"
+                              },
+                              "phase": {
+                                "type": "string",
+                                "enum": [
+                                  "baseline",
+                                  "monitor"
+                                ]
+                              },
+                              "trigger": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "schedule"
+                                ]
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "scheduledTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "startedTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "finishedTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "protocol": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "streaming": {
+                                "type": "boolean"
+                              },
+                              "requestBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "statusCode": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "succeeded": {
+                                "type": "boolean"
+                              },
+                              "latencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "totalDurationMilliseconds": {
+                                "type": "number"
+                              },
+                              "inputUnits": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "outputUnits": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "generationSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "throughputSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "errorCode": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "attribution": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "unitKey": {
+                                    "type": "string"
+                                  },
+                                  "plannedLatencyMilliseconds": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedGenerationSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "plannedThroughputSpeed": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "baselineMeanMilliseconds": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "gatewayLatencyMilliseconds": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "generationSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "throughputSpeedLoss": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
+                                  "planAssociationValid": {
+                                    "type": "boolean"
+                                  },
+                                  "validity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "valid",
+                                      "degraded",
+                                      "invalid"
+                                    ]
+                                  },
+                                  "validityReasons": {
+                                    "readOnly": true,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "code": {
+                                          "type": "string"
+                                        },
+                                        "severity": {
+                                          "type": "string",
+                                          "enum": [
+                                            "warning",
+                                            "error"
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "code",
+                                        "severity",
+                                        "message"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "methodologyVersion": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "unitKey",
+                                  "plannedLatencyMilliseconds",
+                                  "plannedGenerationSpeed",
+                                  "plannedThroughputSpeed",
+                                  "baselineMeanMilliseconds",
+                                  "gatewayLatencyMilliseconds",
+                                  "generationSpeedLoss",
+                                  "throughputSpeedLoss",
+                                  "planAssociationValid",
+                                  "validity",
+                                  "validityReasons",
+                                  "methodologyVersion"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "details": {
+                                "nullable": true,
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "monitorId",
+                              "phase",
+                              "trigger",
                               "sequence",
                               "scheduledTime",
                               "startedTime",
@@ -13446,7 +13462,7 @@
                                           "streaming": {
                                             "type": "boolean"
                                           },
-                                          "requestShapeDigest": {
+                                          "requestDigest": {
                                             "type": "string"
                                           }
                                         },
@@ -13459,7 +13475,7 @@
                                           "method",
                                           "path",
                                           "streaming",
-                                          "requestShapeDigest"
+                                          "requestDigest"
                                         ],
                                         "additionalProperties": false
                                       },

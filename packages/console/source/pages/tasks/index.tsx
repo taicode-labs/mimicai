@@ -150,7 +150,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
   const fields = [
     createSelectFilterField({
       key: 'mode',
-      label: '调度方式',
+      label: '触发方式',
       value: mode,
       options: [
         { value: 'manual', label: '手动' },
@@ -160,7 +160,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
       onChange: (value) => {
         updateSearch({ mode: value as TaskModeFilter | undefined }, { replace: true })
       },
-      allLabel: '全部方式',
+      allLabel: '全部触发方式',
       defaultActive: true,
       editorWidth: 220,
     }),

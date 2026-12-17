@@ -1,5 +1,6 @@
 import { UserError } from '@errors'
 import type { RunRequestPhase, RunSummaryMetrics } from '@helpers/benchmark'
+import type { ExecutionTrigger } from '@modules/execution'
 import {
   experimentSpecificationViewInclude,
   experimentSpecificationViewOf,
@@ -20,7 +21,6 @@ import {
 import {
   RunEnvironmentSchema,
   type RunStatus,
-  type RunTrigger,
   RunTurboOutcomeSchema,
 } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
@@ -263,7 +263,7 @@ function runStatusLabel(status: RunStatus): string {
   }
 }
 
-function runTriggerLabel(trigger: RunTrigger): string {
+function runTriggerLabel(trigger: ExecutionTrigger): string {
   switch (trigger) {
     case 'manual':
       return '手动'
@@ -354,7 +354,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     lines.push(
       '### 实验单元',
       '',
-      '| 实验单元 | 阶段与请求形状 | 状态 | 带符号网关延迟与 95% CI | 生成速度损失 | 吞吐速度损失 | 样本 | 原因 | 方法版本 |',
+      '| 实验单元 | 阶段与语义请求 | 状态 | 带符号网关延迟与 95% CI | 生成速度损失 | 吞吐速度损失 | 样本 | 原因 | 方法版本 |',
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [
         '|',
@@ -487,7 +487,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     'baselineMeanMilliseconds = mean(matching baseline totalDurationMilliseconds in the same experiment unit)',
     '```',
     '',
-    '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与请求形状摘要分组；批次标识不参与分组。',
+    '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
     '- 每个正式请求都减去同一实验单元内匹配基础探测的均值；基础探测与正式请求使用同一协议接口，基础探测通过 `x-mimicai-baseline: 1` 请求头立即返回最小合法响应。',
     '- 网关延迟与速度损失保留正负号。正延迟表示网关增加耗时，负延迟表示实测快于模拟服务与基础探测之和；正速度损失表示变慢，负速度损失表示变快。',
     '- 网关延迟与速度损失均给出 95% 置信区间。至少需要 3 条可用正式样本和 3 条匹配基础样本；样本不足或计划关联无效时标记为无效，不会截断为零。',

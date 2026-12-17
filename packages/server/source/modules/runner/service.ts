@@ -1,15 +1,19 @@
 import { UserError } from '@errors'
+import { assessTurboStage } from '@helpers/benchmark'
+import { digestJson } from '@helpers/canonical-json'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   ExecutedRequest,
-  ExecutionPlanRequester,
+  ExecutionPlanCoordinator,
   ExecutionTarget,
+  ExecutionTrigger,
   ObservationContext,
 } from '@modules/execution'
 import {
   executeBaselineRequest,
   executeFormalRequest,
+  executionRequestIdentity,
   resolveExecutionPath,
 } from '@modules/execution'
 import type {
@@ -22,7 +26,6 @@ import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
 import {
-  average,
   createSystemMonotonicClock,
   elapsedMonotonic,
   withBaselineSamplePolicy,
@@ -31,7 +34,6 @@ import type { ObservationPipeline } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import { refreshRunListProjection } from '@modules/report/projection'
-import { digestJson } from '@modules/simulation'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -40,7 +42,7 @@ import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
-import type { RunEnvironment, RunTrigger } from './schema'
+import type { RunEnvironment } from './schema'
 import { RunEnvironmentSchema } from './schema'
 
 export type RunnerService = ReturnType<typeof createRunnerService>
@@ -113,7 +115,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function createRunnerService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planRequester: ExecutionPlanRequester) {
+export function createRunnerService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -126,6 +128,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
   async function executeRun(runId: string, snapshot: RunnerTaskSnapshot): Promise<void> {
     const run = await db.experimentRun.findUnique({ where: { id: runId } })
     if (run === null || run.status !== 'Pending') return
+    const trigger = run.trigger
     const target = snapshot.target
     const executionConfiguration = snapshot.definition.executionConfiguration
     const measurementConfiguration = snapshot.definition.measurementConfiguration
@@ -187,12 +190,34 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         pipeline.enqueue({
           source: 'Experiment',
           phase: 'Baseline',
+          trigger,
           runId,
           sequence: baselineSequence,
           offsetMilliseconds,
           result,
         })
         baselineSequence += 1
+      }
+    }
+
+    function distinctRequestIndexes(startIndex: number, requestCount: number): number[] {
+      const indexes: number[] = []
+      const identities = new Set<string>()
+      for (let offset = 0; offset < requestCount; offset += 1) {
+        const requestIndex = startIndex + offset
+        const identity = executionRequestIdentity(target, entries, requestIndex)
+        const key = `${identity.path}\u0000${identity.requestDigest}`
+        if (identities.has(key)) continue
+        identities.add(key)
+        indexes.push(requestIndex)
+      }
+      return indexes
+    }
+
+    async function probeBaselineUnits(context: ObservationContext, startIndex: number, requestCount: number, sampleCount: number): Promise<void> {
+      for (const requestIndex of distinctRequestIndexes(startIndex, requestCount)) {
+        if (controller.signal.aborted) return
+        await probeBaseline(context, requestIndex, sampleCount)
       }
     }
 
@@ -231,12 +256,13 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             context: warmupContext,
             signal: controller.signal,
             dispatcher,
-            planRequester,
+            planCoordinator,
             clock,
           })
           pipeline.enqueue({
             source: 'Experiment',
             phase: 'Warmup',
+            trigger,
             runId,
             sequence: index,
             offsetMilliseconds,
@@ -247,7 +273,6 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
 
       const formalStarted = clock.now()
       let nextIndex = 0
-      let startupBaselineCompleted = false
       async function runFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
         instrumentRun.setContext({
           stage: context.stage,
@@ -257,16 +282,20 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         const results: ExecutedRequest[] = []
         let cursor = 0
 
-        if (!startupBaselineCompleted) {
-          await probeBaseline(context, nextIndex, measurementConfiguration.baselineRequests)
-          startupBaselineCompleted = true
-        }
+        await probeBaselineUnits(
+          context,
+          nextIndex,
+          requestCount,
+          measurementConfiguration.baselineRequests,
+        )
 
         while (cursor < requestCount && !controller.signal.aborted) {
           if (cursor > 0 && measurementConfiguration.probeRequestsPerBatch > 0) {
-            await probeBaseline(
+            const batchEnd = Math.min(requestCount, cursor + Math.max(1, concurrency))
+            await probeBaselineUnits(
               context,
               nextIndex,
+              batchEnd - cursor,
               measurementConfiguration.probeRequestsPerBatch,
             )
             if (controller.signal.aborted) break
@@ -290,13 +319,14 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
                 context,
                 signal: controller.signal,
                 dispatcher,
-                planRequester,
+                planCoordinator,
                 clock,
               })
               results.push(result)
               pipeline.enqueue({
                 source: 'Experiment',
                 phase: 'Formal',
+                trigger,
                 runId,
                 sequence,
                 offsetMilliseconds,
@@ -324,29 +354,21 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             concurrency,
             connectionMode: executionConfiguration.connectionMode,
           }
-          const stageStarted = clock.now()
           const results = await runFormalBatch(
             executionConfiguration.requestsPerStage,
             concurrency,
             context,
           )
-          const stageDurationMilliseconds = offsetFrom(stageStarted)
           if (controller.signal.aborted) break
 
           const successful = results.filter((result) => result.succeeded)
-          const throughputSpeeds = successful
-            .map((result) => result.throughputSpeed)
-            .filter((value): value is number => value !== null)
-          const requestsPerSecond = stageDurationMilliseconds > 0
-            ? results.length / (stageDurationMilliseconds / 1000)
-            : 0
-          const score = average(throughputSpeeds) ?? requestsPerSecond
           const degraded = results.length < executionConfiguration.requestsPerStage
             || successful.length !== results.length
+          const assessment = assessTurboStage(results)
 
           if (degraded) break
-          if (previousScore !== null && score !== null && score < previousScore) break
-          if (score !== null) previousScore = score
+          if (previousScore !== null && assessment.score < previousScore) break
+          previousScore = assessment.score
 
           const nextConcurrency = Math.min(
             200,
@@ -435,7 +457,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     })
   }
 
-  async function startTask(task: TaskRow, trigger: RunTrigger) {
+  async function startTask(task: TaskRow, trigger: ExecutionTrigger) {
     if (await tasks.busy(task.id)) {
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
@@ -530,7 +552,10 @@ export const runnerService = defineService({
     ctx.services.gateway,
     ctx.services.observationPipeline,
     ctx.services.instrumentation,
-    (input) => ctx.services.replay.prepare(input),
+    {
+      prepare: (input) => ctx.services.replay.prepare(input),
+      planStatus: (planId) => ctx.services.replay.planStatus(planId),
+    },
   ),
   async init(service) {
     await service.reconcileInterruptedRuns()

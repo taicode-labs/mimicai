@@ -1426,7 +1426,7 @@ export type ListMonitorResponses = {
                                 method: string;
                                 path: string;
                                 streaming: boolean;
-                                requestShapeDigest: string;
+                                requestDigest: string;
                             } | null;
                             result: {
                                 validity: 'valid' | 'degraded' | 'invalid';
@@ -1865,7 +1865,7 @@ export type GetMonitorResponses = {
                             method: string;
                             path: string;
                             streaming: boolean;
-                            requestShapeDigest: string;
+                            requestDigest: string;
                         } | null;
                         result: {
                             validity: 'valid' | 'degraded' | 'invalid';
@@ -2081,7 +2081,7 @@ export type GetMonitorResponses = {
                             method: string;
                             path: string;
                             streaming: boolean;
-                            requestShapeDigest: string;
+                            requestDigest: string;
                         } | null;
                         result: {
                             validity: 'valid' | 'degraded' | 'invalid';
@@ -2274,6 +2274,7 @@ export type GetMonitorResponses = {
                 id: string;
                 monitorId: string;
                 phase: 'baseline' | 'monitor';
+                trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
                 startedTime: string;
@@ -2320,6 +2321,7 @@ export type GetMonitorResponses = {
                 id: string;
                 monitorId: string;
                 phase: 'baseline' | 'monitor';
+                trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
                 startedTime: string;
@@ -3281,7 +3283,7 @@ export type GetTestRunResponses = {
                             method: string;
                             path: string;
                             streaming: boolean;
-                            requestShapeDigest: string;
+                            requestDigest: string;
                         } | null;
                         result: {
                             validity: 'valid' | 'degraded' | 'invalid';

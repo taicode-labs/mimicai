@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -153,6 +153,20 @@ function startTargetServer(upstreamUrl: string): Promise<{
   requests: CapturedRequest[]
   close: () => Promise<void>
 }> {
+  async function forwardToUpstream(request: IncomingMessage, rawBody: Buffer): Promise<Response> {
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (value === undefined) continue
+      if (['host', 'connection', 'content-length'].includes(key)) continue
+      headers.set(key, Array.isArray(value) ? value.join(',') : value)
+    }
+    return fetch(`${upstreamUrl}${request.url}`, {
+      method: request.method,
+      headers,
+      body: new Uint8Array(rawBody),
+    })
+  }
+
   const requests: CapturedRequest[] = []
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = []
@@ -174,21 +188,19 @@ function startTargetServer(upstreamUrl: string): Promise<{
     })
 
     if (baseline) {
-      const forwardedHeaders = new Headers()
-      for (const [key, value] of Object.entries(request.headers)) {
-        if (value === undefined) continue
-        if (['host', 'connection', 'content-length'].includes(key)) continue
-        forwardedHeaders.set(key, Array.isArray(value) ? value.join(',') : value)
-      }
-      const upstream = await fetch(`${upstreamUrl}${request.url}`, {
-        method: request.method,
-        headers: forwardedHeaders,
-        body: rawBody,
-      })
+      const upstream = await forwardToUpstream(request, rawBody)
       response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
+
+    const upstream = await forwardToUpstream(request, rawBody)
+    if (!upstream.ok) {
+      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.end(Buffer.from(await upstream.arrayBuffer()))
+      return
+    }
+    await upstream.body?.cancel().catch(() => {})
 
     const formalSequence = requests.filter((captured) => !captured.baseline).length - 1
     const generationDelay = generationDelayMilliseconds(formalSequence)
@@ -737,6 +749,6 @@ describe('test task baseline and gateway latency correction', () => {
     expect(turbo.maxStableConcurrency).toBe(4)
     expect(turbo.stopReason).toBe('throughput_drop')
     expect(detail?.data.formalRequestCount).toBe(24)
-    expect(detail?.data.baselineRequestCount).toBe(1)
+    expect(detail?.data.baselineRequestCount).toBe(3)
   })
 })

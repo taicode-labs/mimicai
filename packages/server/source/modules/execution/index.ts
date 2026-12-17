@@ -10,12 +10,16 @@ export {
   executeFormalRequest,
   executionRequestIdentity,
 } from './executor'
+export {
+  type ExecutionTrigger,
+  ExecutionTriggerSchema,
+} from './schema'
 export type {
   ConnectionMode,
   ExecutedObservationContext,
   ExecutedRequest,
   ExecutedSimulationPlan,
-  ExecutionPlanRequester,
+  ExecutionPlanCoordinator,
   ExecutionTarget,
   ObservationContext,
   ObservationPhase,

@@ -1,3 +1,4 @@
+import { digestJson as digestOf } from '@helpers/canonical-json'
 import {
   analyzeObservations,
   type AttributedObservation,
@@ -14,7 +15,6 @@ import {
   summarizeObservationAnalysis,
   type ValidityReason,
 } from '@modules/measurement'
-import { digestJson as digestOf } from '@modules/simulation'
 import type {
   AnalysisSubjectKind,
   AnalysisValidity,
@@ -114,7 +114,6 @@ function contextOf(row: ObservationFactRow): ObservationContextFact | null {
     method: row.method,
     path: row.path,
     streaming: row.streaming,
-    requestShapeDigest: row.requestShapeDigest,
     requestDigest: row.requestDigest,
   }
 }

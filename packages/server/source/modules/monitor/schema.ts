@@ -1,6 +1,7 @@
 import {
   MONITOR_SAMPLE_PHASES,
 } from '@helpers/monitor-stats'
+import { ExecutionTriggerSchema } from '@modules/execution'
 import {
   ExperimentSpecificationInputSchema,
   ExperimentSpecificationPatchSchema,
@@ -142,6 +143,7 @@ export const MonitorSampleViewSchema = z.object({
   id: z.string(),
   monitorId: z.string(),
   phase: z.enum(MONITOR_SAMPLE_PHASES),
+  trigger: ExecutionTriggerSchema,
   sequence: z.number().int(),
   scheduledTime: z.iso.datetime(),
   startedTime: z.iso.datetime(),

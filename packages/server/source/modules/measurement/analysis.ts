@@ -1,4 +1,4 @@
-import { digestJson } from '@modules/simulation'
+import { digestJson } from '@helpers/canonical-json'
 
 import { attributeMeasurement } from './attribution'
 import {
@@ -35,12 +35,11 @@ export interface ExperimentUnitContext {
   readonly method: string
   readonly path: string
   readonly streaming: boolean
-  readonly requestShapeDigest: string
+  readonly requestDigest: string
 }
 
 export interface ObservationContextFact extends ExperimentUnitContext {
   readonly batchId: string
-  readonly requestDigest: string
 }
 
 export interface ObservationPlanTiming {
@@ -153,12 +152,12 @@ function contextOf(context: ObservationContextFact): ExperimentUnitContext {
     method: context.method,
     path: context.path,
     streaming: context.streaming,
-    requestShapeDigest: context.requestShapeDigest,
+    requestDigest: context.requestDigest,
   }
 }
 
-export function experimentUnitKey(context: ExperimentUnitContext): string {
-  return `unit:${digestJson({
+export function experimentUnitDigest(context: ExperimentUnitContext): string {
+  return digestJson({
     phase: context.phase,
     stage: context.stage,
     concurrency: context.concurrency,
@@ -167,8 +166,12 @@ export function experimentUnitKey(context: ExperimentUnitContext): string {
     method: context.method,
     path: context.path,
     streaming: context.streaming,
-    requestShapeDigest: context.requestShapeDigest,
-  })}`
+    requestDigest: context.requestDigest,
+  })
+}
+
+export function experimentUnitKey(context: ExperimentUnitContext): string {
+  return `unit:${experimentUnitDigest(context)}`
 }
 
 function plannedThroughput(plan: ObservationPlanFact): number | null {
@@ -329,7 +332,7 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
  * 按稳定实验上下文拆分原始观测并生成带符号归因。
  *
  * `batchId` 只标识单次采样批次，不进入实验单元键；并发、阶段、连接模式、
- * 协议路径和请求形状变化才会形成独立单元，避免把不可比样本混在一起。
+ * 协议路径和语义请求摘要变化才会形成独立单元，避免把不可比样本混在一起。
  */
 export function analyzeObservations(rows: readonly ObservationAnalysisRow[], options: AnalyzeObservationsOptions = {}): ObservationAnalysis {
   const groups = new Map<string, AnalysisGroup>()

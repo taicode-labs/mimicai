@@ -1,6 +1,10 @@
 import type { SimulationTiming } from '@helpers/types'
 import type { MeasurementIssue } from '@modules/measurement'
-import type { SimulationPlan, SimulationPlanTiming } from '@modules/simulation'
+import type {
+  SimulationPlan,
+  SimulationPlanStatus,
+  SimulationPlanTiming,
+} from '@modules/simulation'
 
 export type ObservationPhase = 'warmup' | 'formal' | 'monitor'
 
@@ -19,7 +23,6 @@ export interface ExecutedObservationContext extends ObservationContext {
   readonly method: 'POST'
   readonly path: string
   readonly streaming: boolean
-  readonly requestShapeDigest: string
   readonly requestDigest: string
 }
 
@@ -45,6 +48,7 @@ export interface PrepareExecutionPlanInput {
   readonly method: string
   readonly path: string
   readonly body: unknown
+  readonly requestDigest: string
   readonly headers: Record<string, string>
   readonly query: Record<string, string | undefined>
   readonly timing: SimulationTiming
@@ -69,9 +73,10 @@ export type PrepareExecutionPlanResult =
       readonly message: string
     }
 
-export type ExecutionPlanRequester = (
-  input: PrepareExecutionPlanInput,
-) => Promise<PrepareExecutionPlanResult>
+export interface ExecutionPlanCoordinator {
+  prepare(input: PrepareExecutionPlanInput): Promise<PrepareExecutionPlanResult>
+  planStatus(planId: string): SimulationPlanStatus | null
+}
 
 export interface ExecutedSimulationPlan {
   readonly id: string
@@ -88,7 +93,6 @@ export interface ExecutedRequest {
   readonly requestId: string
   readonly context: ExecutedObservationContext
   readonly contextDigest: string
-  readonly requestShapeDigest: string
   readonly requestDigest: string
   readonly startedTime: Date
   readonly finishedTime: Date

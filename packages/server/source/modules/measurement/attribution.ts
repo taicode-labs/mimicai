@@ -96,11 +96,13 @@ function usableFormalObservations(formal: readonly FormalObservation[], reasons:
   for (const observation of formal) {
     observationIssues(observation, reasons)
     if (!observation.validPlan) {
-      reasons.add({
-        code: 'PLAN_ASSOCIATION_INVALID',
-        severity: 'error',
-        message: '请求未关联到不可变模拟计划，不能参与归因',
-      })
+      if (!(observation.issues ?? []).some((issue) => issue.code === 'PLAN_ASSOCIATION_INVALID')) {
+        reasons.add({
+          code: 'PLAN_ASSOCIATION_INVALID',
+          severity: 'error',
+          message: '请求未关联到不可变模拟计划，不能参与归因',
+        })
+      }
       continue
     }
     if (!observation.succeeded || hasErrorIssue(observation)) continue
@@ -197,8 +199,8 @@ function validityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
 /**
  * 将正式请求、基础样本和实际模拟计划归因为带符号结果。
  *
- * 调用方必须先按实验单元、请求形状、连接上下文和阶段拆分样本，禁止把不同
- * 上下文的基线混成一组。本函数不读取任务配置中的期望值。
+ * 调用方必须先按实验单元、语义请求摘要、连接上下文和阶段拆分样本，禁止把
+ * 不同上下文的基线混成一组。本函数不读取任务配置中的期望值。
  */
 export function attributeMeasurement(input: AttributionInput): AttributionResult {
   const policy = input.policy ?? DEFAULT_ATTRIBUTION_POLICY

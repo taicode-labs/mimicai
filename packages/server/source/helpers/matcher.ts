@@ -4,25 +4,8 @@ import {
   inferProtocolAdapterFromPath,
 } from '@root/protocols'
 
+import { requestDigest } from './request-identity'
 import type { ReplayEntry } from './types'
-
-const VOLATILE_KEYS = new Set(['stream', 'stream_options'])
-
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue)
-  if (typeof value !== 'object' || value === null) return value
-  const record = value as Record<string, unknown>
-  const result: Record<string, unknown> = {}
-  for (const key of Object.keys(record).sort()) {
-    if (VOLATILE_KEYS.has(key)) continue
-    result[key] = stableValue(record[key])
-  }
-  return result
-}
-
-export function canonicalBody(body: unknown): string {
-  return JSON.stringify(stableValue(body))
-}
 
 /** 面向中英混合文本的粗略 token 集合；中文按字，英文按词。 */
 export function tokenize(text: string): Set<string> {
@@ -41,7 +24,7 @@ export function jaccard(left: Set<string>, right: Set<string>): number {
 
 export interface IndexedEntry {
   readonly entry: ReplayEntry
-  readonly fingerprint: string
+  readonly requestDigest: string
   readonly tokens: Set<string>
   readonly lastMessage: string
   readonly paths: readonly string[]
@@ -65,7 +48,7 @@ export function indexEntry(entry: ReplayEntry): IndexedEntry {
   })
   return {
     entry,
-    fingerprint: canonicalBody(entry.request.body),
+    requestDigest: requestDigest(entry.request.body),
     tokens: tokenize(observation.text),
     lastMessage: observation.lastUserText,
     paths: adapter.matchPathVariants(entry.request.path),
@@ -117,7 +100,7 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
   })
   const method = request.method.toUpperCase()
   const variants = adapter.matchPathVariants(request.path)
-  const fingerprint = canonicalBody(request.body)
+  const digest = requestDigest(request.body)
   const tokens = tokenize(observation.text)
 
   let candidates = entries.filter((candidate) => {
@@ -173,7 +156,7 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
 
   const scored = candidates
     .map((candidate) => {
-      if (candidate.fingerprint === fingerprint) return { candidate, score: 1 }
+      if (candidate.requestDigest === digest) return { candidate, score: 1 }
       const similarity = jaccard(tokens, candidate.tokens)
       const lastMessageBonus = observation.lastUserText !== ''
         && candidate.lastMessage === observation.lastUserText

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
+import { requestDigest } from '@helpers/request-identity'
 import { resolveTiming } from '@helpers/timing'
 import type { SimulationTiming, TimingResolution, Usage } from '@helpers/types'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
@@ -11,10 +12,7 @@ import type {
   SimulationPlanTiming,
   SimulationRequestBinding,
 } from '@modules/simulation'
-import {
-  createSimulationPlanRegistry,
-  digestJson,
-} from '@modules/simulation'
+import { createSimulationPlanRegistry } from '@modules/simulation'
 import type { TimingPresetService } from '@modules/timing-preset/service'
 import { timingPresetService } from '@modules/timing-preset/service'
 import { runtimeConfig } from '@root/configs'
@@ -51,6 +49,7 @@ export interface ReplayPrepareInput extends ReplayBeginInput {
   readonly planId: string
   readonly specificationDigest: string
   readonly seed: string
+  readonly requestDigest: string
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }
@@ -244,13 +243,13 @@ function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDeta
   })
 }
 
-function requestBinding(input: ReplayBeginInput, protocol: string, streaming: boolean): SimulationRequestBinding {
+function requestBinding(input: ReplayBeginInput, protocol: string, streaming: boolean, digest: string): SimulationRequestBinding {
   return {
     protocol,
     method: input.method.toUpperCase(),
     path: input.path,
     streaming,
-    requestDigest: digestJson(input.body),
+    requestDigest: digest,
   }
 }
 
@@ -569,7 +568,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const prepared = planRegistry.prepare<ReplayPlanPayload>({
       id: planId,
       specificationDigest: input.specificationDigest,
-      binding: requestBinding(input, resolved.protocol, resolved.streaming),
+      binding: requestBinding(input, resolved.protocol, resolved.streaming, input.requestDigest),
       timing,
       payload,
       seed: input.seed,
@@ -617,7 +616,12 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         })
         const claimed = planRegistry.claim<ReplayPlanPayload>(
           planId,
-          requestBinding(input, protocolHint, observation.streaming),
+          requestBinding(
+            input,
+            protocolHint,
+            observation.streaming,
+            requestDigest(input.body),
+          ),
         )
         if (!claimed.succeeded) {
           return planClaimFailure(input, {

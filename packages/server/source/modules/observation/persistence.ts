@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import type {
   ExecutedRequest,
+  ExecutionTrigger,
 } from '@modules/execution'
 import { experimentUnitKey } from '@modules/measurement'
 import type {
@@ -22,6 +23,7 @@ import {
 export interface PersistObservationInput {
   readonly source: PrismaObservationSource
   readonly phase: PrismaObservationPhase
+  readonly trigger: ExecutionTrigger
   readonly sequence: number
   readonly result: ExecutedRequest
   readonly runId?: string
@@ -83,6 +85,7 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         scheduledTime: input.scheduledTime ?? null,
         batchId: context.batchId,
         stage: context.stage,
+        trigger: input.trigger,
         concurrency: context.concurrency,
         connectionMode: context.connectionMode,
         protocol: result.protocol,
@@ -90,7 +93,6 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         method: result.method,
         path: result.path,
         streaming: result.streaming,
-        requestShapeDigest: result.requestShapeDigest,
         requestDigest: result.requestDigest,
         contextDigest: result.contextDigest,
         startedTime: result.startedTime,
@@ -138,7 +140,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
           method: context.method,
           path: context.path,
           streaming: context.streaming,
-          requestShapeDigest: context.requestShapeDigest,
+          requestDigest: context.requestDigest,
         },
         select: { id: true },
       })

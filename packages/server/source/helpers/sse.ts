@@ -46,7 +46,7 @@ export function parseSseText(text: string): SseEvent[] {
 
 /**
  * 从增量文本中取出已经以空行结束的 SSE 事件，并保留最后一个未完成帧。
- * 这样逐块消费响应时，可以按事件到达时间而不是按 TCP 分包时间计算 TTFT。
+ * 这样逐块消费响应时，可以按事件到达时间而不是按 TCP 分包时间计算首内容延迟。
  */
 export function drainCompleteSseEvents(text: string): {
   events: SseEvent[]

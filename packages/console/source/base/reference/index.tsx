@@ -14,6 +14,9 @@ interface ProtocolReferenceProps {
   readonly iconKey?: string | null
   readonly description?: string
   readonly fields?: readonly ReferenceTagDetailField[]
+  readonly iconOnly?: boolean
+  readonly ariaLabel?: string
+  readonly className?: string
 }
 
 export function ProtocolReference(props: ProtocolReferenceProps) {
@@ -23,6 +26,9 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     iconKey,
     description = 'AI 协议引用',
     fields = [],
+    iconOnly = false,
+    ariaLabel,
+    className,
   } = props
   const display = label ?? protocol
 
@@ -30,6 +36,11 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     <ReferenceTag
       truncate
       toneKey={protocol}
+      aria-label={ariaLabel ?? (iconOnly ? `查看协议：${display}` : undefined)}
+      title={iconOnly ? display : undefined}
+      className={iconOnly
+        ? ['px-1.5 [&>svg]:hidden', className].filter(Boolean).join(' ')
+        : className}
       detail={{
         title: display,
         description,
@@ -40,10 +51,14 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
         copyValue: protocol,
       }}
     >
-      <span className="inline-flex min-w-0 items-center gap-1.5">
+      {iconOnly ? (
         <ProtocolLogo iconKey={iconKey} className="size-3.5" />
-        <span className="min-w-0 truncate">{display}</span>
-      </span>
+      ) : (
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <ProtocolLogo iconKey={iconKey} className="size-3.5" />
+          <span className="min-w-0 truncate">{display}</span>
+        </span>
+      )}
     </ReferenceTag>
   )
 }

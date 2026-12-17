@@ -39,7 +39,7 @@ measurement: {
   usageUnit: 'token',          // 机器可读的中立单位标识
   usageLabel: 'Token',         // 用户可见的计量单位
   latencyLabel: '响应延迟',
-  streamingLatencyLabel: '首包延迟 (TTFT)',
+  streamingLatencyLabel: '首内容延迟',
 }
 ```
 
@@ -52,8 +52,8 @@ Web、报告和导出展示层自行决定显示精度，并
 | --- | --- | --- |
 | 延迟 | `latencyMilliseconds` | 流式请求从发出到收到首个内容单元的耗时，元数据事件不计入首内容延迟；非流式请求为完整响应到达的耗时。 |
 | 总耗时 | `totalDurationMilliseconds` | 请求从发出到响应完全读取的耗时。 |
-| 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / 生成阶段秒数`；非流式或不具备生成阶段的请求为 `null`。 |
-| 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / 生成阶段秒数`，用于衡量排除首段延迟后的内容处理速度。 |
+| 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)`；非流式或不具备生成阶段的请求为 `null`。 |
+| 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)`，用于衡量排除首段延迟后的内容处理速度。 |
 | 实际计划延迟 | `plannedLatencyMilliseconds` | 实际执行的不可变 `SimulationPlan` 中经过抖动采样后的延迟；流式取首内容计划时间，非流式取模拟总时长。 |
 | 匹配基础均值 | `baselineMeanMilliseconds` | 与正式请求处于同一实验单元的可用基础探测 `totalDurationMilliseconds` 均值。 |
 | 网关延迟估计 | `gatewayLatencyMilliseconds` | `observedLatencyMilliseconds - plannedLatencyMilliseconds - baselineMeanMilliseconds` 的带符号估计，不截断为 0。 |
@@ -61,7 +61,7 @@ Web、报告和导出展示层自行决定显示精度，并
 | 吞吐速度损失 | `throughputSpeedLoss` | `1 - observedThroughputSpeed / plannedThroughputSpeed` 的带符号比例。 |
 | 置信区间 | `lowerMilliseconds` / `upperMilliseconds` 等 | 基于正式样本与基础样本方差计算的 95% 置信区间。 |
 | 有效性 | `validity` / `validityReasons` | `valid`、`degraded` 或 `invalid`，并给出计划关联、样本量、上下文等判定原因。 |
-| 请求吞吐 | `requestsPerSecond` | 测试运行正式请求数除以运行有效耗时，仅用于报告汇总。 |
+| 请求吞吐 | `requestsPerSecond` | 正式请求数除以正式请求起止有效耗时；用于报告汇总，并在协议缺少吞吐速度时作为 Turbo 阶梯比较的回退指标。 |
 
 ### 计算公式
 
@@ -80,13 +80,14 @@ generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed
 throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
 
-- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与请求形状摘要分组；批次 ID 不参与分组，不同上下文禁止混用基线。
+- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次 ID 不参与分组，不同上下文禁止混用基线。
+- 触发方式 `manual` / `schedule` 是逐请求事实 `Observation.trigger`，不进入实验单元键或上下文摘要。实时监控的定时采样与手动立即采样统一使用 `stage=monitor`，共享同一实验单元与基线；覆盖率按 `trigger` 区分定时与手动样本。
 - 归因使用不可变 `SimulationPlan` 中实际执行的节奏，不读取任务或监控配置中的期望值。请求头只影响模拟数据面的输入，不是报告扣减来源。
 - 网关延迟与速度损失保留正负号，并同时输出 95% 置信区间、样本量、基础离散度、`methodologyVersion`、`validity` 与原因。
 - 至少需要 3 条可用正式样本和 3 条匹配基础样本。样本不足、基础失败、计划关联无效或上下文不匹配时标记为无效，不伪造 0 基线。
 - 非流式请求的 `latencyMilliseconds` 等于 `totalDurationMilliseconds`，没有独立的生成阶段，因此生成速度与吞吐速度为空。
 - `inputUnits` 与 `outputUnits` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
-- 失败请求不计算网关延迟与速度，保留错误码、请求/响应大小、总耗时和诊断 `details`。
+- 失败请求不计算网关延迟与速度，保留测试客户端从目标网关实际收到的状态码、错误码、请求/响应大小、总耗时和诊断 `details`。不要求网关透传上游状态码、错误体或错误语义；网关对上游错误的重写、归一化和包装属于正常转发行为，不作为测试目标或质量判定项。
 - 原始观测事实不保存由当前算法推导出的网关延迟或速度损失；报告、监控与导出共享同一次 `analyzeObservations` 结果，版本化派生结果写入 `AnalysisResult`。
 - 毫秒在数据库、API、模拟计划和计算链路中保持浮点精度；只有展示层负责格式化。
 
@@ -183,15 +184,21 @@ interface ExecutionTarget {
 
 `ExecutionTarget` 是单次请求的中性快照。配置关联使用稳定 ID，名称只用于界面展示与历史快照。协议由 `gatewayEndpointId` 对应的入口解析，路径与请求体由该协议的代码适配器生成；任务和监控定义都不保存自由路径。`apiKey` 只存在于执行期内存，不写入 `ExperimentRun.environment`、`Observation`、报告、日志或导出。执行器先向模拟数据面申请不可变 `SimulationPlan`，取得包含实际抖动结果、生成时长、输出单位与完整性摘要的计划，再通过协议适配器的关联策略传递计划 ID。
 
+计划绑定校验请求语义，不要求目标网关原样保留传输控制字段。协议、方法、路径和流式方式单独比较；请求体摘要只覆盖模型、消息、工具等语义内容，顶层 `stream` 与 `stream_options` 等字段不参与摘要。同一份 `requestDigest` 同时用于计划绑定、数据集匹配、实验单元、基础探测匹配、观测持久化与归因，避免不同层各自解释“同一请求”。因此网关合法补齐 `stream_options.include_usage` 等参数不会导致 `PLAN_BINDING_MISMATCH`，而模型、消息或工具参数发生变化仍会被拒绝。
+
+计划是否真正执行以 MimicAI 内部的 `SimulationPlanRegistry` 为事实源。执行器在响应结束后查询计划状态，只有 `claimedTimeMilliseconds` 非空才认为计划关联有效。目标网关返回的 `x-mimicai-planned` 与 `x-mimicai-plan-id` 只写入诊断详情，网关剥离、改写或保留这些响应头都不会影响有效测量；请求未到达数据面、计划仍为 `prepared` 时，即使上游返回 200 或伪造计划响应头，关联也无效并记录 `PLAN_ASSOCIATION_INVALID`。
+
 统一执行结果 `ExecutedRequest` 包含：
 
 - 时间：`startedTime`、`finishedTime`；
 - 请求：`method`、`path`、`requestBytes`；
 - 响应：`statusCode`、`responseBytes`、`succeeded`、`errorCode`；
 - 原始指标：`latencyMilliseconds`、`totalDurationMilliseconds`、`inputUnits`、`outputUnits`、`generationSpeed`、`throughputSpeed`；Turbo 正式请求同时记录所在 `concurrency`；
-- 观测上下文：阶段、批次、并发、连接模式、协议、路径、流式方式、请求形状摘要与完整请求摘要；
+- 观测上下文：阶段、批次、并发、连接模式、协议、路径、流式方式与唯一的语义请求摘要 `requestDigest`；
 - 执行计划：计划 ID、协议、来源、流式方式、实际节奏、过期时间与关联是否有效；
 - 扩展诊断：`details`。
+
+`Observation.trigger` 在写入时记录请求是由手动操作还是调度触发；它不进入 `ExecutedRequest` 的测量上下文，因此不会把同一监控的定时与手动样本拆成不同实验单元。
 
 ### 回放来源与协议合成
 
@@ -207,11 +214,11 @@ interface ExecutionTarget {
 1. 创建 `ExperimentRun` 时固化不可变 `ExperimentSpecification`、实际环境快照与摘要，状态为 `Pending`。
 2. 后台执行器将运行转为 `Running` 并记录开始时间。
 3. 预热请求按配置顺序执行并写入 `Observation(phase=Warmup)`；预热不参与归因，也不单独采集基础探测。
-4. 每个独立实验单元在首个正式批次前补足 `baselineRequests` 次同协议启动基线；固定并发运行只有一个实验单元，Turbo 每个并发级别各自建立实验单元。
-5. 启动基线达标后，后续每个正式批次开始前追加 `probeRequestsPerBatch` 次同协议探测。基础探测与正式请求通过稳定实验单元键绑定同一 `ExperimentUnit`。
+4. 每个独立实验单元在首个正式批次前补足 `baselineRequests` 次同协议启动基线。固定并发与每个不同语义请求组合、Turbo 每个并发级别与每个不同语义请求组合，分别建立独立实验单元。
+5. 启动基线达标后，后续每个正式批次开始前，为该批实际使用的每个不同语义请求上下文追加 `probeRequestsPerBatch` 次同协议探测。基础探测与正式请求通过稳定实验单元键绑定同一 `ExperimentUnit`。
 6. 每条正式请求先申请不可变 `SimulationPlan`，再以 `Observation` 与 `ObservationEvent` 保存原始事实。
-7. 固定并发模式只有一个正式批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，当任一级出现失败或平均吞吐速度低于上一级时停止。
-8. 每个请求完成后立即写入统一 `Observation`；报告与监控读取原始事实后按实验单元实时归因，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
+7. 固定并发模式只有一个正式阶段，并按 `concurrency` 划分为一个或多个请求批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，当任一级出现失败或平均吞吐速度低于上一级时停止。
+8. 每个请求完成后立即写入统一 `Observation`，并记录本次运行的 `trigger`；报告与监控读取原始事实后按实验单元实时归因，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
 9. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
 服务启动时，遗留的 `Pending`、`Running` 运行会被标记为 `Failed` 并注明服务重启中断，避免幽灵运行永久占用任务。
@@ -235,7 +242,9 @@ x-mimicai-baseline: 1
 
 因此基础探测反映测试目标与 MimicAI 之间的最小协议链路成本，而不是单独旁路接口的延迟。
 
-`baselineRequests` 表示每个独立实验单元的启动基线目标，默认 `100`；`probeRequestsPerBatch` 表示启动基线达标后每个后续批次前追加的探测次数，默认 `1`。两者都是真实采样次数。基础探测与正式请求使用相同的正式上下文但不把批次 ID 和实际请求摘要带入实验单元键；归因按阶段、并发、连接方式、协议、方法、路径、流式方式和请求形状摘要匹配样本，不同上下文的样本不会混合。启动基线配置为 `1..99` 时产生低样本降级原因；样本不足或任一必需样本失败时，对应实验单元标记为不可归因。
+`baselineRequests` 表示每个独立实验单元的启动基线目标，默认 `100`；`probeRequestsPerBatch` 表示启动基线达标后每个后续批次前追加的探测次数，默认 `1`。两者都是真实采样次数。基础探测与正式请求使用相同的正式上下文和同一份语义请求摘要 `requestDigest`，只忽略不进入实验单元键的批次 ID；归因按阶段、并发、连接方式、协议、方法、路径、流式方式和 `requestDigest` 匹配样本，不同上下文的样本不会混合。启动基线配置为 `1..99` 时产生低样本降级原因；样本不足或任一必需样本失败时，对应实验单元标记为不可归因。
+
+基础探测必须同时校验响应头、Content-Type 和协议响应体：响应头必须为 `x-mimicai-baseline: 1`，Content-Type 必须与流式方式匹配，响应体必须能被对应 `ProtocolAdapter` 解析，且解析出的最小文本必须精确为 `ok`。任一校验失败都会把该探测标记为失败，而不是把任意 2xx 响应当作有效基线。
 
 网关必须透传 `x-mimicai-baseline`。如果请求头被剥离，MimicAI 会按普通回放请求处理。将 `baselineRequests` 设为 `0` 可关闭启动基线，将 `probeRequestsPerBatch` 设为 `0` 可关闭批间穿插；两者都为 `0` 时不扣除基础延迟。
 
@@ -347,8 +356,8 @@ next = previousGrid + interval
 
 ### 监控基础探测
 
-1. 每个监控基线周期先用 `baselineRequests` 次同协议探测补足启动基线；达标后每个采样批次（含定时采样与立即采样）开始前追加 `probeRequestsPerBatch` 次探测，写入 `Observation(phase=Baseline, monitorId=...)`。
-2. 每条正式样本先申请不可变 `SimulationPlan`，并以实际计划、观测上下文、请求与响应事件写入 `Observation(phase=Monitor, monitorId=...)`。
+1. 每个监控基线周期先用 `baselineRequests` 次同协议探测补足启动基线；达标后每个采样批次（含定时采样与立即采样）开始前追加 `probeRequestsPerBatch` 次探测，写入 `Observation(phase=Baseline, monitorId=...)`。定时与手动采样使用同一 `stage=monitor` 上下文，只通过 `Observation.trigger` 区分触发方式。
+2. 每条正式样本先申请不可变 `SimulationPlan`，并以实际计划、观测上下文、触发方式、请求与响应事件写入 `Observation(phase=Monitor, monitorId=...)`。
 3. 监控查询按同一实验单元聚合基础探测与正式样本，计算匹配基础均值、带符号网关延迟、速度损失、95% 置信区间与有效性。
 4. 基础探测失败、样本不足或上下文不匹配时，对应单元标记为无效并给出原因，不使用历史值或 0 代替。
 
@@ -482,9 +491,9 @@ data/
 | `GatewayEndpoint` | 某网关在某协议下的入口 | `(gatewayId, protocol)` 唯一；随网关删除级联 |
 | `ExperimentSpecification` | 不可变、版本化完整实验规格 | 稳定列只保存版本、摘要与引用键；`requestConfiguration`、`executionConfiguration`、`measurementConfiguration` 为严格校验 JSON；`(lineageId, version)` 与 `(lineageId, digest)` 唯一 |
 | `TestTask` | 测试任务定义 | 引用 `experimentSpecificationId`；`mode` 与 `enabled/nextRunTime` 负责调度 |
-| `ExperimentRun` | 单次运行与生命周期 | 固化实验规格、环境快照与摘要；`taskId` 仅在任务删除后置空 |
+| `ExperimentRun` | 单次运行与生命周期 | 固化实验规格、环境快照与摘要；`trigger` 使用统一 `ExecutionTrigger`；`taskId` 仅在任务删除后置空 |
 | `ExperimentUnit` | 可比实验单元 | `(runId, key)` 唯一；基础探测与正式请求通过同一稳定键共享单元 |
-| `Observation` | 请求身份、执行上下文与结果状态 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一；不保存归因派生字段 |
+| `Observation` | 请求身份、执行上下文、触发方式与结果状态 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一；`trigger` 不进入上下文摘要；不保存归因派生字段 |
 | `ObservationPlan` | 请求实际关联的不可变模拟计划 | `observationId` 唯一；按计划 ID 查询关联有效性 |
 | `ObservationTiming` | 请求端时延与流式关键时间点 | `observationId` 唯一；时间字段全部以 `Milliseconds` 结尾 |
 | `ObservationUsage` | 协议中立的输入输出计量与速度 | `observationId` 唯一；只保存 `inputUnits`、`outputUnits` 与速度 |
@@ -520,7 +529,7 @@ data/
 - `ExperimentSpecification(gatewayEndpointId)`、`ExperimentSpecification(datasetRevisionId)`：规格引用校验与数据使用统计。
 - `ExperimentRun(createdTime)`、`ExperimentRun(status)`、`ExperimentRun(taskId, createdTime)`、`ExperimentRun(experimentSpecificationId)`：报告列表、过滤、分页与规格追踪。
 - `Observation` 的 `(runId, phase, sequence)`、`(monitorId, phase, sequence)` 与 `scopeKey` 唯一键：统一事实的幂等写入。
-- `Observation(runId, startedTime)`、`Observation(monitorId, startedTime)`、`Observation(unitId, startedTime)`、`Observation(requestShapeDigest)`：实时报告、滚动窗口、实验单元与负载形状查询。
+- `Observation(runId, startedTime)`、`Observation(monitorId, startedTime)`、`Observation(unitId, startedTime)`、`Observation(monitorId, phase, contextDigest, startedTime)`、`Observation(monitorId, phase, trigger, startedTime)`：实时报告、滚动窗口、实验单元、监控上下文与触发覆盖率查询。
 - `AnalysisResult(subjectKind, subjectId, computedTime)`、`AnalysisResult(monitorId, windowDays, computedTime)`：按主体读取最新版本与历史重算结果。
 
 ### 扩展规则
@@ -726,9 +735,10 @@ docker compose config --quiet
 - [ ] API Key 永不出现在查询结果、快照、日志或导出中。
 - [ ] 基础探测继续复用正式协议路径与 `x-mimicai-baseline: 1`。
 - [ ] 通用 Prompt 继续经过 `ProtocolAdapter.buildSyntheticResponse()` 与 `x-mimicai-synthetic: 1`，不新增空接口或静默吞掉未匹配请求。
-- [ ] 执行器必须继续先申请并由协议适配器关联不可变 `SimulationPlan`；归因只读取实际计划与已保存观测，不使用期望值或响应头回退。
+- [ ] 执行器必须继续先申请并由协议适配器关联不可变 `SimulationPlan`；计划关联只以内部注册表状态为准，目标网关响应头仅作诊断，归因不使用期望值或响应头回退。
 - [ ] 持续时间、延迟和事件偏移在采集、存储、计算与 API 中保持浮点毫秒；只有展示与明确导出格式可以按场景格式化。
-- [ ] 基础探测与正式请求必须继续通过稳定 `ExperimentUnit` 键共享可比上下文，批次 ID 与真实请求摘要不得拆散同一实验单元。
+- [ ] 基础探测与正式请求必须继续使用同一份语义请求摘要 `requestDigest` 和稳定 `ExperimentUnit` 键共享可比上下文；批次 ID 不得拆散同一实验单元。
+- [ ] 手动与调度只是 `Observation.trigger`，不得进入实验单元键；同一监控的定时与手动采样必须共享同一 `stage=monitor` 上下文和基础基线。
 - [ ] 监控目标解析失败只记录状态，不创建伪造样本。
 - [ ] 表格、弹窗、标签、状态和操作继续使用 common 组件与交互规则。
 - [ ] 新功能补充服务端测试、控制台类型检查或真实浏览器回归。

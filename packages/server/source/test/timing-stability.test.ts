@@ -217,7 +217,7 @@ describe('configured replay timing stability', () => {
     expect(drained.remainder).toBe('data: second\n')
   })
 
-  it('keeps TTFT and generation speed stable across every streaming protocol', async () => {
+  it('keeps first-content latency and generation speed stable across every streaming protocol', async () => {
     const expectedLatencyMilliseconds = 70
     const expectedGenerationSpeed = 80
     const expectedOutputTokens = 8
@@ -341,7 +341,7 @@ describe('configured replay timing stability', () => {
     }
   })
 
-  it('places a sparse dataset entry first token at TTFT instead of shifting it by the generation phase', async () => {
+  it('places a sparse dataset entry first content at the configured latency instead of shifting it by the generation phase', async () => {
     const imported = await testApp.app.inject({
       method: 'POST',
       url: '/dataset/revision/import',
@@ -412,7 +412,7 @@ describe('configured replay timing stability', () => {
     expect(measuredSpeed).toBeLessThan(65)
   })
 
-  it('keeps the non-streaming duration at TTFT plus generation time', async () => {
+  it('keeps the non-streaming duration at response latency plus generation time', async () => {
     const started = performance.now()
     const response = await fetch(baseUrl + '/v1/chat/completions', {
       method: 'POST',

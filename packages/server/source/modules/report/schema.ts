@@ -1,4 +1,5 @@
 import { RUN_REQUEST_PHASES } from '@helpers/benchmark'
+import { ExecutionTriggerSchema } from '@modules/execution'
 import { ExperimentSpecificationViewSchema } from '@modules/experiment'
 import {
   AttributedObservationSchema,
@@ -8,7 +9,6 @@ import {
 import {
   RunEnvironmentSchema,
   RunStatusSchema,
-  RunTriggerSchema,
   RunTurboOutcomeSchema,
 } from '@modules/runner/schema'
 import { ProtocolIdSchema } from '@root/protocols'
@@ -104,7 +104,7 @@ export const TestRunBaseSchema = z.object({
   id: z.string(),
   taskId: z.string().nullable(),
   taskName: z.string(),
-  trigger: RunTriggerSchema,
+  trigger: ExecutionTriggerSchema,
   status: RunStatusSchema,
   startedTime: z.iso.datetime().nullable(),
   finishedTime: z.iso.datetime().nullable(),
@@ -134,7 +134,7 @@ export const TestRunListItemSchema = z.object({
   gatewayId: z.string(),
   gatewayName: z.string(),
   protocol: ProtocolIdSchema,
-  trigger: RunTriggerSchema,
+  trigger: ExecutionTriggerSchema,
   status: RunStatusSchema,
   startedTime: z.iso.datetime().nullable(),
   finishedTime: z.iso.datetime().nullable(),

@@ -255,8 +255,7 @@ const experimentContext: ObservationContextFact = {
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
-  requestShapeDigest: 'sha256-request-shape',
-  requestDigest: 'sha256-actual-request',
+  requestDigest: 'sha256-request',
 }
 
 const simulationPlan: ObservationPlanFact = {
@@ -312,19 +311,21 @@ function formalRow(id: string, latencyMilliseconds: number, observedGenerationSp
 }
 
 describe('observation attribution analysis', () => {
-  it('builds stable unit keys without batch or actual request digests', () => {
+  it('builds stable unit keys from batch-independent semantic request digests', () => {
     const baselineContext = {
       ...experimentContext,
       batchId: 'baseline-batch',
-      requestDigest: 'sha256-baseline-transport',
     }
     const formalContext = {
       ...experimentContext,
       batchId: 'formal-batch',
-      requestDigest: 'sha256-formal-transport',
     }
 
     expect(experimentUnitKey(baselineContext)).toBe(experimentUnitKey(formalContext))
+    expect(experimentUnitKey({
+      ...formalContext,
+      requestDigest: 'sha256-other-request',
+    })).not.toBe(experimentUnitKey(formalContext))
     expect(experimentUnitKey({
       ...formalContext,
       concurrency: 8,
@@ -365,9 +366,9 @@ describe('observation attribution analysis', () => {
     expect(analysis.observations.has('baseline-1')).toBe(false)
   })
 
-  it('groups by logical request shape while retaining the actual execution digest', () => {
-    const baselineContext = { ...experimentContext, requestDigest: 'sha256-baseline-transport' }
-    const formalContext = { ...experimentContext, requestDigest: 'sha256-formal-transport' }
+  it('uses the semantic request digest for both unit grouping and context identity', () => {
+    const baselineContext = { ...experimentContext, batchId: 'baseline-batch' }
+    const formalContext = { ...experimentContext, batchId: 'formal-batch' }
     const analysis = analyzeObservations([
       baselineRow('baseline-1', 10, baselineContext),
       baselineRow('baseline-2', 11, baselineContext),
@@ -392,16 +393,28 @@ describe('observation attribution analysis', () => {
       protocol: 'openai-chat',
       path: '/v1/chat/completions',
       streaming: true,
-      requestShapeDigest: 'sha256-request-shape',
-      requestDigest: 'sha256-baseline-transport',
+      requestDigest: 'sha256-request',
     })
-    const formalExecution = {
-      ...baselineExecution,
-      requestDigest: 'sha256-formal-transport',
-    }
-    expect(observationContextDigest(formalExecution)).toBe(
+    const anotherBatchExecution = createExecutedObservationContext({
+      context: {
+        phase: 'formal',
+        batchId: 'batch-b',
+        stage: 'fixed',
+        concurrency: 1,
+        connectionMode: 'shared-agent',
+      },
+      protocol: 'openai-chat',
+      path: '/v1/chat/completions',
+      streaming: true,
+      requestDigest: 'sha256-request',
+    })
+    expect(observationContextDigest(anotherBatchExecution)).toBe(
       observationContextDigest(baselineExecution),
     )
+    expect(observationContextDigest({
+      ...baselineExecution,
+      requestDigest: 'sha256-other-request',
+    })).not.toBe(observationContextDigest(baselineExecution))
   })
 
   it('isolates experiment units by concurrency and stage', () => {
@@ -444,7 +457,7 @@ describe('observation attribution analysis', () => {
   })
 
   it('invalidates missing or mismatched plans and withholds per-request costs', () => {
-    const mismatchContext = { ...experimentContext, requestShapeDigest: 'sha256-other-shape' }
+    const mismatchContext = { ...experimentContext, requestDigest: 'sha256-mismatched-request' }
     const mismatchedPlan: ObservationPlanFact = {
       ...simulationPlan,
       protocol: 'anthropic-messages',
@@ -475,7 +488,7 @@ describe('observation attribution analysis', () => {
       validity: 'invalid',
     })
 
-    const missingPlanContext = { ...experimentContext, requestShapeDigest: 'sha256-missing-plan' }
+    const missingPlanContext = { ...experimentContext, requestDigest: 'sha256-missing-plan' }
     const missingPlanAnalysis = analyzeObservations([
       baselineRow('missing-baseline-1', 10, missingPlanContext),
       baselineRow('missing-baseline-2', 10, missingPlanContext),
@@ -585,7 +598,7 @@ describe('observation attribution analysis', () => {
   it('keeps invalid units visible while excluding them from summary distributions', () => {
     const invalidContext = {
       ...experimentContext,
-      requestShapeDigest: 'sha256-other-shape',
+      requestDigest: 'sha256-other-request',
     }
     const mismatchedPlan: ObservationPlanFact = {
       ...simulationPlan,

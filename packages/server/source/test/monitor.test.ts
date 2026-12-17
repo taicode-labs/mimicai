@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { BUILTIN_SELF_MONITOR_ID } from '@root/stores/database/seeds/builtin-monitors'
@@ -88,6 +88,7 @@ interface MonitorDetailResponse {
     errors: Array<{ code: string; count: number }>
     monitorSamples: Array<{
       phase: 'monitor'
+      trigger: 'manual' | 'schedule'
       sequence: number
       scheduledTime: string
       succeeded: boolean
@@ -115,6 +116,20 @@ function startTargetServer(upstreamUrl: string): Promise<{
   requests: TargetRequest[]
   close: () => Promise<void>
 }> {
+  async function forwardToUpstream(request: IncomingMessage, rawBody: Buffer): Promise<Response> {
+    const headers = new Headers()
+    for (const [key, value] of Object.entries(request.headers)) {
+      if (value === undefined) continue
+      if (['host', 'connection', 'content-length'].includes(key)) continue
+      headers.set(key, Array.isArray(value) ? value.join(',') : value)
+    }
+    return fetch(`${upstreamUrl}${request.url}`, {
+      method: request.method,
+      headers,
+      body: new Uint8Array(rawBody),
+    })
+  }
+
   const requests: TargetRequest[] = []
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = []
@@ -128,21 +143,19 @@ function startTargetServer(upstreamUrl: string): Promise<{
     })
 
     if (baseline) {
-      const forwardedHeaders = new Headers()
-      for (const [key, value] of Object.entries(request.headers)) {
-        if (value === undefined) continue
-        if (['host', 'connection', 'content-length'].includes(key)) continue
-        forwardedHeaders.set(key, Array.isArray(value) ? value.join(',') : value)
-      }
-      const upstream = await fetch(`${upstreamUrl}${request.url}`, {
-        method: request.method,
-        headers: forwardedHeaders,
-        body: rawBody,
-      })
+      const upstream = await forwardToUpstream(request, rawBody)
       response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
+
+    const upstream = await forwardToUpstream(request, rawBody)
+    if (!upstream.ok) {
+      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.end(Buffer.from(await upstream.arrayBuffer()))
+      return
+    }
+    await upstream.body?.cancel().catch(() => {})
 
     setTimeout(() => {
       const planId = request.headers['x-mimicai-plan-id']
@@ -191,7 +204,7 @@ interface SampleInput {
   latencyMilliseconds?: number | null
   totalDurationMilliseconds?: number
   errorCode?: string | null
-  stage?: 'manual' | 'scheduled'
+  trigger?: 'manual' | 'schedule'
 }
 
 interface MonitorSpecificationOptions {
@@ -242,15 +255,14 @@ function observationContext(input: SampleInput) {
   return {
     phase: 'monitor',
     batchId: `monitor-batch-${input.sequence}`,
-    stage: input.stage ?? 'manual',
+    stage: 'monitor',
     concurrency: 1,
     connectionMode: 'shared-agent',
     protocol: 'openai-chat',
     method: 'POST',
     path: '/v1/chat/completions',
     streaming: true,
-    requestShapeDigest: 'sha256-monitor-shape',
-    requestDigest: `sha256-monitor-request-${input.sequence}`,
+    requestDigest: 'sha256-monitor-request',
   } as const
 }
 
@@ -277,6 +289,7 @@ function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Re
     scopeKey: `monitor:${input.monitorId}:${phase}:${input.sequence}`,
     source: 'Monitor',
     phase,
+    trigger: input.trigger ?? 'manual',
     monitorId: input.monitorId,
     sequence: input.sequence,
     scheduledTime: input.startedTime,
@@ -717,7 +730,7 @@ describe('realtime gateway monitors', () => {
           sequence,
           startedTime: new Date(now - 9_000 + sequence * 100),
           latencyMilliseconds,
-          stage: 'scheduled',
+          trigger: 'schedule',
         })),
         ...[0, 1, 2, 3, 4, 5, 6].map((sequence) => testSampleData({
           monitorId,
@@ -725,7 +738,7 @@ describe('realtime gateway monitors', () => {
           startedTime: new Date(now - 8_000 + sequence * 1_000),
           latencyMilliseconds: 60 + sequence,
           totalDurationMilliseconds: 525,
-          stage: 'scheduled',
+          trigger: 'schedule',
         })),
         ...[7, 8].map((sequence) => testSampleData({
           monitorId,
@@ -733,7 +746,7 @@ describe('realtime gateway monitors', () => {
           startedTime: new Date(now - 1_500 + (sequence - 7) * 200),
           latencyMilliseconds: 70,
           totalDurationMilliseconds: 525,
-          stage: 'manual',
+          trigger: 'manual',
         })),
       ],
     )
@@ -932,6 +945,70 @@ describe('realtime gateway monitors', () => {
       select: { lastUsedTime: true },
     })
     expect(gateway.lastUsedTime).not.toBeNull()
+  })
+
+  it('shares one measurement unit across scheduled and manual samples while keeping triggers distinct', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('触发方式与实验单元', openaiEndpointId, {
+          prompt: 'shared monitor context',
+          baselineRequests: 2,
+          probeRequestsPerBatch: 1,
+        }),
+        intervalMilliseconds: 60_000,
+        enabled: true,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const scheduledTime = new Date()
+
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(scheduledTime)).toBe(1)
+    expect(await testApp.services.monitor.dispatchDue(scheduledTime)).toBe(1)
+    await testApp.services.monitor.flush()
+    expect(await testApp.services.monitor.sampleNow(monitorId)).toEqual({ started: true })
+    await testApp.services.monitor.flush()
+
+    const [baselineRows, monitorRows] = await Promise.all([
+      testApp.stores.database.observation.findMany({
+        where: { monitorId, phase: 'Baseline' },
+        orderBy: { sequence: 'asc' },
+      }),
+      testApp.stores.database.observation.findMany({
+        where: { monitorId, phase: 'Monitor' },
+        orderBy: { sequence: 'asc' },
+      }),
+    ])
+    expect(baselineRows).toHaveLength(3)
+    expect(baselineRows.map((row) => row.trigger)).toEqual(['schedule', 'schedule', 'manual'])
+    expect(monitorRows.map((row) => row.trigger)).toEqual(['schedule', 'manual'])
+    expect([...baselineRows, ...monitorRows].every((row) => row.stage === 'monitor')).toBe(true)
+    expect(new Set([...baselineRows, ...monitorRows].map((row) => row.contextDigest)).size).toBe(1)
+
+    const detailResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const detail = detailResponse.json<MonitorDetailResponse>().data
+    expect(detail.summary.attribution.units).toHaveLength(1)
+    expect(detail.monitorSamples.map((sample) => sample.trigger).sort()).toEqual(['manual', 'schedule'])
+
+    const listResponse = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/list',
+      payload: {},
+    })
+    const listed = listResponse.json<{
+      data: {
+        list: Array<{
+          id: string
+          coverage: { observed: number; manual: number }
+        }>
+      }
+    }>().data.list.find((item) => item.id === monitorId)
+    expect(listed?.coverage).toMatchObject({ observed: 1, manual: 1 })
   })
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {

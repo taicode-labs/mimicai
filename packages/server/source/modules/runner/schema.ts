@@ -1,9 +1,6 @@
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
-export const RunTriggerSchema = z.enum(['manual', 'schedule'])
-export type RunTrigger = z.infer<typeof RunTriggerSchema>
-
 export const RunStatusSchema = z.enum(['Pending', 'Running', 'Success', 'Failed', 'Cancelled'])
 export type RunStatus = z.infer<typeof RunStatusSchema>
 

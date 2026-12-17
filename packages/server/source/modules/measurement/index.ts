@@ -12,6 +12,7 @@ export type {
 export {
   analysisValidityOf,
   analyzeObservations,
+  experimentUnitDigest,
   experimentUnitKey,
   projectObservationAttribution,
   selectAttributionUnit,

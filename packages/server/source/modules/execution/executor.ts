@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest as semanticRequestDigest } from '@helpers/request-identity'
 import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
 import type { ReplayEntry } from '@helpers/types'
 import { estimateUnits } from '@helpers/usage'
@@ -10,7 +12,7 @@ import {
   type MeasurementIssue,
   type MonotonicClock,
 } from '@modules/measurement'
-import { digestJson, verifySimulationPlan } from '@modules/simulation'
+import { verifySimulationPlan } from '@modules/simulation'
 import {
   BASELINE_HEADER,
   buildProtocolHeaders,
@@ -32,7 +34,7 @@ import type {
   ExecutedObservationContext,
   ExecutedRequest,
   ExecutedSimulationPlan,
-  ExecutionPlanRequester,
+  ExecutionPlanCoordinator,
   ExecutionTarget,
   ObservationContext,
 } from './types'
@@ -61,7 +63,6 @@ interface EmptyRequestResultInput {
   readonly requestId: string
   readonly context: ExecutedObservationContext
   readonly contextDigest: string
-  readonly requestShapeDigest: string
   readonly requestDigest: string
   readonly target: ExecutionTarget
   readonly path: string
@@ -82,7 +83,7 @@ interface ExecuteFormalRequestInput {
   readonly context: ObservationContext
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
-  readonly planRequester: ExecutionPlanRequester
+  readonly planCoordinator: ExecutionPlanCoordinator
   readonly clock?: MonotonicClock
 }
 
@@ -194,11 +195,11 @@ function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry
   return { ...payload, entry }
 }
 
-export function executionRequestIdentity(target: ExecutionTarget, entries: readonly ReplayEntry[], requestIndex: number): { readonly path: string; readonly requestShapeDigest: string } {
+export function executionRequestIdentity(target: ExecutionTarget, entries: readonly ReplayEntry[], requestIndex: number): { readonly path: string; readonly requestDigest: string } {
   const payload = payloadForTarget(target, entries, requestIndex)
   return {
     path: payload.path,
-    requestShapeDigest: digestJson(payload.body),
+    requestDigest: semanticRequestDigest(payload.body),
   }
 }
 
@@ -248,12 +249,62 @@ function planIssue(code: string, message: string): MeasurementIssue {
   return { code, severity: 'error', message }
 }
 
+interface PlanAssociationCheck {
+  readonly valid: boolean
+  readonly state: string | null
+  readonly claimedTimeMilliseconds: number | null
+  readonly completedTimeMilliseconds: number | null
+  readonly failureCode: string | null
+  readonly queryErrorMessage: string | null
+}
+
+function checkPlanAssociation(planId: string, planCoordinator: ExecutionPlanCoordinator): PlanAssociationCheck {
+  try {
+    const status = planCoordinator.planStatus(planId)
+    return {
+      valid: status !== null && status.claimedTimeMilliseconds !== null,
+      state: status?.state ?? null,
+      claimedTimeMilliseconds: status?.claimedTimeMilliseconds ?? null,
+      completedTimeMilliseconds: status?.completedTimeMilliseconds ?? null,
+      failureCode: status?.failureCode ?? null,
+      queryErrorMessage: null,
+    }
+  } catch (error) {
+    return {
+      valid: false,
+      state: null,
+      claimedTimeMilliseconds: null,
+      completedTimeMilliseconds: null,
+      failureCode: null,
+      queryErrorMessage: errorInfo(error, false).message,
+    }
+  }
+}
+
+function planAssociationIssue(planId: string, association: PlanAssociationCheck): MeasurementIssue {
+  const message = association.queryErrorMessage !== null
+    ? `查询内部执行计划状态失败：${association.queryErrorMessage}`
+    : association.state === null
+      ? `内部执行计划注册表不存在计划 ${planId}`
+      : `模拟数据面未认领执行计划（当前状态：${association.state}）`
+  return planIssue('PLAN_ASSOCIATION_INVALID', message)
+}
+
+function planAssociationDetails(association: PlanAssociationCheck): Record<string, unknown> {
+  return {
+    planRegistryState: association.state,
+    planRegistryClaimedTimeMilliseconds: association.claimedTimeMilliseconds,
+    planRegistryCompletedTimeMilliseconds: association.completedTimeMilliseconds,
+    planRegistryFailureCode: association.failureCode,
+    planRegistryQueryErrorMessage: association.queryErrorMessage,
+  }
+}
+
 function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
   return {
     requestId: input.requestId,
     context: input.context,
     contextDigest: input.contextDigest,
-    requestShapeDigest: input.requestShapeDigest,
     requestDigest: input.requestDigest,
     startedTime: input.startedTime,
     finishedTime: input.finishedTime,
@@ -294,21 +345,19 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     context,
     signal,
     dispatcher,
-    planRequester,
+    planCoordinator,
   } = input
   const clock = input.clock ?? processClock
   const streamingAdapter = target.streaming ? getProtocolAdapter(target.protocol) : null
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const requestShapeDigest = digestJson(payload.body)
-  const requestDigest = digestJson(payload.body)
+  const requestDigest = semanticRequestDigest(payload.body)
   const preparedContext = createExecutedObservationContext({
     context,
     protocol: target.protocol,
     path: payload.path,
     streaming: target.streaming,
-    requestShapeDigest,
     requestDigest,
   })
   const preparedContextDigest = observationContextDigest(preparedContext)
@@ -328,26 +377,25 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     headers: preparedHeaders,
   }, planId)
   const actualBody = serializeBody(correlated.body)
-  const actualRequestDigest = digestJson(correlated.body)
   const actualContext = createExecutedObservationContext({
     context,
     protocol: target.protocol,
     path: correlated.path,
     streaming: target.streaming,
-    requestShapeDigest,
-    requestDigest: actualRequestDigest,
+    requestDigest,
   })
   const actualContextDigest = observationContextDigest(actualContext)
 
-  let prepared: Awaited<ReturnType<ExecutionPlanRequester>>
+  let prepared: Awaited<ReturnType<ExecutionPlanCoordinator['prepare']>>
   try {
-    prepared = await planRequester({
+    prepared = await planCoordinator.prepare({
       planId,
       specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
       method: 'POST',
       path: correlated.path,
       body: correlated.body,
+      requestDigest,
       headers: correlated.headers,
       query: {},
       timing: target.timing,
@@ -360,7 +408,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: preparedContext,
       contextDigest: preparedContextDigest,
-      requestShapeDigest,
       requestDigest,
       target,
       path: payload.path,
@@ -374,7 +421,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
-        requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
@@ -391,7 +437,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: preparedContext,
       contextDigest: preparedContextDigest,
-      requestShapeDigest,
       requestDigest,
       target,
       path: payload.path,
@@ -408,7 +453,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
-        requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
@@ -425,7 +469,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: preparedContext,
       contextDigest: preparedContextDigest,
-      requestShapeDigest,
       requestDigest,
       target,
       path: payload.path,
@@ -439,7 +482,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
-        requestShapeDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
         datasetName: payload.entry?.datasetName ?? null,
@@ -465,8 +507,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     }
     return duration.durationMilliseconds
   }
-  let associationValid = false
   let responseHeadersMilliseconds: number | null = null
+  let planDiagnosticResponseHeader: string | null = null
+  let planDiagnosticResponseId: string | null = null
 
   try {
     const response = await request(url, {
@@ -479,21 +522,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       signal,
     })
     responseHeadersMilliseconds = elapsedMillisecondsOf(clock.now())
-    const plannedHeader = responseHeader(response.headers, 'x-mimicai-planned').trim()
-    const responsePlanId = responseHeader(response.headers, 'x-mimicai-plan-id').trim()
-    if (plannedHeader !== '1') {
-      issues.push(planIssue(
-        'PLAN_RESPONSE_NOT_CALIBRATED',
-        '模拟数据面未确认响应按不可变计划执行',
-      ))
-    }
-    if (responsePlanId !== planId) {
-      issues.push(planIssue(
-        'PLAN_RESPONSE_ID_MISMATCH',
-        '模拟数据面返回的计划标识与请求不一致',
-      ))
-    }
-    associationValid = plannedHeader === '1' && responsePlanId === planId
+    planDiagnosticResponseHeader = responseHeader(
+      response.headers,
+      'x-mimicai-planned',
+    ).trim() || null
+    planDiagnosticResponseId = responseHeader(
+      response.headers,
+      'x-mimicai-plan-id',
+    ).trim() || null
 
     let firstByteMilliseconds: number | null = null
     let firstContentMilliseconds: number | null = null
@@ -538,6 +574,10 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       ) {
         firstContentMilliseconds = lastChunkMilliseconds ?? totalDurationMilliseconds
       }
+    }
+    const planAssociation = checkPlanAssociation(planId, planCoordinator)
+    if (!planAssociation.valid) {
+      issues.push(planAssociationIssue(planId, planAssociation))
     }
 
     const raw = Buffer.concat(chunks)
@@ -613,7 +653,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
       expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
-      associationValid,
+      associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }
     const plannedLatencyMilliseconds = plan.streaming
@@ -624,8 +664,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       requestId: planId,
       context: actualContext,
       contextDigest: actualContextDigest,
-      requestShapeDigest,
-      requestDigest: actualRequestDigest,
+      requestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -656,11 +695,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId: plan.id,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
-        requestShapeDigest,
-        requestDigest: actualRequestDigest,
+        requestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
+        ...planAssociationDetails(planAssociation),
         plannedLatencyMilliseconds,
         plannedTimingMilliseconds: plan.timing,
         responseHeadersMilliseconds,
@@ -672,8 +711,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         datasetName: payload.entry?.datasetName ?? null,
         datasetEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        planResponseHeader: plannedHeader,
-        planResponseId: responsePlanId || null,
+        planDiagnosticResponseHeader,
+        planDiagnosticResponseId,
       },
     }
   } catch (error) {
@@ -681,11 +720,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     const finished = clock.now()
     const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
     const totalDurationMilliseconds = elapsedMillisecondsOf(finished)
-    if (!associationValid) {
-      issues.push(planIssue(
-        'PLAN_RESPONSE_NOT_OBSERVED',
-        '正式请求未收到可验证的计划执行确认',
-      ))
+    const planAssociation = checkPlanAssociation(planId, planCoordinator)
+    if (!planAssociation.valid) {
+      issues.push(planAssociationIssue(planId, planAssociation))
     }
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
@@ -694,15 +731,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
       expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
-      associationValid,
+      associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }
     return {
       requestId: planId,
       context: actualContext,
       contextDigest: actualContextDigest,
-      requestShapeDigest,
-      requestDigest: actualRequestDigest,
+      requestDigest,
       startedTime,
       finishedTime,
       method: 'POST',
@@ -733,11 +769,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planId: plan.id,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
-        requestShapeDigest,
-        requestDigest: actualRequestDigest,
+        requestDigest,
         planProtocol: plan.protocol,
         planSource: plan.source,
         planAssociationValid: plan.associationValid,
+        ...planAssociationDetails(planAssociation),
         plannedLatencyMilliseconds: plan.streaming
           ? plan.timing.latencyMilliseconds
           : plan.timing.totalDurationMilliseconds,
@@ -745,6 +781,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         responseHeadersMilliseconds,
         datasetName: payload.entry?.datasetName ?? null,
         datasetEntryId: payload.entry?.id ?? null,
+        planDiagnosticResponseHeader,
+        planDiagnosticResponseId,
         errorName: failure.name,
         errorMessage: failure.message,
       },
@@ -768,14 +806,12 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
   const payload = payloadForTarget(target, entries, requestIndex)
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
-  const requestShapeDigest = digestJson(payload.body)
-  const requestDigest = digestJson(payload.body)
+  const requestDigest = semanticRequestDigest(payload.body)
   const executedContext = createExecutedObservationContext({
     context,
     protocol: target.protocol,
     path: payload.path,
     streaming: target.streaming,
-    requestShapeDigest,
     requestDigest,
   })
   const contextDigest = observationContextDigest(executedContext)
@@ -850,7 +886,6 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestId,
       context: executedContext,
       contextDigest,
-      requestShapeDigest,
       requestDigest,
       startedTime,
       finishedTime,
@@ -887,7 +922,6 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         executionId,
         observationContext: executedContext,
         contextDigest,
-        requestShapeDigest,
         requestDigest,
         baselineSampleIndex: sampleIndex,
         baselineSampleCount: sampleCount,
@@ -910,7 +944,6 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       requestId,
       context: executedContext,
       contextDigest,
-      requestShapeDigest,
       requestDigest,
       startedTime,
       finishedTime,
@@ -941,7 +974,6 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         executionId,
         observationContext: executedContext,
         contextDigest,
-        requestShapeDigest,
         requestDigest,
         baselineSampleIndex: sampleIndex,
         baselineSampleCount: sampleCount,

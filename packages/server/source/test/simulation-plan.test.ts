@@ -1,8 +1,9 @@
+import { canonicalJson, digestJson } from '@helpers/canonical-json'
+import { findMatch, indexEntry } from '@helpers/matcher'
+import { requestDigest } from '@helpers/request-identity'
 import {
-  canonicalJson,
   createSimulationPlan,
   createSimulationPlanRegistry,
-  digestJson,
   verifySimulationPlan,
 } from '@modules/simulation'
 import { describe, expect, it } from 'vitest'
@@ -18,7 +19,7 @@ const BINDING = {
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
-  requestDigest: digestJson(BODY),
+  requestDigest: requestDigest(BODY),
 } as const
 
 const TIMING = {
@@ -61,6 +62,75 @@ describe('canonical simulation payloads', () => {
     expect(() => canonicalJson({ value: new Date() })).toThrow()
     expect(() => canonicalJson({ value: undefined })).not.toThrow()
     expect(canonicalJson({ value: undefined })).toBe('{}')
+  })
+})
+
+describe('request semantic digest', () => {
+  it('ignores top-level transport controls added by a gateway', () => {
+    const withStreamOptions = {
+      ...BODY,
+      stream_options: { include_usage: true },
+    }
+
+    expect(requestDigest(withStreamOptions)).toBe(requestDigest(BODY))
+    expect(requestDigest({ ...BODY, stream: false })).toBe(requestDigest(BODY))
+  })
+
+  it('keeps nested fields and semantic request content in the digest', () => {
+    const nestedTransportLikeField = {
+      ...BODY,
+      messages: [{
+        role: 'user',
+        content: 'ping',
+        stream_options: { include_usage: true },
+      }],
+    }
+
+    expect(requestDigest(nestedTransportLikeField)).not.toBe(requestDigest(BODY))
+    expect(requestDigest({
+      ...BODY,
+      messages: [{ role: 'user', content: 'pong' }],
+    })).not.toBe(requestDigest(BODY))
+  })
+
+  it('uses the same semantic digest for dataset matching', () => {
+    const indexed = indexEntry({
+      id: 'entry-1',
+      datasetRevisionId: 'revision-1',
+      datasetName: 'dataset-1',
+      protocol: 'openai-chat',
+      datasetVersion: '1',
+      sequence: 0,
+      sessionId: null,
+      request: {
+        method: 'POST',
+        path: '/v1/chat/completions',
+        body: BODY,
+      },
+      response: { status: 200, body: {} },
+      usage: null,
+      timing: null,
+      tags: [],
+    })
+
+    const matched = findMatch(
+      [indexed],
+      {
+        method: 'POST',
+        path: '/v1/chat/completions',
+        body: {
+          ...BODY,
+          stream: false,
+          stream_options: { include_usage: true },
+        },
+      },
+      { threshold: 1, onMiss: 'error' },
+    )
+    expect(matched).toMatchObject({
+      entry: { id: 'entry-1' },
+      score: 1,
+      mode: 'content',
+    })
   })
 })
 

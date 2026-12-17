@@ -1,6 +1,8 @@
 import type { AddressInfo } from 'node:net'
 
-import { digestJson, verifySimulationPlan } from '@modules/simulation'
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest } from '@helpers/request-identity'
+import { verifySimulationPlan } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -98,6 +100,7 @@ describe('planned replay data plane', () => {
       method: 'POST',
       path: REQUEST_PATH,
       body: REQUEST_BODY,
+      requestDigest: requestDigest(REQUEST_BODY),
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       query: QUERY,
       timing: TIMING,
@@ -196,6 +199,24 @@ describe('planned replay data plane', () => {
     expect(accepted.status).toBe(200)
     await accepted.text()
     expect(testApp.services.replay.planStatus('plan-binding')?.state).toBe('executed')
+  })
+
+  it('accepts transport-only fields added by a gateway without changing the plan', async () => {
+    const prepared = await prepare('plan-transport-fields')
+    expect(prepared.succeeded).toBe(true)
+
+    const response = await sendPlanned('plan-transport-fields', {
+      ...REQUEST_BODY,
+      stream_options: { include_usage: true },
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('x-mimicai-planned')).toBe('1')
+    expect(response.headers.get('x-mimicai-plan-id')).toBe('plan-transport-fields')
+    expect(await response.text()).toContain('planned pong')
+    expect(testApp.services.replay.planStatus('plan-transport-fields')).toMatchObject({
+      state: 'executed',
+      failureCode: null,
+    })
   })
 
   it('returns an explicit error for an expired plan', async () => {

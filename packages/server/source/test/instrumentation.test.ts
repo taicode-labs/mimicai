@@ -34,7 +34,6 @@ const observationContext: ObservationContextFact = {
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
-  requestShapeDigest: 'shape-fixed',
   requestDigest: 'request-fixed',
 }
 
@@ -123,14 +122,12 @@ function executedRequest(sequence: number): ExecutedRequest {
     method: 'POST',
     path: observationContext.path,
     streaming: observationContext.streaming,
-    requestShapeDigest: observationContext.requestShapeDigest,
-    requestDigest: `request-${sequence}`,
+    requestDigest: observationContext.requestDigest,
   }
   return {
     requestId: `request-${sequence}`,
     context: resultContext,
     contextDigest: `context-${sequence}`,
-    requestShapeDigest: resultContext.requestShapeDigest,
     requestDigest: resultContext.requestDigest,
     startedTime,
     finishedTime: new Date(startedTime.getTime() + 120),
@@ -165,6 +162,7 @@ function observationInput(sequence: number): PersistObservationInput {
   return {
     source: 'Experiment',
     phase: 'Formal',
+    trigger: 'manual',
     runId: 'run-pipeline',
     sequence,
     result: executedRequest(sequence),
@@ -344,7 +342,7 @@ describe('instrumentation service', () => {
     })
     run.end()
     const monitor = service.beginMonitor('monitor-1', {
-      stage: 'scheduled',
+      stage: 'monitor',
       concurrency: 1,
       connectionMode: 'shared-agent',
     })
@@ -365,7 +363,7 @@ describe('instrumentation service', () => {
     })
     expect(monitorSamples).toHaveLength(2)
     expect(monitorSamples[1]?.metadata).toMatchObject({
-      stage: 'scheduled',
+      stage: 'monitor',
       concurrency: 1,
     })
   })
@@ -386,7 +384,7 @@ describe('instrumentation service', () => {
     })
     service.start()
     const monitor = service.beginMonitor('monitor-periodic', {
-      stage: 'scheduled',
+      stage: 'monitor',
       concurrency: 1,
       connectionMode: 'shared-agent',
     })
@@ -423,7 +421,7 @@ describe('instrumentation service', () => {
     })
 
     const monitor = service.beginMonitor('monitor-fallback', {
-      stage: 'scheduled',
+      stage: 'monitor',
       concurrency: 1,
       connectionMode: 'shared-agent',
     })
@@ -436,7 +434,7 @@ describe('instrumentation service', () => {
     )
     expect(monitorSamples).toHaveLength(3)
     expect(monitorSamples[1]?.metadata).toMatchObject({
-      stage: 'scheduled',
+      stage: 'monitor',
       concurrency: 1,
       connectionMode: 'shared-agent',
     })

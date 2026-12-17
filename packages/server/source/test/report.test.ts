@@ -1,5 +1,5 @@
+import { digestJson } from '@helpers/canonical-json'
 import { ensureExperimentSpecification } from '@modules/experiment/persistence'
-import { digestJson } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -163,7 +163,7 @@ describe('realtime report and export', () => {
     method: 'POST',
     path: '/v1/chat/completions',
     streaming: true,
-    requestShapeDigest: 'sha256-logical-shape',
+    requestDigest: 'sha256-request',
   } as const
   const plan = {
     protocol: 'openai-chat',
@@ -258,7 +258,6 @@ describe('realtime report and export', () => {
     const formalContext = {
       ...observationContext,
       batchId: 'formal-batch',
-      requestDigest: 'sha256-formal-0',
     }
     const warmupContext = {
       ...observationContext,
@@ -280,13 +279,13 @@ describe('realtime report and export', () => {
       const context = {
         ...observationContext,
         batchId: 'baseline-batch',
-        requestDigest: `sha256-baseline-${sequence}`,
       }
       return observationFixture({
         requestId: `baseline-${sequence}`,
         scopeKey: `run:${run.id}:Baseline:${sequence}`,
         source: 'Experiment',
         phase: 'Baseline',
+        trigger: 'manual',
         runId: run.id,
         unitId: formalUnit.id,
         sequence,
@@ -305,6 +304,7 @@ describe('realtime report and export', () => {
       scopeKey: `run:${run.id}:Warmup:0`,
       source: 'Experiment',
       phase: 'Warmup',
+      trigger: 'manual',
       runId: run.id,
       unitId: warmupUnit.id,
       sequence: 0,
@@ -359,13 +359,13 @@ describe('realtime report and export', () => {
       const context = {
         ...observationContext,
         batchId: 'formal-batch',
-        requestDigest: `sha256-formal-${item.sequence}`,
       }
       return observationFixture({
         requestId: `formal-${item.sequence}`,
         scopeKey: `run:${run.id}:Formal:${item.sequence}`,
         source: 'Experiment',
         phase: 'Formal',
+        trigger: 'manual',
         runId: run.id,
         unitId: formalUnit.id,
         sequence: item.sequence,

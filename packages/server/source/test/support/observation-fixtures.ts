@@ -1,5 +1,7 @@
+import { digestJson } from '@helpers/canonical-json'
 import {
   type ExecutedObservationContext,
+  type ExecutionTrigger,
   observationContextDigest,
 } from '@modules/execution'
 import type {
@@ -8,7 +10,6 @@ import type {
   ObservationPlanFact,
 } from '@modules/measurement'
 import { experimentUnitKey } from '@modules/measurement'
-import { digestJson } from '@modules/simulation'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
@@ -17,6 +18,7 @@ export interface ObservationFixtureInput {
   readonly scopeKey: string
   readonly source: 'Experiment' | 'Monitor'
   readonly phase: 'Baseline' | 'Warmup' | 'Formal' | 'Monitor'
+  readonly trigger: ExecutionTrigger
   readonly runId?: string | null
   readonly unitId?: string | null
   readonly monitorId?: string | null
@@ -57,7 +59,7 @@ export function experimentUnitFixture(runId: string, context: ExperimentUnitCont
     method: context.method,
     path: context.path,
     streaming: context.streaming,
-    requestShapeDigest: context.requestShapeDigest,
+    requestDigest: context.requestDigest,
   }
 }
 
@@ -74,6 +76,7 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     scopeKey: input.scopeKey,
     source: input.source,
     phase: input.phase,
+    trigger: input.trigger,
     ...(input.runId == null ? {} : { run: { connect: { id: input.runId } } }),
     ...(input.unitId == null ? {} : { unit: { connect: { id: input.unitId } } }),
     ...(input.monitorId == null ? {} : { monitor: { connect: { id: input.monitorId } } }),
@@ -88,7 +91,6 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     method: context.method,
     path: context.path,
     streaming: context.streaming,
-    requestShapeDigest: context.requestShapeDigest,
     requestDigest: context.requestDigest,
     contextDigest: observationContextDigest(context),
     plan: plan === null

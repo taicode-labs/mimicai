@@ -28,7 +28,7 @@ enum TaskMode {
   cron
 }
 
-enum RunTrigger {
+enum ExecutionTrigger {
   manual
   schedule
 }
@@ -347,7 +347,7 @@ model ExperimentRun {
   experimentSpecificationId String
 
   status                 RunStatus  @default(Pending)
-  trigger                RunTrigger @default(manual)
+  trigger                ExecutionTrigger @default(manual)
   taskName               String
   environment            Json
   environmentFingerprint String
@@ -420,9 +420,8 @@ model ExperimentUnit {
   protocol       String
   streaming      Boolean
   concurrency    Int?
+  requestDigest  String
   connectionMode String
-
-  requestShapeDigest String
 
   createdTime DateTime @default(now()) @db.Timestamptz(3)
 
@@ -452,6 +451,7 @@ model Observation {
   stage              String
   method             String
   source             ObservationSource
+  trigger            ExecutionTrigger
   metadata           Json?
   protocol           String
   streaming          Boolean
@@ -459,7 +459,6 @@ model Observation {
   contextDigest      String
   requestDigest      String
   connectionMode     String
-  requestShapeDigest String
 
   errorCode     String?
   succeeded     Boolean
@@ -484,8 +483,9 @@ model Observation {
 
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
   @@unique([runId, phase, sequence], name: "observationRunPhaseSequenceKey")
+  @@index([monitorId, phase, contextDigest, startedTime], name: "observationMonitorContextIndex")
+  @@index([monitorId, phase, trigger, startedTime], name: "observationMonitorPhaseTriggerIndex")
   @@index([monitorId, startedTime], name: "observationMonitorStartedIndex")
-  @@index([requestShapeDigest], name: "observationRequestShapeIndex")
   @@index([runId, startedTime], name: "observationRunStartedIndex")
   @@index([source, phase], name: "observationSourcePhaseIndex")
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")

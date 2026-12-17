@@ -52,7 +52,7 @@ function serialize(value: unknown, seen: Set<object>, depth: number): string {
 }
 
 /**
- * 对 JSON 值生成键顺序稳定的文本，用于计划完整性和请求绑定摘要。
+ * 对 JSON 值生成键顺序稳定的文本，用于摘要、完整性与匹配指纹。
  */
 export function canonicalJson(value: unknown): string {
   return serialize(value, new Set(), 0)

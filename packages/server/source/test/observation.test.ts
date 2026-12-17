@@ -1,3 +1,5 @@
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest } from '@helpers/request-identity'
 import {
   createExecutedObservationContext,
   type ExecutedRequest,
@@ -10,10 +12,7 @@ import {
   persistObservationBatch,
   refreshRunAnalysis,
 } from '@modules/observation'
-import {
-  createSimulationPlan,
-  digestJson,
-} from '@modules/simulation'
+import { createSimulationPlan } from '@modules/simulation'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -113,9 +112,11 @@ describe('unified observation persistence', () => {
   }
 
   function executedRequest(input: ExecutedRequestTestInput): ExecutedRequest {
-    const body = { model: 'mimicai-demo', messages: [{ role: 'user', content: input.id }] }
-    const requestDigest = digestJson(body)
-    const requestShapeDigest = digestJson({ shape: 'openai-chat', streaming: true })
+    const body = {
+      model: 'mimicai-demo',
+      messages: [{ role: 'user', content: 'shared request' }],
+    }
+    const requestDigestValue = requestDigest(body)
     const context = createExecutedObservationContext({
       context: {
         phase: 'formal',
@@ -127,8 +128,7 @@ describe('unified observation persistence', () => {
       protocol: 'openai-chat',
       path: '/v1/chat/completions',
       streaming: true,
-      requestShapeDigest,
-      requestDigest,
+      requestDigest: requestDigestValue,
     })
     const plan = input.kind === 'baseline'
       ? null
@@ -140,7 +140,7 @@ describe('unified observation persistence', () => {
             method: 'POST',
             path: '/v1/chat/completions',
             streaming: true,
-            requestDigest,
+            requestDigest: requestDigestValue,
           },
           timing: {
             latencyMilliseconds: 100.25,
@@ -162,8 +162,7 @@ describe('unified observation persistence', () => {
       requestId: input.id,
       context,
       contextDigest: observationContextDigest(context),
-      requestShapeDigest,
-      requestDigest,
+      requestDigest: requestDigestValue,
       startedTime: input.startedTime,
       finishedTime: new Date(input.startedTime.getTime() + Math.round(totalDurationMilliseconds)),
       method: 'POST',
@@ -214,6 +213,7 @@ describe('unified observation persistence', () => {
       const baseline = await persistObservation(database, {
         source: 'Experiment',
         phase: 'Baseline',
+        trigger: 'manual',
         runId: run.id,
         sequence,
         result: executedRequest({
@@ -229,6 +229,7 @@ describe('unified observation persistence', () => {
       const formal = await persistObservation(database, {
         source: 'Experiment',
         phase: 'Formal',
+        trigger: 'manual',
         runId: run.id,
         sequence,
         result: executedRequest({
@@ -303,6 +304,7 @@ describe('unified observation persistence', () => {
       input: {
         source: 'Experiment',
         phase: 'Formal',
+        trigger: 'manual',
         runId: run.id,
         sequence,
         result: executedRequest({
@@ -351,6 +353,7 @@ describe('unified observation persistence', () => {
       await persistObservation(database, {
         source: 'Experiment',
         phase: 'Baseline',
+        trigger: 'manual',
         runId: run.id,
         sequence,
         result: executedRequest({
@@ -363,6 +366,7 @@ describe('unified observation persistence', () => {
       await persistObservation(database, {
         source: 'Experiment',
         phase: 'Formal',
+        trigger: 'manual',
         runId: run.id,
         sequence,
         result: executedRequest({

@@ -5,11 +5,15 @@ import { formatSseEvents } from '@helpers/sse'
 import {
   executeBaselineRequest,
   executeFormalRequest,
-  type ExecutionPlanRequester,
+  type ExecutionPlanCoordinator,
   type ExecutionTarget,
   type ObservationContext,
 } from '@modules/execution'
-import { createSimulationPlan, digestJson, verifySimulationPlan } from '@modules/simulation'
+import {
+  createSimulationPlan,
+  type SimulationPlanStatus,
+  verifySimulationPlan,
+} from '@modules/simulation'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
 
@@ -52,6 +56,12 @@ interface PlannedRequesterInput {
   readonly inputUnits?: number
   readonly latencyMilliseconds?: number
   readonly generationSpeed?: number
+  readonly claimImmediately?: boolean
+}
+
+interface TestPlanCoordinator {
+  readonly coordinator: ExecutionPlanCoordinator
+  readonly statuses: ReadonlyMap<string, SimulationPlanStatus>
 }
 
 interface ExecuteBaselineWithResponseInput {
@@ -83,61 +93,75 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
   }
 }
 
-function plannedRequester(input: PlannedRequesterInput = {}): ExecutionPlanRequester {
+function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordinator {
   const outputUnits = input.outputUnits ?? 4
   const inputUnits = input.inputUnits ?? 2
-  return async (request) => {
-    const streaming = request.headers.accept === 'text/event-stream'
-    const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
-    const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
-    const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
-    const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat'
-    const createdTimeMilliseconds = Date.now()
-    const plan = createSimulationPlan({
-      id: request.planId,
-      specificationDigest: request.specificationDigest,
-      binding: {
+  const statuses = new Map<string, SimulationPlanStatus>()
+  const coordinator: ExecutionPlanCoordinator = {
+    async prepare(request) {
+      const streaming = request.headers.accept === 'text/event-stream'
+      const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
+      const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
+      const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
+      const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat'
+      const createdTimeMilliseconds = Date.now()
+      const plan = createSimulationPlan({
+        id: request.planId,
+        specificationDigest: request.specificationDigest,
+        binding: {
+          protocol,
+          method: request.method,
+          path: request.path,
+          streaming,
+          requestDigest: request.requestDigest,
+        },
+        timing: {
+          latencyMilliseconds,
+          generationSpeed,
+          generationDurationMilliseconds,
+          totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
+          inputUnits,
+          outputUnits,
+        },
+        payload: {
+          source: 'synthetic',
+          protocol,
+          streaming,
+        },
+        seed: request.seed,
+        createdTimeMilliseconds,
+        expiresTimeMilliseconds: createdTimeMilliseconds + 60_000,
+      })
+      const claimedImmediately = input.claimImmediately ?? true
+      statuses.set(request.planId, {
+        state: claimedImmediately ? 'claimed' : 'prepared',
+        claimedTimeMilliseconds: claimedImmediately ? createdTimeMilliseconds : null,
+        completedTimeMilliseconds: null,
+        failureCode: null,
+      })
+      return {
+        succeeded: true,
+        plan,
+        planId: request.planId,
         protocol,
-        method: request.method,
-        path: request.path,
-        streaming,
-        requestDigest: digestJson(request.body),
-      },
-      timing: {
-        latencyMilliseconds,
-        generationSpeed,
-        generationDurationMilliseconds,
-        totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
-        inputUnits,
-        outputUnits,
-      },
-      payload: {
         source: 'synthetic',
-        protocol,
         streaming,
-      },
-      seed: request.seed,
-      createdTimeMilliseconds,
-      expiresTimeMilliseconds: createdTimeMilliseconds + 60_000,
-    })
-    return {
-      succeeded: true,
-      plan,
-      planId: request.planId,
-      protocol,
-      source: 'synthetic',
-      streaming,
-      timing: {
-        latencyMilliseconds,
-        generationSpeed,
-        generationDurationMilliseconds,
-        totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
-        inputUnits,
-        outputUnits,
-      },
-      expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
-    }
+        timing: {
+          latencyMilliseconds,
+          generationSpeed,
+          generationDurationMilliseconds,
+          totalDurationMilliseconds: latencyMilliseconds + generationDurationMilliseconds,
+          inputUnits,
+          outputUnits,
+        },
+        expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
+      }
+    },
+    planStatus(planId) {
+      return statuses.get(planId) ?? null
+    },
   }
+  return { coordinator, statuses }
 }
 
 function echoPlanHeaders(requestHeaders: Record<string, string | string[] | undefined>, overrides: Record<string, string> = {}): Record<string, string> {
@@ -258,7 +282,7 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: plannedRequester(),
+        planCoordinator: plannedCoordinator().coordinator,
       })
 
       expect(result.succeeded).toBe(true)
@@ -337,7 +361,7 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: plannedRequester(),
+        planCoordinator: plannedCoordinator().coordinator,
       })
 
       expect(result.succeeded).toBe(true)
@@ -418,7 +442,7 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: plannedRequester(),
+        planCoordinator: plannedCoordinator().coordinator,
       })
 
       expect(result.succeeded).toBe(true)
@@ -447,12 +471,19 @@ describe('formal request execution against immutable plans', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
     const dispatcher = new Agent()
-    const failingRequester: ExecutionPlanRequester = async () => ({
-      succeeded: false,
-      status: 404,
-      code: 'NO_MATCHING_ENTRY',
-      message: '没有匹配的录制条目',
-    })
+    const failingCoordinator: ExecutionPlanCoordinator = {
+      async prepare() {
+        return {
+          succeeded: false,
+          status: 404,
+          code: 'NO_MATCHING_ENTRY',
+          message: '没有匹配的录制条目',
+        }
+      },
+      planStatus() {
+        return null
+      },
+    }
 
     try {
       const result = await executeFormalRequest({
@@ -464,7 +495,7 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: failingRequester,
+        planCoordinator: failingCoordinator,
       })
 
       expect(requestCount).toBe(0)
@@ -496,20 +527,25 @@ describe('formal request execution against immutable plans', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
     const dispatcher = new Agent()
-    const validRequester = plannedRequester()
-    const tamperedRequester: ExecutionPlanRequester = async (request) => {
-      const result = await validRequester(request)
-      if (!result.succeeded) return result
-      return {
-        ...result,
-        plan: {
-          ...result.plan,
-          timing: {
-            ...result.plan.timing,
-            latencyMilliseconds: result.plan.timing.latencyMilliseconds + 1,
+    const validCoordinator = plannedCoordinator().coordinator
+    const tamperedCoordinator: ExecutionPlanCoordinator = {
+      async prepare(request) {
+        const result = await validCoordinator.prepare(request)
+        if (!result.succeeded) return result
+        return {
+          ...result,
+          plan: {
+            ...result.plan,
+            timing: {
+              ...result.plan.timing,
+              latencyMilliseconds: result.plan.timing.latencyMilliseconds + 1,
+            },
           },
-        },
-      }
+        }
+      },
+      planStatus(planId) {
+        return validCoordinator.planStatus(planId)
+      },
     }
 
     try {
@@ -522,7 +558,7 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: tamperedRequester,
+        planCoordinator: tamperedCoordinator,
       })
 
       expect(requestCount).toBe(0)
@@ -543,16 +579,19 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('flags responses whose data plane did not confirm the prepared plan', async () => {
+  it('treats gateway response headers as diagnostics when the internal registry proves plan association', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
-        ...echoPlanHeaders(request.headers, { 'x-mimicai-plan-id': 'wrong-plan' }),
+        ...echoPlanHeaders(request.headers, {
+          'x-mimicai-planned': '0',
+          'x-mimicai-plan-id': 'rewritten-by-gateway',
+        }),
       })
       response.end(formatSseEvents({
         data: JSON.stringify({
-          id: 'chatcmpl-mismatch',
+          id: 'chatcmpl-diagnostic-headers',
           object: 'chat.completion.chunk',
           choices: [{ index: 0, delta: { content: 'pong' }, finish_reason: 'stop' }],
         }),
@@ -566,23 +605,77 @@ describe('formal request execution against immutable plans', () => {
       const result = await executeFormalRequest({
         target: targetFor(port),
         entries: [],
-        executionId: 'execution-plan-mismatch',
+        executionId: 'execution-plan-diagnostic-headers',
         index: 0,
         requestKey: 'formal:0',
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planRequester: plannedRequester({ outputUnits: 1 }),
+        planCoordinator: plannedCoordinator({ outputUnits: 1 }).coordinator,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(result.plan?.associationValid).toBe(true)
+      expect(result.issues).toEqual([])
+      expect(result.details).toMatchObject({
+        planAssociationValid: true,
+        planRegistryState: 'claimed',
+        planDiagnosticResponseHeader: '0',
+        planDiagnosticResponseId: 'rewritten-by-gateway',
+      })
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('rejects a prepared plan even when the target response claims that it was planned', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        ...echoPlanHeaders(request.headers),
+      })
+      response.end(formatSseEvents({
+        data: JSON.stringify({
+          id: 'chatcmpl-unclaimed',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: { content: 'pong' }, finish_reason: 'stop' }],
+        }),
+      }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port),
+        entries: [],
+        executionId: 'execution-plan-unclaimed',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planCoordinator: plannedCoordinator({
+          outputUnits: 1,
+          claimImmediately: false,
+        }).coordinator,
       })
 
       expect(result.succeeded).toBe(true)
       expect(result.plan?.associationValid).toBe(false)
-      expect(result.issues).toEqual(expect.arrayContaining([
-        expect.objectContaining({ code: 'PLAN_RESPONSE_ID_MISMATCH', severity: 'error' }),
-      ]))
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: 'PLAN_ASSOCIATION_INVALID', severity: 'error' }),
+      ])
       expect(result.details).toMatchObject({
         planAssociationValid: false,
-        planResponseId: 'wrong-plan',
+        planRegistryState: 'prepared',
+        planRegistryClaimedTimeMilliseconds: null,
+        planDiagnosticResponseHeader: '1',
       })
     } finally {
       await dispatcher.close()

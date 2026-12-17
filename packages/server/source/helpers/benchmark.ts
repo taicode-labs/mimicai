@@ -25,6 +25,20 @@ export interface RunRequestMetricRow {
   readonly finishedTime: Date
 }
 
+export interface TurboStageSample {
+  readonly succeeded: boolean
+  readonly throughputSpeed: number | null
+  readonly startedTime: Date
+  readonly finishedTime: Date
+}
+
+export interface TurboStageAssessment {
+  readonly durationMilliseconds: number
+  readonly requestsPerSecond: number
+  readonly throughputSpeedAverage: number | null
+  readonly score: number
+}
+
 export interface TurboStageMetrics {
   concurrency: number
   total: number
@@ -90,6 +104,33 @@ function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequ
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
+/**
+ * 按正式请求自身的起止时间评估一个 Turbo 并发阶段。
+ *
+ * 正式阶段之前、之后的启动基线与穿插探测不属于该阶段，不能计入阶段耗时。
+ */
+export function assessTurboStage(samples: readonly TurboStageSample[]): TurboStageAssessment {
+  const successful = samples.filter((sample) => sample.succeeded)
+  const throughputSpeedAverage = average(successful.map((sample) => sample.throughputSpeed).filter(
+    (value): value is number => value !== null,
+  ))
+  const durationMilliseconds = samples.length === 0
+    ? 0
+    : Math.max(0,
+        Math.max(...samples.map((sample) => sample.finishedTime.getTime()))
+        - Math.min(...samples.map((sample) => sample.startedTime.getTime())),
+      )
+  const requestsPerSecond = durationMilliseconds === 0
+    ? 0
+    : samples.length / (durationMilliseconds / 1000)
+  return {
+    durationMilliseconds,
+    requestsPerSecond,
+    throughputSpeedAverage,
+    score: throughputSpeedAverage ?? requestsPerSecond,
+  }
+}
+
 function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: SummarizeTurboStagesExpectations): TurboSummaryMetrics | null {
   if (!expected.enabled) return null
 
@@ -101,34 +142,33 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
     grouped.set(row.concurrency, group)
   }
 
-  const stages = [...grouped.entries()]
+  const evaluatedStages = [...grouped.entries()]
     .sort(([left], [right]) => left - right)
-    .map(([concurrency, stageRows]): TurboStageMetrics => {
+    .map(([concurrency, stageRows]) => {
       const successful = stageRows.filter((row) => row.succeeded)
-      const started = Math.min(...stageRows.map((row) => row.startedTime.getTime()))
-      const finished = Math.max(...stageRows.map((row) => row.finishedTime.getTime()))
-      const durationMilliseconds = Math.max(0, finished - started)
+      const assessment = assessTurboStage(stageRows)
       return {
-        concurrency,
-        total: stageRows.length,
-        success: successful.length,
-        failed: stageRows.length - successful.length,
-        complete: stageRows.length >= Math.max(1, expected.requestsPerStage),
-        durationMilliseconds,
-        requestsPerSecond: durationMilliseconds === 0
-          ? 0
-          : stageRows.length / (durationMilliseconds / 1000),
-        throughputSpeedAverage: average(numericValues(successful, (row) => row.throughputSpeed)),
-        generationSpeedAverage: average(numericValues(successful, (row) => row.generationSpeed)),
+        score: assessment.score,
+        metrics: {
+          concurrency,
+          total: stageRows.length,
+          success: successful.length,
+          failed: stageRows.length - successful.length,
+          complete: stageRows.length >= Math.max(1, expected.requestsPerStage),
+          durationMilliseconds: assessment.durationMilliseconds,
+          requestsPerSecond: assessment.requestsPerSecond,
+          throughputSpeedAverage: assessment.throughputSpeedAverage,
+          generationSpeedAverage: average(numericValues(successful, (row) => row.generationSpeed)),
+        } satisfies TurboStageMetrics,
       }
     })
+  const stages = evaluatedStages.map((stage) => stage.metrics)
 
   let maxStableConcurrency: number | null = null
   let peakThroughputSpeed: number | null = null
   let previousScore: number | null = null
-  for (const stage of stages) {
+  for (const { metrics: stage, score } of evaluatedStages) {
     if (!stage.complete) continue
-    const score = stage.throughputSpeedAverage ?? stage.requestsPerSecond
     const declined = stage.failed > 0 || (
       previousScore !== null && score < previousScore
     )
@@ -142,20 +182,18 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
 
   const completeStages = stages.filter((stage) => stage.complete)
   const allComplete = stages.length > 0 && completeStages.length === stages.length
-  const last = allComplete ? completeStages[completeStages.length - 1] ?? null : null
+  const last = allComplete ? evaluatedStages[evaluatedStages.length - 1] ?? null : null
   let stopReason: TurboSummaryMetrics['stopReason'] = null
   if (last !== null) {
-    const previous = completeStages.length > 1 ? completeStages[completeStages.length - 2] : null
-    const previousScore = previous === null
-      ? null
-      : previous.throughputSpeedAverage ?? previous.requestsPerSecond
-    const currentScore = last.throughputSpeedAverage ?? last.requestsPerSecond
+    const previous = evaluatedStages.length > 1
+      ? evaluatedStages[evaluatedStages.length - 2] ?? null
+      : null
     const concurrencyLimit = Math.min(200, Math.max(1, expected.requestsPerStage))
-    if (last.failed > 0) {
+    if (last.metrics.failed > 0) {
       stopReason = 'request_failure'
-    } else if (previousScore !== null && currentScore < previousScore) {
+    } else if (previous !== null && last.score < previous.score) {
       stopReason = 'throughput_drop'
-    } else if (last.concurrency >= concurrencyLimit) {
+    } else if (last.metrics.concurrency >= concurrencyLimit) {
       stopReason = 'concurrency_limit'
     }
   }

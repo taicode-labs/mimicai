@@ -1,7 +1,7 @@
 import { SystemError } from '@errors'
+import { digestJson } from '@helpers/canonical-json'
 import type { Prisma } from '@prisma/generated/client'
 
-import { digestJson } from '../simulation'
 import {
   type ExperimentSpecificationDefinition,
   ExperimentSpecificationDefinitionSchema,

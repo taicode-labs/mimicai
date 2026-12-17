@@ -1,6 +1,6 @@
+import { digestJson } from '@helpers/canonical-json'
 import type { ExecutedRequest } from '@modules/execution'
 import type { MeasurementIssue } from '@modules/measurement'
-import { digestJson } from '@modules/simulation'
 import type { Prisma } from '@prisma/generated/client'
 
 export interface ObservationEventFact {
@@ -35,7 +35,6 @@ interface ObservationEventInput {
 const DUPLICATED_DETAIL_KEYS = new Set([
   'observationContext',
   'contextDigest',
-  'requestShapeDigest',
   'requestDigest',
   'plan',
   'planAssociationValid',

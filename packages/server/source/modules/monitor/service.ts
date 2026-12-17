@@ -9,14 +9,16 @@ import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   ExecutedRequest,
-  ExecutionPlanRequester,
+  ExecutionPlanCoordinator,
   ExecutionTarget,
   ObservationContext,
 } from '@modules/execution'
 import {
+  createExecutedObservationContext,
   executeBaselineRequest,
   executeFormalRequest,
   executionRequestIdentity,
+  observationContextDigest,
 } from '@modules/execution'
 import type { ExperimentSpecificationService } from '@modules/experiment'
 import {
@@ -240,6 +242,7 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
     id: row.id,
     monitorId: row.monitorId,
     phase: monitorSamplePhaseOf(row.phase),
+    trigger: row.trigger,
     sequence: row.sequence,
     scheduledTime: (row.scheduledTime ?? row.startedTime).toISOString(),
     startedTime: row.startedTime.toISOString(),
@@ -297,7 +300,7 @@ function metricRowOf(row: ObservationDetailsRow): MetricRow {
   }
 }
 
-export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, runtime: MonitorServiceRuntime, planRequester: ExecutionPlanRequester) {
+export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, runtime: MonitorServiceRuntime, planCoordinator: ExecutionPlanCoordinator) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -362,7 +365,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   async function coverageFor(monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorCoverage> {
-    const [intervals, gapRows, stageCounts] = await Promise.all([
+    const [intervals, gapRows, triggerCounts] = await Promise.all([
       db.monitorScheduleInterval.findMany({
         where: {
           monitorId,
@@ -388,7 +391,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         orderBy: { startTime: 'asc' },
       }),
       db.observation.groupBy({
-        by: ['stage'],
+        by: ['trigger'],
         where: {
           monitorId,
           phase: 'Monitor',
@@ -398,8 +401,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       }),
     ])
     const expected = expectedScheduledSlots(intervals, windowStart, windowEnd)
-    const scheduled = stageCounts.find((row) => row.stage === 'scheduled')?._count._all ?? 0
-    const manual = stageCounts.find((row) => row.stage === 'manual')?._count._all ?? 0
+    const scheduled = triggerCounts.find((row) => row.trigger === 'schedule')?._count._all ?? 0
+    const manual = triggerCounts.find((row) => row.trigger === 'manual')?._count._all ?? 0
     const missed = Math.max(0, expected - scheduled)
     return {
       expected,
@@ -936,26 +939,27 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
     const baselineRequests = configuration.baselineRequests
     const monitorSequence = await nextSequence(monitor.id, 'monitor')
+    const trigger = scheduled ? 'schedule' as const : 'manual' as const
     const context: ObservationContext = {
       phase: 'monitor',
       batchId: `${monitor.id}:sample:${monitorSequence}`,
-      stage: scheduled ? 'scheduled' : 'manual',
+      stage: 'monitor',
       concurrency: 1,
       connectionMode: configuration.connectionMode,
     }
     const requestIdentity = executionRequestIdentity(target, entries, monitorSequence)
+    const comparisonContext = createExecutedObservationContext({
+      context,
+      protocol: target.protocol,
+      path: requestIdentity.path,
+      streaming: target.streaming,
+      requestDigest: requestIdentity.requestDigest,
+    })
     const retainedBaselineCount = await db.observation.count({
       where: {
         monitorId: monitor.id,
         phase: 'Baseline',
-        stage: context.stage,
-        concurrency: context.concurrency,
-        connectionMode: context.connectionMode,
-        protocol: target.protocol,
-        model: target.model,
-        path: requestIdentity.path,
-        streaming: target.streaming,
-        requestShapeDigest: requestIdentity.requestShapeDigest,
+        contextDigest: observationContextDigest(comparisonContext),
         startedTime: { gte: baselineEpochStartTime },
       },
     })
@@ -1004,6 +1008,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           pipeline.enqueue({
             source: 'Monitor',
             phase: 'Baseline',
+            trigger,
             monitorId: monitor.id,
             sequence: baselineSequence,
             scheduledTime,
@@ -1030,12 +1035,13 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         context,
         signal,
         dispatcher,
-        planRequester,
+        planCoordinator,
         clock,
       })
       pipeline.enqueue({
         source: 'Monitor',
         phase: 'Monitor',
+        trigger,
         monitorId: monitor.id,
         sequence: monitorSequence,
         scheduledTime,
@@ -1358,7 +1364,10 @@ export const monitorService = defineService({
     ctx.services.observationPipeline,
     ctx.services.instrumentation,
     ctx.configs.runtime,
-    (input) => ctx.services.replay.prepare(input),
+    {
+      prepare: (input) => ctx.services.replay.prepare(input),
+      planStatus: (planId) => ctx.services.replay.planStatus(planId),
+    },
   ),
   async init(service) {
     await service.scheduleEnabledMonitors()

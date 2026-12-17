@@ -66,7 +66,7 @@ export const ExperimentUnitContextSchema = z.object({
   method: z.string(),
   path: z.string(),
   streaming: z.boolean(),
-  requestShapeDigest: z.string(),
+  requestDigest: z.string(),
 })
 
 export const InstrumentHealthMetricsSchema = z.object({

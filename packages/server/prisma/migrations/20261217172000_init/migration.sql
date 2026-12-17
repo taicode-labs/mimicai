@@ -1,3 +1,6 @@
+-- CreateSchema
+CREATE SCHEMA IF NOT EXISTS "mimicai";
+
 -- CreateEnum
 CREATE TYPE "DatasetSource" AS ENUM ('builtin', 'official', 'upload');
 
@@ -5,7 +8,7 @@ CREATE TYPE "DatasetSource" AS ENUM ('builtin', 'official', 'upload');
 CREATE TYPE "TaskMode" AS ENUM ('manual', 'once', 'cron');
 
 -- CreateEnum
-CREATE TYPE "RunTrigger" AS ENUM ('manual', 'schedule');
+CREATE TYPE "ExecutionTrigger" AS ENUM ('manual', 'schedule');
 
 -- CreateEnum
 CREATE TYPE "RunStatus" AS ENUM ('Pending', 'Running', 'Success', 'Failed', 'Cancelled');
@@ -220,7 +223,7 @@ CREATE TABLE "ExperimentRun" (
     "taskId" TEXT,
     "experimentSpecificationId" TEXT NOT NULL,
     "status" "RunStatus" NOT NULL DEFAULT 'Pending',
-    "trigger" "RunTrigger" NOT NULL DEFAULT 'manual',
+    "trigger" "ExecutionTrigger" NOT NULL DEFAULT 'manual',
     "taskName" TEXT NOT NULL,
     "environment" JSONB NOT NULL,
     "environmentFingerprint" TEXT NOT NULL,
@@ -273,8 +276,8 @@ CREATE TABLE "ExperimentUnit" (
     "protocol" TEXT NOT NULL,
     "streaming" BOOLEAN NOT NULL,
     "concurrency" INTEGER,
+    "requestDigest" TEXT NOT NULL,
     "connectionMode" TEXT NOT NULL,
-    "requestShapeDigest" TEXT NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ExperimentUnit_pkey" PRIMARY KEY ("id")
@@ -296,6 +299,7 @@ CREATE TABLE "Observation" (
     "stage" TEXT NOT NULL,
     "method" TEXT NOT NULL,
     "source" "ObservationSource" NOT NULL,
+    "trigger" "ExecutionTrigger" NOT NULL,
     "metadata" JSONB,
     "protocol" TEXT NOT NULL,
     "streaming" BOOLEAN NOT NULL,
@@ -303,7 +307,6 @@ CREATE TABLE "Observation" (
     "contextDigest" TEXT NOT NULL,
     "requestDigest" TEXT NOT NULL,
     "connectionMode" TEXT NOT NULL,
-    "requestShapeDigest" TEXT NOT NULL,
     "errorCode" TEXT,
     "succeeded" BOOLEAN NOT NULL,
     "statusCode" INTEGER,
@@ -616,10 +619,13 @@ CREATE UNIQUE INDEX "Observation_scopeKey_key" ON "Observation"("scopeKey");
 CREATE UNIQUE INDEX "Observation_requestId_key" ON "Observation"("requestId");
 
 -- CreateIndex
-CREATE INDEX "observationMonitorStartedIndex" ON "Observation"("monitorId", "startedTime");
+CREATE INDEX "observationMonitorContextIndex" ON "Observation"("monitorId", "phase", "contextDigest", "startedTime");
 
 -- CreateIndex
-CREATE INDEX "observationRequestShapeIndex" ON "Observation"("requestShapeDigest");
+CREATE INDEX "observationMonitorPhaseTriggerIndex" ON "Observation"("monitorId", "phase", "trigger", "startedTime");
+
+-- CreateIndex
+CREATE INDEX "observationMonitorStartedIndex" ON "Observation"("monitorId", "startedTime");
 
 -- CreateIndex
 CREATE INDEX "observationRunStartedIndex" ON "Observation"("runId", "startedTime");
