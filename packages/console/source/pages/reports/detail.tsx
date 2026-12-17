@@ -80,7 +80,11 @@ import {
   runTriggerLabel,
   statusTone,
 } from '@root/format'
-import { measurementLabels, type MeasurementLabels } from '@root/measurement'
+import {
+  formatSignedRatio,
+  measurementLabels,
+  type MeasurementLabels,
+} from '@root/measurement'
 import { useServices } from '@root/services/core'
 
 import { ReportRequestTable } from './widgets/report-request-table'
@@ -151,7 +155,7 @@ function failureSummary(groups: readonly FailureGroup[]): string {
   return parts.join('，')
 }
 
-function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], labels: MeasurementLabels): ReportOutcome {
+function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): ReportOutcome {
   const { summary } = detail
   const status = detail.status.toLowerCase()
   const failureText = failureSummary(failures)
@@ -246,7 +250,7 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
   if (summary.total === 0) {
     return {
       title: '没有正式样本',
-      summary: '正式请求阶段未写入样本，无法计算网关额外延迟与速度指标。',
+      summary: '正式请求阶段未写入样本，无法计算延迟损失与速度损失。',
       tone: 'warning',
       icon: Clock3Icon,
     }
@@ -255,13 +259,13 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[], la
   const evidence = [
     summary.attribution.gatewayLatency.p50Milliseconds === null
       ? null
-      : `网关额外延迟 P50 ${formatMs(summary.attribution.gatewayLatency.p50Milliseconds)}`,
-    summary.generationSpeedAverage === null
+      : `延迟损失 P50 ${formatMs(summary.attribution.gatewayLatency.p50Milliseconds)}`,
+    summary.attribution.generationSpeedLoss.average === null
       ? null
-      : `生成速度 ${formatSpeed(summary.generationSpeedAverage, labels.speedUnit)}`,
-    summary.throughputSpeedAverage === null
+      : `生成速度损失 ${formatSignedRatio(summary.attribution.generationSpeedLoss.average)}`,
+    summary.attribution.throughputSpeedLoss.average === null
       ? null
-      : `吞吐速度 ${formatSpeed(summary.throughputSpeedAverage, labels.speedUnit)}`,
+      : `吞吐速度损失 ${formatSignedRatio(summary.attribution.throughputSpeedLoss.average)}`,
   ].filter((item): item is string => item !== null)
 
   return {
@@ -328,7 +332,6 @@ function FailureCodeList(props: FailureCodeListProps) {
 interface ReportHeroProps {
   readonly detail: TestRunDetail
   readonly failures: readonly FailureGroup[]
-  readonly labels: MeasurementLabels
   readonly protocolTitle: string
 }
 
@@ -336,7 +339,7 @@ function ReportHero(props: ReportHeroProps) {
   const { detail } = props
   const { environment, experimentSpecification: specification } = detail
   const { executionConfiguration: execution, requestConfiguration: request } = specification
-  const outcome = outcomeFor(detail, props.failures, props.labels)
+  const outcome = outcomeFor(detail, props.failures)
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
   const timeLabel = detail.finishedTime !== null
@@ -412,12 +415,14 @@ function ReportHero(props: ReportHeroProps) {
 
 interface KeyReadingsProps {
   readonly detail: TestRunDetail
-  readonly labels: MeasurementLabels
 }
 
 function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
   const gatewayLatency = summary.attribution.gatewayLatency
+  const generationSpeedLoss = summary.attribution.generationSpeedLoss
+  const throughputSpeedLoss = summary.attribution.throughputSpeedLoss
+  const speedLossAverage = generationSpeedLoss.average ?? throughputSpeedLoss.average
   const gatewayLatencyHint = [
     gatewayLatency.averageMilliseconds === null
       ? null
@@ -426,33 +431,24 @@ function KeyReadings(props: KeyReadingsProps) {
       ? null
       : `P95 ${formatMs(gatewayLatency.p95Milliseconds)}`,
   ].filter((item): item is string => item !== null).join(' · ')
-  const generationSpeedHint = summary.generationSpeedAverage === null
-    ? '当前没有可用的生成速度样本'
-    : `P50 ${formatNumber(summary.generationSpeedP50, 1)} · 基准 ${displayCompactSpeed(summary.attribution.plan.generationSpeedAverage, props.labels.speedUnit)}`
-  const throughputSpeedHint = summary.throughputSpeedAverage === null
-    ? '当前没有可用的吞吐速度样本'
-    : `P50 ${displayCompactSpeed(summary.throughputSpeedP50, props.labels.speedUnit)}`
+  const speedLossHint = speedLossAverage === null
+    ? '当前没有可用的速度损失样本'
+    : `生成 ${formatSignedRatio(generationSpeedLoss.average)} · 吞吐 ${formatSignedRatio(throughputSpeedLoss.average)}`
 
   return (
     <section aria-label="网关测量结论" className="min-w-0">
-      <StatGroup columns={4}>
+      <StatGroup columns={3}>
         <Stat
           icon={TimerIcon}
-          label="网关额外延迟 P50"
+          label="延迟损失 P50"
           value={displayMilliseconds(gatewayLatency.p50Milliseconds)}
           hint={gatewayLatencyHint || '已扣除模拟耗时与基础探测'}
         />
         <Stat
           icon={ZapIcon}
-          label="生成速度"
-          value={displayCompactSpeed(summary.generationSpeedAverage, props.labels.speedUnit)}
-          hint={generationSpeedHint}
-        />
-        <Stat
-          icon={ActivityIcon}
-          label="吞吐速度"
-          value={displayCompactSpeed(summary.throughputSpeedAverage, props.labels.speedUnit)}
-          hint={throughputSpeedHint}
+          label="速度损失"
+          value={formatSignedRatio(speedLossAverage)}
+          hint={speedLossHint}
         />
         <Stat
           icon={TriangleAlertIcon}
@@ -572,11 +568,10 @@ function ReportAnalysis(props: ReportAnalysisProps) {
       <ReportHero
         detail={detail}
         failures={props.failures}
-        labels={labels}
         protocolTitle={props.protocolTitle}
       />
 
-      <KeyReadings detail={detail} labels={labels} />
+      <KeyReadings detail={detail} />
 
       <ReportTrends
         requests={detail.requests}
@@ -634,7 +629,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
   return (
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
       <MetricGroup
-        title="网关额外延迟"
+        title="延迟损失"
         rows={[
           { label: '平均', value: displayMilliseconds(attribution.gatewayLatency.averageMilliseconds) },
           { label: 'P50', value: displayMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
@@ -647,27 +642,31 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         ]}
       />
       <MetricGroup
-        title="生成与吞吐速度"
+        title="速度损失"
         rows={[
           {
-            label: '生成速度平均',
-            value: displaySpeed(summary.generationSpeedAverage, labels.speedUnit),
+            label: '生成速度损失平均',
+            value: formatSignedRatio(attribution.generationSpeedLoss.average),
           },
           {
-            label: '生成速度 P50',
-            value: displaySpeed(summary.generationSpeedP50, labels.speedUnit),
+            label: '生成速度损失 P50',
+            value: formatSignedRatio(attribution.generationSpeedLoss.p50),
           },
           {
-            label: '模拟基准生成速度',
-            value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
+            label: '生成速度损失 P95',
+            value: formatSignedRatio(attribution.generationSpeedLoss.p95),
           },
           {
-            label: '吞吐速度平均',
-            value: displaySpeed(summary.throughputSpeedAverage, labels.speedUnit),
+            label: '吞吐速度损失平均',
+            value: formatSignedRatio(attribution.throughputSpeedLoss.average),
           },
           {
-            label: '吞吐速度 P50',
-            value: displaySpeed(summary.throughputSpeedP50, labels.speedUnit),
+            label: '吞吐速度损失 P50',
+            value: formatSignedRatio(attribution.throughputSpeedLoss.p50),
+          },
+          {
+            label: '吞吐速度损失 P95',
+            value: formatSignedRatio(attribution.throughputSpeedLoss.p95),
           },
         ]}
       />
@@ -962,7 +961,7 @@ function SupplementalData(props: SupplementalDataProps) {
     <>
       <CollapsibleSurface
         title="详细指标"
-        description="网关额外延迟、生成速度、吞吐速度、实测分布、基础探测与执行信息"
+        description="延迟损失、速度损失、实测分布、基础探测与执行信息"
       >
         <DetailedMetrics
           summary={props.detail.summary}

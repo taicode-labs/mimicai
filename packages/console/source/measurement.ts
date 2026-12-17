@@ -81,6 +81,16 @@ export function trustedPrimaryUnit(conclusion: MeasurementConclusion): Measureme
   return unit
 }
 
+/**
+ * 列表与概览先用一个稳定的速度损失值回答“网关有没有让生成变慢”。
+ * 生成速度损失更直接地反映流式生成阶段；缺少该样本时才回退到吞吐损失。
+ * 完整的两类损失仍在详情与提示中分别保留，不在这里合并计算。
+ */
+export function primarySpeedLoss(unit: MeasurementUnit | null): SpeedLossEstimate | null {
+  if (unit === null) return null
+  return unit.generationSpeedLoss ?? unit.throughputSpeedLoss ?? null
+}
+
 export function conclusionReason(conclusion: MeasurementConclusion): string | null {
   const reasons = conclusion.validityReasons.length > 0
     ? conclusion.validityReasons

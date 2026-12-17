@@ -26,6 +26,7 @@ import {
   formatSignedMilliseconds,
   formatSignedRatio,
   latencyIntervalDetail,
+  primarySpeedLoss,
   speedLossIntervalDetail,
   trustedPrimaryUnit,
   turboStopReasonLabel,
@@ -76,6 +77,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
   const latency = unit?.gatewayLatency ?? null
   const generationLoss = unit?.generationSpeedLoss ?? null
   const throughputLoss = unit?.throughputSpeedLoss ?? null
+  const speedLoss = primarySpeedLoss(unit)
   const failure = run.conclusion.formal
 
   return (
@@ -121,7 +123,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
 
       <MobileMetricGrid>
         <MobileMetric
-          label="网关额外延迟"
+          label="延迟损失"
           value={latency === null ? '—' : formatSignedMilliseconds(latency.estimateMilliseconds)}
           detail={latency === null
             ? pending ? '等待正式样本' : '不展示不可信结论'
@@ -129,15 +131,9 @@ function ReportMobileItem(props: ReportMobileItemProps) {
           mono
         />
         <MobileMetric
-          label="生成速度损失"
-          value={formatSignedRatio(generationLoss?.estimate)}
-          detail={speedLossIntervalDetail(generationLoss)}
-          mono
-        />
-        <MobileMetric
-          label="吞吐速度损失"
-          value={formatSignedRatio(throughputLoss?.estimate)}
-          detail={speedLossIntervalDetail(throughputLoss)}
+          label="速度损失"
+          value={formatSignedRatio(speedLoss?.estimate)}
+          detail={`生成 ${formatSignedRatio(generationLoss?.estimate)} · 吞吐 ${formatSignedRatio(throughputLoss?.estimate)}`}
           mono
         />
         <MobileMetric
@@ -284,6 +280,7 @@ export function ReportTable(props: ReportTableProps) {
       header: 'Turbo 容量',
       align: 'right',
       minWidth: 112,
+      defaultHidden: true,
       sortValue: (row) => row.turbo?.maxStableConcurrency ?? null,
       cell: (row) => row.turbo === null ? (
         <span className="text-ui-xs text-muted-foreground">—</span>
@@ -299,7 +296,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'latency',
-      header: '网关额外延迟',
+      header: '延迟损失',
       align: 'right',
       minWidth: 132,
       sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null,
@@ -319,35 +316,20 @@ export function ReportTable(props: ReportTableProps) {
       },
     },
     {
-      key: 'generationSpeedLoss',
-      header: '生成速度损失',
+      key: 'speedLoss',
+      header: '速度损失',
       align: 'right',
-      minWidth: 142,
-      sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss?.estimate ?? null,
+      minWidth: 154,
+      sortValue: (row) => primarySpeedLoss(trustedPrimaryUnit(row.conclusion))?.estimate ?? null,
       cell: (row) => {
-        const estimate = trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss ?? null
+        const unit = trustedPrimaryUnit(row.conclusion)
+        const generation = unit?.generationSpeedLoss ?? null
+        const throughput = unit?.throughputSpeedLoss ?? null
         return (
           <TableMetricCell
-            value={formatSignedRatio(estimate?.estimate)}
-            detail={speedLossIntervalDetail(estimate)}
-            title="生成速度相对模拟基准的带符号损失；负值表示速度提升"
-          />
-        )
-      },
-    },
-    {
-      key: 'throughputSpeedLoss',
-      header: '吞吐速度损失',
-      align: 'right',
-      minWidth: 142,
-      sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.throughputSpeedLoss?.estimate ?? null,
-      cell: (row) => {
-        const estimate = trustedPrimaryUnit(row.conclusion)?.throughputSpeedLoss ?? null
-        return (
-          <TableMetricCell
-            value={formatSignedRatio(estimate?.estimate)}
-            detail={speedLossIntervalDetail(estimate)}
-            title="吞吐速度相对模拟基准的带符号损失；负值表示速度提升"
+            value={formatSignedRatio(primarySpeedLoss(unit)?.estimate)}
+            detail={`生成 ${formatSignedRatio(generation?.estimate)} · 吞吐 ${formatSignedRatio(throughput?.estimate)}`}
+            title={`${speedLossIntervalDetail(primarySpeedLoss(unit))}；正值表示变慢`}
           />
         )
       },
@@ -462,7 +444,7 @@ export function ReportTable(props: ReportTableProps) {
 
   return (
     <DataTable
-      storageKey="test-reports-v5"
+      storageKey="test-reports-v6"
       filterMode="external"
       columns={columns}
       rows={runs}
@@ -491,7 +473,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"
-          description="运行测试任务后，这里会按测量有效性汇总网关额外延迟与速度损失。"
+          description="运行测试任务后，这里会按测量有效性汇总延迟损失与速度损失。"
         />
       )}
     />

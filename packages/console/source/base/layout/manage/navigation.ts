@@ -21,9 +21,9 @@ export const navigationGroups: readonly NavigationGroup[] = [
     title: '运行',
     items: [
       { title: '概览', url: '/overview', icon: LayoutDashboard },
+      { title: '实时监控', url: '/monitors', icon: RadioTower },
       { title: '测试任务', url: '/tasks', icon: ListChecks },
       { title: '测试报告', url: '/reports', icon: BarChart3 },
-      { title: '实时监控', url: '/monitors', icon: RadioTower },
     ],
   },
   {

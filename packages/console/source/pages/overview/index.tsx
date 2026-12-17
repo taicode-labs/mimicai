@@ -6,7 +6,6 @@ import {
   CheckIcon,
   ChevronRightIcon,
   PlayIcon,
-  PlusIcon,
   RadioTowerIcon,
   RefreshCwIcon,
   ServerIcon,
@@ -51,6 +50,7 @@ import {
   formatSignedRatio,
   latencyIntervalDetail,
   NEUTRAL_SPEED_UNIT,
+  primarySpeedLoss,
   speedLossIntervalDetail,
   trustedPrimaryUnit,
   turboStopReasonLabel,
@@ -327,18 +327,18 @@ function FlowDiagram(props: FlowDiagramProps) {
         <div className="hidden xl:grid xl:grid-cols-[204px_48px_minmax(276px,1fr)_44px_minmax(242px,0.82fr)]">
           <div className="flex flex-col gap-2">
             <FlowSourceCard
-              icon={<PlayIcon className="size-3.5" />}
-              title="测试任务"
-              badge={`${props.taskCount} 个`}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
-            <FlowSourceCard
               icon={<RadioTowerIcon className="size-3.5" />}
               title="实时监控"
               badge={`${props.monitorCount} 个`}
               to="/monitors"
               loaded={props.monitorsLoaded}
+            />
+            <FlowSourceCard
+              icon={<PlayIcon className="size-3.5" />}
+              title="测试任务"
+              badge={`${props.taskCount} 个`}
+              to="/tasks"
+              loaded={props.tasksLoaded}
             />
             <FlowSourceCard
               icon={<ActivityIcon className="size-3.5" />}
@@ -367,18 +367,18 @@ function FlowDiagram(props: FlowDiagramProps) {
         <div className="grid min-w-0 xl:hidden">
           <div className="grid gap-2 sm:grid-cols-3">
             <FlowSourceCard
-              icon={<PlayIcon className="size-3.5" />}
-              title="测试任务"
-              badge={`${props.taskCount} 个`}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
-            <FlowSourceCard
               icon={<RadioTowerIcon className="size-3.5" />}
               title="实时监控"
               badge={`${props.monitorCount} 个`}
               to="/monitors"
               loaded={props.monitorsLoaded}
+            />
+            <FlowSourceCard
+              icon={<PlayIcon className="size-3.5" />}
+              title="测试任务"
+              badge={`${props.taskCount} 个`}
+              to="/tasks"
+              loaded={props.tasksLoaded}
             />
             <FlowSourceCard
               icon={<ActivityIcon className="size-3.5" />}
@@ -421,8 +421,8 @@ interface FlowResultStripProps {
   readonly reportCount: number
   readonly latestReport: TestRunView | null
   readonly latestLatency: string
-  readonly latestGenerationLoss: string
-  readonly latestThroughputLoss: string
+  readonly latestSpeedLoss: string
+  readonly latestSpeedLossDetail: string
 }
 
 function FlowResultStrip(props: FlowResultStripProps) {
@@ -433,7 +433,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
         ? '/reports'
         : `/reports/${encodeURIComponent(props.latestReport.id)}`}
       aria-label="查看链路观测结果"
-      className="group grid min-w-0 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-2 xl:grid-cols-[190px_repeat(4,minmax(0,1fr))_42px] xl:divide-x xl:divide-(--cf-line)"
+      className="group grid min-w-0 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-2 xl:grid-cols-[190px_repeat(3,minmax(0,1fr))_42px] xl:divide-x xl:divide-(--cf-line)"
     >
       <div className="col-span-2 flex min-w-0 items-center gap-2.5 px-4 py-3 xl:col-span-1">
         <span
@@ -459,19 +459,13 @@ function FlowResultStrip(props: FlowResultStripProps) {
         <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
           {props.latestLatency}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">网关额外延迟 P50</div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">延迟损失 P50</div>
       </div>
-      <div className="min-w-0 px-4 py-3">
+      <div className="min-w-0 px-4 py-3" title={props.latestSpeedLossDetail}>
         <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
-          {props.latestGenerationLoss}
+          {props.latestSpeedLoss}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">生成速度损失</div>
-      </div>
-      <div className="min-w-0 px-4 py-3">
-        <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
-          {props.latestThroughputLoss}
-        </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">吞吐速度损失</div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">速度损失</div>
       </div>
       <div className="hidden items-center justify-center xl:flex">
         <ArrowUpRightIcon
@@ -523,35 +517,19 @@ function PrimaryLink(props: PrimaryLinkProps) {
 interface OverviewStatusStripProps {
   readonly gatewayCount: number
   readonly endpointCount: number
-  readonly runningCount: number
-  readonly reportCount: number
   readonly enabledMonitorCount: number
   readonly monitorCount: number
   readonly attentionMonitorCount: number
-  readonly latestReport: TestRunView | null
+  readonly latencyLossAverage: number | null
+  readonly speedLossAverage: number | null
+  readonly generationSpeedLossAverage: number | null
+  readonly throughputSpeedLossAverage: number | null
 }
 
 function OverviewStatusStrip(props: OverviewStatusStripProps) {
   return (
     <SurfaceCard bare padding="none" aria-label="运行状态">
       <StatGroup columns={4} className="p-3">
-        <Stat
-          icon={ServerIcon}
-          label={(
-            <span className="flex min-w-0 items-center gap-2">
-              <span>被测网关</span>
-              <StatusText tone="success" size="xs" className="shrink-0">已就绪</StatusText>
-            </span>
-          )}
-          value={`${props.gatewayCount} 个`}
-          hint={`${props.endpointCount} 个协议入口可用`}
-        />
-        <Stat
-          icon={PlayIcon}
-          label="测试运行"
-          value={`${props.runningCount} 个运行中`}
-          hint={props.reportCount === 0 ? '尚未产生测试报告' : `共有 ${props.reportCount} 份测试报告`}
-        />
         <Stat
           icon={RadioTowerIcon}
           label={(
@@ -575,11 +553,31 @@ function OverviewStatusStrip(props: OverviewStatusStripProps) {
           tone={props.attentionMonitorCount > 0 ? 'warning' : 'default'}
         />
         <Stat
-          label="最近报告"
-          value={props.latestReport === null
-            ? '尚无'
-            : formatRelativeTime(props.latestReport.startedTime ?? props.latestReport.createdTime)}
-          hint={props.latestReport?.taskName ?? '运行测试任务后在这里汇总结果'}
+          icon={TimerIcon}
+          label="延迟损失均值"
+          value={formatSignedMilliseconds(props.latencyLossAverage)}
+          hint={props.latencyLossAverage === null
+            ? '等待实时监控写入有效样本'
+            : '按有效样本加权 · 已扣除模拟耗时与基础探测'}
+        />
+        <Stat
+          icon={ZapIcon}
+          label="速度损失均值"
+          value={formatSignedRatio(props.speedLossAverage)}
+          hint={props.speedLossAverage === null
+            ? '等待实时监控写入有效样本'
+            : `生成 ${formatSignedRatio(props.generationSpeedLossAverage)} · 吞吐 ${formatSignedRatio(props.throughputSpeedLossAverage)}`}
+        />
+        <Stat
+          icon={ServerIcon}
+          label={(
+            <span className="flex min-w-0 items-center gap-2">
+              <span>被测网关</span>
+              <StatusText tone="success" size="xs" className="shrink-0">已就绪</StatusText>
+            </span>
+          )}
+          value={`${props.gatewayCount} 个`}
+          hint={`${props.endpointCount} 个协议入口可用`}
         />
       </StatGroup>
     </SurfaceCard>
@@ -605,6 +603,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
   const focusLatency = focusUnit?.gatewayLatency ?? null
   const focusGenerationLoss = focusUnit?.generationSpeedLoss ?? null
   const focusThroughputLoss = focusUnit?.throughputSpeedLoss ?? null
+  const focusSpeedLoss = primarySpeedLoss(focusUnit)
   const focusFormal = focusRun?.conclusion.formal ?? null
 
   return (
@@ -627,7 +626,7 @@ function RecentRunsCard(props: RecentRunsCardProps) {
           <h3 className="mt-3 text-ui-sm font-semibold text-foreground">还没有测试报告</h3>
           <p className="mt-1 max-w-[320px] text-ui-xs leading-5 text-muted-foreground">
             <span className="block sm:inline">运行测试任务后，</span>
-            <span className="block sm:inline">这里会汇总网关额外延迟、生成速度、吞吐速度与失败率。</span>
+            <span className="block sm:inline">这里会汇总延迟损失、速度损失与失败率。</span>
           </p>
           <div className="mt-4">
             <PrimaryLink to="/tasks">前往测试任务</PrimaryLink>
@@ -677,26 +676,22 @@ function RecentRunsCard(props: RecentRunsCardProps) {
 
             <div className="border-t border-(--cf-line) p-3">
               <StatGroup
-                columns={4}
-                className="grid-cols-1 @md:grid-cols-2 @xl:grid-cols-4"
+                columns={3}
+                className="grid-cols-1 @md:grid-cols-3"
               >
                 <Stat
                   icon={TimerIcon}
-                  label="网关额外延迟"
+                  label="延迟损失"
                   value={formatSignedMilliseconds(focusLatency?.estimateMilliseconds)}
                   hint={latencyIntervalDetail(focusLatency)}
                 />
                 <Stat
                   icon={ZapIcon}
-                  label="生成速度损失"
-                  value={formatSignedRatio(focusGenerationLoss?.estimate)}
-                  hint={speedLossIntervalDetail(focusGenerationLoss)}
-                />
-                <Stat
-                  icon={ActivityIcon}
-                  label="吞吐速度损失"
-                  value={formatSignedRatio(focusThroughputLoss?.estimate)}
-                  hint={speedLossIntervalDetail(focusThroughputLoss)}
+                  label="速度损失"
+                  value={formatSignedRatio(focusSpeedLoss?.estimate)}
+                  hint={focusSpeedLoss === null
+                    ? speedLossIntervalDetail(null)
+                    : `生成 ${formatSignedRatio(focusGenerationLoss?.estimate)} · 吞吐 ${formatSignedRatio(focusThroughputLoss?.estimate)}`}
                 />
                 <Stat
                   icon={TriangleAlertIcon}
@@ -798,7 +793,10 @@ interface MonitorHealthCardProps {
   readonly loaded: boolean
   readonly failedCount: number
   readonly sampleTotal: number
-  readonly gatewayLatencyAverage: number | null
+  readonly latencyLossAverage: number | null
+  readonly speedLossAverage: number | null
+  readonly generationSpeedLossAverage: number | null
+  readonly throughputSpeedLossAverage: number | null
 }
 
 function MonitorHealthCard(props: MonitorHealthCardProps) {
@@ -833,7 +831,7 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
           <h3 className="mt-3 text-ui-sm font-semibold text-foreground">持续监控尚未开始</h3>
           <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
             <span className="block sm:inline">启用后按固定间隔采样，持续记录</span>
-            <span className="block sm:inline">网关额外延迟、生成速度、吞吐速度与失败率。</span>
+            <span className="block sm:inline">延迟损失、速度损失与失败率。</span>
           </p>
           <div className="mt-4">
             <PrimaryLink to="/monitors">配置实时监控</PrimaryLink>
@@ -863,22 +861,21 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
                 icon={RadioTowerIcon}
                 label="启用监控"
                 value={`${enabledMonitors.length} / ${props.monitors.length}`}
-                hint={`${enabledMonitors.length} 个正在持续采样`}
-              />
-              <Stat
-                icon={TriangleAlertIcon}
-                label="失败样本"
-                value={props.sampleTotal === 0 ? '—' : `${props.failedCount} 条`}
                 hint={props.sampleTotal === 0
-                  ? '等待首次采样'
-                  : `共 ${props.sampleTotal} 条正式样本`}
-                tone={props.failedCount > 0 ? 'warning' : 'default'}
+                  ? `${enabledMonitors.length} 个正在持续采样`
+                  : `${props.sampleTotal} 条正式样本 · ${props.failedCount} 条失败`}
               />
               <Stat
                 icon={TimerIcon}
-                label="网关额外延迟均值"
-                value={formatSignedMilliseconds(props.gatewayLatencyAverage)}
+                label="延迟损失均值"
+                value={formatSignedMilliseconds(props.latencyLossAverage)}
                 hint="按有效样本加权 · 已扣除模拟与探测"
+              />
+              <Stat
+                icon={ZapIcon}
+                label="速度损失均值"
+                value={formatSignedRatio(props.speedLossAverage)}
+                hint={`生成 ${formatSignedRatio(props.generationSpeedLossAverage)} · 吞吐 ${formatSignedRatio(props.throughputSpeedLossAverage)}`}
               />
             </StatGroup>
           </div>
@@ -918,12 +915,17 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
                   </span>
                   <span className="shrink-0 text-right">
                     <span className="block text-ui-xs font-medium text-foreground tabular-nums">
-                      {formatSignedMilliseconds(unit?.gatewayLatency?.estimateMilliseconds)}
+                      延迟 {formatSignedMilliseconds(unit?.gatewayLatency?.estimateMilliseconds)}
+                    </span>
+                    <span className="block text-ui-xs font-medium text-foreground tabular-nums">
+                      速度 {formatSignedRatio(primarySpeedLoss(unit)?.estimate)}
                     </span>
                     <span className="block text-ui-2xs text-muted-foreground tabular-nums">
                       {formal.total === 0
                         ? '暂无样本'
-                        : `${formal.failed}/${formal.total} 失败`}
+                        : formal.failed === 0
+                          ? `${formal.total} 条样本`
+                          : `${formal.failed}/${formal.total} 失败`}
                     </span>
                   </span>
                   <ArrowUpRightIcon
@@ -951,7 +953,7 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
 interface OnboardingCardProps {
   readonly gatewayComplete: boolean
   readonly dataComplete: boolean
-  readonly validationComplete: boolean
+  readonly monitoringComplete: boolean
   readonly selfTestAvailable: boolean
   readonly selfTestRunning: boolean
   readonly onRunSelfTest: () => void
@@ -974,11 +976,11 @@ function OnboardingCard(props: OnboardingCardProps) {
       to: '/datasets',
     },
     {
-      title: '创建并运行测试',
-      detail: ['选择网关和测试数据，创建测试任务', '在报告里查看网关额外延迟、生成速度、吞吐速度和失败率'],
-      action: props.validationComplete ? '新建任务' : '开始测试',
-      complete: props.validationComplete,
-      to: '/tasks',
+      title: '开启实时监控',
+      detail: ['选择网关、协议与测试数据，按固定间隔持续采样', '在监控中查看延迟损失、速度损失与失败率'],
+      action: props.monitoringComplete ? '查看监控' : '新建监控',
+      complete: props.monitoringComplete,
+      to: '/monitors',
     },
   ] as const
   const completedCount = steps.filter((step) => step.complete).length
@@ -987,7 +989,7 @@ function OnboardingCard(props: OnboardingCardProps) {
   return (
     <SurfaceCard
       title="接入教程"
-      description="3 步开始测试你的网关"
+      description="3 步开始持续测量你的网关"
       bodyClassName="flex min-h-0 flex-1 flex-col p-0"
       className="h-full"
     >
@@ -1048,9 +1050,16 @@ function OnboardingCard(props: OnboardingCardProps) {
 
       <div className="border-t border-(--cf-line) p-3">
         <div className="grid gap-2 sm:grid-cols-2 min-[1520px]:grid-cols-1">
+          <Button asChild size="sm" className="w-full">
+            <RouterNavigationLink to="/monitors">
+              <RadioTowerIcon aria-hidden="true" />
+              新建实时监控
+            </RouterNavigationLink>
+          </Button>
           <LoadingButton
             as={Button}
             type="button"
+            variant="outline"
             size="sm"
             className="w-full"
             loading={props.selfTestRunning}
@@ -1062,12 +1071,6 @@ function OnboardingCard(props: OnboardingCardProps) {
             <PlayIcon aria-hidden="true" />
             运行内置自测
           </LoadingButton>
-          <Button asChild variant="outline" size="sm" className="w-full">
-            <RouterNavigationLink to="/tasks">
-              <PlusIcon aria-hidden="true" />
-              创建测试任务
-            </RouterNavigationLink>
-          </Button>
         </div>
       </div>
     </SurfaceCard>
@@ -1135,18 +1138,34 @@ export function OverviewPage() {
     }
   }
 
-  const sampleTotal = monitors.monitors.reduce(
+  const activeMonitors = monitors.monitors.filter((monitor) => monitor.enabled)
+  const sampleTotal = activeMonitors.reduce(
     (sum, monitor) => sum + monitor.conclusion.formal.total,
     0,
   )
-  const sampleFailed = monitors.monitors.reduce(
+  const sampleFailed = activeMonitors.reduce(
     (sum, monitor) => sum + monitor.conclusion.formal.failed,
     0,
   )
-  const gatewayLatencyAverage = weightedAverage(
-    monitors.monitors,
+  const latencyLossAverage = weightedAverage(
+    activeMonitors,
     (monitor) => trustedPrimaryUnit(monitor.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null,
     (monitor) => trustedPrimaryUnit(monitor.conclusion)?.gatewayLatency?.sampleSize ?? 0,
+  )
+  const generationSpeedLossAverage = weightedAverage(
+    activeMonitors,
+    (monitor) => trustedPrimaryUnit(monitor.conclusion)?.generationSpeedLoss?.estimate ?? null,
+    (monitor) => trustedPrimaryUnit(monitor.conclusion)?.generationSpeedLoss?.sampleSize ?? 0,
+  )
+  const throughputSpeedLossAverage = weightedAverage(
+    activeMonitors,
+    (monitor) => trustedPrimaryUnit(monitor.conclusion)?.throughputSpeedLoss?.estimate ?? null,
+    (monitor) => trustedPrimaryUnit(monitor.conclusion)?.throughputSpeedLoss?.sampleSize ?? 0,
+  )
+  const speedLossAverage = weightedAverage(
+    activeMonitors,
+    (monitor) => primarySpeedLoss(trustedPrimaryUnit(monitor.conclusion))?.estimate ?? null,
+    (monitor) => primarySpeedLoss(trustedPrimaryUnit(monitor.conclusion))?.sampleSize ?? 0,
   )
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length
   const gatewayCount = gateways.gateways.length
@@ -1168,6 +1187,8 @@ export function OverviewPage() {
   const latestReportUnit = latestReport === null
     ? null
     : trustedPrimaryUnit(latestReport.conclusion)
+  const latestGenerationLoss = latestReportUnit?.generationSpeedLoss?.estimate ?? null
+  const latestThroughputLoss = latestReportUnit?.throughputSpeedLoss?.estimate ?? null
   const failedSections = [
     monitors.error === null ? null : '实时监控',
     gateways.error === null ? null : '网关',
@@ -1190,10 +1211,9 @@ export function OverviewPage() {
             ? '网关已就绪，选择或上传测试数据后即可开始测试。'
             : '请求依次经过测试入口、被测网关与模拟上游，最终汇总为观测结果。'
   const dataReady = datasets.loaded && datasetCount > 0
-  const validationReady = reports.loaded && reports.runs.length > 0
+  const validationReady = monitors.loaded && monitors.monitors.length > 0
   const workspaceReady = gatewayReady && dataReady && validationReady
   const selfTestAvailable = tasks.loaded && builtInTask !== null
-  const runningCount = reports.runs.filter((run) => isRunActive(run.status)).length
   const enabledMonitorCount = monitors.monitors.filter((monitor) => monitor.enabled).length
   const attentionMonitorCount = monitors.monitors.filter((monitor) => {
     if (!monitor.enabled) return false
@@ -1205,8 +1225,8 @@ export function OverviewPage() {
     <ManageContent
       title="概览"
       description={workspaceReady
-        ? '查看当前运行、最近结果和持续监控。'
-        : '完成接入配置并运行一次测试后，从这里持续查看测量结果。'}
+        ? '优先查看实时监控、延迟损失与速度损失。'
+        : '完成接入并开启实时监控后，从这里持续查看测量结果。'}
       toolbar={(
         <Button
           type="button"
@@ -1237,12 +1257,13 @@ export function OverviewPage() {
         <OverviewStatusStrip
           gatewayCount={gatewayCount}
           endpointCount={endpointCount}
-          runningCount={runningCount}
-          reportCount={reports.runs.length}
           enabledMonitorCount={enabledMonitorCount}
           monitorCount={monitors.monitors.length}
           attentionMonitorCount={attentionMonitorCount}
-          latestReport={latestReport}
+          latencyLossAverage={latencyLossAverage}
+          speedLossAverage={speedLossAverage}
+          generationSpeedLossAverage={generationSpeedLossAverage}
+          throughputSpeedLossAverage={throughputSpeedLossAverage}
         />
       ) : null}
 
@@ -1277,19 +1298,17 @@ export function OverviewPage() {
             latestLatency={formatSignedMilliseconds(
               latestReportUnit?.gatewayLatency?.estimateMilliseconds,
             )}
-            latestGenerationLoss={formatSignedRatio(
-              latestReportUnit?.generationSpeedLoss?.estimate,
+            latestSpeedLoss={formatSignedRatio(
+              primarySpeedLoss(latestReportUnit)?.estimate,
             )}
-            latestThroughputLoss={formatSignedRatio(
-              latestReportUnit?.throughputSpeedLoss?.estimate,
-            )}
+            latestSpeedLossDetail={`生成 ${formatSignedRatio(latestGenerationLoss)} · 吞吐 ${formatSignedRatio(latestThroughputLoss)}`}
           />
         </SurfaceCard>
 
         <OnboardingCard
           gatewayComplete={gatewayReady}
           dataComplete={dataReady}
-          validationComplete={validationReady}
+          monitoringComplete={validationReady}
           selfTestAvailable={selfTestAvailable}
           selfTestRunning={selfTestRunning}
           onRunSelfTest={() => { void runSelfTest() }}
@@ -1298,16 +1317,19 @@ export function OverviewPage() {
 
       {workspaceReady ? (
         <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-          <RecentRunsCard
-            runs={reports.runs}
-            loaded={reports.loaded}
-          />
           <MonitorHealthCard
             monitors={monitors.monitors}
             loaded={monitors.loaded}
             failedCount={sampleFailed}
             sampleTotal={sampleTotal}
-            gatewayLatencyAverage={gatewayLatencyAverage}
+            latencyLossAverage={latencyLossAverage}
+            speedLossAverage={speedLossAverage}
+            generationSpeedLossAverage={generationSpeedLossAverage}
+            throughputSpeedLossAverage={throughputSpeedLossAverage}
+          />
+          <RecentRunsCard
+            runs={reports.runs}
+            loaded={reports.loaded}
           />
         </div>
       ) : null}

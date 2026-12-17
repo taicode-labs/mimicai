@@ -77,7 +77,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
           protocolIconKey={props.protocolIconKey}
           mobileLabel="监控样本"
           emptyTitle="还没有监控样本"
-          emptyDescription="监控启用后会按固定间隔写入监控样本，并展示网关额外延迟与两类速度损失。"
+          emptyDescription="监控启用后会按固定间隔写入监控样本，并展示延迟损失与两类速度损失。"
         />
       </TabsContent>
 

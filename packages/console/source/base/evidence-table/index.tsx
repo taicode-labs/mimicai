@@ -203,7 +203,7 @@ function latencyCell(row: EvidenceRecord, baselineMode: boolean): ReactNode {
     return (
       <TableMetricCell
         value="—"
-        detail={unavailable ?? '未获得有效的网关额外延迟'}
+        detail={unavailable ?? '未获得有效的延迟损失'}
         title="有效请求才会展示服务端归因结果"
       />
     )
@@ -216,7 +216,7 @@ function latencyCell(row: EvidenceRecord, baselineMode: boolean): ReactNode {
         degraded,
         `实测 ${formatMs(row.latencyMilliseconds)}`,
       ].filter((item): item is string => item !== null).join(' · ')}
-      title="服务端计算的网关额外延迟；已扣除模拟耗时与基础探测"
+      title="服务端计算的延迟损失；已扣除模拟耗时与基础探测"
     />
   )
 }
@@ -296,7 +296,7 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
         ) : (
           <>
             <MobileMetric
-              label="网关额外延迟"
+              label="延迟损失"
       value={formatSignedMilliseconds(attribution?.gatewayLatencyMilliseconds)}
               detail={attribution === null
                 ? unavailable ?? '未获得有效归因'
@@ -449,7 +449,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                   ) : (
                     <>
                       <EvidenceMetric
-                        label="网关额外延迟"
+                        label="延迟损失"
                         value={formatSignedMilliseconds(attribution?.gatewayLatencyMilliseconds)}
                         detail={attribution === null
                           ? unavailable ?? '未获得有效归因'
@@ -672,7 +672,7 @@ function buildColumns(baselineMode: boolean, labels: MeasurementLabels, protocol
     },
     {
       key: 'latency',
-      header: baselineMode ? '基础延迟' : '网关额外延迟',
+      header: baselineMode ? '基础延迟' : '延迟损失',
       align: 'right',
       minWidth: baselineMode ? 128 : 154,
       sortValue: (row) => baselineMode

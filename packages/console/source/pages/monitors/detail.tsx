@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ActivityIcon,
   ArrowLeftIcon,
   PlayIcon,
   TimerIcon,
@@ -29,7 +28,6 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import {
   formatDuration,
   formatMs,
-  formatNumber,
   formatPercent,
 } from '@taicode/common-base/format'
 import {
@@ -43,13 +41,15 @@ import { ManageContent } from '@root/base/layout/manage/layout'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
-  formatCompactSpeed,
   formatOptionalDateTime,
   formatSpeed,
   monitorStatusLabel,
   statusTone,
 } from '@root/format'
-import { measurementLabels } from '@root/measurement'
+import {
+  formatSignedRatio,
+  measurementLabels,
+} from '@root/measurement'
 import { useServices } from '@root/services/core'
 
 import { MonitorCharts } from './widgets/monitor-charts'
@@ -333,28 +333,24 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           )}
 
           <section aria-label="网关测量结论">
-            <StatGroup columns={4}>
+            <StatGroup columns={3}>
               <Stat
-                label="网关额外延迟 P50"
+                label="延迟损失 P50"
                 value={formatMs(detail.summary.attribution.gatewayLatency.p50Milliseconds)}
                 hint={`平均 ${formatMs(detail.summary.attribution.gatewayLatency.averageMilliseconds)} · P95 ${formatMs(detail.summary.attribution.gatewayLatency.p95Milliseconds)}`}
                 icon={TimerIcon}
               />
               <Stat
-                label="生成速度"
-                value={formatCompactSpeed(detail.summary.generationSpeedAverage, labels.speedUnit)}
-                hint={detail.summary.generationSpeedAverage === null
-                  ? '当前窗口暂无生成速度样本'
-                  : `P50 ${formatNumber(detail.summary.generationSpeedP50, 1)} · 模拟基准 ${formatCompactSpeed(detail.summary.attribution.plan.generationSpeedAverage, labels.speedUnit)}`}
+                label="速度损失"
+                value={formatSignedRatio(
+                  detail.summary.attribution.generationSpeedLoss.average
+                    ?? detail.summary.attribution.throughputSpeedLoss.average,
+                )}
+                hint={detail.summary.attribution.generationSpeedLoss.average === null
+                  && detail.summary.attribution.throughputSpeedLoss.average === null
+                  ? '当前窗口暂无速度损失样本'
+                  : `生成 ${formatSignedRatio(detail.summary.attribution.generationSpeedLoss.average)} · 吞吐 ${formatSignedRatio(detail.summary.attribution.throughputSpeedLoss.average)}`}
                 icon={ZapIcon}
-              />
-              <Stat
-                label="吞吐速度"
-                value={formatCompactSpeed(detail.summary.throughputSpeedAverage, labels.speedUnit)}
-                hint={detail.summary.throughputSpeedAverage === null
-                  ? '当前窗口暂无吞吐速度样本'
-                  : `P50 ${formatCompactSpeed(detail.summary.throughputSpeedP50, labels.speedUnit)}`}
-                icon={ActivityIcon}
               />
               <Stat
                 label="失败请求"

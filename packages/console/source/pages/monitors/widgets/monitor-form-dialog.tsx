@@ -533,7 +533,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>{editing ? '编辑实时监控' : '新建实时监控'}</DialogTitle>
           <DialogDescription>
-            按固定间隔持续向目标网关发送均匀请求，并按最近 n 天滚动统计延迟、生成速度与吞吐速度。
+            按固定间隔持续向目标网关发送均匀请求，并按最近 n 天滚动统计延迟损失、速度损失与失败率。
           </DialogDescription>
         </DialogHeader>
 

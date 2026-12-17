@@ -181,7 +181,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
   return (
     <ManageContent
       title="测试任务"
-      description="由 MimicAI 请求目标网关，结合同协议基础探测测量网关自身的延迟、速度与转发增量。"
+      description="需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失与速度损失。"
       filters={(
         <FilterBar
           fields={fields}

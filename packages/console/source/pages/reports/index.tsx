@@ -147,7 +147,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
   return (
     <ManageContent
       title="测试报告"
-      description="对比模拟基准与实测结果，查看网关额外延迟、生成速度、吞吐速度与失败率。"
+      description="按运行查看网关造成的延迟损失与速度损失，再下钻到请求证据。"
       filters={(
         <FilterBar
           fields={fields}

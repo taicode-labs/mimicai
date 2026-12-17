@@ -25,6 +25,7 @@ import {
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
+  primarySpeedLoss,
   trustedPrimaryUnit,
   turboStopReasonLabel,
   validityLabel,
@@ -91,6 +92,7 @@ function TaskConclusion(props: TaskConclusionProps) {
 
   const pending = isRunActive(run.status) && run.conclusion.formal.total === 0
   const unit = trustedPrimaryUnit(run.conclusion)
+  const speedLoss = primarySpeedLoss(unit)
   const reason = conclusionReasonText(run.conclusion)
   const formal = run.conclusion.formal
 
@@ -115,23 +117,23 @@ function TaskConclusion(props: TaskConclusionProps) {
             : reason ?? '没有可信的网关损耗结论'}
         </span>
       ) : (
-        <div className="grid min-w-0 grid-cols-3 gap-2 font-mono text-ui-2xs tabular-nums">
+        <div className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-1 font-mono text-ui-2xs tabular-nums">
           <span className="min-w-0">
-            <span className="block text-muted-foreground">延迟</span>
-            <span className="block truncate font-medium text-foreground">
+            <span className="block text-muted-foreground">延迟损失</span>
+            <span
+              className="block truncate font-medium text-foreground"
+              title="已扣除模拟耗时与基础探测；正值表示网关增加了耗时"
+            >
               {formatSignedMilliseconds(unit.gatewayLatency?.estimateMilliseconds)}
             </span>
           </span>
           <span className="min-w-0">
-            <span className="block text-muted-foreground">生成</span>
-            <span className="block truncate font-medium text-foreground">
-              {formatSignedRatio(unit.generationSpeedLoss?.estimate)}
-            </span>
-          </span>
-          <span className="min-w-0">
-            <span className="block text-muted-foreground">吞吐</span>
-            <span className="block truncate font-medium text-foreground">
-              {formatSignedRatio(unit.throughputSpeedLoss?.estimate)}
+            <span className="block text-muted-foreground">速度损失</span>
+            <span
+              className="block truncate font-medium text-foreground"
+              title={`生成 ${formatSignedRatio(unit.generationSpeedLoss?.estimate)} · 吞吐 ${formatSignedRatio(unit.throughputSpeedLoss?.estimate)}；正值表示变慢`}
+            >
+              {formatSignedRatio(speedLoss?.estimate)}
             </span>
           </span>
         </div>
@@ -141,7 +143,7 @@ function TaskConclusion(props: TaskConclusionProps) {
         <span>
           {formal.total === 0
             ? '正式样本 0'
-            : `${formal.failed}/${formal.total} 失败`}
+            : `失败 ${formal.failed}/${formal.total}`}
         </span>
         {run.turbo === null ? null : (
           <>
@@ -221,9 +223,9 @@ function TaskMobileItem(props: TaskMobileItemProps) {
           mono
         />
         <MobileMetric
-          label="基础与预热"
-          value={`启动基线 ${measurement.baselineRequests} 次`}
-          detail={`每批穿插 ${measurement.probeRequestsPerBatch} 次 · 预热 ${execution.warmupRequests} 次`}
+          label="基础探测"
+          value={`启动 ${measurement.baselineRequests} 次`}
+          detail={`每批穿插 ${measurement.probeRequestsPerBatch} 次 · 预热 ${execution.warmupRequests}`}
           mono
         />
         <MobileMetric
@@ -294,7 +296,7 @@ export function TaskTable(props: TaskTableProps) {
   const columns: readonly DataTableColumn<TestTaskView>[] = [
     {
       key: 'task',
-      header: '任务与调度',
+      header: '任务',
       minWidth: 190,
       sortValue: (row) => row.name,
       cell: (row) => (
@@ -317,60 +319,14 @@ export function TaskTable(props: TaskTableProps) {
       ),
     },
     {
-      key: 'subject',
-      header: '测量对象',
-      minWidth: 160,
+      key: 'method',
+      header: '如何测',
+      minWidth: 236,
       sortValue: (row) => [
         row.experimentSpecification.gatewayEndpoint.gatewayName,
         protocolById.get(row.experimentSpecification.gatewayEndpoint.protocol)?.title
           ?? row.experimentSpecification.gatewayEndpoint.protocol,
       ].join(':'),
-      cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
-        const protocol = protocolById.get(endpoint.protocol)
-        return (
-          <div className="flex min-w-0 max-w-[180px] flex-col items-start gap-0.5">
-            <ProtocolReference
-              protocol={endpoint.protocol}
-              label={protocol?.title}
-              iconKey={protocol?.iconKey}
-            />
-            <span
-              className="block max-w-full truncate text-ui-2xs text-muted-foreground"
-              title={endpoint.gatewayName}
-            >
-              {endpoint.gatewayName}
-            </span>
-          </div>
-        )
-      },
-    },
-    {
-      key: 'load',
-      header: '负载',
-      minWidth: 136,
-      sortValue: (row) => row.experimentSpecification.executionConfiguration.concurrency,
-      cell: (row) => {
-        const execution = row.experimentSpecification.executionConfiguration
-        return (
-          <div className="flex min-w-0 max-w-[160px] flex-col gap-0.5 whitespace-nowrap">
-            <span className="font-mono text-ui-xs font-medium tabular-nums">
-              {execution.turbo ? `Turbo · ${execution.concurrency} 起` : `固定并发 ${execution.concurrency}`}
-            </span>
-            <span className="truncate text-ui-2xs text-muted-foreground">
-              {execution.turbo ? `每级 ${execution.requestsPerStage} 次` : `共 ${execution.requestsPerStage} 次`}
-              {' · '}
-              预热 {execution.warmupRequests}
-            </span>
-          </div>
-        )
-      },
-    },
-    {
-      key: 'request',
-      header: '请求与探测',
-      minWidth: 184,
-      sortValue: (row) => row.experimentSpecification.datasetRevision?.datasetName ?? '',
       cell: (row) => {
         const specification = row.experimentSpecification
         const endpoint = specification.gatewayEndpoint
@@ -378,38 +334,51 @@ export function TaskTable(props: TaskTableProps) {
         const measurement = specification.measurementConfiguration
         const protocol = protocolById.get(endpoint.protocol)
         return (
-          <div className="flex min-w-0 max-w-[210px] flex-col items-start gap-0.5">
-            <RequestDefinitionReference
-              ariaLabel={`查看任务 ${row.name} 的完整请求定义`}
-              gatewayName={endpoint.gatewayName}
-              gatewayId={endpoint.gatewayId}
-              protocol={endpoint.protocol}
-              protocolTitle={protocol?.title}
-              model={request.model}
-              streaming={request.streaming}
-              path={specification.resolvedPath}
-              prompt={request.prompt}
-              datasetRevisionName={specification.datasetRevision?.datasetName ?? null}
-              timingPresetName={measurement.timingPresetName}
-              loadLabel={taskLoadLabel(row)}
-              baselineRequests={measurement.baselineRequests}
-              probeRequestsPerBatch={measurement.probeRequestsPerBatch}
-              warmupRequests={specification.executionConfiguration.warmupRequests}
-            />
+          <div className="flex min-w-0 max-w-[270px] flex-col items-start gap-0.5">
+            <div className="flex min-w-0 w-full items-center gap-2">
+              <RequestDefinitionReference
+                ariaLabel={`查看任务 ${row.name} 的完整请求定义`}
+                gatewayName={endpoint.gatewayName}
+                gatewayId={endpoint.gatewayId}
+                protocol={endpoint.protocol}
+                protocolTitle={protocol?.title}
+                model={request.model}
+                streaming={request.streaming}
+                path={specification.resolvedPath}
+                prompt={request.prompt}
+                datasetRevisionName={specification.datasetRevision?.datasetName ?? null}
+                timingPresetName={measurement.timingPresetName}
+                loadLabel={taskLoadLabel(row)}
+                baselineRequests={measurement.baselineRequests}
+                probeRequestsPerBatch={measurement.probeRequestsPerBatch}
+                warmupRequests={specification.executionConfiguration.warmupRequests}
+              />
+              <span
+                className="min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground"
+                title={endpoint.gatewayName}
+              >
+                {endpoint.gatewayName}
+              </span>
+            </div>
             <span className="truncate text-ui-2xs text-muted-foreground">
-              启动基线 {measurement.baselineRequests} 次 · 每批 {measurement.probeRequestsPerBatch} 次
+              {taskLoadLabel(row)}
+              {' · '}
+              {request.streaming ? '流式' : '非流式'}
+            </span>
+            <span className="truncate text-ui-2xs text-muted-foreground">
+              基础 {measurement.baselineRequests} 次 · 每批 {measurement.probeRequestsPerBatch} 次
             </span>
           </div>
         )
       },
     },
     {
-      key: 'lastRun',
-      header: '最近结论',
-      minWidth: 248,
+      key: 'conclusion',
+      header: '最近测量',
+      minWidth: 236,
       sortValue: (row) => row.lastRun?.startedTime ?? row.lastRun?.finishedTime ?? '',
       cell: (row) => (
-        <div className="min-w-0 max-w-[280px]">
+        <div className="min-w-0 max-w-[270px]">
           <TaskConclusion task={row} />
         </div>
       ),
@@ -560,7 +529,7 @@ export function TaskTable(props: TaskTableProps) {
 
   return (
     <DataTable
-      storageKey="test-tasks-v4"
+      storageKey="test-tasks-v5"
       filterMode="external"
       columns={columns}
       rows={tasks}
