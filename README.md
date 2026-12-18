@@ -112,7 +112,7 @@ MimicAI 测试执行器
 - Docker Engine 24+ 与 Docker Compose v2；
 - 建议至少 2 vCPU、2 GB 可用内存；
 - 宿主机可访问 GitHub Container Registry、Docker Hub 与 PostgreSQL 镜像仓库；
-- 默认占用宿主机 `8451`（API、回放数据面）和 `8452`（控制台）端口。
+- 默认只占用宿主机 `8451` 一个端口；控制台、管理 API、回放数据面与健康检查共用该入口。
 
 生产镜像由 GitHub Release 触发 `Release Image` 工作流构建，同时支持 `linux/amd64` 与 `linux/arm64`。普通用户不需要克隆源码或配置 Node.js。
 
@@ -133,8 +133,7 @@ cp .env.example .env
 ```dotenv
 MIMICAI_IMAGE=ghcr.io/taicode-labs/mimicai:0.0.1-beta.1
 POSTGRES_PASSWORD=replace-with-a-strong-password
-API_PORT=8451
-WEB_PORT=8452
+MIMICAI_PORT=8451
 ```
 
 拉取镜像并启动：
@@ -190,16 +189,18 @@ docker compose logs -f mimicai
 
 | 地址 | 用途 |
 | --- | --- |
-| `http://localhost:8452` | 控制台 |
-| `http://localhost:8451` | 管理 API |
+| `http://localhost:8451` | 控制台与统一入口 |
+| `http://localhost:8451/api` | 管理 API |
 | `http://localhost:8451/v1` | 模拟 AI 上游入口 |
 | `http://localhost:8451/health` | 健康检查 |
+
+生产镜像内部由 Nginx 统一分流：`/api/*` 转发到管理 API，`/v1*` 与 `/v1beta*` 转发到模拟上游，其余请求返回控制台静态资源。容器只暴露一个 HTTP 端口。
 
 容器启动时会先执行 Prisma migration，再幂等初始化内置网关、内置自测数据集、内置自测任务和「MimicAI 自身监控」。
 
 ### 首次使用
 
-1. 打开 `http://localhost:8452`；
+1. 打开 `http://localhost:8451`；
 2. 在「实时监控」查看默认自身监控，确认采样与趋势正常；
 3. 在「测试任务」运行「MimicAI 内置自测」，确认延迟损失与速度损失报告可以生成；
 4. 在「测试数据」安装需要的官方数据集；
@@ -238,8 +239,7 @@ docker compose down -v
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `MIMICAI_IMAGE` | `mimicai:local` | Compose 使用的 MimicAI 镜像 |
-| `API_PORT` | `8451` | API 与回放数据面映射端口 |
-| `WEB_PORT` | `8452` | 控制台映射端口 |
+| `MIMICAI_PORT` | `8451` | 控制台、管理 API 与回放数据面的统一对外端口 |
 | `POSTGRES_PASSWORD` | `password` | PostgreSQL 密码 |
 | `POSTGRES_DB` | `mimicai` | PostgreSQL 数据库名 |
 | `POSTGRES_IMAGE` | `postgres:17-alpine` | PostgreSQL 镜像 |
@@ -306,8 +306,8 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 
 | 目标网关运行位置 | MimicAI 上游地址 |
 | --- | --- |
-| 与 MimicAI 在同一 Compose 网络 | `http://mimicai:8451` |
-| 在宿主机或其他容器网络 | `http://host.docker.internal:8451` |
+| 与 MimicAI 在同一 Compose 网络 | `http://mimicai:8080` |
+| 在宿主机或其他容器网络 | `http://host.docker.internal:<MIMICAI_PORT>`，默认端口为 `8451` |
 
 目标网关应保留 `x-mimicai-dataset`、`x-mimicai-timing-preset`、`x-mimicai-empty-task`、`x-mimicai-plan-id` 等 MimicAI 请求头。
 

@@ -605,9 +605,9 @@ data/
 ### Docker
 
 - 多阶段构建顺序固定：安装依赖、生成 Prisma 客户端、构建服务端与 OpenAPI、生成控制台客户端、构建控制台。
-- 生产镜像由 Supervisord 同时运行 API 与 Nginx；Nginx 提供静态控制台并把 `/api/*` 反向代理到 API。
+- 生产镜像由 Supervisord 同时运行 API 与 Nginx，且只暴露 Nginx 的 `8080` 端口；Nginx 把 `/api/*` 转发到管理 API，把 `/v1*` 与 `/v1beta*` 转发到模拟数据面，其余请求返回静态控制台。
 - 容器入口先等待数据库、执行可选的 `prisma migrate deploy`，再启动 API 与 Nginx。
-- Compose 提供 PostgreSQL、健康检查、`mimicai-state` 持久卷和统一端口映射。
+- Compose 提供 PostgreSQL、健康检查、`mimicai-state` 持久卷和单一外部端口映射。
 - 镜像内置 `/health` 健康检查。
 
 ### CI 与发布

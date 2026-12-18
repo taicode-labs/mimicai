@@ -660,7 +660,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   variant="ghost"
                   size="xs"
                   onClick={() => {
-                    form.setValue('mimicaiBaseUrl', 'http://mimicai:8451', {
+                    form.setValue('mimicaiBaseUrl', 'http://mimicai:8080', {
                       shouldDirty: true,
                       shouldValidate: true,
                     })

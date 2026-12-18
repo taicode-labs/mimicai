@@ -65,9 +65,9 @@ RUN chmod +x /usr/local/bin/api-entrypoint.sh \
 
 USER nodejs
 
-EXPOSE 8451 8080
+EXPOSE 8080
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=6 \
-  CMD wget -qO- http://127.0.0.1:8451/health >/dev/null || exit 1
+  CMD wget -qO- http://127.0.0.1:8080/health >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/local/bin/api-entrypoint.sh"]

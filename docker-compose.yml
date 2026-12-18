@@ -41,8 +41,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${API_PORT:-8451}:8451"
-      - "${WEB_PORT:-8452}:8080"
+      - "${MIMICAI_PORT:-8451}:8080"
 
 volumes:
   mimicai-postgres:
