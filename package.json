@@ -1,6 +1,6 @@
 {
   "name": "mimicai",
-  "version": "0.1.0",
+  "version": "0.0.1-beta.1",
   "description": "MimicAI Monorepo - AI upstream replay simulator and gateway benchmark console",
   "private": true,
   "scripts": {

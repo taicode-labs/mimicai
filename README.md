@@ -157,10 +157,10 @@ GitHub Release 会构建并推送 `linux/amd64`、`linux/arm64` 镜像到 GHCR�
 ghcr.io/taicode-labs/mimicai:<version>
 ```
 
-例如使用 `0.1.0`：
+例如使用 `0.0.1-beta.1`：
 
 ```bash
-export MIMICAI_IMAGE=ghcr.io/taicode-labs/mimicai:0.1.0
+export MIMICAI_IMAGE=ghcr.io/taicode-labs/mimicai:0.0.1-beta.1
 docker compose pull mimicai
 docker compose up -d --no-build
 ```
