@@ -44,7 +44,7 @@ import { useServices } from '@root/services/core'
 
 import type { TestRunView } from '@root/services/mimicai'
 
-import { Flow01Topology } from './widgets/flow-designs'
+import { GatewayTestTopology } from './widgets/test-topology'
 import { MonitorOverviewSection } from './widgets/monitor-overview-section'
 
 function formatRelativeTime(value: string | null | undefined): string {
@@ -419,9 +419,6 @@ export function OverviewPage() {
     (sum, gateway) => sum + gateway.endpoints.length,
     0,
   )
-  const modelConfiguredGatewayCount = gateways.gateways.filter((gateway) => (
-    gateway.defaultModel !== null && gateway.defaultModel.trim() !== ''
-  )).length
   const latestReport = [...reports.runs]
     .sort((left, right) => {
       const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
@@ -538,7 +535,7 @@ export function OverviewPage() {
           bodyClassName="p-0"
           className="h-full"
         >
-          <Flow01Topology
+          <GatewayTestTopology
             embedded
             tasksLoaded={tasks.loaded}
             taskCount={tasks.tasks.length}
@@ -549,8 +546,6 @@ export function OverviewPage() {
             gatewaysLoaded={gateways.loaded}
             gatewaysFailed={gatewaysFailed}
             gateways={gateways.gateways}
-            protocols={gateways.protocols}
-            modelConfiguredCount={modelConfiguredGatewayCount}
             datasetsLoaded={datasets.loaded}
             upstreamFailed={upstreamFailed}
             datasetCount={datasetCount}

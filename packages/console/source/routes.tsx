@@ -5,7 +5,6 @@ import { defineRoute, useNavigate } from '@taicode/common-web/core'
 import {
   DatasetsPage,
   GatewaysPage,
-  MonitorCardDesignsPage,
   MonitorDetailPage,
   MonitorsPage,
   OverviewPage,
@@ -61,11 +60,6 @@ export const routes = [
         path: 'overview',
         title: '概览',
         component: OverviewPage,
-      }),
-      defineRoute({
-        path: 'overview/card-designs',
-        title: '概览设计选稿',
-        component: MonitorCardDesignsPage,
       }),
       defineRoute({
         path: 'gateways',

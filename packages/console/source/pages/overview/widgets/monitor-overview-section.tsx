@@ -17,7 +17,7 @@ import type {
   MonitorView,
 } from '@root/services/mimicai'
 
-import { BarPulseCard } from './monitor-card-designs'
+import { OverviewMonitorCard } from './monitor-card'
 import {
   OVERVIEW_WINDOW_DAYS,
   gatewayMonitorRank,
@@ -43,9 +43,9 @@ interface GatewayMonitorCardProps {
   readonly trendState: OverviewTrendState
 }
 
-function GatewayMonitorCard(props: GatewayMonitorCardProps) {
+function GatewayMonitorTrendCard(props: GatewayMonitorCardProps) {
   return (
-    <BarPulseCard
+    <OverviewMonitorCard
       group={props.group}
       trend={props.trendState.data}
       loading={props.trendState.loading}
@@ -168,7 +168,7 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
       ) : (
         <div className="grid min-w-0 gap-3 min-[1024px]:grid-cols-2 min-[1440px]:grid-cols-3">
           {gatewayGroups.map((group) => (
-            <GatewayMonitorCard
+            <GatewayMonitorTrendCard
               key={group.gatewayId}
               group={group}
               trendState={gatewayTrendState(group, trendStates)}
