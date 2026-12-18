@@ -7,10 +7,12 @@ import {
 } from '@modules/execution'
 import { ensureExperimentSpecification } from '@modules/experiment/persistence'
 import {
+  loadRunObservationFacts,
   type ObservationWriteRecord,
   persistObservation,
   persistObservationBatch,
   refreshRunAnalysis,
+  refreshRunAnalysisFromFacts,
 } from '@modules/observation'
 import { createSimulationPlan } from '@modules/simulation'
 import type { Database } from '@root/stores/database'
@@ -526,5 +528,67 @@ describe('unified observation persistence', () => {
       expect(subjectResults).toHaveLength(2)
       expect(new Set(subjectResults.map((result) => result.inputDigest)).size).toBe(2)
     }
+  })
+
+  it('keeps concurrent analyses on distinct observation snapshots', async () => {
+    const database = testApp.stores.database
+    const run = await seedRun()
+    const started = new Date('2026-12-15T01:00:00.000Z')
+    await seedPairedRun(database, { runId: run.id, startedTime: started })
+
+    const staleFacts = await loadRunObservationFacts(database, run.id)
+    expect(staleFacts.filter((row) => row.phase === 'Formal')).toHaveLength(3)
+    const staleAnalysisPromise = refreshRunAnalysisFromFacts(database, run.id, staleFacts)
+
+    const comparisonGroup = {
+      id: 'comparison-group-3',
+      purpose: 'measurement' as const,
+      sequence: 3,
+      batchId: 'formal-batch',
+      startedTime: new Date(started.getTime() + 1_300),
+    }
+    for (const [probeEndpoint, totalDurationMilliseconds] of [
+      ['gateway', 18.875],
+      ['mimicai', 12.875],
+    ] as const) {
+      await persistObservation(database, {
+        source: 'Experiment',
+        phase: 'Probe',
+        trigger: 'manual',
+        runId: run.id,
+        sequence: probeEndpoint === 'gateway' ? 6 : 7,
+        result: executedRequest({
+          id: `${probeEndpoint}-3`,
+          batchId: 'formal-batch',
+          startedTime: new Date(started.getTime() + 1_300),
+          kind: 'probe',
+          probeEndpoint,
+          totalDurationMilliseconds,
+        }),
+        comparisonGroup,
+      })
+    }
+    await persistObservation(database, {
+      source: 'Experiment',
+      phase: 'Formal',
+      trigger: 'manual',
+      runId: run.id,
+      sequence: 3,
+      result: executedRequest({
+        id: 'formal-3',
+        batchId: 'formal-batch-3',
+        startedTime: new Date(started.getTime() + 1_600),
+        kind: 'formal',
+      }),
+      comparisonGroup,
+    })
+
+    const currentFacts = await loadRunObservationFacts(database, run.id)
+    expect(currentFacts.filter((row) => row.phase === 'Formal')).toHaveLength(4)
+    const currentAnalysis = await refreshRunAnalysisFromFacts(database, run.id, currentFacts)
+    const staleAnalysis = await staleAnalysisPromise
+
+    expect(currentAnalysis.units[0]?.result.counts.formalTotal).toBe(4)
+    expect(staleAnalysis.units[0]?.result.counts.formalTotal).toBe(3)
   })
 })

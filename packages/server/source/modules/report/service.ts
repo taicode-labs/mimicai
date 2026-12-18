@@ -15,10 +15,12 @@ import type {
 import { AttributionConclusionSchema } from '@modules/measurement'
 import type { ObservationDetailsRow } from '@modules/observation'
 import {
+  loadRunObservationFacts,
   observationApiDetails,
   observationDetailsInclude,
   probePurposeOf,
   refreshRunAnalysis,
+  refreshRunAnalysisFromFacts,
 } from '@modules/observation'
 import {
   RunEnvironmentSchema,
@@ -33,7 +35,6 @@ import { defineService } from '@taicode/common-server'
 
 import {
   metricRowsByRun,
-  metricRowsForRuns,
   refreshRunListProjection,
   type RunListProjectionData,
   summarizeRunMetrics,
@@ -78,48 +79,10 @@ const runViewInclude = {
 
 type RunViewSource = Prisma.ExperimentRunGetPayload<{ include: typeof runViewInclude }>
 
-interface RequestSources {
-  readonly probe: readonly ObservationDetailsRow[]
-  readonly formal: readonly ObservationDetailsRow[]
-}
-
-const requestSummarySelect = {
-  id: true,
-  requestId: true,
-  runId: true,
-  phase: true,
-  stage: true,
-  sequence: true,
-  concurrency: true,
-  comparisonGroupId: true,
-  probeEndpoint: true,
-  comparisonGroup: {
-    select: {
-      purpose: true,
-    },
-  },
-  startedTime: true,
-  method: true,
-  path: true,
-  model: true,
-  protocol: true,
-  succeeded: true,
-  statusCode: true,
-  errorCode: true,
-  timing: {
-    select: {
-      latencyMilliseconds: true,
-      totalDurationMilliseconds: true,
-    },
-  },
-} as const satisfies Prisma.ObservationSelect
-
-type RequestSummaryRow = Prisma.ObservationGetPayload<{
-  select: typeof requestSummarySelect
-}>
-
 interface RequestFactRow {
   readonly id: string
+  readonly requestId: string
+  readonly runId: string | null
   readonly phase: string
   readonly stage: string
   readonly sequence: number
@@ -132,6 +95,10 @@ interface RequestFactRow {
   readonly succeeded: boolean
   readonly statusCode: number | null
   readonly errorCode: string | null
+  readonly method: string
+  readonly path: string
+  readonly model: string
+  readonly protocol: string
   readonly timing: {
     readonly latencyMilliseconds: number | null
     readonly totalDurationMilliseconds: number | null
@@ -258,7 +225,7 @@ function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attributi
   }
 }
 
-function requestSearchTextOf(row: RequestSummaryRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
+function requestSearchTextOf(row: RequestFactRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
   const reasons = attribution?.validityReasons ?? []
   return [
     row.method,
@@ -283,7 +250,7 @@ function requestSearchTextOf(row: RequestSummaryRow, phase: RunRequestPhase, sum
   ].join('\n').toLocaleLowerCase()
 }
 
-function requestIdentifiersOf(row: RequestSummaryRow): readonly string[] {
+function requestIdentifiersOf(row: RequestFactRow): readonly string[] {
   return [row.id, row.requestId, row.runId ?? '']
     .filter((value) => value !== '')
     .map((value) => value.toLocaleLowerCase())
@@ -957,30 +924,6 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healt
 }
 
 export function createReportService(db: Database) {
-  async function requestCounts(runIds: string[]): Promise<Map<string, PhaseCounts>> {
-    if (runIds.length === 0) return new Map()
-    const groups = await db.observation.groupBy({
-      by: ['runId', 'phase'],
-      where: { runId: { in: runIds } },
-      _count: { _all: true },
-    })
-    const result = new Map<string, PhaseCounts>()
-    for (const group of groups) {
-      if (group.runId === null) continue
-      const counts = result.get(group.runId) ?? {
-        requestCount: 0,
-        formalRequestCount: 0,
-        probeRequestCount: 0,
-      }
-      const count = group._count._all
-      counts.requestCount += count
-      if (group.phase === 'Probe') counts.probeRequestCount += count
-      else counts.formalRequestCount += count
-      result.set(group.runId, counts)
-    }
-    return result
-  }
-
   function viewOf(run: RunViewSource, environment: ReturnType<typeof RunEnvironmentSchema.parse>, experimentSpecification: ReturnType<typeof experimentSpecificationViewOf>, summary: RunSummaryMetrics, counts: PhaseCounts): TestRunBase {
     return {
       id: run.id,
@@ -1109,16 +1052,8 @@ export function createReportService(db: Database) {
 
   async function queryRunRequests(runId: string, options: QueryTestRunRequestBody): Promise<{ total: number; list: TestRunRequestSummary[] }> {
     await requireRun(runId)
-    const [analysis, rows] = await Promise.all([
-      refreshRunAnalysis(db, runId),
-      db.observation.findMany({
-        where: {
-          runId,
-          phase: { in: ['Probe', 'Formal'] },
-        },
-        select: requestSummarySelect,
-      }),
-    ])
+    const rows = await loadRunObservationFacts(db, runId)
+    const analysis = await refreshRunAnalysisFromFacts(db, runId, rows)
 
     const indexed: IndexedRequestSummary[] = []
     for (const row of rows) {
@@ -1234,28 +1169,21 @@ export function createReportService(db: Database) {
     const run = await requireRun(runId)
     const environment = RunEnvironmentSchema.parse(run.environment)
     const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const [groupedMetrics, countsByRun, analysis, probe, formal] = await Promise.all([
-      metricRowsForRuns(db, [runId]),
-      requestCounts([runId]),
-      refreshRunAnalysis(db, runId),
-      db.observation.findMany({
-        where: { runId, phase: 'Probe' },
-        include: observationDetailsInclude,
-        orderBy: { sequence: 'asc' },
-        take: BASELINE_PREVIEW_LIMIT,
-      }),
-      db.observation.findMany({
-        where: { runId, phase: 'Formal' },
-        include: observationDetailsInclude,
-        orderBy: { sequence: 'desc' },
-        take: PREVIEW_LIMIT,
-      }),
-    ])
-    const metrics = groupedMetrics.get(runId) ?? []
-    const counts = countsByRun.get(runId) ?? {
-      requestCount: 0,
-      formalRequestCount: 0,
-      probeRequestCount: 0,
+    const facts = await loadRunObservationFacts(db, runId)
+    const analysis = await refreshRunAnalysisFromFacts(db, runId, facts)
+    const metrics = metricRowsByRun(facts).get(runId) ?? []
+    const probe = facts
+      .filter((row) => row.phase === 'Probe')
+      .sort((left, right) => left.sequence - right.sequence)
+      .slice(0, BASELINE_PREVIEW_LIMIT)
+    const formal = facts
+      .filter((row) => row.phase === 'Formal')
+      .sort((left, right) => right.sequence - left.sequence)
+      .slice(0, PREVIEW_LIMIT)
+    const counts: PhaseCounts = {
+      requestCount: facts.length,
+      formalRequestCount: facts.filter((row) => row.phase === 'Formal').length,
+      probeRequestCount: facts.filter((row) => row.phase === 'Probe').length,
     }
     const previewRows = [
       ...probe.map((row) => requestView(row, 'probe', null)),
@@ -1282,21 +1210,6 @@ export function createReportService(db: Database) {
     }
   }
 
-  async function allRequestSources(runId: string): Promise<RequestSources> {
-    const rows = await db.observation.findMany({
-      where: {
-        runId,
-        phase: { in: ['Probe', 'Formal'] },
-      },
-      include: observationDetailsInclude,
-      orderBy: { sequence: 'asc' },
-    })
-    return {
-      probe: rows.filter((row) => row.phase === 'Probe'),
-      formal: rows.filter((row) => row.phase === 'Formal'),
-    }
-  }
-
   async function exportRun(body: RunExportInput): Promise<{
     filename: string
     contentType: string
@@ -1305,10 +1218,12 @@ export function createReportService(db: Database) {
     const run = await requireRun(body.runId)
     const environment = RunEnvironmentSchema.parse(run.environment)
     const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const [sources, analysis] = await Promise.all([
-      allRequestSources(body.runId),
-      refreshRunAnalysis(db, body.runId),
-    ])
+    const facts = await loadRunObservationFacts(db, body.runId)
+    const analysis = await refreshRunAnalysisFromFacts(db, body.runId, facts)
+    const sources = {
+      probe: facts.filter((row) => row.phase === 'Probe'),
+      formal: facts.filter((row) => row.phase === 'Formal'),
+    }
     const rows = [
       ...sources.probe.map((row) => requestView(row, 'probe', null)),
       ...sources.formal.map((row) => requestView(

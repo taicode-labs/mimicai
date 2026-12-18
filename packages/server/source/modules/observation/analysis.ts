@@ -27,7 +27,22 @@ import { issuesOf } from './facts'
 import { observationDetailsInclude } from './view'
 
 const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v3'
-const runAnalysisInFlight = new WeakMap<Database, Map<string, Promise<ObservationAnalysis>>>()
+
+interface RunAnalysisSnapshot {
+  readonly facts: readonly ObservationFactRow[]
+  readonly units: readonly {
+    readonly id: string
+    readonly key: string
+  }[]
+  readonly instrumentRows: readonly InstrumentSampleRow[]
+}
+
+interface RunAnalysisFlight {
+  readonly snapshotDigest: string
+  readonly promise: Promise<ObservationAnalysis>
+}
+
+const runAnalysisInFlight = new WeakMap<Database, Map<string, RunAnalysisFlight>>()
 
 const observationFactInclude = observationDetailsInclude
 
@@ -487,23 +502,18 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
   })
 }
 
-async function computeAndPersistRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
-  const [facts, units, instrumentRows] = await Promise.all([
-    db.observation.findMany({
-      where: {
-        runId,
-        phase: { in: ['Probe', 'Formal'] },
-      },
-      include: observationFactInclude,
-    }),
-    db.experimentUnit.findMany({
-      where: { runId },
-      select: { id: true, key: true },
-    }),
-    db.instrumentSample.findMany({
-      where: { runId },
-    }),
-  ])
+function runAnalysisSnapshotDigest(snapshot: RunAnalysisSnapshot): string {
+  return digestOf({
+    units: [...snapshot.units]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map((unit) => ({ id: unit.id, key: unit.key })),
+    rows: analysisDigestRows(analysisRowsOf(snapshot.facts)),
+    instrumentSamples: instrumentDigestRows(snapshot.instrumentRows.map(instrumentFactsOf)),
+  })
+}
+
+async function computeAndPersistRunAnalysis(db: Database, runId: string, snapshot: RunAnalysisSnapshot): Promise<ObservationAnalysis> {
+  const { facts, units, instrumentRows } = snapshot
   const rows = analysisRowsOf(facts)
   const instrumentSamples = instrumentRows.map(instrumentFactsOf)
   const analysis = analyzeObservations(rows, { instrumentSamples })
@@ -576,20 +586,46 @@ async function computeAndPersistRunAnalysis(db: Database, runId: string): Promis
   return analysis
 }
 
-export function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
+export async function loadRunObservationFacts(db: Database, runId: string): Promise<ObservationFactRow[]> {
+  return db.observation.findMany({
+    where: {
+      runId,
+      phase: { in: ['Probe', 'Formal'] },
+    },
+    include: observationFactInclude,
+  })
+}
+
+export async function refreshRunAnalysisFromFacts(db: Database, runId: string, facts: readonly ObservationFactRow[]): Promise<ObservationAnalysis> {
+  const [units, instrumentRows] = await Promise.all([
+    db.experimentUnit.findMany({
+      where: { runId },
+      select: { id: true, key: true },
+    }),
+    db.instrumentSample.findMany({
+      where: { runId },
+    }),
+  ])
+  const snapshot: RunAnalysisSnapshot = { facts, units, instrumentRows }
+  const snapshotDigest = runAnalysisSnapshotDigest(snapshot)
   let inFlight = runAnalysisInFlight.get(db)
   if (inFlight === undefined) {
     inFlight = new Map()
     runAnalysisInFlight.set(db, inFlight)
   }
   const existing = inFlight.get(runId)
-  if (existing !== undefined) return existing
+  if (existing?.snapshotDigest === snapshotDigest) return existing.promise
 
-  const tracked = computeAndPersistRunAnalysis(db, runId).finally(() => {
-    if (inFlight.get(runId) === tracked) inFlight.delete(runId)
+  const tracked = computeAndPersistRunAnalysis(db, runId, snapshot).finally(() => {
+    if (inFlight.get(runId)?.promise === tracked) inFlight.delete(runId)
   })
-  inFlight.set(runId, tracked)
+  inFlight.set(runId, { snapshotDigest, promise: tracked })
   return tracked
+}
+
+export async function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
+  const facts = await loadRunObservationFacts(db, runId)
+  return refreshRunAnalysisFromFacts(db, runId, facts)
 }
 
 export async function refreshMonitorAnalysis(db: Database, monitorId: string, windowDays: number, windowStart: Date, windowEnd: Date): Promise<ObservationAnalysis> {

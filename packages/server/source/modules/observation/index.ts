@@ -1,8 +1,10 @@
 export type { ObservationFactRow } from './analysis'
 export {
+  loadRunObservationFacts,
   observationAnalysisRow,
   refreshMonitorAnalysis,
   refreshRunAnalysis,
+  refreshRunAnalysisFromFacts,
 } from './analysis'
 export type {
   ObservationEventFact,

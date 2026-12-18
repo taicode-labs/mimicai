@@ -687,7 +687,7 @@ MimicAI 的服务端按职责拆分：
 | --- | --- | --- |
 | `ci.yml` | push / PR 到 `main` | 工作区构建、数据索引校验、lint、PostgreSQL migration 与服务端测试 |
 | `test-build-image.yml` | push / PR 到 `main` | 构建统一生产镜像并验证 API、控制台与 Nginx 产物 |
-| `release-image.yml` | GitHub Release published | 构建并推送 `linux/amd64`、`linux/arm64` GHCR 镜像 |
+| `release-image.yml` | GitHub Release published / Actions 手动触发 | 构建并推送 `linux/amd64`、`linux/arm64` GHCR 镜像 |
 
 正式 Release 标签使用 `vX.Y.Z`，发布镜像会生成版本、次版本、主版本、`sha-*` 与稳定版 `latest` 标签；预发布不更新 `latest`。发布工作流只发布镜像，不自动部署到环境。
 

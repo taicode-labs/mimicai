@@ -13,40 +13,14 @@ import type {
   ObservationAnalysis,
 } from '@modules/measurement'
 import { summarizeObservationAnalysis } from '@modules/measurement'
-import { refreshRunAnalysis } from '@modules/observation'
+import type { ObservationFactRow } from '@modules/observation'
+import {
+  loadRunObservationFacts,
+  refreshRunAnalysisFromFacts,
+} from '@modules/observation'
 import type { RunTurboOutcome } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
-
-export const RUN_METRIC_OBSERVATION_SELECT = {
-  id: true,
-  runId: true,
-  phase: true,
-  protocol: true,
-  streaming: true,
-  succeeded: true,
-  concurrency: true,
-  startedTime: true,
-  finishedTime: true,
-  timing: {
-    select: {
-      latencyMilliseconds: true,
-      totalDurationMilliseconds: true,
-    },
-  },
-  usage: {
-    select: {
-      inputUnits: true,
-      outputUnits: true,
-      generationSpeed: true,
-      throughputSpeed: true,
-    },
-  },
-} as const satisfies Prisma.ObservationSelect
-
-type RunMetricObservation = Prisma.ObservationGetPayload<{
-  select: typeof RUN_METRIC_OBSERVATION_SELECT
-}>
 
 export interface RunListProjectionData {
   readonly conclusion: AttributionConclusion
@@ -56,13 +30,13 @@ export interface RunListProjectionData {
   readonly probeRequestCount: number
 }
 
-function runRequestPhaseOf(phase: RunMetricObservation['phase']): RunRequestPhase {
+function runRequestPhaseOf(phase: ObservationFactRow['phase']): RunRequestPhase {
   if (phase === 'Probe') return 'probe'
   if (phase === 'Formal') return 'formal'
   throw new Error(`Run observation cannot have ${phase} phase`)
 }
 
-export function runMetricRowOf(row: RunMetricObservation, phase: RunRequestPhase): RunRequestMetricRow {
+export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase): RunRequestMetricRow {
   return {
     id: row.id,
     phase,
@@ -81,7 +55,7 @@ export function runMetricRowOf(row: RunMetricObservation, phase: RunRequestPhase
   }
 }
 
-export function metricRowsByRun(observations: readonly RunMetricObservation[]): Map<string, RunRequestMetricRow[]> {
+export function metricRowsByRun(observations: readonly ObservationFactRow[]): Map<string, RunRequestMetricRow[]> {
   const grouped = new Map<string, RunRequestMetricRow[]>()
   for (const row of observations) {
     if (row.runId === null) continue
@@ -91,15 +65,6 @@ export function metricRowsByRun(observations: readonly RunMetricObservation[]): 
     grouped.set(row.runId, list)
   }
   return grouped
-}
-
-export async function metricRowsForRuns(db: Database, runIds: string[]): Promise<Map<string, RunRequestMetricRow[]>> {
-  if (runIds.length === 0) return new Map()
-  const observations = await db.observation.findMany({
-    where: { runId: { in: runIds } },
-    select: RUN_METRIC_OBSERVATION_SELECT,
-  })
-  return metricRowsByRun(observations)
 }
 
 export function summarizeRunMetrics(configuration: ExperimentExecutionConfiguration, rows: readonly RunRequestMetricRow[], analysis: ObservationAnalysis): RunSummaryMetrics {
@@ -131,25 +96,22 @@ function countsOf(rows: readonly RunRequestMetricRow[]) {
 }
 
 export async function rebuildRunListProjection(db: Database, runId: string): Promise<RunListProjectionData> {
-  const run = await db.experimentRun.findUniqueOrThrow({
-    where: { id: runId },
-    select: {
-      id: true,
-      experimentSpecification: {
-        select: { executionConfiguration: true },
+  const [run, observations] = await Promise.all([
+    db.experimentRun.findUniqueOrThrow({
+      where: { id: runId },
+      select: {
+        id: true,
+        experimentSpecification: {
+          select: { executionConfiguration: true },
+        },
       },
-    },
-  })
+    }),
+    loadRunObservationFacts(db, runId),
+  ])
   const configuration = ExperimentExecutionConfigurationSchema.parse(
     run.experimentSpecification.executionConfiguration,
   )
-  const [observations, analysis] = await Promise.all([
-    db.observation.findMany({
-      where: { runId },
-      select: RUN_METRIC_OBSERVATION_SELECT,
-    }),
-    refreshRunAnalysis(db, runId),
-  ])
+  const analysis = await refreshRunAnalysisFromFacts(db, runId, observations)
   const rows = metricRowsByRun(observations).get(runId) ?? []
   const summary = summarizeRunMetrics(configuration, rows, analysis)
   return {

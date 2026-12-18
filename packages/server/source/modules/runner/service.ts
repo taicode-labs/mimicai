@@ -462,6 +462,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         : formalSuccess > 0
           ? 'Success'
           : 'Failed'
+      await refreshRunListProjection(db, runId)
       await db.experimentRun.update({
         where: { id: runId },
         data: {
@@ -470,7 +471,6 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           errorMessage: status === 'Failed' ? '正式请求均未成功' : null,
         },
       })
-      await refreshRunListProjection(db, runId)
     } catch (error) {
       await pipeline.flush().catch((flushError: unknown) => {
         console.error('[runner] failed to flush observations after error', {
