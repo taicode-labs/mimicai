@@ -5,7 +5,9 @@ import { estimateUnits, mergeUsage } from '@helpers/usage'
 import type {
   EmptyTaskInput,
   EmptyTaskResponse,
-  ProtocolPlanCorrelation,
+  MimicaiRequestControl,
+  MimicaiRequestKind,
+  ProtocolRequestControlCarrier,
 } from './types'
 
 interface UsageNumbersInput {
@@ -25,21 +27,11 @@ interface StreamRequestedInput {
 
 interface RequestSessionIdInput {
   readonly body: unknown
-  readonly headers?: Record<string, string | string[] | undefined>
 }
 
 interface FallbackPromptInput {
   readonly prompt: string | null
 }
-
-export const EMPTY_TASK_HEADER = 'x-mimicai-empty-task'
-export const MIMICAI_PLAN_HEADER = 'x-mimicai-plan-id'
-export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
-export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-milliseconds'
-export const MIMICAI_LATENCY_JITTER_HEADER = 'x-mimicai-latency-jitter'
-export const MIMICAI_GENERATION_SPEED_HEADER = 'x-mimicai-generation-speed'
-export const MIMICAI_GENERATION_SPEED_JITTER_HEADER = 'x-mimicai-generation-speed-jitter'
-export const MIMICAI_TIMING_PRESET_HEADER = 'x-mimicai-timing-preset'
 
 export const SYNTHETIC_OUTPUT_SEGMENTS = ['mimicai ', 'synthetic ', 'output'] as const
 export const SYNTHETIC_OUTPUT_TEXT = SYNTHETIC_OUTPUT_SEGMENTS.join('')
@@ -47,7 +39,6 @@ export const SYNTHETIC_OUTPUT_TEXT = SYNTHETIC_OUTPUT_SEGMENTS.join('')
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
-  'x-mimicai-empty-task': '1',
 } as const
 
 const SSE_HEADERS = {
@@ -55,8 +46,13 @@ const SSE_HEADERS = {
   'cache-control': 'no-cache',
   connection: 'keep-alive',
   'x-accel-buffering': 'no',
-  'x-mimicai-empty-task': '1',
 } as const
+
+const CONTROL_TASK_ID_KEY = 'mimicai_task_id'
+const CONTROL_PLAN_ID_KEY = 'mimicai_plan_id'
+const CONTROL_KIND_KEY = 'mimicai_request_kind'
+const ANTHROPIC_CONTROL_PREFIX = 'mimicai:v1:'
+const GEMINI_ENCODED_VALUE = /^[a-z0-9_-]{1,63}$/
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -117,33 +113,261 @@ export function acceptsEventStream(
   return headerValue(headers, 'accept')?.includes('text/event-stream') ?? false
 }
 
-export function isEmptyTaskProbe(headers: Record<string, string | string[] | undefined>): boolean {
-  const value = headerValue(headers, EMPTY_TASK_HEADER)?.toLowerCase()
-  return value === '1' || value === 'true' || value === 'yes'
+function requestKind(value: unknown): MimicaiRequestKind | null {
+  return value === 'empty-task' || value === 'formal' || value === 'synthetic'
+    ? value
+    : null
 }
 
-export function isSyntheticRequest(headers: Record<string, string | string[] | undefined>): boolean {
-  const value = headerValue(headers, MIMICAI_SYNTHETIC_HEADER)?.toLowerCase()
-  return value === '1' || value === 'true' || value === 'yes'
-}
-
-export function headerPlanCorrelation(
-  headerName = MIMICAI_PLAN_HEADER,
-): ProtocolPlanCorrelation {
-  const normalized = headerName.toLowerCase()
+function controlOf(taskId: unknown, planId: unknown, kind: unknown): MimicaiRequestControl | null {
+  if (typeof taskId !== 'string' || taskId.trim() === '') return null
+  const normalizedKind = requestKind(kind)
+  if (normalizedKind === null) return null
+  const normalizedPlanId = typeof planId === 'string' && planId.trim() !== ''
+    ? planId.trim()
+    : null
+  if (normalizedKind === 'formal' && normalizedPlanId === null) return null
+  if (normalizedKind !== 'formal' && normalizedPlanId !== null) return null
   return {
-    carrier: `header:${normalized}`,
-    apply(input, planId) {
+    taskId: taskId.trim(),
+    planId: normalizedPlanId,
+    requestKind: normalizedKind,
+  }
+}
+
+function withoutControlKeys(source: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...source }
+  delete result[CONTROL_TASK_ID_KEY]
+  delete result[CONTROL_PLAN_ID_KEY]
+  delete result[CONTROL_KIND_KEY]
+  return result
+}
+
+function metadataRoot(body: unknown): { readonly root: Record<string, unknown>; readonly metadata: Record<string, unknown> } | null {
+  if (!isRecord(body)) return null
+  if (body.metadata === undefined) return { root: body, metadata: {} }
+  if (!isRecord(body.metadata)) return null
+  return { root: body, metadata: body.metadata }
+}
+
+function metadataRequestControlCarrier(carrier: string): ProtocolRequestControlCarrier {
+  return {
+    carrier,
+    apply(input, control) {
+      const target = metadataRoot(input.body)
+      if (target === null) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
+      const metadata = withoutControlKeys(target.metadata)
+      metadata[CONTROL_TASK_ID_KEY] = control.taskId
+      metadata[CONTROL_PLAN_ID_KEY] = control.planId ?? ''
+      metadata[CONTROL_KIND_KEY] = control.requestKind
+      if (control.planId === null) delete metadata[CONTROL_PLAN_ID_KEY]
       return {
         ...input,
-        headers: {
-          ...input.headers,
-          [normalized]: planId,
+        body: {
+          ...target.root,
+          metadata,
         },
       }
     },
     extract(input) {
-      return headerValue(input.headers, normalized) ?? null
+      const target = metadataRoot(input.body)
+      if (target === null) return null
+      return controlOf(
+        target.metadata[CONTROL_TASK_ID_KEY],
+        target.metadata[CONTROL_PLAN_ID_KEY],
+        target.metadata[CONTROL_KIND_KEY],
+      )
+    },
+    strip(input) {
+      const target = metadataRoot(input.body)
+      if (target === null) return input
+      const metadata = withoutControlKeys(target.metadata)
+      if (Object.keys(metadata).length === 0) {
+        const body = { ...target.root }
+        delete body.metadata
+        return { ...input, body }
+      }
+      return {
+        ...input,
+        body: {
+          ...target.root,
+          metadata,
+        },
+      }
+    },
+  }
+}
+
+export function openAiMetadataRequestControlCarrier(): ProtocolRequestControlCarrier {
+  return metadataRequestControlCarrier('body:metadata')
+}
+
+interface AnthropicControlEnvelope {
+  readonly taskId: string
+  readonly planId: string | null
+  readonly requestKind: MimicaiRequestKind
+  readonly originalUserId: string | null
+}
+
+function decodeAnthropicControl(value: unknown): AnthropicControlEnvelope | null {
+  if (typeof value !== 'string' || !value.startsWith(ANTHROPIC_CONTROL_PREFIX)) return null
+  try {
+    const parsed = JSON.parse(Buffer.from(value.slice(ANTHROPIC_CONTROL_PREFIX.length), 'base64url').toString('utf8')) as unknown
+    if (!isRecord(parsed)) return null
+    const control = controlOf(parsed.taskId, parsed.planId, parsed.requestKind)
+    if (control === null) return null
+    const originalUserId = parsed.originalUserId
+    if (originalUserId !== undefined && originalUserId !== null && typeof originalUserId !== 'string') return null
+    return {
+      ...control,
+      originalUserId: originalUserId ?? null,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function anthropicMetadataRequestControlCarrier(): ProtocolRequestControlCarrier {
+  return {
+    carrier: 'body:metadata.user_id',
+    apply(input, control) {
+      const target = metadataRoot(input.body)
+      if (target === null) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
+      const originalUserId = typeof target.metadata.user_id === 'string'
+        ? target.metadata.user_id
+        : null
+      const envelope: AnthropicControlEnvelope = {
+        ...control,
+        originalUserId,
+      }
+      return {
+        ...input,
+        body: {
+          ...target.root,
+          metadata: {
+            ...target.metadata,
+            user_id: `${ANTHROPIC_CONTROL_PREFIX}${Buffer.from(JSON.stringify(envelope)).toString('base64url')}`,
+          },
+        },
+      }
+    },
+    extract(input) {
+      const target = metadataRoot(input.body)
+      if (target === null) return null
+      const envelope = decodeAnthropicControl(target.metadata.user_id)
+      return envelope === null
+        ? null
+        : {
+            taskId: envelope.taskId,
+            planId: envelope.planId,
+            requestKind: envelope.requestKind,
+          }
+    },
+    strip(input) {
+      const target = metadataRoot(input.body)
+      if (target === null) return input
+      const envelope = decodeAnthropicControl(target.metadata.user_id)
+      if (envelope === null) return input
+      const metadata = { ...target.metadata }
+      if (envelope.originalUserId === null) delete metadata.user_id
+      else metadata.user_id = envelope.originalUserId
+      if (Object.keys(metadata).length === 0) {
+        const body = { ...target.root }
+        delete body.metadata
+        return { ...input, body }
+      }
+      return {
+        ...input,
+        body: {
+          ...target.root,
+          metadata,
+        },
+      }
+    },
+  }
+}
+
+function encodeGeminiLabelValue(name: string, value: string): string {
+  let encoded = ''
+  for (const byte of Buffer.from(value, 'utf8')) {
+    const isLowercaseLetter = byte >= 0x61 && byte <= 0x7a
+    const isDigit = byte >= 0x30 && byte <= 0x39
+    if (isLowercaseLetter || isDigit || byte === 0x2d) {
+      encoded += String.fromCharCode(byte)
+    } else {
+      encoded += `_${byte.toString(16).padStart(2, '0')}`
+    }
+  }
+  if (!GEMINI_ENCODED_VALUE.test(encoded)) {
+    throw new RangeError(
+      `Gemini 标签 ${name} 编码后必须为 1-63 位小写字母、数字、下划线或连字符，请缩短任务或计划 ID`,
+    )
+  }
+  return encoded
+}
+
+function decodeGeminiLabelValue(value: unknown): string | null {
+  if (typeof value !== 'string' || !GEMINI_ENCODED_VALUE.test(value)) return null
+  const bytes: number[] = []
+  for (let index = 0; index < value.length;) {
+    if (value[index] !== '_') {
+      bytes.push(value.charCodeAt(index))
+      index += 1
+      continue
+    }
+    const hexadecimal = value.slice(index + 1, index + 3)
+    if (!/^[0-9a-f]{2}$/.test(hexadecimal)) return null
+    bytes.push(Number.parseInt(hexadecimal, 16))
+    index += 3
+  }
+  const decoded = Buffer.from(bytes).toString('utf8')
+  return decoded === '' ? null : decoded
+}
+
+export function geminiLabelsRequestControlCarrier(): ProtocolRequestControlCarrier {
+  return {
+    carrier: 'body:labels',
+    apply(input, control) {
+      if (!isRecord(input.body)) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
+      if (input.body.labels !== undefined && !isRecord(input.body.labels)) {
+        throw new RangeError('Gemini labels 必须是对象')
+      }
+      const labels = withoutControlKeys(isRecord(input.body.labels) ? input.body.labels : {})
+      labels[CONTROL_TASK_ID_KEY] = encodeGeminiLabelValue(CONTROL_TASK_ID_KEY, control.taskId)
+      if (control.planId === null) delete labels[CONTROL_PLAN_ID_KEY]
+      else labels[CONTROL_PLAN_ID_KEY] = encodeGeminiLabelValue(CONTROL_PLAN_ID_KEY, control.planId)
+      labels[CONTROL_KIND_KEY] = encodeGeminiLabelValue(CONTROL_KIND_KEY, control.requestKind)
+      return {
+        ...input,
+        body: {
+          ...input.body,
+          labels,
+        },
+      }
+    },
+    extract(input) {
+      if (!isRecord(input.body) || !isRecord(input.body.labels)) return null
+      return controlOf(
+        decodeGeminiLabelValue(input.body.labels[CONTROL_TASK_ID_KEY]),
+        decodeGeminiLabelValue(input.body.labels[CONTROL_PLAN_ID_KEY]),
+        decodeGeminiLabelValue(input.body.labels[CONTROL_KIND_KEY]),
+      )
+    },
+    strip(input) {
+      if (!isRecord(input.body) || !isRecord(input.body.labels)) return input
+      const labels = withoutControlKeys(input.body.labels)
+      if (Object.keys(labels).length === 0) {
+        const body = { ...input.body }
+        delete body.labels
+        return { ...input, body }
+      }
+      return {
+        ...input,
+        body: {
+          ...input.body,
+          labels,
+        },
+      }
     },
   }
 }
@@ -190,15 +414,15 @@ export function modelFromRequest(body: unknown): string | null {
 }
 
 export function requestSessionId(input: RequestSessionIdInput): string | null {
-  const fromHeader = headerValue(input.headers, 'x-mimicai-session')
-    ?? headerValue(input.headers, 'x-session-id')
-    ?? headerValue(input.headers, 'x-conversation-id')
-  if (fromHeader !== undefined && fromHeader !== '') return fromHeader
-
   const root = isRecord(input.body) ? input.body : null
   if (root === null) return null
   const metadata = isRecord(root.metadata) ? root.metadata : null
-  for (const value of [root.session_id, root.conversation_id, metadata?.session_id, metadata?.conversation_id]) {
+  for (const value of [
+    root.session_id,
+    root.conversation_id,
+    metadata?.session_id,
+    metadata?.conversation_id,
+  ]) {
     if (typeof value === 'string' && value.trim() !== '') return value.trim()
   }
   return null

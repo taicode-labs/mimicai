@@ -10,11 +10,11 @@ import type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
+  MimicaiRequestControl,
   ProtocolAdapter,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolPlanCorrelatedRequest,
-  ProtocolPlanCorrelationInput,
+  ProtocolRequestControlRequest,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolView,
@@ -26,16 +26,6 @@ import type {
 import { ProtocolDescriptorSchema } from './types'
 
 export {
-  EMPTY_TASK_HEADER,
-  isEmptyTaskProbe,
-  isSyntheticRequest,
-  MIMICAI_GENERATION_SPEED_HEADER,
-  MIMICAI_GENERATION_SPEED_JITTER_HEADER,
-  MIMICAI_LATENCY_HEADER,
-  MIMICAI_LATENCY_JITTER_HEADER,
-  MIMICAI_PLAN_HEADER,
-  MIMICAI_SYNTHETIC_HEADER,
-  MIMICAI_TIMING_PRESET_HEADER,
   SYNTHETIC_OUTPUT_TEXT,
 } from './shared'
 export type {
@@ -43,13 +33,14 @@ export type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
+  MimicaiRequestControl,
+  MimicaiRequestKind,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolPlanCorrelatedRequest,
-  ProtocolPlanCorrelation,
-  ProtocolPlanCorrelationInput,
+  ProtocolRequestControlCarrier,
+  ProtocolRequestControlRequest,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -161,17 +152,31 @@ export function buildProtocolHeaders(protocolId: string, input: ProtocolHeaderIn
   return requireProtocolAdapter(protocolId).buildRequestHeaders(input)
 }
 
-export function correlateProtocolPlanRequest(protocolId: string, input: ProtocolPlanCorrelationInput, planId: string): ProtocolPlanCorrelatedRequest {
-  const normalizedPlanId = planId.trim()
-  if (normalizedPlanId === '') {
-    throw new RangeError('模拟计划 ID 不能为空')
+function normalizedControl(control: MimicaiRequestControl): MimicaiRequestControl {
+  const taskId = control.taskId.trim()
+  if (taskId === '') throw new RangeError('任务 ID 不能为空')
+  const planId = control.planId === null ? null : control.planId.trim()
+  if (control.requestKind === 'formal' && (planId === null || planId === '')) {
+    throw new RangeError('正式请求必须携带模拟计划 ID')
   }
-  return requireProtocolAdapter(protocolId).planCorrelation.apply(input, normalizedPlanId)
+  if (control.requestKind !== 'formal' && planId !== null) {
+    throw new RangeError('非正式请求不能携带模拟计划 ID')
+  }
+  return {
+    taskId,
+    planId: planId === '' ? null : planId,
+    requestKind: control.requestKind,
+  }
 }
 
-export function extractProtocolPlanId(protocolId: string, input: ProtocolRequestInput): string | null {
-  const planId = requireProtocolAdapter(protocolId).planCorrelation.extract(input)
-  if (planId === null) return null
-  const normalized = planId.trim()
-  return normalized === '' ? null : normalized
+export function applyProtocolRequestControl(protocolId: string, input: ProtocolRequestControlRequest, control: MimicaiRequestControl): ProtocolRequestControlRequest {
+  return requireProtocolAdapter(protocolId).requestControl.apply(input, normalizedControl(control))
+}
+
+export function extractProtocolRequestControl(protocolId: string, input: ProtocolRequestInput): MimicaiRequestControl | null {
+  return requireProtocolAdapter(protocolId).requestControl.extract(input)
+}
+
+export function stripProtocolRequestControl(protocolId: string, input: ProtocolRequestInput): ProtocolRequestInput {
+  return requireProtocolAdapter(protocolId).requestControl.strip(input)
 }

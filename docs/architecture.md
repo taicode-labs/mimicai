@@ -107,21 +107,24 @@ interface ExecutionTarget {
 
 1. 执行器按配置和时延预设采样本次延迟、抖动、生成速度、输出单位与持续时间；
 2. 模拟模块计算计划摘要并登记为 `prepared`；
-3. 协议适配器通过合法载体传递计划 ID；
+3. 协议适配器在协议原生字段中写入任务 ID、计划 ID 与请求类型；
 4. 模拟数据面按该计划执行，并将其标记为 `claimed`；
 5. 执行器结束后查询内部计划注册表，确认计划确实被认领且上下文一致。
 
-报告与监控只读取实际执行计划，不读取任务配置中的期望值。目标网关返回的 `x-mimicai-plan-id` 或 `x-mimicai-planned` 只写入诊断详情；响应头丢失、改写或伪造都不会替代内部关联事实。未认领、重复使用或上下文不匹配时，请求记录 `PLAN_ASSOCIATION_INVALID` 且不参与损耗测算。
+最小控制信息只有 `mimicai_task_id`、`mimicai_plan_id` 与 `mimicai_request_kind`。它们分别通过 OpenAI Chat Completions / Responses 的 `metadata`、Anthropic Messages 的 `metadata.user_id` 和 Google Gemini 的 `labels` 传递；目标网关无需保留任何 `x-mimicai-*` 私有头。数据集、版本、时延和生成速度全部留在内部 `SimulationPlan`，不会逐个写进业务请求。
+
+报告与监控只读取实际执行计划，不读取任务配置中的期望值。计划关联以内部注册表的认领状态为准，不依赖目标网关回传任何私有响应头。未认领、重复使用或上下文不匹配时，请求记录 `PLAN_ASSOCIATION_INVALID` 且不参与损耗测算。
 
 ### 3.3 三种请求语义
 
 | 请求类型 | 识别方式 | 数据面行为 |
 | --- | --- | --- |
-| 数据集回放 | 数据集名称或版本、无可跳过标记 | 匹配不可变条目并回放响应与 usage |
-| 通用 Prompt 合成 | `x-mimicai-synthetic: 1` | 由协议适配器生成合法 JSON/SSE 响应与 usage |
-| 空任务探测 | `x-mimicai-empty-task: 1` | 立即返回协议合法的最小响应，不进入数据集匹配 |
+| 正式计划请求 | `mimicai_request_kind=formal` 且带 `mimicai_plan_id` | 认领内部计划，按冻结的数据源与时间轴执行 |
+| 直接数据集回放 | 无正式计划，且带数据集查询条件 | 匹配不可变条目并回放响应与 usage |
+| 通用 Prompt 合成 | `mimicai_request_kind=synthetic`，且无数据集条件 | 由协议适配器生成合法 JSON/SSE 响应与 usage |
+| 空任务探测 | `mimicai_request_kind=empty-task` | 立即返回协议合法的最小响应，不进入计划或数据集匹配 |
 
-不带合成标记且没有匹配数据集的普通请求仍返回未命中错误，不静默切换为合成响应。
+数据面提取控制信息后会先剥离这些字段，再计算语义请求摘要或执行数据集匹配。不带合成声明且没有匹配数据集的普通请求仍返回未命中错误，不静默切换为合成响应。
 
 ### 3.4 执行流水
 
@@ -160,7 +163,7 @@ interface ExecutionTarget {
 
 ### 4.2 批前双探测
 
-每条经网关空任务探测复用目标网关的正式协议路径，并携带 `x-mimicai-empty-task: 1`。响应必须同时通过状态码、响应头、Content-Type 与协议响应体校验。
+每条经网关空任务探测复用目标网关的正式协议路径，并通过同一协议原生字节点声明 `mimicai_request_kind=empty-task`。响应必须同时通过 HTTP 2xx、Content-Type 与协议响应体校验；响应体必须能被对应适配器解析为 `ok`。MimicAI 不依赖任何私有响应头。
 
 MimicAI 自测探测由执行器直连 MimicAI 同协议路径，用于测量 MimicAI 自身处理与直连成本。启动预检默认 `100` 组，最多 `8` 组并发推进，不进入损耗公式。
 

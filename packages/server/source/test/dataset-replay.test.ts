@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 
+import { applyProtocolRequestControl } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -63,12 +64,12 @@ describe('dataset revision import and replay', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-latency-milliseconds')).toBe('40')
-    expect(response.headers.get('x-mimicai-generation-speed')).toBe('50.000')
-    expect(response.headers.get('x-mimicai-protocol')).toBe('openai-chat-completions')
-    expect(response.headers.get('x-mimicai-dataset')).toBe('replay-test')
-    expect(response.headers.get('x-mimicai-dataset-version')).toBe('1.0.0')
-    expect(response.headers.get('x-mimicai-request-id')).not.toBeNull()
+    expect(response.headers.get('x-mimicai-latency-milliseconds')).toBeNull()
+    expect(response.headers.get('x-mimicai-generation-speed')).toBeNull()
+    expect(response.headers.get('x-mimicai-protocol')).toBeNull()
+    expect(response.headers.get('x-mimicai-dataset')).toBeNull()
+    expect(response.headers.get('x-mimicai-dataset-version')).toBeNull()
+    expect(response.headers.get('x-mimicai-request-id')).toBeNull()
     const text = await response.text()
     expect(text).toContain('pong')
     expect(Date.now() - started).toBeGreaterThanOrEqual(60)
@@ -103,20 +104,29 @@ describe('dataset revision import and replay', () => {
     expect(unmatched.status).toBe(404)
     expect((await unmatched.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
 
-    const synthetic = await fetch(`${baseUrl}/v1/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'text/event-stream',
-        'x-mimicai-synthetic': '1',
-        'x-mimicai-latency-milliseconds': '15',
-        'x-mimicai-generation-speed': '200',
-      },
-      body: JSON.stringify(body),
+    const controlled = applyProtocolRequestControl('openai-chat-completions', {
+      path: '/v1/chat/completions',
+      body,
+      headers: {},
+    }, {
+      taskId: 'direct-synthetic-playback',
+      planId: null,
+      requestKind: 'synthetic',
     })
+    const synthetic = await fetch(
+      `${baseUrl}/v1/chat/completions?latency_milliseconds=15&generation_speed=200`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'text/event-stream',
+        },
+        body: JSON.stringify(controlled.body),
+      },
+    )
     expect(synthetic.status).toBe(200)
-    expect(synthetic.headers.get('x-mimicai-source')).toBe('synthetic')
-    expect(synthetic.headers.get('x-mimicai-output-units')).toBe('8')
+    expect(synthetic.headers.get('x-mimicai-source')).toBeNull()
+    expect(synthetic.headers.get('x-mimicai-output-units')).toBeNull()
     const stream = await synthetic.text()
     expect(stream).toContain('mimicai ')
     expect(stream).toContain('synthetic ')
@@ -155,7 +165,7 @@ describe('dataset revision import and replay', () => {
       },
     )
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-protocol')).toBe('google-gemini')
+    expect(response.headers.get('x-mimicai-protocol')).toBeNull()
     const text = await response.text()
     expect(text).toContain('candidates')
     expect(text).toContain('usageMetadata')
@@ -184,7 +194,7 @@ describe('dataset revision import and replay', () => {
       },
     )
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-dataset')).toBe('google-gemini-tiny')
+    expect(response.headers.get('x-mimicai-dataset')).toBeNull()
     const text = await response.text()
     expect(text).toContain('candidates')
     expect(text).toContain('usageMetadata')

@@ -226,7 +226,11 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 | 与 MimicAI 在同一 Compose 网络 | `http://mimicai:8080` |
 | 位于宿主机或其他容器网络 | `http://host.docker.internal:<MIMICAI_PORT>` |
 
-目标网关应保留 `x-mimicai-dataset`、`x-mimicai-dataset-revision-id`、`x-mimicai-timing-preset`、`x-mimicai-plan-id`、`x-mimicai-synthetic` 与 `x-mimicai-empty-task` 等 MimicAI 控制头。
+目标网关应原样转发协议请求体中的原生字段，不要清理 `metadata` 或 `labels`。MimicAI 不再依赖任何 `x-mimicai-*` 私有请求头或响应头：
+
+- OpenAI Chat Completions / Responses：`metadata`；
+- Anthropic Messages：`metadata.user_id` 中的不透明控制值（不覆盖原有用户标识的语义还原）；
+- Google Gemini：`labels`。
 
 ### 2. 登记网关和协议入口
 
@@ -252,7 +256,7 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 | `anthropic-messages` | `/v1/messages` |
 | `google-gemini` | `/v1beta/models/*` |
 
-未选择测试数据时，任务与监控会按当前协议构造通用 Prompt 请求，并携带 `x-mimicai-synthetic: 1` 让 MimicAI 返回协议合法响应。
+未选择测试数据时，任务与监控会按当前协议构造通用 Prompt 请求，并通过协议原生控制字段声明 `synthetic`，让 MimicAI 返回协议合法响应。
 
 ## 任务、Turbo 与实时监控
 
@@ -305,22 +309,30 @@ pnpm run data:check
 
 ### 回放控制
 
-| 含义 | 请求头 | 查询参数 |
-| --- | --- | --- |
-| 指定数据集 | `x-mimicai-dataset` | `dataset_name` |
-| 指定不可变版本 | `x-mimicai-dataset-revision-id` | `dataset_revision_id` |
-| 指定条目 | `x-mimicai-entry-id` | `entry_id` |
-| 限定协议 | `x-mimicai-protocol` | `protocol` |
-| 指定时延预设 | `x-mimicai-timing-preset` | `timing_preset` |
-| 本次延迟（毫秒） | `x-mimicai-latency-milliseconds` | `latency_milliseconds` |
-| 延迟抖动比例 | `x-mimicai-latency-jitter` | `latency_jitter` |
-| 本次生成速度 | `x-mimicai-generation-speed` | `generation_speed` |
-| 生成速度抖动比例 | `x-mimicai-generation-speed-jitter` | `generation_speed_jitter` |
-| 会话顺序回放 | `x-mimicai-session` | `session_id` |
-| 通用 Prompt 合成 | `x-mimicai-synthetic` | - |
-| 最小合法空任务响应 | `x-mimicai-empty-task` | - |
+任务与监控不会把数据集、版本、时延、抖动、生成速度等完整配置塞进请求头。执行器会先把本次选择及抖动采样固化成不可变 `SimulationPlan`，请求中只携带三类最小控制字段：
 
-任务与监控会把本次选择及抖动采样固化成不可变 `SimulationPlan`，再通过 `x-mimicai-plan-id` 关联到数据面。损耗报告读取实际执行计划，不读取任务配置中的期望值，也不把请求头覆盖值当作测算事实来源。
+| 控制字段 | 含义 |
+| --- | --- |
+| `mimicai_task_id` | 本次运行或监控的任务标识 |
+| `mimicai_plan_id` | 本次正式请求对应的不可变模拟计划，仅正式请求携带 |
+| `mimicai_request_kind` | `formal`、`synthetic` 或 `empty-task` |
+
+这些字段放在各协议允许的原生载体中，不新增私有 Header。数据面提取后会先剥离控制字段，再按原始语义请求计算摘要；损耗报告读取实际执行计划，不读取任务配置中的期望值，也不接受请求端覆盖。
+
+直接调用模拟上游时，可使用查询参数控制数据集与时延：
+
+| 含义 | 查询参数 |
+| --- | --- |
+| 指定数据集 | `dataset_name` |
+| 指定不可变版本 | `dataset_revision_id` |
+| 指定条目 | `entry_id` |
+| 限定协议 | `protocol` |
+| 指定时延预设 | `timing_preset` |
+| 本次延迟（毫秒） | `latency_milliseconds` |
+| 延迟抖动比例 | `latency_jitter` |
+| 本次生成速度 | `generation_speed` |
+| 生成速度抖动比例 | `generation_speed_jitter` |
+| 会话顺序回放 | `session_id` |
 
 直接调用模拟上游示例：
 

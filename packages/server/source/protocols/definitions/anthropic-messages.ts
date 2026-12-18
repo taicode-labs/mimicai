@@ -2,9 +2,9 @@ import type { Usage } from '@helpers/types'
 import type { SseEvent } from '@helpers/types'
 
 import {
+  anthropicMetadataRequestControlCarrier,
   contentText,
   fallbackPrompt,
-  headerPlanCorrelation,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -502,5 +502,5 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
     }
   },
 
-  planCorrelation: headerPlanCorrelation(),
+  requestControl: anthropicMetadataRequestControlCarrier(),
 }

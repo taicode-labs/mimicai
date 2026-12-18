@@ -17,15 +17,8 @@ import type { TimingPresetService } from '@modules/timing-preset/service'
 import { timingPresetService } from '@modules/timing-preset/service'
 import { runtimeConfig } from '@root/configs'
 import {
-  extractProtocolPlanId,
   getProtocolAdapter,
   inferProtocolFromPath,
-  isSyntheticRequest,
-  MIMICAI_GENERATION_SPEED_HEADER,
-  MIMICAI_GENERATION_SPEED_JITTER_HEADER,
-  MIMICAI_LATENCY_HEADER,
-  MIMICAI_LATENCY_JITTER_HEADER,
-  MIMICAI_TIMING_PRESET_HEADER,
 } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
@@ -47,9 +40,14 @@ export interface ReplayBeginInput {
 
 export interface ReplayPrepareInput extends ReplayBeginInput {
   readonly planId: string
+  readonly protocol: string
   readonly specificationDigest: string
   readonly seed: string
   readonly requestDigest: string
+  readonly source: 'datasetRevision' | 'synthetic'
+  readonly datasetName: string | null
+  readonly datasetRevisionId: string | null
+  readonly taskId: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }
@@ -138,11 +136,6 @@ interface PlanClaimFailureDetails {
   readonly code: string
 }
 
-interface WithPlanHeadersInput {
-  readonly planId: string | null
-  readonly calibrated: boolean
-}
-
 interface ReplayServiceRuntime {
   defaultLatencyMilliseconds: number
   defaultGenerationSpeed: number
@@ -153,6 +146,10 @@ interface ReplayServiceRuntime {
 interface ResolveReplayOptions {
   readonly requestId: string
   readonly seed: string | null
+  readonly protocol?: string
+  readonly source?: 'datasetRevision' | 'synthetic'
+  readonly datasetName?: string | null
+  readonly datasetRevisionId?: string | null
   readonly timingOverrides?: SimulationTiming
 }
 
@@ -160,11 +157,6 @@ interface CompletePlanInput {
   readonly planId: string
   readonly succeeded: boolean
   readonly failureCode?: string
-}
-
-function header(headers: ReplayBeginInput['headers'], name: string): string | undefined {
-  const value = headers[name] ?? headers[name.toLowerCase()]
-  return Array.isArray(value) ? value[0] : value
 }
 
 function queryValue(query: ReplayBeginInput['query'], name: string): string | undefined {
@@ -207,7 +199,6 @@ function failure(input: ReplayFailureInput): ReplayFailure {
     status: input.status,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'x-mimicai-request-id': input.requestId,
     },
     body: errorBody(input.code, input.message),
     code: input.code,
@@ -243,13 +234,14 @@ function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDeta
   })
 }
 
-function requestBinding(input: ReplayBeginInput, protocol: string, streaming: boolean, digest: string): SimulationRequestBinding {
+function requestBinding(input: ReplayBeginInput, protocol: string, streaming: boolean, digest: string, taskId: string | null): SimulationRequestBinding {
   return {
     protocol,
     method: input.method.toUpperCase(),
     path: input.path,
     streaming,
     requestDigest: digest,
+    taskId,
   }
 }
 
@@ -264,22 +256,11 @@ function simulationTiming(resolved: ResolvedReplaySuccess): SimulationPlanTiming
   }
 }
 
-function withPlanHeaders(plan: ReplayPlan, input: WithPlanHeadersInput): ReplayPlan {
-  return {
-    ...plan,
-    headers: {
-      ...plan.headers,
-      'x-mimicai-planned': input.calibrated ? '1' : '0',
-      ...(input.planId === null ? {} : { 'x-mimicai-plan-id': input.planId }),
-    },
-  }
-}
-
 function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>): ReplaySuccess {
   const payload = plan.payload
   return {
     succeeded: true,
-    requestId: payload.headers['x-mimicai-request-id'] ?? plan.id,
+    requestId: plan.id,
     path: input.path,
     protocol: payload.protocol,
     source: payload.source,
@@ -297,17 +278,15 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
 
   async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
     const { requestId, seed, timingOverrides } = options
-    const datasetName = queryValue(input.query, 'dataset_name')
-      ?? header(input.headers, 'x-mimicai-dataset')
-    const datasetRevisionId = queryValue(input.query, 'dataset_revision_id')
-      ?? header(input.headers, 'x-mimicai-dataset-revision-id')
+    const datasetName = options.datasetName === undefined
+      ? queryValue(input.query, 'dataset_name')
+      : options.datasetName ?? undefined
+    const datasetRevisionId = options.datasetRevisionId === undefined
+      ? queryValue(input.query, 'dataset_revision_id')
+      : options.datasetRevisionId ?? undefined
     const entryId = queryValue(input.query, 'entry_id')
-      ?? header(input.headers, 'x-mimicai-entry-id')
-    const synthetic = isSyntheticRequest(input.headers)
-      && datasetName === undefined
-      && datasetRevisionId === undefined
-    const protocolHint = queryValue(input.query, 'protocol')
-      ?? header(input.headers, 'x-mimicai-protocol')
+    const protocolHint = options.protocol
+      ?? queryValue(input.query, 'protocol')
       ?? inferProtocolFromPath(input.path)?.id
       ?? null
     if (protocolHint === null) {
@@ -335,9 +314,24 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         streaming: false,
       })
     }
-    const observation = adapter.inspectRequest({
+    const rawRequest = {
       path: input.path,
       body: input.body,
+      headers: input.headers,
+    }
+    const control = adapter.requestControl.extract(rawRequest)
+    const request = adapter.requestControl.strip(rawRequest)
+    const body = request.body
+    const synthetic = options.source === 'synthetic'
+      || (
+        options.source === undefined
+        && control?.requestKind === 'synthetic'
+        && datasetName === undefined
+        && datasetRevisionId === undefined
+      )
+    const observation = adapter.inspectRequest({
+      path: request.path,
+      body,
       headers: input.headers,
     })
     const model = observation.model
@@ -345,7 +339,6 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const sessionId = queryValue(input.query, 'session_id') ?? observation.sessionId ?? undefined
 
     const timingPresetName = queryValue(input.query, 'timing_preset')
-      ?? header(input.headers, MIMICAI_TIMING_PRESET_HEADER)
     const timingPreset = timingPresetName === undefined
       ? null
       : await timingPresets.find(timingPresetName)
@@ -362,18 +355,11 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       })
     }
 
-    const latencyOverride = nonNegativeNumber(
-      queryValue(input.query, 'latency_milliseconds') ?? header(input.headers, MIMICAI_LATENCY_HEADER),
-    )
-    const generationSpeedOverride = positiveNumber(
-      queryValue(input.query, 'generation_speed') ?? header(input.headers, MIMICAI_GENERATION_SPEED_HEADER),
-    )
-    const latencyJitterOverride = fractionNumber(
-      queryValue(input.query, 'latency_jitter') ?? header(input.headers, MIMICAI_LATENCY_JITTER_HEADER),
-    )
+    const latencyOverride = nonNegativeNumber(queryValue(input.query, 'latency_milliseconds'))
+    const generationSpeedOverride = positiveNumber(queryValue(input.query, 'generation_speed'))
+    const latencyJitterOverride = fractionNumber(queryValue(input.query, 'latency_jitter'))
     const generationSpeedJitterOverride = fractionNumber(
-      queryValue(input.query, 'generation_speed_jitter')
-      ?? header(input.headers, MIMICAI_GENERATION_SPEED_JITTER_HEADER),
+      queryValue(input.query, 'generation_speed_jitter'),
     )
     const requestOverrides = latencyOverride === undefined
       && generationSpeedOverride === undefined
@@ -392,8 +378,8 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
 
     if (synthetic) {
       const reply = adapter.buildSyntheticResponse({
-        path: input.path,
-        body: input.body,
+        path: request.path,
+        body,
         headers: input.headers,
       })
       const replyObservation = adapter.parseResponse({
@@ -429,7 +415,6 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
           ...(reply.stream === undefined ? {} : { stream: reply.stream }),
           usage: reply.usage,
         },
-        requestId,
         stream: streaming,
         timing,
       })
@@ -450,7 +435,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const sessionKey = `${datasetRevisionId ?? datasetName ?? '*'}:${sessionId ?? ''}`
     const cursor = cursors.get(sessionKey)
     const match = datasets.match(
-      { method: input.method, path: input.path, body: input.body, headers: input.headers },
+      { method: input.method, path: request.path, body, headers: input.headers },
       {
         threshold: runtime.matchThreshold,
         onMiss: runtime.onMiss,
@@ -507,7 +492,6 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     try {
       plan = buildReplayPlan({
         source: { kind: 'datasetRevision', entry: match.entry },
-        requestId,
         stream: streaming,
         timing,
       })
@@ -545,6 +529,10 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const resolved = await resolveReplay(input, {
       requestId: planId,
       seed: input.seed,
+      protocol: input.protocol,
+      source: input.source,
+      datasetName: input.datasetName,
+      datasetRevisionId: input.datasetRevisionId,
       timingOverrides: input.timing,
     })
     if (!resolved.succeeded) {
@@ -557,7 +545,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     }
 
     const payload = toReplayPlanPayload({
-      plan: withPlanHeaders(resolved.plan, { planId, calibrated: true }),
+      plan: resolved.plan,
       protocol: resolved.protocol,
       streaming: resolved.streaming,
       model: resolved.model,
@@ -568,7 +556,13 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const prepared = planRegistry.prepare<ReplayPlanPayload>({
       id: planId,
       specificationDigest: input.specificationDigest,
-      binding: requestBinding(input, resolved.protocol, resolved.streaming, input.requestDigest),
+      binding: requestBinding(
+        input,
+        resolved.protocol,
+        resolved.streaming,
+        input.requestDigest,
+        input.taskId,
+      ),
       timing,
       payload,
       seed: input.seed,
@@ -599,33 +593,35 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
   async function begin(input: ReplayBeginInput): Promise<ReplayBeginResult> {
     const protocolHint = inferProtocolFromPath(input.path)?.id
       ?? queryValue(input.query, 'protocol')
-      ?? header(input.headers, 'x-mimicai-protocol')
       ?? null
     const adapter = protocolHint === null ? null : getProtocolAdapter(protocolHint)
     if (protocolHint !== null && adapter !== null) {
-      const planId = extractProtocolPlanId(protocolHint, {
+      const rawRequest = {
         path: input.path,
         body: input.body,
         headers: input.headers,
-      })
-      if (planId !== null) {
+      }
+      const control = adapter.requestControl.extract(rawRequest)
+      const request = adapter.requestControl.strip(rawRequest)
+      if (control?.requestKind === 'formal' && control.planId !== null) {
         const observation = adapter.inspectRequest({
-          path: input.path,
-          body: input.body,
+          path: request.path,
+          body: request.body,
           headers: input.headers,
         })
         const claimed = planRegistry.claim<ReplayPlanPayload>(
-          planId,
+          control.planId,
           requestBinding(
             input,
             protocolHint,
             observation.streaming,
-            requestDigest(input.body),
+            requestDigest(request.body),
+            control.taskId,
           ),
         )
         if (!claimed.succeeded) {
           return planClaimFailure(input, {
-            requestId: planId,
+            requestId: control.planId,
             protocol: protocolHint,
             model: observation.model,
             streaming: observation.streaming,
@@ -648,7 +644,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       path: resolved.path,
       protocol: resolved.protocol,
       source: resolved.source,
-      plan: withPlanHeaders(resolved.plan, { planId: null, calibrated: false }),
+      plan: resolved.plan,
       streaming: resolved.streaming,
       model: resolved.model,
       simulationPlanId: null,

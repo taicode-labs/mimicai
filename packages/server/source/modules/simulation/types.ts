@@ -4,6 +4,7 @@ export interface SimulationRequestBinding {
   readonly path: string
   readonly streaming: boolean
   readonly requestDigest: string
+  readonly taskId?: string | null
 }
 
 export interface SimulationPlanTiming {

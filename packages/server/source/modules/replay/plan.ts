@@ -41,7 +41,6 @@ export type ReplayPlanSource =
 
 export interface PlanInput {
   source: ReplayPlanSource
-  requestId: string
   stream: boolean
   timing: TimingResolution
 }
@@ -137,21 +136,9 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
   const responseBody = source.kind === 'datasetRevision' ? source.entry.response.body : source.body
   const responseStream = source.kind === 'datasetRevision' ? source.entry.response.stream : source.stream
   const usage = source.kind === 'datasetRevision' ? source.entry.usage : source.usage
-  const baseHeaders = {
-    ...filteredHeaders(source.kind === 'datasetRevision' ? source.entry.response.headers : undefined),
-    ...(source.kind === 'datasetRevision'
-      ? {
-          'x-mimicai-dataset': source.entry.datasetName,
-          'x-mimicai-dataset-version': source.entry.datasetVersion,
-          'x-mimicai-entry-id': source.entry.id,
-        }
-      : { 'x-mimicai-source': 'synthetic' }),
-    'x-mimicai-protocol': protocol,
-    'x-mimicai-request-id': input.requestId,
-    'x-mimicai-latency-milliseconds': String(timing.latencyMilliseconds),
-    'x-mimicai-generation-speed': timing.generationSpeed.toFixed(3),
-    'x-mimicai-output-units': String(timing.outputUnits),
-  }
+  const baseHeaders = filteredHeaders(
+    source.kind === 'datasetRevision' ? source.entry.response.headers : undefined,
+  )
 
   if (!input.stream) {
     const body = responseBody

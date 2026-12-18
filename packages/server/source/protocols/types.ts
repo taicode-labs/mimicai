@@ -135,25 +135,32 @@ export interface ProtocolHeaderInput {
   readonly streaming: boolean
 }
 
-export interface ProtocolPlanCorrelationInput {
+export type MimicaiRequestKind = 'empty-task' | 'formal' | 'synthetic'
+
+export interface MimicaiRequestControl {
+  readonly taskId: string
+  readonly planId: string | null
+  readonly requestKind: MimicaiRequestKind
+}
+
+export interface ProtocolRequestControlRequest {
   readonly path: string
   readonly body: unknown
   readonly headers: Record<string, string>
 }
 
-export type ProtocolPlanCorrelatedRequest = ProtocolPlanCorrelationInput
-
 /**
- * 协议决定不可变模拟计划的关联键如何随合法请求穿过目标网关。
- * 执行器负责注入，模拟数据面负责提取，业务层不直接依赖某个请求头。
+ * 协议决定 MimicAI 的最小请求控制信息如何通过合法请求体穿过目标网关。
+ * 执行器只注入任务、计划与请求种类，数据集、时延和速度均由内部计划承载。
  */
-export interface ProtocolPlanCorrelation {
+export interface ProtocolRequestControlCarrier {
   readonly carrier: string
   apply(
-    input: ProtocolPlanCorrelationInput,
-    planId: string,
-  ): ProtocolPlanCorrelatedRequest
-  extract(input: ProtocolRequestInput): string | null
+    input: ProtocolRequestControlRequest,
+    control: MimicaiRequestControl,
+  ): ProtocolRequestControlRequest
+  extract(input: ProtocolRequestInput): MimicaiRequestControl | null
+  strip(input: ProtocolRequestInput): ProtocolRequestInput
 }
 
 /**
@@ -174,5 +181,5 @@ export interface ProtocolAdapter {
   buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
   buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
-  readonly planCorrelation: ProtocolPlanCorrelation
+  readonly requestControl: ProtocolRequestControlCarrier
 }

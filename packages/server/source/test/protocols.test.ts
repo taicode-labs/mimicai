@@ -1,14 +1,15 @@
 import {
+  applyProtocolRequestControl,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildSyntheticResponse,
   buildTaskRequest,
-  correlateProtocolPlanRequest,
-  extractProtocolPlanId,
+  extractProtocolRequestControl,
   getBuiltinProtocol,
   getProtocolAdapter,
   inferProtocolFromPath,
   listBuiltinProtocols,
+  stripProtocolRequestControl,
 } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
@@ -144,34 +145,86 @@ describe('protocol registry', () => {
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
   })
 
-  it('lets every protocol adapter apply and extract plan correlation', () => {
+  it('carries minimal request control inside every protocol request body', () => {
+    const taskId = 'monitor:12345678-1234-1234-1234-123456789abc'
+    const planId = 'plan:12345678-1234-1234-1234-123456789abc'
+    const originalBodies: Record<string, Record<string, unknown>> = {
+      'openai-chat-completions': {
+        model: 'demo',
+        metadata: { trace_id: 'keep-chat' },
+      },
+      'openai-responses': {
+        model: 'demo',
+        metadata: { trace_id: 'keep-responses' },
+      },
+      'anthropic-messages': {
+        model: 'demo',
+        metadata: { user_id: 'original-user', trace_id: 'keep-anthropic' },
+      },
+      'google-gemini': {
+        contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+        labels: { team: 'platform' },
+      },
+    }
+
     for (const protocol of listBuiltinProtocols()) {
+      const originalBody = originalBodies[protocol.id]
+      expect(originalBody).toBeDefined()
+      if (originalBody === undefined) continue
       const request = {
         path: protocol.endpointPathTemplate,
-        body: { model: 'demo' },
+        body: originalBody,
         headers: buildProtocolHeaders(protocol.id, { apiKey: 'secret', streaming: true }),
       }
-      const correlated = correlateProtocolPlanRequest(
+      const controlled = applyProtocolRequestControl(
         protocol.id,
         request,
-        'plan-request-1',
+        {
+          taskId,
+          planId,
+          requestKind: 'formal',
+        },
       )
 
-      expect(correlated).toEqual({
-        ...request,
-        headers: {
-          ...request.headers,
-          'x-mimicai-plan-id': 'plan-request-1',
-        },
+      expect(controlled.headers).toEqual(request.headers)
+      expect(Object.keys(controlled.headers).some((name) => name.startsWith('x-mimicai-'))).toBe(false)
+      expect(extractProtocolRequestControl(protocol.id, controlled)).toEqual({
+        taskId,
+        planId,
+        requestKind: 'formal',
       })
-      expect(extractProtocolPlanId(protocol.id, {
-        ...correlated,
-        headers: {
-          ...correlated.headers,
-          'X-Mimicai-Plan-Id': 'plan-request-1',
-        },
-      })).toBe('plan-request-1')
-      expect(extractProtocolPlanId(protocol.id, request)).toBeNull()
+      expect(stripProtocolRequestControl(protocol.id, controlled)).toEqual(request)
+      expect(extractProtocolRequestControl(protocol.id, request)).toBeNull()
+
+      if (protocol.id === 'google-gemini') {
+        const labels = (controlled.body as { labels: Record<string, string> }).labels
+        expect(labels.mimicai_task_id).toMatch(/^[a-z0-9_-]{1,63}$/)
+        expect(labels.mimicai_task_id).not.toBe(taskId)
+        expect(labels.mimicai_plan_id).toMatch(/^[a-z0-9_-]{1,63}$/)
+        expect(labels.team).toBe('platform')
+      }
+
+      const emptyRequest = buildEmptyTaskRequest(protocol.id, {
+        model: 'demo',
+        streaming: false,
+      })
+      const controlledProbe = applyProtocolRequestControl(protocol.id, {
+        ...emptyRequest,
+        headers: request.headers,
+      }, {
+        taskId,
+        planId: null,
+        requestKind: 'empty-task',
+      })
+      expect(extractProtocolRequestControl(protocol.id, controlledProbe)).toEqual({
+        taskId,
+        planId: null,
+        requestKind: 'empty-task',
+      })
+      expect(stripProtocolRequestControl(protocol.id, controlledProbe)).toEqual({
+        ...emptyRequest,
+        headers: request.headers,
+      })
     }
   })
 

@@ -46,6 +46,8 @@ export interface ExecutionTarget {
 
 export interface PrepareExecutionPlanInput {
   readonly planId: string
+  readonly taskId: string
+  readonly protocol: string
   readonly specificationDigest: string
   readonly seed: string
   readonly method: string
@@ -54,6 +56,9 @@ export interface PrepareExecutionPlanInput {
   readonly requestDigest: string
   readonly headers: Record<string, string>
   readonly query: Record<string, string | undefined>
+  readonly source: 'datasetRevision' | 'synthetic'
+  readonly datasetName: string | null
+  readonly datasetRevisionId: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }

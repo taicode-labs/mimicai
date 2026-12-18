@@ -3,12 +3,14 @@ import type { AddressInfo } from 'node:net'
 import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
 import { verifySimulationPlan } from '@modules/simulation'
+import { applyProtocolRequestControl } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
 const DATASET_NAME = 'planned-replay-test'
 const REQUEST_PATH = '/v1/chat/completions'
+const TASK_ID = 'monitor:12345678-1234-1234-1234-123456789abc'
 const REQUEST_BODY = {
   model: 'mimicai-planned-test',
   stream: true,
@@ -95,6 +97,8 @@ describe('planned replay data plane', () => {
   function prepare(planId: string, timeToLiveMilliseconds?: number) {
     return testApp.services.replay.prepare({
       planId,
+      taskId: TASK_ID,
+      protocol: 'openai-chat-completions',
       specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
       method: 'POST',
@@ -103,25 +107,36 @@ describe('planned replay data plane', () => {
       requestDigest: requestDigest(REQUEST_BODY),
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       query: QUERY,
+      source: 'datasetRevision',
+      datasetName: DATASET_NAME,
+      datasetRevisionId: null,
       timing: TIMING,
       ...(timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds }),
     })
   }
 
-  async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, extraHeaders: Record<string, string> = {}) {
-    return await fetch(`${baseUrl}${REQUEST_PATH}?dataset_name=${DATASET_NAME}`, {
+  async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, query: Record<string, string> = {}) {
+    const controlled = applyProtocolRequestControl('openai-chat-completions', {
+      path: REQUEST_PATH,
+      body,
+      headers: {},
+    }, {
+      taskId: TASK_ID,
+      planId,
+      requestKind: 'formal',
+    })
+    const search = new URLSearchParams({ dataset_name: DATASET_NAME, ...query })
+    return await fetch(`${baseUrl}${REQUEST_PATH}?${search.toString()}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         accept: 'text/event-stream',
-        'x-mimicai-plan-id': planId,
-        ...extraHeaders,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify(controlled.body),
     })
   }
 
-  it('executes the immutable plan once without recomputing timing from request headers', async () => {
+  it('executes the immutable plan once without recomputing timing from the request', async () => {
     const prepared = await prepare('plan-once')
     expect(prepared).toMatchObject({
       succeeded: true,
@@ -147,6 +162,7 @@ describe('planned replay data plane', () => {
         method: 'POST',
         path: REQUEST_PATH,
         streaming: true,
+        taskId: TASK_ID,
       },
       payload: {
         protocol: 'openai-chat-completions',
@@ -160,14 +176,14 @@ describe('planned replay data plane', () => {
     expect(testApp.services.replay.planStatus('plan-once')?.state).toBe('prepared')
 
     const response = await sendPlanned('plan-once', REQUEST_BODY, {
-      'x-mimicai-latency-milliseconds': '999',
-      'x-mimicai-generation-speed': '1',
+      latency_milliseconds: '999',
+      generation_speed: '1',
     })
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-planned')).toBe('1')
-    expect(response.headers.get('x-mimicai-plan-id')).toBe('plan-once')
-    expect(response.headers.get('x-mimicai-latency-milliseconds')).toBe('35')
-    expect(response.headers.get('x-mimicai-generation-speed')).toBe('80.000')
+    expect(response.headers.get('x-mimicai-planned')).toBeNull()
+    expect(response.headers.get('x-mimicai-plan-id')).toBeNull()
+    expect(response.headers.get('x-mimicai-latency-milliseconds')).toBeNull()
+    expect(response.headers.get('x-mimicai-generation-speed')).toBeNull()
     expect(await response.text()).toContain('planned pong')
     expect(testApp.services.replay.planStatus('plan-once')).toMatchObject({
       state: 'executed',
@@ -210,8 +226,8 @@ describe('planned replay data plane', () => {
       stream_options: { include_usage: true },
     })
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-planned')).toBe('1')
-    expect(response.headers.get('x-mimicai-plan-id')).toBe('plan-transport-fields')
+    expect(response.headers.get('x-mimicai-planned')).toBeNull()
+    expect(response.headers.get('x-mimicai-plan-id')).toBeNull()
     expect(await response.text()).toContain('planned pong')
     expect(testApp.services.replay.planStatus('plan-transport-fields')).toMatchObject({
       state: 'executed',
@@ -246,7 +262,7 @@ describe('planned replay data plane', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-planned')).toBe('0')
+    expect(response.headers.get('x-mimicai-planned')).toBeNull()
     expect(response.headers.get('x-mimicai-plan-id')).toBeNull()
     await response.text()
   })

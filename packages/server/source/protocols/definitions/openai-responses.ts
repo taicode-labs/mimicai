@@ -4,12 +4,12 @@ import type { SseEvent } from '@helpers/types'
 import {
   contentText,
   fallbackPrompt,
-  headerPlanCorrelation,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
   modelFromRequest,
   numberField,
+  openAiMetadataRequestControlCarrier,
   requestPath,
   requestSessionId,
   responseModel,
@@ -357,5 +357,5 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     return headers
   },
 
-  planCorrelation: headerPlanCorrelation(),
+  requestControl: openAiMetadataRequestControlCarrier(),
 }

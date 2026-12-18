@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+import { extractProtocolRequestControl, inferProtocolFromPath } from '@root/protocols'
 import { BUILTIN_SELF_MONITOR_ID } from '@root/stores/database/seeds/builtin-monitors'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -167,11 +168,18 @@ function startTargetServer(upstreamUrl: string): Promise<{
   requests: TargetRequest[]
   close: () => Promise<void>
 }> {
+  function withoutMimicaiHeaders(headers: Headers): Record<string, string> {
+    return Object.fromEntries(
+      [...headers.entries()].filter(([key]) => !key.toLowerCase().startsWith('x-mimicai-')),
+    )
+  }
+
   async function forwardToUpstream(request: IncomingMessage, rawBody: Buffer): Promise<Response> {
     const headers = new Headers()
     for (const [key, value] of Object.entries(request.headers)) {
       if (value === undefined) continue
       if (['host', 'connection', 'content-length'].includes(key)) continue
+      if (key.toLowerCase().startsWith('x-mimicai-')) continue
       headers.set(key, Array.isArray(value) ? value.join(',') : value)
     }
     return fetch(`${upstreamUrl}${request.url}`, {
@@ -186,7 +194,22 @@ function startTargetServer(upstreamUrl: string): Promise<{
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(Buffer.from(chunk))
     const rawBody = Buffer.concat(chunks)
-    const emptyTask = request.headers['x-mimicai-empty-task'] === '1'
+    const path = (request.url ?? '').split('?')[0]!
+    const protocol = inferProtocolFromPath(path)
+    let body: unknown = {}
+    try {
+      body = JSON.parse(rawBody.toString('utf8')) as unknown
+    } catch {
+      body = {}
+    }
+    const control = protocol === null
+      ? null
+      : extractProtocolRequestControl(protocol.id, {
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = control?.requestKind === 'empty-task'
     requests.push({
       emptyTask,
       url: request.url ?? '',
@@ -195,25 +218,22 @@ function startTargetServer(upstreamUrl: string): Promise<{
 
     if (emptyTask) {
       const upstream = await forwardToUpstream(request, rawBody)
-      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.writeHead(upstream.status, withoutMimicaiHeaders(upstream.headers))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
 
     const upstream = await forwardToUpstream(request, rawBody)
     if (!upstream.ok) {
-      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.writeHead(upstream.status, withoutMimicaiHeaders(upstream.headers))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
     await upstream.body?.cancel().catch(() => {})
 
     setTimeout(() => {
-      const planId = request.headers['x-mimicai-plan-id']
       response.writeHead(200, {
         'content-type': 'text/event-stream',
-        'x-mimicai-planned': '1',
-        'x-mimicai-plan-id': Array.isArray(planId) ? planId.join(',') : planId ?? '',
       })
       response.write(`data: ${JSON.stringify({
         id: 'chatcmpl-monitor-target',

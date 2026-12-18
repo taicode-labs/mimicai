@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+import { extractProtocolRequestControl, inferProtocolFromPath } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -169,11 +170,18 @@ function startTargetServer(upstreamUrl: string): Promise<{
   requests: CapturedRequest[]
   close: () => Promise<void>
 }> {
+  function withoutMimicaiHeaders(headers: Headers): Record<string, string> {
+    return Object.fromEntries(
+      [...headers.entries()].filter(([key]) => !key.toLowerCase().startsWith('x-mimicai-')),
+    )
+  }
+
   async function forwardToUpstream(request: IncomingMessage, rawBody: Buffer): Promise<Response> {
     const headers = new Headers()
     for (const [key, value] of Object.entries(request.headers)) {
       if (value === undefined) continue
       if (['host', 'connection', 'content-length'].includes(key)) continue
+      if (key.toLowerCase().startsWith('x-mimicai-')) continue
       headers.set(key, Array.isArray(value) ? value.join(',') : value)
     }
     return fetch(`${upstreamUrl}${request.url}`, {
@@ -194,7 +202,16 @@ function startTargetServer(upstreamUrl: string): Promise<{
     } catch {
       body = {}
     }
-    const emptyTask = request.headers['x-mimicai-empty-task'] === '1'
+    const path = (request.url ?? '').split('?')[0]!
+    const protocol = inferProtocolFromPath(path)
+    const control = protocol === null
+      ? null
+      : extractProtocolRequestControl(protocol.id, {
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = control?.requestKind === 'empty-task'
     requests.push({
       method: request.method ?? '',
       url: request.url ?? '',
@@ -205,14 +222,14 @@ function startTargetServer(upstreamUrl: string): Promise<{
 
     if (emptyTask) {
       const upstream = await forwardToUpstream(request, rawBody)
-      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.writeHead(upstream.status, withoutMimicaiHeaders(upstream.headers))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
 
     const upstream = await forwardToUpstream(request, rawBody)
     if (!upstream.ok) {
-      response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
+      response.writeHead(upstream.status, withoutMimicaiHeaders(upstream.headers))
       response.end(Buffer.from(await upstream.arrayBuffer()))
       return
     }
@@ -221,11 +238,8 @@ function startTargetServer(upstreamUrl: string): Promise<{
     const formalSequence = requests.filter((captured) => !captured.emptyTask).length - 1
     const generationDelay = generationDelayMilliseconds(formalSequence)
     setTimeout(() => {
-      const planId = request.headers['x-mimicai-plan-id']
       response.writeHead(200, {
         'content-type': 'text/event-stream',
-        'x-mimicai-planned': '1',
-        'x-mimicai-plan-id': Array.isArray(planId) ? planId.join(',') : planId ?? '',
       })
       response.write(`data: ${JSON.stringify({
         id: 'chatcmpl-target',

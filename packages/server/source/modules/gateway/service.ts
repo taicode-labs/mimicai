@@ -4,12 +4,12 @@ import { UserError } from '@errors'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
 import {
+  applyProtocolRequestControl,
   buildProtocolHeaders,
   buildTaskRequest,
   getProtocolAdapter,
-  MIMICAI_GENERATION_SPEED_HEADER,
-  MIMICAI_LATENCY_HEADER,
-  MIMICAI_SYNTHETIC_HEADER,
+  parseProtocolResponse,
+  SYNTHETIC_OUTPUT_TEXT,
 } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -476,34 +476,47 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       prompt: 'MimicAI connection check',
       sourceBody: null,
     })
-    const url = `${normalizeBaseUrl(body.baseUrl)}${payload.path}`
-    const headers: Record<string, string> = {
+    const semanticHeaders: Record<string, string> = {
       'content-type': 'application/json',
       accept: 'application/json',
       'user-agent': 'mimicai-connection-test/0.1',
-      'x-mimicai-protocol': body.protocol,
-      [MIMICAI_SYNTHETIC_HEADER]: '1',
-      [MIMICAI_LATENCY_HEADER]: '0',
-      [MIMICAI_GENERATION_SPEED_HEADER]: '1000',
       ...buildProtocolHeaders(body.protocol, {
         apiKey,
         streaming: false,
       }),
     }
+    const controlled = applyProtocolRequestControl(body.protocol, {
+      path: payload.path,
+      body: payload.body,
+      headers: semanticHeaders,
+    }, {
+      taskId: body.gatewayId ?? 'connection-test',
+      planId: null,
+      requestKind: 'synthetic',
+    })
+    const url = `${normalizeBaseUrl(body.baseUrl)}${controlled.path}`
     const started = performance.now()
     try {
       const response = await fetch(url, {
         method: 'POST',
-        headers,
-        body: JSON.stringify(payload.body),
+        headers: controlled.headers,
+        body: JSON.stringify(controlled.body),
         signal: AbortSignal.timeout(10_000),
       })
       const text = await response.text()
       const durationMilliseconds = Math.max(0, performance.now() - started)
-      const headerSignal = response.headers.has('x-mimicai-request-id')
-        || response.headers.get('x-mimicai-source') === 'synthetic'
-      const bodySignal = /mimicai synthetic output/i.test(text)
-      const mimicaiDetected = headerSignal || bodySignal
+      let mimicaiDetected = false
+      if (response.ok) {
+        try {
+          const observation = parseProtocolResponse(body.protocol, {
+            streaming: false,
+            body: JSON.parse(text) as unknown,
+          })
+          mimicaiDetected = observation.text.includes(SYNTHETIC_OUTPUT_TEXT)
+        } catch {
+          mimicaiDetected = false
+        }
+      }
 
       if (!response.ok) {
         const detail = safeBodyExcerpt(text)

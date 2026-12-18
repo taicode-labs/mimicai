@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { formatSseEvents } from '@helpers/sse'
@@ -8,6 +8,7 @@ import {
   type ExecutionPlanCoordinator,
   type ExecutionTarget,
   type ObservationContext,
+  type PrepareExecutionPlanInput,
 } from '@modules/execution'
 import {
   createSimulationPlan,
@@ -61,6 +62,7 @@ interface PlannedRequesterInput {
 
 interface TestPlanCoordinator {
   readonly coordinator: ExecutionPlanCoordinator
+  readonly prepared: PrepareExecutionPlanInput[]
   readonly statuses: ReadonlyMap<string, SimulationPlanStatus>
 }
 
@@ -105,14 +107,16 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
 function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordinator {
   const outputUnits = input.outputUnits ?? 4
   const inputUnits = input.inputUnits ?? 2
+  const prepared: PrepareExecutionPlanInput[] = []
   const statuses = new Map<string, SimulationPlanStatus>()
   const coordinator: ExecutionPlanCoordinator = {
     async prepare(request) {
+      prepared.push(request)
       const streaming = request.headers.accept === 'text/event-stream'
       const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
       const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
       const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
-      const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat-completions'
+      const protocol = request.protocol
       const createdTimeMilliseconds = Date.now()
       const plan = createSimulationPlan({
         id: request.planId,
@@ -123,6 +127,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           path: request.path,
           streaming,
           requestDigest: request.requestDigest,
+          taskId: request.taskId,
         },
         timing: {
           latencyMilliseconds,
@@ -170,16 +175,17 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       return statuses.get(planId) ?? null
     },
   }
-  return { coordinator, statuses }
+  return { coordinator, prepared, statuses }
 }
 
-function echoPlanHeaders(requestHeaders: Record<string, string | string[] | undefined>, overrides: Record<string, string> = {}): Record<string, string> {
-  const planId = requestHeaders['x-mimicai-plan-id']
-  return {
-    'x-mimicai-planned': '1',
-    'x-mimicai-plan-id': Array.isArray(planId) ? planId[0] ?? '' : planId ?? '',
-    ...overrides,
-  }
+async function readRequestBody(request: IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = []
+  for await (const chunk of request) chunks.push(Buffer.from(chunk))
+  return Buffer.concat(chunks)
+}
+
+function xMimicaiHeaderNames(headers: Record<string, string | string[] | undefined>): string[] {
+  return Object.keys(headers).filter((name) => name.toLowerCase().startsWith('x-mimicai-'))
 }
 
 async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInput) {
@@ -237,12 +243,12 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
 describe('formal request execution against immutable plans', () => {
   it('pins formal requests to the revision of the selected recorded entry', async () => {
     const receivedHeaders: Array<Record<string, string | string[] | undefined>> = []
-    const server = createServer((request, response) => {
+    const receivedBodies: Array<Record<string, unknown>> = []
+    const server = createServer(async (request, response) => {
       receivedHeaders.push({ ...request.headers })
-      request.resume()
+      receivedBodies.push(JSON.parse((await readRequestBody(request)).toString('utf8')) as Record<string, unknown>)
       response.writeHead(200, {
         'content-type': 'application/json',
-        ...echoPlanHeaders(request.headers),
       })
       response.end(JSON.stringify({
         id: 'chatcmpl-pinned',
@@ -258,6 +264,7 @@ describe('formal request execution against immutable plans', () => {
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
     const dispatcher = new Agent()
+    const plans = plannedCoordinator()
 
     try {
       const result = await executeFormalRequest({
@@ -293,13 +300,25 @@ describe('formal request execution against immutable plans', () => {
         context: EXECUTION_CONTEXT,
         signal: AbortSignal.timeout(3000),
         dispatcher,
-        planCoordinator: plannedCoordinator().coordinator,
+        planCoordinator: plans.coordinator,
       })
 
       expect(result.succeeded).toBe(true)
       expect(receivedHeaders).toHaveLength(1)
-      expect(receivedHeaders[0]?.['x-mimicai-dataset']).toBe('dataset-pinned')
-      expect(receivedHeaders[0]?.['x-mimicai-dataset-revision-id']).toBe('revision-pinned')
+      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
+      expect(receivedBodies[0]?.metadata).toEqual({
+        mimicai_task_id: 'execution-revision-pin',
+        mimicai_plan_id: result.plan?.id,
+        mimicai_request_kind: 'formal',
+      })
+      expect(plans.prepared).toHaveLength(1)
+      expect(plans.prepared[0]).toMatchObject({
+        taskId: 'execution-revision-pin',
+        protocol: 'openai-chat-completions',
+        source: 'datasetRevision',
+        datasetName: 'dataset-pinned',
+        datasetRevisionId: 'revision-pinned',
+      })
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -308,14 +327,14 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('records first content latency and the actual plan without forwarding timing headers', async () => {
+  it('records first content latency and the actual plan while carrying only minimal control fields', async () => {
     const receivedHeaders: Array<Record<string, string | string[] | undefined>> = []
-    const server = createServer((request, response) => {
+    const receivedBodies: Array<Record<string, unknown>> = []
+    const server = createServer(async (request, response) => {
       receivedHeaders.push({ ...request.headers })
-      request.resume()
+      receivedBodies.push(JSON.parse((await readRequestBody(request)).toString('utf8')) as Record<string, unknown>)
       response.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
-        ...echoPlanHeaders(request.headers),
       })
       response.flushHeaders()
       setTimeout(() => {
@@ -404,11 +423,13 @@ describe('formal request execution against immutable plans', () => {
       })
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
-      expect(receivedHeaders[0]?.['x-mimicai-plan-id']).toBe(result.plan?.id)
-      expect(receivedHeaders[0]?.['x-mimicai-latency-milliseconds']).toBeUndefined()
-      expect(receivedHeaders[0]?.['x-mimicai-generation-speed']).toBeUndefined()
-      expect(receivedHeaders[0]?.['x-mimicai-latency-jitter']).toBeUndefined()
-      expect(receivedHeaders[0]?.['x-mimicai-generation-speed-jitter']).toBeUndefined()
+      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
+      expect(receivedBodies[0]?.metadata).toEqual({
+        mimicai_task_id: 'execution-stream-check',
+        mimicai_plan_id: result.plan?.id,
+        mimicai_request_kind: 'formal',
+      })
+      expect(result.plan?.immutablePlan.binding.taskId).toBe('execution-stream-check')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -423,7 +444,6 @@ describe('formal request execution against immutable plans', () => {
       setTimeout(() => {
         response.writeHead(200, {
           'content-type': 'application/json; charset=utf-8',
-          ...echoPlanHeaders(request.headers),
         })
         response.end(JSON.stringify({
           id: 'chatcmpl-mock',
@@ -590,15 +610,11 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('treats gateway response headers as diagnostics when the internal registry proves plan association', async () => {
+  it('does not depend on gateway response headers when the internal registry proves plan association', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
-        ...echoPlanHeaders(request.headers, {
-          'x-mimicai-planned': '0',
-          'x-mimicai-plan-id': 'rewritten-by-gateway',
-        }),
       })
       response.end(formatSseEvents({
         data: JSON.stringify({
@@ -631,9 +647,9 @@ describe('formal request execution against immutable plans', () => {
       expect(result.details).toMatchObject({
         planAssociationValid: true,
         planRegistryState: 'claimed',
-        planDiagnosticResponseHeader: '0',
-        planDiagnosticResponseId: 'rewritten-by-gateway',
       })
+      expect(result.details).not.toHaveProperty('planDiagnosticResponseHeader')
+      expect(result.details).not.toHaveProperty('planDiagnosticResponseId')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -647,7 +663,8 @@ describe('formal request execution against immutable plans', () => {
       request.resume()
       response.writeHead(200, {
         'content-type': 'text/event-stream; charset=utf-8',
-        ...echoPlanHeaders(request.headers),
+        'x-mimicai-planned': '1',
+        'x-mimicai-plan-id': 'forged-by-target',
       })
       response.end(formatSseEvents({
         data: JSON.stringify({
@@ -686,7 +703,6 @@ describe('formal request execution against immutable plans', () => {
         planAssociationValid: false,
         planRegistryState: 'prepared',
         planRegistryClaimedTimeMilliseconds: null,
-        planDiagnosticResponseHeader: '1',
       })
     } finally {
       await dispatcher.close()
@@ -698,11 +714,10 @@ describe('formal request execution against immutable plans', () => {
 })
 
 describe('executeProbeRequest response validation', () => {
-  it('accepts a response only when the baseline header, content type, and body are valid', async () => {
+  it('accepts a response only when content type and protocol body are valid', async () => {
     const result = await executeBaselineWithResponse({
       headers: {
         'content-type': 'application/json; charset=utf-8',
-        'x-mimicai-empty-task': '1',
       },
       body: VALID_PROBE_BODY,
     })
@@ -711,14 +726,13 @@ describe('executeProbeRequest response validation', () => {
     expect(result.errorCode).toBeNull()
     expect(result.responseBytes).toBeGreaterThan(0)
     expect(result.details.probeValidationIssues).toEqual([])
-    expect(result.details.probeResponseHeader).toBe('1')
+    expect(result.details).not.toHaveProperty('probeResponseHeader')
   })
 
   it('validates streaming responses using the SSE content type and protocol body', async () => {
     const result = await executeBaselineWithResponse({
       headers: {
         'content-type': 'text/event-stream; charset=utf-8',
-        'x-mimicai-empty-task': '1',
       },
       body: VALID_PROBE_STREAM,
       streaming: true,
@@ -729,7 +743,7 @@ describe('executeProbeRequest response validation', () => {
     expect(result.details.probeValidationIssues).toEqual([])
   })
 
-  it('rejects a successful HTTP response with missing headers and an invalid body', async () => {
+  it('rejects a successful HTTP response with an invalid content type and body', async () => {
     const result = await executeBaselineWithResponse({
       headers: { 'content-type': 'text/plain' },
       body: 'not a protocol response',
@@ -737,9 +751,8 @@ describe('executeProbeRequest response validation', () => {
 
     expect(result.succeeded).toBe(false)
     expect(result.statusCode).toBe(200)
-    expect(result.errorCode).toBe('PROBE_HEADER_INVALID')
+    expect(result.errorCode).toBe('PROBE_CONTENT_TYPE_INVALID')
     expect(result.details.probeValidationIssues).toEqual([
-      'PROBE_HEADER_INVALID',
       'PROBE_CONTENT_TYPE_INVALID',
       'PROBE_BODY_INVALID',
     ])
@@ -749,20 +762,20 @@ describe('executeProbeRequest response validation', () => {
     const received: Array<{
       readonly url: string
       readonly authorization: string | string[] | undefined
+      readonly headers: Record<string, string | string[] | undefined>
+      readonly body: Record<string, unknown>
     }> = []
-    const server = createServer((request, response) => {
+    const server = createServer(async (request, response) => {
       received.push({
         url: request.url ?? '',
         authorization: request.headers.authorization,
+        headers: { ...request.headers },
+        body: JSON.parse((await readRequestBody(request)).toString('utf8')) as Record<string, unknown>,
       })
-      request.resume()
-      request.on('end', () => {
-        response.writeHead(200, {
-          'content-type': 'application/json',
-          'x-mimicai-empty-task': '1',
-        })
-        response.end(VALID_PROBE_BODY)
+      response.writeHead(200, {
+        'content-type': 'application/json',
       })
+      response.end(VALID_PROBE_BODY)
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
@@ -788,10 +801,16 @@ describe('executeProbeRequest response validation', () => {
       })
 
       expect(result.succeeded).toBe(true)
-      expect(received).toEqual([{
+      expect(received).toHaveLength(1)
+      expect(received[0]).toMatchObject({
         url: '/v1/chat/completions',
         authorization: 'Bearer sk-gateway-only',
-      }])
+      })
+      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
+      expect(received[0]?.body.metadata).toEqual({
+        mimicai_task_id: 'execution-gateway-probe',
+        mimicai_request_kind: 'empty-task',
+      })
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -804,22 +823,20 @@ describe('executeProbeRequest response validation', () => {
     const received: Array<{
       readonly url: string
       readonly authorization: string | string[] | undefined
-      readonly baseline: string | string[] | undefined
+      readonly headers: Record<string, string | string[] | undefined>
+      readonly body: Record<string, unknown>
     }> = []
-    const server = createServer((request, response) => {
+    const server = createServer(async (request, response) => {
       received.push({
         url: request.url ?? '',
         authorization: request.headers.authorization,
-        baseline: request.headers['x-mimicai-empty-task'],
+        headers: { ...request.headers },
+        body: JSON.parse((await readRequestBody(request)).toString('utf8')) as Record<string, unknown>,
       })
-      request.resume()
-      request.on('end', () => {
-        response.writeHead(200, {
-          'content-type': 'application/json',
-          'x-mimicai-empty-task': '1',
-        })
-        response.end(VALID_PROBE_BODY)
+      response.writeHead(200, {
+        'content-type': 'application/json',
       })
+      response.end(VALID_PROBE_BODY)
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
     const port = (server.address() as AddressInfo).port
@@ -845,11 +862,16 @@ describe('executeProbeRequest response validation', () => {
       })
 
       expect(result.succeeded).toBe(true)
-      expect(received).toEqual([{
+      expect(received).toHaveLength(1)
+      expect(received[0]).toMatchObject({
         url: '/v1/chat/completions',
         authorization: undefined,
-        baseline: '1',
-      }])
+      })
+      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
+      expect(received[0]?.body.metadata).toEqual({
+        mimicai_task_id: 'execution-mimicai-probe',
+        mimicai_request_kind: 'empty-task',
+      })
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {

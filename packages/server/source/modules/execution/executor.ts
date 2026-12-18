@@ -14,14 +14,12 @@ import {
 } from '@modules/measurement'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
+  applyProtocolRequestControl,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
-  correlateProtocolPlanRequest,
-  EMPTY_TASK_HEADER,
   getProtocolAdapter,
   inspectProtocolRequest,
-  MIMICAI_SYNTHETIC_HEADER,
   parseProtocolResponse,
 } from '@root/protocols'
 import type { Dispatcher } from 'undici'
@@ -145,9 +143,6 @@ function validateEmptyTaskResponse(input: EmptyTaskValidationInput): EmptyTaskVa
   const expectedContentType = input.streaming ? 'text/event-stream' : 'application/json'
   const contentType = responseHeader(input.headers, 'content-type').toLowerCase()
 
-  if (responseHeader(input.headers, EMPTY_TASK_HEADER).trim() !== '1') {
-    issues.push('PROBE_HEADER_INVALID')
-  }
   if (!contentType.includes(expectedContentType)) {
     issues.push('PROBE_CONTENT_TYPE_INVALID')
   }
@@ -173,13 +168,11 @@ function validateEmptyTaskResponse(input: EmptyTaskValidationInput): EmptyTaskVa
   }
 }
 
-function baseHeaders(target: ExecutionTarget, executionId: string, accept: string, apiKey = target.apiKey): Record<string, string> {
+function baseHeaders(target: ExecutionTarget, accept: string, apiKey = target.apiKey): Record<string, string> {
   return {
     'content-type': 'application/json',
     accept,
     'user-agent': 'mimicai-executor/0.2',
-    'x-mimicai-execution-id': executionId,
-    'x-mimicai-protocol': target.protocol,
     ...buildProtocolHeaders(target.protocol, {
       apiKey,
       streaming: target.streaming,
@@ -356,7 +349,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   const streamingAdapter = target.streaming ? getProtocolAdapter(target.protocol) : null
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
-  const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const plannedRequestBytes = Buffer.byteLength(serialized, 'utf8')
   const requestDigest = semanticRequestDigest(payload.body)
   const preparedContext = createExecutedObservationContext({
     context,
@@ -367,42 +360,31 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   })
   const preparedContextDigest = observationContextDigest(preparedContext)
   const planId = randomUUID()
-  const preparedHeaders = {
-    ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
-    ...(payload.entry === null
-      ? { [MIMICAI_SYNTHETIC_HEADER]: '1' }
-      : {
-          'x-mimicai-dataset': payload.entry.datasetName,
-          'x-mimicai-dataset-revision-id': payload.entry.datasetRevisionId,
-        }),
-  }
-  const correlated = correlateProtocolPlanRequest(target.protocol, {
-    path: payload.path,
-    body: payload.body,
-    headers: preparedHeaders,
-  }, planId)
-  const actualBody = serializeBody(correlated.body)
-  const actualContext = createExecutedObservationContext({
-    context,
-    protocol: target.protocol,
-    path: correlated.path,
-    streaming: target.streaming,
-    requestDigest,
-  })
-  const actualContextDigest = observationContextDigest(actualContext)
+  const source = payload.entry === null ? 'synthetic' : 'datasetRevision'
+  const datasetName = payload.entry?.datasetName ?? target.datasetName
+  const datasetRevisionId = payload.entry?.datasetRevisionId ?? target.datasetRevisionId
+  const semanticHeaders = baseHeaders(
+    target,
+    target.streaming ? 'text/event-stream' : 'application/json',
+  )
 
   let prepared: Awaited<ReturnType<ExecutionPlanCoordinator['prepare']>>
   try {
     prepared = await planCoordinator.prepare({
       planId,
+      taskId: executionId,
+      protocol: target.protocol,
       specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
       method: 'POST',
-      path: correlated.path,
-      body: correlated.body,
+      path: payload.path,
+      body: payload.body,
       requestDigest,
-      headers: correlated.headers,
+      headers: semanticHeaders,
       query: {},
+      source,
+      datasetName,
+      datasetRevisionId,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
     })
@@ -418,14 +400,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       path: payload.path,
       startedTime: epoch,
       finishedTime: epoch,
-      requestBytes,
+      requestBytes: plannedRequestBytes,
       issue: planIssue('PLAN_PREPARE_FAILED', '模拟计划申请失败，正式请求未发送'),
       errorCode: 'PLAN_PREPARE_FAILED',
       details: {
         executionId,
         planId,
-        observationContext: actualContext,
-        contextDigest: actualContextDigest,
+        observationContext: preparedContext,
+        contextDigest: preparedContextDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
@@ -447,7 +429,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       path: payload.path,
       startedTime: epoch,
       finishedTime: epoch,
-      requestBytes,
+      requestBytes: plannedRequestBytes,
       issue: planIssue(
         'PLAN_PREPARE_FAILED',
         `模拟计划申请失败：${prepared.code}`,
@@ -456,8 +438,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       details: {
         executionId,
         planId,
-        observationContext: actualContext,
-        contextDigest: actualContextDigest,
+        observationContext: preparedContext,
+        contextDigest: preparedContextDigest,
         requestDigest,
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
@@ -479,14 +461,14 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       path: payload.path,
       startedTime: epoch,
       finishedTime: epoch,
-      requestBytes,
+      requestBytes: plannedRequestBytes,
       issue: planIssue('PLAN_INTEGRITY_INVALID', '模拟计划完整性校验失败，正式请求未发送'),
       errorCode: 'PLAN_INTEGRITY_INVALID',
       details: {
         executionId,
         planId,
-        observationContext: actualContext,
-        contextDigest: actualContextDigest,
+        observationContext: preparedContext,
+        contextDigest: preparedContextDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
         datasetName: payload.entry?.datasetName ?? null,
@@ -495,7 +477,26 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const url = endpointRequestUrl(target.gatewayBaseUrl, correlated.path)
+  const controlled = applyProtocolRequestControl(target.protocol, {
+    path: payload.path,
+    body: payload.body,
+    headers: semanticHeaders,
+  }, {
+    taskId: executionId,
+    planId,
+    requestKind: 'formal',
+  })
+  const actualBody = serializeBody(controlled.body)
+  const requestBytes = Buffer.byteLength(actualBody, 'utf8')
+  const actualContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: controlled.path,
+    streaming: target.streaming,
+    requestDigest,
+  })
+  const actualContextDigest = observationContextDigest(actualContext)
+  const url = endpointRequestUrl(target.gatewayBaseUrl, controlled.path)
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
   const issues: MeasurementIssue[] = []
@@ -513,13 +514,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     return duration.durationMilliseconds
   }
   let responseHeadersMilliseconds: number | null = null
-  let planDiagnosticResponseHeader: string | null = null
-  let planDiagnosticResponseId: string | null = null
 
   try {
     const response = await request(url, {
       method: 'POST',
-      headers: correlated.headers,
+      headers: controlled.headers,
       body: actualBody,
       headersTimeout: target.timeoutMilliseconds,
       bodyTimeout: target.timeoutMilliseconds,
@@ -527,14 +526,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       signal,
     })
     responseHeadersMilliseconds = elapsedMillisecondsOf(clock.now())
-    planDiagnosticResponseHeader = responseHeader(
-      response.headers,
-      'x-mimicai-planned',
-    ).trim() || null
-    planDiagnosticResponseId = responseHeader(
-      response.headers,
-      'x-mimicai-plan-id',
-    ).trim() || null
 
     let firstByteMilliseconds: number | null = null
     let firstContentMilliseconds: number | null = null
@@ -619,8 +610,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       ? usageOfResponse(target.protocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
     const requestText = inspectProtocolRequest(target.protocol, {
-      path: correlated.path,
-      body: correlated.body,
+      path: controlled.path,
+      body: payload.body,
     }).text
     const inputUnits = succeeded ? usage?.inputUnits ?? estimateUnits(requestText) : null
     const outputUnits = succeeded ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
@@ -672,7 +663,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       startedTime,
       finishedTime,
       method: 'POST',
-      path: correlated.path,
+      path: controlled.path,
       protocol: target.protocol,
       model: target.model,
       streaming: target.streaming,
@@ -716,8 +707,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         datasetName: payload.entry?.datasetName ?? null,
         datasetEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        planDiagnosticResponseHeader,
-        planDiagnosticResponseId,
       },
     }
   } catch (error) {
@@ -746,7 +735,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       startedTime,
       finishedTime,
       method: 'POST',
-      path: correlated.path,
+      path: controlled.path,
       protocol: target.protocol,
       model: target.model,
       streaming: target.streaming,
@@ -786,8 +775,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         responseHeadersMilliseconds,
         datasetName: payload.entry?.datasetName ?? null,
         datasetEntryId: payload.entry?.id ?? null,
-        planDiagnosticResponseHeader,
-        planDiagnosticResponseId,
         errorName: failure.name,
         errorMessage: failure.message,
       },
@@ -812,32 +799,39 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     model: target.model,
     streaming: target.streaming,
   })
-  const serialized = serializeBody(payload.body)
-  const requestBytes = Buffer.byteLength(serialized, 'utf8')
   const requestDigest = semanticRequestDigest(payload.body)
-  const executedContext = createExecutedObservationContext({
-    context,
-    protocol: target.protocol,
-    path: payload.path,
-    streaming: target.streaming,
-    requestDigest,
-  })
-  const contextDigest = observationContextDigest(executedContext)
   const baseUrl = probeEndpoint === 'gateway'
     ? target.gatewayBaseUrl
     : target.mimicaiBaseUrl
   const apiKey = probeEndpoint === 'gateway' ? target.apiKey : ''
-  const url = endpointRequestUrl(baseUrl, payload.path)
-  const headers = {
+  const semanticHeaders = {
     ...baseHeaders(
       target,
-      executionId,
       target.streaming ? 'text/event-stream' : 'application/json',
       apiKey,
     ),
-    [EMPTY_TASK_HEADER]: '1',
     'user-agent': 'mimicai-probe/0.3',
   }
+  const controlled = applyProtocolRequestControl(target.protocol, {
+    path: payload.path,
+    body: payload.body,
+    headers: semanticHeaders,
+  }, {
+    taskId: executionId,
+    planId: null,
+    requestKind: 'empty-task',
+  })
+  const serialized = serializeBody(controlled.body)
+  const requestBytes = Buffer.byteLength(serialized, 'utf8')
+  const url = endpointRequestUrl(baseUrl, controlled.path)
+  const executedContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: controlled.path,
+    streaming: target.streaming,
+    requestDigest,
+  })
+  const contextDigest = observationContextDigest(executedContext)
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
   const requestId = randomUUID()
@@ -860,7 +854,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   try {
     const response = await request(url, {
       method: 'POST',
-      headers,
+      headers: controlled.headers,
       body: serialized,
       headersTimeout: target.timeoutMilliseconds,
       bodyTimeout: target.timeoutMilliseconds,
@@ -907,7 +901,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       startedTime,
       finishedTime,
       method: 'POST',
-      path: payload.path,
+      path: controlled.path,
       protocol: target.protocol,
       model: target.model,
       streaming: target.streaming,
@@ -945,9 +939,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
         probeSampleIndex: sampleIndex,
         probeSampleCount: sampleCount,
         probeRequestIndex: requestIndex,
-        probeHeader: EMPTY_TASK_HEADER,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        probeResponseHeader: responseHeader(response.headers, EMPTY_TASK_HEADER),
         probeValidationIssues: validation.issues,
         probeResponsePreview: text.slice(0, 200),
         firstByteMilliseconds,
@@ -967,7 +959,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       startedTime,
       finishedTime,
       method: 'POST',
-      path: payload.path,
+      path: controlled.path,
       protocol: target.protocol,
       model: target.model,
       streaming: target.streaming,
@@ -999,7 +991,6 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
         probeSampleIndex: sampleIndex,
         probeSampleCount: sampleCount,
         probeRequestIndex: requestIndex,
-        probeHeader: EMPTY_TASK_HEADER,
         errorName: failure.name,
         errorMessage: failure.message,
       },
