@@ -87,6 +87,10 @@ export function createSimulationPlan<TPayload>(
   input: CreateSimulationPlanInput<TPayload>,
 ): SimulationPlan<TPayload> {
   assertNonEmptyString(input.id, '计划 ID')
+  const taskId = input.taskId?.trim() ?? ''
+  if (taskId.length > 500) {
+    throw new RangeError('任务 ID 长度不能超过 500')
+  }
   assertSha256(input.specificationDigest, '运行规格摘要')
   validateBinding(input.binding)
   validateTiming(input.timing)
@@ -103,6 +107,7 @@ export function createSimulationPlan<TPayload>(
   const content = {
     schemaVersion: 1 as const,
     id: input.id,
+    taskId: taskId === '' ? null : taskId,
     specificationDigest: input.specificationDigest,
     binding: deepFreeze(structuredClone(input.binding)),
     timing: deepFreeze(structuredClone(input.timing)),

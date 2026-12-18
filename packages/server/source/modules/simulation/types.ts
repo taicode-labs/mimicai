@@ -20,6 +20,7 @@ export interface SimulationPlanTiming {
 export interface SimulationPlan<TPayload = unknown> {
   readonly schemaVersion: 1
   readonly id: string
+  readonly taskId: string | null
   readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
@@ -32,6 +33,7 @@ export interface SimulationPlan<TPayload = unknown> {
 
 export interface CreateSimulationPlanInput<TPayload = unknown> {
   readonly id: string
+  readonly taskId?: string | null
   readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
@@ -51,6 +53,7 @@ export type SimulationPlanState =
 
 export interface PrepareSimulationPlanInput<TPayload = unknown> {
   readonly id: string
+  readonly taskId?: string | null
   readonly specificationDigest: string
   readonly binding: SimulationRequestBinding
   readonly timing: SimulationPlanTiming
@@ -71,6 +74,7 @@ export type SimulationPlanPrepareResult<TPayload = unknown> =
 
 export type SimulationPlanClaimFailureCode =
   | 'PLAN_NOT_FOUND'
+  | 'PLAN_TASK_MISMATCH'
   | 'PLAN_EXPIRED'
   | 'PLAN_ALREADY_USED'
   | 'PLAN_BINDING_MISMATCH'

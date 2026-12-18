@@ -9,7 +9,6 @@ import {
   mergeParsedUsage,
   modelFromRequest,
   numberField,
-  openAiMetadataPlanReferenceCarrier,
   requestPath,
   requestSessionId,
   responseModel,
@@ -356,6 +355,4 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     if (input.apiKey !== '') headers.authorization = `Bearer ${input.apiKey}`
     return headers
   },
-
-  planReference: openAiMetadataPlanReferenceCarrier(),
 }

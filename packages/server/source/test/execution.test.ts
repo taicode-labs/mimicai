@@ -15,6 +15,10 @@ import {
   type SimulationPlanStatus,
   verifySimulationPlan,
 } from '@modules/simulation'
+import {
+  MIMICAI_PLAN_ID_HEADER,
+  MIMICAI_TASK_ID_HEADER,
+} from '@root/protocols'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
 
@@ -78,6 +82,7 @@ interface ExecuteBaselineWithResponseInput {
 
 function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): ExecutionTarget {
   const target: ExecutionTarget = {
+    taskId: 'task-execution',
     gatewayId: 'gateway-mock',
     gatewayName: 'Mock Gateway',
     gatewayBaseUrl: `http://127.0.0.1:${port}`,
@@ -120,6 +125,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const createdTimeMilliseconds = Date.now()
       const plan = createSimulationPlan({
         id: request.planId,
+        taskId: request.taskId,
         specificationDigest: request.specificationDigest,
         binding: {
           protocol,
@@ -187,6 +193,21 @@ function xMimicaiHeaderNames(headers: Record<string, string | string[] | undefin
   return Object.keys(headers).filter((name) => name.toLowerCase().startsWith('x-mimicai-'))
 }
 
+interface ExpectedMimicaiControl {
+  readonly taskId: string
+  readonly planId: string
+}
+
+function expectMimicaiControlHeaders(headers: Record<string, string | string[] | undefined>, expected: ExpectedMimicaiControl): void {
+  expect(headers[MIMICAI_TASK_ID_HEADER]).toBe(expected.taskId)
+  expect(headers[MIMICAI_PLAN_ID_HEADER]).toBe(expected.planId)
+  expect(
+    Object.keys(headers)
+      .filter((name) => name.toLowerCase().startsWith('mimicai_'))
+      .sort(),
+  ).toEqual([MIMICAI_PLAN_ID_HEADER, MIMICAI_TASK_ID_HEADER].sort())
+}
+
 async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInput) {
   const server = createServer((request, response) => {
     request.resume()
@@ -202,6 +223,7 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
   try {
     return await executeProbeRequest({
       target: {
+        taskId: 'task-execution-baseline',
         gatewayId: 'gateway-baseline-test',
         gatewayName: 'Baseline Test Gateway',
         gatewayBaseUrl: input.gatewayBaseUrl ?? `http://127.0.0.1:${port}`,
@@ -305,10 +327,12 @@ describe('formal request execution against immutable plans', () => {
 
       expect(result.succeeded).toBe(true)
       expect(receivedHeaders).toHaveLength(1)
-      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
-      expect(receivedBodies[0]?.metadata).toEqual({
-        mimicai_plan_id: result.plan?.id,
+      expectMimicaiControlHeaders(receivedHeaders[0] ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
       })
+      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
+      expect(receivedBodies[0]).not.toHaveProperty('metadata')
       expect(plans.prepared).toHaveLength(1)
       expect(plans.prepared[0]).toMatchObject({
         protocol: 'openai-chat-completions',
@@ -420,10 +444,12 @@ describe('formal request execution against immutable plans', () => {
       })
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
-      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
-      expect(receivedBodies[0]?.metadata).toEqual({
-        mimicai_plan_id: result.plan?.id,
+      expectMimicaiControlHeaders(receivedHeaders[0] ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
       })
+      expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
+      expect(receivedBodies[0]).not.toHaveProperty('metadata')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -801,10 +827,12 @@ describe('executeProbeRequest response validation', () => {
         url: '/v1/chat/completions',
         authorization: 'Bearer sk-gateway-only',
       })
-      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
-      expect(received[0]?.body.metadata).toEqual({
-        mimicai_plan_id: result.plan?.id,
+      expectMimicaiControlHeaders(received[0]?.headers ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
       })
+      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
+      expect(received[0]?.body).not.toHaveProperty('metadata')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -862,10 +890,12 @@ describe('executeProbeRequest response validation', () => {
         url: '/v1/chat/completions',
         authorization: undefined,
       })
-      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
-      expect(received[0]?.body.metadata).toEqual({
-        mimicai_plan_id: result.plan?.id,
+      expectMimicaiControlHeaders(received[0]?.headers ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
       })
+      expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
+      expect(received[0]?.body).not.toHaveProperty('metadata')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {

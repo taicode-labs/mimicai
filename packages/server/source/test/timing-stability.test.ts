@@ -8,7 +8,7 @@ import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
 import { resolveTiming } from '@helpers/timing'
 import type { SseEvent, TimingResolution } from '@helpers/types'
 import { scheduleEvents } from '@modules/replay/plan'
-import { applyProtocolPlanReference, getProtocolAdapter } from '@root/protocols'
+import { applyMimicaiRequestControl, getProtocolAdapter } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -64,6 +64,7 @@ interface TimedStreamInput {
   readonly url: string
   readonly protocol: string
   readonly body: Record<string, unknown>
+  readonly headers: Record<string, string>
 }
 
 function tokenEvents(protocol: string, events: readonly SseEvent[]): number {
@@ -77,10 +78,7 @@ async function timedStream(input: TimedStreamInput): Promise<TimedStream> {
   const url = new URL(input.url)
   const response = await fetch(url, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      accept: 'text/event-stream',
-    },
+    headers: input.headers,
     body: JSON.stringify(input.body),
   })
 
@@ -143,14 +141,16 @@ describe('configured replay timing stability', () => {
     await testApp.app.close()
   })
 
-  async function plannedBody(protocol: string, path: string, body: Record<string, unknown>, latencyMilliseconds: number, generationSpeed: number, datasetName: string | null = null): Promise<Record<string, unknown>> {
+  async function plannedBody(protocol: string, path: string, body: Record<string, unknown>, latencyMilliseconds: number, generationSpeed: number, datasetName: string | null = null): Promise<{ body: Record<string, unknown>; headers: Record<string, string> }> {
     const planId = randomUUID()
+    const taskId = 'task-timing-stability'
     const headers = {
       'content-type': 'application/json',
       accept: 'text/event-stream',
     }
     const prepared = await testApp.services.replay.prepare({
       planId,
+      taskId,
       protocol,
       specificationDigest: digestJson({ suite: 'timing-stability', planId }),
       seed: `timing:${planId}`,
@@ -171,11 +171,15 @@ describe('configured replay timing stability', () => {
     })
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) throw new Error(prepared.message)
-    return applyProtocolPlanReference(protocol, {
+    const controlled = applyMimicaiRequestControl({
       path,
       body,
       headers,
-    }, { planId }).body as Record<string, unknown>
+    }, { taskId, planId })
+    return {
+      body: controlled.body as Record<string, unknown>,
+      headers: controlled.headers as Record<string, string>,
+    }
   }
 
   it('schedules leading metadata and the first token together, then ends at the generation deadline', () => {
@@ -263,7 +267,7 @@ describe('configured replay timing stability', () => {
         samples.push(await timedStream({
           url: baseUrl + protocol.path,
           protocol: protocol.id,
-          body: await plannedBody(
+          ...await plannedBody(
             protocol.id,
             protocol.path,
             protocol.body,
@@ -304,7 +308,7 @@ describe('configured replay timing stability', () => {
     const samples = await Promise.all(Array.from({ length: 16 }, async () => timedStream({
       url: baseUrl + PROTOCOLS[0].path,
       protocol: PROTOCOLS[0].id,
-      body: await plannedBody(
+      ...await plannedBody(
         PROTOCOLS[0].id,
         PROTOCOLS[0].path,
         PROTOCOLS[0].body,
@@ -343,7 +347,7 @@ describe('configured replay timing stability', () => {
         const sample = await timedStream({
           url: baseUrl + item.protocol.path,
           protocol: item.protocol.id,
-          body: await plannedBody(
+          ...await plannedBody(
             item.protocol.id,
             item.protocol.path,
             item.protocol.body,
@@ -423,7 +427,7 @@ describe('configured replay timing stability', () => {
     const sample = await timedStream({
       url: `${baseUrl}/v1/responses`,
       protocol: 'openai-responses',
-      body: await plannedBody(
+      ...await plannedBody(
         'openai-responses',
         '/v1/responses',
         { model: 'timing-model', stream: true, input: 'ping' },
@@ -448,7 +452,7 @@ describe('configured replay timing stability', () => {
   it('keeps the non-streaming duration at response latency plus generation time', async () => {
     const started = performance.now()
     const path = '/v1/chat/completions'
-    const body = await plannedBody(
+    const planned = await plannedBody(
       'openai-chat-completions',
       path,
       {
@@ -463,10 +467,8 @@ describe('configured replay timing stability', () => {
       `${baseUrl}${path}?latency_milliseconds=999&generation_speed=1`,
       {
         method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(body),
+        headers: planned.headers,
+        body: JSON.stringify(planned.body),
       },
     )
     expect(response.status).toBe(200)

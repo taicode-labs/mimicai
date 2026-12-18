@@ -32,6 +32,7 @@ export interface SimulationPlanRegistry {
   claim<TPayload = unknown>(
     id: string,
     binding: SimulationRequestBinding,
+    taskId?: string | null,
   ): SimulationPlanClaimResult<TPayload>
   complete(input: {
     readonly id: string
@@ -128,7 +129,7 @@ export function createSimulationPlanRegistry(
       }
     },
 
-    claim<TPayload = unknown>(id: string, binding: SimulationRequestBinding): SimulationPlanClaimResult<TPayload> {
+    claim<TPayload = unknown>(id: string, binding: SimulationRequestBinding, taskId?: string | null): SimulationPlanClaimResult<TPayload> {
       const entry = entries.get(id)
       if (entry === undefined) return { succeeded: false, code: 'PLAN_NOT_FOUND' }
       if (!verifySimulationPlan(entry.plan)) {
@@ -143,6 +144,9 @@ export function createSimulationPlanRegistry(
       if (currentMilliseconds > entry.plan.expiresTimeMilliseconds) {
         entry.state = 'expired'
         return { succeeded: false, code: 'PLAN_EXPIRED' }
+      }
+      if (entry.plan.taskId !== (taskId?.trim() || null)) {
+        return { succeeded: false, code: 'PLAN_TASK_MISMATCH' }
       }
       if (!bindingMatches(entry.plan.binding, binding)) {
         return { succeeded: false, code: 'PLAN_BINDING_MISMATCH' }

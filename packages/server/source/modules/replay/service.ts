@@ -17,8 +17,11 @@ import type {
 import { createSimulationPlanRegistry } from '@modules/simulation'
 import { runtimeConfig } from '@root/configs'
 import {
+  extractMimicaiRequestControl,
   getProtocolAdapter,
+  hasPartialMimicaiRequestControl,
   inferProtocolFromPath,
+  stripMimicaiRequestControl,
 } from '@root/protocols'
 import { defineService } from '@taicode/common-server'
 
@@ -39,6 +42,7 @@ export interface ReplayBeginInput {
 
 export interface ReplayPrepareInput {
   readonly planId: string
+  readonly taskId: string | null
   readonly protocol: string
   readonly specificationDigest: string
   readonly seed: string
@@ -208,6 +212,7 @@ function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDeta
       : 409
   const messages: Record<string, string> = {
     PLAN_NOT_FOUND: '请求关联的模拟计划不存在',
+    PLAN_TASK_MISMATCH: '请求头中的任务 ID 与模拟计划不一致',
     PLAN_EXPIRED: '请求关联的模拟计划已过期',
     PLAN_ALREADY_USED: '请求关联的模拟计划已被使用',
     PLAN_BINDING_MISMATCH: '请求内容与模拟计划绑定的请求不一致',
@@ -287,12 +292,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       body: input.body,
       headers: input.headers,
     }
-    const stripped = adapter.planReference.strip(rawRequest)
-    const request = {
-      path: stripped.path,
-      body: stripped.body,
-      headers: stripped.headers ?? input.headers,
-    }
+    const request = stripMimicaiRequestControl(rawRequest)
     const observation = adapter.inspectRequest(request)
     const model = observation.model
     const streaming = observation.streaming
@@ -486,6 +486,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     const timing = simulationTiming(resolved)
     const prepared = planRegistry.prepare<ReplayPlanPayload>({
       id: planId,
+      taskId: input.taskId,
       specificationDigest: input.specificationDigest,
       binding: requestBinding(
         input,
@@ -553,11 +554,24 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       body: input.body,
       headers: input.headers,
     }
-    const reference = adapter.planReference.extract(rawRequest)
-    if (reference === null) {
+    const control = extractMimicaiRequestControl(rawRequest)
+    if (control === null) {
+      if (hasPartialMimicaiRequestControl(rawRequest)) {
+        return failure({
+          requestId: randomUUID(),
+          path: input.path,
+          protocol: protocol.id,
+          status: 400,
+          code: 'INVALID_REQUEST_CONTROL',
+          message: '受控请求必须同时携带 mimicai_task_id 与 mimicai_plan_id 请求头',
+          model: adapter.inspectRequest(rawRequest).model,
+          streaming: adapter.inspectRequest(rawRequest).streaming,
+        })
+      }
       const planId = randomUUID()
       const prepared = await prepare({
         planId,
+        taskId: null,
         protocol: protocol.id,
         specificationDigest: PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST,
         seed: `protocol-default-response:${planId}`,
@@ -605,20 +619,20 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       return claimedPlanResponse(input, claimed.plan)
     }
 
-    const request = adapter.planReference.strip(rawRequest)
-    const observation = adapter.inspectRequest(request)
+    const observation = adapter.inspectRequest(rawRequest)
     const claimed = planRegistry.claim<ReplayPlanPayload>(
-      reference.planId,
+      control.planId,
       requestBinding(
         input,
         protocol.id,
         observation.streaming,
-        requestDigest(request.body),
+        requestDigest(input.body),
       ),
+      control.taskId,
     )
     if (!claimed.succeeded) {
       return planClaimFailure(input, {
-        requestId: reference.planId,
+        requestId: control.planId,
         protocol: protocol.id,
         model: observation.model,
         streaming: observation.streaming,

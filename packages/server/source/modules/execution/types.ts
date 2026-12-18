@@ -30,6 +30,7 @@ export interface ExecutedObservationContext extends ObservationContext {
 }
 
 export interface ExecutionTarget {
+  readonly taskId: string
   readonly gatewayId: string
   readonly gatewayName: string
   readonly gatewayBaseUrl: string
@@ -47,6 +48,7 @@ export interface ExecutionTarget {
 
 export interface PrepareExecutionPlanInput {
   readonly planId: string
+  readonly taskId: string | null
   readonly protocol: string
   readonly specificationDigest: string
   readonly seed: string

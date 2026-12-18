@@ -9,7 +9,7 @@ import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
 import {
-  applyProtocolPlanReference,
+  applyMimicaiRequestControl,
   buildProtocolHeaders,
   buildTaskRequest,
   getProtocolAdapter,
@@ -491,8 +491,12 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       }),
     }
     const planId = randomUUID()
+    const taskId = body.gatewayId?.trim()
+      ? `gateway:${body.gatewayId.trim()}`
+      : 'gateway:connection-test'
     const prepared = await planCoordinator.prepare({
       planId,
+      taskId,
       protocol: body.protocol,
       specificationDigest: digestJson({
         kind: 'gatewayConnectionTest',
@@ -528,11 +532,12 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         message: `无法创建连接测试计划：${prepared.code}`,
       }
     }
-    const controlled = applyProtocolPlanReference(body.protocol, {
+    const controlled = applyMimicaiRequestControl({
       path: payload.path,
       body: payload.body,
       headers: semanticHeaders,
     }, {
+      taskId,
       planId,
     })
     const url = `${normalizeBaseUrl(body.baseUrl)}${controlled.path}`

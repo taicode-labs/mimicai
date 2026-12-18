@@ -103,6 +103,7 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: 
     definition,
     environment,
     target: {
+      taskId: task.id,
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,

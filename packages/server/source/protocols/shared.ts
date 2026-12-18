@@ -5,8 +5,9 @@ import { estimateUnits, mergeUsage } from '@helpers/usage'
 import type {
   EmptyTaskInput,
   EmptyTaskResponse,
-  MimicaiPlanReference,
-  ProtocolPlanReferenceCarrier,
+  MimicaiRequestControl,
+  ProtocolRequestControlInput,
+  ProtocolRequestHeaders,
 } from './types'
 
 interface UsageNumbersInput {
@@ -47,9 +48,8 @@ const SSE_HEADERS = {
   'x-accel-buffering': 'no',
 } as const
 
-const PLAN_REFERENCE_KEY = 'mimicai_plan_id'
-const ANTHROPIC_PLAN_REFERENCE_PREFIX = 'mimicai:v1:'
-const GEMINI_ENCODED_VALUE = /^[a-z0-9_-]{1,63}$/
+export const MIMICAI_TASK_ID_HEADER = 'mimicai_task_id'
+export const MIMICAI_PLAN_ID_HEADER = 'mimicai_plan_id'
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -110,221 +110,64 @@ export function acceptsEventStream(
   return headerValue(headers, 'accept')?.includes('text/event-stream') ?? false
 }
 
-function planReferenceOf(planId: unknown): MimicaiPlanReference | null {
-  if (typeof planId !== 'string' || planId.trim() === '') return null
-  return { planId: planId.trim() }
+function normalizedControlValue(value: unknown, label: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new RangeError(`${label}不能为空`)
+  }
+  return value.trim()
 }
 
-function withoutPlanReference(source: Record<string, unknown>): Record<string, unknown> {
-  const result = { ...source }
-  delete result[PLAN_REFERENCE_KEY]
-  return result
-}
-
-function metadataRoot(body: unknown): { readonly root: Record<string, unknown>; readonly metadata: Record<string, unknown> } | null {
-  if (!isRecord(body)) return null
-  if (body.metadata === undefined) return { root: body, metadata: {} }
-  if (!isRecord(body.metadata)) return null
-  return { root: body, metadata: body.metadata }
-}
-
-function metadataPlanReferenceCarrier(carrier: string): ProtocolPlanReferenceCarrier {
+function normalizedControl(control: MimicaiRequestControl): MimicaiRequestControl {
   return {
-    carrier,
-    apply(input, reference) {
-      const target = metadataRoot(input.body)
-      if (target === null) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
-      const metadata = withoutPlanReference(target.metadata)
-      metadata[PLAN_REFERENCE_KEY] = reference.planId
-      return {
-        ...input,
-        body: {
-          ...target.root,
-          metadata,
-        },
-      }
-    },
-    extract(input) {
-      const target = metadataRoot(input.body)
-      if (target === null) return null
-      return planReferenceOf(target.metadata[PLAN_REFERENCE_KEY])
-    },
-    strip(input) {
-      const target = metadataRoot(input.body)
-      if (target === null) return input
-      const metadata = withoutPlanReference(target.metadata)
-      if (Object.keys(metadata).length === 0) {
-        const body = { ...target.root }
-        delete body.metadata
-        return { ...input, body }
-      }
-      return {
-        ...input,
-        body: {
-          ...target.root,
-          metadata,
-        },
-      }
-    },
+    taskId: normalizedControlValue(control.taskId, '任务 ID'),
+    planId: normalizedControlValue(control.planId, '模拟计划 ID'),
   }
 }
 
-export function openAiMetadataPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
-  return metadataPlanReferenceCarrier('body:metadata')
+function removeControlHeaders(headers: ProtocolRequestHeaders): ProtocolRequestHeaders {
+  return Object.fromEntries(
+    Object.entries(headers).filter(([name]) => {
+      const normalized = name.toLowerCase()
+      return normalized !== MIMICAI_TASK_ID_HEADER && normalized !== MIMICAI_PLAN_ID_HEADER
+    }),
+  )
 }
 
-interface AnthropicPlanReferenceEnvelope {
-  readonly planId: string
-  readonly originalUserId: string | null
-}
-
-function decodeAnthropicPlanReference(value: unknown): AnthropicPlanReferenceEnvelope | null {
-  if (typeof value !== 'string' || !value.startsWith(ANTHROPIC_PLAN_REFERENCE_PREFIX)) return null
-  try {
-    const parsed = JSON.parse(Buffer.from(value.slice(ANTHROPIC_PLAN_REFERENCE_PREFIX.length), 'base64url').toString('utf8')) as unknown
-    if (!isRecord(parsed)) return null
-    const normalized = planReferenceOf(parsed.planId)
-    if (normalized === null) return null
-    const originalUserId = parsed.originalUserId
-    if (originalUserId !== undefined && originalUserId !== null && typeof originalUserId !== 'string') return null
-    return {
-      planId: normalized.planId,
-      originalUserId: originalUserId ?? null,
-    }
-  } catch {
-    return null
-  }
-}
-
-export function anthropicMetadataPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
+export function applyMimicaiRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+  const normalized = normalizedControl(control)
   return {
-    carrier: 'body:metadata.user_id',
-    apply(input, reference) {
-      const target = metadataRoot(input.body)
-      if (target === null) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
-      const originalUserId = typeof target.metadata.user_id === 'string'
-        ? target.metadata.user_id
-        : null
-      const envelope: AnthropicPlanReferenceEnvelope = {
-        ...reference,
-        originalUserId,
-      }
-      return {
-        ...input,
-        body: {
-          ...target.root,
-          metadata: {
-            ...target.metadata,
-            user_id: `${ANTHROPIC_PLAN_REFERENCE_PREFIX}${Buffer.from(JSON.stringify(envelope)).toString('base64url')}`,
-          },
-        },
-      }
-    },
-    extract(input) {
-      const target = metadataRoot(input.body)
-      if (target === null) return null
-      const envelope = decodeAnthropicPlanReference(target.metadata.user_id)
-      return envelope === null ? null : { planId: envelope.planId }
-    },
-    strip(input) {
-      const target = metadataRoot(input.body)
-      if (target === null) return input
-      const envelope = decodeAnthropicPlanReference(target.metadata.user_id)
-      if (envelope === null) return input
-      const metadata = { ...target.metadata }
-      if (envelope.originalUserId === null) delete metadata.user_id
-      else metadata.user_id = envelope.originalUserId
-      if (Object.keys(metadata).length === 0) {
-        const body = { ...target.root }
-        delete body.metadata
-        return { ...input, body }
-      }
-      return {
-        ...input,
-        body: {
-          ...target.root,
-          metadata,
-        },
-      }
+    ...input,
+    headers: {
+      ...removeControlHeaders(input.headers),
+      [MIMICAI_TASK_ID_HEADER]: normalized.taskId,
+      [MIMICAI_PLAN_ID_HEADER]: normalized.planId,
     },
   }
 }
 
-function encodeGeminiLabelValue(name: string, value: string): string {
-  let encoded = ''
-  for (const byte of Buffer.from(value, 'utf8')) {
-    const isLowercaseLetter = byte >= 0x61 && byte <= 0x7a
-    const isDigit = byte >= 0x30 && byte <= 0x39
-    if (isLowercaseLetter || isDigit || byte === 0x2d) {
-      encoded += String.fromCharCode(byte)
-    } else {
-      encoded += `_${byte.toString(16).padStart(2, '0')}`
-    }
-  }
-  if (!GEMINI_ENCODED_VALUE.test(encoded)) {
-    throw new RangeError(
-      `Gemini 标签 ${name} 编码后必须为 1-63 位小写字母、数字、下划线或连字符，请缩短任务或计划 ID`,
-    )
-  }
-  return encoded
+export function extractMimicaiRequestControl(
+  input: Pick<ProtocolRequestControlInput, 'headers'>,
+): MimicaiRequestControl | null {
+  const taskId = headerValue(input.headers, MIMICAI_TASK_ID_HEADER)
+  const planId = headerValue(input.headers, MIMICAI_PLAN_ID_HEADER)
+  if (taskId === undefined || taskId === '' || planId === undefined || planId === '') return null
+  return { taskId, planId }
 }
 
-function decodeGeminiLabelValue(value: unknown): string | null {
-  if (typeof value !== 'string' || !GEMINI_ENCODED_VALUE.test(value)) return null
-  const bytes: number[] = []
-  for (let index = 0; index < value.length;) {
-    if (value[index] !== '_') {
-      bytes.push(value.charCodeAt(index))
-      index += 1
-      continue
-    }
-    const hexadecimal = value.slice(index + 1, index + 3)
-    if (!/^[0-9a-f]{2}$/.test(hexadecimal)) return null
-    bytes.push(Number.parseInt(hexadecimal, 16))
-    index += 3
-  }
-  const decoded = Buffer.from(bytes).toString('utf8')
-  return decoded === '' ? null : decoded
+export function hasPartialMimicaiRequestControl(
+  input: Pick<ProtocolRequestControlInput, 'headers'>,
+): boolean {
+  const taskId = headerValue(input.headers, MIMICAI_TASK_ID_HEADER)
+  const planId = headerValue(input.headers, MIMICAI_PLAN_ID_HEADER)
+  return (taskId !== undefined && taskId !== '') !== (planId !== undefined && planId !== '')
 }
 
-export function geminiLabelsPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
+export function stripMimicaiRequestControl<T extends Pick<ProtocolRequestControlInput, 'headers'>>(
+  input: T,
+): T {
   return {
-    carrier: 'body:labels',
-    apply(input, reference) {
-      if (!isRecord(input.body)) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
-      if (input.body.labels !== undefined && !isRecord(input.body.labels)) {
-        throw new RangeError('Gemini labels 必须是对象')
-      }
-      const labels = withoutPlanReference(isRecord(input.body.labels) ? input.body.labels : {})
-      labels[PLAN_REFERENCE_KEY] = encodeGeminiLabelValue(PLAN_REFERENCE_KEY, reference.planId)
-      return {
-        ...input,
-        body: {
-          ...input.body,
-          labels,
-        },
-      }
-    },
-    extract(input) {
-      if (!isRecord(input.body) || !isRecord(input.body.labels)) return null
-      return planReferenceOf(decodeGeminiLabelValue(input.body.labels[PLAN_REFERENCE_KEY]))
-    },
-    strip(input) {
-      if (!isRecord(input.body) || !isRecord(input.body.labels)) return input
-      const labels = withoutPlanReference(input.body.labels)
-      if (Object.keys(labels).length === 0) {
-        const body = { ...input.body }
-        delete body.labels
-        return { ...input, body }
-      }
-      return {
-        ...input,
-        body: {
-          ...input.body,
-          labels,
-        },
-      }
-    },
+    ...input,
+    headers: removeControlHeaders(input.headers),
   }
 }
 

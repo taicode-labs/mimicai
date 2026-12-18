@@ -14,7 +14,7 @@ import {
 } from '@modules/measurement'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
-  applyProtocolPlanReference,
+  applyMimicaiRequestControl,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
@@ -373,6 +373,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   try {
     prepared = await planCoordinator.prepare({
       planId,
+      taskId: target.taskId,
       protocol: target.protocol,
       specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
@@ -476,11 +477,12 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const controlled = applyProtocolPlanReference(target.protocol, {
+  const controlled = applyMimicaiRequestControl({
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,
   }, {
+    taskId: target.taskId,
     planId,
   })
   const actualBody = serializeBody(controlled.body)
@@ -823,6 +825,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   try {
     prepared = await planCoordinator.prepare({
       planId,
+      taskId: target.taskId,
       protocol: target.protocol,
       specificationDigest: digestJson({
         kind: 'emptyTask',
@@ -921,11 +924,12 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     })
   }
 
-  const controlled = applyProtocolPlanReference(target.protocol, {
+  const controlled = applyMimicaiRequestControl({
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,
   }, {
+    taskId: target.taskId,
     planId,
   })
   const serialized = serializeBody(controlled.body)

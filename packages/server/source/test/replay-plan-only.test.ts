@@ -1,6 +1,7 @@
+import { requestDigest } from '@helpers/request-identity'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { createReplayService } from '@modules/replay/service'
-import { applyProtocolPlanReference } from '@root/protocols'
+import { applyMimicaiRequestControl } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {
@@ -175,11 +176,12 @@ describe('protocol default responses', () => {
 
   it('rejects a forged plan reference instead of falling back to a protocol default response', async () => {
     const service = replayService()
-    const request = applyProtocolPlanReference('openai-chat-completions', {
+    const request = applyMimicaiRequestControl({
       path: '/v1/chat/completions',
       body: BODY,
       headers: HEADERS,
     }, {
+      taskId: 'task-forged',
       planId: 'forged-plan-id',
     })
     const result = await service.begin({
@@ -193,6 +195,93 @@ describe('protocol default responses', () => {
       succeeded: false,
       status: 404,
       code: 'PLAN_NOT_FOUND',
+    })
+  })
+
+  it('rejects a request that carries only one of the two locating headers', async () => {
+    const service = replayService()
+    const result = await service.begin({
+      method: 'POST',
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: {
+        ...HEADERS,
+        mimicai_task_id: 'task-only',
+      },
+    })
+
+    expect(result).toMatchObject({
+      succeeded: false,
+      status: 400,
+      code: 'INVALID_REQUEST_CONTROL',
+    })
+  })
+
+  it('binds a plan to its task header and rejects a different task ID', async () => {
+    const service = replayService()
+    const planId = 'plan-task-bound'
+    const prepared = await service.prepare({
+      planId,
+      taskId: 'task-owner',
+      protocol: 'openai-chat-completions',
+      specificationDigest: 'a'.repeat(64),
+      seed: 'task-binding-seed',
+      method: 'POST',
+      path: '/v1/chat/completions',
+      body: BODY,
+      requestDigest: requestDigest(BODY),
+      headers: HEADERS,
+      source: 'synthetic',
+      datasetName: null,
+      datasetRevisionId: null,
+      timing: {
+        latencyMilliseconds: 1,
+        generationSpeed: 100,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
+      },
+    })
+    expect(prepared.succeeded).toBe(true)
+
+    const mismatched = applyMimicaiRequestControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-other',
+      planId,
+    })
+    const rejected = await service.begin({
+      method: 'POST',
+      path: mismatched.path,
+      body: mismatched.body,
+      headers: mismatched.headers,
+    })
+    expect(rejected).toMatchObject({
+      succeeded: false,
+      status: 409,
+      code: 'PLAN_TASK_MISMATCH',
+    })
+    expect(service.planStatus(planId)?.state).toBe('prepared')
+
+    const matched = applyMimicaiRequestControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    const accepted = await service.begin({
+      method: 'POST',
+      path: matched.path,
+      body: matched.body,
+      headers: matched.headers,
+    })
+    expect(accepted).toMatchObject({
+      succeeded: true,
+      protocol: 'openai-chat-completions',
+      simulationPlanId: planId,
     })
   })
 })

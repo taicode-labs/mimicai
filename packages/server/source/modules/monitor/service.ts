@@ -806,6 +806,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       )
     }
     return {
+      taskId: monitor.id,
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,

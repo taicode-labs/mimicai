@@ -3,12 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
 import { verifySimulationPlan } from '@modules/simulation'
-import { applyProtocolPlanReference } from '@root/protocols'
+import { applyMimicaiRequestControl } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
 const DATASET_NAME = 'planned-replay-test'
+const TASK_ID = 'task-planned-replay'
 const REQUEST_PATH = '/v1/chat/completions'
 const REQUEST_BODY = {
   model: 'mimicai-planned-test',
@@ -90,6 +91,7 @@ describe('planned replay data plane', () => {
   function prepare(planId: string, timeToLiveMilliseconds?: number) {
     return testApp.services.replay.prepare({
       planId,
+      taskId: TASK_ID,
       protocol: 'openai-chat-completions',
       specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
@@ -107,11 +109,12 @@ describe('planned replay data plane', () => {
   }
 
   async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, query: Record<string, string> = {}) {
-    const controlled = applyProtocolPlanReference('openai-chat-completions', {
+    const controlled = applyMimicaiRequestControl({
       path: REQUEST_PATH,
       body,
       headers: {},
     }, {
+      taskId: TASK_ID,
       planId,
     })
     const search = new URLSearchParams({ dataset_name: DATASET_NAME, ...query })
@@ -120,6 +123,7 @@ describe('planned replay data plane', () => {
       headers: {
         'content-type': 'application/json',
         accept: 'text/event-stream',
+        ...controlled.headers,
       },
       body: JSON.stringify(controlled.body),
     })

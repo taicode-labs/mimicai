@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 
 import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
-import { applyProtocolPlanReference } from '@root/protocols'
+import { applyMimicaiRequestControl } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -29,6 +29,8 @@ const DATASET = {
     usage: { inputUnits: 2, outputUnits: 4, totalUnits: 6 },
   }],
 }
+
+const TASK_ID = 'task-dataset-replay'
 
 interface PlannedRequestInput {
   readonly protocol: string
@@ -74,6 +76,7 @@ describe('dataset revision import and planned replay', () => {
     }
     const prepared = await testApp.services.replay.prepare({
       planId,
+      taskId: TASK_ID,
       protocol: input.protocol,
       specificationDigest: digestJson({ case: 'dataset-replay', planId }),
       seed: `seed:${planId}`,
@@ -94,11 +97,11 @@ describe('dataset revision import and planned replay', () => {
     })
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) throw new Error(prepared.message)
-    const controlled = applyProtocolPlanReference(input.protocol, {
+    const controlled = applyMimicaiRequestControl({
       path: input.path,
       body: input.body,
       headers,
-    }, { planId })
+    }, { taskId: TASK_ID, planId })
     return {
       path: controlled.path,
       body: controlled.body,

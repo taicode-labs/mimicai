@@ -2,10 +2,10 @@ import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import {
-  extractProtocolPlanReference,
+  extractMimicaiRequestControl,
   inferProtocolFromPath,
   inspectProtocolRequest,
-  stripProtocolPlanReference,
+  stripMimicaiRequestControl,
 } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
@@ -206,21 +206,17 @@ function startTargetServer(upstreamUrl: string): Promise<{
     } catch {
       body = {}
     }
-    const planReference = protocol === null
+    const requestControl = protocol === null
       ? null
-      : extractProtocolPlanReference(protocol.id, {
-          path,
-          body,
-          headers: request.headers,
-        })
+      : extractMimicaiRequestControl({ headers: request.headers })
     const semanticRequest = protocol === null
       ? null
-      : stripProtocolPlanReference(protocol.id, {
+      : stripMimicaiRequestControl({
           path,
           body,
           headers: request.headers,
         })
-    const emptyTask = planReference !== null
+    const emptyTask = requestControl !== null
       && protocol !== null
       && semanticRequest !== null
       && inspectProtocolRequest(protocol.id, semanticRequest).lastUserText === 'ping'

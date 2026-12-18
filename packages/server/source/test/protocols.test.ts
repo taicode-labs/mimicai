@@ -1,15 +1,15 @@
 import {
-  applyProtocolPlanReference,
+  applyMimicaiRequestControl,
   buildDefaultResponse,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
-  extractProtocolPlanReference,
+  extractMimicaiRequestControl,
   getBuiltinProtocol,
   getProtocolAdapter,
   inferProtocolFromPath,
   listBuiltinProtocols,
-  stripProtocolPlanReference,
+  stripMimicaiRequestControl,
 } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
@@ -145,8 +145,9 @@ describe('protocol registry', () => {
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
   })
 
-  it('carries only an opaque plan reference inside every protocol request body', () => {
-    const planId = 'plan:12345678-1234-1234-1234-123456789abc'
+  it('carries task and plan identity only in request headers without changing protocol bodies', () => {
+    const taskId = 'task-12345678-1234-1234-1234-123456789abc'
+    const planId = 'plan-12345678-1234-1234-1234-123456789abc'
     const originalBodies: Record<string, Record<string, unknown>> = {
       'openai-chat-completions': {
         model: 'demo',
@@ -175,23 +176,21 @@ describe('protocol registry', () => {
         body: originalBody,
         headers: buildProtocolHeaders(protocol.id, { apiKey: 'secret', streaming: true }),
       }
-      const controlled = applyProtocolPlanReference(
-        protocol.id,
-        request,
-        { planId },
-      )
+      const controlled = applyMimicaiRequestControl(request, { taskId, planId })
 
-      expect(controlled.headers).toEqual(request.headers)
-      expect(Object.keys(controlled.headers).some((name) => name.startsWith('x-mimicai-'))).toBe(false)
-      expect(extractProtocolPlanReference(protocol.id, controlled)).toEqual({ planId })
-      expect(stripProtocolPlanReference(protocol.id, controlled)).toEqual(request)
-      expect(extractProtocolPlanReference(protocol.id, request)).toBeNull()
-
-      if (protocol.id === 'google-gemini') {
-        const labels = (controlled.body as { labels: Record<string, string> }).labels
-        expect(labels.mimicai_plan_id).toMatch(/^[a-z0-9_-]{1,63}$/)
-        expect(labels.team).toBe('platform')
-      }
+      expect(controlled.body).toBe(request.body)
+      expect(controlled.headers).toEqual({
+        ...request.headers,
+        mimicai_task_id: taskId,
+        mimicai_plan_id: planId,
+      })
+      expect(Object.keys(controlled.headers).filter((name) => name.startsWith('mimicai_'))).toEqual([
+        'mimicai_task_id',
+        'mimicai_plan_id',
+      ])
+      expect(extractMimicaiRequestControl(controlled)).toEqual({ taskId, planId })
+      expect(stripMimicaiRequestControl(controlled)).toEqual(request)
+      expect(extractMimicaiRequestControl(request)).toBeNull()
     }
   })
 

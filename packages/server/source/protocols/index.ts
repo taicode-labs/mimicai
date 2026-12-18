@@ -12,11 +12,9 @@ import type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
-  MimicaiPlanReference,
   ProtocolAdapter,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolPlanReferenceRequest,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolView,
@@ -26,7 +24,15 @@ import type {
 import { ProtocolDescriptorSchema } from './types'
 
 export {
+  MIMICAI_PLAN_ID_HEADER,
+  MIMICAI_TASK_ID_HEADER,
   SYNTHETIC_OUTPUT_TEXT,
+} from './shared'
+export {
+  applyMimicaiRequestControl,
+  extractMimicaiRequestControl,
+  hasPartialMimicaiRequestControl,
+  stripMimicaiRequestControl,
 } from './shared'
 export type {
   DefaultResponse,
@@ -35,13 +41,13 @@ export type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
-  MimicaiPlanReference,
+  MimicaiRequestControl,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolPlanReferenceCarrier,
-  ProtocolPlanReferenceRequest,
+  ProtocolRequestControlInput,
+  ProtocolRequestHeaders,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -149,22 +155,4 @@ export function buildTaskRequest(protocolId: string, input: TaskRequestInput): T
 
 export function buildProtocolHeaders(protocolId: string, input: ProtocolHeaderInput): Record<string, string> {
   return requireProtocolAdapter(protocolId).buildRequestHeaders(input)
-}
-
-function normalizedReference(reference: MimicaiPlanReference): MimicaiPlanReference {
-  const planId = reference.planId.trim()
-  if (planId === '') throw new RangeError('模拟计划 ID 不能为空')
-  return { planId }
-}
-
-export function applyProtocolPlanReference(protocolId: string, input: ProtocolPlanReferenceRequest, reference: MimicaiPlanReference): ProtocolPlanReferenceRequest {
-  return requireProtocolAdapter(protocolId).planReference.apply(input, normalizedReference(reference))
-}
-
-export function extractProtocolPlanReference(protocolId: string, input: ProtocolRequestInput): MimicaiPlanReference | null {
-  return requireProtocolAdapter(protocolId).planReference.extract(input)
-}
-
-export function stripProtocolPlanReference(protocolId: string, input: ProtocolRequestInput): ProtocolRequestInput {
-  return requireProtocolAdapter(protocolId).planReference.strip(input)
 }

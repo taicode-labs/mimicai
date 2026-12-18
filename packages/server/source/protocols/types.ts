@@ -135,28 +135,21 @@ export interface ProtocolHeaderInput {
   readonly streaming: boolean
 }
 
-export interface MimicaiPlanReference {
+export type ProtocolRequestHeaders = Record<string, string | string[] | undefined>
+
+/**
+ * MimicAI 模拟请求的唯一关联信息。任务与计划都保存于服务端，请求头只负责定位；
+ * 数据集、响应来源、时延、抖动和生成速度不接受请求端覆盖。
+ */
+export interface MimicaiRequestControl {
+  readonly taskId: string
   readonly planId: string
 }
 
-export interface ProtocolPlanReferenceRequest {
+export interface ProtocolRequestControlInput {
   readonly path: string
   readonly body: unknown
-  readonly headers: Record<string, string>
-}
-
-/**
- * 协议决定不透明的模拟计划引用如何通过合法请求体穿过目标网关。
- * 数据集、响应来源、时延、抖动和速度只保存在服务端计划中，不接受请求覆盖。
- */
-export interface ProtocolPlanReferenceCarrier {
-  readonly carrier: string
-  apply(
-    input: ProtocolPlanReferenceRequest,
-    reference: MimicaiPlanReference,
-  ): ProtocolPlanReferenceRequest
-  extract(input: ProtocolRequestInput): MimicaiPlanReference | null
-  strip(input: ProtocolRequestInput): ProtocolRequestInput
+  readonly headers: ProtocolRequestHeaders
 }
 
 /**
@@ -177,5 +170,4 @@ export interface ProtocolAdapter {
   buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
   buildDefaultResponse(input: DefaultResponseInput): DefaultResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
-  readonly planReference: ProtocolPlanReferenceCarrier
 }

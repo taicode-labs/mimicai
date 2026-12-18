@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 
 import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
-import { applyProtocolPlanReference } from '@root/protocols'
+import { applyMimicaiRequestControl } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
+
+const TASK_ID = 'task-probe'
 
 describe('planned protocol baseline probe', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
@@ -22,10 +24,11 @@ describe('planned protocol baseline probe', () => {
     await testApp.app.close()
   })
 
-  async function plannedEmptyTask(protocol: string, path: string, body: Record<string, unknown>, headers: Record<string, string> = {}): Promise<Record<string, unknown>> {
+  async function plannedEmptyTask(protocol: string, path: string, body: Record<string, unknown>, headers: Record<string, string> = {}): Promise<{ body: Record<string, unknown>; headers: Record<string, string> }> {
     const planId = randomUUID()
     const prepared = await testApp.services.replay.prepare({
       planId,
+      taskId: TASK_ID,
       protocol,
       specificationDigest: digestJson({ kind: 'emptyTask', protocol, path }),
       seed: `probe:${planId}`,
@@ -46,16 +49,20 @@ describe('planned protocol baseline probe', () => {
     })
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) throw new Error(prepared.message)
-    return applyProtocolPlanReference(protocol, {
+    const controlled = applyMimicaiRequestControl({
       path,
       body,
       headers,
-    }, { planId }).body as Record<string, unknown>
+    }, { taskId: TASK_ID, planId })
+    return {
+      body: controlled.body as Record<string, unknown>,
+      headers: controlled.headers as Record<string, string>,
+    }
   }
 
   it('serves a minimal Chat Completions JSON response through an emptyTask plan', async () => {
     const path = '/v1/chat/completions'
-    const body = await plannedEmptyTask('openai-chat-completions', path, {
+    const planned = await plannedEmptyTask('openai-chat-completions', path, {
       model: 'baseline-model',
       stream: false,
       messages: [{ role: 'user', content: 'ping' }],
@@ -63,7 +70,8 @@ describe('planned protocol baseline probe', () => {
     const response = await testApp.app.inject({
       method: 'POST',
       url: path,
-      payload: body,
+      headers: planned.headers,
+      payload: planned.body,
     })
 
     expect(response.statusCode).toBe(200)
@@ -79,7 +87,7 @@ describe('planned protocol baseline probe', () => {
 
   it('serves minimal SSE for OpenAI Responses and Anthropic Messages through plans', async () => {
     const responsesPath = '/v1/responses'
-    const responsesBody = await plannedEmptyTask(
+    const responsesPlanned = await plannedEmptyTask(
       'openai-responses',
       responsesPath,
       { model: 'baseline-model', stream: true, input: 'ping' },
@@ -88,15 +96,15 @@ describe('planned protocol baseline probe', () => {
     const responses = await testApp.app.inject({
       method: 'POST',
       url: responsesPath,
-      headers: { accept: 'text/event-stream' },
-      payload: responsesBody,
+      headers: responsesPlanned.headers,
+      payload: responsesPlanned.body,
     })
     expect(responses.statusCode).toBe(200)
     expect(responses.headers['content-type']).toContain('text/event-stream')
     expect(responses.body).toContain('response.completed')
 
     const anthropicPath = '/v1/messages'
-    const anthropicBody = await plannedEmptyTask(
+    const anthropicPlanned = await plannedEmptyTask(
       'anthropic-messages',
       anthropicPath,
       {
@@ -110,8 +118,8 @@ describe('planned protocol baseline probe', () => {
     const anthropic = await testApp.app.inject({
       method: 'POST',
       url: anthropicPath,
-      headers: { accept: 'text/event-stream' },
-      payload: anthropicBody,
+      headers: anthropicPlanned.headers,
+      payload: anthropicPlanned.body,
     })
     expect(anthropic.statusCode).toBe(200)
     expect(anthropic.headers['content-type']).toContain('text/event-stream')
@@ -121,7 +129,7 @@ describe('planned protocol baseline probe', () => {
 
   it('serves planned minimal Gemini JSON and removes the old standalone nop route', async () => {
     const geminiPath = '/v1beta/models/gemini-baseline:generateContent'
-    const geminiBody = await plannedEmptyTask(
+    const geminiPlanned = await plannedEmptyTask(
       'google-gemini',
       geminiPath,
       { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
@@ -130,8 +138,8 @@ describe('planned protocol baseline probe', () => {
     const gemini = await testApp.app.inject({
       method: 'POST',
       url: geminiPath,
-      headers: { accept: 'application/json' },
-      payload: geminiBody,
+      headers: geminiPlanned.headers,
+      payload: geminiPlanned.body,
     })
     expect(gemini.statusCode).toBe(200)
     expect(gemini.json()).toMatchObject({
