@@ -151,7 +151,7 @@ docker compose up -d --build
 
 ### 已发布镜像
 
-GitHub Release 会构建并推送 `linux/amd64`、`linux/arm64` 镜像到 GHCR：
+发布 GitHub Release 后会触发 `Release Image` 工作流，构建并推送 `linux/amd64`、`linux/arm64` 镜像到 GHCR。也可以在 Actions 中手动运行 `Release Image` 并填写版本号：
 
 ```text
 ghcr.io/taicode-labs/mimicai:<version>
