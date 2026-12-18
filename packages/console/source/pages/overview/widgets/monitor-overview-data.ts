@@ -3,13 +3,9 @@ import {
 } from '@taicode/common-base/datetime'
 
 import { trustedPrimaryUnit } from '@root/measurement'
-import {
-  monitorState,
-  type MonitorState,
-} from '@root/monitor-status'
+import { monitorState } from '@root/monitor-status'
 
 import type {
-  DatasetProtocol,
   MonitorDetail,
   MonitorView,
 } from '@root/services/mimicai'
@@ -36,29 +32,6 @@ export interface OverviewTrendState {
   readonly data: OverviewMonitorTrend | null
   readonly loading: boolean
   readonly failed: boolean
-}
-
-export interface GatewayMonitorGroup {
-  readonly gatewayId: string
-  readonly gatewayName: string
-  readonly monitors: readonly MonitorView[]
-  readonly primary: MonitorView
-  readonly state: MonitorState
-  readonly protocols: readonly DatasetProtocol[]
-  readonly lastSampleTime: string | null
-  readonly monitorCount: number
-}
-
-interface WeightedValue {
-  readonly value: number | null
-  readonly weight: number
-}
-
-interface TrendBucketAggregate {
-  readonly startTime: string
-  readonly latency: WeightedValue[]
-  readonly generation: WeightedValue[]
-  readonly throughput: WeightedValue[]
 }
 
 function ratioPercent(value: number | null): number | null {
@@ -116,15 +89,6 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
   }
 }
 
-function monitorAttentionRank(monitor: MonitorView): number {
-  if (!monitor.enabled) return 4
-  const state = monitorState(monitor)
-  if (state.tone === 'danger') return 0
-  if (state.tone === 'warning') return 1
-  if (state.tone === 'info') return 2
-  return 3
-}
-
 export function formatRelativeTime(value: string | null): string {
   if (value === null) return '尚未采样'
   return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
@@ -142,172 +106,36 @@ export function formatTrendTime(value: string): string {
   })
 }
 
-function aggregateMonitorState(monitors: readonly MonitorView[]): MonitorState {
-  const enabled = monitors.filter((monitor) => monitor.enabled)
-  const states = enabled.map((monitor) => monitorState(monitor))
-  const dangerCount = states.filter((state) => state.tone === 'danger').length
-  const warningCount = states.filter((state) => state.tone === 'warning').length
-  const waitingCount = states.filter((state) => state.tone === 'info').length
-
-  if (monitors.length === 0) return { label: '未配置', tone: 'neutral' }
-  if (enabled.length === 0) return { label: '全部停用', tone: 'warning' }
-  if (dangerCount > 0) return { label: `${dangerCount} 个需要处理`, tone: 'danger' }
-  if (warningCount > 0) return { label: `${warningCount} 个测量降级`, tone: 'warning' }
-  if (waitingCount > 0) return { label: '等待首批样本', tone: 'info' }
-  return { label: '运行正常', tone: 'success' }
-}
-
-function weightedAverage(values: readonly WeightedValue[]): number | null {
-  let total = 0
-  let weight = 0
-  for (const entry of values) {
-    if (entry.value === null || !Number.isFinite(entry.value)) continue
-    const entryWeight = entry.weight > 0 ? entry.weight : 1
-    total += entry.value * entryWeight
-    weight += entryWeight
-  }
-  return weight === 0 ? null : total / weight
-}
-
-function combineMonitorTrends(trends: readonly OverviewMonitorTrend[]): OverviewMonitorTrend | null {
-  if (trends.length === 0) return null
-  if (trends.length === 1) return trends[0] ?? null
-
-  const bucketsByStartTime = new Map<string, TrendBucketAggregate>()
-  for (const trend of trends) {
-    for (const bucket of trend.buckets) {
-      let aggregate = bucketsByStartTime.get(bucket.startTime)
-      if (aggregate === undefined) {
-        aggregate = {
-          startTime: bucket.startTime,
-          latency: [],
-          generation: [],
-          throughput: [],
-        }
-        bucketsByStartTime.set(bucket.startTime, aggregate)
-      }
-      aggregate.latency.push({
-        value: bucket.gatewayLatencyMilliseconds,
-        weight: bucket.sampleCount,
-      })
-      aggregate.generation.push({
-        value: bucket.generationSpeedLossPercent,
-        weight: bucket.sampleCount,
-      })
-      aggregate.throughput.push({
-        value: bucket.throughputSpeedLossPercent,
-        weight: bucket.sampleCount,
-      })
-    }
+export function sortOverviewMonitors(monitors: readonly MonitorView[]): MonitorView[] {
+  function rank(monitor: MonitorView): number {
+    if (!monitor.enabled) return 4
+    const state = monitorState(monitor)
+    if (state.tone === 'danger') return 0
+    if (state.tone === 'warning') return 1
+    if (state.tone === 'info') return 2
+    return 3
   }
 
-  return {
-    buckets: [...bucketsByStartTime.values()]
-      .sort((left, right) => left.startTime.localeCompare(right.startTime))
-      .map((bucket) => ({
-        startTime: bucket.startTime,
-        sampleCount: Math.max(
-          ...bucket.latency.map((entry) => entry.weight),
-          ...bucket.generation.map((entry) => entry.weight),
-          ...bucket.throughput.map((entry) => entry.weight),
-          0,
-        ),
-        gatewayLatencyMilliseconds: weightedAverage(bucket.latency),
-        generationSpeedLossPercent: weightedAverage(bucket.generation),
-        throughputSpeedLossPercent: weightedAverage(bucket.throughput),
-      })),
-    sampleCount: trends.reduce((sum, trend) => sum + trend.sampleCount, 0),
-    latencyAverageMilliseconds: weightedAverage(trends.map((trend) => ({
-      value: trend.latencyAverageMilliseconds,
-      weight: trend.sampleCount,
-    }))),
-    generationSpeedLossAverage: weightedAverage(trends.map((trend) => ({
-      value: trend.generationSpeedLossAverage,
-      weight: trend.sampleCount,
-    }))),
-    throughputSpeedLossAverage: weightedAverage(trends.map((trend) => ({
-      value: trend.throughputSpeedLossAverage,
-      weight: trend.sampleCount,
-    }))),
-  }
-}
-
-export function groupMonitorsByGateway(monitors: readonly MonitorView[], protocols: readonly DatasetProtocol[]): GatewayMonitorGroup[] {
-  const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
-  const groups = new Map<string, MonitorView[]>()
-  for (const monitor of monitors) {
-    const gatewayId = monitor.experimentSpecification.gatewayEndpoint.gatewayId
-    const current = groups.get(gatewayId)
-    if (current === undefined) {
-      groups.set(gatewayId, [monitor])
-    } else {
-      current.push(monitor)
-    }
-  }
-
-  return [...groups.entries()].map(([gatewayId, gatewayMonitors]) => {
-    const sorted = [...gatewayMonitors].sort((left, right) => {
-      const rankDifference = monitorAttentionRank(left) - monitorAttentionRank(right)
-      if (rankDifference !== 0) return rankDifference
-      const leftTime = new Date(left.lastSampleTime ?? left.updatedTime).getTime()
-      const rightTime = new Date(right.lastSampleTime ?? right.updatedTime).getTime()
-      return rightTime - leftTime
-    })
-    const primary = sorted[0] ?? gatewayMonitors[0]!
-    const uniqueProtocolIds = new Set(gatewayMonitors.map((monitor) => (
-      monitor.experimentSpecification.gatewayEndpoint.protocol
-    )))
-    const lastSampleTime = gatewayMonitors
-      .map((monitor) => monitor.lastSampleTime)
-      .filter((value): value is string => value !== null)
-      .sort((left, right) => right.localeCompare(left))[0] ?? null
-
-    return {
-      gatewayId,
-      gatewayName: primary.experimentSpecification.gatewayEndpoint.gatewayName,
-      monitors: gatewayMonitors,
-      primary,
-      state: aggregateMonitorState(gatewayMonitors),
-      protocols: [...uniqueProtocolIds]
-        .map((protocolId) => protocolById.get(protocolId))
-        .filter((protocol): protocol is DatasetProtocol => protocol !== undefined),
-      lastSampleTime,
-      monitorCount: gatewayMonitors.length,
-    }
+  return [...monitors].sort((left, right) => {
+    const rankDifference = rank(left) - rank(right)
+    if (rankDifference !== 0) return rankDifference
+    const leftTime = new Date(left.lastSampleTime ?? left.updatedTime).getTime()
+    const rightTime = new Date(right.lastSampleTime ?? right.updatedTime).getTime()
+    return rightTime - leftTime
   })
 }
 
-export function gatewayMonitorRank(group: GatewayMonitorGroup): number {
-  if (group.state.tone === 'danger') return 0
-  if (group.state.tone === 'warning') return 1
-  if (group.state.tone === 'info') return 2
-  if (group.monitors.some((monitor) => monitor.enabled)) return 3
-  return 4
-}
-
-export function gatewayTrendState(group: GatewayMonitorGroup, trendStates: Readonly<Record<string, OverviewTrendState>>): OverviewTrendState {
-  const states = group.monitors.map((monitor): OverviewTrendState => {
-    if (monitor.windowDays === OVERVIEW_WINDOW_DAYS) {
-      return {
-        data: trendFromMonitor(monitor),
-        loading: false,
-        failed: false,
-      }
-    }
-    return trendStates[monitor.id] ?? {
-      data: null,
-      loading: true,
+export function monitorTrendState(monitor: MonitorView, trendStates: Readonly<Record<string, OverviewTrendState>>): OverviewTrendState {
+  if (monitor.windowDays === OVERVIEW_WINDOW_DAYS) {
+    return {
+      data: trendFromMonitor(monitor),
+      loading: false,
       failed: false,
     }
-  })
-  const combined = combineMonitorTrends(
-    states
-      .map((state) => state.data)
-      .filter((trend): trend is OverviewMonitorTrend => trend !== null),
-  )
-  return {
-    data: combined,
-    loading: states.some((state) => state.loading),
-    failed: combined === null && states.some((state) => state.failed),
+  }
+  return trendStates[monitor.id] ?? {
+    data: null,
+    loading: true,
+    failed: false,
   }
 }

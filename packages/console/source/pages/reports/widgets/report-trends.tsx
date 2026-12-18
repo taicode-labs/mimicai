@@ -98,12 +98,16 @@ export function ReportTrends(props: ReportTrendsProps) {
     isVisible: speedVisibility.isVisible,
   })
   const tooltipLabel = (value: unknown): string => `正式请求 ${String(value)}`
+  const latencyDescription = `每条正式请求按同批批前双探测测算；${gatewayLossLabel(props.gatewayName)} = ${gatewayEmptyLossLabel(props.gatewayName)} + ${gatewayPayloadLossLabel(props.gatewayName)}；正值表示增加延迟，负值表示快于同批参照`
+  const speedDescription = '相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准'
 
   return (
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
       <ChartCard
         title="延迟损失"
-        description={`每条正式请求按同批批前双探测测算；${gatewayLossLabel(props.gatewayName)} = ${gatewayEmptyLossLabel(props.gatewayName)} + ${gatewayPayloadLossLabel(props.gatewayName)}；正值表示增加延迟，负值表示快于同批参照`}
+        description={(
+          <span title={latencyDescription}>按同批批前双探测测算</span>
+        )}
         bodyClassName="p-4"
       >
         {hasLatency ? (
@@ -218,7 +222,9 @@ export function ReportTrends(props: ReportTrendsProps) {
 
       <ChartCard
         title="速度损失"
-        description="相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准"
+        description={(
+          <span title={speedDescription}>相对模拟基准</span>
+        )}
         bodyClassName="p-4"
       >
         {hasSpeed ? (

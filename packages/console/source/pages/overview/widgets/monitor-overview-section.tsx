@@ -19,12 +19,10 @@ import type {
 
 import { OverviewMonitorCard } from './monitor-card'
 import {
+  monitorTrendState,
   OVERVIEW_WINDOW_DAYS,
-  gatewayMonitorRank,
-  gatewayTrendState,
-  groupMonitorsByGateway,
+  sortOverviewMonitors,
   trendFromDetail,
-  type GatewayMonitorGroup,
   type OverviewTrendState,
 } from './monitor-overview-data'
 
@@ -36,22 +34,6 @@ interface MonitorOverviewSectionProps {
   readonly failed: boolean
   readonly protocols: readonly DatasetProtocol[]
   readonly refreshVersion: number
-}
-
-interface GatewayMonitorCardProps {
-  readonly group: GatewayMonitorGroup
-  readonly trendState: OverviewTrendState
-}
-
-function GatewayMonitorTrendCard(props: GatewayMonitorCardProps) {
-  return (
-    <OverviewMonitorCard
-      group={props.group}
-      trend={props.trendState.data}
-      loading={props.trendState.loading}
-      failed={props.trendState.failed}
-    />
-  )
 }
 
 export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
@@ -119,14 +101,8 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
     }
   }, [mimicaiService, props.monitors, props.refreshVersion])
 
-  const gatewayGroups = groupMonitorsByGateway(props.monitors, props.protocols)
-    .sort((left, right) => {
-      const rankDifference = gatewayMonitorRank(left) - gatewayMonitorRank(right)
-      if (rankDifference !== 0) return rankDifference
-      const leftTime = new Date(left.lastSampleTime ?? left.primary.updatedTime).getTime()
-      const rightTime = new Date(right.lastSampleTime ?? right.primary.updatedTime).getTime()
-      return rightTime - leftTime
-    })
+  const protocolById = new Map(props.protocols.map((protocol) => [protocol.id, protocol]))
+  const monitors = sortOverviewMonitors(props.monitors)
 
   return (
     <section
@@ -167,13 +143,21 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
         </SurfaceCard>
       ) : (
         <div className="grid min-w-0 gap-3 min-[1024px]:grid-cols-2 min-[1440px]:grid-cols-3">
-          {gatewayGroups.map((group) => (
-            <GatewayMonitorTrendCard
-              key={group.gatewayId}
-              group={group}
-              trendState={gatewayTrendState(group, trendStates)}
-            />
-          ))}
+          {monitors.map((monitor) => {
+            const trendState = monitorTrendState(monitor, trendStates)
+            return (
+              <OverviewMonitorCard
+                key={monitor.id}
+                monitor={monitor}
+                protocol={protocolById.get(
+                  monitor.experimentSpecification.gatewayEndpoint.protocol,
+                ) ?? null}
+                trend={trendState.data}
+                loading={trendState.loading}
+                failed={trendState.failed}
+              />
+            )
+          })}
         </div>
       )}
     </section>

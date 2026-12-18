@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Line, LineChart, XAxis, YAxis } from 'recharts'
 
 import { ChartCard } from '@taicode/common-web/components'
@@ -11,6 +12,9 @@ import {
   ChartTooltipContent,
   chartAxisTick,
   useChartSeriesVisibility,
+  ToggleGroup,
+  ToggleGroupItem,
+  type ChartConfig,
 } from '@taicode/common-web/ui'
 
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
@@ -64,10 +68,75 @@ interface MonitorChartsProps {
   readonly detail: MonitorDetail
 }
 
+type PercentileStatistic = 'p50' | 'p95'
+
+const LATENCY_P50_SERIES = MONITOR_LATENCY_LOSS_SERIES.filter(
+  (series) => series.key !== 'gatewayLatencyP95Milliseconds',
+)
+const LATENCY_P95_SERIES = [
+  { key: 'gatewayLatencyP95Milliseconds' },
+] as const
+const SPEED_P50_SERIES = MONITOR_SPEED_LOSS_SERIES.filter(
+  (series) => !series.key.endsWith('P95Percent'),
+)
+const SPEED_P95_SERIES = MONITOR_SPEED_LOSS_SERIES.filter(
+  (series) => series.key.endsWith('P95Percent'),
+)
+
+function withoutPercentileSuffix(config: ChartConfig): ChartConfig {
+  return Object.fromEntries(
+    Object.entries(config).map(([key, value]) => [
+      key,
+      {
+        ...value,
+        label: typeof value.label === 'string'
+          ? value.label.replace(/ P(?:50|95)$/, '')
+          : value.label,
+      },
+    ]),
+  ) as ChartConfig
+}
+
+interface PercentileToggleProps {
+  readonly label: string
+  readonly value: PercentileStatistic
+  readonly onChange: (value: PercentileStatistic) => void
+}
+
+function PercentileToggle(props: PercentileToggleProps) {
+  return (
+    <ToggleGroup
+      type="single"
+      value={props.value}
+      spacing={0}
+      variant="outline"
+      size="sm"
+      aria-label={`${props.label}统计口径`}
+      onValueChange={(next) => {
+        if (next === 'p50' || next === 'p95') props.onChange(next)
+      }}
+    >
+      <ToggleGroupItem value="p50" aria-label={`${props.label} P50`}>P50</ToggleGroupItem>
+      <ToggleGroupItem value="p95" aria-label={`${props.label} P95`}>P95</ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
 export function MonitorCharts(props: MonitorChartsProps) {
   const { detail } = props
+  const [latencyStatistic, setLatencyStatistic] = useState<PercentileStatistic>('p50')
+  const [speedStatistic, setSpeedStatistic] = useState<PercentileStatistic>('p50')
   const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
-  const latencyChartConfig = monitorLatencyLossChartConfig(gatewayName)
+  const latencyChartConfig = withoutPercentileSuffix(
+    monitorLatencyLossChartConfig(gatewayName),
+  )
+  const speedChartConfig = withoutPercentileSuffix(MONITOR_SPEED_LOSS_CHART_CONFIG)
+  const latencySeries = latencyStatistic === 'p50'
+    ? LATENCY_P50_SERIES
+    : LATENCY_P95_SERIES
+  const speedSeries = speedStatistic === 'p50'
+    ? SPEED_P50_SERIES
+    : SPEED_P95_SERIES
   const latencyVisibility = useChartSeriesVisibility(
     MONITOR_LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
   )
@@ -111,30 +180,41 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const latencyChartLabel = describeVisibleChartSeries({
     title: '延迟损失图',
     scope,
-    series: MONITOR_LATENCY_LOSS_SERIES,
+    series: latencySeries,
     config: latencyChartConfig,
     isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
     title: '速度损失图',
     scope,
-    series: MONITOR_SPEED_LOSS_SERIES,
-    config: MONITOR_SPEED_LOSS_CHART_CONFIG,
+    series: speedSeries,
+    config: speedChartConfig,
     isVisible: speedVisibility.isVisible,
   })
+  const latencyDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示增加延迟，负值表示快于同批参照`
+  const speedDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示变慢，负值表示变快`
 
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <ChartCard
         title="延迟损失"
-        description={`最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示增加延迟，负值表示快于同批参照`}
+        description={(
+          <span title={latencyDescription}>最近 {detail.analysisWindowDays} 天</span>
+        )}
+        actions={(
+          <PercentileToggle
+            label="延迟损失"
+            value={latencyStatistic}
+            onChange={setLatencyStatistic}
+          />
+        )}
         bodyClassName="p-4"
       >
         {hasLatency ? (
           <ChartProvider config={latencyChartConfig}>
             <ChartLegendContent
               verticalAlign="top"
-              series={MONITOR_LATENCY_LOSS_SERIES}
+              series={latencySeries}
               hiddenKeys={latencyVisibility.hiddenKeys}
               onToggle={latencyVisibility.toggle}
             />
@@ -259,19 +339,28 @@ export function MonitorCharts(props: MonitorChartsProps) {
 
       <ChartCard
         title="速度损失"
-        description={`最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示变慢，负值表示变快`}
+        description={(
+          <span title={speedDescription}>最近 {detail.analysisWindowDays} 天</span>
+        )}
+        actions={(
+          <PercentileToggle
+            label="速度损失"
+            value={speedStatistic}
+            onChange={setSpeedStatistic}
+          />
+        )}
         bodyClassName="p-4"
       >
         {hasSpeed ? (
-          <ChartProvider config={MONITOR_SPEED_LOSS_CHART_CONFIG}>
+          <ChartProvider config={speedChartConfig}>
             <ChartLegendContent
               verticalAlign="top"
-              series={MONITOR_SPEED_LOSS_SERIES}
+              series={speedSeries}
               hiddenKeys={speedVisibility.hiddenKeys}
               onToggle={speedVisibility.toggle}
             />
             <ChartContainer
-              config={MONITOR_SPEED_LOSS_CHART_CONFIG}
+              config={speedChartConfig}
               className="aspect-auto h-[248px] w-full"
               role="img"
               aria-label={speedChartLabel}

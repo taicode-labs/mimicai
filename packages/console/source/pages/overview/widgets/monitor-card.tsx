@@ -28,18 +28,24 @@ import {
   formatSignedMilliseconds,
   formatSignedRatio,
 } from '@root/measurement'
+import { monitorState } from '@root/monitor-status'
 
 import {
   formatRelativeTime,
   formatTrendTime,
-  type GatewayMonitorGroup,
   type OverviewMonitorTrend,
 } from './monitor-overview-data'
+
+import type {
+  DatasetProtocol,
+  MonitorView,
+} from '@root/services/mimicai'
 
 type TrendBucket = OverviewMonitorTrend['buckets'][number]
 
 export interface OverviewMonitorCardProps {
-  readonly group: GatewayMonitorGroup
+  readonly monitor: MonitorView
+  readonly protocol: DatasetProtocol | null
   readonly trend: OverviewMonitorTrend | null
   readonly loading: boolean
   readonly failed: boolean
@@ -53,10 +59,6 @@ interface SparkProps {
 
 interface SpeedSparkProps extends SparkProps {
   readonly ariaLabel: string
-}
-
-interface ProtocolStripProps {
-  readonly group: GatewayMonitorGroup
 }
 
 interface MiniPlaceholderProps {
@@ -94,32 +96,6 @@ function speedValue(trend: OverviewMonitorTrend | null): string {
     ?? trend?.throughputSpeedLossAverage
     ?? null
   return formatSignedRatio(value)
-}
-
-function monitorTitle(group: GatewayMonitorGroup): string {
-  return group.monitorCount > 1
-    ? `${group.primary.name} 等 ${group.monitorCount} 个`
-    : group.primary.name
-}
-
-function ProtocolStrip(props: ProtocolStripProps) {
-  if (props.group.protocols.length === 0) return null
-  return (
-    <span className="flex shrink-0 items-center gap-1">
-      {props.group.protocols.slice(0, 4).map((protocol) => (
-        <ProtocolLogo
-          key={protocol.id}
-          iconKey={protocol.iconKey}
-          className="size-3.5"
-        />
-      ))}
-      {props.group.protocols.length > 4 ? (
-        <span className="text-ui-2xs text-muted-foreground">
-          +{props.group.protocols.length - 4}
-        </span>
-      ) : null}
-    </span>
-  )
 }
 
 function MiniPlaceholder(props: MiniPlaceholderProps) {
@@ -237,7 +213,9 @@ function LoadingOr(props: LoadingOrProps) {
 const SPEED_ARIA_LABEL = '近 7 天目标网关速度损失：生成速度损失与吞吐速度损失，正值表示速度下降'
 
 export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
-  const { group, trend } = props
+  const { monitor, protocol, trend } = props
+  const endpoint = monitor.experimentSpecification.gatewayEndpoint
+  const state = monitorState(monitor)
   const points = trend?.buckets ?? []
   return (
     <SurfaceCard
@@ -245,8 +223,8 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
       className="group min-w-0 transition-[border-color,box-shadow] duration-(--motion-fast) hover:border-(--cf-line-strong) hover:shadow-[0_2px_7px_rgb(0_0_0/0.07)]"
     >
       <RouterNavigationLink
-        to={`/monitors/${encodeURIComponent(group.primary.id)}`}
-        aria-label={`查看 ${group.gatewayName} 的监控详情`}
+        to={`/monitors/${encodeURIComponent(monitor.id)}`}
+        aria-label={`查看实时监控：${monitor.name}`}
         className="flex min-w-0 items-center gap-2 px-3 py-2 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span
@@ -255,11 +233,11 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
         >
           <RadioTowerIcon className="size-3" />
         </span>
-        <h3 className="min-w-0 flex-1 truncate text-ui-sm font-semibold text-foreground" title={monitorTitle(group)}>
-          {monitorTitle(group)}
+        <h3 className="min-w-0 flex-1 truncate text-ui-sm font-semibold text-foreground" title={monitor.name}>
+          {monitor.name}
         </h3>
-        <StatusText tone={group.state.tone} size="xs">
-          {group.state.label}
+        <StatusText tone={state.tone} size="xs">
+          {state.label}
         </StatusText>
       </RouterNavigationLink>
 
@@ -290,13 +268,21 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
       </div>
 
       <div className="flex min-w-0 items-center gap-1.5 border-t border-(--cf-line) px-3 py-1.5 text-ui-2xs text-muted-foreground">
-        <span className="min-w-0 truncate">{group.gatewayName}</span>
+        <span className="min-w-0 truncate" title={endpoint.gatewayName}>{endpoint.gatewayName}</span>
         <span aria-hidden="true">·</span>
-        <ProtocolStrip group={group} />
+        {protocol === null ? (
+          <span className="shrink-0" title={endpoint.protocol}>{endpoint.protocol}</span>
+        ) : (
+          <span className="shrink-0" title={protocol.title}>
+            <ProtocolLogo iconKey={protocol.iconKey} className="size-3.5" />
+          </span>
+        )}
         <span aria-hidden="true">·</span>
-        <span className="shrink-0">每 {formatDuration(group.primary.intervalMilliseconds)}</span>
+        <span className="shrink-0">每 {formatDuration(monitor.intervalMilliseconds)}</span>
         <span aria-hidden="true">·</span>
-        <span className="min-w-0 truncate">{formatRelativeTime(group.lastSampleTime)}</span>
+        <span className="min-w-0 truncate" title={monitor.lastSampleTime ?? '尚未采样'}>
+          {formatRelativeTime(monitor.lastSampleTime)}
+        </span>
       </div>
     </SurfaceCard>
   )
