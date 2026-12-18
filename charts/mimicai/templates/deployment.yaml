@@ -1,0 +1,208 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mimicai.fullname" . }}
+  labels:
+    {{- include "mimicai.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "mimicai.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mimicai.labels" . | nindent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "mimicai.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+      initContainers:
+        - name: wait-for-database
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+          command:
+            - node
+            - -e
+            - |
+              const net = require('node:net');
+              const databaseUrl = new URL(process.env.DATABASE_URL);
+              const target = {
+                host: databaseUrl.hostname,
+                port: Number(databaseUrl.port || 5432),
+              };
+              const deadline = Date.now() + 120000;
+              function probe() {
+                const socket = net.createConnection(target);
+                socket.setTimeout(2000);
+                socket.once('connect', () => {
+                  socket.destroy();
+                  process.exit(0);
+                });
+                let retryScheduled = false;
+                const retry = () => {
+                  socket.destroy();
+                  if (retryScheduled) return;
+                  retryScheduled = true;
+                  if (Date.now() >= deadline) {
+                    console.error(`Database ${target.host}:${target.port} is not reachable`);
+                    process.exit(1);
+                  }
+                  setTimeout(probe, 2000);
+                };
+                socket.once('error', retry);
+                socket.once('timeout', retry);
+              }
+              probe();
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mimicai.secretName" . }}
+                  key: database-url
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+      containers:
+        - name: mimicai
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            allowPrivilegeEscalation: false
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: ENV
+              value: production
+            - name: LOG_LEVEL
+              value: {{ .Values.mimicai.logLevel | quote }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mimicai.secretName" . }}
+                  key: database-url
+            - name: MIMICAI_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mimicai.secretName" . }}
+                  key: admin-token
+                  optional: true
+            - name: MIMICAI_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "mimicai.secretName" . }}
+                  key: encryption-key
+            - name: MIMICAI_DEFAULT_LATENCY_MILLISECONDS
+              value: {{ .Values.mimicai.defaultLatencyMilliseconds | quote }}
+            - name: MIMICAI_DEFAULT_GENERATION_SPEED
+              value: {{ .Values.mimicai.defaultGenerationSpeed | quote }}
+            - name: MIMICAI_ON_MISS
+              value: {{ .Values.mimicai.onMiss | quote }}
+            - name: MIMICAI_MATCH_THRESHOLD
+              value: {{ .Values.mimicai.matchThreshold | quote }}
+            - name: MIMICAI_MONITOR_RETENTION_DAYS
+              value: {{ .Values.mimicai.monitorRetentionDays | quote }}
+            - name: MIMICAI_DATA_DIR
+              value: /app/data
+            - name: MIMICAI_OFFICIAL_DATASET_URL
+              value: {{ .Values.mimicai.officialDatasetUrl | quote }}
+            - name: MIMICAI_STATE_DIR
+              value: /var/lib/mimicai
+            - name: MIMICAI_OBSERVATION_QUEUE_CAPACITY
+              value: {{ .Values.mimicai.observationQueueCapacity | quote }}
+            - name: MIMICAI_OBSERVATION_BATCH_SIZE
+              value: {{ .Values.mimicai.observationBatchSize | quote }}
+            - name: MIMICAI_OBSERVATION_FLUSH_INTERVAL_MILLISECONDS
+              value: {{ .Values.mimicai.observationFlushIntervalMilliseconds | quote }}
+            - name: MIMICAI_INSTRUMENT_SAMPLE_INTERVAL_MILLISECONDS
+              value: {{ .Values.mimicai.instrumentSampleIntervalMilliseconds | quote }}
+            - name: MIMICAI_INSTRUMENT_ROLE
+              value: {{ .Values.mimicai.instrumentRole | quote }}
+            - name: RUN_MIGRATIONS
+              value: {{ ternary "true" "false" .Values.mimicai.runMigrations | quote }}
+            {{- with .Values.mimicai.additionalEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: state
+              mountPath: /var/lib/mimicai
+      volumes:
+        - name: state
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "mimicai.stateClaimName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

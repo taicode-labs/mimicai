@@ -1,0 +1,21 @@
+MimicAI has been deployed to namespace {{ .Release.Namespace }}.
+
+{{- if .Values.ingress.enabled }}
+
+Ingress hosts:
+{{- range .Values.ingress.hosts }}
+  - http://{{ .host }}
+{{- end }}
+{{- else }}
+
+Reach the console with:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mimicai.fullname" . }} 8451:{{ .Values.service.port }}
+  open http://localhost:8451
+{{- end }}
+
+Check rollout status:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "mimicai.fullname" . }}
+
+Health endpoint:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mimicai.fullname" . }} 8451:{{ .Values.service.port }}
+  curl -fsS http://localhost:8451/health

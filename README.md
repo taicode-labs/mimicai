@@ -108,6 +108,35 @@ docker compose down
 
 上述命令只停止容器并保留数据。PostgreSQL 数据位于 `mimicai-postgres` volume，网关 API Key 加密密钥位于 `mimicai-state` volume；升级或迁移时必须同时保留两者。只有确认要清空全部数据时才执行 `docker compose down -v`。
 
+### 使用 Helm 部署到 Kubernetes
+
+仓库提供 [`charts/mimicai`](charts/mimicai) Helm Chart，默认同时部署 MimicAI 和 PostgreSQL，并通过一个 Service/Ingress 暴露统一入口。
+
+```bash
+helm upgrade --install mimicai ./charts/mimicai \
+  --namespace mimicai \
+  --create-namespace \
+  --set image.tag=<version> \
+  --set ingress.hosts[0].host=mimicai.example.com
+```
+
+不启用 Ingress 时可使用端口转发：
+
+```bash
+kubectl -n mimicai port-forward svc/mimicai 8451:8080
+curl -fsS http://localhost:8451/health
+```
+
+Chart 默认行为：
+
+- MimicAI 固定单实例，避免实时监控调度器重复执行；
+- PostgreSQL 与应用状态目录均使用持久卷；
+- 数据库密码和网关凭据加密密钥在首次安装时自动生成，升级时复用；
+- PVC 与自动生成的 Secret 带有保留策略，`helm uninstall` 不会删除数据；
+- 不使用内置 PostgreSQL 时，可关闭 `postgresql.enabled` 并配置 `postgresql.external.databaseUrl`。
+
+完整参数见 [`charts/mimicai/README.md`](charts/mimicai/README.md)。
+
 ## 统一入口
 
 | 地址 | 用途 |
@@ -431,6 +460,7 @@ data/                 官方测试数据仓库与索引
 docs/                 产品定位、架构与路线图
 scripts/              官方数据生成与索引校验
 .github/workflows     CI、镜像校验与发布工作流
+charts/mimicai        Kubernetes Helm Chart
 Dockerfile            多阶段统一生产镜像
 docker-compose.yml    本地与自托管运行编排
 ```

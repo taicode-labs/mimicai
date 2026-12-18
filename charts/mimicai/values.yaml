@@ -1,0 +1,123 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/taicode-labs/mimicai
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 1
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 2
+    memory: 2Gi
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: true
+  className: ""
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 32m
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+  hosts:
+    - host: mimicai.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 1Gi
+  keep: true
+  annotations: {}
+
+secrets:
+  existingSecret: ""
+  keep: true
+
+mimicai:
+  logLevel: info
+  adminToken: ""
+  encryptionKey: ""
+  defaultLatencyMilliseconds: 800
+  defaultGenerationSpeed: 40
+  onMiss: error
+  matchThreshold: "0.35"
+  monitorRetentionDays: 90
+  officialDatasetUrl: https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json
+  observationQueueCapacity: 10000
+  observationBatchSize: 100
+  observationFlushIntervalMilliseconds: 50
+  instrumentSampleIntervalMilliseconds: 1000
+  instrumentRole: combined
+  runMigrations: true
+  additionalEnv: []
+
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 17-alpine
+    pullPolicy: IfNotPresent
+  auth:
+    username: mimicai
+    database: mimicai
+    schema: mimicai
+    password: ""
+  service:
+    port: 5432
+  external:
+    databaseUrl: ""
+  persistence:
+    enabled: true
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi
+  podSecurityContext:
+    fsGroup: 70
+    fsGroupChangePolicy: OnRootMismatch
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    allowPrivilegeEscalation: false
+    seccompProfile:
+      type: RuntimeDefault
+    capabilities:
+      drop:
+        - ALL
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1
+      memory: 1Gi
