@@ -105,22 +105,88 @@ MimicAI 测试执行器
 
 探测不增加单独空接口。MimicAI 复用当前协议的标准路径、模型、鉴权方式与流式设置，通过 `x-mimicai-empty-task: 1` 识别探测请求并立即返回最小合法响应。每批正式请求发送前，会先并发执行经目标网关空任务探测与 MimicAI 自测探测，本批正式请求共享这组当下基线。
 
-## 快速开始
+## 安装与使用
 
-### Docker Compose
+### 环境要求
 
-需要 Docker 与 Docker Compose v2。在仓库根目录执行：
+- Docker Engine 24+ 与 Docker Compose v2；
+- 建议至少 2 vCPU、2 GB 可用内存；
+- 宿主机可访问 GitHub Container Registry、Docker Hub 与 PostgreSQL 镜像仓库；
+- 默认占用宿主机 `8451`（API、回放数据面）和 `8452`（控制台）端口。
+
+生产镜像由 GitHub Release 触发 `Release Image` 工作流构建，同时支持 `linux/amd64` 与 `linux/arm64`。普通用户不需要克隆源码或配置 Node.js。
+
+### 方式一：使用已发布镜像
+
+创建一个部署目录，并下载 Compose 与环境变量模板：
+
+```bash
+mkdir mimicai
+cd mimicai
+curl -fsSLO https://raw.githubusercontent.com/taicode-labs/mimicai/main/docker-compose.yml
+curl -fsSLO https://raw.githubusercontent.com/taicode-labs/mimicai/main/.env.example
+cp .env.example .env
+```
+
+编辑 `.env`，至少修改 PostgreSQL 密码，并把 `MIMICAI_IMAGE` 设置为 GitHub Release 中对应的版本：
+
+```dotenv
+MIMICAI_IMAGE=ghcr.io/taicode-labs/mimicai:0.0.1-beta.1
+POSTGRES_PASSWORD=replace-with-a-strong-password
+API_PORT=8451
+WEB_PORT=8452
+```
+
+拉取镜像并启动：
+
+```bash
+docker compose pull
+docker compose up -d --no-build
+docker compose ps
+```
+
+如果 GHCR 返回未授权，可先使用有 `read:packages` 权限的 GitHub token 登录：
+
+```bash
+echo "$GITHUB_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
+```
+
+### 方式二：从源码构建
+
+需要 Git、Docker 与 Docker Compose v2：
+
+```bash
+git clone git@github.com:taicode-labs/mimicai.git
+cd mimicai
+cp .env.example .env
+```
+
+把 `.env` 中的镜像名改为本地标签，然后构建启动：
+
+```dotenv
+MIMICAI_IMAGE=mimicai:local
+POSTGRES_PASSWORD=replace-with-a-strong-password
+```
 
 ```bash
 docker compose up -d --build
+docker compose ps
 ```
 
-Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。容器启动时先执行 Prisma migration，再幂等初始化：
+Docker Hub 不可达时，可以替换基础镜像：
 
-- 内置网关「MimicAI 内置」与全部已注册协议入口；
-- `openai-chat-completions-agent-cache` 自测数据集；
-- 内置任务「MimicAI 内置自测」，用于运行完整的 MimicAI 端到端自测。
-- 默认定时监控「MimicAI 自身监控」，每 60 秒持续采样内置链路并汇总延迟损失与速度损失。
+```bash
+NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine \
+POSTGRES_IMAGE=docker.m.daocloud.io/library/postgres:17-alpine \
+docker compose up -d --build
+```
+
+### 确认服务状态
+
+```bash
+curl -fsS http://localhost:8451/health
+docker compose logs -f mimicai
+```
 
 | 地址 | 用途 |
 | --- | --- |
@@ -129,43 +195,41 @@ Compose 会启动 PostgreSQL 和 MimicAI 统一镜像。容器启动时先执行
 | `http://localhost:8451/v1` | 模拟 AI 上游入口 |
 | `http://localhost:8451/health` | 健康检查 |
 
-启动后可直接在「实时监控」查看默认自身监控，或在「测试任务」运行 MimicAI 内置自测。其余官方测试数据需在「测试数据」页安装。
+容器启动时会先执行 Prisma migration，再幂等初始化内置网关、内置自测数据集、内置自测任务和「MimicAI 自身监控」。
 
-PostgreSQL 数据保存在 `mimicai-postgres` volume；自动生成的加密密钥保存在 `mimicai-state` volume。保留 `mimicai-state`，否则数据库中已加密的网关 API Key 将无法解密。
+### 首次使用
 
-常用维护命令：
+1. 打开 `http://localhost:8452`；
+2. 在「实时监控」查看默认自身监控，确认采样与趋势正常；
+3. 在「测试任务」运行「MimicAI 内置自测」，确认延迟损失与速度损失报告可以生成；
+4. 在「测试数据」安装需要的官方数据集；
+5. 准备测试自己的网关时，按 [接入目标网关](#接入目标网关) 把网关上游指向 MimicAI，再登记网关和协议入口。
+
+### 升级版本
+
+修改 `.env` 中的 `MIMICAI_IMAGE` 为新的 Release 版本，然后执行：
 
 ```bash
-docker compose ps
+docker compose pull mimicai
+docker compose up -d --no-build
 docker compose logs -f mimicai
+```
+
+`RUN_MIGRATIONS=true` 时，新容器启动会自动执行数据库迁移。升级不要删除 `mimicai-postgres` 与 `mimicai-state` volume。
+
+### 停止与数据保留
+
+```bash
 docker compose down
 ```
 
-如果 Docker Hub 不可达，可以替换基础镜像：
+该命令停止容器但保留数据。PostgreSQL 数据位于 `mimicai-postgres` volume，网关 API Key 加密密钥位于 `mimicai-state` volume；必须同时保留两者，否则历史数据和已加密凭据将不可恢复。
+
+只有确认要清空全部数据时才执行：
 
 ```bash
-NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine \
-POSTGRES_IMAGE=docker.m.daocloud.io/library/postgres:17-alpine \
-docker compose up -d --build
+docker compose down -v
 ```
-
-### 已发布镜像
-
-发布 GitHub Release 后会触发 `Release Image` 工作流，构建并推送 `linux/amd64`、`linux/arm64` 镜像到 GHCR。也可以在 Actions 中手动运行 `Release Image` 并填写版本号：
-
-```text
-ghcr.io/taicode-labs/mimicai:<version>
-```
-
-例如使用 `0.0.1-beta.1`：
-
-```bash
-export MIMICAI_IMAGE=ghcr.io/taicode-labs/mimicai:0.0.1-beta.1
-docker compose pull mimicai
-docker compose up -d --no-build
-```
-
-镜像不内置数据库，仍需要外部 PostgreSQL。Compose 是最推荐的运行方式。
 
 ## 配置
 
