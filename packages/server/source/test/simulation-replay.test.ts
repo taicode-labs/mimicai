@@ -236,7 +236,7 @@ describe('planned replay data plane', () => {
     expect(testApp.services.replay.planStatus('plan-expired')?.state).toBe('expired')
   })
 
-  it('ignores legacy query controls and serves unplanned requests from the built-in unknown gateway', async () => {
+  it('ignores legacy query controls and serves the protocol default response', async () => {
     const response = await fetch(
       `${baseUrl}${REQUEST_PATH}?dataset_name=${DATASET_NAME}&latency_milliseconds=1&generation_speed=1000`,
       {

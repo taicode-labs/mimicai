@@ -1,8 +1,8 @@
 import {
   applyProtocolPlanReference,
+  buildDefaultResponse,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
-  buildSyntheticResponse,
   buildTaskRequest,
   extractProtocolPlanReference,
   getBuiltinProtocol,
@@ -195,7 +195,7 @@ describe('protocol registry', () => {
     }
   })
 
-  it('synthesizes a legal response and usage for every built-in protocol', () => {
+  it('builds a legal default response and usage for every built-in protocol', () => {
     const cases = [
       {
         protocol: 'openai-chat-completions',
@@ -220,7 +220,7 @@ describe('protocol registry', () => {
     ] as const
 
     for (const item of cases) {
-      const response = buildSyntheticResponse(item.protocol, {
+      const response = buildDefaultResponse(item.protocol, {
         path: item.path,
         body: item.body,
         headers: { accept: 'text/event-stream' },

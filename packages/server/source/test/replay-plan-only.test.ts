@@ -1,7 +1,6 @@
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { createReplayService } from '@modules/replay/service'
 import { applyProtocolPlanReference } from '@root/protocols'
-import type { Database } from '@root/stores/database'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {
@@ -16,51 +15,16 @@ const HEADERS = {
 }
 
 function replayService() {
-  const db = {
-    monitor: {
-      async findUnique() {
-        return {
-          experimentSpecification: {
-            digest: 'a'.repeat(64),
-            gatewayEndpointId: 'unknown-endpoint',
-            datasetRevisionId: null,
-            datasetRevision: null,
-            requestConfiguration: {
-              model: 'mimicai-default',
-              prompt: 'unknown gateway fallback',
-              streaming: true,
-            },
-            executionConfiguration: {
-              concurrency: 1,
-              turbo: false,
-              requestsPerStage: 1,
-              timeoutMilliseconds: 120_000,
-              connectionMode: 'shared-agent',
-            },
-            measurementConfiguration: {
-              timingPresetId: 'preset-fast',
-              timingPresetName: 'fast',
-              expectedLatencyMilliseconds: 300,
-              expectedLatencyJitter: 0,
-              expectedGenerationSpeed: 80,
-              expectedGenerationSpeedJitter: 0,
-              startupComparisonGroupCount: 0,
-            },
-          },
-        }
-      },
-    },
-  } as unknown as Database
   const datasets = {
     match() {
-      throw new Error('default synthetic replay must not consult datasets')
+      throw new Error('protocol default response must not consult datasets')
     },
   } as unknown as DatasetRevisionService
-  return createReplayService({ onMiss: 'error', matchThreshold: 0.8 }, datasets, db)
+  return createReplayService({ onMiss: 'error', matchThreshold: 0.8 }, datasets)
 }
 
-describe('plan-only replay data plane', () => {
-  it('serves an unplanned request from the built-in unknown gateway monitor', async () => {
+describe('protocol default responses', () => {
+  it('serves an unplanned request without consulting task or monitor configuration', async () => {
     const service = replayService()
     const result = await service.begin({
       method: 'POST',
@@ -81,7 +45,7 @@ describe('plan-only replay data plane', () => {
     expect(stream).toContain('mimicai ')
     expect(stream).toContain('synthetic ')
     expect(stream).toContain('output')
-    expect(result.plan.events.at(-1)?.elapsedMilliseconds).toBe(400)
+    expect(result.plan.events.at(-1)?.elapsedMilliseconds).toBeLessThanOrEqual(1)
     expect(service.planStatus(result.simulationPlanId)).toMatchObject({
       state: 'claimed',
       failureCode: null,
@@ -146,6 +110,45 @@ describe('plan-only replay data plane', () => {
     }
   })
 
+  it('accepts parameter-free requests for every registered protocol', async () => {
+    const cases = [
+      {
+        protocol: 'openai-chat-completions',
+        path: '/v1/chat/completions',
+      },
+      {
+        protocol: 'openai-responses',
+        path: '/v1/responses',
+      },
+      {
+        protocol: 'anthropic-messages',
+        path: '/v1/messages',
+      },
+      {
+        protocol: 'google-gemini',
+        path: '/v1beta/models/default-model:generateContent',
+      },
+    ] as const
+
+    for (const item of cases) {
+      const service = replayService()
+      const result = await service.begin({
+        method: 'POST',
+        path: item.path,
+        body: {},
+        headers: { 'content-type': 'application/json' },
+      })
+
+      expect(result).toMatchObject({
+        succeeded: true,
+        protocol: item.protocol,
+        source: 'synthetic',
+        streaming: false,
+        calibrated: true,
+      })
+    }
+  })
+
   it('ignores legacy request-body markers when no plan reference is present', async () => {
     const service = replayService()
     const result = await service.begin({
@@ -170,7 +173,7 @@ describe('plan-only replay data plane', () => {
     expect(stream).toContain('output')
   })
 
-  it('rejects a forged plan reference instead of falling back to the default monitor', async () => {
+  it('rejects a forged plan reference instead of falling back to a protocol default response', async () => {
     const service = replayService()
     const request = applyProtocolPlanReference('openai-chat-completions', {
       path: '/v1/chat/completions',

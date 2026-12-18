@@ -322,7 +322,7 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     ])
   },
 
-  buildSyntheticResponse(input) {
+  buildDefaultResponse(input) {
     const model = responseModel(input)
     const request = inspectRequest(input)
     const usage = syntheticUsage(request.text)

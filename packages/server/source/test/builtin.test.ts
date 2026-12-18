@@ -83,24 +83,6 @@ describe('built-in self-test', () => {
         expect.objectContaining({ protocol: 'openai-chat-completions', baseUrl: upstreamUrl }),
       ]),
     })
-    const unknownGateway = gateways.json<{
-      data: {
-        list: Array<{
-          id: string
-          name: string
-          builtIn: boolean
-          endpoints: Array<{ protocol: string; baseUrl: string }>
-        }>
-      }
-    }>().data.list.find((gateway) => gateway.id === 'unknown-gateway')
-    expect(unknownGateway).toMatchObject({
-      name: '未知网关',
-      builtIn: true,
-      endpoints: expect.arrayContaining([
-        expect.objectContaining({ protocol: 'openai-chat-completions', baseUrl: upstreamUrl }),
-      ]),
-    })
-
     const revisions = await testApp.app.inject({
       method: 'POST',
       url: '/dataset/revision/list',
@@ -230,53 +212,6 @@ describe('built-in self-test', () => {
       intervalMilliseconds: 60_000,
       endTime: null,
     })
-    const unknownMonitor = monitors.json<{
-      data: {
-        list: Array<{
-          id: string
-          name: string
-          builtIn: boolean
-          enabled: boolean
-          intervalMilliseconds: number
-          experimentSpecification: {
-            gatewayEndpoint: { gatewayId: string; protocol: string }
-            datasetRevision: unknown | null
-            requestConfiguration: { model: string; prompt: string | null; streaming: boolean }
-            measurementConfiguration: { timingPresetName: string | null; startupComparisonGroupCount: number }
-          }
-        }>
-      }
-    }>().data.list.find((monitor) => monitor.id === 'unknown-gateway-monitor')
-    expect(unknownMonitor).toMatchObject({
-      name: '未知网关',
-      builtIn: true,
-      enabled: true,
-      intervalMilliseconds: 60_000,
-      experimentSpecification: {
-        gatewayEndpoint: {
-          gatewayId: 'unknown-gateway',
-          protocol: 'openai-chat-completions',
-        },
-        datasetRevision: null,
-        requestConfiguration: {
-          model: 'mimicai-default',
-          prompt: 'unknown gateway fallback',
-          streaming: true,
-        },
-        measurementConfiguration: {
-          timingPresetName: 'fast',
-          startupComparisonGroupCount: 0,
-        },
-      },
-    })
-    const unknownSchedule = await testApp.stores.database.monitorScheduleInterval.findFirst({
-      where: { monitorId: 'unknown-gateway-monitor', endTime: null },
-    })
-    expect(unknownSchedule).toMatchObject({
-      intervalMilliseconds: 60_000,
-      endTime: null,
-    })
-
     const updateTask = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/update/self-test',
@@ -309,7 +244,7 @@ describe('built-in self-test', () => {
 
     const updateMonitor = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/update/unknown-gateway-monitor',
+      url: '/test/monitor/update/self-monitor',
       payload: { name: 'changed' },
     })
     expect(updateMonitor.statusCode).toBe(400)
@@ -317,7 +252,7 @@ describe('built-in self-test', () => {
 
     const deleteMonitor = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/delete/unknown-gateway-monitor',
+      url: '/test/monitor/delete/self-monitor',
     })
     expect(deleteMonitor.statusCode).toBe(400)
     expect(deleteMonitor.body).toContain('BUILT_IN_MONITOR_READ_ONLY')

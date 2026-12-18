@@ -144,7 +144,7 @@ describe('planned protocol baseline probe', () => {
     expect(removed.statusCode).toBe(404)
   })
 
-  it('does not let an unplanned empty-task marker override the default monitor response', async () => {
+  it('does not let an unplanned empty-task marker override the protocol default response', async () => {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/v1/chat/completions',

@@ -97,9 +97,9 @@ export interface EmptyTaskResponse {
   readonly body: string
 }
 
-export type SyntheticResponseInput = EmptyTaskInput
+export type DefaultResponseInput = EmptyTaskInput
 
-export interface SyntheticResponse {
+export interface DefaultResponse {
   readonly status: number
   readonly body?: unknown
   readonly stream?: readonly SseEvent[]
@@ -175,7 +175,7 @@ export interface ProtocolAdapter {
   buildTaskRequest(input: TaskRequestInput): TaskRequest
   buildEmptyTaskRequest(input: EmptyTaskRequestInput): EmptyTaskRequest
   buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
-  buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
+  buildDefaultResponse(input: DefaultResponseInput): DefaultResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
   readonly planReference: ProtocolPlanReferenceCarrier
 }

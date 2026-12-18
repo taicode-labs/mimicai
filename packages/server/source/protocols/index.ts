@@ -6,6 +6,8 @@ import { openaiChatCompletionsAdapter } from './definitions/openai-chat-completi
 import { openaiResponsesAdapter } from './definitions/openai-responses'
 import { normalizePathname } from './shared'
 import type {
+  DefaultResponse,
+  DefaultResponseInput,
   EmptyTaskInput,
   EmptyTaskRequest,
   EmptyTaskRequestInput,
@@ -18,8 +20,6 @@ import type {
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolView,
-  SyntheticResponse,
-  SyntheticResponseInput,
   TaskRequest,
   TaskRequestInput,
 } from './types'
@@ -29,6 +29,8 @@ export {
   SYNTHETIC_OUTPUT_TEXT,
 } from './shared'
 export type {
+  DefaultResponse,
+  DefaultResponseInput,
   EmptyTaskInput,
   EmptyTaskRequest,
   EmptyTaskRequestInput,
@@ -44,8 +46,6 @@ export type {
   ProtocolResponseInput,
   ProtocolSseResponseInput,
   ProtocolView,
-  SyntheticResponse,
-  SyntheticResponseInput,
   TaskRequest,
   TaskRequestInput,
 } from './types'
@@ -139,8 +139,8 @@ export function buildEmptyTaskResponse(protocolId: string, input: EmptyTaskInput
   return requireProtocolAdapter(protocolId).buildEmptyTaskResponse(input)
 }
 
-export function buildSyntheticResponse(protocolId: string, input: SyntheticResponseInput): SyntheticResponse {
-  return requireProtocolAdapter(protocolId).buildSyntheticResponse(input)
+export function buildDefaultResponse(protocolId: string, input: DefaultResponseInput): DefaultResponse {
+  return requireProtocolAdapter(protocolId).buildDefaultResponse(input)
 }
 
 export function buildTaskRequest(protocolId: string, input: TaskRequestInput): TaskRequest {

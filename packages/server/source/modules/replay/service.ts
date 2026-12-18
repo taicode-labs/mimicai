@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
+import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
 import { resolveTiming } from '@helpers/timing'
 import type { SimulationTiming, TimingResolution, Usage } from '@helpers/types'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
-import { ExperimentSpecificationDefinitionSchema } from '@modules/experiment/schema'
 import type {
   SimulationPlan,
   SimulationPlanRegistry,
@@ -20,9 +20,6 @@ import {
   getProtocolAdapter,
   inferProtocolFromPath,
 } from '@root/protocols'
-import type { Database } from '@root/stores/database'
-import { databaseStore } from '@root/stores/database'
-import { BUILTIN_UNKNOWN_MONITOR_ID } from '@root/stores/database/seeds/builtin-monitors'
 import { defineService } from '@taicode/common-server'
 
 import type { ReplayPlan, ReplayPlanPayload } from './plan'
@@ -162,13 +159,18 @@ interface CompletePlanInput {
   readonly failureCode?: string
 }
 
-interface DefaultReplayConfiguration {
-  readonly specificationDigest: string
-  readonly source: SimulationSource
-  readonly datasetName: string | null
-  readonly datasetRevisionId: string | null
-  readonly timing: SimulationTiming
+const PROTOCOL_DEFAULT_RESPONSE_TIMING: SimulationTiming = {
+  latencyMilliseconds: 0,
+  generationSpeed: 10_000,
+  latencyJitter: 0,
+  generationSpeedJitter: 0,
 }
+
+const PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST = digestJson({
+  kind: 'protocolDefaultResponse',
+  schemaVersion: 1,
+  timing: PROTOCOL_DEFAULT_RESPONSE_TIMING,
+})
 
 function errorBody(code: string, message: string): string {
   return JSON.stringify({
@@ -261,45 +263,9 @@ function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<Repla
   }
 }
 
-export function createReplayService(runtime: ReplayServiceRuntime, datasets: DatasetRevisionService, db: Database) {
+export function createReplayService(runtime: ReplayServiceRuntime, datasets: DatasetRevisionService) {
   const cursors = new Map<string, number>()
   const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
-
-  async function defaultReplayConfiguration(): Promise<DefaultReplayConfiguration | null> {
-    const row = await db.monitor.findUnique({
-      where: { id: BUILTIN_UNKNOWN_MONITOR_ID },
-      include: {
-        experimentSpecification: {
-          include: {
-            datasetRevision: {
-              include: { dataset: true },
-            },
-          },
-        },
-      },
-    })
-    if (row === null) return null
-    const specification = row.experimentSpecification
-    const definition = ExperimentSpecificationDefinitionSchema.parse({
-      gatewayEndpointId: specification.gatewayEndpointId,
-      datasetRevisionId: specification.datasetRevisionId,
-      requestConfiguration: specification.requestConfiguration,
-      executionConfiguration: specification.executionConfiguration,
-      measurementConfiguration: specification.measurementConfiguration,
-    })
-    return {
-      specificationDigest: specification.digest,
-      source: definition.datasetRevisionId === null ? 'synthetic' : 'datasetRevision',
-      datasetName: specification.datasetRevision?.dataset.name ?? null,
-      datasetRevisionId: definition.datasetRevisionId,
-      timing: {
-        latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,
-        generationSpeed: definition.measurementConfiguration.expectedGenerationSpeed,
-        latencyJitter: definition.measurementConfiguration.expectedLatencyJitter,
-        generationSpeedJitter: definition.measurementConfiguration.expectedGenerationSpeedJitter,
-      },
-    }
-  }
 
   async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
     const adapter = getProtocolAdapter(options.protocol)
@@ -367,7 +333,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     }
 
     if (options.source === 'synthetic') {
-      const reply = adapter.buildSyntheticResponse(request)
+      const reply = adapter.buildDefaultResponse(request)
       const replyObservation = adapter.parseResponse({
         streaming: reply.stream !== undefined,
         ...(reply.body === undefined ? {} : { body: reply.body }),
@@ -589,34 +555,21 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
     }
     const reference = adapter.planReference.extract(rawRequest)
     if (reference === null) {
-      const fallback = await defaultReplayConfiguration()
-      if (fallback === null) {
-        return failure({
-          requestId: randomUUID(),
-          path: input.path,
-          protocol: protocol.id,
-          status: 503,
-          code: 'DEFAULT_REPLAY_UNAVAILABLE',
-          message: '内置“未知网关”监控尚未初始化，无法处理未绑定任务的请求',
-          model: adapter.inspectRequest(rawRequest).model,
-          streaming: adapter.inspectRequest(rawRequest).streaming,
-        })
-      }
       const planId = randomUUID()
       const prepared = await prepare({
         planId,
         protocol: protocol.id,
-        specificationDigest: fallback.specificationDigest,
-        seed: `unknown-gateway:${planId}`,
+        specificationDigest: PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST,
+        seed: `protocol-default-response:${planId}`,
         method: input.method,
         path: input.path,
         body: input.body,
         requestDigest: requestDigest(input.body),
         headers: input.headers,
-        source: fallback.source,
-        datasetName: fallback.datasetName,
-        datasetRevisionId: fallback.datasetRevisionId,
-        timing: fallback.timing,
+        source: 'synthetic',
+        datasetName: null,
+        datasetRevisionId: null,
+        timing: PROTOCOL_DEFAULT_RESPONSE_TIMING,
       })
       if (!prepared.succeeded) {
         return failure({
@@ -701,10 +654,9 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
 
 export const replayService = defineService({
   name: 'replay',
-  uses: [runtimeConfig, datasetRevisionService, databaseStore] as const,
+  uses: [runtimeConfig, datasetRevisionService] as const,
   create: (ctx) => createReplayService(
     ctx.configs.runtime,
     ctx.services.datasetRevision,
-    ctx.stores.database,
   ),
 })

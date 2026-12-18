@@ -338,7 +338,7 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     return sseResponse([{ data: JSON.stringify(body) }])
   },
 
-  buildSyntheticResponse(input) {
+  buildDefaultResponse(input) {
     const model = responseModelFor(input)
     const request = inspectRequest(input)
     const usage = syntheticUsage(request.text)

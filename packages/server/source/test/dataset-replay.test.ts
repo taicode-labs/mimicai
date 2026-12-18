@@ -137,7 +137,7 @@ describe('dataset revision import and planned replay', () => {
     expect(Date.now() - started).toBeGreaterThanOrEqual(60)
   })
 
-  it('routes unplanned requests through the built-in unknown gateway without honoring query controls', async () => {
+  it('serves protocol default responses without honoring query controls', async () => {
     const response = await fetch(
       `${baseUrl}/v1/chat/completions?dataset_name=replay-test&protocol=anthropic-messages&latency_milliseconds=1`,
       {
@@ -154,7 +154,7 @@ describe('dataset revision import and planned replay', () => {
     expect(text).not.toContain('pong')
   })
 
-  it('routes legacy control markers through the default monitor instead of treating them as an execution mode', async () => {
+  it('routes legacy control markers through the protocol default response instead of treating them as an execution mode', async () => {
     const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
