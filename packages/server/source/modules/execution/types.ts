@@ -4,6 +4,7 @@ import type {
   SimulationPlan,
   SimulationPlanStatus,
   SimulationPlanTiming,
+  SimulationSource,
 } from '@modules/simulation'
 
 export type ObservationPhase = 'formal' | 'monitor'
@@ -46,7 +47,6 @@ export interface ExecutionTarget {
 
 export interface PrepareExecutionPlanInput {
   readonly planId: string
-  readonly taskId: string
   readonly protocol: string
   readonly specificationDigest: string
   readonly seed: string
@@ -55,8 +55,7 @@ export interface PrepareExecutionPlanInput {
   readonly body: unknown
   readonly requestDigest: string
   readonly headers: Record<string, string>
-  readonly query: Record<string, string | undefined>
-  readonly source: 'datasetRevision' | 'synthetic'
+  readonly source: SimulationSource
   readonly datasetName: string | null
   readonly datasetRevisionId: string | null
   readonly timing: SimulationTiming
@@ -69,7 +68,7 @@ export type PrepareExecutionPlanResult =
       readonly plan: SimulationPlan<unknown>
       readonly planId: string
       readonly protocol: string
-      readonly source: 'datasetRevision' | 'synthetic'
+      readonly source: SimulationSource
       readonly streaming: boolean
       readonly timing: SimulationPlanTiming
       readonly expiresTimeMilliseconds: number
@@ -89,7 +88,7 @@ export interface ExecutionPlanCoordinator {
 export interface ExecutedSimulationPlan {
   readonly id: string
   readonly protocol: string
-  readonly source: 'datasetRevision' | 'synthetic'
+  readonly source: SimulationSource
   readonly streaming: boolean
   readonly timing: SimulationPlanTiming
   readonly expiresTimeMilliseconds: number

@@ -3,7 +3,7 @@ import type { SseEvent } from '@helpers/types'
 
 import {
   fallbackPrompt,
-  geminiLabelsRequestControlCarrier,
+  geminiLabelsPlanReferenceCarrier,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -376,5 +376,5 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     return headers
   },
 
-  requestControl: geminiLabelsRequestControlCarrier(),
+  planReference: geminiLabelsPlanReferenceCarrier(),
 }

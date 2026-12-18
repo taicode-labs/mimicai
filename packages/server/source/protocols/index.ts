@@ -10,11 +10,11 @@ import type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
-  MimicaiRequestControl,
+  MimicaiPlanReference,
   ProtocolAdapter,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolRequestControlRequest,
+  ProtocolPlanReferenceRequest,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolView,
@@ -33,14 +33,13 @@ export type {
   EmptyTaskRequest,
   EmptyTaskRequestInput,
   EmptyTaskResponse,
-  MimicaiRequestControl,
-  MimicaiRequestKind,
+  MimicaiPlanReference,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolHeaderInput,
   ProtocolPathInput,
-  ProtocolRequestControlCarrier,
-  ProtocolRequestControlRequest,
+  ProtocolPlanReferenceCarrier,
+  ProtocolPlanReferenceRequest,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -152,31 +151,20 @@ export function buildProtocolHeaders(protocolId: string, input: ProtocolHeaderIn
   return requireProtocolAdapter(protocolId).buildRequestHeaders(input)
 }
 
-function normalizedControl(control: MimicaiRequestControl): MimicaiRequestControl {
-  const taskId = control.taskId.trim()
-  if (taskId === '') throw new RangeError('任务 ID 不能为空')
-  const planId = control.planId === null ? null : control.planId.trim()
-  if (control.requestKind === 'formal' && (planId === null || planId === '')) {
-    throw new RangeError('正式请求必须携带模拟计划 ID')
-  }
-  if (control.requestKind !== 'formal' && planId !== null) {
-    throw new RangeError('非正式请求不能携带模拟计划 ID')
-  }
-  return {
-    taskId,
-    planId: planId === '' ? null : planId,
-    requestKind: control.requestKind,
-  }
+function normalizedReference(reference: MimicaiPlanReference): MimicaiPlanReference {
+  const planId = reference.planId.trim()
+  if (planId === '') throw new RangeError('模拟计划 ID 不能为空')
+  return { planId }
 }
 
-export function applyProtocolRequestControl(protocolId: string, input: ProtocolRequestControlRequest, control: MimicaiRequestControl): ProtocolRequestControlRequest {
-  return requireProtocolAdapter(protocolId).requestControl.apply(input, normalizedControl(control))
+export function applyProtocolPlanReference(protocolId: string, input: ProtocolPlanReferenceRequest, reference: MimicaiPlanReference): ProtocolPlanReferenceRequest {
+  return requireProtocolAdapter(protocolId).planReference.apply(input, normalizedReference(reference))
 }
 
-export function extractProtocolRequestControl(protocolId: string, input: ProtocolRequestInput): MimicaiRequestControl | null {
-  return requireProtocolAdapter(protocolId).requestControl.extract(input)
+export function extractProtocolPlanReference(protocolId: string, input: ProtocolRequestInput): MimicaiPlanReference | null {
+  return requireProtocolAdapter(protocolId).planReference.extract(input)
 }
 
-export function stripProtocolRequestControl(protocolId: string, input: ProtocolRequestInput): ProtocolRequestInput {
-  return requireProtocolAdapter(protocolId).requestControl.strip(input)
+export function stripProtocolPlanReference(protocolId: string, input: ProtocolRequestInput): ProtocolRequestInput {
+  return requireProtocolAdapter(protocolId).planReference.strip(input)
 }

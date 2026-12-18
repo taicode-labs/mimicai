@@ -220,6 +220,7 @@ function toView(row: MonitorRow): MonitorView {
   return {
     id: row.id,
     name: row.name,
+    builtIn: row.builtIn,
     description: row.description,
     intervalMilliseconds: row.intervalMilliseconds,
     windowDays: row.windowDays,
@@ -674,6 +675,13 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function updateMonitor(body: UpdateMonitorInput): Promise<MonitorView> {
     const existing = await requireMonitor(body.monitorId)
+    if (existing.builtIn) {
+      throw new UserError(
+        'BUILT_IN_MONITOR_READ_ONLY',
+        { monitorId: existing.id },
+        '内置实时监控不可修改',
+      )
+    }
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
     const current = existing.experimentSpecification
     const currentDefinition = experiments.definitionOf(current)
@@ -746,6 +754,13 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function removeMonitor(monitorId: string): Promise<boolean> {
     const monitor = await requireMonitor(monitorId)
+    if (monitor.builtIn) {
+      throw new UserError(
+        'BUILT_IN_MONITOR_READ_ONLY',
+        { monitorId: monitor.id },
+        '内置实时监控不可删除',
+      )
+    }
     const controller = controllers.get(monitorId)
     controller?.abort()
     await db.$transaction(async (tx) => {
@@ -1068,6 +1083,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               probeEndpoint: 'gateway',
               signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
             executeProbeRequest({
@@ -1081,6 +1097,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               probeEndpoint: 'mimicai',
               signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
           ])
@@ -1140,6 +1157,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           probeEndpoint: 'gateway',
           signal,
           dispatcher,
+          planCoordinator,
           clock,
         }),
         executeProbeRequest({
@@ -1153,6 +1171,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           probeEndpoint: 'mimicai',
           signal,
           dispatcher,
+          planCoordinator,
           clock,
         }),
       ])

@@ -1,6 +1,8 @@
 import { UserError } from '@errors'
-import { formatSseEvents } from '@helpers/sse'
+import { formatSseEvents, parseSseText } from '@helpers/sse'
 import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@helpers/types'
+import type { SimulationSource } from '@modules/simulation'
+import type { EmptyTaskResponse } from '@root/protocols'
 import { requireProtocolAdapter } from '@root/protocols'
 
 export interface PlannedEvent {
@@ -14,7 +16,7 @@ export interface ReplayPlan {
   readonly headers: Record<string, string>
   readonly events: readonly PlannedEvent[]
   readonly body?: string
-  readonly source: 'datasetRevision' | 'synthetic'
+  readonly source: SimulationSource
 }
 
 export interface ReplayPlanPayload extends ReplayPlan {
@@ -37,6 +39,12 @@ export type ReplayPlanSource =
       readonly body?: unknown
       readonly stream?: readonly SseEvent[]
       readonly usage: Usage
+    }
+  | {
+      readonly kind: 'emptyTask'
+      readonly protocol: string
+      readonly streaming: boolean
+      readonly response: EmptyTaskResponse
     }
 
 export interface PlanInput {
@@ -129,6 +137,29 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
 
 export function buildReplayPlan(input: PlanInput): ReplayPlan {
   const { source, timing } = input
+  if (source.kind === 'emptyTask') {
+    if (source.streaming) {
+      return {
+        mode: 'sse',
+        status: source.response.status,
+        headers: { ...source.response.headers },
+        events: parseSseText(source.response.body).map((event) => ({
+          elapsedMilliseconds: 0,
+          frame: formatSseEvents(event),
+        })),
+        source: source.kind,
+      }
+    }
+    return {
+      mode: 'json',
+      status: source.response.status,
+      headers: { ...source.response.headers },
+      events: [{ elapsedMilliseconds: 0, frame: '' }],
+      body: source.response.body,
+      source: source.kind,
+    }
+  }
+
   const entry = source.kind === 'datasetRevision' ? source.entry : null
   const protocol = source.kind === 'datasetRevision' ? source.entry.protocol : source.protocol
   const adapter = requireProtocolAdapter(protocol)

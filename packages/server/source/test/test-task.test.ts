@@ -1,7 +1,12 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { extractProtocolRequestControl, inferProtocolFromPath } from '@root/protocols'
+import {
+  extractProtocolPlanReference,
+  inferProtocolFromPath,
+  inspectProtocolRequest,
+  stripProtocolPlanReference,
+} from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -204,14 +209,24 @@ function startTargetServer(upstreamUrl: string): Promise<{
     }
     const path = (request.url ?? '').split('?')[0]!
     const protocol = inferProtocolFromPath(path)
-    const control = protocol === null
+    const planReference = protocol === null
       ? null
-      : extractProtocolRequestControl(protocol.id, {
+      : extractProtocolPlanReference(protocol.id, {
           path,
           body,
           headers: request.headers,
         })
-    const emptyTask = control?.requestKind === 'empty-task'
+    const semanticRequest = protocol === null
+      ? null
+      : stripProtocolPlanReference(protocol.id, {
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = planReference !== null
+      && protocol !== null
+      && semanticRequest !== null
+      && inspectProtocolRequest(protocol.id, semanticRequest).lastUserText === 'ping'
     requests.push({
       method: request.method ?? '',
       url: request.url ?? '',

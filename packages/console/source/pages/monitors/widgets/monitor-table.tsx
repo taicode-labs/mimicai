@@ -165,9 +165,14 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
     <article className="min-w-0 space-y-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
-            {monitor.name}
-          </h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <h3 className="min-w-0 break-words text-ui-sm font-semibold text-foreground">
+              {monitor.name}
+            </h3>
+            {monitor.builtIn ? (
+              <span className="text-ui-2xs text-muted-foreground">系统内置</span>
+            ) : null}
+          </div>
           <p className="mt-0.5 text-ui-2xs text-muted-foreground">
             每 {formatDuration(monitor.intervalMilliseconds)}
             {' · '}
@@ -177,7 +182,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
         <div className="flex shrink-0 items-center gap-1.5">
           <Switch
             checked={monitor.enabled}
-            disabled={busy}
+            disabled={busy || monitor.builtIn}
             aria-label={`${monitor.enabled ? '停用' : '启用'}监控 ${monitor.name}`}
             onCheckedChange={(checked) => props.onToggle(monitor, checked === true)}
           />
@@ -235,19 +240,23 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
               disabled: samplingId === monitor.id,
               onClick: () => props.onSample(monitor),
             },
-            {
-              key: 'edit',
-              icon: <PencilIcon />,
-              label: '编辑',
-              onClick: () => props.onEdit(monitor),
-            },
-            {
-              key: 'delete',
-              icon: <Trash2Icon />,
-              label: '删除',
-              tone: 'danger',
-              onClick: () => props.onDelete(monitor),
-            },
+            ...(monitor.builtIn
+              ? []
+              : [
+                  {
+                    key: 'edit',
+                    icon: <PencilIcon />,
+                    label: '编辑',
+                    onClick: () => props.onEdit(monitor),
+                  },
+                  {
+                    key: 'delete',
+                    icon: <Trash2Icon />,
+                    label: '删除',
+                    tone: 'danger' as const,
+                    onClick: () => props.onDelete(monitor),
+                  },
+                ]),
           ]}
         />
       </MobileListFooter>
@@ -278,18 +287,21 @@ export function MonitorTable(props: MonitorTableProps) {
     {
       key: 'monitor',
       header: '监控',
-      minWidth: 132,
+      minWidth: 176,
       sortValue: (row) => row.name,
       cell: (row) => {
         const busy = togglingId === row.id
         return (
-          <div className="flex min-w-0 max-w-[150px] items-center gap-2">
+          <div className="flex min-w-0 max-w-[210px] items-center gap-2">
             <span className="min-w-0 flex-1 truncate font-medium" title={row.name}>
               {row.name}
             </span>
+            {row.builtIn ? (
+              <span className="shrink-0 text-ui-2xs text-muted-foreground">内置</span>
+            ) : null}
             <Switch
               checked={row.enabled}
-              disabled={busy}
+              disabled={busy || row.builtIn}
               aria-label={`${row.enabled ? '停用' : '启用'}监控 ${row.name}`}
               onCheckedChange={(checked) => onToggle(row, checked === true)}
             />
@@ -531,19 +543,23 @@ export function MonitorTable(props: MonitorTableProps) {
               disabled: samplingId === row.id,
               onClick: () => onSample(row),
             },
-            {
-              key: 'edit',
-              icon: <PencilIcon />,
-              label: '编辑',
-              onClick: () => onEdit(row),
-            },
-            {
-              key: 'delete',
-              icon: <Trash2Icon />,
-              label: '删除',
-              tone: 'danger',
-              onClick: () => onDelete(row),
-            },
+            ...(row.builtIn
+              ? []
+              : [
+                  {
+                    key: 'edit',
+                    icon: <PencilIcon />,
+                    label: '编辑',
+                    onClick: () => onEdit(row),
+                  },
+                  {
+                    key: 'delete',
+                    icon: <Trash2Icon />,
+                    label: '删除',
+                    tone: 'danger' as const,
+                    onClick: () => onDelete(row),
+                  },
+                ]),
           ]}
         />
       ),

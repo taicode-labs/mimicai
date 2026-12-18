@@ -220,6 +220,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               probeEndpoint: 'gateway',
               signal: controller.signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
             executeProbeRequest({
@@ -233,6 +234,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               probeEndpoint: 'mimicai',
               signal: controller.signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
           ])
@@ -306,6 +308,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               probeEndpoint: 'gateway',
               signal: controller.signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
             executeProbeRequest({
@@ -319,6 +322,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               probeEndpoint: 'mimicai',
               signal: controller.signal,
               dispatcher,
+              planCoordinator,
               clock,
             }),
           ])

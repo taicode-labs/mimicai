@@ -34,9 +34,6 @@ function validateBinding(binding: SimulationRequestBinding): void {
   assertNonEmptyString(binding.method, '请求方法')
   assertNonEmptyString(binding.path, '请求路径')
   assertSha256(binding.requestDigest, '请求摘要')
-  if (binding.taskId !== undefined && binding.taskId !== null) {
-    assertNonEmptyString(binding.taskId, '任务 ID')
-  }
 }
 
 function validateTiming(timing: SimulationPlanTiming): void {

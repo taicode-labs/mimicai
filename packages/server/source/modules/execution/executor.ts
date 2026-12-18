@@ -14,7 +14,7 @@ import {
 } from '@modules/measurement'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
-  applyProtocolRequestControl,
+  applyProtocolPlanReference,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
@@ -99,6 +99,7 @@ interface ExecuteProbeRequestInput {
   readonly probeEndpoint: ProbeEndpoint
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
+  readonly planCoordinator: ExecutionPlanCoordinator
   readonly clock?: MonotonicClock
 }
 
@@ -372,7 +373,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   try {
     prepared = await planCoordinator.prepare({
       planId,
-      taskId: executionId,
       protocol: target.protocol,
       specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
@@ -381,7 +381,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       body: payload.body,
       requestDigest,
       headers: semanticHeaders,
-      query: {},
       source,
       datasetName,
       datasetRevisionId,
@@ -477,14 +476,12 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const controlled = applyProtocolRequestControl(target.protocol, {
+  const controlled = applyProtocolPlanReference(target.protocol, {
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,
   }, {
-    taskId: executionId,
     planId,
-    requestKind: 'formal',
   })
   const actualBody = serializeBody(controlled.body)
   const requestBytes = Buffer.byteLength(actualBody, 'utf8')
@@ -793,6 +790,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     probeEndpoint,
     signal,
     dispatcher,
+    planCoordinator,
   } = input
   const clock = input.clock ?? processClock
   const payload = buildEmptyTaskRequest(target.protocol, {
@@ -812,14 +810,123 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     ),
     'user-agent': 'mimicai-probe/0.3',
   }
-  const controlled = applyProtocolRequestControl(target.protocol, {
+  const planId = randomUUID()
+  const preparedContext = createExecutedObservationContext({
+    context,
+    protocol: target.protocol,
+    path: payload.path,
+    streaming: target.streaming,
+    requestDigest,
+  })
+  const preparedContextDigest = observationContextDigest(preparedContext)
+  let prepared: Awaited<ReturnType<ExecutionPlanCoordinator['prepare']>>
+  try {
+    prepared = await planCoordinator.prepare({
+      planId,
+      protocol: target.protocol,
+      specificationDigest: digestJson({
+        kind: 'emptyTask',
+        executionId,
+        probeEndpoint,
+        protocol: target.protocol,
+        model: target.model,
+        streaming: target.streaming,
+        path: payload.path,
+      }),
+      seed: `${executionId}:probe:${requestIndex}:${sampleIndex}:${probeEndpoint}`,
+      method: 'POST',
+      path: payload.path,
+      body: payload.body,
+      requestDigest,
+      headers: semanticHeaders,
+      source: 'emptyTask',
+      datasetName: null,
+      datasetRevisionId: null,
+      timing: target.timing,
+      timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
+    })
+  } catch (error) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
+    return emptyRequestResult({
+      requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestDigest,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes: Buffer.byteLength(serializeBody(payload.body), 'utf8'),
+      issue: planIssue('PLAN_PREPARE_FAILED', '空任务探测计划申请失败，探测请求未发送'),
+      errorCode: 'PLAN_PREPARE_FAILED',
+      details: {
+        executionId,
+        planId,
+        probeEndpoint,
+        planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
+        planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
+      },
+    })
+  }
+  if (!prepared.succeeded) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
+    return emptyRequestResult({
+      requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestDigest,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes: Buffer.byteLength(serializeBody(payload.body), 'utf8'),
+      issue: planIssue(
+        'PLAN_PREPARE_FAILED',
+        `空任务探测计划申请失败：${prepared.code}`,
+      ),
+      errorCode: 'PLAN_PREPARE_FAILED',
+      details: {
+        executionId,
+        planId,
+        probeEndpoint,
+        planPrepareErrorCode: prepared.code,
+        planPrepareErrorMessage: prepared.message,
+        planPrepareStatus: prepared.status,
+      },
+    })
+  }
+  if (prepared.plan.id !== planId || !verifySimulationPlan(prepared.plan)) {
+    const now = clock.now()
+    const epoch = epochMillisecondsToDate(now.epochMilliseconds)
+    return emptyRequestResult({
+      requestId: planId,
+      context: preparedContext,
+      contextDigest: preparedContextDigest,
+      requestDigest,
+      target,
+      path: payload.path,
+      startedTime: epoch,
+      finishedTime: epoch,
+      requestBytes: Buffer.byteLength(serializeBody(payload.body), 'utf8'),
+      issue: planIssue('PLAN_INTEGRITY_INVALID', '空任务探测计划完整性校验失败，探测请求未发送'),
+      errorCode: 'PLAN_INTEGRITY_INVALID',
+      details: {
+        executionId,
+        planId,
+        probeEndpoint,
+        planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
+      },
+    })
+  }
+
+  const controlled = applyProtocolPlanReference(target.protocol, {
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,
   }, {
-    taskId: executionId,
-    planId: null,
-    requestKind: 'empty-task',
+    planId,
   })
   const serialized = serializeBody(controlled.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
@@ -834,7 +941,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   const contextDigest = observationContextDigest(executedContext)
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
-  const requestId = randomUUID()
+  const requestId = planId
   const startedRecorded = started
   const issues: MeasurementIssue[] = []
   let clockRegressed = false
@@ -888,11 +995,28 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
           text,
         })
       : { errorCode: null, issues: [] }
+    const planAssociation = checkPlanAssociation(planId, planCoordinator)
+    const associationIssue = statusOk && !planAssociation.valid
+      ? planAssociationIssue(planId, planAssociation)
+      : null
     const clockFailure = issues.find((issue) => issue.severity === 'error')
-    const succeeded = statusOk && validation.errorCode === null && clockFailure === undefined
+    const succeeded = statusOk
+      && validation.errorCode === null
+      && clockFailure === undefined
+      && associationIssue === null
     const resultErrorCode = statusOk
-      ? validation.errorCode ?? clockFailure?.code ?? null
+      ? validation.errorCode ?? clockFailure?.code ?? associationIssue?.code ?? null
       : `HTTP_${response.statusCode}`
+    const plan: ExecutedSimulationPlan = {
+      id: prepared.planId,
+      protocol: prepared.protocol,
+      source: prepared.source,
+      streaming: prepared.streaming,
+      timing: prepared.plan.timing,
+      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      associationValid: planAssociation.valid,
+      immutablePlan: prepared.plan,
+    }
     return {
       requestId,
       context: executedContext,
@@ -921,13 +1045,14 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
-      plan: null,
+      plan,
       issues: [
         ...issues,
         ...validation.issues.map((code) => ({
           code,
           severity: 'error' as const,
         })),
+        ...(associationIssue === null ? [] : [associationIssue]),
       ],
       errorCode: resultErrorCode,
       details: {
@@ -939,6 +1064,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
         probeSampleIndex: sampleIndex,
         probeSampleCount: sampleCount,
         probeRequestIndex: requestIndex,
+        planId,
+        planSource: plan.source,
+        planAssociationValid: plan.associationValid,
+        ...planAssociationDetails(planAssociation),
+        plannedTimingMilliseconds: plan.timing,
         responseContentType: String(response.headers['content-type'] ?? ''),
         probeValidationIssues: validation.issues,
         probeResponsePreview: text.slice(0, 200),
@@ -951,6 +1081,17 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     const finished = clock.now()
     const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
     const durationMilliseconds = elapsedMillisecondsOf(finished)
+    const planAssociation = checkPlanAssociation(planId, planCoordinator)
+    const plan: ExecutedSimulationPlan = {
+      id: prepared.planId,
+      protocol: prepared.protocol,
+      source: prepared.source,
+      streaming: prepared.streaming,
+      timing: prepared.plan.timing,
+      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      associationValid: planAssociation.valid,
+      immutablePlan: prepared.plan,
+    }
     return {
       requestId,
       context: executedContext,
@@ -979,7 +1120,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
-      plan: null,
+      plan,
       issues,
       errorCode: failure.code,
       details: {
@@ -991,6 +1132,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
         probeSampleIndex: sampleIndex,
         probeSampleCount: sampleCount,
         probeRequestIndex: requestIndex,
+        planId,
+        planSource: plan.source,
+        planAssociationValid: plan.associationValid,
+        ...planAssociationDetails(planAssociation),
+        plannedTimingMilliseconds: plan.timing,
         errorName: failure.name,
         errorMessage: failure.message,
       },

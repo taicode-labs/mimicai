@@ -41,6 +41,7 @@ export type UpdateMonitorBody = z.infer<typeof UpdateMonitorBodySchema>
 export const MonitorViewSchema = z.object({
   id: z.string(),
   name: z.string(),
+  builtIn: z.boolean(),
   description: z.string().nullable(),
   intervalMilliseconds: z.number().int(),
   windowDays: z.number().int(),

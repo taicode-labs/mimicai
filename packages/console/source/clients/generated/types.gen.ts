@@ -1327,6 +1327,7 @@ export type ListMonitorResponses = {
             list: Array<{
                 id: string;
                 name: string;
+                builtIn: boolean;
                 description: string | null;
                 intervalMilliseconds: number;
                 windowDays: number;
@@ -1878,6 +1879,7 @@ export type GetMonitorResponses = {
         data: {
             id: string;
             name: string;
+            builtIn: boolean;
             description: string | null;
             intervalMilliseconds: number;
             windowDays: number;
@@ -2738,6 +2740,7 @@ export type CreateMonitorResponses = {
         data: {
             id: string;
             name: string;
+            builtIn: boolean;
             description: string | null;
             intervalMilliseconds: number;
             windowDays: number;
@@ -2868,6 +2871,7 @@ export type UpdateMonitorResponses = {
         data: {
             id: string;
             name: string;
+            builtIn: boolean;
             description: string | null;
             intervalMilliseconds: number;
             windowDays: number;

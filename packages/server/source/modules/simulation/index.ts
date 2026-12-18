@@ -13,4 +13,5 @@ export type {
   SimulationPlanStatus,
   SimulationPlanTiming,
   SimulationRequestBinding,
+  SimulationSource,
 } from './types'

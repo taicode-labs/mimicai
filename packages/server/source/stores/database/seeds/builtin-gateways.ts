@@ -6,6 +6,8 @@ import type { Database } from '../types'
 
 export const BUILTIN_GATEWAY_ID = 'system-mimicai'
 export const BUILTIN_GATEWAY_NAME = 'MimicAI 内置'
+export const BUILTIN_UNKNOWN_GATEWAY_ID = 'unknown-gateway'
+export const BUILTIN_UNKNOWN_GATEWAY_NAME = '未知网关'
 
 export const builtInGatewaysSeed = defineStoreSeed<Database, RuntimeEnv>({
   name: 'builtin-gateways',
@@ -18,35 +20,52 @@ export const builtInGatewaysSeed = defineStoreSeed<Database, RuntimeEnv>({
     }))
 
     await db.$transaction(async (tx) => {
-      await tx.gateway.upsert({
-        where: { id: BUILTIN_GATEWAY_ID },
-        update: {
-          name: BUILTIN_GATEWAY_NAME,
-          description: 'MimicAI 内置自测网关，覆盖当前已注册的全部协议。',
-          mimicaiBaseUrl: baseUrl,
-          defaultModel: 'mimicai-demo',
-          builtIn: true,
-        },
-        create: {
+      const gateways = [
+        {
           id: BUILTIN_GATEWAY_ID,
           name: BUILTIN_GATEWAY_NAME,
           description: 'MimicAI 内置自测网关，覆盖当前已注册的全部协议。',
-          mimicaiBaseUrl: baseUrl,
           defaultModel: 'mimicai-demo',
-          builtIn: true,
         },
-      })
-      for (const endpoint of endpoints) {
-        await tx.gatewayEndpoint.upsert({
-          where: {
-            gatewayEndpointProtocolKey: {
-              gatewayId: BUILTIN_GATEWAY_ID,
-              protocol: endpoint.protocol,
-            },
+        {
+          id: BUILTIN_UNKNOWN_GATEWAY_ID,
+          name: BUILTIN_UNKNOWN_GATEWAY_NAME,
+          description: '承接未绑定具体任务或网关的默认请求，并使用内置监控配置生成稳定模拟响应。',
+          defaultModel: 'mimicai-default',
+        },
+      ] as const
+
+      for (const gateway of gateways) {
+        await tx.gateway.upsert({
+          where: { id: gateway.id },
+          update: {
+            name: gateway.name,
+            description: gateway.description,
+            mimicaiBaseUrl: baseUrl,
+            defaultModel: gateway.defaultModel,
+            builtIn: true,
           },
-          update: { baseUrl: endpoint.baseUrl },
-          create: { ...endpoint, gatewayId: BUILTIN_GATEWAY_ID },
+          create: {
+            id: gateway.id,
+            name: gateway.name,
+            description: gateway.description,
+            mimicaiBaseUrl: baseUrl,
+            defaultModel: gateway.defaultModel,
+            builtIn: true,
+          },
         })
+        for (const endpoint of endpoints) {
+          await tx.gatewayEndpoint.upsert({
+            where: {
+              gatewayEndpointProtocolKey: {
+                gatewayId: gateway.id,
+                protocol: endpoint.protocol,
+              },
+            },
+            update: { baseUrl: endpoint.baseUrl },
+            create: { ...endpoint, gatewayId: gateway.id },
+          })
+        }
       }
     })
   },

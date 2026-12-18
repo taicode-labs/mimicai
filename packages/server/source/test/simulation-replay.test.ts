@@ -3,14 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { digestJson } from '@helpers/canonical-json'
 import { requestDigest } from '@helpers/request-identity'
 import { verifySimulationPlan } from '@modules/simulation'
-import { applyProtocolRequestControl } from '@root/protocols'
+import { applyProtocolPlanReference } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
 const DATASET_NAME = 'planned-replay-test'
 const REQUEST_PATH = '/v1/chat/completions'
-const TASK_ID = 'monitor:12345678-1234-1234-1234-123456789abc'
 const REQUEST_BODY = {
   model: 'mimicai-planned-test',
   stream: true,
@@ -57,12 +56,6 @@ const DATASET = {
   }],
 }
 
-const QUERY = {
-  dataset_name: DATASET_NAME,
-  latency_milliseconds: '999',
-  generation_speed: '1',
-} as const
-
 const TIMING = {
   latencyMilliseconds: 35,
   generationSpeed: 80,
@@ -97,7 +90,6 @@ describe('planned replay data plane', () => {
   function prepare(planId: string, timeToLiveMilliseconds?: number) {
     return testApp.services.replay.prepare({
       planId,
-      taskId: TASK_ID,
       protocol: 'openai-chat-completions',
       specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
@@ -106,7 +98,6 @@ describe('planned replay data plane', () => {
       body: REQUEST_BODY,
       requestDigest: requestDigest(REQUEST_BODY),
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      query: QUERY,
       source: 'datasetRevision',
       datasetName: DATASET_NAME,
       datasetRevisionId: null,
@@ -116,14 +107,12 @@ describe('planned replay data plane', () => {
   }
 
   async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, query: Record<string, string> = {}) {
-    const controlled = applyProtocolRequestControl('openai-chat-completions', {
+    const controlled = applyProtocolPlanReference('openai-chat-completions', {
       path: REQUEST_PATH,
       body,
       headers: {},
     }, {
-      taskId: TASK_ID,
       planId,
-      requestKind: 'formal',
     })
     const search = new URLSearchParams({ dataset_name: DATASET_NAME, ...query })
     return await fetch(`${baseUrl}${REQUEST_PATH}?${search.toString()}`, {
@@ -162,7 +151,6 @@ describe('planned replay data plane', () => {
         method: 'POST',
         path: REQUEST_PATH,
         streaming: true,
-        taskId: TASK_ID,
       },
       payload: {
         protocol: 'openai-chat-completions',
@@ -248,7 +236,7 @@ describe('planned replay data plane', () => {
     expect(testApp.services.replay.planStatus('plan-expired')?.state).toBe('expired')
   })
 
-  it('marks direct playback as uncalibrated when no plan is attached', async () => {
+  it('ignores legacy query controls and serves unplanned requests from the built-in unknown gateway', async () => {
     const response = await fetch(
       `${baseUrl}${REQUEST_PATH}?dataset_name=${DATASET_NAME}&latency_milliseconds=1&generation_speed=1000`,
       {
@@ -262,8 +250,10 @@ describe('planned replay data plane', () => {
     )
 
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-planned')).toBeNull()
-    expect(response.headers.get('x-mimicai-plan-id')).toBeNull()
-    await response.text()
+    const text = await response.text()
+    expect(text).toContain('mimicai ')
+    expect(text).toContain('synthetic ')
+    expect(text).toContain('output')
+    expect(text).not.toContain('planned pong')
   })
 })

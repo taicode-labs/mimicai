@@ -182,6 +182,7 @@ CREATE TABLE "Monitor" (
     "id" TEXT NOT NULL,
     "experimentSpecificationId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
+    "builtIn" BOOLEAN NOT NULL DEFAULT false,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
     "lastStatus" "MonitorStatus",
     "windowDays" INTEGER NOT NULL DEFAULT 7,

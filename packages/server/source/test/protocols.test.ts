@@ -1,15 +1,15 @@
 import {
-  applyProtocolRequestControl,
+  applyProtocolPlanReference,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildSyntheticResponse,
   buildTaskRequest,
-  extractProtocolRequestControl,
+  extractProtocolPlanReference,
   getBuiltinProtocol,
   getProtocolAdapter,
   inferProtocolFromPath,
   listBuiltinProtocols,
-  stripProtocolRequestControl,
+  stripProtocolPlanReference,
 } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
@@ -145,8 +145,7 @@ describe('protocol registry', () => {
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
   })
 
-  it('carries minimal request control inside every protocol request body', () => {
-    const taskId = 'monitor:12345678-1234-1234-1234-123456789abc'
+  it('carries only an opaque plan reference inside every protocol request body', () => {
     const planId = 'plan:12345678-1234-1234-1234-123456789abc'
     const originalBodies: Record<string, Record<string, unknown>> = {
       'openai-chat-completions': {
@@ -176,55 +175,23 @@ describe('protocol registry', () => {
         body: originalBody,
         headers: buildProtocolHeaders(protocol.id, { apiKey: 'secret', streaming: true }),
       }
-      const controlled = applyProtocolRequestControl(
+      const controlled = applyProtocolPlanReference(
         protocol.id,
         request,
-        {
-          taskId,
-          planId,
-          requestKind: 'formal',
-        },
+        { planId },
       )
 
       expect(controlled.headers).toEqual(request.headers)
       expect(Object.keys(controlled.headers).some((name) => name.startsWith('x-mimicai-'))).toBe(false)
-      expect(extractProtocolRequestControl(protocol.id, controlled)).toEqual({
-        taskId,
-        planId,
-        requestKind: 'formal',
-      })
-      expect(stripProtocolRequestControl(protocol.id, controlled)).toEqual(request)
-      expect(extractProtocolRequestControl(protocol.id, request)).toBeNull()
+      expect(extractProtocolPlanReference(protocol.id, controlled)).toEqual({ planId })
+      expect(stripProtocolPlanReference(protocol.id, controlled)).toEqual(request)
+      expect(extractProtocolPlanReference(protocol.id, request)).toBeNull()
 
       if (protocol.id === 'google-gemini') {
         const labels = (controlled.body as { labels: Record<string, string> }).labels
-        expect(labels.mimicai_task_id).toMatch(/^[a-z0-9_-]{1,63}$/)
-        expect(labels.mimicai_task_id).not.toBe(taskId)
         expect(labels.mimicai_plan_id).toMatch(/^[a-z0-9_-]{1,63}$/)
         expect(labels.team).toBe('platform')
       }
-
-      const emptyRequest = buildEmptyTaskRequest(protocol.id, {
-        model: 'demo',
-        streaming: false,
-      })
-      const controlledProbe = applyProtocolRequestControl(protocol.id, {
-        ...emptyRequest,
-        headers: request.headers,
-      }, {
-        taskId,
-        planId: null,
-        requestKind: 'empty-task',
-      })
-      expect(extractProtocolRequestControl(protocol.id, controlledProbe)).toEqual({
-        taskId,
-        planId: null,
-        requestKind: 'empty-task',
-      })
-      expect(stripProtocolRequestControl(protocol.id, controlledProbe)).toEqual({
-        ...emptyRequest,
-        headers: request.headers,
-      })
     }
   })
 

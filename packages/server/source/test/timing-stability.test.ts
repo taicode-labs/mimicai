@@ -1,11 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 import { performance } from 'node:perf_hooks'
 
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest } from '@helpers/request-identity'
 import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
 import { resolveTiming } from '@helpers/timing'
 import type { SseEvent, TimingResolution } from '@helpers/types'
 import { scheduleEvents } from '@modules/replay/plan'
-import { applyProtocolRequestControl, getProtocolAdapter } from '@root/protocols'
+import { applyProtocolPlanReference, getProtocolAdapter } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -61,10 +64,6 @@ interface TimedStreamInput {
   readonly url: string
   readonly protocol: string
   readonly body: Record<string, unknown>
-  readonly syntheticTiming?: {
-    readonly latencyMilliseconds: number
-    readonly generationSpeed: number
-  }
 }
 
 function tokenEvents(protocol: string, events: readonly SseEvent[]): number {
@@ -76,29 +75,13 @@ function tokenEvents(protocol: string, events: readonly SseEvent[]): number {
 async function timedStream(input: TimedStreamInput): Promise<TimedStream> {
   const started = performance.now()
   const url = new URL(input.url)
-  let body = input.body
-  if (input.syntheticTiming !== undefined) {
-    url.searchParams.set('latency_milliseconds', String(input.syntheticTiming.latencyMilliseconds))
-    url.searchParams.set('generation_speed', String(input.syntheticTiming.generationSpeed))
-    url.searchParams.set('latency_jitter', '0')
-    url.searchParams.set('generation_speed_jitter', '0')
-    body = applyProtocolRequestControl(input.protocol, {
-      path: url.pathname,
-      body,
-      headers: {},
-    }, {
-      taskId: `timing-${input.protocol}`,
-      planId: null,
-      requestKind: 'synthetic',
-    }).body as Record<string, unknown>
-  }
   const response = await fetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
       accept: 'text/event-stream',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(input.body),
   })
 
   const reader = response.body!.getReader()
@@ -159,6 +142,41 @@ describe('configured replay timing stability', () => {
   afterAll(async () => {
     await testApp.app.close()
   })
+
+  async function plannedBody(protocol: string, path: string, body: Record<string, unknown>, latencyMilliseconds: number, generationSpeed: number, datasetName: string | null = null): Promise<Record<string, unknown>> {
+    const planId = randomUUID()
+    const headers = {
+      'content-type': 'application/json',
+      accept: 'text/event-stream',
+    }
+    const prepared = await testApp.services.replay.prepare({
+      planId,
+      protocol,
+      specificationDigest: digestJson({ suite: 'timing-stability', planId }),
+      seed: `timing:${planId}`,
+      method: 'POST',
+      path,
+      body,
+      requestDigest: requestDigest(body),
+      headers,
+      source: datasetName === null ? 'synthetic' : 'datasetRevision',
+      datasetName,
+      datasetRevisionId: null,
+      timing: {
+        latencyMilliseconds,
+        generationSpeed,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
+      },
+    })
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) throw new Error(prepared.message)
+    return applyProtocolPlanReference(protocol, {
+      path,
+      body,
+      headers,
+    }, { planId }).body as Record<string, unknown>
+  }
 
   it('schedules leading metadata and the first token together, then ends at the generation deadline', () => {
     const events = ['meta', 'token-a', 'token-b', 'token-c', 'done'].map((data) => ({ data }))
@@ -245,11 +263,13 @@ describe('configured replay timing stability', () => {
         samples.push(await timedStream({
           url: baseUrl + protocol.path,
           protocol: protocol.id,
-          syntheticTiming: {
-            latencyMilliseconds: expectedLatencyMilliseconds,
-            generationSpeed: expectedGenerationSpeed,
-          },
-          body: protocol.body,
+          body: await plannedBody(
+            protocol.id,
+            protocol.path,
+            protocol.body,
+            expectedLatencyMilliseconds,
+            expectedGenerationSpeed,
+          ),
         }))
       }
 
@@ -281,14 +301,16 @@ describe('configured replay timing stability', () => {
     const expectedLatencyMilliseconds = 60
     const expectedGenerationSpeed = 100
     const expectedOutputTokens = 8
-    const samples = await Promise.all(Array.from({ length: 16 }, () => timedStream({
+    const samples = await Promise.all(Array.from({ length: 16 }, async () => timedStream({
       url: baseUrl + PROTOCOLS[0].path,
       protocol: PROTOCOLS[0].id,
-      syntheticTiming: {
-        latencyMilliseconds: expectedLatencyMilliseconds,
-        generationSpeed: expectedGenerationSpeed,
-      },
-      body: PROTOCOLS[0].body,
+      body: await plannedBody(
+        PROTOCOLS[0].id,
+        PROTOCOLS[0].path,
+        PROTOCOLS[0].body,
+        expectedLatencyMilliseconds,
+        expectedGenerationSpeed,
+      ),
     })))
 
     const firstTokenTimes = samples
@@ -321,11 +343,13 @@ describe('configured replay timing stability', () => {
         const sample = await timedStream({
           url: baseUrl + item.protocol.path,
           protocol: item.protocol.id,
-          syntheticTiming: {
-            latencyMilliseconds: item.latencyMilliseconds,
-            generationSpeed: item.speed,
-          },
-          body: item.protocol.body,
+          body: await plannedBody(
+            item.protocol.id,
+            item.protocol.path,
+            item.protocol.body,
+            item.latencyMilliseconds,
+            item.speed,
+          ),
         })
 
         expect(sample.status).toBe(200)
@@ -397,9 +421,16 @@ describe('configured replay timing stability', () => {
     expect(imported.statusCode).toBe(200)
 
     const sample = await timedStream({
-      url: `${baseUrl}/v1/responses?dataset_name=sparse-responses-timing&latency_milliseconds=40&generation_speed=50`,
+      url: `${baseUrl}/v1/responses`,
       protocol: 'openai-responses',
-      body: { model: 'timing-model', stream: true, input: 'ping' },
+      body: await plannedBody(
+        'openai-responses',
+        '/v1/responses',
+        { model: 'timing-model', stream: true, input: 'ping' },
+        40,
+        50,
+        'sparse-responses-timing',
+      ),
     })
     expect(sample.status).toBe(200)
     expect(sample.firstTokenMilliseconds).not.toBeNull()
@@ -417,27 +448,25 @@ describe('configured replay timing stability', () => {
   it('keeps the non-streaming duration at response latency plus generation time', async () => {
     const started = performance.now()
     const path = '/v1/chat/completions'
-    const controlled = applyProtocolRequestControl('openai-chat-completions', {
+    const body = await plannedBody(
+      'openai-chat-completions',
       path,
-      body: {
+      {
         model: 'timing-model',
         stream: false,
         messages: [{ role: 'user', content: 'ping' }],
       },
-      headers: {},
-    }, {
-      taskId: 'timing-non-streaming',
-      planId: null,
-      requestKind: 'synthetic',
-    })
+      50,
+      100,
+    )
     const response = await fetch(
-      `${baseUrl}${path}?latency_milliseconds=50&generation_speed=100&latency_jitter=0&generation_speed_jitter=0`,
+      `${baseUrl}${path}?latency_milliseconds=999&generation_speed=1`,
       {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
         },
-        body: JSON.stringify(controlled.body),
+        body: JSON.stringify(body),
       },
     )
     expect(response.status).toBe(200)

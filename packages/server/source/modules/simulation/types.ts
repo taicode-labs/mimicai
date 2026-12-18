@@ -1,10 +1,11 @@
+export type SimulationSource = 'datasetRevision' | 'synthetic' | 'emptyTask'
+
 export interface SimulationRequestBinding {
   readonly protocol: string
   readonly method: string
   readonly path: string
   readonly streaming: boolean
   readonly requestDigest: string
-  readonly taskId?: string | null
 }
 
 export interface SimulationPlanTiming {

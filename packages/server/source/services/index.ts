@@ -14,7 +14,7 @@ import { timingPresetService } from '@modules/timing-preset/service'
 
 /**
  * 装配顺序即依赖顺序：
- * dataset-revision / dataset / timing-preset / gateway 是基础服务；replay 负责数据面，
+ * dataset-revision / timing-preset / replay 是基础服务；网关与实验规格依赖回放计划协调器，
  * instrumentation 采集仪器健康，observationPipeline 批量落库，
  * report 聚合逐请求记录，task 保存任务定义，runner 执行，
  * monitor 保存并调度持续采样，scheduler 负责触发。
@@ -23,10 +23,10 @@ export const services = [
   datasetRevisionService,
   timingPresetService,
   protocolService,
+  replayService,
   gatewayService,
   experimentSpecificationService,
   datasetService,
-  replayService,
   instrumentationService,
   observationPipelineService,
   reportService,

@@ -1,8 +1,12 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { extractProtocolRequestControl, inferProtocolFromPath } from '@root/protocols'
-import { BUILTIN_SELF_MONITOR_ID } from '@root/stores/database/seeds/builtin-monitors'
+import {
+  extractProtocolPlanReference,
+  inferProtocolFromPath,
+  inspectProtocolRequest,
+  stripProtocolPlanReference,
+} from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -202,14 +206,24 @@ function startTargetServer(upstreamUrl: string): Promise<{
     } catch {
       body = {}
     }
-    const control = protocol === null
+    const planReference = protocol === null
       ? null
-      : extractProtocolRequestControl(protocol.id, {
+      : extractProtocolPlanReference(protocol.id, {
           path,
           body,
           headers: request.headers,
         })
-    const emptyTask = control?.requestKind === 'empty-task'
+    const semanticRequest = protocol === null
+      ? null
+      : stripProtocolPlanReference(protocol.id, {
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = planReference !== null
+      && protocol !== null
+      && semanticRequest !== null
+      && inspectProtocolRequest(protocol.id, semanticRequest).lastUserText === 'ping'
     requests.push({
       emptyTask,
       url: request.url ?? '',
@@ -520,8 +534,8 @@ describe('realtime gateway monitors', () => {
   beforeEach(async () => {
     await testApp.services.monitor.flush()
     await testApp.reset()
-    await testApp.stores.database.monitor.delete({
-      where: { id: BUILTIN_SELF_MONITOR_ID },
+    await testApp.stores.database.monitor.deleteMany({
+      where: { builtIn: true },
     })
     target.requests.length = 0
     const gateway = await createGateway(target.url)

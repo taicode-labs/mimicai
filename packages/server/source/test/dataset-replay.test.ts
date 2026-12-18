@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 
-import { applyProtocolRequestControl } from '@root/protocols'
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest } from '@helpers/request-identity'
+import { applyProtocolPlanReference } from '@root/protocols'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
@@ -27,7 +30,18 @@ const DATASET = {
   }],
 }
 
-describe('dataset revision import and replay', () => {
+interface PlannedRequestInput {
+  readonly protocol: string
+  readonly path: string
+  readonly body: Record<string, unknown>
+  readonly streaming: boolean
+  readonly datasetName: string
+  readonly datasetRevisionId?: string | null
+  readonly latencyMilliseconds: number
+  readonly generationSpeed: number
+}
+
+describe('dataset revision import and planned replay', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let baseUrl = ''
 
@@ -52,14 +66,63 @@ describe('dataset revision import and replay', () => {
     await testApp.app.close()
   })
 
-  it('streams the recorded dataset revision with fixed latency and generation speed', async () => {
+  async function plannedRequest(input: PlannedRequestInput) {
+    const planId = randomUUID()
+    const headers = {
+      'content-type': 'application/json',
+      ...(input.streaming ? { accept: 'text/event-stream' } : {}),
+    }
+    const prepared = await testApp.services.replay.prepare({
+      planId,
+      protocol: input.protocol,
+      specificationDigest: digestJson({ case: 'dataset-replay', planId }),
+      seed: `seed:${planId}`,
+      method: 'POST',
+      path: input.path,
+      body: input.body,
+      requestDigest: requestDigest(input.body),
+      headers,
+      source: 'datasetRevision',
+      datasetName: input.datasetName,
+      datasetRevisionId: input.datasetRevisionId ?? null,
+      timing: {
+        latencyMilliseconds: input.latencyMilliseconds,
+        generationSpeed: input.generationSpeed,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
+      },
+    })
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) throw new Error(prepared.message)
+    const controlled = applyProtocolPlanReference(input.protocol, {
+      path: input.path,
+      body: input.body,
+      headers,
+    }, { planId })
+    return {
+      path: controlled.path,
+      body: controlled.body,
+      headers: controlled.headers,
+    }
+  }
+
+  it('streams the recorded dataset revision with plan-frozen timing and ignores query overrides', async () => {
+    const request = await plannedRequest({
+      protocol: 'openai-chat-completions',
+      path: '/v1/chat/completions',
+      body: DATASET.entries[0]!.request.body,
+      streaming: true,
+      datasetName: 'replay-test',
+      latencyMilliseconds: 40,
+      generationSpeed: 50,
+    })
     const started = Date.now()
     const response = await fetch(
-      `${baseUrl}/v1/chat/completions?dataset_name=replay-test&latency_milliseconds=40&generation_speed=50`,
+      `${baseUrl}${request.path}?dataset_name=other&latency_milliseconds=1&generation_speed=999`,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify(DATASET.entries[0]!.request.body),
+        headers: request.headers,
+        body: JSON.stringify(request.body),
       },
     )
 
@@ -70,13 +133,11 @@ describe('dataset revision import and replay', () => {
     expect(response.headers.get('x-mimicai-dataset')).toBeNull()
     expect(response.headers.get('x-mimicai-dataset-version')).toBeNull()
     expect(response.headers.get('x-mimicai-request-id')).toBeNull()
-    const text = await response.text()
-    expect(text).toContain('pong')
+    expect(await response.text()).toContain('pong')
     expect(Date.now() - started).toBeGreaterThanOrEqual(60)
   })
 
-  it('enforces an explicit protocol filter during matching', async () => {
-    const started = Date.now()
+  it('routes unplanned requests through the built-in unknown gateway without honoring query controls', async () => {
     const response = await fetch(
       `${baseUrl}/v1/chat/completions?dataset_name=replay-test&protocol=anthropic-messages&latency_milliseconds=1`,
       {
@@ -85,52 +146,31 @@ describe('dataset revision import and replay', () => {
         body: JSON.stringify(DATASET.entries[0]!.request.body),
       },
     )
-    expect(response.status).toBe(404)
-    expect((await response.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
-    expect(Date.now() - started).toBeLessThan(1000)
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).toContain('mimicai ')
+    expect(text).toContain('synthetic ')
+    expect(text).toContain('output')
+    expect(text).not.toContain('pong')
   })
 
-  it('keeps unmatched raw requests as 404 unless synthetic mode is explicit', async () => {
-    const body = {
-      model: 'unmatched-raw-model',
-      stream: true,
-      messages: [{ role: 'user', content: 'unique-unmatched-raw-marker-7f0e5b2a' }],
-    }
-    const unmatched = await fetch(`${baseUrl}/v1/chat/completions`, {
+  it('routes legacy control markers through the default monitor instead of treating them as an execution mode', async () => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify(body),
-    })
-    expect(unmatched.status).toBe(404)
-    expect((await unmatched.json() as { error: { code: string } }).error.code).toBe('NO_MATCHING_ENTRY')
-
-    const controlled = applyProtocolRequestControl('openai-chat-completions', {
-      path: '/v1/chat/completions',
-      body,
-      headers: {},
-    }, {
-      taskId: 'direct-synthetic-playback',
-      planId: null,
-      requestKind: 'synthetic',
-    })
-    const synthetic = await fetch(
-      `${baseUrl}/v1/chat/completions?latency_milliseconds=15&generation_speed=200`,
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'text/event-stream',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...DATASET.entries[0]!.request.body,
+        metadata: {
+          mimicai_task_id: 'forged-task',
+          mimicai_request_kind: 'synthetic',
         },
-        body: JSON.stringify(controlled.body),
-      },
-    )
-    expect(synthetic.status).toBe(200)
-    expect(synthetic.headers.get('x-mimicai-source')).toBeNull()
-    expect(synthetic.headers.get('x-mimicai-output-units')).toBeNull()
-    const stream = await synthetic.text()
-    expect(stream).toContain('mimicai ')
-    expect(stream).toContain('synthetic ')
-    expect(stream).toContain('output')
+      }),
+    })
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).toContain('mimicai ')
+    expect(text).toContain('synthetic ')
+    expect(text).toContain('output')
   })
 
   it('retires the legacy replay observation endpoint', async () => {
@@ -142,7 +182,7 @@ describe('dataset revision import and replay', () => {
     expect(response.statusCode).toBe(404)
   })
 
-  it('serves Google Gemini streaming data on the v1beta route', async () => {
+  it('serves Google Gemini streaming data on the v1beta route through a plan', async () => {
     const installed = await testApp.app.inject({
       method: 'POST',
       url: '/dataset/install/google-gemini-demo',
@@ -150,20 +190,27 @@ describe('dataset revision import and replay', () => {
     })
     expect(installed.statusCode).toBe(200)
 
-    const response = await fetch(
-      `${baseUrl}/v1beta/models/gemini-mimicai-demo:streamGenerateContent?dataset_name=google-gemini-demo&latency_milliseconds=20&generation_speed=100`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify({
-          contents: [{
-            role: 'user',
-            parts: [{ text: 'Explain a gateway replay baseline in one sentence.' }],
-          }],
-          generationConfig: { maxOutputTokens: 128 },
-        }),
-      },
-    )
+    const body = {
+      contents: [{
+        role: 'user',
+        parts: [{ text: 'Explain a gateway replay baseline in one sentence.' }],
+      }],
+      generationConfig: { maxOutputTokens: 128 },
+    }
+    const request = await plannedRequest({
+      protocol: 'google-gemini',
+      path: '/v1beta/models/gemini-mimicai-demo:streamGenerateContent',
+      body,
+      streaming: true,
+      datasetName: 'google-gemini-demo',
+      latencyMilliseconds: 20,
+      generationSpeed: 100,
+    })
+    const response = await fetch(`${baseUrl}${request.path}`, {
+      method: 'POST',
+      headers: request.headers,
+      body: JSON.stringify(request.body),
+    })
     expect(response.status).toBe(200)
     expect(response.headers.get('x-mimicai-protocol')).toBeNull()
     const text = await response.text()
@@ -171,7 +218,7 @@ describe('dataset revision import and replay', () => {
     expect(text).toContain('usageMetadata')
   })
 
-  it('matches a Gemini streaming request against a generateContent dataset entry', async () => {
+  it('matches a planned Gemini streaming request against a generateContent entry', async () => {
     const installed = await testApp.app.inject({
       method: 'POST',
       url: '/dataset/install/google-gemini-tiny',
@@ -179,28 +226,34 @@ describe('dataset revision import and replay', () => {
     })
     expect(installed.statusCode).toBe(200)
 
-    const response = await fetch(
-      `${baseUrl}/v1beta/models/gemini-mimicai-demo:streamGenerateContent?dataset_name=google-gemini-tiny&latency_milliseconds=1&generation_speed=1000`,
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify({
-          contents: [{
-            role: 'user',
-            parts: [{ text: 'Summarize the gateway replay requirements for tiny in one short paragraph.' }],
-          }],
-          generationConfig: { maxOutputTokens: 16 },
-        }),
-      },
-    )
+    const body = {
+      contents: [{
+        role: 'user',
+        parts: [{ text: 'Summarize the gateway replay requirements for tiny in one short paragraph.' }],
+      }],
+      generationConfig: { maxOutputTokens: 16 },
+    }
+    const request = await plannedRequest({
+      protocol: 'google-gemini',
+      path: '/v1beta/models/gemini-mimicai-demo:streamGenerateContent',
+      body,
+      streaming: true,
+      datasetName: 'google-gemini-tiny',
+      latencyMilliseconds: 1,
+      generationSpeed: 1000,
+    })
+    const response = await fetch(`${baseUrl}${request.path}`, {
+      method: 'POST',
+      headers: request.headers,
+      body: JSON.stringify(request.body),
+    })
     expect(response.status).toBe(200)
-    expect(response.headers.get('x-mimicai-dataset')).toBeNull()
     const text = await response.text()
     expect(text).toContain('candidates')
     expect(text).toContain('usageMetadata')
   })
 
-  it('uses the latest revision by dataset name and the exact revision when pinned', async () => {
+  it('pins the exact planned revision while an unpinned plan resolves the latest revision', async () => {
     const listed = await testApp.app.inject({
       method: 'POST',
       url: '/dataset/revision/list',
@@ -244,21 +297,37 @@ describe('dataset revision import and replay', () => {
     })
     expect(second.statusCode).toBe(200)
 
-    const request = {
+    const latestRequest = await plannedRequest({
+      protocol: 'openai-chat-completions',
+      path: '/v1/chat/completions',
+      body: DATASET.entries[0]!.request.body,
+      streaming: true,
+      datasetName: 'replay-test',
+      latencyMilliseconds: 1,
+      generationSpeed: 1000,
+    })
+    const latestResponse = await fetch(`${baseUrl}${latestRequest.path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-      body: JSON.stringify(DATASET.entries[0]!.request.body),
-    } as const
-    const latestResponse = await fetch(
-      `${baseUrl}/v1/chat/completions?dataset_name=replay-test&latency_milliseconds=1&generation_speed=1000`,
-      request,
-    )
+      headers: latestRequest.headers,
+      body: JSON.stringify(latestRequest.body),
+    })
     expect(await latestResponse.text()).toContain('newer-pong')
 
-    const pinnedResponse = await fetch(
-      `${baseUrl}/v1/chat/completions?dataset_revision_id=${String(firstRevisionId)}&latency_milliseconds=1&generation_speed=1000`,
-      request,
-    )
+    const pinnedRequest = await plannedRequest({
+      protocol: 'openai-chat-completions',
+      path: '/v1/chat/completions',
+      body: DATASET.entries[0]!.request.body,
+      streaming: true,
+      datasetName: 'replay-test',
+      datasetRevisionId: String(firstRevisionId),
+      latencyMilliseconds: 1,
+      generationSpeed: 1000,
+    })
+    const pinnedResponse = await fetch(`${baseUrl}${pinnedRequest.path}`, {
+      method: 'POST',
+      headers: pinnedRequest.headers,
+      body: JSON.stringify(pinnedRequest.body),
+    })
     expect(pinnedResponse.status).toBe(200)
     const pinnedText = await pinnedResponse.text()
     expect(pinnedText).toContain('pong')

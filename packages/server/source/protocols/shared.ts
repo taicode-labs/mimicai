@@ -5,9 +5,8 @@ import { estimateUnits, mergeUsage } from '@helpers/usage'
 import type {
   EmptyTaskInput,
   EmptyTaskResponse,
-  MimicaiRequestControl,
-  MimicaiRequestKind,
-  ProtocolRequestControlCarrier,
+  MimicaiPlanReference,
+  ProtocolPlanReferenceCarrier,
 } from './types'
 
 interface UsageNumbersInput {
@@ -48,10 +47,8 @@ const SSE_HEADERS = {
   'x-accel-buffering': 'no',
 } as const
 
-const CONTROL_TASK_ID_KEY = 'mimicai_task_id'
-const CONTROL_PLAN_ID_KEY = 'mimicai_plan_id'
-const CONTROL_KIND_KEY = 'mimicai_request_kind'
-const ANTHROPIC_CONTROL_PREFIX = 'mimicai:v1:'
+const PLAN_REFERENCE_KEY = 'mimicai_plan_id'
+const ANTHROPIC_PLAN_REFERENCE_PREFIX = 'mimicai:v1:'
 const GEMINI_ENCODED_VALUE = /^[a-z0-9_-]{1,63}$/
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,33 +110,14 @@ export function acceptsEventStream(
   return headerValue(headers, 'accept')?.includes('text/event-stream') ?? false
 }
 
-function requestKind(value: unknown): MimicaiRequestKind | null {
-  return value === 'empty-task' || value === 'formal' || value === 'synthetic'
-    ? value
-    : null
+function planReferenceOf(planId: unknown): MimicaiPlanReference | null {
+  if (typeof planId !== 'string' || planId.trim() === '') return null
+  return { planId: planId.trim() }
 }
 
-function controlOf(taskId: unknown, planId: unknown, kind: unknown): MimicaiRequestControl | null {
-  if (typeof taskId !== 'string' || taskId.trim() === '') return null
-  const normalizedKind = requestKind(kind)
-  if (normalizedKind === null) return null
-  const normalizedPlanId = typeof planId === 'string' && planId.trim() !== ''
-    ? planId.trim()
-    : null
-  if (normalizedKind === 'formal' && normalizedPlanId === null) return null
-  if (normalizedKind !== 'formal' && normalizedPlanId !== null) return null
-  return {
-    taskId: taskId.trim(),
-    planId: normalizedPlanId,
-    requestKind: normalizedKind,
-  }
-}
-
-function withoutControlKeys(source: Record<string, unknown>): Record<string, unknown> {
+function withoutPlanReference(source: Record<string, unknown>): Record<string, unknown> {
   const result = { ...source }
-  delete result[CONTROL_TASK_ID_KEY]
-  delete result[CONTROL_PLAN_ID_KEY]
-  delete result[CONTROL_KIND_KEY]
+  delete result[PLAN_REFERENCE_KEY]
   return result
 }
 
@@ -150,17 +128,14 @@ function metadataRoot(body: unknown): { readonly root: Record<string, unknown>; 
   return { root: body, metadata: body.metadata }
 }
 
-function metadataRequestControlCarrier(carrier: string): ProtocolRequestControlCarrier {
+function metadataPlanReferenceCarrier(carrier: string): ProtocolPlanReferenceCarrier {
   return {
     carrier,
-    apply(input, control) {
+    apply(input, reference) {
       const target = metadataRoot(input.body)
-      if (target === null) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
-      const metadata = withoutControlKeys(target.metadata)
-      metadata[CONTROL_TASK_ID_KEY] = control.taskId
-      metadata[CONTROL_PLAN_ID_KEY] = control.planId ?? ''
-      metadata[CONTROL_KIND_KEY] = control.requestKind
-      if (control.planId === null) delete metadata[CONTROL_PLAN_ID_KEY]
+      if (target === null) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
+      const metadata = withoutPlanReference(target.metadata)
+      metadata[PLAN_REFERENCE_KEY] = reference.planId
       return {
         ...input,
         body: {
@@ -172,16 +147,12 @@ function metadataRequestControlCarrier(carrier: string): ProtocolRequestControlC
     extract(input) {
       const target = metadataRoot(input.body)
       if (target === null) return null
-      return controlOf(
-        target.metadata[CONTROL_TASK_ID_KEY],
-        target.metadata[CONTROL_PLAN_ID_KEY],
-        target.metadata[CONTROL_KIND_KEY],
-      )
+      return planReferenceOf(target.metadata[PLAN_REFERENCE_KEY])
     },
     strip(input) {
       const target = metadataRoot(input.body)
       if (target === null) return input
-      const metadata = withoutControlKeys(target.metadata)
+      const metadata = withoutPlanReference(target.metadata)
       if (Object.keys(metadata).length === 0) {
         const body = { ...target.root }
         delete body.metadata
@@ -198,28 +169,26 @@ function metadataRequestControlCarrier(carrier: string): ProtocolRequestControlC
   }
 }
 
-export function openAiMetadataRequestControlCarrier(): ProtocolRequestControlCarrier {
-  return metadataRequestControlCarrier('body:metadata')
+export function openAiMetadataPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
+  return metadataPlanReferenceCarrier('body:metadata')
 }
 
-interface AnthropicControlEnvelope {
-  readonly taskId: string
-  readonly planId: string | null
-  readonly requestKind: MimicaiRequestKind
+interface AnthropicPlanReferenceEnvelope {
+  readonly planId: string
   readonly originalUserId: string | null
 }
 
-function decodeAnthropicControl(value: unknown): AnthropicControlEnvelope | null {
-  if (typeof value !== 'string' || !value.startsWith(ANTHROPIC_CONTROL_PREFIX)) return null
+function decodeAnthropicPlanReference(value: unknown): AnthropicPlanReferenceEnvelope | null {
+  if (typeof value !== 'string' || !value.startsWith(ANTHROPIC_PLAN_REFERENCE_PREFIX)) return null
   try {
-    const parsed = JSON.parse(Buffer.from(value.slice(ANTHROPIC_CONTROL_PREFIX.length), 'base64url').toString('utf8')) as unknown
+    const parsed = JSON.parse(Buffer.from(value.slice(ANTHROPIC_PLAN_REFERENCE_PREFIX.length), 'base64url').toString('utf8')) as unknown
     if (!isRecord(parsed)) return null
-    const control = controlOf(parsed.taskId, parsed.planId, parsed.requestKind)
-    if (control === null) return null
+    const normalized = planReferenceOf(parsed.planId)
+    if (normalized === null) return null
     const originalUserId = parsed.originalUserId
     if (originalUserId !== undefined && originalUserId !== null && typeof originalUserId !== 'string') return null
     return {
-      ...control,
+      planId: normalized.planId,
       originalUserId: originalUserId ?? null,
     }
   } catch {
@@ -227,17 +196,17 @@ function decodeAnthropicControl(value: unknown): AnthropicControlEnvelope | null
   }
 }
 
-export function anthropicMetadataRequestControlCarrier(): ProtocolRequestControlCarrier {
+export function anthropicMetadataPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
   return {
     carrier: 'body:metadata.user_id',
-    apply(input, control) {
+    apply(input, reference) {
       const target = metadataRoot(input.body)
-      if (target === null) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
+      if (target === null) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
       const originalUserId = typeof target.metadata.user_id === 'string'
         ? target.metadata.user_id
         : null
-      const envelope: AnthropicControlEnvelope = {
-        ...control,
+      const envelope: AnthropicPlanReferenceEnvelope = {
+        ...reference,
         originalUserId,
       }
       return {
@@ -246,7 +215,7 @@ export function anthropicMetadataRequestControlCarrier(): ProtocolRequestControl
           ...target.root,
           metadata: {
             ...target.metadata,
-            user_id: `${ANTHROPIC_CONTROL_PREFIX}${Buffer.from(JSON.stringify(envelope)).toString('base64url')}`,
+            user_id: `${ANTHROPIC_PLAN_REFERENCE_PREFIX}${Buffer.from(JSON.stringify(envelope)).toString('base64url')}`,
           },
         },
       }
@@ -254,19 +223,13 @@ export function anthropicMetadataRequestControlCarrier(): ProtocolRequestControl
     extract(input) {
       const target = metadataRoot(input.body)
       if (target === null) return null
-      const envelope = decodeAnthropicControl(target.metadata.user_id)
-      return envelope === null
-        ? null
-        : {
-            taskId: envelope.taskId,
-            planId: envelope.planId,
-            requestKind: envelope.requestKind,
-          }
+      const envelope = decodeAnthropicPlanReference(target.metadata.user_id)
+      return envelope === null ? null : { planId: envelope.planId }
     },
     strip(input) {
       const target = metadataRoot(input.body)
       if (target === null) return input
-      const envelope = decodeAnthropicControl(target.metadata.user_id)
+      const envelope = decodeAnthropicPlanReference(target.metadata.user_id)
       if (envelope === null) return input
       const metadata = { ...target.metadata }
       if (envelope.originalUserId === null) delete metadata.user_id
@@ -324,19 +287,16 @@ function decodeGeminiLabelValue(value: unknown): string | null {
   return decoded === '' ? null : decoded
 }
 
-export function geminiLabelsRequestControlCarrier(): ProtocolRequestControlCarrier {
+export function geminiLabelsPlanReferenceCarrier(): ProtocolPlanReferenceCarrier {
   return {
     carrier: 'body:labels',
-    apply(input, control) {
-      if (!isRecord(input.body)) throw new RangeError('MimicAI 请求控制信息需要对象形式的请求体')
+    apply(input, reference) {
+      if (!isRecord(input.body)) throw new RangeError('MimicAI 计划引用需要对象形式的请求体')
       if (input.body.labels !== undefined && !isRecord(input.body.labels)) {
         throw new RangeError('Gemini labels 必须是对象')
       }
-      const labels = withoutControlKeys(isRecord(input.body.labels) ? input.body.labels : {})
-      labels[CONTROL_TASK_ID_KEY] = encodeGeminiLabelValue(CONTROL_TASK_ID_KEY, control.taskId)
-      if (control.planId === null) delete labels[CONTROL_PLAN_ID_KEY]
-      else labels[CONTROL_PLAN_ID_KEY] = encodeGeminiLabelValue(CONTROL_PLAN_ID_KEY, control.planId)
-      labels[CONTROL_KIND_KEY] = encodeGeminiLabelValue(CONTROL_KIND_KEY, control.requestKind)
+      const labels = withoutPlanReference(isRecord(input.body.labels) ? input.body.labels : {})
+      labels[PLAN_REFERENCE_KEY] = encodeGeminiLabelValue(PLAN_REFERENCE_KEY, reference.planId)
       return {
         ...input,
         body: {
@@ -347,15 +307,11 @@ export function geminiLabelsRequestControlCarrier(): ProtocolRequestControlCarri
     },
     extract(input) {
       if (!isRecord(input.body) || !isRecord(input.body.labels)) return null
-      return controlOf(
-        decodeGeminiLabelValue(input.body.labels[CONTROL_TASK_ID_KEY]),
-        decodeGeminiLabelValue(input.body.labels[CONTROL_PLAN_ID_KEY]),
-        decodeGeminiLabelValue(input.body.labels[CONTROL_KIND_KEY]),
-      )
+      return planReferenceOf(decodeGeminiLabelValue(input.body.labels[PLAN_REFERENCE_KEY]))
     },
     strip(input) {
       if (!isRecord(input.body) || !isRecord(input.body.labels)) return input
-      const labels = withoutControlKeys(input.body.labels)
+      const labels = withoutPlanReference(input.body.labels)
       if (Object.keys(labels).length === 0) {
         const body = { ...input.body }
         delete body.labels

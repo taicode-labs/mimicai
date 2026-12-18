@@ -286,6 +286,7 @@ model Monitor {
   experimentSpecificationId String
 
   name                 String         @unique
+  builtIn              Boolean        @default(false)
   enabled              Boolean        @default(false)
   lastStatus           MonitorStatus?
   windowDays           Int            @default(7)
@@ -523,7 +524,7 @@ model Observation {
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")
 }
 
-/// 请求实际关联到的不可变模拟计划；只有正式请求和监控样本会写入
+/// 请求实际关联到的不可变模拟计划；正式请求、监控样本和空任务探测都会写入
 model ObservationPlan {
   id               String @id @default(uuid())
   observationId    String @unique

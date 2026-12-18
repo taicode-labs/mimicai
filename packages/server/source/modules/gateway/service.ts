@@ -1,10 +1,15 @@
+import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 
 import { UserError } from '@errors'
+import { digestJson } from '@helpers/canonical-json'
+import { requestDigest } from '@helpers/request-identity'
+import type { ExecutionPlanCoordinator } from '@modules/execution'
+import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
 import { runtimeConfig } from '@root/configs'
 import {
-  applyProtocolRequestControl,
+  applyProtocolPlanReference,
   buildProtocolHeaders,
   buildTaskRequest,
   getProtocolAdapter,
@@ -170,7 +175,7 @@ function toView(row: GatewayRow): GatewayView {
   }
 }
 
-export function createGatewayService(db: Database, runtime: GatewayServiceRuntime) {
+export function createGatewayService(db: Database, runtime: GatewayServiceRuntime, planCoordinator: ExecutionPlanCoordinator) {
   const secrets = createSecretBox(runtime.encryptionKey, runtime.stateDir)
 
   async function ensureNameAvailable(name: string, exceptId?: string): Promise<void> {
@@ -485,14 +490,50 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
         streaming: false,
       }),
     }
-    const controlled = applyProtocolRequestControl(body.protocol, {
+    const planId = randomUUID()
+    const prepared = await planCoordinator.prepare({
+      planId,
+      protocol: body.protocol,
+      specificationDigest: digestJson({
+        kind: 'gatewayConnectionTest',
+        gatewayId: body.gatewayId ?? null,
+        protocol: body.protocol,
+        model: body.model,
+        path: payload.path,
+        baseUrl: normalizeBaseUrl(body.baseUrl),
+      }),
+      seed: `gateway-connection-test:${planId}`,
+      method: 'POST',
+      path: payload.path,
+      body: payload.body,
+      requestDigest: requestDigest(payload.body),
+      headers: semanticHeaders,
+      source: 'synthetic',
+      datasetName: null,
+      datasetRevisionId: null,
+      timing: {
+        latencyMilliseconds: 0,
+        generationSpeed: 10_000,
+        latencyJitter: 0,
+        generationSpeedJitter: 0,
+      },
+      timeToLiveMilliseconds: 30_000,
+    })
+    if (!prepared.succeeded) {
+      return {
+        succeeded: false,
+        statusCode: null,
+        durationMilliseconds: 0,
+        mimicaiDetected: false,
+        message: `无法创建连接测试计划：${prepared.code}`,
+      }
+    }
+    const controlled = applyProtocolPlanReference(body.protocol, {
       path: payload.path,
       body: payload.body,
       headers: semanticHeaders,
     }, {
-      taskId: body.gatewayId ?? 'connection-test',
-      planId: null,
-      requestKind: 'synthetic',
+      planId,
     })
     const url = `${normalizeBaseUrl(body.baseUrl)}${controlled.path}`
     const started = performance.now()
@@ -604,6 +645,13 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
 
 export const gatewayService = defineService({
   name: 'gateway',
-  uses: [databaseStore, runtimeConfig] as const,
-  create: (ctx) => createGatewayService(ctx.stores.database, ctx.configs.runtime),
+  uses: [databaseStore, runtimeConfig, replayService] as const,
+  create: (ctx) => createGatewayService(
+    ctx.stores.database,
+    ctx.configs.runtime,
+    {
+      prepare: (input) => ctx.services.replay.prepare(input),
+      planStatus: (planId) => ctx.services.replay.planStatus(planId),
+    },
+  ),
 })

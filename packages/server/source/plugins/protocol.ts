@@ -4,11 +4,7 @@ import {
 } from '@modules/measurement'
 import { replayService } from '@modules/replay/service'
 import {
-  buildEmptyTaskResponse,
-  extractProtocolRequestControl,
-  inferProtocolFromPath,
   listBuiltinProtocols,
-  stripProtocolRequestControl,
 } from '@root/protocols'
 import { definePlugin, routerSchema } from '@taicode/common-server'
 
@@ -101,38 +97,6 @@ export const protocolPlugin = definePlugin({
         const body = request.body ?? {}
         const path = request.url.split('?')[0]
         const headers = request.headers as Record<string, string | string[] | undefined>
-        const inferredProtocol = inferProtocolFromPath(path)
-        const control = inferredProtocol === null
-          ? null
-          : extractProtocolRequestControl(inferredProtocol.id, {
-              path,
-              body,
-              headers,
-            })
-
-        if (control?.requestKind === 'empty-task') {
-          if (inferredProtocol === null) {
-            reply.status(404).send({
-              error: {
-                code: 'UNSUPPORTED_PROTOCOL',
-                message: `没有为路径「${path}」注册协议适配器`,
-              },
-            })
-            return
-          }
-          const semanticRequest = stripProtocolRequestControl(inferredProtocol.id, {
-            path,
-            body,
-            headers,
-          })
-          const emptyTaskProbe = buildEmptyTaskResponse(inferredProtocol.id, {
-            path,
-            body: semanticRequest.body,
-            headers,
-          })
-          reply.status(emptyTaskProbe.status).headers(emptyTaskProbe.headers).send(emptyTaskProbe.body)
-          return
-        }
 
         const startedMilliseconds = clock.now().monotonicMilliseconds
         const result = await ctx.services.replay.begin({
@@ -140,7 +104,6 @@ export const protocolPlugin = definePlugin({
           path,
           body,
           headers,
-          query: request.query as Record<string, string | undefined>,
         })
 
         if (!result.succeeded) {

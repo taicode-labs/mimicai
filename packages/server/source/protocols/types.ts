@@ -135,31 +135,27 @@ export interface ProtocolHeaderInput {
   readonly streaming: boolean
 }
 
-export type MimicaiRequestKind = 'empty-task' | 'formal' | 'synthetic'
-
-export interface MimicaiRequestControl {
-  readonly taskId: string
-  readonly planId: string | null
-  readonly requestKind: MimicaiRequestKind
+export interface MimicaiPlanReference {
+  readonly planId: string
 }
 
-export interface ProtocolRequestControlRequest {
+export interface ProtocolPlanReferenceRequest {
   readonly path: string
   readonly body: unknown
   readonly headers: Record<string, string>
 }
 
 /**
- * 协议决定 MimicAI 的最小请求控制信息如何通过合法请求体穿过目标网关。
- * 执行器只注入任务、计划与请求种类，数据集、时延和速度均由内部计划承载。
+ * 协议决定不透明的模拟计划引用如何通过合法请求体穿过目标网关。
+ * 数据集、响应来源、时延、抖动和速度只保存在服务端计划中，不接受请求覆盖。
  */
-export interface ProtocolRequestControlCarrier {
+export interface ProtocolPlanReferenceCarrier {
   readonly carrier: string
   apply(
-    input: ProtocolRequestControlRequest,
-    control: MimicaiRequestControl,
-  ): ProtocolRequestControlRequest
-  extract(input: ProtocolRequestInput): MimicaiRequestControl | null
+    input: ProtocolPlanReferenceRequest,
+    reference: MimicaiPlanReference,
+  ): ProtocolPlanReferenceRequest
+  extract(input: ProtocolRequestInput): MimicaiPlanReference | null
   strip(input: ProtocolRequestInput): ProtocolRequestInput
 }
 
@@ -181,5 +177,5 @@ export interface ProtocolAdapter {
   buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
   buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
-  readonly requestControl: ProtocolRequestControlCarrier
+  readonly planReference: ProtocolPlanReferenceCarrier
 }

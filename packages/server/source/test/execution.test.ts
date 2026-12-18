@@ -127,7 +127,6 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           path: request.path,
           streaming,
           requestDigest: request.requestDigest,
-          taskId: request.taskId,
         },
         timing: {
           latencyMilliseconds,
@@ -138,7 +137,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           outputUnits,
         },
         payload: {
-          source: 'synthetic',
+          source: request.source,
           protocol,
           streaming,
         },
@@ -158,7 +157,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
         plan,
         planId: request.planId,
         protocol,
-        source: 'synthetic',
+        source: request.source,
         streaming,
         timing: {
           latencyMilliseconds,
@@ -231,6 +230,7 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
       probeEndpoint: input.probeEndpoint ?? 'gateway',
       signal: AbortSignal.timeout(3000),
       dispatcher,
+      planCoordinator: plannedCoordinator().coordinator,
     })
   } finally {
     await dispatcher.close()
@@ -307,13 +307,10 @@ describe('formal request execution against immutable plans', () => {
       expect(receivedHeaders).toHaveLength(1)
       expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
       expect(receivedBodies[0]?.metadata).toEqual({
-        mimicai_task_id: 'execution-revision-pin',
         mimicai_plan_id: result.plan?.id,
-        mimicai_request_kind: 'formal',
       })
       expect(plans.prepared).toHaveLength(1)
       expect(plans.prepared[0]).toMatchObject({
-        taskId: 'execution-revision-pin',
         protocol: 'openai-chat-completions',
         source: 'datasetRevision',
         datasetName: 'dataset-pinned',
@@ -425,11 +422,8 @@ describe('formal request execution against immutable plans', () => {
       expect(receivedHeaders).toHaveLength(1)
       expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
       expect(receivedBodies[0]?.metadata).toEqual({
-        mimicai_task_id: 'execution-stream-check',
         mimicai_plan_id: result.plan?.id,
-        mimicai_request_kind: 'formal',
       })
-      expect(result.plan?.immutablePlan.binding.taskId).toBe('execution-stream-check')
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {
@@ -798,6 +792,7 @@ describe('executeProbeRequest response validation', () => {
         probeEndpoint: 'gateway',
         signal: AbortSignal.timeout(3000),
         dispatcher,
+        planCoordinator: plannedCoordinator().coordinator,
       })
 
       expect(result.succeeded).toBe(true)
@@ -808,8 +803,7 @@ describe('executeProbeRequest response validation', () => {
       })
       expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
       expect(received[0]?.body.metadata).toEqual({
-        mimicai_task_id: 'execution-gateway-probe',
-        mimicai_request_kind: 'empty-task',
+        mimicai_plan_id: result.plan?.id,
       })
     } finally {
       await dispatcher.close()
@@ -859,6 +853,7 @@ describe('executeProbeRequest response validation', () => {
         probeEndpoint: 'mimicai',
         signal: AbortSignal.timeout(3000),
         dispatcher,
+        planCoordinator: plannedCoordinator().coordinator,
       })
 
       expect(result.succeeded).toBe(true)
@@ -869,8 +864,7 @@ describe('executeProbeRequest response validation', () => {
       })
       expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
       expect(received[0]?.body.metadata).toEqual({
-        mimicai_task_id: 'execution-mimicai-probe',
-        mimicai_request_kind: 'empty-task',
+        mimicai_plan_id: result.plan?.id,
       })
     } finally {
       await dispatcher.close()

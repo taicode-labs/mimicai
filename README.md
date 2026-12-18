@@ -199,7 +199,7 @@ Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
 ## 首次使用
 
 1. 打开 `http://localhost:8451`。
-2. 在「概览」确认 MimicAI 自身监控和测试链路状态。
+2. 在「概览」确认 MimicAI 自身监控、未知网关默认响应和测试链路状态。
 3. 在「测试报告」查看或运行「MimicAI 内置自测」，确认端到端链路可用。
 4. 在「测试数据」安装需要的官方数据集。
 5. 在「网关」登记目标网关与协议入口。
@@ -309,42 +309,17 @@ pnpm run data:check
 
 ### 回放控制
 
-任务与监控不会把数据集、版本、时延、抖动、生成速度等完整配置塞进请求头。执行器会先把本次选择及抖动采样固化成不可变 `SimulationPlan`，请求中只携带三类最小控制字段：
+任务与监控不会把数据集、版本、时延、抖动、生成速度等完整配置塞进请求头。执行器会先把本次选择及抖动采样固化成不可变 `SimulationPlan`，请求中只携带一个不透明的计划引用：
 
-| 控制字段 | 含义 |
+| 引用字段 | 含义 |
 | --- | --- |
-| `mimicai_task_id` | 本次运行或监控的任务标识 |
-| `mimicai_plan_id` | 本次正式请求对应的不可变模拟计划，仅正式请求携带 |
-| `mimicai_request_kind` | `formal`、`synthetic` 或 `empty-task` |
+| `mimicai_plan_id` | 本次请求对应的不可变模拟计划 |
 
-这些字段放在各协议允许的原生载体中，不新增私有 Header。数据面提取后会先剥离控制字段，再按原始语义请求计算摘要；损耗报告读取实际执行计划，不读取任务配置中的期望值，也不接受请求端覆盖。
+这个引用放在各协议允许的原生载体中，不新增私有 Header：OpenAI Chat Completions / Responses 使用 `metadata.mimicai_plan_id`，Anthropic Messages 使用 `metadata.user_id` 的不透明封装，Google Gemini 使用编码后的 `labels.mimicai_plan_id`。数据面提取后会先恢复原始语义请求，再校验协议、方法、路径、流式方式与请求摘要；损耗报告读取实际执行计划，不读取任务配置中的期望值，也不接受请求端覆盖。
 
-直接调用模拟上游时，可使用查询参数控制数据集与时延：
+查询参数、Header 和请求体都不再提供数据集、版本、时延、抖动、生成速度或请求种类控制。即使请求中带有历史字段，也不会参与回放解析。每个计划均为一次性凭证，重复使用、伪造、过期或与请求内容不匹配都会失败。
 
-| 含义 | 查询参数 |
-| --- | --- |
-| 指定数据集 | `dataset_name` |
-| 指定不可变版本 | `dataset_revision_id` |
-| 指定条目 | `entry_id` |
-| 限定协议 | `protocol` |
-| 指定时延预设 | `timing_preset` |
-| 本次延迟（毫秒） | `latency_milliseconds` |
-| 延迟抖动比例 | `latency_jitter` |
-| 本次生成速度 | `generation_speed` |
-| 生成速度抖动比例 | `generation_speed_jitter` |
-| 会话顺序回放 | `session_id` |
-
-直接调用模拟上游示例：
-
-```bash
-curl -N "http://localhost:8451/v1/chat/completions?dataset_name=openai-chat-completions-demo&latency_milliseconds=500&generation_speed=50" \
-  -H 'content-type: application/json' \
-  -d '{
-    "model": "mimicai-demo",
-    "stream": true,
-    "messages": [{ "role": "user", "content": "用一句话介绍 MimicAI。" }]
-  }'
-```
+没有携带计划引用的请求会由内置“未知网关”实时监控的服务端配置生成临时计划后执行。该监控默认启用并定时采样，用户不能修改其配置；它用于让目标网关自身的健康检查或默认测试请求得到稳定的合成响应，而不是开放一条由请求端配置模拟参数的旁路。
 
 ## API
 

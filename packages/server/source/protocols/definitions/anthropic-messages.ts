@@ -2,7 +2,7 @@ import type { Usage } from '@helpers/types'
 import type { SseEvent } from '@helpers/types'
 
 import {
-  anthropicMetadataRequestControlCarrier,
+  anthropicMetadataPlanReferenceCarrier,
   contentText,
   fallbackPrompt,
   isRecord,
@@ -502,5 +502,5 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
     }
   },
 
-  requestControl: anthropicMetadataRequestControlCarrier(),
+  planReference: anthropicMetadataPlanReferenceCarrier(),
 }
