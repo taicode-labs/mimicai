@@ -1,8 +1,7 @@
-import { RECOMMENDED_BASELINE_SAMPLES } from '@modules/measurement'
+import { RECOMMENDED_STARTUP_COMPARISON_GROUPS } from '@modules/measurement'
 import { z } from 'zod'
 
-export const DEFAULT_BASELINE_REQUESTS = RECOMMENDED_BASELINE_SAMPLES
-export const DEFAULT_PROBE_REQUESTS_PER_BATCH = 1
+export const DEFAULT_STARTUP_COMPARISON_GROUP_COUNT = RECOMMENDED_STARTUP_COMPARISON_GROUPS
 
 /**
  * 协议相关的请求配置。新增协议可以在这里扩展字段，而无需调整数据库表结构。
@@ -30,7 +29,8 @@ export const ExperimentExecutionConfigurationSchema = z.object({
 export type ExperimentExecutionConfiguration = z.infer<typeof ExperimentExecutionConfigurationSchema>
 
 /**
- * 协议无关的测量配置，包含模拟节奏、基础探测与归因输入约束。
+ * 协议无关的测量配置，包含模拟节奏与启动链路预检组数。
+ * 每条正式请求都会固定并发携带一组经网关与直连 MimicAI 的空任务探测。
  */
 export const ExperimentMeasurementConfigurationSchema = z.object({
   timingPresetId: z.string().nullable(),
@@ -39,8 +39,7 @@ export const ExperimentMeasurementConfigurationSchema = z.object({
   expectedLatencyJitter: z.number().min(0).max(1),
   expectedGenerationSpeed: z.number().positive().max(100_000),
   expectedGenerationSpeedJitter: z.number().min(0).max(1),
-  baselineRequests: z.number().int().min(0).max(200),
-  probeRequestsPerBatch: z.number().int().min(0).max(20),
+  startupComparisonGroupCount: z.number().int().min(0).max(200),
 }).strict()
 
 export type ExperimentMeasurementConfiguration = z.infer<typeof ExperimentMeasurementConfigurationSchema>
@@ -71,8 +70,7 @@ export const ExperimentMeasurementConfigurationInputSchema = z.object({
   expectedLatencyJitter: z.number().min(0).max(1).optional(),
   expectedGenerationSpeed: z.number().positive().max(100_000).optional(),
   expectedGenerationSpeedJitter: z.number().min(0).max(1).optional(),
-  baselineRequests: z.number().int().min(0).max(200).optional(),
-  probeRequestsPerBatch: z.number().int().min(0).max(20).optional(),
+  startupComparisonGroupCount: z.number().int().min(0).max(200).optional(),
 }).strict()
 
 export const ExperimentSpecificationInputSchema = z.object({

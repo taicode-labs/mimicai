@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { UserError } from '@errors'
 import {
   buildMonitorBuckets,
@@ -14,11 +16,9 @@ import type {
   ObservationContext,
 } from '@modules/execution'
 import {
-  createExecutedObservationContext,
-  executeBaselineRequest,
   executeFormalRequest,
+  executeProbeRequest,
   executionRequestIdentity,
-  observationContextDigest,
 } from '@modules/execution'
 import type { ExperimentSpecificationService } from '@modules/experiment'
 import {
@@ -35,7 +35,7 @@ import {
   AttributionConclusionSchema,
   createSystemMonotonicClock,
   type ObservationAnalysis,
-  withBaselineSamplePolicy,
+  STARTUP_COMPARISON_GROUP_CONCURRENCY,
 } from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
 import type { ObservationDetailsRow } from '@modules/observation'
@@ -252,6 +252,12 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
     protocol: row.protocol as MonitorSampleView['protocol'],
     model: row.model,
     streaming: row.streaming,
+    comparisonGroupId: row.comparisonGroupId,
+    probeEndpoint: row.probeEndpoint === 'TargetGateway'
+      ? 'gateway'
+      : row.probeEndpoint === 'MimicaiService'
+        ? 'mimicai'
+        : null,
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
@@ -263,13 +269,13 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
     generationSpeed: row.usage?.generationSpeed ?? null,
     throughputSpeed: row.usage?.throughputSpeed ?? null,
     errorCode: row.errorCode,
-    attribution: row.phase === 'Baseline' ? null : attribution,
+    attribution: row.phase === 'Probe' ? null : attribution,
     details: observationApiDetails(row),
   }
 }
 
 function monitorSamplePhaseOf(phase: ObservationDetailsRow['phase']): MonitorSamplePhase {
-  if (phase === 'Baseline') return 'baseline'
+  if (phase === 'Probe') return 'probe'
   if (phase === 'Monitor') return 'monitor'
   throw new Error(`Monitor observation cannot have ${phase} phase`)
 }
@@ -279,6 +285,14 @@ function metricRowOf(row: ObservationDetailsRow): MetricRow {
   return {
     id: row.id,
     phase: monitorSamplePhaseOf(row.phase),
+    comparisonGroupId: analysis?.comparisonGroupId ?? row.comparisonGroupId,
+    probeEndpoint: analysis?.probeEndpoint ?? (
+      row.probeEndpoint === 'TargetGateway'
+        ? 'gateway'
+        : row.probeEndpoint === 'MimicaiService'
+          ? 'mimicai'
+          : null
+    ),
     protocol: row.protocol,
     streaming: row.streaming,
     succeeded: row.succeeded,
@@ -347,7 +361,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       db.observation.findMany({
         where: {
           monitorId,
-          phase: { in: ['Baseline', 'Monitor'] },
+          phase: { in: ['Probe', 'Monitor'] },
           startedTime: { gte: start, lte: end },
         },
         include: observationDetailsInclude,
@@ -437,6 +451,15 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         success: bucket.success,
         failed: bucket.failed,
         validity: conclusion.validity,
+        mimicaiServiceLatencyMilliseconds: trusted
+          ? primary?.mimicaiServiceLatency?.estimateMilliseconds ?? null
+          : null,
+        gatewayEmptyLatencyMilliseconds: trusted
+          ? primary?.gatewayEmptyLatency?.estimateMilliseconds ?? null
+          : null,
+        gatewayPayloadLatencyMilliseconds: trusted
+          ? primary?.gatewayPayloadLatency?.estimateMilliseconds ?? null
+          : null,
         gatewayLatencyMilliseconds: trusted
           ? primary?.gatewayLatency?.estimateMilliseconds ?? null
           : null,
@@ -566,7 +589,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       const code = row.errorCode ?? 'UNKNOWN'
       errorCounts.set(code, (errorCounts.get(code) ?? 0) + 1)
     }
-    const [monitorRows, baselineRows] = await Promise.all([
+    const [monitorRows, probeRows] = await Promise.all([
       db.observation.findMany({
         where: {
           monitorId,
@@ -580,7 +603,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       db.observation.findMany({
         where: {
           monitorId,
-          phase: 'Baseline',
+          phase: 'Probe',
           startedTime: { gte: start, lte: end },
         },
         include: observationDetailsInclude,
@@ -592,7 +615,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       row,
       analysis.observations.get(row.id) ?? null,
     ))
-    const baselineSamples = [...baselineRows]
+    const probeSamples = [...probeRows]
       .reverse()
       .map((row) => toSampleView(row, null))
     return {
@@ -605,7 +628,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         .map(([code, count]) => ({ code, count }))
         .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code)),
       monitorSamples,
-      baselineSamples,
+      probeSamples,
     }
   }
 
@@ -748,7 +771,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const latest = await db.observation.findFirst({
       where: {
         monitorId,
-        phase: phase === 'baseline' ? 'Baseline' : 'Monitor',
+        phase: phase === 'probe' ? 'Probe' : 'Monitor',
       },
       orderBy: { sequence: 'desc' },
       select: { sequence: true },
@@ -760,10 +783,18 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const experimentSpecification = monitor.experimentSpecification
     const definition = experiments.definitionOf(experimentSpecification)
     const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
+    if (connection.mimicaiBaseUrl === null || connection.mimicaiBaseUrl.trim() === '') {
+      throw new UserError(
+        'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
+        { gatewayId: connection.gatewayId },
+        `网关「${connection.gatewayName}」尚未配置 MimicAI 地址，无法执行直连对照探测`,
+      )
+    }
     return {
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,
+      mimicaiBaseUrl: connection.mimicaiBaseUrl,
       apiKey: connection.apiKey,
       protocol: connection.protocol,
       model: definition.requestConfiguration.model,
@@ -894,7 +925,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         intervalMilliseconds: true,
       },
     })
-    let baselineEpochStartTime = openInterval?.startTime ?? monitor.createdTime
+    let probeEpochStartTime = openInterval?.startTime ?? monitor.createdTime
     if (
       monitor.enabled
       && (
@@ -916,7 +947,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           },
         })
       })
-      baselineEpochStartTime = now
+      probeEpochStartTime = now
     }
 
     let target: ExecutionTarget
@@ -936,8 +967,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       ? []
       : datasets.entriesOfDatasetRevisionId(experimentSpecification.datasetRevisionId)
     const executionId = `monitor:${monitor.id}`
-    let baselineState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
-    const baselineRequests = configuration.baselineRequests
+    let startupState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
+    const startupComparisonGroupCount = configuration.startupComparisonGroupCount
     const monitorSequence = await nextSequence(monitor.id, 'monitor')
     const trigger = scheduled ? 'schedule' as const : 'manual' as const
     const context: ObservationContext = {
@@ -948,38 +979,53 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       connectionMode: configuration.connectionMode,
     }
     const requestIdentity = executionRequestIdentity(target, entries, monitorSequence)
-    const comparisonContext = createExecutedObservationContext({
-      context,
-      protocol: target.protocol,
-      path: requestIdentity.path,
-      streaming: target.streaming,
-      requestDigest: requestIdentity.requestDigest,
-    })
-    const retainedBaselineCount = await db.observation.count({
+    const startupGroups = await db.comparisonGroup.findMany({
       where: {
         monitorId: monitor.id,
-        phase: 'Baseline',
-        contextDigest: observationContextDigest(comparisonContext),
-        startedTime: { gte: baselineEpochStartTime },
+        purpose: 'Startup',
+        startedTime: { gte: probeEpochStartTime },
+      },
+      select: {
+        id: true,
+        observations: {
+          select: {
+            succeeded: true,
+            probeEndpoint: true,
+            protocol: true,
+            stage: true,
+            path: true,
+            streaming: true,
+            concurrency: true,
+            connectionMode: true,
+          },
+        },
       },
     })
-    const startupRemainingCount = Math.max(0, baselineRequests - retainedBaselineCount)
-    const baselineSamplesThisBatch = startupRemainingCount > 0
-      ? startupRemainingCount
-      : retainedBaselineCount >= baselineRequests
-        ? configuration.probeRequestsPerBatch
-        : 0
-    const baselinePolicy = baselineSamplesThisBatch === 0
-      ? 'disabled'
-      : retainedBaselineCount < baselineRequests
-        ? 'startup'
-        : 'interspersed'
-    const baselineMetadata = {
-      baselinePolicy,
-      baselineEpochStartTime: baselineEpochStartTime.toISOString(),
-      baselineRetainedCount: retainedBaselineCount,
-      baselineTargetCount: baselineRequests,
-      baselinePerBatchCount: configuration.probeRequestsPerBatch,
+    const startupContextMatches = (observation: typeof startupGroups[number]['observations'][number]): boolean => (
+      observation.protocol === target.protocol
+      && observation.stage === context.stage
+      && observation.path === requestIdentity.path
+      && observation.streaming === target.streaming
+      && observation.concurrency === context.concurrency
+      && observation.connectionMode === context.connectionMode
+    )
+    const retainedStartupGroupCount = startupGroups.filter((group) => {
+      const gateway = group.observations.find((item) => item.probeEndpoint === 'TargetGateway')
+      const mimicai = group.observations.find((item) => item.probeEndpoint === 'MimicaiService')
+      return gateway?.succeeded === true
+        && mimicai?.succeeded === true
+        && startupContextMatches(gateway)
+        && startupContextMatches(mimicai)
+    }).length
+    const startupRemainingCount = Math.max(
+      0,
+      startupComparisonGroupCount - retainedStartupGroupCount,
+    )
+    const startupMetadata = {
+      startupComparisonGroupCount,
+      startupProbeEpochStartTime: probeEpochStartTime.toISOString(),
+      startupProbeRetainedGroupCount: retainedStartupGroupCount,
+      startupProbeRemainingGroupCount: startupRemainingCount,
     }
     const instrumentMonitor = instrumentation.beginMonitor(monitor.id, {
       stage: context.stage,
@@ -988,56 +1034,137 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     })
     let result: ExecutedRequest
     try {
-      let baselineSuccessfulCount = 0
-      let baselineFailedCount = 0
-      if (baselineSamplesThisBatch > 0) {
-        let baselineSequence = await nextSequence(monitor.id, 'baseline')
-        for (let sampleIndex = 0; sampleIndex < baselineSamplesThisBatch; sampleIndex += 1) {
-          const baselineResult = withBaselineSamplePolicy(await executeBaselineRequest({
-            target,
-            entries,
-            executionId,
-            requestIndex: monitorSequence,
-            sampleIndex,
-            sampleCount: baselineSamplesThisBatch,
-            context,
-            signal,
-            dispatcher,
-            clock,
-          }), baselineRequests)
-          pipeline.enqueue({
-            source: 'Monitor',
-            phase: 'Baseline',
-            trigger,
-            monitorId: monitor.id,
-            sequence: baselineSequence,
+      let probeSequence = await nextSequence(monitor.id, 'probe')
+      let startupSuccessfulGroupCount = 0
+      let startupFailedGroupCount = 0
+      const startupWorkerCount = Math.min(
+        startupRemainingCount,
+        STARTUP_COMPARISON_GROUP_CONCURRENCY,
+      )
+      await Promise.all(Array.from({ length: startupWorkerCount }, async (_, workerIndex) => {
+        for (
+          let groupIndex = workerIndex;
+          groupIndex < startupRemainingCount;
+          groupIndex += startupWorkerCount
+        ) {
+          if (signal.aborted) return
+          const comparisonGroup = {
+            id: randomUUID(),
+            purpose: 'startup' as const,
+            sequence: groupIndex,
+            batchId: context.batchId,
+            startedTime: new Date(),
             scheduledTime,
-            result: baselineResult,
-            metadata: {
-              baselinePhase: 'sample',
-              baselineBatchId: context.batchId,
-              ...baselineMetadata,
-            },
-          })
-          baselineSequence += 1
-          if (baselineResult.succeeded) baselineSuccessfulCount += 1
-          else baselineFailedCount += 1
+          }
+          const [gatewayProbe, mimicaiProbe] = await Promise.all([
+            executeProbeRequest({
+              target,
+              entries,
+              executionId,
+              requestIndex: monitorSequence,
+              sampleIndex: groupIndex,
+              sampleCount: startupRemainingCount,
+              context,
+              probeEndpoint: 'gateway',
+              signal,
+              dispatcher,
+              clock,
+            }),
+            executeProbeRequest({
+              target,
+              entries,
+              executionId,
+              requestIndex: monitorSequence,
+              sampleIndex: groupIndex,
+              sampleCount: startupRemainingCount,
+              context,
+              probeEndpoint: 'mimicai',
+              signal,
+              dispatcher,
+              clock,
+            }),
+          ])
+          for (const probeResult of [gatewayProbe, mimicaiProbe]) {
+            pipeline.enqueue({
+              source: 'Monitor',
+              phase: 'Probe',
+              trigger,
+              monitorId: monitor.id,
+              sequence: probeSequence,
+              scheduledTime,
+              result: probeResult,
+              metadata: {
+                startupProbePhase: 'sample',
+                ...startupMetadata,
+              },
+              comparisonGroup,
+            })
+            probeSequence += 1
+          }
+          if (gatewayProbe.succeeded && mimicaiProbe.succeeded) startupSuccessfulGroupCount += 1
+          else startupFailedGroupCount += 1
         }
-        baselineState = baselineFailedCount === 0 ? 'refreshed' : 'failed'
+      }))
+      if (startupRemainingCount > 0) {
+        startupState = startupFailedGroupCount === 0 ? 'refreshed' : 'failed'
+      } else if (startupComparisonGroupCount === 0) {
+        startupState = 'not_configured'
+      } else {
+        startupState = 'refreshed'
       }
 
-      result = await executeFormalRequest({
-        target,
-        entries,
-        executionId,
-        index: monitorSequence,
-        requestKey: `sample:${monitorSequence}`,
-        context,
-        signal,
-        dispatcher,
-        planCoordinator,
-        clock,
-      })
+      const comparisonGroup = {
+        id: randomUUID(),
+        purpose: 'measurement' as const,
+        sequence: monitorSequence,
+        batchId: context.batchId,
+        startedTime: new Date(),
+        scheduledTime,
+      }
+      const gatewayProbeSequence = probeSequence
+      probeSequence += 1
+      const mimicaiProbeSequence = probeSequence
+      const [formalResult, gatewayProbeResult, mimicaiProbeResult] = await Promise.all([
+        executeFormalRequest({
+          target,
+          entries,
+          executionId,
+          index: monitorSequence,
+          requestKey: `sample:${monitorSequence}`,
+          context,
+          signal,
+          dispatcher,
+          planCoordinator,
+          clock,
+        }),
+        executeProbeRequest({
+          target,
+          entries,
+          executionId,
+          requestIndex: monitorSequence,
+          sampleIndex: 0,
+          sampleCount: 1,
+          context,
+          probeEndpoint: 'gateway',
+          signal,
+          dispatcher,
+          clock,
+        }),
+        executeProbeRequest({
+          target,
+          entries,
+          executionId,
+          requestIndex: monitorSequence,
+          sampleIndex: 0,
+          sampleCount: 1,
+          context,
+          probeEndpoint: 'mimicai',
+          signal,
+          dispatcher,
+          clock,
+        }),
+      ])
+      result = formalResult
       pipeline.enqueue({
         source: 'Monitor',
         phase: 'Monitor',
@@ -1047,14 +1174,32 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         scheduledTime,
         result,
         metadata: {
-          baselineState,
-          baselineBatchId: context.batchId,
-          ...baselineMetadata,
-          baselineExpectedCount: baselineSamplesThisBatch,
-          baselineSampleCount: baselineSuccessfulCount + baselineFailedCount,
-          baselineSuccessfulCount,
-          baselineFailedCount,
+          startupState,
+          ...startupMetadata,
+          startupProbeSuccessfulGroupCount: startupSuccessfulGroupCount,
+          startupProbeFailedGroupCount: startupFailedGroupCount,
         },
+        comparisonGroup,
+      })
+      pipeline.enqueue({
+        source: 'Monitor',
+        phase: 'Probe',
+        trigger,
+        monitorId: monitor.id,
+        sequence: gatewayProbeSequence,
+        scheduledTime,
+        result: gatewayProbeResult,
+        comparisonGroup,
+      })
+      pipeline.enqueue({
+        source: 'Monitor',
+        phase: 'Probe',
+        trigger,
+        monitorId: monitor.id,
+        sequence: mimicaiProbeSequence,
+        scheduledTime,
+        result: mimicaiProbeResult,
+        comparisonGroup,
       })
     } finally {
       instrumentMonitor.end()

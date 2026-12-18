@@ -10,6 +10,8 @@ export type ObservationPhase = 'warmup' | 'formal' | 'monitor'
 
 export type ConnectionMode = 'shared-agent'
 
+export type ProbeEndpoint = 'gateway' | 'mimicai'
+
 export interface ObservationContext {
   readonly phase: ObservationPhase
   readonly batchId: string
@@ -30,6 +32,7 @@ export interface ExecutionTarget {
   readonly gatewayId: string
   readonly gatewayName: string
   readonly gatewayBaseUrl: string
+  readonly mimicaiBaseUrl: string
   readonly apiKey: string
   readonly protocol: string
   readonly model: string
@@ -105,6 +108,7 @@ export interface ExecutedRequest {
   readonly responseBytes: number
   readonly statusCode: number | null
   readonly succeeded: boolean
+  readonly probeEndpoint: ProbeEndpoint | null
   readonly latencyMilliseconds: number | null
   readonly latencySource:
     | 'first_content'

@@ -34,7 +34,7 @@ describe('encrypted gateway management', () => {
         mimicaiBaseUrl: 'http://mimicai:8451/',
         defaultModel: 'mimicai-demo',
         endpoints: [
-          { protocol: 'openai-chat', baseUrl: 'https://gateway.example.com/' },
+          { protocol: 'openai-chat-completions', baseUrl: 'https://gateway.example.com/' },
           { protocol: 'anthropic-messages', baseUrl: 'https://gateway.example.com/anthropic' },
         ],
       },
@@ -48,7 +48,7 @@ describe('encrypted gateway management', () => {
       defaultModel: 'mimicai-demo',
       lastUsedTime: null,
       endpoints: expect.arrayContaining([
-        expect.objectContaining({ protocol: 'openai-chat', baseUrl: 'https://gateway.example.com' }),
+        expect.objectContaining({ protocol: 'openai-chat-completions', baseUrl: 'https://gateway.example.com' }),
       ]),
     })
     expect(view).not.toHaveProperty('apiKey')
@@ -118,7 +118,7 @@ describe('encrypted gateway management', () => {
       url: '/gateway/create',
       payload: {
         name: 'OpenAI only',
-        endpoints: [{ protocol: 'openai-chat', baseUrl: 'http://gateway.test' }],
+        endpoints: [{ protocol: 'openai-chat-completions', baseUrl: 'http://gateway.test' }],
       },
     })
     const gatewayView = gateway.json<{
@@ -126,7 +126,7 @@ describe('encrypted gateway management', () => {
     }>().data
     const gatewayId = gatewayView.id
     const endpointId = gatewayView.endpoints
-      .find((endpoint) => endpoint.protocol === 'openai-chat')?.id
+      .find((endpoint) => endpoint.protocol === 'openai-chat-completions')?.id
     expect(endpointId).toBeTruthy()
 
     const missing = await testApp.app.inject({
@@ -209,7 +209,7 @@ describe('encrypted gateway management', () => {
       payload: {
         mimicaiBaseUrl: baseUrl,
         model: 'mimicai-demo',
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         baseUrl,
         apiKey: 'sk-local-gateway',
       },

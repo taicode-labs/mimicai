@@ -1,0 +1,66 @@
+import type {
+  ChartConfig,
+  ChartLegendSeries,
+} from '@taicode/common-web/ui'
+
+export const LATENCY_LOSS_CHART_CONFIG = {
+  gatewayLatencyMilliseconds: {
+    label: '网关总损失',
+    color: 'var(--chart-cat-1)',
+    unit: 'ms',
+    fractionDigits: 1,
+  },
+  gatewayEmptyLatencyMilliseconds: {
+    label: '网关空任务损失',
+    color: 'var(--chart-cat-2)',
+    unit: 'ms',
+    fractionDigits: 1,
+  },
+  gatewayPayloadLatencyMilliseconds: {
+    label: '网关额外载荷损失',
+    color: 'var(--chart-cat-3)',
+    unit: 'ms',
+    fractionDigits: 1,
+  },
+  mimicaiServiceLatencyMilliseconds: {
+    label: 'MimicAI 探测服务损失',
+    color: 'var(--chart-cat-4)',
+    unit: 'ms',
+    fractionDigits: 1,
+  },
+} as const satisfies ChartConfig
+
+export const LATENCY_LOSS_SERIES = [
+  { key: 'gatewayLatencyMilliseconds' },
+  { key: 'gatewayEmptyLatencyMilliseconds' },
+  { key: 'gatewayPayloadLatencyMilliseconds' },
+  { key: 'mimicaiServiceLatencyMilliseconds' },
+] as const satisfies readonly ChartLegendSeries[]
+
+export const LATENCY_LOSS_DEFAULT_HIDDEN_KEYS = [
+  'gatewayEmptyLatencyMilliseconds',
+  'gatewayPayloadLatencyMilliseconds',
+  'mimicaiServiceLatencyMilliseconds',
+] as const
+
+export const SPEED_LOSS_CHART_CONFIG = {
+  generationSpeedLossPercent: {
+    label: '生成速度损失',
+    color: 'var(--chart-cat-1)',
+    unit: '%',
+    fractionDigits: 2,
+  },
+  throughputSpeedLossPercent: {
+    label: '吞吐速度损失',
+    color: 'var(--chart-cat-5)',
+    unit: '%',
+    fractionDigits: 2,
+  },
+} as const satisfies ChartConfig
+
+export const SPEED_LOSS_SERIES = [
+  { key: 'generationSpeedLossPercent' },
+  { key: 'throughputSpeedLossPercent' },
+] as const satisfies readonly ChartLegendSeries[]
+
+export const SPEED_LOSS_DEFAULT_HIDDEN_KEYS = [] as const

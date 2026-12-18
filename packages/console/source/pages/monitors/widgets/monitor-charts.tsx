@@ -2,22 +2,27 @@ import { Line, LineChart, XAxis, YAxis } from 'recharts'
 
 import { ChartCard } from '@taicode/common-web/components'
 import {
+  ChartContainer,
   ChartEmpty,
   ChartGrid,
-  ChartContainer,
   ChartLegendContent,
   ChartProvider,
   ChartTooltip,
   ChartTooltipContent,
   chartAxisTick,
   useChartSeriesVisibility,
-  type ChartConfig,
-  type ChartLegendSeries,
 } from '@taicode/common-web/ui'
 
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
-import type { MeasurementLabels } from '@root/measurement'
+import {
+  LATENCY_LOSS_CHART_CONFIG,
+  LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
+  LATENCY_LOSS_SERIES,
+  SPEED_LOSS_CHART_CONFIG,
+  SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
+  SPEED_LOSS_SERIES,
+} from '@root/base/measurement-chart-config'
 import type { MonitorDetail } from '@root/services/mimicai'
 
 function formatBucketLabel(value: string, windowDays: number): string {
@@ -51,95 +56,62 @@ function formatBucketTooltip(value: string, windowDays: number): string {
   })
 }
 
+function ratioPercent(value: number | null): number | null {
+  return value === null ? null : value * 100
+}
+
 interface MonitorChartsProps {
   readonly detail: MonitorDetail
-  readonly labels: MeasurementLabels
 }
 
 export function MonitorCharts(props: MonitorChartsProps) {
-  const { detail, labels } = props
-  const latencyVisibility = useChartSeriesVisibility(['latencyMilliseconds'])
-  const speedVisibility = useChartSeriesVisibility()
+  const { detail } = props
+  const latencyVisibility = useChartSeriesVisibility(
+    LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
+  )
+  const speedVisibility = useChartSeriesVisibility(
+    SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
+  )
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
-    baselineLatencyMilliseconds: bucket.baselineP50Milliseconds,
-    latencyMilliseconds: bucket.latencyAverageMilliseconds,
     gatewayLatencyMilliseconds: bucket.attribution.gatewayLatency.averageMilliseconds,
-    generationSpeedLossPercent: bucket.attribution.generationSpeedLoss.average === null
-      ? null
-      : bucket.attribution.generationSpeedLoss.average * 100,
-    throughputSpeedLossPercent: bucket.attribution.throughputSpeedLoss.average === null
-      ? null
-      : bucket.attribution.throughputSpeedLoss.average * 100,
+    gatewayEmptyLatencyMilliseconds: bucket.attribution.gatewayEmptyLatency.averageMilliseconds,
+    gatewayPayloadLatencyMilliseconds: bucket.attribution.gatewayPayloadLatency.averageMilliseconds,
+    mimicaiServiceLatencyMilliseconds: bucket.attribution.mimicaiServiceLatency.averageMilliseconds,
+    generationSpeedLossPercent: ratioPercent(bucket.attribution.generationSpeedLoss.average),
+    throughputSpeedLossPercent: ratioPercent(bucket.attribution.throughputSpeedLoss.average),
   }))
 
-  const hasLatency = hasSeriesValues(data, 'latencyMilliseconds')
-    || hasSeriesValues(data, 'gatewayLatencyMilliseconds')
-    || hasSeriesValues(data, 'baselineLatencyMilliseconds')
+  const hasLatency = hasSeriesValues(data, 'gatewayLatencyMilliseconds')
+    || hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
+    || hasSeriesValues(data, 'gatewayPayloadLatencyMilliseconds')
+    || hasSeriesValues(data, 'mimicaiServiceLatencyMilliseconds')
   const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
     || hasSeriesValues(data, 'throughputSpeedLossPercent')
 
-  const latencyConfig: ChartConfig = {
-    gatewayLatencyMilliseconds: {
-      label: '延迟损失',
-      color: 'var(--chart-cat-1)',
-      unit: 'ms',
-      fractionDigits: 1,
-    },
-    latencyMilliseconds: {
-      label: `实测${labels.latencyLabel}`,
-      color: 'var(--chart-cat-2)',
-      unit: 'ms',
-      fractionDigits: 1,
-    },
-    baselineLatencyMilliseconds: {
-      label: '基础探测延迟',
-      color: 'var(--chart-cat-4)',
-      unit: 'ms',
-      fractionDigits: 1,
-    },
-  }
-  const speedConfig: ChartConfig = {
-    generationSpeedLossPercent: {
-      label: '生成速度损失',
-      color: 'var(--chart-cat-1)',
-      unit: '%',
-      fractionDigits: 2,
-    },
-    throughputSpeedLossPercent: {
-      label: '吞吐速度损失',
-      color: 'var(--chart-cat-5)',
-      unit: '%',
-      fractionDigits: 2,
-    },
-  }
-  const latencySeries: readonly ChartLegendSeries[] = [
-    { key: 'gatewayLatencyMilliseconds' },
-    { key: 'latencyMilliseconds' },
-    { key: 'baselineLatencyMilliseconds' },
-  ]
-  const speedSeries: readonly ChartLegendSeries[] = [
-    { key: 'generationSpeedLossPercent' },
-    { key: 'throughputSpeedLossPercent' },
-  ]
   const tooltipLabel = (value: unknown): string => {
     const index = data.findIndex((item) => item.label === String(value))
-    return index < 0 ? String(value) : formatBucketTooltip(data[index]?.startTime ?? '', detail.analysisWindowDays)
+    return index < 0
+      ? String(value)
+      : formatBucketTooltip(
+          data[index]?.startTime ?? '',
+          detail.analysisWindowDays,
+        )
   }
   const scope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶`
   const latencyChartLabel = describeVisibleChartSeries({
     title: '延迟损失图',
     scope,
-    series: latencySeries,
-    config: latencyConfig,
+    series: LATENCY_LOSS_SERIES,
+    config: LATENCY_LOSS_CHART_CONFIG,
     isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
     title: '速度损失图',
     scope,
-    series: speedSeries,
-    config: speedConfig,
+    series: SPEED_LOSS_SERIES,
+    config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
 
@@ -147,19 +119,19 @@ export function MonitorCharts(props: MonitorChartsProps) {
     <div className="grid gap-4 xl:grid-cols-2">
       <ChartCard
         title="延迟损失"
-        description={`最近 ${detail.analysisWindowDays} 天 · 已扣除模拟耗时与对应基础探测`}
+        description={`最近 ${detail.analysisWindowDays} 天 · 同一对照组内并发测量；正值表示增加延迟`}
         bodyClassName="p-4"
       >
         {hasLatency ? (
-          <ChartProvider config={latencyConfig}>
+          <ChartProvider config={LATENCY_LOSS_CHART_CONFIG}>
             <ChartLegendContent
               verticalAlign="top"
-              series={latencySeries}
+              series={LATENCY_LOSS_SERIES}
               hiddenKeys={latencyVisibility.hiddenKeys}
               onToggle={latencyVisibility.toggle}
             />
             <ChartContainer
-              config={latencyConfig}
+              config={LATENCY_LOSS_CHART_CONFIG}
               className="aspect-auto h-[248px] w-full"
               role="img"
               aria-label={latencyChartLabel}
@@ -175,7 +147,13 @@ export function MonitorCharts(props: MonitorChartsProps) {
                   minTickGap={24}
                   padding={{ left: 6, right: 6 }}
                 />
-                <YAxis tick={chartAxisTick} tickLine={false} axisLine={false} width={44} />
+                <YAxis
+                  tick={chartAxisTick}
+                  tickLine={false}
+                  axisLine={false}
+                  width={48}
+                  tickFormatter={(value: number) => `${value}ms`}
+                />
                 <ChartTooltip
                   cursor={false}
                   content={(
@@ -190,7 +168,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     type="monotone"
                     dataKey="gatewayLatencyMilliseconds"
                     stroke="var(--color-gatewayLatencyMilliseconds)"
-                    strokeWidth={2}
+                    strokeWidth={2.1}
                     dot={pointDotForSeries(
                       data,
                       'gatewayLatencyMilliseconds',
@@ -200,32 +178,49 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('latencyMilliseconds') ? (
+                {latencyVisibility.isVisible('gatewayEmptyLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="latencyMilliseconds"
-                    stroke="var(--color-latencyMilliseconds)"
-                    strokeWidth={1.75}
+                    dataKey="gatewayEmptyLatencyMilliseconds"
+                    stroke="var(--color-gatewayEmptyLatencyMilliseconds)"
+                    strokeWidth={1.6}
+                    strokeDasharray="4 4"
                     dot={pointDotForSeries(
                       data,
-                      'latencyMilliseconds',
-                      'var(--color-latencyMilliseconds)',
+                      'gatewayEmptyLatencyMilliseconds',
+                      'var(--color-gatewayEmptyLatencyMilliseconds)',
                     )}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {latencyVisibility.isVisible('baselineLatencyMilliseconds') ? (
+                {latencyVisibility.isVisible('gatewayPayloadLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="baselineLatencyMilliseconds"
-                    stroke="var(--color-baselineLatencyMilliseconds)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
+                    dataKey="gatewayPayloadLatencyMilliseconds"
+                    stroke="var(--color-gatewayPayloadLatencyMilliseconds)"
+                    strokeWidth={1.6}
+                    strokeDasharray="2 3"
                     dot={pointDotForSeries(
                       data,
-                      'baselineLatencyMilliseconds',
-                      'var(--color-baselineLatencyMilliseconds)',
+                      'gatewayPayloadLatencyMilliseconds',
+                      'var(--color-gatewayPayloadLatencyMilliseconds)',
+                    )}
+                    connectNulls
+                    activeDot={{ r: 2.5, strokeWidth: 0 }}
+                  />
+                ) : null}
+                {latencyVisibility.isVisible('mimicaiServiceLatencyMilliseconds') ? (
+                  <Line
+                    type="monotone"
+                    dataKey="mimicaiServiceLatencyMilliseconds"
+                    stroke="var(--color-mimicaiServiceLatencyMilliseconds)"
+                    strokeWidth={1.5}
+                    strokeDasharray="6 4"
+                    dot={pointDotForSeries(
+                      data,
+                      'mimicaiServiceLatencyMilliseconds',
+                      'var(--color-mimicaiServiceLatencyMilliseconds)',
                     )}
                     connectNulls
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
@@ -234,7 +229,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
               </LineChart>
             </ChartContainer>
           </ChartProvider>
-        ) : <ChartEmpty label="当前窗口暂无延迟样本" />}
+        ) : <ChartEmpty label="当前窗口暂无延迟损失样本" />}
       </ChartCard>
 
       <ChartCard
@@ -243,15 +238,15 @@ export function MonitorCharts(props: MonitorChartsProps) {
         bodyClassName="p-4"
       >
         {hasSpeed ? (
-          <ChartProvider config={speedConfig}>
+          <ChartProvider config={SPEED_LOSS_CHART_CONFIG}>
             <ChartLegendContent
               verticalAlign="top"
-              series={speedSeries}
+              series={SPEED_LOSS_SERIES}
               hiddenKeys={speedVisibility.hiddenKeys}
               onToggle={speedVisibility.toggle}
             />
             <ChartContainer
-              config={speedConfig}
+              config={SPEED_LOSS_CHART_CONFIG}
               className="aspect-auto h-[248px] w-full"
               role="img"
               aria-label={speedChartLabel}
@@ -303,7 +298,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     type="monotone"
                     dataKey="throughputSpeedLossPercent"
                     stroke="var(--color-throughputSpeedLossPercent)"
-                    strokeWidth={1.5}
+                    strokeWidth={1.6}
                     dot={pointDotForSeries(
                       data,
                       'throughputSpeedLossPercent',

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import { UserError } from '@errors'
 import { assessTurboStage } from '@helpers/benchmark'
 import { digestJson } from '@helpers/canonical-json'
@@ -11,9 +13,8 @@ import type {
   ObservationContext,
 } from '@modules/execution'
 import {
-  executeBaselineRequest,
   executeFormalRequest,
-  executionRequestIdentity,
+  executeProbeRequest,
   resolveExecutionPath,
 } from '@modules/execution'
 import type {
@@ -28,7 +29,7 @@ import { instrumentationService } from '@modules/instrumentation'
 import {
   createSystemMonotonicClock,
   elapsedMonotonic,
-  withBaselineSamplePolicy,
+  STARTUP_COMPARISON_GROUP_CONCURRENCY,
 } from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
@@ -60,6 +61,13 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: 
   const experimentSpecification = task.experimentSpecification
   const definition = experiments.definitionOf(experimentSpecification)
   const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
+  if (connection.mimicaiBaseUrl === null || connection.mimicaiBaseUrl.trim() === '') {
+    throw new UserError(
+      'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
+      { gatewayId: connection.gatewayId },
+      `网关「${connection.gatewayName}」尚未配置 MimicAI 地址，无法执行直连对照探测`,
+    )
+  }
   const path = resolveExecutionPath(connection.protocol, {
     model: definition.requestConfiguration.model,
     streaming: definition.requestConfiguration.streaming,
@@ -79,6 +87,7 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: 
     gatewayName: connection.gatewayName,
     gatewayEndpointId: connection.gatewayEndpointId,
     gatewayBaseUrl: connection.baseUrl,
+    mimicaiBaseUrl: connection.mimicaiBaseUrl,
     protocol: connection.protocol,
     datasetRevisionId: experimentSpecification.datasetRevisionId,
     datasetName,
@@ -93,6 +102,7 @@ async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: 
       gatewayId: connection.gatewayId,
       gatewayName: connection.gatewayName,
       gatewayBaseUrl: connection.baseUrl,
+      mimicaiBaseUrl: connection.mimicaiBaseUrl,
       apiKey: connection.apiKey,
       protocol: connection.protocol,
       model: definition.requestConfiguration.model,
@@ -159,66 +169,91 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       ? []
       : datasets.entriesOfDatasetRevisionId(target.datasetRevisionId)
     const runStarted = clock.now()
-    let baselineSequence = 0
+    let probeSequence = 0
+    let startupComparisonSequence = 0
 
     function offsetFrom(started: ReturnType<typeof clock.now>): number {
       return elapsedMonotonic(started, clock.now()).durationMilliseconds
     }
 
-    async function probeBaseline(context: ObservationContext, requestIndex: number, sampleCount: number): Promise<void> {
-      if (sampleCount <= 0 || controller.signal.aborted) return
+    async function probeStartupGroups(context: ObservationContext, requestIndex: number, groupCount: number): Promise<void> {
+      if (groupCount <= 0 || controller.signal.aborted) return
       instrumentRun.setContext({
         stage: context.stage,
         concurrency: context.concurrency,
         connectionMode: context.connectionMode,
       })
-      for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex += 1) {
-        if (controller.signal.aborted) break
-        const offsetMilliseconds = offsetFrom(runStarted)
-        const result = withBaselineSamplePolicy(await executeBaselineRequest({
-          target,
-          entries,
-          executionId: runId,
-          requestIndex,
-          sampleIndex,
-          sampleCount,
-          context,
-          signal: controller.signal,
-          dispatcher,
-          clock,
-        }), measurementConfiguration.baselineRequests)
-        pipeline.enqueue({
-          source: 'Experiment',
-          phase: 'Baseline',
-          trigger,
-          runId,
-          sequence: baselineSequence,
-          offsetMilliseconds,
-          result,
-        })
-        baselineSequence += 1
-      }
-    }
-
-    function distinctRequestIndexes(startIndex: number, requestCount: number): number[] {
-      const indexes: number[] = []
-      const identities = new Set<string>()
-      for (let offset = 0; offset < requestCount; offset += 1) {
-        const requestIndex = startIndex + offset
-        const identity = executionRequestIdentity(target, entries, requestIndex)
-        const key = `${identity.path}\u0000${identity.requestDigest}`
-        if (identities.has(key)) continue
-        identities.add(key)
-        indexes.push(requestIndex)
-      }
-      return indexes
-    }
-
-    async function probeBaselineUnits(context: ObservationContext, startIndex: number, requestCount: number, sampleCount: number): Promise<void> {
-      for (const requestIndex of distinctRequestIndexes(startIndex, requestCount)) {
-        if (controller.signal.aborted) return
-        await probeBaseline(context, requestIndex, sampleCount)
-      }
+      const workerCount = Math.min(groupCount, STARTUP_COMPARISON_GROUP_CONCURRENCY)
+      await Promise.all(Array.from({ length: workerCount }, async (_, workerIndex) => {
+        for (
+          let sampleIndex = workerIndex;
+          sampleIndex < groupCount;
+          sampleIndex += workerCount
+        ) {
+          if (controller.signal.aborted) return
+          const offsetMilliseconds = offsetFrom(runStarted)
+          const comparisonGroup = {
+            id: randomUUID(),
+            purpose: 'startup' as const,
+            sequence: startupComparisonSequence,
+            batchId: context.batchId,
+            startedTime: new Date(),
+          }
+          startupComparisonSequence += 1
+          const gatewaySequence = probeSequence
+          probeSequence += 1
+          const mimicaiSequence = probeSequence
+          probeSequence += 1
+          const [gatewayResult, mimicaiResult] = await Promise.all([
+            executeProbeRequest({
+              target,
+              entries,
+              executionId: runId,
+              requestIndex,
+              sampleIndex,
+              sampleCount: groupCount,
+              context,
+              probeEndpoint: 'gateway',
+              signal: controller.signal,
+              dispatcher,
+              clock,
+            }),
+            executeProbeRequest({
+              target,
+              entries,
+              executionId: runId,
+              requestIndex,
+              sampleIndex,
+              sampleCount: groupCount,
+              context,
+              probeEndpoint: 'mimicai',
+              signal: controller.signal,
+              dispatcher,
+              clock,
+            }),
+          ])
+          pipeline.enqueue({
+            source: 'Experiment',
+            phase: 'Probe',
+            trigger,
+            runId,
+            sequence: gatewaySequence,
+            offsetMilliseconds,
+            result: gatewayResult,
+            comparisonGroup,
+          })
+          pipeline.enqueue({
+            source: 'Experiment',
+            phase: 'Probe',
+            trigger,
+            runId,
+            sequence: mimicaiSequence,
+            offsetMilliseconds,
+            result: mimicaiResult,
+            comparisonGroup,
+          })
+        }
+      }))
     }
 
     try {
@@ -282,24 +317,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         const results: ExecutedRequest[] = []
         let cursor = 0
 
-        await probeBaselineUnits(
-          context,
-          nextIndex,
-          requestCount,
-          measurementConfiguration.baselineRequests,
-        )
-
         while (cursor < requestCount && !controller.signal.aborted) {
-          if (cursor > 0 && measurementConfiguration.probeRequestsPerBatch > 0) {
-            const batchEnd = Math.min(requestCount, cursor + Math.max(1, concurrency))
-            await probeBaselineUnits(
-              context,
-              nextIndex,
-              batchEnd - cursor,
-              measurementConfiguration.probeRequestsPerBatch,
-            )
-            if (controller.signal.aborted) break
-          }
           const batchStart = cursor
           const batchEnd = Math.min(requestCount, batchStart + Math.max(1, concurrency))
           cursor = batchEnd
@@ -310,19 +328,58 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               const sequence = nextIndex
               nextIndex += 1
               const offsetMilliseconds = offsetFrom(formalStarted)
-              const result = await executeFormalRequest({
-                target,
-                entries,
-                executionId: runId,
-                index: sequence,
-                requestKey: `formal:${sequence}`,
-                context,
-                signal: controller.signal,
-                dispatcher,
-                planCoordinator,
-                clock,
-              })
-              results.push(result)
+              const comparisonGroup = {
+                id: randomUUID(),
+                purpose: 'measurement' as const,
+                sequence,
+                batchId: context.batchId,
+                startedTime: new Date(),
+              }
+              const gatewayProbeSequence = probeSequence
+              probeSequence += 1
+              const mimicaiProbeSequence = probeSequence
+              probeSequence += 1
+              const [formalResult, gatewayProbeResult, mimicaiProbeResult] = await Promise.all([
+                executeFormalRequest({
+                  target,
+                  entries,
+                  executionId: runId,
+                  index: sequence,
+                  requestKey: `formal:${sequence}`,
+                  context,
+                  signal: controller.signal,
+                  dispatcher,
+                  planCoordinator,
+                  clock,
+                }),
+                executeProbeRequest({
+                  target,
+                  entries,
+                  executionId: runId,
+                  requestIndex: sequence,
+                  sampleIndex: 0,
+                  sampleCount: 1,
+                  context,
+                  probeEndpoint: 'gateway',
+                  signal: controller.signal,
+                  dispatcher,
+                  clock,
+                }),
+                executeProbeRequest({
+                  target,
+                  entries,
+                  executionId: runId,
+                  requestIndex: sequence,
+                  sampleIndex: 0,
+                  sampleCount: 1,
+                  context,
+                  probeEndpoint: 'mimicai',
+                  signal: controller.signal,
+                  dispatcher,
+                  clock,
+                }),
+              ])
+              results.push(formalResult)
               pipeline.enqueue({
                 source: 'Experiment',
                 phase: 'Formal',
@@ -330,13 +387,51 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
                 runId,
                 sequence,
                 offsetMilliseconds,
-                result,
+                result: formalResult,
+                comparisonGroup,
+              })
+              pipeline.enqueue({
+                source: 'Experiment',
+                phase: 'Probe',
+                trigger,
+                runId,
+                sequence: gatewayProbeSequence,
+                offsetMilliseconds,
+                result: gatewayProbeResult,
+                comparisonGroup,
+              })
+              pipeline.enqueue({
+                source: 'Experiment',
+                phase: 'Probe',
+                trigger,
+                runId,
+                sequence: mimicaiProbeSequence,
+                offsetMilliseconds,
+                result: mimicaiProbeResult,
+                comparisonGroup,
               })
             }
           }))
         }
         return results
       }
+
+      const startupContext: ObservationContext = {
+        phase: 'formal',
+        batchId: `${runId}:startup`,
+        stage: 'startup',
+        concurrency: Math.min(
+          200,
+          executionConfiguration.concurrency,
+          executionConfiguration.requestsPerStage,
+        ),
+        connectionMode: executionConfiguration.connectionMode,
+      }
+      await probeStartupGroups(
+        startupContext,
+        0,
+        measurementConfiguration.startupComparisonGroupCount,
+      )
 
       if (executionConfiguration.turbo) {
         let concurrency = Math.min(

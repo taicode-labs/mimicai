@@ -14,6 +14,7 @@ import {
   type ObservationAnalysisRow,
   type ObservationContextFact,
   type ObservationPlanFact,
+  summarizeObservationAnalysis,
 } from '@modules/measurement'
 import {
   createObservationPipeline,
@@ -30,7 +31,7 @@ const observationContext: ObservationContextFact = {
   stage: 'fixed',
   concurrency: 4,
   connectionMode: 'shared-agent',
-  protocol: 'openai-chat',
+  protocol: 'openai-chat-completions',
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
@@ -38,7 +39,7 @@ const observationContext: ObservationContextFact = {
 }
 
 const observationPlan: ObservationPlanFact = {
-  protocol: 'openai-chat',
+  protocol: 'openai-chat-completions',
   streaming: true,
   associationValid: true,
   timing: {
@@ -71,43 +72,53 @@ function instrumentSample(overrides: Partial<InstrumentSampleFacts> = {}): Instr
 }
 
 function analysisObservations(): ObservationAnalysisRow[] {
-  const baseline = [0, 1, 2].map((index): ObservationAnalysisRow => ({
-    id: `baseline-${index}`,
-    kind: 'baseline',
-    succeeded: true,
-    protocol: 'openai-chat',
-    streaming: true,
-    latencyMilliseconds: 10,
-    totalDurationMilliseconds: 10 + index,
-    generationSpeed: null,
-    throughputSpeed: null,
-    inputUnits: null,
-    outputUnits: null,
-    context: observationContext,
-    plan: null,
-    issues: [],
-    startedTime: new Date(1_000 + index),
-    finishedTime: new Date(1_010 + index),
-  }))
-  const formal = [0, 1, 2].map((index): ObservationAnalysisRow => ({
-    id: `formal-${index}`,
-    kind: 'formal',
-    succeeded: true,
-    protocol: 'openai-chat',
-    streaming: true,
-    latencyMilliseconds: 120,
-    totalDurationMilliseconds: 1_100,
-    generationSpeed: 50,
-    throughputSpeed: 100,
-    inputUnits: 50,
-    outputUnits: 50,
-    context: observationContext,
-    plan: observationPlan,
-    issues: [],
-    startedTime: new Date(2_000 + index),
-    finishedTime: new Date(2_100 + index),
-  }))
-  return [...baseline, ...formal]
+  return [0, 1, 2].flatMap((index): ObservationAnalysisRow[] => {
+    const comparisonGroupId = `group-${index}`
+    const probe = (id: string, probeEndpoint: 'gateway' | 'mimicai', totalDurationMilliseconds: number): ObservationAnalysisRow => ({
+      id,
+      kind: 'probe',
+      comparisonGroupId,
+      probeEndpoint,
+      succeeded: true,
+      protocol: 'openai-chat-completions',
+      streaming: true,
+      latencyMilliseconds: totalDurationMilliseconds,
+      totalDurationMilliseconds,
+      generationSpeed: null,
+      throughputSpeed: null,
+      inputUnits: null,
+      outputUnits: null,
+      context: observationContext,
+      plan: null,
+      issues: [],
+      startedTime: new Date(1_000 + index),
+      finishedTime: new Date(1_010 + index),
+    })
+    return [
+      probe(`gateway-${index}`, 'gateway', 10 + index),
+      probe(`mimicai-${index}`, 'mimicai', 8 + index),
+      {
+        id: `formal-${index}`,
+        kind: 'formal',
+        comparisonGroupId,
+        probeEndpoint: null,
+        succeeded: true,
+        protocol: 'openai-chat-completions',
+        streaming: true,
+        latencyMilliseconds: 120,
+        totalDurationMilliseconds: 1_100,
+        generationSpeed: 50,
+        throughputSpeed: 100,
+        inputUnits: 50,
+        outputUnits: 50,
+        context: observationContext,
+        plan: observationPlan,
+        issues: [],
+        startedTime: new Date(2_000 + index),
+        finishedTime: new Date(2_100 + index),
+      },
+    ]
+  })
 }
 
 function executedRequest(sequence: number): ExecutedRequest {
@@ -140,6 +151,7 @@ function executedRequest(sequence: number): ExecutedRequest {
     responseBytes: 240,
     statusCode: 200,
     succeeded: true,
+    probeEndpoint: null,
     latencyMilliseconds: 120,
     latencySource: 'first_content',
     totalDurationMilliseconds: 120,
@@ -221,18 +233,23 @@ function pipelineWith(writer: (db: Database, records: readonly ObservationWriteR
 }
 
 describe('instrument health evaluation', () => {
-  it('keeps healthy samples valid and turns warnings and errors into degraded or invalid', () => {
+  it('keeps diagnostic load signals valid and only invalidates actual data loss', () => {
     expect(evaluateInstrumentHealth([instrumentSample()]).validity).toBe('valid')
 
-    const degraded = evaluateInstrumentHealth([
-      instrumentSample({ timerDriftMilliseconds: 150 }),
+    const diagnostic = evaluateInstrumentHealth([
+      instrumentSample({
+        eventLoopDelayMilliseconds: 300,
+        timerDriftMilliseconds: 150,
+      }),
     ])
-    expect(degraded.validity).toBe('degraded')
-    expect(degraded.issues.map((issue) => issue.code)).toContain(
-      'INSTRUMENT_TIMER_DRIFT_WARNING',
-    )
+    expect(diagnostic.validity).toBe('valid')
+    expect(diagnostic.issues).toEqual([])
+    expect(diagnostic.metrics).toMatchObject({
+      eventLoopDelayMilliseconds: 300,
+      timerDriftMilliseconds: 150,
+    })
 
-    const invalid = evaluateInstrumentHealth([
+    const queueInvalid = evaluateInstrumentHealth([
       instrumentSample({
         metadata: {
           queueCapacity: 100,
@@ -241,11 +258,11 @@ describe('instrument health evaluation', () => {
         },
       }),
     ])
-    expect(invalid.validity).toBe('invalid')
-    expect(invalid.issues.map((issue) => issue.code)).toContain(
+    expect(queueInvalid.validity).toBe('invalid')
+    expect(queueInvalid.issues.map((issue) => issue.code)).toContain(
       'INSTRUMENT_QUEUE_OVERFLOW',
     )
-    expect(invalid.metrics.queueDroppedCount).toBe(2)
+    expect(queueInvalid.metrics.queueDroppedCount).toBe(2)
 
     const bufferInvalid = evaluateInstrumentHealth([
       instrumentSample({
@@ -273,31 +290,10 @@ describe('instrument health evaluation', () => {
 })
 
 describe('instrument health attribution', () => {
-  it('invalidates a unit when the observation path overflows or blocks', () => {
+  it('keeps event-loop and timer diagnostics from degrading paired measurements', () => {
     const unitKey = experimentUnitKey(observationContext)
-    const sample = instrumentSample({
+    const eventLoopSample = instrumentSample({
       eventLoopDelayMilliseconds: 300,
-      metadata: {
-        unitKey,
-        queueCapacity: 100,
-        memoryUsedRatio: 0.2,
-        cpuPercent: 20,
-      },
-    })
-    const analysis = analyzeObservations(analysisObservations(), {
-      instrumentSamples: [sample],
-    })
-
-    expect(analysis.units).toHaveLength(1)
-    expect(analysis.units[0]?.result.validity).toBe('invalid')
-    expect(analysis.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('INSTRUMENT_EVENT_LOOP_BLOCKED')
-    expect(analysis.observations.get('formal-0')?.gatewayLatencyMilliseconds).toBeNull()
-  })
-
-  it('degrades a unit for timer drift without discarding the estimate', () => {
-    const unitKey = experimentUnitKey(observationContext)
-    const sample = instrumentSample({
       timerDriftMilliseconds: 150,
       metadata: {
         unitKey,
@@ -307,13 +303,40 @@ describe('instrument health attribution', () => {
       },
     })
     const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [eventLoopSample],
+    })
+
+    expect(analysis.units).toHaveLength(1)
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.result.validityReasons).toEqual([])
+    expect(analysis.units[0]?.instrumentHealth.validity).toBe('valid')
+    expect(analysis.units[0]?.instrumentHealth.metrics).toMatchObject({
+      eventLoopDelayMilliseconds: 300,
+      timerDriftMilliseconds: 150,
+    })
+    expect(analysis.observations.get('formal-0')?.gatewayLatencyMilliseconds).toBe(12)
+  })
+
+  it('invalidates a unit when the observation path actually drops data', () => {
+    const unitKey = experimentUnitKey(observationContext)
+    const sample = instrumentSample({
+      metadata: {
+        unitKey,
+        queueCapacity: 100,
+        queueOverflowCount: 2,
+        queueDroppedCount: 2,
+        memoryUsedRatio: 0.2,
+        cpuPercent: 20,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
       instrumentSamples: [sample],
     })
 
-    expect(analysis.units[0]?.result.validity).toBe('degraded')
+    expect(analysis.units[0]?.result.validity).toBe('invalid')
     expect(analysis.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('INSTRUMENT_TIMER_DRIFT_WARNING')
-    expect(analysis.units[0]?.result.gatewayLatency).not.toBeNull()
+      .toContain('INSTRUMENT_QUEUE_OVERFLOW')
+    expect(summarizeObservationAnalysis(analysis).gatewayLatency.sampleSize).toBe(0)
   })
 })
 

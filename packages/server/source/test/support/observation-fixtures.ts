@@ -17,11 +17,13 @@ export interface ObservationFixtureInput {
   readonly requestId: string
   readonly scopeKey: string
   readonly source: 'Experiment' | 'Monitor'
-  readonly phase: 'Baseline' | 'Warmup' | 'Formal' | 'Monitor'
+  readonly phase: 'Probe' | 'Warmup' | 'Formal' | 'Monitor'
   readonly trigger: ExecutionTrigger
   readonly runId?: string | null
   readonly unitId?: string | null
   readonly monitorId?: string | null
+  readonly comparisonGroupId?: string | null
+  readonly probeEndpoint?: 'TargetGateway' | 'MimicaiService' | null
   readonly sequence: number
   readonly scheduledTime?: Date | null
   readonly offsetMilliseconds?: number | null
@@ -80,6 +82,9 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     ...(input.runId == null ? {} : { run: { connect: { id: input.runId } } }),
     ...(input.unitId == null ? {} : { unit: { connect: { id: input.unitId } } }),
     ...(input.monitorId == null ? {} : { monitor: { connect: { id: input.monitorId } } }),
+    ...(input.comparisonGroupId == null
+      ? {}
+      : { comparisonGroup: { connect: { id: input.comparisonGroupId } } }),
     sequence: input.sequence,
     scheduledTime: input.scheduledTime ?? null,
     batchId: context.batchId,
@@ -118,6 +123,7 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     responseBytes: input.responseBytes ?? 0,
     statusCode: input.statusCode ?? (input.succeeded ? 200 : 500),
     succeeded: input.succeeded,
+    probeEndpoint: input.probeEndpoint ?? null,
     timing: {
       create: {
         offsetMilliseconds: input.offsetMilliseconds ?? null,

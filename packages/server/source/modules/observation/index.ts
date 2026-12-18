@@ -19,6 +19,7 @@ export {
 } from './facts'
 export type {
   ObservationWriteRecord,
+  PersistComparisonGroupInput,
   PersistedObservation,
   PersistedObservationBatch,
   PersistObservationInput,

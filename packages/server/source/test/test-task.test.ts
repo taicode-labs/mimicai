@@ -8,7 +8,7 @@ import { createTestApp } from './app'
 interface CapturedRequest {
   readonly method: string
   readonly url: string
-  readonly baseline: boolean
+  readonly emptyTask: boolean
   readonly authorization: string | undefined
   readonly body: Record<string, unknown>
 }
@@ -19,8 +19,6 @@ interface TestRunDetailResponse {
     summary: {
       total: number
       success: number
-      baselineP50Milliseconds: number | null
-      baselineErrorRate: number | null
       attribution: {
         units: Array<{
           result: {
@@ -29,7 +27,11 @@ interface TestRunDetailResponse {
             counts: {
               formalTotal: number
               formalUsable: number
-              baselineUsable: number
+              comparisonComplete: number
+              gatewayProbeTotal: number
+              gatewayProbeSuccessful: number
+              mimicaiProbeTotal: number
+              mimicaiProbeSuccessful: number
             }
           }
         }>
@@ -50,11 +52,11 @@ interface TestRunDetailResponse {
       } | null
     }
     requestCount: number
+    probeRequestCount: number
     formalRequestCount: number
-    baselineRequestCount: number
     warmupRequestCount: number
     requests: Array<{
-      phase: 'baseline' | 'warmup' | 'formal'
+      phase: 'probe' | 'warmup' | 'formal'
       sequence: number
       statusCode: number | null
       succeeded: boolean
@@ -91,8 +93,7 @@ interface TaskSpecificationOptions {
   expectedLatencyJitter?: number
   expectedGenerationSpeed?: number
   expectedGenerationSpeedJitter?: number
-  baselineRequests?: number
-  probeRequestsPerBatch?: number
+  startupComparisonGroupCount?: number
 }
 
 function taskCreatePayload(name: string, gatewayEndpointId: string, options: TaskSpecificationOptions = {}): Record<string, unknown> {
@@ -131,12 +132,9 @@ function taskCreatePayload(name: string, gatewayEndpointId: string, options: Tas
         ...(options.expectedGenerationSpeedJitter === undefined
           ? {}
           : { expectedGenerationSpeedJitter: options.expectedGenerationSpeedJitter }),
-        ...(options.baselineRequests === undefined
+        ...(options.startupComparisonGroupCount === undefined
           ? {}
-          : { baselineRequests: options.baselineRequests }),
-        ...(options.probeRequestsPerBatch === undefined
-          ? {}
-          : { probeRequestsPerBatch: options.probeRequestsPerBatch }),
+          : { startupComparisonGroupCount: options.startupComparisonGroupCount }),
       },
     },
   }
@@ -178,16 +176,16 @@ function startTargetServer(upstreamUrl: string): Promise<{
     } catch {
       body = {}
     }
-    const baseline = request.headers['x-mimicai-baseline'] === '1'
+    const emptyTask = request.headers['x-mimicai-empty-task'] === '1'
     requests.push({
       method: request.method ?? '',
       url: request.url ?? '',
-      baseline,
+      emptyTask,
       authorization: request.headers.authorization,
       body,
     })
 
-    if (baseline) {
+    if (emptyTask) {
       const upstream = await forwardToUpstream(request, rawBody)
       response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
       response.end(Buffer.from(await upstream.arrayBuffer()))
@@ -202,7 +200,7 @@ function startTargetServer(upstreamUrl: string): Promise<{
     }
     await upstream.body?.cancel().catch(() => {})
 
-    const formalSequence = requests.filter((captured) => !captured.baseline).length - 1
+    const formalSequence = requests.filter((captured) => !captured.emptyTask).length - 1
     const generationDelay = generationDelayMilliseconds(formalSequence)
     setTimeout(() => {
       const planId = request.headers['x-mimicai-plan-id']
@@ -245,7 +243,7 @@ function startTargetServer(upstreamUrl: string): Promise<{
   })
 }
 
-describe('test task baseline and gateway latency correction', () => {
+describe('test task comparison groups and gateway latency attribution', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let upstreamUrl = ''
   let target: Awaited<ReturnType<typeof startTargetServer>>
@@ -266,15 +264,16 @@ describe('test task baseline and gateway latency correction', () => {
       method: 'POST',
       url: '/gateway/create',
       payload: {
-        name: 'baseline-target',
-        apiKey: 'sk-baseline-gateway',
-        endpoints: [{ protocol: 'openai-chat', baseUrl: target.url }],
+        name: 'comparison-target',
+        apiKey: 'sk-comparison-gateway',
+        mimicaiBaseUrl: upstreamUrl,
+        endpoints: [{ protocol: 'openai-chat-completions', baseUrl: target.url }],
       },
     })
     expect(gateway.statusCode).toBe(200)
     gatewayEndpointId = gateway.json<{
       data: { endpoints: Array<{ id: string; protocol: string }> }
-    }>().data.endpoints.find((endpoint) => endpoint.protocol === 'openai-chat')!.id
+    }>().data.endpoints.find((endpoint) => endpoint.protocol === 'openai-chat-completions')!.id
   })
 
   afterAll(async () => {
@@ -381,7 +380,7 @@ describe('test task baseline and gateway latency correction', () => {
       method: 'POST',
       url: '/test/task/create',
       payload: {
-        ...taskCreatePayload('baseline-check', gatewayEndpointId, {
+        ...taskCreatePayload('comparison-check', gatewayEndpointId, {
           prompt: 'x'.repeat(16_000),
           expectedLatencyMilliseconds: 40,
           expectedLatencyJitter: 0.1,
@@ -390,8 +389,7 @@ describe('test task baseline and gateway latency correction', () => {
           concurrency: 1,
           requestsPerStage: 4,
           warmupRequests: 1,
-          baselineRequests: 3,
-          probeRequestsPerBatch: 0,
+          startupComparisonGroupCount: 3,
         }),
       },
     })
@@ -400,11 +398,11 @@ describe('test task baseline and gateway latency correction', () => {
       data: {
         id: string
         experimentSpecification: {
-          measurementConfiguration: { baselineRequests: number }
+          measurementConfiguration: { startupComparisonGroupCount: number }
         }
       }
     }>().data
-    expect(task.experimentSpecification.measurementConfiguration.baselineRequests).toBe(3)
+    expect(task.experimentSpecification.measurementConfiguration.startupComparisonGroupCount).toBe(3)
 
     const run = await testApp.app.inject({ method: 'POST', url: `/test/task/run/${task.id}` })
     const runId = run.json<{ data: { runId: string } }>().data.runId
@@ -432,24 +430,26 @@ describe('test task baseline and gateway latency correction', () => {
     if (detail === null) throw new Error('run detail missing')
     expect(detail.data.status, 'run did not reach a terminal state before polling timed out').toBe('Success')
     expect(sawLiveFormalProgress, 'formal progress was never visible while the run was active').toBe(true)
-    expect(detail.data.baselineRequestCount).toBe(3)
+    expect(detail.data.probeRequestCount).toBe(14)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(4)
-    expect(detail.data.requestCount).toBe(8)
+    expect(detail.data.requestCount).toBe(19)
     expect(detail.data.summary.total).toBe(4)
     expect(detail.data.summary.success).toBe(4)
 
-    const baseline = detail.data.requests.filter((request) => request.phase === 'baseline')
+    const probeRequests = detail.data.requests.filter((request) => request.phase === 'probe')
     const warmup = detail.data.requests.filter((request) => request.phase === 'warmup')
     const formal = detail.data.requests.filter((request) => request.phase === 'formal')
-    expect(baseline).toHaveLength(3)
+    expect(probeRequests).toHaveLength(14)
     expect(warmup).toHaveLength(1)
     expect(formal).toHaveLength(4)
-    expect(baseline.map((request) => request.sequence)).toEqual([0, 1, 2])
-    expect(baseline.every((request) => (
+    expect(probeRequests.map((request) => request.sequence)).toEqual(
+      Array.from({ length: 14 }, (_, sequence) => sequence),
+    )
+    expect(probeRequests.every((request) => (
       request.succeeded
       && request.statusCode === 200
-      && request.protocol === 'openai-chat'
+      && request.protocol === 'openai-chat-completions'
       && request.model === 'mimicai-test'
       && request.streaming
       && request.totalDurationMilliseconds > 0
@@ -457,18 +457,18 @@ describe('test task baseline and gateway latency correction', () => {
     expect(warmup[0]).toMatchObject({
       sequence: 0,
       succeeded: true,
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       model: 'mimicai-test',
       streaming: true,
       attribution: null,
     })
     expect(formal.every((request) => (
       request.succeeded
-      && request.protocol === 'openai-chat'
+      && request.protocol === 'openai-chat-completions'
       && request.model === 'mimicai-test'
       && request.streaming
       && request.attribution !== null
-      && request.attribution.validity === 'degraded'
+      && request.attribution.validity === 'valid'
       && request.attribution.gatewayLatencyMilliseconds !== null
       && request.inputUnits === 2
       && request.outputUnits === 8
@@ -495,19 +495,20 @@ describe('test task baseline and gateway latency correction', () => {
       })
     }
 
-    expect(detail.data.summary?.baselineP50Milliseconds).not.toBeNull()
-    expect(detail.data.summary?.baselineErrorRate).toBe(0)
     expect(detail.data.summary?.attribution.units).toHaveLength(1)
     expect(detail.data.summary?.attribution.units[0]?.result).toMatchObject({
-      validity: 'degraded',
+      validity: 'valid',
+      validityReasons: [],
       counts: {
         formalTotal: 4,
         formalUsable: 4,
-        baselineUsable: 3,
+        comparisonComplete: 4,
+        gatewayProbeTotal: 4,
+        gatewayProbeSuccessful: 4,
+        mimicaiProbeTotal: 4,
+        mimicaiProbeSuccessful: 4,
       },
     })
-    expect(detail.data.summary?.attribution.units[0]?.result.validityReasons
-      .map((reason) => reason.code)).toContain('BASELINE_SAMPLE_SIZE_LOW')
     const listed = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/list',
@@ -523,7 +524,7 @@ describe('test task baseline and gateway latency correction', () => {
             status: string
             requestCount: number
             formalRequestCount: number
-            baselineRequestCount: number
+            probeRequestCount: number
             warmupRequestCount: number
             conclusion: {
               validity: string
@@ -537,12 +538,12 @@ describe('test task baseline and gateway latency correction', () => {
     expect(listedTask?.lastRun).toMatchObject({
       runId,
       status: 'Success',
-      requestCount: 8,
+      requestCount: 19,
       formalRequestCount: 4,
-      baselineRequestCount: 3,
+      probeRequestCount: 14,
       warmupRequestCount: 1,
       conclusion: {
-        validity: 'degraded',
+        validity: 'valid',
         formal: {
           total: 4,
         },
@@ -551,48 +552,64 @@ describe('test task baseline and gateway latency correction', () => {
     })
     expect(listedTask).not.toHaveProperty('lastRunTime')
     expect(listedTask).not.toHaveProperty('lastRunStatus')
-    const formalContextDigests = new Set(formal.map((request) => request.details?.contextDigest))
-    expect(baseline.some((request) => formalContextDigests.has(request.details?.contextDigest))).toBe(true)
-    expect(baseline.every((request) => (
-      request.details?.baselineSampleCount === 3
-      && typeof request.details?.baselineSampleIndex === 'number'
-      && typeof request.details?.contextDigest === 'string'
-    ))).toBe(true)
     expect(warmup[0]?.attribution).toBeNull()
     for (const request of formal) {
       expect(request.attribution).toMatchObject({
-        validity: 'degraded',
+        validity: 'valid',
       })
       expect(request.attribution?.gatewayLatencyMilliseconds).not.toBeNull()
+      expect(request.details?.comparisonGroupId).toBeTypeOf('string')
     }
 
-    const baselineRequests = target.requests.filter((request) => request.baseline)
-    const formalRequests = target.requests.filter((request) => !request.baseline)
-    expect(baselineRequests).toHaveLength(3)
-    expect(baselineRequests.every((request) => (
+    const groups = await testApp.stores.database.comparisonGroup.findMany({
+      where: { runId },
+      include: { observations: { select: { phase: true, probeEndpoint: true } } },
+    })
+    const startupGroups = groups.filter((group) => group.purpose === 'Startup')
+    const measurementGroups = groups.filter((group) => group.purpose === 'Measurement')
+    expect(startupGroups).toHaveLength(3)
+    expect(startupGroups.every((group) => (
+      group.observations.length === 2
+      && group.observations.every((observation) => observation.phase === 'Probe')
+      && new Set(group.observations.map((observation) => observation.probeEndpoint)).size === 2
+    ))).toBe(true)
+    expect(measurementGroups).toHaveLength(4)
+    expect(measurementGroups.every((group) => (
+      group.observations.length === 3
+      && group.observations.filter((observation) => observation.phase === 'Formal').length === 1
+      && group.observations.filter((observation) => observation.phase === 'Probe').length === 2
+    ))).toBe(true)
+    expect(probeRequests.every((request) => (
+      typeof request.details?.comparisonGroupId === 'string'
+      && typeof request.details?.contextDigest === 'string'
+      && request.details?.probeValidationIssues !== undefined
+    ))).toBe(true)
+
+    const emptyTaskRequests = target.requests.filter((request) => request.emptyTask)
+    const nonEmptyTaskRequests = target.requests.filter((request) => !request.emptyTask)
+    expect(emptyTaskRequests).toHaveLength(7)
+    expect(emptyTaskRequests.every((request) => (
       request.method === 'POST'
       && request.url === '/v1/chat/completions'
-      && request.authorization === 'Bearer sk-baseline-gateway'
+      && request.authorization === 'Bearer sk-comparison-gateway'
       && request.body.model === 'mimicai-test'
       && request.body.stream === true
-      && JSON.stringify(request.body) === JSON.stringify(formalRequests[0]?.body)
     ))).toBe(true)
-    expect(formalRequests).toHaveLength(5)
+    expect(nonEmptyTaskRequests).toHaveLength(5)
   }, 15_000)
 
-  it('intersperses probes between formal request batches', async () => {
+  it('runs each formal request in a complete concurrent comparison group', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
       payload: {
-        ...taskCreatePayload('interspersed-probes', gatewayEndpointId, {
+        ...taskCreatePayload('concurrent-comparison-groups', gatewayEndpointId, {
           expectedLatencyMilliseconds: 20,
           expectedGenerationSpeed: 40,
           concurrency: 2,
           requestsPerStage: 4,
           warmupRequests: 0,
-          baselineRequests: 2,
-          probeRequestsPerBatch: 1,
+          startupComparisonGroupCount: 2,
         }),
       },
     })
@@ -617,40 +634,64 @@ describe('test task baseline and gateway latency correction', () => {
     }
 
     expect(detail?.data.status).toBe('Success')
-    expect(detail?.data.baselineRequestCount).toBe(3)
+    expect(detail?.data.probeRequestCount).toBe(12)
     expect(detail?.data.formalRequestCount).toBe(4)
-    expect(target.requests.map((request) => request.baseline)).toEqual([
-      true,
-      true,
-      false,
-      false,
-      true,
-      false,
-      false,
-    ])
+    expect(detail?.data.requestCount).toBe(16)
+    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(6)
+    expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(4)
+
+    const groups = await testApp.stores.database.comparisonGroup.findMany({
+      where: { runId },
+      include: {
+        observations: {
+          select: {
+            phase: true,
+            probeEndpoint: true,
+          },
+        },
+      },
+    })
+    const startupGroups = groups.filter((group) => group.purpose === 'Startup')
+    const measurementGroups = groups.filter((group) => group.purpose === 'Measurement')
+    expect(startupGroups).toHaveLength(2)
+    expect(startupGroups.every((group) => group.observations.length === 2)).toBe(true)
+    expect(measurementGroups).toHaveLength(4)
+    expect(measurementGroups.every((group) => (
+      group.observations.length === 3
+      && group.observations.some((observation) => observation.phase === 'Formal')
+      && group.observations.filter((observation) => observation.phase === 'Probe').length === 2
+      && new Set(group.observations
+        .filter((observation) => observation.phase === 'Probe')
+        .map((observation) => observation.probeEndpoint)).size === 2
+    ))).toBe(true)
     expect(detail?.data.summary.attribution.units[0]?.result).toMatchObject({
-      validity: 'degraded',
+      validity: 'valid',
+      validityReasons: [],
       counts: {
-        baselineTotal: 3,
-        baselineUsable: 3,
         formalTotal: 4,
+        formalUsable: 4,
+        comparisonTotal: 4,
+        comparisonComplete: 4,
+        gatewayProbeTotal: 4,
+        gatewayProbeSuccessful: 4,
+        mimicaiProbeTotal: 4,
+        mimicaiProbeSuccessful: 4,
       },
     })
   }, 15_000)
 
-  it('keeps attribution valid after the recommended 100 startup baseline probes', async () => {
+  it('keeps measurement attribution valid after 100 startup comparison groups', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
       payload: {
-        ...taskCreatePayload('recommended-baseline', gatewayEndpointId, {
+        ...taskCreatePayload('recommended-startup-comparison', gatewayEndpointId, {
           expectedLatencyMilliseconds: 20,
           expectedGenerationSpeed: 40,
           concurrency: 1,
           requestsPerStage: 3,
           warmupRequests: 0,
-          baselineRequests: 100,
-          probeRequestsPerBatch: 0,
+          startupComparisonGroupCount: 100,
         }),
       },
     })
@@ -675,15 +716,37 @@ describe('test task baseline and gateway latency correction', () => {
     }
 
     expect(detail?.data.status).toBe('Success')
-    expect(detail?.data.baselineRequestCount).toBe(100)
+    expect(detail?.data.probeRequestCount).toBe(206)
     expect(detail?.data.formalRequestCount).toBe(3)
+    expect(detail?.data.requestCount).toBe(209)
+    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(103)
+    expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(3)
+
+    const groups = await testApp.stores.database.comparisonGroup.findMany({
+      where: { runId },
+      include: { observations: { select: { phase: true } } },
+    })
+    const startupGroups = groups.filter((group) => group.purpose === 'Startup')
+    const measurementGroups = groups.filter((group) => group.purpose === 'Measurement')
+    expect(startupGroups).toHaveLength(100)
+    expect(startupGroups.every((group) => (
+      group.observations.length === 2
+      && group.observations.every((observation) => observation.phase === 'Probe')
+    ))).toBe(true)
+    expect(measurementGroups).toHaveLength(3)
+    expect(measurementGroups.every((group) => (
+      group.observations.length === 3
+      && group.observations.filter((observation) => observation.phase === 'Formal').length === 1
+    ))).toBe(true)
     expect(detail?.data.summary.attribution.units[0]?.result).toMatchObject({
       validity: 'valid',
       validityReasons: [],
       counts: {
-        baselineTotal: 100,
-        baselineUsable: 100,
         formalTotal: 3,
+        formalUsable: 3,
+        comparisonComplete: 3,
+        gatewayProbeTotal: 3,
+        mimicaiProbeTotal: 3,
       },
     })
   }, 15_000)
@@ -700,8 +763,7 @@ describe('test task baseline and gateway latency correction', () => {
           turbo: true,
           requestsPerStage: 8,
           warmupRequests: 0,
-          baselineRequests: 1,
-          probeRequestsPerBatch: 0,
+          startupComparisonGroupCount: 1,
         }),
       },
     })
@@ -749,6 +811,15 @@ describe('test task baseline and gateway latency correction', () => {
     expect(turbo.maxStableConcurrency).toBe(4)
     expect(turbo.stopReason).toBe('throughput_drop')
     expect(detail?.data.formalRequestCount).toBe(24)
-    expect(detail?.data.baselineRequestCount).toBe(3)
+    expect(detail?.data.probeRequestCount).toBe(50)
+    expect(detail?.data.requestCount).toBe(74)
+    expect(detail?.data.summary.attribution.units).toHaveLength(3)
+    expect(detail?.data.summary.attribution.units.every((unit) => (
+      unit.result.counts.comparisonComplete === 8
+      && unit.result.counts.gatewayProbeSuccessful === 8
+      && unit.result.counts.mimicaiProbeSuccessful === 8
+    ))).toBe(true)
+    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(25)
+    expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(24)
   })
 })

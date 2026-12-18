@@ -26,7 +26,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         where: {
           gatewayEndpointProtocolKey: {
             gatewayId: BUILTIN_GATEWAY_ID,
-            protocol: 'openai-chat',
+            protocol: 'openai-chat-completions',
           },
         },
       }),
@@ -55,8 +55,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         expectedLatencyJitter: timingPreset.latencyJitter,
         expectedGenerationSpeed: timingPreset.generationSpeed,
         expectedGenerationSpeedJitter: timingPreset.generationSpeedJitter,
-        baselineRequests: 100,
-        probeRequestsPerBatch: 1,
+        startupComparisonGroupCount: 100,
       },
     })
 

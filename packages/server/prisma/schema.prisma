@@ -53,10 +53,20 @@ enum ObservationSource {
 }
 
 enum ObservationPhase {
-  Baseline
+  Probe
   Warmup
   Formal
   Monitor
+}
+
+enum ProbeEndpoint {
+  TargetGateway
+  MimicaiService
+}
+
+enum ComparisonGroupPurpose {
+  Startup
+  Measurement
 }
 
 enum ExperimentUnitPhase {
@@ -260,6 +270,7 @@ model TestTask {
   name           String   @unique
   builtIn        Boolean  @default(false)
   enabled        Boolean  @default(true)
+  runTime        DateTime? @db.Timestamptz(3)
   description    String?
   cronExpression String?
 
@@ -299,6 +310,7 @@ model Monitor {
   analyses          AnalysisResult[]
   observations      Observation[]
   listProjection    MonitorListProjection?
+  comparisonGroups  ComparisonGroup[]
   scheduleIntervals MonitorScheduleInterval[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
@@ -346,7 +358,7 @@ model ExperimentRun {
   taskId                    String?
   experimentSpecificationId String
 
-  status                 RunStatus  @default(Pending)
+  status                 RunStatus        @default(Pending)
   trigger                ExecutionTrigger @default(manual)
   taskName               String
   environment            Json
@@ -361,10 +373,11 @@ model ExperimentRun {
   task                    TestTask?               @relation(fields: [taskId], references: [id], onDelete: SetNull)
   experimentSpecification ExperimentSpecification @relation(fields: [experimentSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  units          ExperimentUnit[]
-  analyses       AnalysisResult[]
-  observations   Observation[]
-  listProjection RunListProjection?
+  units            ExperimentUnit[]
+  analyses         AnalysisResult[]
+  observations     Observation[]
+  listProjection   RunListProjection?
+  comparisonGroups ComparisonGroup[]
 
   @@index([createdTime], name: "experimentRunCreatedTimeIndex")
   @@index([environmentFingerprint], name: "experimentRunEnvironmentIndex")
@@ -373,16 +386,39 @@ model ExperimentRun {
   @@index([taskId, createdTime], name: "experimentRunTaskCreatedTimeIndex")
 }
 
+/// 同组并发对照；正式/监控组包含正式请求与两条空任务探测，启动组只包含两条探测
+model ComparisonGroup {
+  id        String  @id @default(uuid())
+  runId     String?
+  monitorId String?
+
+  batchId  String
+  purpose  ComparisonGroupPurpose
+  sequence Int
+
+  createdTime   DateTime  @default(now()) @db.Timestamptz(3)
+  startedTime   DateTime  @db.Timestamptz(3)
+  scheduledTime DateTime? @db.Timestamptz(3)
+
+  run     ExperimentRun? @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  monitor Monitor?       @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  observations Observation[]
+
+  @@index([monitorId, purpose, startedTime], name: "comparisonGroupMonitorPurposeStartedIndex")
+  @@index([runId, purpose, startedTime], name: "comparisonGroupRunPurposeStartedIndex")
+}
+
 /// 报告列表的预计算投影；正常分页查询不读取请求事实
 model RunListProjection {
   runId String @id
 
-  turbo                Json?
-  conclusion           Json
-  requestCount         Int   @default(0)
-  formalRequestCount   Int   @default(0)
-  warmupRequestCount   Int   @default(0)
-  baselineRequestCount Int   @default(0)
+  turbo              Json?
+  conclusion         Json
+  requestCount       Int   @default(0)
+  probeRequestCount  Int   @default(0)
+  formalRequestCount Int   @default(0)
+  warmupRequestCount Int   @default(0)
 
   computedTime DateTime @db.Timestamptz(3)
 
@@ -407,7 +443,7 @@ model MonitorListProjection {
   monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
-/// 实验矩阵中的独立可比单元；基础探测与正式观测共享同一单元
+/// 实验矩阵中的独立可比单元；同组空任务探测与正式观测共享同一单元
 model ExperimentUnit {
   id    String @id @default(uuid())
   key   String
@@ -436,29 +472,31 @@ model ExperimentUnit {
 
 /// 请求级原始事实：只保存请求身份、执行上下文和结果状态
 model Observation {
-  id        String  @id @default(uuid())
-  runId     String?
-  unitId    String?
-  batchId   String
-  scopeKey  String  @unique
-  sequence  Int
-  monitorId String?
-  requestId String  @unique
+  id                String  @id @default(uuid())
+  runId             String?
+  unitId            String?
+  batchId           String
+  scopeKey          String  @unique
+  sequence          Int
+  monitorId         String?
+  requestId         String  @unique
+  comparisonGroupId String?
 
-  path               String
-  model              String
-  phase              ObservationPhase
-  stage              String
-  method             String
-  source             ObservationSource
-  trigger            ExecutionTrigger
-  metadata           Json?
-  protocol           String
-  streaming          Boolean
-  concurrency        Int?
-  contextDigest      String
-  requestDigest      String
-  connectionMode     String
+  path           String
+  model          String
+  phase          ObservationPhase
+  stage          String
+  method         String
+  source         ObservationSource
+  trigger        ExecutionTrigger
+  metadata       Json?
+  protocol       String
+  streaming      Boolean
+  concurrency    Int?
+  contextDigest  String
+  probeEndpoint  ProbeEndpoint?
+  requestDigest  String
+  connectionMode String
 
   errorCode     String?
   succeeded     Boolean
@@ -471,9 +509,10 @@ model Observation {
   finishedTime  DateTime  @db.Timestamptz(3)
   scheduledTime DateTime? @db.Timestamptz(3)
 
-  run     ExperimentRun?  @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  unit    ExperimentUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull, onUpdate: Cascade)
-  monitor Monitor?        @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  run             ExperimentRun?   @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  unit            ExperimentUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  monitor         Monitor?         @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  comparisonGroup ComparisonGroup? @relation(fields: [comparisonGroupId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   plan   ObservationPlan?
   usage  ObservationUsage?
@@ -481,8 +520,10 @@ model Observation {
   issues ObservationIssue[]
   timing ObservationTiming?
 
+  @@unique([comparisonGroupId, probeEndpoint], name: "observationComparisonGroupProbeEndpointKey")
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
   @@unique([runId, phase, sequence], name: "observationRunPhaseSequenceKey")
+  @@index([comparisonGroupId], name: "observationComparisonGroupIndex")
   @@index([monitorId, phase, contextDigest, startedTime], name: "observationMonitorContextIndex")
   @@index([monitorId, phase, trigger, startedTime], name: "observationMonitorPhaseTriggerIndex")
   @@index([monitorId, startedTime], name: "observationMonitorStartedIndex")
@@ -640,10 +681,13 @@ model AnalysisResult {
   unit    ExperimentUnit? @relation(fields: [unitId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   monitor Monitor?        @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  gatewayLatency      GatewayLatencyAnalysis?
-  validityReasons     AnalysisValidityReason[]
-  generationSpeedLoss GenerationSpeedLossAnalysis?
-  throughputSpeedLoss ThroughputSpeedLossAnalysis?
+  gatewayLatency        GatewayLatencyAnalysis?
+  validityReasons       AnalysisValidityReason[]
+  gatewayEmptyLatency   GatewayEmptyLatencyAnalysis?
+  generationSpeedLoss   GenerationSpeedLossAnalysis?
+  throughputSpeedLoss   ThroughputSpeedLossAnalysis?
+  gatewayPayloadLatency GatewayPayloadLatencyAnalysis?
+  mimicaiServiceLatency MimicaiServiceLatencyAnalysis?
 
   @@unique([subjectKind, subjectId, windowDays, methodologyVersion, inputDigest], name: "analysisResultInputKey")
   @@index([monitorId, windowDays, computedTime], name: "analysisResultMonitorWindowIndex")
@@ -670,21 +714,72 @@ model AnalysisValidityReason {
   @@index([code], name: "analysisValidityReasonCodeIndex")
 }
 
-/// 网关额外延迟的带符号估计、置信区间和样本信息
+/// MimicAI 直连空任务探测的带符号耗时估计
+model MimicaiServiceLatencyAnalysis {
+  id               String @id @default(uuid())
+  analysisResultId String @unique
+
+  sampleSize                Int?
+  confidenceLevel           Float?
+  degreesOfFreedom          Float?
+  lowerMilliseconds         Float?
+  upperMilliseconds         Float?
+  estimateMilliseconds      Float
+  standardErrorMilliseconds Float?
+
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+
+  analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+/// 经网关空任务探测相对直连 MimicAI 的配对差值估计
+model GatewayEmptyLatencyAnalysis {
+  id               String @id @default(uuid())
+  analysisResultId String @unique
+
+  sampleSize                Int?
+  confidenceLevel           Float?
+  degreesOfFreedom          Float?
+  lowerMilliseconds         Float?
+  upperMilliseconds         Float?
+  estimateMilliseconds      Float
+  standardErrorMilliseconds Float?
+
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+
+  analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+/// 正式请求相对模拟计划和经网关空任务探测的配对额外载荷损失估计
+model GatewayPayloadLatencyAnalysis {
+  id               String @id @default(uuid())
+  analysisResultId String @unique
+
+  sampleSize                Int?
+  confidenceLevel           Float?
+  degreesOfFreedom          Float?
+  lowerMilliseconds         Float?
+  upperMilliseconds         Float?
+  estimateMilliseconds      Float
+  standardErrorMilliseconds Float?
+
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+
+  analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+/// 网关总损失：空任务损失与额外载荷损失之和
 model GatewayLatencyAnalysis {
   id               String @id @default(uuid())
   analysisResultId String @unique
 
-  confidenceLevel                Float?
-  degreesOfFreedom               Float?
-  formalSampleSize               Int?
-  lowerMilliseconds              Float?
-  upperMilliseconds              Float?
-  baselineSampleSize             Int?
-  estimateMilliseconds           Float
-  baselineMeanMilliseconds       Float?
-  standardErrorMilliseconds      Float?
-  baselineDispersionMilliseconds Float?
+  sampleSize                Int?
+  confidenceLevel           Float?
+  degreesOfFreedom          Float?
+  lowerMilliseconds         Float?
+  upperMilliseconds         Float?
+  estimateMilliseconds      Float
+  standardErrorMilliseconds Float?
 
   createdTime DateTime @default(now()) @db.Timestamptz(3)
 

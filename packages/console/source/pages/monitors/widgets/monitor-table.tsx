@@ -30,13 +30,17 @@ import {
   MISSING_VALUE,
 } from '@root/format'
 import {
-  conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   latencyIntervalDetail,
   primarySpeedLoss,
   trustedPrimaryUnit,
 } from '@root/measurement'
+import {
+  monitorState,
+  monitorStateDetail,
+  monitorWaitingForSamples,
+} from '@root/monitor-status'
 
 import type { DatasetProtocol, MonitorView } from '@root/services/mimicai'
 
@@ -75,47 +79,10 @@ interface TrendSparklineProps {
   readonly label: string
 }
 
-interface MonitorStateView {
-  readonly label: string
-  readonly tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral'
-}
-
-function waitingForSamples(monitor: MonitorView): boolean {
-  return (
-    monitor.enabled
-    && monitor.conclusion.formal.total === 0
-    && monitor.lastErrorCode === null
-  )
-}
-
-function monitorState(monitor: MonitorView): MonitorStateView {
-  if (!monitor.enabled) {
-    return { label: '已停用', tone: 'warning' }
-  }
-  if (waitingForSamples(monitor)) {
-    return { label: '等待样本', tone: 'info' }
-  }
-  if (monitor.conclusion.validity === 'valid') {
-    return { label: '运行正常', tone: 'success' }
-  }
-  if (monitor.conclusion.validity === 'degraded') {
-    return { label: '最近降级', tone: 'warning' }
-  }
-  return { label: '最近无效', tone: 'danger' }
-}
-
-function monitorStateTitle(monitor: MonitorView): string | undefined {
-  if (!monitor.enabled) return undefined
-  const reason = conclusionReasonText(monitor.conclusion)
-  const error = monitor.lastErrorCode === null ? null : `错误码 ${monitor.lastErrorCode}`
-  const text = [reason, error].filter((value): value is string => value !== null).join('；')
-  return text === '' ? undefined : text
-}
-
 function monitorMetricUnavailableTitle(monitor: MonitorView, metricLabel: string): string {
   if (!monitor.enabled) return `监控已停用，暂无${metricLabel}结论`
-  if (waitingForSamples(monitor)) return `等待首批正式样本，暂无${metricLabel}结论`
-  const reason = conclusionReasonText(monitor.conclusion)
+  if (monitorWaitingForSamples(monitor)) return `等待首批正式样本，暂无${metricLabel}结论`
+  const reason = monitorStateDetail(monitor)
   const state = monitor.conclusion.validity === 'degraded' ? '最近测量降级' : '最近测量无效'
   return reason === null
     ? `暂无可展示的${metricLabel}结论`
@@ -376,7 +343,7 @@ export function MonitorTable(props: MonitorTableProps) {
       cell: (row) => {
         const state = monitorState(row)
         return (
-          <div title={monitorStateTitle(row)}>
+          <div title={monitorStateDetail(row) ?? undefined}>
             <StatusText tone={state.tone} size="xs">{state.label}</StatusText>
           </div>
         )

@@ -11,8 +11,7 @@ export type {
   ExperimentSpecificationView,
 } from './schema'
 export {
-  DEFAULT_BASELINE_REQUESTS,
-  DEFAULT_PROBE_REQUESTS_PER_BATCH,
+  DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
   ExperimentExecutionConfigurationInputSchema,
   ExperimentExecutionConfigurationSchema,
   ExperimentMeasurementConfigurationInputSchema,

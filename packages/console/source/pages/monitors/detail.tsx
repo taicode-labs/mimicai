@@ -364,7 +364,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             </StatGroup>
           </section>
 
-          <MonitorCharts detail={detail} labels={labels} />
+          <MonitorCharts detail={detail} />
 
           <ErrorDistribution detail={detail} />
 
@@ -442,19 +442,16 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">基础探测</dt>
+                <dt className="text-ui-2xs text-muted-foreground">对照探测</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.experimentSpecification.measurementConfiguration.baselineRequests === 0
-                    && detail.experimentSpecification.measurementConfiguration.probeRequestsPerBatch === 0
-                    ? '未配置'
-                    : `启动基线 ${detail.experimentSpecification.measurementConfiguration.baselineRequests} 次 · 每批穿插 ${detail.experimentSpecification.measurementConfiguration.probeRequestsPerBatch} 次`}
-                  {detail.summary.baselineCount > 0 ? (
-                    <span className="mt-0.5 block text-muted-foreground">
-                      窗口 P50 {formatMs(detail.summary.baselineP50Milliseconds)}
-                      {' / '}
-                      P95 {formatMs(detail.summary.baselineP95Milliseconds)}
-                    </span>
-                  ) : null}
+                  每采样三请求组
+                  {' · '}
+                  启动 {detail.experimentSpecification.measurementConfiguration.startupComparisonGroupCount} 组
+                  <span className="mt-0.5 block text-muted-foreground">
+                    网关探测成功 {detail.summary.gatewayProbeSuccess}/{detail.summary.gatewayProbeCount}
+                    {' · '}
+                    直连探测成功 {detail.summary.mimicaiProbeSuccess}/{detail.summary.mimicaiProbeCount}
+                  </span>
                 </dd>
               </div>
               <div className="min-w-0">

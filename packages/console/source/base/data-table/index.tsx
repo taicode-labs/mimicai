@@ -47,6 +47,7 @@ export function DataTable<T>(props: MimicaiDataTableProps<T>) {
     skeletonRows = 5,
     title,
     description,
+    footer,
   } = tableProps
   const showSkeleton = loading && rows.length === 0
   const showEmpty = !loading && rows.length === 0
@@ -81,9 +82,9 @@ export function DataTable<T>(props: MimicaiDataTableProps<T>) {
           ))}
         </ul>
       )}
-      {showSummary && !showSkeleton ? (
-        <DataTableSummary total={summaryTotal ?? rows.length} visible={rows.length} />
-      ) : null}
+      {footer ?? (showSummary && !showSkeleton
+        ? <DataTableSummary total={summaryTotal ?? rows.length} visible={rows.length} />
+        : null)}
     </SurfaceCard>
   )
 }

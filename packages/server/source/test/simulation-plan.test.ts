@@ -15,7 +15,7 @@ const BODY = {
 }
 
 const BINDING = {
-  protocol: 'openai-chat',
+  protocol: 'openai-chat-completions',
   method: 'POST',
   path: '/v1/chat/completions',
   streaming: true,
@@ -98,7 +98,7 @@ describe('request semantic digest', () => {
       id: 'entry-1',
       datasetRevisionId: 'revision-1',
       datasetName: 'dataset-1',
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       datasetVersion: '1',
       sequence: 0,
       sessionId: null,

@@ -24,6 +24,7 @@ export const RunEnvironmentSchema = z.object({
   gatewayName: z.string().min(1),
   gatewayEndpointId: z.string().min(1),
   gatewayBaseUrl: z.string().url(),
+  mimicaiBaseUrl: z.string().url(),
   protocol: ProtocolIdSchema,
   datasetRevisionId: z.string().nullable(),
   datasetName: z.string().nullable(),

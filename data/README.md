@@ -25,7 +25,7 @@ data/
 
 ## 官方负载矩阵
 
-仓库随版本提供 32 个官方数据集：4 个协议基础样例，以及 `openai-chat`、`openai-responses`、`anthropic-messages`、`google-gemini` 各 7 个标准负载场景。
+仓库随版本提供 32 个官方数据集：4 个协议基础样例，以及 `openai-chat-completions`、`openai-responses`、`anthropic-messages`、`google-gemini` 各 7 个标准负载场景。
 
 | 后缀 | 用途 |
 | --- | --- |

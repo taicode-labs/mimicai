@@ -7,7 +7,8 @@ import { createTestApp } from './app'
 interface TestRunDetail {
   readonly data: {
     readonly status: string
-    readonly baselineRequestCount: number
+    readonly requestCount: number
+    readonly probeRequestCount: number
     readonly warmupRequestCount: number
     readonly formalRequestCount: number
     readonly summary: {
@@ -45,11 +46,15 @@ describe('built-in self-test', () => {
 
   beforeEach(async () => {
     await testApp.reset()
+    await testApp.stores.database.gateway.update({
+      where: { id: 'system-mimicai' },
+      data: { mimicaiBaseUrl: upstreamUrl },
+    })
     await testApp.stores.database.gatewayEndpoint.update({
       where: {
         gatewayEndpointProtocolKey: {
           gatewayId: 'system-mimicai',
-          protocol: 'openai-chat',
+          protocol: 'openai-chat-completions',
         },
       },
       data: { baseUrl: upstreamUrl },
@@ -76,7 +81,7 @@ describe('built-in self-test', () => {
       name: 'MimicAI 内置',
       builtIn: true,
       endpoints: expect.arrayContaining([
-        expect.objectContaining({ protocol: 'openai-chat', baseUrl: upstreamUrl }),
+        expect.objectContaining({ protocol: 'openai-chat-completions', baseUrl: upstreamUrl }),
       ]),
     })
 
@@ -87,7 +92,7 @@ describe('built-in self-test', () => {
     })
     expect(revisions.json<{ data: { list: Array<{ datasetName: string }> } }>().data.list)
       .toEqual(expect.arrayContaining([
-        expect.objectContaining({ datasetName: 'openai-chat-agent-cache' }),
+        expect.objectContaining({ datasetName: 'openai-chat-completions-agent-cache' }),
       ]))
 
     const tasks = await testApp.app.inject({ method: 'POST', url: '/test/task/list', payload: {} })
@@ -120,7 +125,7 @@ describe('built-in self-test', () => {
           gatewayId: 'system-mimicai',
         },
         datasetRevision: {
-          datasetName: 'openai-chat-agent-cache',
+          datasetName: 'openai-chat-completions-agent-cache',
         },
         executionConfiguration: {
           concurrency: 4,
@@ -164,8 +169,7 @@ describe('built-in self-test', () => {
             measurementConfiguration: {
               timingPresetId: string | null
               timingPresetName: string | null
-              baselineRequests: number
-              probeRequestsPerBatch: number
+              startupComparisonGroupCount: number
             }
           }
         }>
@@ -180,11 +184,11 @@ describe('built-in self-test', () => {
         gatewayEndpoint: {
           id: selfTest?.experimentSpecification.gatewayEndpoint.id,
           gatewayId: 'system-mimicai',
-          protocol: 'openai-chat',
+          protocol: 'openai-chat-completions',
         },
         datasetRevision: {
           id: selfTest?.experimentSpecification.datasetRevision?.id,
-          datasetName: 'openai-chat-agent-cache',
+          datasetName: 'openai-chat-completions-agent-cache',
         },
         requestConfiguration: {
           model: 'mimicai-demo',
@@ -198,8 +202,7 @@ describe('built-in self-test', () => {
         measurementConfiguration: {
           timingPresetId: selfTest?.experimentSpecification.measurementConfiguration.timingPresetId,
           timingPresetName: 'fast',
-          baselineRequests: 100,
-          probeRequestsPerBatch: 1,
+          startupComparisonGroupCount: 100,
         },
       },
     })
@@ -265,9 +268,10 @@ describe('built-in self-test', () => {
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('self-test run detail missing')
     expect(detail.data.status).toBe('Success')
-    expect(detail.data.baselineRequestCount).toBe(104)
+    expect(detail.data.probeRequestCount).toBe(240)
     expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(20)
+    expect(detail.data.requestCount).toBe(261)
     expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })
     expect(detail.data.summary.durationMilliseconds).toBeGreaterThanOrEqual(20_000)
     const health = detail.data.summary.attribution.units[0]?.instrumentHealth

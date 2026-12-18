@@ -53,12 +53,12 @@ export interface RunListProjectionData {
   readonly turbo: RunTurboOutcome | null
   readonly requestCount: number
   readonly formalRequestCount: number
-  readonly baselineRequestCount: number
+  readonly probeRequestCount: number
   readonly warmupRequestCount: number
 }
 
 function runRequestPhaseOf(phase: RunMetricObservation['phase']): RunRequestPhase {
-  if (phase === 'Baseline') return 'baseline'
+  if (phase === 'Probe') return 'probe'
   if (phase === 'Warmup') return 'warmup'
   if (phase === 'Formal') return 'formal'
   throw new Error(`Run observation cannot have ${phase} phase`)
@@ -123,13 +123,13 @@ function turboOutcomeOf(turbo: RunSummaryMetrics['turbo']): RunTurboOutcome | nu
 }
 
 function countsOf(rows: readonly RunRequestMetricRow[]) {
-  const baselineRequestCount = rows.filter((row) => row.phase === 'baseline').length
+  const probeRequestCount = rows.filter((row) => row.phase === 'probe').length
   const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
   const formalRequestCount = rows.filter((row) => row.phase === 'formal').length
   return {
-    requestCount: baselineRequestCount + warmupRequestCount + formalRequestCount,
+    requestCount: probeRequestCount + warmupRequestCount + formalRequestCount,
     formalRequestCount,
-    baselineRequestCount,
+    probeRequestCount,
     warmupRequestCount,
   }
 }
@@ -173,7 +173,7 @@ export async function writeRunListProjection(db: Database, runId: string, data: 
       turbo: data.turbo as unknown as Prisma.InputJsonValue,
       requestCount: data.requestCount,
       formalRequestCount: data.formalRequestCount,
-      baselineRequestCount: data.baselineRequestCount,
+      probeRequestCount: data.probeRequestCount,
       warmupRequestCount: data.warmupRequestCount,
       computedTime,
     },
@@ -182,7 +182,7 @@ export async function writeRunListProjection(db: Database, runId: string, data: 
       turbo: data.turbo as unknown as Prisma.InputJsonValue,
       requestCount: data.requestCount,
       formalRequestCount: data.formalRequestCount,
-      baselineRequestCount: data.baselineRequestCount,
+      probeRequestCount: data.probeRequestCount,
       warmupRequestCount: data.warmupRequestCount,
       computedTime,
     },

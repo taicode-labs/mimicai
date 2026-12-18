@@ -85,19 +85,19 @@ export interface ProtocolSseResponseInput {
   readonly usage: Usage | null
 }
 
-export interface BaselineInput {
+export interface EmptyTaskInput {
   readonly path: string
   readonly body: unknown
   readonly headers: Record<string, string | string[] | undefined>
 }
 
-export interface BaselineResponse {
+export interface EmptyTaskResponse {
   readonly status: number
   readonly headers: Record<string, string>
   readonly body: string
 }
 
-export type SyntheticResponseInput = BaselineInput
+export type SyntheticResponseInput = EmptyTaskInput
 
 export interface SyntheticResponse {
   readonly status: number
@@ -106,13 +106,13 @@ export interface SyntheticResponse {
   readonly usage: Usage
 }
 
-export interface BaselineRequestInput {
+export interface EmptyTaskRequestInput {
   readonly model: string
   readonly streaming: boolean
   readonly recordedPath?: string | null
 }
 
-export interface BaselineRequest {
+export interface EmptyTaskRequest {
   readonly path: string
   readonly body: Record<string, unknown>
 }
@@ -170,8 +170,8 @@ export interface ProtocolAdapter {
   collapseStream(events: readonly SseEvent[]): unknown
   sseEventWeight(event: SseEvent): number
   buildTaskRequest(input: TaskRequestInput): TaskRequest
-  buildBaselineRequest(input: BaselineRequestInput): BaselineRequest
-  buildBaselineResponse(input: BaselineInput): BaselineResponse
+  buildEmptyTaskRequest(input: EmptyTaskRequestInput): EmptyTaskRequest
+  buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
   buildSyntheticResponse(input: SyntheticResponseInput): SyntheticResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>
   readonly planCorrelation: ProtocolPlanCorrelation

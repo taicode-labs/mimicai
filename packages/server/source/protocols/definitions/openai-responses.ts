@@ -103,14 +103,14 @@ function responseText(body: unknown): string {
 
 function responseBody(model: string, text: string, usage: Usage): Record<string, unknown> {
   return {
-    id: 'resp_mimicai_baseline',
+    id: 'resp_mimicai_empty_task',
     object: 'response',
     created_at: Math.floor(Date.now() / 1000),
     status: 'completed',
     model,
     output_text: text,
     output: [{
-      id: 'msg_mimicai_baseline',
+      id: 'msg_mimicai_empty_task',
       type: 'message',
       status: 'completed',
       role: 'assistant',
@@ -288,7 +288,7 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     }
   },
 
-  buildBaselineRequest(input) {
+  buildEmptyTaskRequest(input) {
     return {
       path: resolveResponsesPath(input),
       body: {
@@ -299,7 +299,7 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
     }
   },
 
-  buildBaselineResponse(input) {
+  buildEmptyTaskResponse(input) {
     const model = responseModel(input)
     const body = responseBody(model, 'ok', { inputUnits: 1, outputUnits: 1, totalUnits: 2 })
     if (!streamIsRequested(input)) return jsonResponse(body)

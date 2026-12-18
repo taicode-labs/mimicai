@@ -4,26 +4,43 @@ import {
 } from '@modules/measurement'
 import { replayService } from '@modules/replay/service'
 import {
-  buildBaselineResponse,
+  buildEmptyTaskResponse,
   inferProtocolFromPath,
-  isBaselineProbe,
+  isEmptyTaskProbe,
   listBuiltinProtocols,
 } from '@root/protocols'
 import { definePlugin, routerSchema } from '@taicode/common-server'
 
 const clock = createSystemMonotonicClock()
 
-async function waitUntil(deadlineMilliseconds: number, monotonicClock: MonotonicClock): Promise<void> {
+async function waitUntil(deadlineMilliseconds: number, monotonicClock: MonotonicClock, signal?: AbortSignal): Promise<void> {
   for (;;) {
+    if (signal?.aborted === true) return
     const remaining = deadlineMilliseconds - monotonicClock.now().monotonicMilliseconds
     if (remaining <= 0) return
-    if (remaining > 32) {
-      // Windows 定时器存在约 16ms 粒度，再叠加一次事件循环调度延迟；
-      // 预留两个粒度提前醒来，再用 setImmediate 让出 I/O 并贴近截止点。
-      await new Promise((resolve) => setTimeout(resolve, remaining - 32))
-      continue
-    }
-    await new Promise((resolve) => setImmediate(resolve))
+    // 定时器允许略晚触发，但不允许提前。直接等完整剩余时间，避免在最后
+    // 几十毫秒用 setImmediate 忙轮询；并发流较多时，那种写法会制造数十万
+    // 次无意义回调并饿死定时器，导致整批响应停在最后阶段。
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let timer: NodeJS.Timeout | null = null
+      const onAbort = () => {
+        if (timer !== null) clearTimeout(timer)
+        finish()
+      }
+      const finish = () => {
+        if (settled) return
+        settled = true
+        signal?.removeEventListener('abort', onAbort)
+        resolve()
+      }
+      timer = setTimeout(finish, Math.max(1, Math.ceil(remaining)))
+      if (signal?.aborted === true) {
+        onAbort()
+      } else {
+        signal?.addEventListener('abort', onAbort, { once: true })
+      }
+    })
   }
 }
 
@@ -84,7 +101,7 @@ export const protocolPlugin = definePlugin({
         const path = request.url.split('?')[0]
         const headers = request.headers as Record<string, string | string[] | undefined>
 
-        if (isBaselineProbe(headers)) {
+        if (isEmptyTaskProbe(headers)) {
           const protocol = inferProtocolFromPath(path)
           if (protocol === null) {
             reply.status(404).send({
@@ -95,12 +112,12 @@ export const protocolPlugin = definePlugin({
             })
             return
           }
-          const baseline = buildBaselineResponse(protocol.id, {
+          const emptyTaskProbe = buildEmptyTaskResponse(protocol.id, {
             path,
             body,
             headers,
           })
-          reply.status(baseline.status).headers(baseline.headers).send(baseline.body)
+          reply.status(emptyTaskProbe.status).headers(emptyTaskProbe.headers).send(emptyTaskProbe.body)
           return
         }
 
@@ -146,10 +163,14 @@ export const protocolPlugin = definePlugin({
         raw.flushHeaders()
 
         let aborted = false
+        const streamAbort = new AbortController()
         const onClose = () => {
-          if (!raw.writableEnded) aborted = true
+          if (!raw.writableEnded) {
+            aborted = true
+            streamAbort.abort()
+          }
         }
-        request.raw.on('close', onClose)
+        raw.on('close', onClose)
 
         let streamCompleted = false
         let streamFailureCode: string | undefined
@@ -157,7 +178,7 @@ export const protocolPlugin = definePlugin({
           for (let index = 0; index < plan.events.length;) {
             const event = plan.events[index]
             if (event === undefined) break
-            await waitUntil(startedMilliseconds + event.elapsedMilliseconds, clock)
+            await waitUntil(startedMilliseconds + event.elapsedMilliseconds, clock, streamAbort.signal)
             if (aborted || raw.destroyed) {
               streamFailureCode = 'CLIENT_ABORTED'
               break
@@ -182,7 +203,7 @@ export const protocolPlugin = definePlugin({
         } catch {
           streamFailureCode = 'PLAN_EXECUTION_FAILED'
         } finally {
-          request.raw.off('close', onClose)
+          raw.off('close', onClose)
           if (!raw.destroyed) raw.end()
           if (planId !== null) {
             ctx.services.replay.completePlan({

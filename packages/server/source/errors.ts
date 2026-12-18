@@ -39,6 +39,7 @@ export const UserError = BaseUserError.define({
   // 目标网关
   'GATEWAY_NOT_FOUND': {} as { gatewayId: string },
   'GATEWAY_ENDPOINT_NOT_FOUND': {} as { gatewayEndpointId: string },
+  'GATEWAY_MIMICAI_BASE_URL_REQUIRED': {} as { gatewayId: string },
   'GATEWAY_PROTOCOL_DUPLICATE': {} as { protocol: string },
   'GATEWAY_NAME_EXISTS': {} as { name: string },
   'GATEWAY_ENDPOINT_IN_USE': {} as { gatewayId: string; protocols: string[] },
@@ -65,6 +66,7 @@ export const UserError = BaseUserError.define({
   'BUILT_IN_TASK_READ_ONLY': {} as { taskId: string },
   'INVALID_CRON': {} as { cron: string },
   'TEST_RUN_NOT_FOUND': {} as { runId: string },
+  'TEST_RUN_REQUEST_NOT_FOUND': {} as { observationId: string },
 })
 
 export const SystemError = BaseSystemError.define({

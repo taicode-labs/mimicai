@@ -4,7 +4,7 @@ import {
   percentile,
 } from '@modules/measurement'
 
-export const RUN_REQUEST_PHASES = ['baseline', 'warmup', 'formal'] as const
+export const RUN_REQUEST_PHASES = ['probe', 'warmup', 'formal'] as const
 
 export type RunRequestPhase = (typeof RUN_REQUEST_PHASES)[number]
 
@@ -69,9 +69,6 @@ export interface RunSummaryMetrics {
   inputUnits: number
   outputUnits: number
   totalUnits: number
-  baselineP50Milliseconds: number | null
-  baselineP95Milliseconds: number | null
-  baselineErrorRate: number | null
   latencyAverageMilliseconds: number | null
   latencyP50Milliseconds: number | null
   latencyP90Milliseconds: number | null
@@ -107,7 +104,7 @@ function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequ
 /**
  * 按正式请求自身的起止时间评估一个 Turbo 并发阶段。
  *
- * 正式阶段之前、之后的启动基线与穿插探测不属于该阶段，不能计入阶段耗时。
+ * 正式阶段前后的空任务探测属于对照证据，不计入阶段耗时。
  */
 export function assessTurboStage(samples: readonly TurboStageSample[]): TurboStageAssessment {
   const successful = samples.filter((sample) => sample.succeeded)
@@ -209,14 +206,11 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
 
 export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expected: SummarizeRunRequestsExpectations): RunSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'formal')
-  const baseline = rows.filter((row) => row.phase === 'baseline')
   const successful = formal.filter((row) => row.succeeded)
-  const successfulBaseline = baseline.filter((row) => row.succeeded)
   const latencies = numericValues(successful, (row) => row.latencyMilliseconds)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
   const totals = successful.map((row) => row.totalDurationMilliseconds)
-  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMilliseconds)
   const sortedFormal = [...formal].sort(
     (left, right) => left.startedTime.getTime() - right.startedTime.getTime(),
   )
@@ -227,7 +221,6 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
         - Math.min(...sortedFormal.map((row) => row.startedTime.getTime())),
       )
   const failed = formal.length - successful.length
-  const baselineFailed = baseline.length - successfulBaseline.length
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
   const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
 
@@ -241,9 +234,6 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,
-    baselineP50Milliseconds: percentile(baselineDurations, 0.5),
-    baselineP95Milliseconds: percentile(baselineDurations, 0.95),
-    baselineErrorRate: baseline.length === 0 ? null : baselineFailed / baseline.length,
     latencyAverageMilliseconds: average(latencies),
     latencyP50Milliseconds: percentile(latencies, 0.5),
     latencyP90Milliseconds: percentile(latencies, 0.9),

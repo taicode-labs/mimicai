@@ -14,10 +14,11 @@ import {
 } from '@modules/measurement'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
-  BASELINE_HEADER,
+  buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
   correlateProtocolPlanRequest,
+  EMPTY_TASK_HEADER,
   getProtocolAdapter,
   inspectProtocolRequest,
   MIMICAI_SYNTHETIC_HEADER,
@@ -26,6 +27,7 @@ import {
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
 
+import { endpointRequestUrl } from './configuration'
 import {
   createExecutedObservationContext,
   observationContextDigest,
@@ -37,6 +39,7 @@ import type {
   ExecutionPlanCoordinator,
   ExecutionTarget,
   ObservationContext,
+  ProbeEndpoint,
 } from './types'
 
 const processClock = createSystemMonotonicClock()
@@ -47,12 +50,12 @@ interface RequestFailure {
   readonly message: string
 }
 
-interface BaselineValidation {
+interface EmptyTaskValidation {
   readonly errorCode: string | null
   readonly issues: readonly string[]
 }
 
-interface BaselineValidationInput {
+interface EmptyTaskValidationInput {
   readonly protocol: string
   readonly streaming: boolean
   readonly headers: Record<string, string | string[] | undefined>
@@ -87,7 +90,7 @@ interface ExecuteFormalRequestInput {
   readonly clock?: MonotonicClock
 }
 
-interface ExecuteBaselineRequestInput {
+interface ExecuteProbeRequestInput {
   readonly target: ExecutionTarget
   readonly entries: readonly ReplayEntry[]
   readonly executionId: string
@@ -95,6 +98,7 @@ interface ExecuteBaselineRequestInput {
   readonly sampleIndex: number
   readonly sampleCount: number
   readonly context: ObservationContext
+  readonly probeEndpoint: ProbeEndpoint
   readonly signal: AbortSignal
   readonly dispatcher: Dispatcher
   readonly clock?: MonotonicClock
@@ -136,16 +140,16 @@ function responseHeader(headers: Record<string, string | string[] | undefined>, 
   return ''
 }
 
-function validateBaselineResponse(input: BaselineValidationInput): BaselineValidation {
+function validateEmptyTaskResponse(input: EmptyTaskValidationInput): EmptyTaskValidation {
   const issues: string[] = []
   const expectedContentType = input.streaming ? 'text/event-stream' : 'application/json'
   const contentType = responseHeader(input.headers, 'content-type').toLowerCase()
 
-  if (responseHeader(input.headers, BASELINE_HEADER).trim() !== '1') {
-    issues.push('BASELINE_HEADER_INVALID')
+  if (responseHeader(input.headers, EMPTY_TASK_HEADER).trim() !== '1') {
+    issues.push('PROBE_HEADER_INVALID')
   }
   if (!contentType.includes(expectedContentType)) {
-    issues.push('BASELINE_CONTENT_TYPE_INVALID')
+    issues.push('PROBE_CONTENT_TYPE_INVALID')
   }
 
   try {
@@ -158,9 +162,9 @@ function validateBaselineResponse(input: BaselineValidationInput): BaselineValid
           streaming: false,
           body: JSON.parse(input.text) as unknown,
         })
-    if (observation.text.trim() !== 'ok') issues.push('BASELINE_BODY_INVALID')
+    if (observation.text.trim() !== 'ok') issues.push('PROBE_BODY_INVALID')
   } catch {
-    issues.push('BASELINE_BODY_INVALID')
+    issues.push('PROBE_BODY_INVALID')
   }
 
   return {
@@ -169,7 +173,7 @@ function validateBaselineResponse(input: BaselineValidationInput): BaselineValid
   }
 }
 
-function baseHeaders(target: ExecutionTarget, executionId: string, accept: string): Record<string, string> {
+function baseHeaders(target: ExecutionTarget, executionId: string, accept: string, apiKey = target.apiKey): Record<string, string> {
   return {
     'content-type': 'application/json',
     accept,
@@ -177,7 +181,7 @@ function baseHeaders(target: ExecutionTarget, executionId: string, accept: strin
     'x-mimicai-execution-id': executionId,
     'x-mimicai-protocol': target.protocol,
     ...buildProtocolHeaders(target.protocol, {
-      apiKey: target.apiKey,
+      apiKey,
       streaming: target.streaming,
     }),
   }
@@ -317,6 +321,7 @@ function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
     responseBytes: 0,
     statusCode: null,
     succeeded: false,
+    probeEndpoint: null,
     latencyMilliseconds: null,
     latencySource: 'not_observed',
     totalDurationMilliseconds: 0,
@@ -490,7 +495,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const url = `${target.gatewayBaseUrl}${correlated.path}`
+  const url = endpointRequestUrl(target.gatewayBaseUrl, correlated.path)
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
   const issues: MeasurementIssue[] = []
@@ -676,6 +681,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       responseBytes,
       statusCode,
       succeeded,
+      probeEndpoint: null,
       latencyMilliseconds,
       latencySource,
       totalDurationMilliseconds,
@@ -750,6 +756,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       responseBytes: 0,
       statusCode: null,
       succeeded: false,
+      probeEndpoint: null,
       latencyMilliseconds: null,
       latencySource: 'not_observed',
       totalDurationMilliseconds,
@@ -790,20 +797,23 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   }
 }
 
-export async function executeBaselineRequest(input: ExecuteBaselineRequestInput): Promise<ExecutedRequest> {
+export async function executeProbeRequest(input: ExecuteProbeRequestInput): Promise<ExecutedRequest> {
   const {
     target,
-    entries,
     executionId,
     requestIndex,
     sampleIndex,
     sampleCount,
     context,
+    probeEndpoint,
     signal,
     dispatcher,
   } = input
   const clock = input.clock ?? processClock
-  const payload = payloadForTarget(target, entries, requestIndex)
+  const payload = buildEmptyTaskRequest(target.protocol, {
+    model: target.model,
+    streaming: target.streaming,
+  })
   const serialized = serializeBody(payload.body)
   const requestBytes = Buffer.byteLength(serialized, 'utf8')
   const requestDigest = semanticRequestDigest(payload.body)
@@ -815,11 +825,20 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
     requestDigest,
   })
   const contextDigest = observationContextDigest(executedContext)
-  const url = `${target.gatewayBaseUrl}${payload.path}`
+  const baseUrl = probeEndpoint === 'gateway'
+    ? target.gatewayBaseUrl
+    : target.mimicaiBaseUrl
+  const apiKey = probeEndpoint === 'gateway' ? target.apiKey : ''
+  const url = endpointRequestUrl(baseUrl, payload.path)
   const headers = {
-    ...baseHeaders(target, executionId, target.streaming ? 'text/event-stream' : 'application/json'),
-    [BASELINE_HEADER]: '1',
-    'user-agent': 'mimicai-baseline/0.2',
+    ...baseHeaders(
+      target,
+      executionId,
+      target.streaming ? 'text/event-stream' : 'application/json',
+      apiKey,
+    ),
+    [EMPTY_TASK_HEADER]: '1',
+    'user-agent': 'mimicai-probe/0.3',
   }
   const started = clock.now()
   const startedTime = epochMillisecondsToDate(started.epochMilliseconds)
@@ -834,7 +853,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       issues.push({
         code: 'CLOCK_REGRESSED',
         severity: 'error',
-        message: '基础探测的单调时钟出现逆序读数',
+        message: '空任务探测的单调时钟出现逆序读数',
       })
     }
     return duration.durationMilliseconds
@@ -870,7 +889,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
     const text = raw.toString('utf8')
     const statusOk = response.statusCode >= 200 && response.statusCode < 300
     const validation = statusOk
-      ? validateBaselineResponse({
+      ? validateEmptyTaskResponse({
           protocol: target.protocol,
           streaming: target.streaming,
           headers: response.headers,
@@ -898,6 +917,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       responseBytes,
       statusCode: response.statusCode,
       succeeded,
+      probeEndpoint,
       latencyMilliseconds: durationMilliseconds,
       latencySource: 'response_complete',
       totalDurationMilliseconds: durationMilliseconds,
@@ -923,14 +943,15 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         observationContext: executedContext,
         contextDigest,
         requestDigest,
-        baselineSampleIndex: sampleIndex,
-        baselineSampleCount: sampleCount,
-        baselineRequestIndex: requestIndex,
-        baselineHeader: BASELINE_HEADER,
+        probeEndpoint,
+        probeSampleIndex: sampleIndex,
+        probeSampleCount: sampleCount,
+        probeRequestIndex: requestIndex,
+        probeHeader: EMPTY_TASK_HEADER,
         responseContentType: String(response.headers['content-type'] ?? ''),
-        baselineResponseHeader: responseHeader(response.headers, BASELINE_HEADER),
-        baselineValidationIssues: validation.issues,
-        baselineResponsePreview: text.slice(0, 200),
+        probeResponseHeader: responseHeader(response.headers, EMPTY_TASK_HEADER),
+        probeValidationIssues: validation.issues,
+        probeResponsePreview: text.slice(0, 200),
         firstByteMilliseconds,
         lastChunkMilliseconds,
       },
@@ -956,6 +977,7 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
       responseBytes: 0,
       statusCode: null,
       succeeded: false,
+      probeEndpoint,
       latencyMilliseconds: null,
       latencySource: 'not_observed',
       totalDurationMilliseconds: durationMilliseconds,
@@ -975,10 +997,11 @@ export async function executeBaselineRequest(input: ExecuteBaselineRequestInput)
         observationContext: executedContext,
         contextDigest,
         requestDigest,
-        baselineSampleIndex: sampleIndex,
-        baselineSampleCount: sampleCount,
-        baselineRequestIndex: requestIndex,
-        baselineHeader: BASELINE_HEADER,
+        probeEndpoint,
+        probeSampleIndex: sampleIndex,
+        probeSampleCount: sampleCount,
+        probeRequestIndex: requestIndex,
+        probeHeader: EMPTY_TASK_HEADER,
         errorName: failure.name,
         errorMessage: failure.message,
       },

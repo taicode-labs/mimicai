@@ -26,7 +26,8 @@ import type { Database } from '@root/stores/database'
 import { issuesOf } from './facts'
 import { observationDetailsInclude } from './view'
 
-const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v1'
+const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v2'
+const runAnalysisInFlight = new WeakMap<Database, Map<string, Promise<ObservationAnalysis>>>()
 
 const observationFactInclude = {
   ...observationDetailsInclude,
@@ -65,6 +66,9 @@ interface StoredAnalysisInput extends AnalysisSubject {
   readonly methodologyVersion: string
   readonly validity: AnalysisValidity
   readonly validityReasons: readonly ValidityReason[]
+  readonly mimicaiServiceLatency: DurationEstimate | null
+  readonly gatewayEmptyLatency: DurationEstimate | null
+  readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
   readonly generationSpeedLoss: RatioEstimate | null
   readonly throughputSpeedLoss: RatioEstimate | null
@@ -97,8 +101,10 @@ function planOf(row: ObservationFactRow): ObservationPlanFact | null {
 
 function contextOf(row: ObservationFactRow): ObservationContextFact | null {
   let phase: ObservationContextFact['phase']
-  if (row.phase === 'Monitor' || (row.phase === 'Baseline' && row.monitorId !== null)) {
+  if (row.phase === 'Monitor' || (row.phase === 'Probe' && row.monitorId !== null)) {
     phase = 'monitor'
+  } else if (row.phase === 'Probe') {
+    phase = 'formal'
   } else if (row.unit !== null) {
     phase = row.unit.phase === 'Warmup' ? 'warmup' : 'formal'
   } else {
@@ -122,7 +128,13 @@ export function observationAnalysisRow(row: ObservationFactRow): ObservationAnal
   if (row.phase === 'Warmup') return null
   return {
     id: row.id,
-    kind: row.phase === 'Baseline' ? 'baseline' : 'formal',
+    kind: row.phase === 'Probe' ? 'probe' : 'formal',
+    comparisonGroupId: row.comparisonGroupId,
+    probeEndpoint: row.probeEndpoint === 'TargetGateway'
+      ? 'gateway'
+      : row.probeEndpoint === 'MimicaiService'
+        ? 'mimicai'
+        : null,
     succeeded: row.succeeded,
     protocol: row.protocol,
     streaming: row.streaming,
@@ -151,6 +163,8 @@ function analysisDigestRows(rows: readonly ObservationAnalysisRow[]) {
     .map((row) => ({
       id: row.id,
       kind: row.kind,
+      comparisonGroupId: row.comparisonGroupId,
+      probeEndpoint: row.probeEndpoint,
       succeeded: row.succeeded,
       protocol: row.protocol,
       streaming: row.streaming,
@@ -224,6 +238,9 @@ function resultInput(subject: AnalysisSubject, result: AttributionResultInput): 
     methodologyVersion: result.methodologyVersion,
     validity: validityOf(result.validity),
     validityReasons: [...result.validityReasons],
+    mimicaiServiceLatency: result.mimicaiServiceLatency,
+    gatewayEmptyLatency: result.gatewayEmptyLatency,
+    gatewayPayloadLatency: result.gatewayPayloadLatency,
     gatewayLatency: result.gatewayLatency,
     generationSpeedLoss: result.speedLoss.generation,
     throughputSpeedLoss: result.speedLoss.throughput,
@@ -238,7 +255,10 @@ function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis)
   const summary = summarizeObservationAnalysis(analysis)
   const conclusion = summary.conclusion
   const primary = conclusion.primaryUnit
-  const latency = primary?.gatewayLatency ?? null
+  const mimicaiServiceLatency = primary?.mimicaiServiceLatency ?? null
+  const gatewayEmptyLatency = primary?.gatewayEmptyLatency ?? null
+  const gatewayPayloadLatency = primary?.gatewayPayloadLatency ?? null
+  const gatewayLatency = primary?.gatewayLatency ?? null
   const generation = primary?.generationSpeedLoss ?? null
   const throughput = primary?.throughputSpeedLoss ?? null
   const methodologyVersion = summary.methodologyVersion ?? DEFAULT_METHODOLOGY_VERSION
@@ -247,7 +267,10 @@ function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis)
     methodologyVersion,
     validity: validityOf(conclusion.validity),
     validityReasons: [...conclusion.validityReasons],
-    gatewayLatency: latency,
+    mimicaiServiceLatency,
+    gatewayEmptyLatency,
+    gatewayPayloadLatency,
+    gatewayLatency,
     generationSpeedLoss: generation,
     throughputSpeedLoss: throughput,
     result: summary as unknown as Prisma.InputJsonValue,
@@ -322,6 +345,9 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
     })
     const byInput = new Map(rows.map((row) => [analysisInputKey(row), row]))
     const validityReasonData: Prisma.AnalysisValidityReasonCreateManyInput[] = []
+    const mimicaiServiceLatencyData: Prisma.MimicaiServiceLatencyAnalysisCreateManyInput[] = []
+    const gatewayEmptyLatencyData: Prisma.GatewayEmptyLatencyAnalysisCreateManyInput[] = []
+    const gatewayPayloadLatencyData: Prisma.GatewayPayloadLatencyAnalysisCreateManyInput[] = []
     const gatewayLatencyData: Prisma.GatewayLatencyAnalysisCreateManyInput[] = []
     const generationSpeedLossData: Prisma.GenerationSpeedLossAnalysisCreateManyInput[] = []
     const throughputSpeedLossData: Prisma.ThroughputSpeedLossAnalysisCreateManyInput[] = []
@@ -340,6 +366,45 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
           message: reason.message,
         })
       }
+      if (input.mimicaiServiceLatency !== null) {
+        const latency = input.mimicaiServiceLatency
+        mimicaiServiceLatencyData.push({
+          analysisResultId: analysisResult.id,
+          estimateMilliseconds: latency.estimateMilliseconds,
+          lowerMilliseconds: latency.lowerMilliseconds,
+          upperMilliseconds: latency.upperMilliseconds,
+          standardErrorMilliseconds: latency.standardErrorMilliseconds,
+          confidenceLevel: latency.confidenceLevel,
+          sampleSize: latency.sampleSize,
+          degreesOfFreedom: latency.degreesOfFreedom,
+        })
+      }
+      if (input.gatewayEmptyLatency !== null) {
+        const latency = input.gatewayEmptyLatency
+        gatewayEmptyLatencyData.push({
+          analysisResultId: analysisResult.id,
+          estimateMilliseconds: latency.estimateMilliseconds,
+          lowerMilliseconds: latency.lowerMilliseconds,
+          upperMilliseconds: latency.upperMilliseconds,
+          standardErrorMilliseconds: latency.standardErrorMilliseconds,
+          confidenceLevel: latency.confidenceLevel,
+          sampleSize: latency.sampleSize,
+          degreesOfFreedom: latency.degreesOfFreedom,
+        })
+      }
+      if (input.gatewayPayloadLatency !== null) {
+        const latency = input.gatewayPayloadLatency
+        gatewayPayloadLatencyData.push({
+          analysisResultId: analysisResult.id,
+          estimateMilliseconds: latency.estimateMilliseconds,
+          lowerMilliseconds: latency.lowerMilliseconds,
+          upperMilliseconds: latency.upperMilliseconds,
+          standardErrorMilliseconds: latency.standardErrorMilliseconds,
+          confidenceLevel: latency.confidenceLevel,
+          sampleSize: latency.sampleSize,
+          degreesOfFreedom: latency.degreesOfFreedom,
+        })
+      }
       if (input.gatewayLatency !== null) {
         const latency = input.gatewayLatency
         gatewayLatencyData.push({
@@ -349,10 +414,7 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
           upperMilliseconds: latency.upperMilliseconds,
           standardErrorMilliseconds: latency.standardErrorMilliseconds,
           confidenceLevel: latency.confidenceLevel,
-          formalSampleSize: latency.sampleSize,
-          baselineSampleSize: latency.baselineSampleSize,
-          baselineMeanMilliseconds: latency.baselineMeanMilliseconds,
-          baselineDispersionMilliseconds: latency.baselineDispersionMilliseconds,
+          sampleSize: latency.sampleSize,
           degreesOfFreedom: latency.degreesOfFreedom,
         })
       }
@@ -396,6 +458,24 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
         skipDuplicates: true,
       })
     }
+    if (mimicaiServiceLatencyData.length > 0) {
+      await tx.mimicaiServiceLatencyAnalysis.createMany({
+        data: mimicaiServiceLatencyData,
+        skipDuplicates: true,
+      })
+    }
+    if (gatewayEmptyLatencyData.length > 0) {
+      await tx.gatewayEmptyLatencyAnalysis.createMany({
+        data: gatewayEmptyLatencyData,
+        skipDuplicates: true,
+      })
+    }
+    if (gatewayPayloadLatencyData.length > 0) {
+      await tx.gatewayPayloadLatencyAnalysis.createMany({
+        data: gatewayPayloadLatencyData,
+        skipDuplicates: true,
+      })
+    }
     if (generationSpeedLossData.length > 0) {
       await tx.generationSpeedLossAnalysis.createMany({
         data: generationSpeedLossData,
@@ -411,12 +491,12 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
   })
 }
 
-export async function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
+async function computeAndPersistRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
   const [facts, units, instrumentRows] = await Promise.all([
     db.observation.findMany({
       where: {
         runId,
-        phase: { in: ['Baseline', 'Formal'] },
+        phase: { in: ['Probe', 'Formal'] },
       },
       include: observationFactInclude,
     }),
@@ -485,12 +565,28 @@ export async function refreshRunAnalysis(db: Database, runId: string): Promise<O
   return analysis
 }
 
+export function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
+  let inFlight = runAnalysisInFlight.get(db)
+  if (inFlight === undefined) {
+    inFlight = new Map()
+    runAnalysisInFlight.set(db, inFlight)
+  }
+  const existing = inFlight.get(runId)
+  if (existing !== undefined) return existing
+
+  const tracked = computeAndPersistRunAnalysis(db, runId).finally(() => {
+    if (inFlight.get(runId) === tracked) inFlight.delete(runId)
+  })
+  inFlight.set(runId, tracked)
+  return tracked
+}
+
 export async function refreshMonitorAnalysis(db: Database, monitorId: string, windowDays: number, windowStart: Date, windowEnd: Date): Promise<ObservationAnalysis> {
   const [facts, instrumentRows] = await Promise.all([
     db.observation.findMany({
       where: {
         monitorId,
-        phase: { in: ['Baseline', 'Monitor'] },
+        phase: { in: ['Probe', 'Monitor'] },
         startedTime: { gte: windowStart, lte: windowEnd },
       },
       include: observationFactInclude,

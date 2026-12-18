@@ -1,4 +1,5 @@
 export {
+  endpointRequestUrl,
   resolveExecutionPath,
 } from './configuration'
 export {
@@ -6,8 +7,8 @@ export {
   observationContextDigest,
 } from './context'
 export {
-  executeBaselineRequest,
   executeFormalRequest,
+  executeProbeRequest,
   executionRequestIdentity,
 } from './executor'
 export {
@@ -25,4 +26,5 @@ export type {
   ObservationPhase,
   PrepareExecutionPlanInput,
   PrepareExecutionPlanResult,
+  ProbeEndpoint,
 } from './types'

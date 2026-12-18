@@ -11,13 +11,15 @@ import {
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 
-export const MONITOR_SAMPLE_PHASES = ['baseline', 'monitor'] as const
+export const MONITOR_SAMPLE_PHASES = ['probe', 'monitor'] as const
 
 export type MonitorSamplePhase = (typeof MONITOR_SAMPLE_PHASES)[number]
 
 export interface MonitorSampleMetricRow {
   readonly id: string
   readonly phase: MonitorSamplePhase
+  readonly comparisonGroupId: string | null
+  readonly probeEndpoint: 'gateway' | 'mimicai' | null
   readonly protocol: string
   readonly streaming: boolean
   readonly succeeded: boolean
@@ -42,10 +44,10 @@ export interface MonitorSummaryMetrics {
   success: number
   failed: number
   successRate: number
-  baselineCount: number
-  baselineSuccess: number
-  baselineP50Milliseconds: number | null
-  baselineP95Milliseconds: number | null
+  gatewayProbeCount: number
+  gatewayProbeSuccess: number
+  mimicaiProbeCount: number
+  mimicaiProbeSuccess: number
   latencyAverageMilliseconds: number | null
   latencyP50Milliseconds: number | null
   latencyP95Milliseconds: number | null
@@ -71,8 +73,10 @@ export interface MonitorBucketMetrics {
   success: number
   failed: number
   successRate: number
-  baselineCount: number
-  baselineP50Milliseconds: number | null
+  gatewayProbeCount: number
+  gatewayProbeSuccess: number
+  mimicaiProbeCount: number
+  mimicaiProbeSuccess: number
   latencyAverageMilliseconds: number | null
   generationSpeedAverage: number | null
   throughputSpeedAverage: number | null
@@ -98,7 +102,9 @@ function numericValues(rows: readonly MonitorSampleMetricRow[], pick: (row: Moni
 function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
   const observations: ObservationAnalysisRow[] = rows.map((row) => ({
     id: row.id,
-    kind: row.phase === 'baseline' ? 'baseline' : 'formal',
+    kind: row.phase === 'probe' ? 'probe' : 'formal',
+    comparisonGroupId: row.comparisonGroupId,
+    probeEndpoint: row.probeEndpoint,
     succeeded: row.succeeded,
     protocol: row.protocol,
     streaming: row.streaming,
@@ -117,12 +123,17 @@ function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
 
 export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[], analysis?: ObservationAnalysis): MonitorSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'monitor')
-  const baseline = rows.filter((row) => row.phase === 'baseline')
+  const gatewayProbes = rows.filter((row) => (
+    row.phase === 'probe' && row.probeEndpoint === 'gateway'
+  ))
+  const mimicaiProbes = rows.filter((row) => (
+    row.phase === 'probe' && row.probeEndpoint === 'mimicai'
+  ))
   const successful = formal.filter((row) => row.succeeded)
-  const successfulBaseline = baseline.filter((row) => row.succeeded)
+  const successfulGatewayProbes = gatewayProbes.filter((row) => row.succeeded)
+  const successfulMimicaiProbes = mimicaiProbes.filter((row) => row.succeeded)
   const latencies = numericValues(successful, (row) => row.latencyMilliseconds)
   const totals = successful.map((row) => row.totalDurationMilliseconds)
-  const baselineDurations = successfulBaseline.map((row) => row.totalDurationMilliseconds)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
   const failed = formal.length - successful.length
@@ -135,10 +146,10 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     success: successful.length,
     failed,
     successRate: formal.length === 0 ? 0 : successful.length / formal.length,
-    baselineCount: baseline.length,
-    baselineSuccess: successfulBaseline.length,
-    baselineP50Milliseconds: percentile(baselineDurations, 0.5),
-    baselineP95Milliseconds: percentile(baselineDurations, 0.95),
+    gatewayProbeCount: gatewayProbes.length,
+    gatewayProbeSuccess: successfulGatewayProbes.length,
+    mimicaiProbeCount: mimicaiProbes.length,
+    mimicaiProbeSuccess: successfulMimicaiProbes.length,
     latencyAverageMilliseconds: average(latencies),
     latencyP50Milliseconds: percentile(latencies, 0.5),
     latencyP95Milliseconds: percentile(latencies, 0.95),
@@ -184,8 +195,10 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
       success: summary.success,
       failed: summary.failed,
       successRate: summary.successRate,
-      baselineCount: summary.baselineCount,
-      baselineP50Milliseconds: summary.baselineP50Milliseconds,
+      gatewayProbeCount: summary.gatewayProbeCount,
+      gatewayProbeSuccess: summary.gatewayProbeSuccess,
+      mimicaiProbeCount: summary.mimicaiProbeCount,
+      mimicaiProbeSuccess: summary.mimicaiProbeSuccess,
       latencyAverageMilliseconds: summary.latencyAverageMilliseconds,
       generationSpeedAverage: summary.generationSpeedAverage,
       throughputSpeedAverage: summary.throughputSpeedAverage,

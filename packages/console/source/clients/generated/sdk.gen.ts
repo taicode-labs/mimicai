@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingPresetData, DeleteTimingPresetErrors, DeleteTimingPresetResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetDatasetRevisionData, GetDatasetRevisionEntryData, GetDatasetRevisionEntryErrors, GetDatasetRevisionEntryResponses, GetDatasetRevisionErrors, GetDatasetRevisionResponses, GetDatasetRevisionStatsData, GetDatasetRevisionStatsErrors, GetDatasetRevisionStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunResponses, ImportDatasetRevisionData, ImportDatasetRevisionErrors, ImportDatasetRevisionResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListDatasetRevisionData, ListDatasetRevisionErrors, ListDatasetRevisionResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingPresetData, ListTimingPresetErrors, ListTimingPresetResponses, QueryDatasetRevisionEntryData, QueryDatasetRevisionEntryErrors, QueryDatasetRevisionEntryResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingPresetData, UpsertTimingPresetErrors, UpsertTimingPresetResponses } from './types.gen';
+import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingPresetData, DeleteTimingPresetErrors, DeleteTimingPresetResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetDatasetRevisionData, GetDatasetRevisionEntryData, GetDatasetRevisionEntryErrors, GetDatasetRevisionEntryResponses, GetDatasetRevisionErrors, GetDatasetRevisionResponses, GetDatasetRevisionStatsData, GetDatasetRevisionStatsErrors, GetDatasetRevisionStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunRequestData, GetTestRunRequestErrors, GetTestRunRequestResponses, GetTestRunResponses, ImportDatasetRevisionData, ImportDatasetRevisionErrors, ImportDatasetRevisionResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListDatasetRevisionData, ListDatasetRevisionErrors, ListDatasetRevisionResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingPresetData, ListTimingPresetErrors, ListTimingPresetResponses, QueryDatasetRevisionEntryData, QueryDatasetRevisionEntryErrors, QueryDatasetRevisionEntryResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunRequestData, QueryTestRunRequestErrors, QueryTestRunRequestResponses, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingPresetData, UpsertTimingPresetErrors, UpsertTimingPresetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -297,6 +297,27 @@ export const queryTestRun = <ThrowOnError extends boolean = false>(options: Opti
  * 测试报告详情
  */
 export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({ url: '/test/run/get/{runId}', ...options });
+
+/**
+ * 测试请求证据分页查询
+ *
+ * 按阶段、结果、归因状态、并发与关键词筛选测试运行中的请求证据。
+ */
+export const queryTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<QueryTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<QueryTestRunRequestResponses, QueryTestRunRequestErrors, ThrowOnError>({
+    url: '/test/run/request/query/{runId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * 单条请求证据详情
+ *
+ * 返回单条请求的完整观测、模拟基准、归因依据与附加详情。
+ */
+export const getTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<GetTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<GetTestRunRequestResponses, GetTestRunRequestErrors, ThrowOnError>({ url: '/test/run/request/get/{observationId}', ...options });
 
 /**
  * 导出测试报告

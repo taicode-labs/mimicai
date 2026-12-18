@@ -29,10 +29,7 @@ export const schedulerService = defineService({
               console.error('[scheduler] failed to start task', { taskId: task.id, error })
               continue
             }
-            const next = task.mode === 'cron' && task.cronExpression !== null
-              ? ctx.services.task.nextRunTime(task.cronExpression)
-              : null
-            await ctx.services.task.advanceScheduledTask(task.id, next)
+            await ctx.services.task.advanceScheduledTask(task)
           }
         } catch (error) {
           console.error('[scheduler] task tick failed', error)

@@ -7,7 +7,8 @@ const validEnvironment = {
   gatewayName: '测试网关',
   gatewayEndpointId: 'gateway-endpoint-1',
   gatewayBaseUrl: 'http://gateway.test',
-  protocol: 'openai-chat',
+  mimicaiBaseUrl: 'http://mimicai.test',
+  protocol: 'openai-chat-completions',
   datasetRevisionId: null,
   datasetName: null,
 } as const

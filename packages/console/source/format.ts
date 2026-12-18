@@ -1,5 +1,7 @@
 import { formatDate, formatDateTime } from '@taicode/common-base/datetime'
 
+import { taskModeLabel as scheduleModeLabel } from '@root/base/schedule-modes'
+
 export const MISSING_VALUE = '—'
 
 export function formatOptionalDate(value: string | null | undefined): string {
@@ -75,16 +77,7 @@ export function isRunActive(status: string): boolean {
 }
 
 export function taskModeLabel(mode: string): string {
-  switch (mode.toLowerCase()) {
-    case 'manual':
-      return '手动'
-    case 'once':
-      return '单次'
-    case 'cron':
-      return '定时'
-    default:
-      return mode
-  }
+  return scheduleModeLabel(mode)
 }
 
 export function monitorStatusLabel(status: string | null, enabled: boolean): string {

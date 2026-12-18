@@ -23,11 +23,6 @@ export {
   DEFAULT_ATTRIBUTION_POLICY,
 } from './attribution'
 export {
-  baselineSampleSizeIssue,
-  RECOMMENDED_BASELINE_SAMPLES,
-  withBaselineSamplePolicy,
-} from './baseline-policy'
-export {
   createAnchoredMonotonicClock,
   createSystemMonotonicClock,
   elapsedMonotonic,
@@ -67,6 +62,10 @@ export {
   ValidityReasonSchema,
 } from './schema'
 export {
+  RECOMMENDED_STARTUP_COMPARISON_GROUPS,
+  STARTUP_COMPARISON_GROUP_CONCURRENCY,
+} from './startup-comparison-policy'
+export {
   average,
   meanConfidenceInterval,
   percentile,
@@ -83,8 +82,8 @@ export type {
   AttributionResult,
   AttributionUnitCounts,
   AttributionUnitSelection,
-  BaselineObservation,
   ClockAnchor,
+  ComparisonGroupObservation,
   DurationDistribution,
   DurationEstimate,
   FormalObservation,
@@ -94,6 +93,7 @@ export type {
   MonotonicClock,
   MonotonicDuration,
   MonotonicInstant,
+  ProbeObservation,
   RatioDistribution,
   RatioEstimate,
   SpeedLossEstimates,

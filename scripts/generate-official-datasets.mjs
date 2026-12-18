@@ -91,13 +91,13 @@ const CASES = [...LEGACY_CASES, ...AGENT_CASES]
  */
 const AGENT_WORKLOADS = {
   'agent-cache': {
-    'openai-chat': { itemCount: 220, toolCount: 48, contextChars: 320 * 1024 },
+    'openai-chat-completions': { itemCount: 220, toolCount: 48, contextChars: 320 * 1024 },
     'openai-responses': { itemCount: 280, toolCount: 16, contextChars: 780 * 1024 },
     'anthropic-messages': { itemCount: 210, toolCount: 48, contextChars: 600 * 1024 },
     'google-gemini': { itemCount: 190, toolCount: 42, contextChars: 600 * 1024 },
   },
   'agent-long': {
-    'openai-chat': { itemCount: 450, toolCount: 60, contextChars: 640 * 1024 },
+    'openai-chat-completions': { itemCount: 450, toolCount: 60, contextChars: 640 * 1024 },
     'openai-responses': { itemCount: 560, toolCount: 16, contextChars: 3600 * 1024 },
     'anthropic-messages': { itemCount: 430, toolCount: 60, contextChars: 1600 * 1024 },
     'google-gemini': { itemCount: 400, toolCount: 54, contextChars: 1600 * 1024 },
@@ -105,7 +105,7 @@ const AGENT_WORKLOADS = {
 }
 
 const AGENT_TIMING = {
-  'openai-chat': {
+  'openai-chat-completions': {
     'p50': { latencyMilliseconds: 1671, totalDurationMilliseconds: 3803 },
     'p95': { latencyMilliseconds: 3385, totalDurationMilliseconds: 27230 },
   },
@@ -125,11 +125,11 @@ const AGENT_TIMING = {
 
 const PROTOCOLS = [
   {
-    id: 'openai-chat',
+    id: 'openai-chat-completions',
     title: 'OpenAI Chat Completions',
     model: 'mimicai-demo',
     path: '/v1/chat/completions',
-    build: buildOpenAiChat,
+    build: buildOpenAiChatCompletions,
   },
   {
     id: 'openai-responses',
@@ -1027,9 +1027,9 @@ function agentUsage(datasetCase) {
   }
 }
 
-function buildAgentOpenAiChat(datasetCase) {
+function buildAgentOpenAiChatCompletions(datasetCase) {
   const model = 'mimicai-demo'
-  const protocolId = 'openai-chat'
+  const protocolId = 'openai-chat-completions'
   const requestBody = buildAgentChatRequest(datasetCase, protocolId, model)
   const { reasoning, answer, reasoningTokens } = agentResponseParts(datasetCase, protocolId)
   const usage = {
@@ -1371,11 +1371,11 @@ function requestMessages(datasetCase, model, protocolName) {
   }
 }
 
-function buildOpenAiChat(datasetCase) {
-  if (datasetCase.workload !== undefined) return buildAgentOpenAiChat(datasetCase)
+function buildOpenAiChatCompletions(datasetCase) {
+  if (datasetCase.workload !== undefined) return buildAgentOpenAiChatCompletions(datasetCase)
   const model = 'mimicai-demo'
-  const { context, prompt } = requestMessages(datasetCase, model, 'openai-chat')
-  const text = responseText(`openai-chat-${datasetCase.key}`, datasetCase.responseTokens)
+  const { context, prompt } = requestMessages(datasetCase, model, 'openai-chat-completions')
+  const text = responseText(`openai-chat-completions-${datasetCase.key}`, datasetCase.responseTokens)
   const inputTokens = Math.max(4, Math.ceil(JSON.stringify(context).length / 4))
   const usage = {
     prompt_tokens: inputTokens,

@@ -8,6 +8,7 @@ import {
 import type {
   AttributedObservation,
   DurationDistribution,
+  DurationEstimate,
   ObservationAttributionUnit,
   RatioDistribution,
 } from '@modules/measurement'
@@ -38,10 +39,14 @@ import {
 } from './projection'
 import type {
   QueryTestRunBody,
+  QueryTestRunRequestBody,
   RunExportBody,
+  RunRequestAttributionStatus,
   TestRunBase,
   TestRunDetail,
   TestRunListItem,
+  TestRunRequestSortKey,
+  TestRunRequestSummary,
   TestRunRequestView,
 } from './schema'
 
@@ -51,7 +56,7 @@ const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
 const WARMUP_PREVIEW_LIMIT = 100
 const PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
-  baseline: 0,
+  probe: 0,
   warmup: 1,
   formal: 2,
 }
@@ -63,7 +68,7 @@ interface PhaseRow {
 interface PhaseCounts {
   requestCount: number
   formalRequestCount: number
-  baselineRequestCount: number
+  probeRequestCount: number
   warmupRequestCount: number
 }
 
@@ -76,22 +81,229 @@ const runViewInclude = {
 type RunViewSource = Prisma.ExperimentRunGetPayload<{ include: typeof runViewInclude }>
 
 interface RequestSources {
-  readonly baseline: readonly ObservationDetailsRow[]
+  readonly probe: readonly ObservationDetailsRow[]
   readonly warmup: readonly ObservationDetailsRow[]
   readonly formal: readonly ObservationDetailsRow[]
 }
 
+const requestSummarySelect = {
+  id: true,
+  requestId: true,
+  runId: true,
+  phase: true,
+  sequence: true,
+  concurrency: true,
+  comparisonGroupId: true,
+  probeEndpoint: true,
+  startedTime: true,
+  method: true,
+  path: true,
+  model: true,
+  protocol: true,
+  succeeded: true,
+  statusCode: true,
+  errorCode: true,
+  timing: {
+    select: {
+      latencyMilliseconds: true,
+    },
+  },
+} as const satisfies Prisma.ObservationSelect
+
+type RequestSummaryRow = Prisma.ObservationGetPayload<{
+  select: typeof requestSummarySelect
+}>
+
+interface RequestFactRow {
+  readonly id: string
+  readonly phase: string
+  readonly sequence: number
+  readonly concurrency: number | null
+  readonly comparisonGroupId: string | null
+  readonly probeEndpoint: 'TargetGateway' | 'MimicaiService' | null
+  readonly succeeded: boolean
+  readonly statusCode: number | null
+  readonly errorCode: string | null
+  readonly timing: {
+    readonly latencyMilliseconds: number | null
+  } | null
+}
+
+interface IndexedRequestSummary {
+  readonly summary: TestRunRequestSummary
+  readonly startedTimeMilliseconds: number
+  readonly phaseOrder: number
+  readonly searchText: string
+  readonly identifiers: readonly string[]
+}
+
 type RunExportInput = RunExportBody & { readonly runId: string }
+
+function runRequestPhaseOf(value: string): RunRequestPhase | null {
+  if (value === 'Probe') return 'probe'
+  if (value === 'Warmup') return 'warmup'
+  if (value === 'Formal') return 'formal'
+  return null
+}
+
+function requestPhaseLabel(phase: RunRequestPhase): string {
+  if (phase === 'probe') return '基础探测'
+  if (phase === 'warmup') return '预热'
+  return '正式'
+}
+
+function requestAttributionStatusLabel(status: RunRequestAttributionStatus | null): string {
+  if (status === 'valid') return '有效'
+  if (status === 'degraded') return '归因降级'
+  if (status === 'invalid') return '归因无效'
+  if (status === 'unavailable') return '无归因'
+  if (status === 'not_applicable') return '不适用'
+  return ''
+}
+
+function requestAttributionStatusOf(row: RequestFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): RunRequestAttributionStatus {
+  if (phase !== 'formal') return 'not_applicable'
+  if (!row.succeeded || attribution === null) return 'unavailable'
+  if (!attribution.planAssociationValid || attribution.validity === 'invalid') return 'invalid'
+  return attribution.validity
+}
+
+function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestSummary {
+  const attributionStatus = requestAttributionStatusOf(row, phase, attribution)
+  const attributed = attributionStatus === 'valid' || attributionStatus === 'degraded'
+  return {
+    id: row.id,
+    phase,
+    sequence: row.sequence,
+    concurrency: row.concurrency,
+    succeeded: row.succeeded,
+    statusCode: row.statusCode,
+    errorCode: row.errorCode,
+    attributionStatus,
+    comparisonGroupId: row.comparisonGroupId,
+    probeEndpoint: row.probeEndpoint === 'TargetGateway'
+      ? 'gateway'
+      : row.probeEndpoint === 'MimicaiService'
+        ? 'mimicai'
+        : null,
+    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    mimicaiServiceLatencyMilliseconds: attributed
+      ? attribution?.mimicaiServiceLatencyMilliseconds ?? null
+      : null,
+    gatewayEmptyLatencyMilliseconds: attributed
+      ? attribution?.gatewayEmptyLatencyMilliseconds ?? null
+      : null,
+    gatewayPayloadLatencyMilliseconds: attributed
+      ? attribution?.gatewayPayloadLatencyMilliseconds ?? null
+      : null,
+    gatewayLatencyMilliseconds: attributed
+      ? attribution?.gatewayLatencyMilliseconds ?? null
+      : null,
+    generationSpeedLoss: attributed
+      ? attribution?.generationSpeedLoss ?? null
+      : null,
+    throughputSpeedLoss: attributed
+      ? attribution?.throughputSpeedLoss ?? null
+      : null,
+  }
+}
+
+function requestSearchTextOf(row: RequestSummaryRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
+  const reasons = attribution?.validityReasons ?? []
+  return [
+    row.method,
+    row.path,
+    row.model,
+    row.protocol,
+    row.statusCode === null ? '' : 'http',
+    row.errorCode ?? '',
+    row.concurrency === null ? '' : '并发',
+    phase,
+    requestPhaseLabel(phase),
+    row.succeeded ? '成功 succeeded success' : '失败 failed failure',
+    summary.attributionStatus ?? '',
+    requestAttributionStatusLabel(summary.attributionStatus),
+    ...reasons.flatMap((reason) => [reason.code, reason.message]),
+  ].join('\n').toLocaleLowerCase()
+}
+
+function requestIdentifiersOf(row: RequestSummaryRow): readonly string[] {
+  return [row.id, row.requestId, row.runId ?? '']
+    .filter((value) => value !== '')
+    .map((value) => value.toLocaleLowerCase())
+}
+
+function sequenceNumberOfToken(token: string): number | null {
+  const match = /^(?:#|请求\s*#?)\s*(\d+)$/u.exec(token)
+  if (match === null) return null
+  const value = Number(match[1])
+  return Number.isSafeInteger(value) && value > 0 ? value : null
+}
+
+function matchesRequestKeywordToken(item: IndexedRequestSummary, token: string): boolean {
+  const sequenceNumber = sequenceNumberOfToken(token)
+  if (sequenceNumber !== null) {
+    return item.summary.sequence + 1 === sequenceNumber
+  }
+
+  if (/^\d+$/u.test(token)) {
+    const numericValue = Number(token)
+    if (
+      item.summary.sequence + 1 === numericValue
+      || item.summary.statusCode === numericValue
+      || item.summary.concurrency === numericValue
+    ) {
+      return true
+    }
+  }
+
+  return item.searchText.includes(token)
+    || (token.length >= 8 && item.identifiers.some((identifier) => identifier.includes(token)))
+}
+
+function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSortKey): number | null {
+  switch (key) {
+    case 'startedTime':
+      return item.startedTimeMilliseconds
+    case 'sequence':
+      return item.summary.sequence
+    case 'concurrency':
+      return item.summary.concurrency
+    case 'latencyMilliseconds':
+      return item.summary.latencyMilliseconds
+    case 'mimicaiServiceLatencyMilliseconds':
+      return item.summary.mimicaiServiceLatencyMilliseconds
+    case 'gatewayEmptyLatencyMilliseconds':
+      return item.summary.gatewayEmptyLatencyMilliseconds
+    case 'gatewayPayloadLatencyMilliseconds':
+      return item.summary.gatewayPayloadLatencyMilliseconds
+    case 'gatewayLatencyMilliseconds':
+      return item.summary.gatewayLatencyMilliseconds
+    case 'speedLoss':
+      return item.summary.generationSpeedLoss ?? item.summary.throughputSpeedLoss
+    case 'generationSpeedLoss':
+      return item.summary.generationSpeedLoss
+    case 'throughputSpeedLoss':
+      return item.summary.throughputSpeedLoss
+  }
+}
+
+function compareRequestSort(left: IndexedRequestSummary, right: IndexedRequestSummary, key: TestRunRequestSortKey, order: 'ASC' | 'DESC'): number {
+  const leftValue = requestSortValueOf(left, key)
+  const rightValue = requestSortValueOf(right, key)
+  if (leftValue === rightValue) return 0
+  if (leftValue === null) return 1
+  if (rightValue === null) return -1
+  return (leftValue - rightValue) * (order === 'ASC' ? 1 : -1)
+}
 
 function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestView {
   if (row.runId === null) {
     throw new Error('Run report observation is missing runId')
   }
   return {
-    id: row.id,
+    ...requestSummaryOf(row, phase, attribution),
     runId: row.runId,
-    phase,
-    sequence: row.sequence,
     offsetMilliseconds: row.timing?.offsetMilliseconds ?? 0,
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
@@ -102,29 +314,24 @@ function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, attribu
     streaming: row.streaming,
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
-    statusCode: row.statusCode,
-    succeeded: row.succeeded,
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,
     generationSpeed: row.usage?.generationSpeed ?? null,
     throughputSpeed: row.usage?.throughputSpeed ?? null,
-    concurrency: row.concurrency,
-    errorCode: row.errorCode,
     attribution: phase === 'formal' ? attribution : null,
     details: observationApiDetails(row),
   }
 }
 
 function phaseCounts(rows: readonly PhaseRow[]): PhaseCounts {
-  const baselineRequestCount = rows.filter((row) => row.phase === 'baseline').length
+  const probeRequestCount = rows.filter((row) => row.phase === 'probe').length
   const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
   const formalRequestCount = rows.filter((row) => row.phase === 'formal').length
   return {
-    requestCount: baselineRequestCount + warmupRequestCount + formalRequestCount,
+    requestCount: probeRequestCount + warmupRequestCount + formalRequestCount,
     formalRequestCount,
-    baselineRequestCount,
+    probeRequestCount,
     warmupRequestCount,
   }
 }
@@ -173,13 +380,12 @@ function ratioDistributionText(distribution: RatioDistribution): string {
   ].join(' / ')
 }
 
-function durationEstimateText(unit: ObservationAttributionUnit): string {
-  const estimate = unit.result.gatewayLatency
+function durationEstimateText(estimate: DurationEstimate | null): string {
   if (estimate === null) return '-'
   const interval = estimate.lowerMilliseconds === null || estimate.upperMilliseconds === null
     ? 'CI 不可用'
     : `95% CI ${estimate.lowerMilliseconds.toFixed(2)} ~ ${estimate.upperMilliseconds.toFixed(2)} ms`
-  return `${estimate.estimateMilliseconds.toFixed(2)} ms（${interval}；正式 n=${estimate.sampleSize}，基线 n=${estimate.baselineSampleSize}）`
+  return `${estimate.estimateMilliseconds.toFixed(2)} ms（${interval}；n=${estimate.sampleSize}）`
 }
 
 function validityLabel(value: ObservationAttributionUnit['result']['validity']): string {
@@ -201,6 +407,10 @@ function optionalMilliseconds(value: number | null): string {
 
 function optionalPercent(value: number | null): string {
   return value === null ? '-' : `${(value * 100).toFixed(1)}%`
+}
+
+function optionalCpuPercent(value: number | null): string {
+  return value === null ? '-' : `${value.toFixed(1)}%`
 }
 
 function instrumentQueueText(unit: ObservationAttributionUnit): string {
@@ -294,6 +504,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     : measurement.latencyLabel
   const attribution = summary.attribution
   const units = attribution.units
+  const gatewayName = environment.gatewayName
   const planSpeedSuffix = ` ${measurement.usageUnit}/s`
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
@@ -307,7 +518,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('开始时间', run.startedTime ?? '-'),
     markdownRow('完成时间', run.finishedTime ?? '-'),
     markdownRow('请求总数', run.requestCount),
-    markdownRow('基础探测', run.baselineRequestCount),
+    markdownRow('基础探测', run.probeRequestCount),
     markdownRow('预热请求', run.warmupRequestCount),
     markdownRow('正式请求', run.formalRequestCount),
     '',
@@ -326,6 +537,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow(execution.turbo ? '起始并发' : '并发', execution.concurrency),
     ...(execution.turbo ? [markdownRow('每级请求数', execution.requestsPerStage)] : []),
     markdownRow('预热请求', execution.warmupRequests),
+    markdownRow('启动对照探测组', measurementConfiguration.startupComparisonGroupCount),
     markdownRow('响应方式', request.streaming ? 'SSE 流式' : 'JSON 非流式'),
     '',
     '## 网关归因',
@@ -338,7 +550,10 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '| --- | --- |',
     markdownRow('有效性', validityLabel(attribution.validity)),
     markdownRow('无效或降级原因', summaryReasonsText(attribution)),
-    markdownRow('带符号网关延迟', durationDistributionText(attribution.gatewayLatency)),
+    markdownRow('MimicAI 探测服务损失', durationDistributionText(attribution.mimicaiServiceLatency)),
+    markdownRow(`${gatewayName}空任务损失`, durationDistributionText(attribution.gatewayEmptyLatency)),
+    markdownRow(`${gatewayName}额外载荷损失`, durationDistributionText(attribution.gatewayPayloadLatency)),
+    markdownRow(`${gatewayName}损失`, durationDistributionText(attribution.gatewayLatency)),
     markdownRow('生成速度损失', ratioDistributionText(attribution.generationSpeedLoss)),
     markdownRow('吞吐速度损失', ratioDistributionText(attribution.throughputSpeedLoss)),
     markdownRow(
@@ -354,8 +569,8 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     lines.push(
       '### 实验单元',
       '',
-      '| 实验单元 | 阶段与语义请求 | 状态 | 带符号网关延迟与 95% CI | 生成速度损失 | 吞吐速度损失 | 样本 | 原因 | 方法版本 |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+      `| 实验单元 | 阶段与语义请求 | 状态 | MimicAI 探测服务损失 | ${gatewayName}空任务损失 | ${gatewayName}额外载荷损失 | ${gatewayName}损失 | 完整对照 | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [
         '|',
         markdownCell(unit.key),
@@ -364,13 +579,19 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
         '|',
         validityLabel(unit.result.validity),
         '|',
-        markdownCell(durationEstimateText(unit)),
+        markdownCell(durationEstimateText(unit.result.mimicaiServiceLatency)),
+        '|',
+        markdownCell(durationEstimateText(unit.result.gatewayEmptyLatency)),
+        '|',
+        markdownCell(durationEstimateText(unit.result.gatewayPayloadLatency)),
+        '|',
+        markdownCell(durationEstimateText(unit.result.gatewayLatency)),
+        '|',
+        `${unit.result.counts.comparisonComplete}/${unit.result.counts.comparisonTotal}`,
         '|',
         percentMetric(unit.result.speedLoss.generation?.estimate ?? null),
         '|',
         percentMetric(unit.result.speedLoss.throughput?.estimate ?? null),
-        '|',
-        `正式 ${unit.result.counts.formalUsable}/${unit.result.counts.formalTotal}，基线 ${unit.result.counts.baselineUsable}/${unit.result.counts.baselineTotal}`,
         '|',
         markdownCell(unitReasonsText(unit)),
         '|',
@@ -381,7 +602,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     )
   }
   lines.push(
-    '### 测量仪器健康',
+    '### 测量仪器诊断',
     '',
     '| 实验单元 | 状态 | 样本数 | 事件循环 P95 | 定时漂移 | 观测队列 | 写入耗时 | CPU | 内存 | 原因 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
@@ -401,7 +622,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
       '|',
       optionalMilliseconds(unit.instrumentHealth.metrics.writeLatencyMilliseconds),
       '|',
-      optionalPercent(unit.instrumentHealth.metrics.cpuPercent),
+      optionalCpuPercent(unit.instrumentHealth.metrics.cpuPercent),
       '|',
       optionalPercent(unit.instrumentHealth.metrics.memoryUsedRatio),
       '|',
@@ -410,7 +631,8 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     ].join(' ')),
     '',
     `- 健康策略版本：${units[0]?.instrumentHealth.policyVersion ?? '-'}`,
-    '- 仪器样本与实验单元按请求上下文或时间窗口匹配；事件循环、定时漂移、队列溢出或写入失败会降低归因可信度。',
+    '- 事件循环、定时漂移、写入耗时、CPU 与内存仅用于解释测量环境，不直接决定延迟与速度损失是否可信。',
+    '- 观测队列溢出、仪器缓冲溢出和观测写入失败会造成样本缺失，仍会使对应实验单元失效。',
     '',
   )
   lines.push(
@@ -439,12 +661,10 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('P99', metric(summary.latencyP99Milliseconds, ' ms')),
     markdownRow('最大值', metric(summary.latencyMaxMilliseconds, ' ms')),
     '',
-    '### 基础探测与端到端耗时',
+    '### 端到端耗时',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('基础探测 P50 / P95', `${metric(summary.baselineP50Milliseconds)} / ${metric(summary.baselineP95Milliseconds)} ms`),
-    markdownRow('基础探测失败率', percentMetric(summary.baselineErrorRate)),
     markdownRow('端到端总耗时 P50 / P95 / P99', `${metric(summary.totalDurationP50Milliseconds)} / ${metric(summary.totalDurationP95Milliseconds)} / ${metric(summary.totalDurationP99Milliseconds)} ms`),
     '',
     '### 生成速度与吞吐速度',
@@ -481,16 +701,23 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '```text',
     'streaming plannedLatencyMilliseconds = plan.timing.latencyMilliseconds',
     'nonStreaming plannedLatencyMilliseconds = plan.timing.totalDurationMilliseconds',
-    'gatewayLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - baselineMeanMilliseconds',
+    '每个对照组的正式请求、经网关空任务探测和直连 MimicAI 空任务探测同时发送',
+    'mimicaiServiceLatencyMilliseconds = directMimicaiProbeDurationMilliseconds',
+    `${gatewayName}EmptyLatencyMilliseconds = gatewayProbeDurationMilliseconds - directMimicaiProbeDurationMilliseconds`,
+    `${gatewayName}PayloadLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - gatewayProbeDurationMilliseconds`,
+    `${gatewayName}LatencyMilliseconds = ${gatewayName}EmptyLatencyMilliseconds + ${gatewayName}PayloadLatencyMilliseconds`,
+    `${gatewayName}LatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - mimicaiServiceLatencyMilliseconds`,
     'generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed',
     'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
-    'baselineMeanMilliseconds = mean(matching baseline totalDurationMilliseconds in the same experiment unit)',
     '```',
     '',
     '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
-    '- 每个正式请求都减去同一实验单元内匹配基础探测的均值；基础探测与正式请求使用同一协议接口，基础探测通过 `x-mimicai-baseline: 1` 请求头立即返回最小合法响应。',
-    '- 网关延迟与速度损失保留正负号。正延迟表示网关增加耗时，负延迟表示实测快于模拟服务与基础探测之和；正速度损失表示变慢，负速度损失表示变快。',
-    '- 网关延迟与速度损失均给出 95% 置信区间。至少需要 3 条可用正式样本和 3 条匹配基础样本；样本不足或计划关联无效时标记为无效，不会截断为零。',
+    '- 每个正式请求都与其经网关空任务探测、直连 MimicAI 空任务探测同组并发发送，避免网络波动被串行探测均值掩盖。',
+    '- MimicAI 探测服务损失包含执行器到 MimicAI 的直连网络与处理成本；经网关空任务探测与直连探测的差值表示网关空任务链路损失。',
+    `- ${gatewayName}损失 = 空任务损失 + 额外载荷损失；额外载荷损失表示正式请求相对同一时刻经网关空任务探测多出的耗时，并已扣除模拟计划延迟。`,
+    '- 所有损失保留正负号。正延迟表示增加耗时，负延迟表示实测快于对应参照；正速度损失表示变慢，负速度损失表示变快。',
+    '- 损失与速度损失均给出 95% 置信区间。至少需要 3 组完整对照；缺任一侧探测时不会回填全局均值，只会减少参与计算的完整组数。',
+    '- 启动对照探测用于确认启动阶段的链路与网络状态，不替代每个正式请求的同组并发对照。',
     '- 预热请求会逐条保存，但不参与正式请求统计和归因。',
     '',
   )
@@ -508,8 +735,12 @@ function csvAttributionValue(row: TestRunRequestView, key: string): unknown {
       return attribution?.plannedGenerationSpeed
     case 'plannedThroughputSpeed':
       return attribution?.plannedThroughputSpeed
-    case 'comparisonBaselineMeanMilliseconds':
-      return attribution?.baselineMeanMilliseconds
+    case 'mimicaiServiceLatencyMilliseconds':
+      return attribution?.mimicaiServiceLatencyMilliseconds
+    case 'gatewayEmptyLatencyMilliseconds':
+      return attribution?.gatewayEmptyLatencyMilliseconds
+    case 'gatewayPayloadLatencyMilliseconds':
+      return attribution?.gatewayPayloadLatencyMilliseconds
     case 'gatewayLatencyMilliseconds':
       return attribution?.gatewayLatencyMilliseconds
     case 'generationSpeedLoss':
@@ -591,11 +822,15 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healt
     'outputUnits',
     'generationSpeed',
     'throughputSpeed',
+    'comparisonGroupId',
+    'probeEndpoint',
     'attributionUnitKey',
     'plannedLatencyMilliseconds',
     'plannedGenerationSpeed',
     'plannedThroughputSpeed',
-    'comparisonBaselineMeanMilliseconds',
+    'mimicaiServiceLatencyMilliseconds',
+    'gatewayEmptyLatencyMilliseconds',
+    'gatewayPayloadLatencyMilliseconds',
     'gatewayLatencyMilliseconds',
     'generationSpeedLoss',
     'throughputSpeedLoss',
@@ -655,12 +890,12 @@ export function createReportService(db: Database) {
       const counts = result.get(group.runId) ?? {
         requestCount: 0,
         formalRequestCount: 0,
-        baselineRequestCount: 0,
+        probeRequestCount: 0,
         warmupRequestCount: 0,
       }
       const count = group._count._all
       counts.requestCount += count
-      if (group.phase === 'Baseline') counts.baselineRequestCount += count
+      if (group.phase === 'Probe') counts.probeRequestCount += count
       else if (group.phase === 'Warmup') counts.warmupRequestCount += count
       else counts.formalRequestCount += count
       result.set(group.runId, counts)
@@ -756,7 +991,7 @@ export function createReportService(db: Database) {
                 : RunTurboOutcomeSchema.parse(run.listProjection.turbo),
               requestCount: run.listProjection.requestCount,
               formalRequestCount: run.listProjection.formalRequestCount,
-              baselineRequestCount: run.listProjection.baselineRequestCount,
+              probeRequestCount: run.listProjection.probeRequestCount,
               warmupRequestCount: run.listProjection.warmupRequestCount,
             }
       )
@@ -778,7 +1013,7 @@ export function createReportService(db: Database) {
         errorMessage: run.errorMessage,
         requestCount: projection.requestCount,
         formalRequestCount: projection.formalRequestCount,
-        baselineRequestCount: projection.baselineRequestCount,
+        probeRequestCount: projection.probeRequestCount,
         warmupRequestCount: projection.warmupRequestCount,
         conclusion: projection.conclusion,
         turbo: projection.turbo,
@@ -796,16 +1031,133 @@ export function createReportService(db: Database) {
     return run
   }
 
+  async function queryRunRequests(runId: string, options: QueryTestRunRequestBody): Promise<{ total: number; list: TestRunRequestSummary[] }> {
+    await requireRun(runId)
+    const [analysis, rows] = await Promise.all([
+      refreshRunAnalysis(db, runId),
+      db.observation.findMany({
+        where: {
+          runId,
+          phase: { in: ['Probe', 'Warmup', 'Formal'] },
+        },
+        select: requestSummarySelect,
+      }),
+    ])
+
+    const indexed: IndexedRequestSummary[] = []
+    for (const row of rows) {
+      const phase = runRequestPhaseOf(row.phase)
+      if (phase === null) continue
+      const attribution = phase === 'formal'
+        ? analysis.observations.get(row.id) ?? null
+        : null
+      const summary = requestSummaryOf(row, phase, attribution)
+      indexed.push({
+        summary,
+        startedTimeMilliseconds: row.startedTime.getTime(),
+        phaseOrder: PHASE_ORDER[phase],
+        searchText: requestSearchTextOf(row, phase, summary, attribution),
+        identifiers: requestIdentifiersOf(row),
+      })
+    }
+
+    const phaseFilter = options.filter.phases === undefined
+      ? null
+      : new Set<RunRequestPhase>(options.filter.phases)
+    const keywordPhrase = options.filter.keyword === undefined
+      ? null
+      : options.filter.keyword.toLocaleLowerCase().replace(/\s+/gu, ' ').trim()
+    const sequenceNumber = keywordPhrase === null
+      ? null
+      : sequenceNumberOfToken(keywordPhrase)
+    const keywordTokens = keywordPhrase === null || sequenceNumber !== null
+      ? []
+      : keywordPhrase.split(' ').filter(Boolean)
+    const filtered = indexed.filter((item) => {
+      if (phaseFilter !== null && !phaseFilter.has(item.summary.phase)) return false
+      if (
+        options.filter.probeEndpoint !== undefined
+        && item.summary.probeEndpoint !== options.filter.probeEndpoint
+      ) {
+        return false
+      }
+      if (
+        options.filter.result !== undefined
+        && item.summary.succeeded !== (options.filter.result === 'succeeded')
+      ) {
+        return false
+      }
+      if (
+        options.filter.attribution !== undefined
+        && item.summary.attributionStatus !== options.filter.attribution
+      ) {
+        return false
+      }
+      if (
+        options.filter.concurrency !== undefined
+        && item.summary.concurrency !== options.filter.concurrency
+      ) {
+        return false
+      }
+      if (
+        sequenceNumber !== null
+        && item.summary.sequence + 1 !== sequenceNumber
+      ) {
+        return false
+      }
+      return keywordTokens.every((token) => matchesRequestKeywordToken(item, token))
+    })
+
+    const sorts = options.sort ?? [{ key: 'startedTime' as const, order: 'ASC' as const }]
+    const sorted = [...filtered].sort((left, right) => {
+      for (const sort of sorts) {
+        const comparison = compareRequestSort(left, right, sort.key, sort.order)
+        if (comparison !== 0) return comparison
+      }
+      return (
+        left.startedTimeMilliseconds - right.startedTimeMilliseconds
+        || left.phaseOrder - right.phaseOrder
+        || left.summary.sequence - right.summary.sequence
+        || left.summary.id.localeCompare(right.summary.id)
+      )
+    })
+    const start = (options.paging.index - 1) * options.paging.size
+    return {
+      total: sorted.length,
+      list: sorted
+        .slice(start, start + options.paging.size)
+        .map((item) => item.summary),
+    }
+  }
+
+  async function getRunRequest(observationId: string): Promise<TestRunRequestView> {
+    const row = await db.observation.findUnique({
+      where: { id: observationId },
+      include: observationDetailsInclude,
+    })
+    if (row === null || row.runId === null) {
+      throw new UserError('TEST_RUN_REQUEST_NOT_FOUND', { observationId })
+    }
+    const phase = runRequestPhaseOf(row.phase)
+    if (phase === null) {
+      throw new UserError('TEST_RUN_REQUEST_NOT_FOUND', { observationId })
+    }
+    const attribution = phase === 'formal'
+      ? (await refreshRunAnalysis(db, row.runId)).observations.get(row.id) ?? null
+      : null
+    return requestView(row, phase, attribution)
+  }
+
   async function getRun(runId: string): Promise<TestRunDetail> {
     const run = await requireRun(runId)
     const environment = RunEnvironmentSchema.parse(run.environment)
     const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const [groupedMetrics, countsByRun, analysis, baseline, warmup, formal] = await Promise.all([
+    const [groupedMetrics, countsByRun, analysis, probe, warmup, formal] = await Promise.all([
       metricRowsForRuns(db, [runId]),
       requestCounts([runId]),
       refreshRunAnalysis(db, runId),
       db.observation.findMany({
-        where: { runId, phase: 'Baseline' },
+        where: { runId, phase: 'Probe' },
         include: observationDetailsInclude,
         orderBy: { sequence: 'asc' },
         take: BASELINE_PREVIEW_LIMIT,
@@ -827,11 +1179,11 @@ export function createReportService(db: Database) {
     const counts = countsByRun.get(runId) ?? {
       requestCount: 0,
       formalRequestCount: 0,
-      baselineRequestCount: 0,
+      probeRequestCount: 0,
       warmupRequestCount: 0,
     }
     const previewRows = [
-      ...baseline.map((row) => requestView(row, 'baseline', null)),
+      ...probe.map((row) => requestView(row, 'probe', null)),
       ...warmup.map((row) => requestView(row, 'warmup', null)),
       ...formal.map((row) => requestView(
         row,
@@ -860,13 +1212,13 @@ export function createReportService(db: Database) {
     const rows = await db.observation.findMany({
       where: {
         runId,
-        phase: { in: ['Baseline', 'Warmup', 'Formal'] },
+        phase: { in: ['Probe', 'Warmup', 'Formal'] },
       },
       include: observationDetailsInclude,
       orderBy: { sequence: 'asc' },
     })
     return {
-      baseline: rows.filter((row) => row.phase === 'Baseline'),
+      probe: rows.filter((row) => row.phase === 'Probe'),
       warmup: rows.filter((row) => row.phase === 'Warmup'),
       formal: rows.filter((row) => row.phase === 'Formal'),
     }
@@ -885,7 +1237,7 @@ export function createReportService(db: Database) {
       refreshRunAnalysis(db, body.runId),
     ])
     const rows = [
-      ...sources.baseline.map((row) => requestView(row, 'baseline', null)),
+      ...sources.probe.map((row) => requestView(row, 'probe', null)),
       ...sources.warmup.map((row) => requestView(row, 'warmup', null)),
       ...sources.formal.map((row) => requestView(
         row,
@@ -894,7 +1246,7 @@ export function createReportService(db: Database) {
       )),
     ]
     const metrics = metricRowsByRun([
-      ...sources.baseline,
+      ...sources.probe,
       ...sources.warmup,
       ...sources.formal,
     ]).get(body.runId) ?? []
@@ -925,6 +1277,8 @@ export function createReportService(db: Database) {
   return {
     listRuns,
     getRun,
+    queryRunRequests,
+    getRunRequest,
     exportRun,
     async dispose() {},
   }

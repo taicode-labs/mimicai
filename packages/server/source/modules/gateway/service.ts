@@ -57,6 +57,7 @@ export interface GatewayConnection {
   readonly gatewayName: string
   readonly protocol: string
   readonly baseUrl: string
+  readonly mimicaiBaseUrl: string | null
   readonly apiKey: string
 }
 
@@ -356,6 +357,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
           select: {
             id: true,
             name: true,
+            mimicaiBaseUrl: true,
             apiKeyCiphertext: true,
           },
         },
@@ -382,6 +384,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
       gatewayName: row.gateway.name,
       protocol: row.protocol,
       baseUrl: row.baseUrl,
+      mimicaiBaseUrl: row.gateway.mimicaiBaseUrl,
       apiKey,
     }
   }

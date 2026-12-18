@@ -17,11 +17,47 @@ import { z } from 'zod'
 
 export const RunRequestPhaseSchema = z.enum(RUN_REQUEST_PHASES)
 
-export const TestRunRequestViewSchema = z.object({
+export const RunRequestAttributionStatusSchema = z.enum([
+  'valid',
+  'degraded',
+  'invalid',
+  'unavailable',
+  'not_applicable',
+])
+
+export type RunRequestAttributionStatus = z.infer<typeof RunRequestAttributionStatusSchema>
+
+export const RunRequestAttributionFilterSchema = z.enum([
+  'valid',
+  'degraded',
+  'invalid',
+  'unavailable',
+])
+
+export const TestRunRequestSummarySchema = z.object({
   id: z.string(),
-  runId: z.string(),
   phase: RunRequestPhaseSchema,
   sequence: z.number().int(),
+  concurrency: z.number().int().nullable(),
+  succeeded: z.boolean(),
+  statusCode: z.number().int().nullable(),
+  errorCode: z.string().nullable(),
+  attributionStatus: RunRequestAttributionStatusSchema,
+  comparisonGroupId: z.string().nullable(),
+  probeEndpoint: z.enum(['gateway', 'mimicai']).nullable(),
+  latencyMilliseconds: z.number().nullable(),
+  mimicaiServiceLatencyMilliseconds: z.number().nullable(),
+  gatewayEmptyLatencyMilliseconds: z.number().nullable(),
+  gatewayPayloadLatencyMilliseconds: z.number().nullable(),
+  gatewayLatencyMilliseconds: z.number().nullable(),
+  generationSpeedLoss: z.number().nullable(),
+  throughputSpeedLoss: z.number().nullable(),
+})
+
+export type TestRunRequestSummary = z.infer<typeof TestRunRequestSummarySchema>
+
+export const TestRunRequestViewSchema = TestRunRequestSummarySchema.extend({
+  runId: z.string(),
   offsetMilliseconds: z.number(),
   startedTime: z.iso.datetime(),
   finishedTime: z.iso.datetime(),
@@ -32,16 +68,11 @@ export const TestRunRequestViewSchema = z.object({
   streaming: z.boolean(),
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
-  statusCode: z.number().int().nullable(),
-  succeeded: z.boolean(),
-  latencyMilliseconds: z.number().nullable(),
   totalDurationMilliseconds: z.number(),
   inputUnits: z.number().int().nullable(),
   outputUnits: z.number().int().nullable(),
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
-  concurrency: z.number().int().nullable(),
-  errorCode: z.string().nullable(),
   attribution: AttributedObservationSchema.nullable(),
   details: z.record(z.string(), z.unknown()).nullable(),
 })
@@ -78,9 +109,6 @@ export const RunSummarySchema = z.object({
   inputUnits: z.number().int(),
   outputUnits: z.number().int(),
   totalUnits: z.number().int(),
-  baselineP50Milliseconds: z.number().nullable(),
-  baselineP95Milliseconds: z.number().nullable(),
-  baselineErrorRate: z.number().nullable(),
   latencyAverageMilliseconds: z.number().nullable(),
   latencyP50Milliseconds: z.number().nullable(),
   latencyP90Milliseconds: z.number().nullable(),
@@ -115,7 +143,7 @@ export const TestRunBaseSchema = z.object({
   createdTime: z.iso.datetime(),
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
-  baselineRequestCount: z.number().int(),
+  probeRequestCount: z.number().int(),
   warmupRequestCount: z.number().int(),
 })
 
@@ -142,7 +170,7 @@ export const TestRunListItemSchema = z.object({
   errorMessage: z.string().nullable(),
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
-  baselineRequestCount: z.number().int(),
+  probeRequestCount: z.number().int(),
   warmupRequestCount: z.number().int(),
   conclusion: AttributionConclusionSchema,
   turbo: RunTurboOutcomeSchema.nullable(),
@@ -170,6 +198,39 @@ export const QueryTestRunBodySchema = queryParamsSchema(
 ).strict()
 
 export type QueryTestRunBody = z.infer<typeof QueryTestRunBodySchema>
+
+export const TestRunRequestFilterSchema = z.object({
+  keyword: z.string().trim().min(1).optional(),
+  phases: z.array(RunRequestPhaseSchema).min(1).max(3).optional(),
+  probeEndpoint: z.enum(['gateway', 'mimicai']).optional(),
+  result: z.enum(['succeeded', 'failed']).optional(),
+  attribution: RunRequestAttributionFilterSchema.optional(),
+  concurrency: z.number().int().min(1).optional(),
+}).strict()
+
+export const TestRunRequestSortKeySchema = z.enum([
+  'startedTime',
+  'sequence',
+  'concurrency',
+  'latencyMilliseconds',
+  'mimicaiServiceLatencyMilliseconds',
+  'gatewayEmptyLatencyMilliseconds',
+  'gatewayPayloadLatencyMilliseconds',
+  'gatewayLatencyMilliseconds',
+  'speedLoss',
+  'generationSpeedLoss',
+  'throughputSpeedLoss',
+])
+
+export type TestRunRequestSortKey = z.infer<typeof TestRunRequestSortKeySchema>
+
+export const QueryTestRunRequestBodySchema = queryParamsSchema(
+  TestRunRequestFilterSchema,
+  TestRunRequestSortKeySchema,
+  { sort: 'optional' },
+).strict()
+
+export type QueryTestRunRequestBody = z.infer<typeof QueryTestRunRequestBodySchema>
 
 export const RunExportBodySchema = z.object({
   format: z.enum(['markdown', 'csv']),

@@ -44,8 +44,7 @@ const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {
   expectedLatencyJitter: 0,
   expectedGenerationSpeed: 40,
   expectedGenerationSpeedJitter: 0,
-  baselineRequests: 100,
-  probeRequestsPerBatch: 1,
+  startupComparisonGroupCount: 100,
 }
 
 type ExperimentSpecificationResolutionInput =
@@ -158,12 +157,9 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
         ?? current?.measurementConfiguration.expectedGenerationSpeedJitter
         ?? timingPreset?.generationSpeedJitter
         ?? DEFAULT_MEASUREMENT_CONFIGURATION.expectedGenerationSpeedJitter,
-      baselineRequests: measurementInput?.baselineRequests
-        ?? current?.measurementConfiguration.baselineRequests
-        ?? DEFAULT_MEASUREMENT_CONFIGURATION.baselineRequests,
-      probeRequestsPerBatch: measurementInput?.probeRequestsPerBatch
-        ?? current?.measurementConfiguration.probeRequestsPerBatch
-        ?? DEFAULT_MEASUREMENT_CONFIGURATION.probeRequestsPerBatch,
+      startupComparisonGroupCount: measurementInput?.startupComparisonGroupCount
+        ?? current?.measurementConfiguration.startupComparisonGroupCount
+        ?? DEFAULT_MEASUREMENT_CONFIGURATION.startupComparisonGroupCount,
     }
 
     return {

@@ -15,7 +15,7 @@ import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
 
-export const BUILTIN_SELF_TEST_DATASET_NAME = 'openai-chat-agent-cache'
+export const BUILTIN_SELF_TEST_DATASET_NAME = 'openai-chat-completions-agent-cache'
 
 /**
  * 自测任务依赖的真实 Agent 会话数据集。

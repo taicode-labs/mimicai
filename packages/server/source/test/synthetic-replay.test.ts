@@ -7,10 +7,10 @@ import { createTestApp } from './app'
 
 interface TaskRunDetail {
   status: string
-  baselineRequestCount: number
+  probeRequestCount: number
   formalRequestCount: number
   requests: Array<{
-    phase: 'baseline' | 'warmup' | 'formal'
+    phase: 'probe' | 'warmup' | 'formal'
     protocol: string | null
     path: string
     succeeded: boolean
@@ -32,8 +32,10 @@ interface MonitorDetail {
     total: number
     success: number
     failed: number
-    baselineCount: number
-    baselineSuccess: number
+    gatewayProbeCount: number
+    gatewayProbeSuccess: number
+    mimicaiProbeCount: number
+    mimicaiProbeSuccess: number
   }
   monitorSamples: Array<{
     phase: 'monitor'
@@ -46,7 +48,7 @@ interface MonitorDetail {
 
 const PROTOCOLS = [
   {
-    protocol: 'openai-chat',
+    protocol: 'openai-chat-completions',
     model: 'mimicai-synthetic',
     path: '/v1/chat/completions',
   },
@@ -136,6 +138,7 @@ describe('generic prompt synthetic replay', () => {
       url: '/gateway/create',
       payload: {
         name: '通用 Prompt 透传网关',
+        mimicaiBaseUrl: upstreamUrl,
         endpoints: PROTOCOLS.map((item) => ({
           protocol: item.protocol,
           baseUrl: proxy.url,
@@ -177,8 +180,7 @@ describe('generic prompt synthetic replay', () => {
             measurementConfiguration: {
               expectedLatencyMilliseconds: 25,
               expectedGenerationSpeed: 100,
-              baselineRequests: 1,
-              probeRequestsPerBatch: 0,
+              startupComparisonGroupCount: 1,
             },
           },
         },
@@ -212,7 +214,7 @@ describe('generic prompt synthetic replay', () => {
 
       expect(detail).not.toBeNull()
       expect(detail?.status).toBe('Success')
-      expect(detail?.baselineRequestCount).toBe(1)
+      expect(detail?.probeRequestCount).toBe(6)
       expect(detail?.formalRequestCount).toBe(2)
       const formal = detail?.requests.filter((request) => request.phase === 'formal') ?? []
       expect(formal).toHaveLength(2)
@@ -232,9 +234,9 @@ describe('generic prompt synthetic replay', () => {
         expect(request.generationSpeed!).toBeLessThan(135)
         expect(request.totalDurationMilliseconds).toBeGreaterThan(0)
         expect(request.attribution).toMatchObject({
-          gatewayLatencyMilliseconds: null,
           validity: 'invalid',
         })
+        expect(request.attribution?.gatewayLatencyMilliseconds).not.toBeNull()
         expect(request.details).toMatchObject({
           planAssociationValid: true,
           plan: {
@@ -269,8 +271,7 @@ describe('generic prompt synthetic replay', () => {
             measurementConfiguration: {
               expectedLatencyMilliseconds: 20,
               expectedGenerationSpeed: 100,
-              baselineRequests: 1,
-              probeRequestsPerBatch: 0,
+              startupComparisonGroupCount: 1,
             },
           },
           intervalMilliseconds: 60_000,
@@ -304,8 +305,10 @@ describe('generic prompt synthetic replay', () => {
         total: 1,
         success: 1,
         failed: 0,
-        baselineCount: 1,
-        baselineSuccess: 1,
+        gatewayProbeCount: 2,
+        gatewayProbeSuccess: 2,
+        mimicaiProbeCount: 2,
+        mimicaiProbeSuccess: 2,
       })
       const sample = detail.monitorSamples[0]
       expect(sample).toMatchObject({

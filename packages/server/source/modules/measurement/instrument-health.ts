@@ -5,30 +5,10 @@ import type {
 
 export interface InstrumentHealthPolicy {
   readonly version: string
-  readonly eventLoopDelayWarningMilliseconds: number
-  readonly eventLoopDelayErrorMilliseconds: number
-  readonly timerDriftWarningMilliseconds: number
-  readonly timerDriftErrorMilliseconds: number
-  readonly writeLatencyWarningMilliseconds: number
-  readonly writeLatencyErrorMilliseconds: number
-  readonly queueDepthWarningRatio: number
-  readonly memoryWarningRatio: number
-  readonly memoryErrorRatio: number
-  readonly cpuWarningPercent: number
 }
 
 export const DEFAULT_INSTRUMENT_HEALTH_POLICY: InstrumentHealthPolicy = Object.freeze({
-  version: 'mimicai-instrument-health-v1',
-  eventLoopDelayWarningMilliseconds: 50,
-  eventLoopDelayErrorMilliseconds: 250,
-  timerDriftWarningMilliseconds: 100,
-  timerDriftErrorMilliseconds: 300,
-  writeLatencyWarningMilliseconds: 500,
-  writeLatencyErrorMilliseconds: 3_000,
-  queueDepthWarningRatio: 0.75,
-  memoryWarningRatio: 0.92,
-  memoryErrorRatio: 0.98,
-  cpuWarningPercent: 98,
+  version: 'mimicai-instrument-health-v2',
 })
 
 export interface InstrumentSampleFacts {
@@ -217,76 +197,6 @@ export function evaluateInstrumentHealth(samples: readonly InstrumentSampleFacts
       `观测批量写入失败 ${writeFailureCount} 次`,
     ))
   }
-  if (eventLoopDelayMilliseconds !== null && eventLoopDelayMilliseconds >= policy.eventLoopDelayErrorMilliseconds) {
-    issues.push(issue(
-      'INSTRUMENT_EVENT_LOOP_BLOCKED',
-      'error',
-      `事件循环 P95 延迟 ${eventLoopDelayMilliseconds.toFixed(1)}ms，超过 ${policy.eventLoopDelayErrorMilliseconds}ms 上限`,
-    ))
-  } else if (eventLoopDelayMilliseconds !== null && eventLoopDelayMilliseconds >= policy.eventLoopDelayWarningMilliseconds) {
-    issues.push(issue(
-      'INSTRUMENT_EVENT_LOOP_LAG',
-      'warning',
-      `事件循环 P95 延迟 ${eventLoopDelayMilliseconds.toFixed(1)}ms，接近测量环境上限`,
-    ))
-  }
-  if (timerDriftMilliseconds !== null && timerDriftMilliseconds >= policy.timerDriftErrorMilliseconds) {
-    issues.push(issue(
-      'INSTRUMENT_TIMER_DRIFT',
-      'error',
-      `调度定时器漂移 ${timerDriftMilliseconds.toFixed(1)}ms，超过 ${policy.timerDriftErrorMilliseconds}ms 上限`,
-    ))
-  } else if (timerDriftMilliseconds !== null && timerDriftMilliseconds >= policy.timerDriftWarningMilliseconds) {
-    issues.push(issue(
-      'INSTRUMENT_TIMER_DRIFT_WARNING',
-      'warning',
-      `调度定时器漂移 ${timerDriftMilliseconds.toFixed(1)}ms，接近测量环境上限`,
-    ))
-  }
-  if (writeLatencyMilliseconds !== null && writeLatencyMilliseconds >= policy.writeLatencyErrorMilliseconds) {
-    issues.push(issue(
-      'OBSERVATION_WRITE_SLOW',
-      'error',
-      `观测批量写入耗时 ${writeLatencyMilliseconds.toFixed(1)}ms，超过 ${policy.writeLatencyErrorMilliseconds}ms 上限`,
-    ))
-  } else if (writeLatencyMilliseconds !== null && writeLatencyMilliseconds >= policy.writeLatencyWarningMilliseconds) {
-    issues.push(issue(
-      'OBSERVATION_WRITE_SLOW_WARNING',
-      'warning',
-      `观测批量写入耗时 ${writeLatencyMilliseconds.toFixed(1)}ms，接近测量环境上限`,
-    ))
-  }
-  if (queueDepth !== null && queueCapacity !== null && queueCapacity > 0) {
-    const ratio = queueDepth / queueCapacity
-    if (ratio >= policy.queueDepthWarningRatio) {
-      issues.push(issue(
-        'OBSERVATION_QUEUE_PRESSURE',
-        'warning',
-        `观测队列使用率达到 ${(ratio * 100).toFixed(0)}%，可能影响发压稳定性`,
-      ))
-    }
-  }
-  if (memoryUsedRatio !== null && memoryUsedRatio >= policy.memoryErrorRatio) {
-    issues.push(issue(
-      'INSTRUMENT_MEMORY_EXHAUSTED',
-      'error',
-      `进程堆内存使用率达到 ${(memoryUsedRatio * 100).toFixed(0)}%`,
-    ))
-  } else if (memoryUsedRatio !== null && memoryUsedRatio >= policy.memoryWarningRatio) {
-    issues.push(issue(
-      'INSTRUMENT_MEMORY_PRESSURE',
-      'warning',
-      `进程堆内存使用率达到 ${(memoryUsedRatio * 100).toFixed(0)}%，接近上限`,
-    ))
-  }
-  if (cpuPercent !== null && cpuPercent >= policy.cpuWarningPercent) {
-    issues.push(issue(
-      'INSTRUMENT_CPU_PRESSURE',
-      'warning',
-      `进程 CPU 使用率达到 ${cpuPercent.toFixed(0)}%`,
-    ))
-  }
-
   const validity: MeasurementValidity = issues.some((item) => item.severity === 'error')
     ? 'invalid'
     : issues.length > 0

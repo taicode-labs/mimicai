@@ -15,8 +15,13 @@ import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
-import { CronExpressionParser } from 'cron-parser'
 
+import type { TaskScheduleInput } from './schedule-modes'
+import {
+  advanceTaskSchedule,
+  resolveTaskSchedule,
+  scheduledTaskModes,
+} from './schedule-modes'
 import type {
   CreateTestTaskBody,
   TaskLastRun,
@@ -49,22 +54,6 @@ type RunWithProjection = Prisma.ExperimentRunGetPayload<{
 }>
 type UpdateTaskInput = UpdateTestTaskBody & { readonly taskId: string }
 
-function nextCronTime(expression: string, from = new Date()): Date {
-  return CronExpressionParser.parse(expression, { currentDate: from }).next().toDate()
-}
-
-function validateCron(expression: string): void {
-  try {
-    CronExpressionParser.parse(expression, { currentDate: new Date() })
-  } catch {
-    throw new UserError(
-      'INVALID_CRON',
-      { cron: expression },
-      `Cron 表达式「${expression}」格式不正确`,
-    )
-  }
-}
-
 function projectionDataOf(run: RunWithProjection): RunListProjectionData | null {
   if (run.listProjection === null) return null
   return {
@@ -74,7 +63,7 @@ function projectionDataOf(run: RunWithProjection): RunListProjectionData | null 
       : RunTurboOutcomeSchema.parse(run.listProjection.turbo),
     requestCount: run.listProjection.requestCount,
     formalRequestCount: run.listProjection.formalRequestCount,
-    baselineRequestCount: run.listProjection.baselineRequestCount,
+    probeRequestCount: run.listProjection.probeRequestCount,
     warmupRequestCount: run.listProjection.warmupRequestCount,
   }
 }
@@ -88,7 +77,7 @@ function lastRunView(run: RunWithProjection, projection: RunListProjectionData):
     errorMessage: run.errorMessage,
     requestCount: projection.requestCount,
     formalRequestCount: projection.formalRequestCount,
-    baselineRequestCount: projection.baselineRequestCount,
+    probeRequestCount: projection.probeRequestCount,
     warmupRequestCount: projection.warmupRequestCount,
     conclusion: projection.conclusion,
     turbo: projection.turbo,
@@ -103,6 +92,7 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
     builtIn: task.builtIn,
     mode: task.mode,
     cronExpression: task.cronExpression,
+    runTime: task.runTime?.toISOString() ?? null,
     enabled: task.enabled,
     nextRunTime: task.nextRunTime?.toISOString() ?? null,
     lastRun,
@@ -112,27 +102,13 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
   }
 }
 
-function computeNextRun(mode: 'manual' | 'once' | 'cron', cronExpression: string | null, runTime: Date | null, enabled: boolean): Date | null {
-  if (mode === 'manual') return null
-  if (mode === 'cron') {
-    if (cronExpression === null) {
-      throw new UserError('INVALID_CRON', { cron: '' }, 'Cron 模式必须提供表达式')
-    }
-    validateCron(cronExpression)
-    return enabled ? nextCronTime(cronExpression) : null
+function scheduleInputOf(task: TaskRow): TaskScheduleInput {
+  return {
+    mode: task.mode,
+    cronExpression: task.cronExpression,
+    runTime: task.runTime,
+    enabled: task.enabled,
   }
-  if (!enabled) return null
-  return runTime ?? new Date()
-}
-
-function schedulingInputOf(mode: 'manual' | 'once' | 'cron', cronExpression: string | null | undefined): string | null {
-  if (mode !== 'cron') return null
-  const normalized = cronExpression?.trim() || null
-  if (normalized === null) {
-    throw new UserError('INVALID_CRON', { cron: '' }, 'Cron 模式必须提供表达式')
-  }
-  validateCron(normalized)
-  return normalized
 }
 
 export function createTaskService(db: Database, experiments: ExperimentSpecificationService) {
@@ -204,11 +180,12 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
   async function createTask(body: CreateTestTaskBody): Promise<TestTaskView> {
     await ensureNameAvailable(body.name)
     const definition = await experiments.resolve(body.experimentSpecification)
-    const mode = body.mode ?? 'manual'
-    const cronExpression = schedulingInputOf(mode, body.cronExpression)
-    const runTime = body.runTime === undefined ? null : new Date(body.runTime)
-    const enabled = body.enabled ?? true
-    const nextRunTime = computeNextRun(mode, cronExpression, runTime, enabled)
+    const schedule = resolveTaskSchedule({
+      mode: body.mode ?? 'manual',
+      cronExpression: body.cronExpression?.trim() || null,
+      runTime: body.runTime === undefined ? null : new Date(body.runTime),
+      enabled: body.enabled ?? true,
+    })
 
     const task = await db.$transaction(async (tx) => {
       const specification = await experiments.ensure(definition, {}, tx)
@@ -217,10 +194,11 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
           name: body.name,
           description: body.description?.trim() || null,
           experimentSpecificationId: specification.id,
-          mode,
-          cronExpression,
-          enabled,
-          nextRunTime,
+          mode: schedule.mode,
+          cronExpression: schedule.cronExpression,
+          runTime: schedule.runTime,
+          enabled: schedule.enabled,
+          nextRunTime: schedule.nextRunTime,
         },
         include: taskInclude,
       })
@@ -237,26 +215,25 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
       await ensureNameAvailable(body.name, existing.id)
     }
 
-    const mode = body.mode ?? existing.mode
-    const cronExpression = body.mode === undefined && body.cronExpression === undefined
-      ? existing.cronExpression
-      : schedulingInputOf(
-          mode,
-          body.cronExpression === undefined ? existing.cronExpression : body.cronExpression,
-        )
-    const runTime = body.runTime !== undefined
-      ? new Date(body.runTime)
-      : mode === 'once' && existing.mode === 'once'
-        ? existing.nextRunTime
-        : null
-    const enabled = body.enabled ?? existing.enabled
     const schedulingChanged = body.mode !== undefined
       || body.cronExpression !== undefined
       || body.runTime !== undefined
       || body.enabled !== undefined
-    const nextRunTime = schedulingChanged
-      ? computeNextRun(mode, cronExpression, runTime, enabled)
-      : existing.nextRunTime
+    const schedule = schedulingChanged
+      ? resolveTaskSchedule({
+          mode: body.mode ?? existing.mode,
+          cronExpression: body.cronExpression === undefined
+            ? existing.cronExpression
+            : body.cronExpression.trim() || null,
+          runTime: body.runTime === undefined
+            ? existing.runTime
+            : new Date(body.runTime),
+          enabled: body.enabled ?? existing.enabled,
+        })
+      : {
+          ...scheduleInputOf(existing),
+          nextRunTime: existing.nextRunTime,
+        }
 
     const definition = body.experimentSpecification === undefined
       ? null
@@ -281,10 +258,11 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
             ? {}
             : { description: body.description.trim() || null }),
           experimentSpecificationId: specification.id,
-          mode,
-          cronExpression,
-          enabled,
-          nextRunTime,
+          mode: schedule.mode,
+          cronExpression: schedule.cronExpression,
+          runTime: schedule.runTime,
+          enabled: schedule.enabled,
+          nextRunTime: schedule.nextRunTime,
         },
         include: taskInclude,
       })
@@ -317,7 +295,7 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
       include: taskInclude,
       where: {
         enabled: true,
-        mode: { in: ['once', 'cron'] },
+        mode: { in: [...scheduledTaskModes()] },
         nextRunTime: { not: null, lte: now },
       },
       orderBy: { nextRunTime: 'asc' },
@@ -325,12 +303,13 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     })
   }
 
-  async function advanceScheduledTask(taskId: string, nextRunTime: Date | null): Promise<void> {
+  async function advanceScheduledTask(task: TaskRow): Promise<void> {
+    const schedule = advanceTaskSchedule(scheduleInputOf(task))
     await db.testTask.update({
-      where: { id: taskId },
+      where: { id: task.id },
       data: {
-        nextRunTime,
-        ...(nextRunTime === null ? { enabled: false } : {}),
+        nextRunTime: schedule.nextRunTime,
+        ...(schedule.enabled === task.enabled ? {} : { enabled: schedule.enabled }),
       },
     })
   }
@@ -345,7 +324,6 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     busy,
     listDueTasks,
     advanceScheduledTask,
-    nextRunTime: nextCronTime,
     async dispose() {},
   }
 }

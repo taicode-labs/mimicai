@@ -81,6 +81,7 @@ import {
   statusTone,
 } from '@root/format'
 import {
+  formatSignedMilliseconds,
   formatSignedRatio,
   measurementLabels,
   type MeasurementLabels,
@@ -161,9 +162,9 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   const failureText = failureSummary(failures)
 
   if (isRunActive(detail.status)) {
-    let copy = '正在执行基础探测，首条结果写入后会自动更新。'
+    let copy = '正在执行启动对照探测，首条结果写入后会自动更新。'
     if (detail.requestCount > 0 && summary.total === 0) {
-      copy = '基础探测与预热已经开始，正在等待第一批正式请求。'
+      copy = '启动对照探测与预热已经开始，正在等待第一批正式请求。'
     } else if (summary.total > 0) {
       copy = `已收到 ${summary.total} 条正式请求，${summary.success} 条成功${
         summary.failed > 0 ? `，${summary.failed} 条失败` : ''
@@ -192,12 +193,9 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   }
 
   if (summary.failed > 0) {
-    const baselineNote = detail.baselineRequestCount > 0 && summary.baselineErrorRate !== null
-      ? `基础探测 ${detail.baselineRequestCount} 条，失败率 ${formatPercent(summary.baselineErrorRate)}。`
-      : ''
     const copy = summary.success === 0
-      ? `已记录 ${summary.total} 条正式请求，均未成功：${failureText}。${baselineNote}`.trim()
-      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。${failureText}。${baselineNote}`.trim()
+      ? `已记录 ${summary.total} 条正式请求，均未成功：${failureText}。`
+      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。${failureText}。`
     return {
       title: summary.success === 0 ? '未获得有效样本' : '发现失败请求',
       summary: copy,
@@ -211,15 +209,6 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
       title: '测量已中断',
       summary: detail.errorMessage ?? '任务在完成前中断，未形成完整测量结果。',
       tone: 'danger',
-      icon: TriangleAlertIcon,
-    }
-  }
-
-  if (summary.baselineErrorRate !== null && summary.baselineErrorRate > 0) {
-    return {
-      title: '测量已完成，基础探测异常',
-      summary: `正式请求全部成功，但基础探测失败率为 ${formatPercent(summary.baselineErrorRate)}，延迟扣除结果可能不准确。`,
-      tone: 'warning',
       icon: TriangleAlertIcon,
     }
   }
@@ -256,10 +245,30 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
     }
   }
 
+  const attributionReasons = summary.attribution.validityReasons
+  if (summary.attribution.validity === 'invalid') {
+    return {
+      title: '测量已完成，但损耗归因无效',
+      summary: attributionReasons.length === 0
+        ? '正式请求已经写入，但缺少完整的三请求对照组。'
+        : attributionReasons.map((reason) => reason.message).join('；'),
+      tone: 'danger',
+      icon: TriangleAlertIcon,
+    }
+  }
+  if (summary.attribution.validity === 'degraded') {
+    return {
+      title: '测量已完成，部分对照不完整',
+      summary: `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开详细指标可查看可信范围。`,
+      tone: 'warning',
+      icon: TriangleAlertIcon,
+    }
+  }
+
   const evidence = [
     summary.attribution.gatewayLatency.p50Milliseconds === null
       ? null
-      : `延迟损失 P50 ${formatMs(summary.attribution.gatewayLatency.p50Milliseconds)}`,
+      : `延迟损失 P50 ${formatSignedMilliseconds(summary.attribution.gatewayLatency.p50Milliseconds)}`,
     summary.attribution.generationSpeedLoss.average === null
       ? null
       : `生成速度损失 ${formatSignedRatio(summary.attribution.generationSpeedLoss.average)}`,
@@ -269,7 +278,7 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   ].filter((item): item is string => item !== null)
 
   return {
-    title: '网关性能测量已完成',
+    title: '测量已完成',
     summary: `已完成 ${summary.total} 条正式请求采样${
       evidence.length === 0 ? '' : `，${evidence.join('，')}`
     }。`,
@@ -280,6 +289,10 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
 
 function displayMilliseconds(value: number | null): string {
   return value === null ? '—' : formatMs(value)
+}
+
+function displaySignedMilliseconds(value: number | null): string {
+  return value === null ? '—' : formatSignedMilliseconds(value)
 }
 
 function displaySpeed(value: number | null, unit: string): string {
@@ -426,10 +439,10 @@ function KeyReadings(props: KeyReadingsProps) {
   const gatewayLatencyHint = [
     gatewayLatency.averageMilliseconds === null
       ? null
-      : `平均 ${formatMs(gatewayLatency.averageMilliseconds)}`,
+      : `平均 ${formatSignedMilliseconds(gatewayLatency.averageMilliseconds)}`,
     gatewayLatency.p95Milliseconds === null
       ? null
-      : `P95 ${formatMs(gatewayLatency.p95Milliseconds)}`,
+      : `P95 ${formatSignedMilliseconds(gatewayLatency.p95Milliseconds)}`,
   ].filter((item): item is string => item !== null).join(' · ')
   const speedLossHint = speedLossAverage === null
     ? '当前没有可用的速度损失样本'
@@ -441,8 +454,8 @@ function KeyReadings(props: KeyReadingsProps) {
         <Stat
           icon={TimerIcon}
           label="延迟损失 P50"
-          value={displayMilliseconds(gatewayLatency.p50Milliseconds)}
-          hint={gatewayLatencyHint || '已扣除模拟耗时与基础探测'}
+          value={displaySignedMilliseconds(gatewayLatency.p50Milliseconds)}
+          hint={gatewayLatencyHint || '同一对照组内并发扣除空任务探测'}
         />
         <Stat
           icon={ZapIcon}
@@ -575,7 +588,6 @@ function ReportAnalysis(props: ReportAnalysisProps) {
 
       <ReportTrends
         requests={detail.requests}
-        labels={labels}
         active={isRunActive(detail.status)}
       />
 
@@ -631,9 +643,12 @@ function DetailedMetrics(props: DetailedMetricsProps) {
       <MetricGroup
         title="延迟损失"
         rows={[
-          { label: '平均', value: displayMilliseconds(attribution.gatewayLatency.averageMilliseconds) },
-          { label: 'P50', value: displayMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
-          { label: 'P95', value: displayMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
+          { label: '网关总损失平均', value: displaySignedMilliseconds(attribution.gatewayLatency.averageMilliseconds) },
+          { label: '网关总损失 P50', value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
+          { label: '网关总损失 P95', value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
+          { label: 'MimicAI 探测服务损失平均', value: displaySignedMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds) },
+          { label: '网关空任务损失平均', value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds) },
+          { label: '网关额外载荷损失平均', value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds) },
           { label: '失败请求', value: summary.failed },
           {
             label: '失败率',
@@ -685,11 +700,20 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         ]}
       />
       <MetricGroup
-        title="基础探测与执行"
+        title="对照探测与执行"
         rows={[
-          { label: '基础探测 P50', value: displayMilliseconds(summary.baselineP50Milliseconds) },
-          { label: '基础探测 P95', value: displayMilliseconds(summary.baselineP95Milliseconds) },
-          { label: '基础探测失败率', value: displayPercent(summary.baselineErrorRate) },
+          {
+            label: '完整对照组',
+            value: `${attribution.conclusion.primaryUnit?.counts.comparisonComplete ?? 0} / ${attribution.conclusion.primaryUnit?.counts.comparisonTotal ?? 0}`,
+          },
+          {
+            label: '网关空任务探测',
+            value: `${attribution.conclusion.primaryUnit?.counts.gatewayProbeSuccessful ?? 0} / ${attribution.conclusion.primaryUnit?.counts.gatewayProbeTotal ?? 0}`,
+          },
+          {
+            label: '直连 MimicAI 探测',
+            value: `${attribution.conclusion.primaryUnit?.counts.mimicaiProbeSuccessful ?? 0} / ${attribution.conclusion.primaryUnit?.counts.mimicaiProbeTotal ?? 0}`,
+          },
           { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
           {
             label: '请求吞吐',
@@ -767,8 +791,8 @@ function RunConfiguration(props: RunConfigurationProps) {
         </ConfigItem>
         <ConfigItem label="每级请求数">{execution.requestsPerStage}</ConfigItem>
         <ConfigItem label="预热请求">{execution.warmupRequests}</ConfigItem>
-        <ConfigItem label="启动基线探测">{measurement.baselineRequests}</ConfigItem>
-        <ConfigItem label="每批穿插探测">{measurement.probeRequestsPerBatch}</ConfigItem>
+        <ConfigItem label="启动对照探测组">{measurement.startupComparisonGroupCount}</ConfigItem>
+        <ConfigItem label="正式请求对照">每请求固定并发发送三请求组</ConfigItem>
         <ConfigItem label="模拟基准延迟">
           {formatMs(measurement.expectedLatencyMilliseconds)}
           {' ± '}
@@ -961,7 +985,7 @@ function SupplementalData(props: SupplementalDataProps) {
     <>
       <CollapsibleSurface
         title="详细指标"
-        description="延迟损失、速度损失、实测分布、基础探测与执行信息"
+        description="延迟损失、速度损失、对照完整性与执行信息"
       >
         <DetailedMetrics
           summary={props.detail.summary}
@@ -996,6 +1020,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
   const [detail, setDetail] = useState<TestRunDetail | null>(data)
+  const [dataVersion, setDataVersion] = useState(0)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [exporting, setExporting] = useState<'markdown' | 'csv' | null>(null)
@@ -1016,6 +1041,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
       const next = await mimicaiService.getRun(runId)
       if (current !== requestId.current) return
       setDetail(next)
+      setDataVersion((version) => version + 1)
       setError(null)
     } catch (cause) {
       if (current === requestId.current) setError(cause)
@@ -1060,6 +1086,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           .then((next) => {
             if (disposed) return
             setDetail(next)
+            setDataVersion((version) => version + 1)
             setError(null)
             if (isRunActive(next.status)) schedule()
           })
@@ -1217,14 +1244,16 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           />
 
           <ReportRequestTable
-            requests={detail.requests}
-            loading={loading || refreshing}
+            key={runId}
+            runId={runId}
+            refreshVersion={dataVersion}
             labels={labels}
             protocolTitle={protocolTitle}
             protocolIconKey={selectedProtocol?.iconKey}
-            formalCount={detail.formalRequestCount}
-            warmupCount={detail.warmupRequestCount}
-            baselineCount={detail.baselineRequestCount}
+            showConcurrency={detail.summary.turbo !== null}
+            concurrencyOptions={[...new Set(
+              detail.summary.turbo?.stages.map((stage) => stage.concurrency) ?? [],
+            )].sort((left, right) => left - right)}
           />
 
           <SupplementalData

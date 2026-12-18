@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "version": "2026.12.15",
-  "updatedTime": "2026-12-16T08:14:49.695Z",
+  "updatedTime": "2026-12-17T10:14:25.566Z",
   "datasets": [
     {
       "id": "anthropic-messages-agent-cache",
@@ -978,14 +978,14 @@
       "responseBytes": 268
     },
     {
-      "id": "openai-chat-agent-cache",
-      "name": "openai-chat-agent-cache",
+      "id": "openai-chat-completions-agent-cache",
+      "name": "openai-chat-completions-agent-cache",
       "title": "OpenAI Chat Completions · 真实 Agent 会话 · 缓存命中",
       "description": "按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-agent-cache/1.0.0/dataset.json",
-      "sha256": "f877e54cf9ad790671e43665b7bd5ce8d17efbbaa0e90dc92f504eb9c780afb0",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-agent-cache/1.0.0/dataset.json",
+      "sha256": "7c43bfa968e71627f81deb290f98b20504adab40226a54edc0af646c99fa5f8f",
       "tags": [
         "official",
         "case",
@@ -1008,15 +1008,15 @@
         },
         "requestBytes": {
           "sampleCount": 1,
-          "min": 413123,
-          "max": 413123,
-          "average": 413123
+          "min": 413177,
+          "max": 413177,
+          "average": 413177
         },
         "responseBytes": {
           "sampleCount": 1,
-          "min": 29899,
-          "max": 29899,
-          "average": 29899
+          "min": 29900,
+          "max": 29900,
+          "average": 29900
         },
         "inputUnits": {
           "sampleCount": 1,
@@ -1038,18 +1038,18 @@
         }
       },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 413123,
-      "responseBytes": 29899
+      "requestBytes": 413177,
+      "responseBytes": 29900
     },
     {
-      "id": "openai-chat-agent-heavy",
-      "name": "openai-chat-agent-heavy",
+      "id": "openai-chat-completions-agent-heavy",
+      "name": "openai-chat-completions-agent-heavy",
       "title": "OpenAI Chat Completions · 长上下文 Agent 会话 · 尾部负载",
       "description": "按长上下文任务的高位分位区间构造：约 22.4 万输入 tokens、约 97% 缓存命中，覆盖大量工具调用历史、大请求体与长流式响应。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-agent-heavy/1.0.0/dataset.json",
-      "sha256": "18b10100b477607b4c36b0ae99118d28d27a725d0b526a336482b5a6ed961510",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-agent-heavy/1.0.0/dataset.json",
+      "sha256": "81f5b8841eb94441cdf0198b2e79c63c1f25da9617d436d4b0ffc39803432326",
       "tags": [
         "official",
         "case",
@@ -1072,9 +1072,9 @@
         },
         "requestBytes": {
           "sampleCount": 1,
-          "min": 800248,
-          "max": 800248,
-          "average": 800248
+          "min": 800255,
+          "max": 800255,
+          "average": 800255
         },
         "responseBytes": {
           "sampleCount": 1,
@@ -1102,18 +1102,18 @@
         }
       },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 800248,
+      "requestBytes": 800255,
       "responseBytes": 107884
     },
     {
-      "id": "openai-chat-balanced",
-      "name": "openai-chat-balanced",
+      "id": "openai-chat-completions-balanced",
+      "name": "openai-chat-completions-balanced",
       "title": "OpenAI Chat Completions · 均衡请求与响应",
       "description": "中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-balanced/1.0.0/dataset.json",
-      "sha256": "0f25948410a37f6f679fe636fea5f7015597bba68b15091ec70ffa22b3cecaf2",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-balanced/1.0.0/dataset.json",
+      "sha256": "3c5c980875f76fa7578d461fd2cf16bee748e5b06ca80fba129f6227a550e235",
       "tags": [
         "official",
         "case",
@@ -1166,14 +1166,14 @@
       "responseBytes": 2938
     },
     {
-      "id": "openai-chat-demo",
-      "name": "openai-chat-demo",
+      "id": "openai-chat-completions-demo",
+      "name": "openai-chat-completions-demo",
       "title": "OpenAI Chat 基础样例",
       "description": "三条 OpenAI Chat Completions 录制，覆盖短回答、长回答与固定 usage，可直接用于回放与网关压测。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-demo/1.0.0/dataset.json",
-      "sha256": "1cce9212e8ffa4adc7a8bb391c72732c12af2bac8e270af3a8286c1a5c8c5a23",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-demo/1.0.0/dataset.json",
+      "sha256": "88c4e4a882968047810dbbaab54df866743cef38f3826f300c81e3dd0603d5d7",
       "tags": [
         "openai",
         "chat",
@@ -1225,14 +1225,14 @@
       "responseBytes": 395
     },
     {
-      "id": "openai-chat-heavy",
-      "name": "openai-chat-heavy",
+      "id": "openai-chat-completions-heavy",
+      "name": "openai-chat-completions-heavy",
       "title": "OpenAI Chat Completions · 大请求 · 大响应",
       "description": "约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-heavy/1.0.0/dataset.json",
-      "sha256": "a1b7a54fc844ae6d6d339eb98758d8a03a8edaf8a664bda0fb02b6439df9434b",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-heavy/1.0.0/dataset.json",
+      "sha256": "95c1cbfc06f0ca6eb94fd5afdb0efa4582456b85075fb0af803b2be9bfce9e7b",
       "tags": [
         "official",
         "case",
@@ -1251,9 +1251,9 @@
         },
         "requestBytes": {
           "sampleCount": 1,
-          "min": 66195,
-          "max": 66195,
-          "average": 66195
+          "min": 66194,
+          "max": 66194,
+          "average": 66194
         },
         "responseBytes": {
           "sampleCount": 1,
@@ -1281,18 +1281,18 @@
         }
       },
       "requestPath": "/v1/chat/completions",
-      "requestBytes": 66195,
+      "requestBytes": 66194,
       "responseBytes": 17439
     },
     {
-      "id": "openai-chat-output-1k",
-      "name": "openai-chat-output-1k",
+      "id": "openai-chat-completions-output-1k",
+      "name": "openai-chat-completions-output-1k",
       "title": "OpenAI Chat Completions · 小请求 · 大响应",
       "description": "小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-output-1k/1.0.0/dataset.json",
-      "sha256": "5275e3efdd11025f378b11f1b50c8faac37f27d3c879577f3e49a8266c2dbd95",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-output-1k/1.0.0/dataset.json",
+      "sha256": "c856f92c620f0753c28f84af2535f3d01b90cb110bbddb2782e14466a7b8d184",
       "tags": [
         "official",
         "case",
@@ -1323,9 +1323,9 @@
         },
         "inputUnits": {
           "sampleCount": 1,
-          "min": 15,
-          "max": 15,
-          "average": 15
+          "min": 18,
+          "max": 18,
+          "average": 18
         },
         "outputUnits": {
           "sampleCount": 1,
@@ -1345,14 +1345,14 @@
       "responseBytes": 10531
     },
     {
-      "id": "openai-chat-prompt-32k",
-      "name": "openai-chat-prompt-32k",
+      "id": "openai-chat-completions-prompt-32k",
+      "name": "openai-chat-completions-prompt-32k",
       "title": "OpenAI Chat Completions · 大请求 · 小响应",
       "description": "约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-prompt-32k/1.0.0/dataset.json",
-      "sha256": "968277a9c081b0e31999fcddf17d808934123beb6690963b9224257999fd2635",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-prompt-32k/1.0.0/dataset.json",
+      "sha256": "bffe244d090b182f91c50814fdac65200319a7b98cb9a81f123a5392a5b11bb0",
       "tags": [
         "official",
         "case",
@@ -1377,9 +1377,9 @@
         },
         "responseBytes": {
           "sampleCount": 1,
-          "min": 661,
-          "max": 661,
-          "average": 661
+          "min": 673,
+          "max": 673,
+          "average": 673
         },
         "inputUnits": {
           "sampleCount": 1,
@@ -1402,17 +1402,17 @@
       },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 33196,
-      "responseBytes": 661
+      "responseBytes": 673
     },
     {
-      "id": "openai-chat-tiny",
-      "name": "openai-chat-tiny",
+      "id": "openai-chat-completions-tiny",
+      "name": "openai-chat-completions-tiny",
       "title": "OpenAI Chat Completions · 极小请求与响应",
       "description": "最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。",
-      "protocol": "openai-chat",
+      "protocol": "openai-chat-completions",
       "version": "1.0.0",
-      "file": "protocols/openai-chat/openai-chat-tiny/1.0.0/dataset.json",
-      "sha256": "a53c103cb21b3154b823b3aec5a44b563b93d08cfda43b373d063b9f61015639",
+      "file": "protocols/openai-chat-completions/openai-chat-completions-tiny/1.0.0/dataset.json",
+      "sha256": "c9738a12e596408a0d4c2697fe379037c109cce7cb75fabd9340e605ade37373",
       "tags": [
         "official",
         "case",
@@ -1437,15 +1437,15 @@
         },
         "responseBytes": {
           "sampleCount": 1,
-          "min": 632,
-          "max": 632,
-          "average": 632
+          "min": 644,
+          "max": 644,
+          "average": 644
         },
         "inputUnits": {
           "sampleCount": 1,
-          "min": 14,
-          "max": 14,
-          "average": 14
+          "min": 17,
+          "max": 17,
+          "average": 17
         },
         "outputUnits": {
           "sampleCount": 1,
@@ -1462,7 +1462,7 @@
       },
       "requestPath": "/v1/chat/completions",
       "requestBytes": 154,
-      "responseBytes": 632
+      "responseBytes": 644
     },
     {
       "id": "openai-responses-agent-cache",

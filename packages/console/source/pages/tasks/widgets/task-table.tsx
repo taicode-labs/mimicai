@@ -405,8 +405,7 @@ export function TaskTable(props: TaskTableProps) {
             datasetRevisionName={specification.datasetRevision?.datasetName ?? null}
             timingPresetName={measurement.timingPresetName}
             loadLabel={taskLoadLabel(row)}
-            baselineRequests={measurement.baselineRequests}
-            probeRequestsPerBatch={measurement.probeRequestsPerBatch}
+            startupComparisonGroupCount={measurement.startupComparisonGroupCount}
             warmupRequests={specification.executionConfiguration.warmupRequests}
           />
         )
@@ -425,7 +424,7 @@ export function TaskTable(props: TaskTableProps) {
           <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5 text-ui-xs">
             <span className="truncate">{taskLoadLabel(row)}</span>
             <span className="truncate text-ui-2xs text-muted-foreground">
-              预热 {execution.warmupRequests} · 基础 {measurement.baselineRequests} · 每批 {measurement.probeRequestsPerBatch}
+              预热 {execution.warmupRequests} · 每请求三请求组 · 启动 {measurement.startupComparisonGroupCount} 组
             </span>
           </div>
         )

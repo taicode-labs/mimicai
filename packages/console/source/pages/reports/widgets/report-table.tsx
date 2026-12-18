@@ -416,7 +416,7 @@ export function ReportTable(props: ReportTableProps) {
       cell: (row) => (
         <TableMetricCell
           value={row.requestCount}
-          detail={`正式 ${row.formalRequestCount} · 基础 ${row.baselineRequestCount} · 预热 ${row.warmupRequestCount}`}
+          detail={`正式 ${row.formalRequestCount} · 探测 ${row.probeRequestCount} · 预热 ${row.warmupRequestCount}`}
         />
       ),
     },

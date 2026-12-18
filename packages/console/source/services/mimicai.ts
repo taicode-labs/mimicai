@@ -13,6 +13,7 @@ import {
   getDatasetSource,
   getMonitor,
   getTestRun,
+  getTestRunRequest,
   installDataset,
   listDataset,
   listDatasetRevision,
@@ -22,6 +23,7 @@ import {
   listTestTask,
   listTimingPreset,
   queryTestRun,
+  queryTestRunRequest,
   refreshDataset,
   runTestTask,
   sampleMonitor,
@@ -46,6 +48,7 @@ import type {
   GetDatasetSourceResponse,
   GetMonitorResponse,
   GetTestRunResponse,
+  GetTestRunRequestResponse,
   ListDatasetResponse,
   ListDatasetRevisionResponse,
   ListGatewayResponse,
@@ -54,6 +57,8 @@ import type {
   ListTestTaskResponse,
   ListTimingPresetResponse,
   QueryTestRunResponse,
+  QueryTestRunRequestData,
+  QueryTestRunRequestResponse,
   RefreshDatasetResponse,
   UploadDatasetData,
   UpdateTestTaskData,
@@ -85,6 +90,8 @@ export type MonitorList = ApiData<ListMonitorResponse>
 export type MonitorSample = MonitorDetail['monitorSamples'][number]
 export type MonitorView = MonitorList['list'][number]
 export type RunSample = TestRunDetail['requests'][number]
+export type RunRequestDetail = ApiData<GetTestRunRequestResponse>
+export type RunRequestSummary = ApiData<QueryTestRunRequestResponse>['list'][number]
 export type RunSummary = TestRunDetail['summary']
 export type TestRunDetail = ApiData<GetTestRunResponse>
 export type TestRunView = ApiData<QueryTestRunResponse>['list'][number]
@@ -104,6 +111,7 @@ export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingPresetInput = UpsertTimingPresetData['body'] & { name: string }
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type RunExportResult = ApiData<ExportTestRunResponse>
+export type QueryRunRequestsInput = QueryTestRunRequestData['body']
 
 export interface MonitorsState {
   readonly monitors: readonly MonitorView[]
@@ -545,6 +553,25 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     const response = await getTestRun({
       client: this.mimicai,
       path: { runId },
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async queryRunRequests(runId: string, body: QueryRunRequestsInput): Promise<ApiData<QueryTestRunRequestResponse>> {
+    const response = await queryTestRunRequest({
+      client: this.mimicai,
+      path: { runId },
+      body,
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async getRunRequest(observationId: string): Promise<RunRequestDetail> {
+    const response = await getTestRunRequest({
+      client: this.mimicai,
+      path: { observationId },
       throwOnError: true,
     })
     return response.data.data

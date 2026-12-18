@@ -2,12 +2,15 @@ import {
   createContext,
   useCallback,
   useContext,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import {
   ChevronRightIcon,
   ListTreeIcon,
+  LoaderCircleIcon,
+  RotateCwIcon,
   XIcon,
 } from 'lucide-react'
 
@@ -17,6 +20,8 @@ import {
 } from '@taicode/common-web/components'
 import { JsonView } from '@taicode/common-web/components/json-view/lazy'
 import {
+  Alert,
+  AlertDescription,
   Button,
   Sheet,
   SheetClose,
@@ -26,6 +31,7 @@ import {
   SheetTitle,
   TableRow,
 } from '@taicode/common-web/ui'
+import { getErrorMessage } from '@taicode/common-base/error'
 import { formatDateTime } from '@taicode/common-base/datetime'
 import {
   formatBytes,
@@ -34,12 +40,14 @@ import {
 
 import {
   DataTable,
+  FilteredEmpty,
   MobileListFooter,
   MobileMetric,
   MobileMetricGrid,
   TableMetricCell,
   type DataTableColumn,
   type DataTableRowRenderProps,
+  type DataTableSort,
 } from '@root/base/data-table'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import { formatSpeed } from '@root/format'
@@ -51,12 +59,20 @@ import {
   type MeasurementLabels,
 } from '@root/measurement'
 
+import {
+  ValidityReasonList,
+} from './validity-reason'
+import { validityReasonHeadline } from './validity-reason-copy'
+
 export interface EvidenceAttribution {
   readonly unitKey: string
+  readonly comparisonGroupId: string | null
   readonly plannedLatencyMilliseconds: number | null
   readonly plannedGenerationSpeed: number | null
   readonly plannedThroughputSpeed: number | null
-  readonly baselineMeanMilliseconds: number | null
+  readonly mimicaiServiceLatencyMilliseconds: number | null
+  readonly gatewayEmptyLatencyMilliseconds: number | null
+  readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly gatewayLatencyMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
@@ -70,30 +86,47 @@ export interface EvidenceAttribution {
   readonly methodologyVersion: string
 }
 
+export type EvidenceAttributionStatus =
+  | 'valid'
+  | 'degraded'
+  | 'invalid'
+  | 'unavailable'
+  | 'not_applicable'
+
 export interface EvidenceRecord {
   readonly id: string
-  readonly phase: 'baseline' | 'warmup' | 'formal' | 'monitor'
+  readonly phase: 'probe' | 'warmup' | 'formal' | 'monitor'
   readonly sequence: number
-  readonly startedTime: string
-  readonly method: string
-  readonly path: string
-  readonly protocol: string | null
-  readonly model: string | null
-  readonly streaming: boolean
-  readonly requestBytes: number
-  readonly responseBytes: number
   readonly statusCode: number | null
   readonly succeeded: boolean
   readonly latencyMilliseconds: number | null
-  readonly totalDurationMilliseconds: number
-  readonly inputUnits: number | null
-  readonly outputUnits: number | null
-  readonly generationSpeed: number | null
-  readonly throughputSpeed: number | null
   readonly concurrency?: number | null
   readonly errorCode: string | null
-  readonly attribution: EvidenceAttribution | null
-  readonly details: Readonly<Record<string, unknown>> | null
+  readonly attributionStatus: EvidenceAttributionStatus
+  readonly comparisonGroupId?: string | null
+  readonly probeEndpoint?: 'gateway' | 'mimicai' | null
+  readonly mimicaiServiceLatencyMilliseconds?: number | null
+  readonly gatewayEmptyLatencyMilliseconds?: number | null
+  readonly gatewayPayloadLatencyMilliseconds?: number | null
+  readonly gatewayLatencyMilliseconds: number | null
+  readonly generationSpeedLoss: number | null
+  readonly throughputSpeedLoss: number | null
+  readonly startedTime?: string
+  readonly finishedTime?: string
+  readonly method?: string
+  readonly path?: string
+  readonly protocol?: string | null
+  readonly model?: string | null
+  readonly streaming?: boolean
+  readonly requestBytes?: number
+  readonly responseBytes?: number
+  readonly totalDurationMilliseconds?: number
+  readonly inputUnits?: number | null
+  readonly outputUnits?: number | null
+  readonly generationSpeed?: number | null
+  readonly throughputSpeed?: number | null
+  readonly attribution?: EvidenceAttribution | null
+  readonly details?: Readonly<Record<string, unknown>> | null
 }
 
 interface EvidenceTableProps {
@@ -101,27 +134,43 @@ interface EvidenceTableProps {
   readonly totalCount: number
   readonly storageKey: string
   readonly loading: boolean
-  readonly baselineMode: boolean
+  readonly probeMode: boolean
   readonly labels: MeasurementLabels
   readonly protocolTitle?: string | null
   readonly protocolIconKey?: string | null
   readonly mobileLabel: string
   readonly emptyTitle: string
   readonly emptyDescription: string
+  readonly showConcurrency?: boolean
+  readonly filtering?: boolean
+  readonly onClearFilters?: () => void
+  readonly sort?: DataTableSort | null
+  readonly onSortChange?: (sort: DataTableSort | null) => void
+  readonly footer?: ReactNode
+  readonly loadDetail?: (row: EvidenceRecord) => Promise<EvidenceRecord>
 }
 
 interface EvidenceMobileItemProps {
   readonly row: EvidenceRecord
-  readonly baselineMode: boolean
+  readonly probeMode: boolean
+  readonly showConcurrency: boolean
   readonly onOpen: (row: EvidenceRecord) => void
 }
 
+interface EvidenceActiveState {
+  readonly summary: EvidenceRecord
+  readonly detail: EvidenceRecord | null
+  readonly loading: boolean
+  readonly error: unknown
+}
+
 interface EvidenceDrawerProps {
-  readonly row: EvidenceRecord | null
+  readonly active: EvidenceActiveState | null
   readonly labels: MeasurementLabels
   readonly protocolTitle?: string | null
   readonly protocolIconKey?: string | null
   readonly onOpenChange: (open: boolean) => void
+  readonly onRetry: () => void
 }
 
 interface DetailValueProps {
@@ -141,17 +190,18 @@ type EvidenceOpenHandler = (row: EvidenceRecord) => void
 
 const EvidenceOpenContext = createContext<EvidenceOpenHandler>(() => undefined)
 
-function phaseLabel(phase: EvidenceRecord['phase']): string {
-  if (phase === 'baseline') return '基础探测'
-  if (phase === 'warmup') return '预热'
-  if (phase === 'monitor') return '监控'
+function phaseLabel(row: Pick<EvidenceRecord, 'phase' | 'probeEndpoint'>): string {
+  if (row.phase === 'probe') {
+    return row.probeEndpoint === 'mimicai' ? '直连探测' : '网关探测'
+  }
+  if (row.phase === 'warmup') return '预热'
+  if (row.phase === 'monitor') return '监控'
   return '正式'
 }
 
 function phaseTone(phase: EvidenceRecord['phase']): 'info' | 'warning' | 'neutral' {
-  if (phase === 'baseline') return 'info'
+  if (phase === 'probe' || phase === 'monitor') return 'info'
   if (phase === 'warmup') return 'warning'
-  if (phase === 'monitor') return 'info'
   return 'neutral'
 }
 
@@ -160,93 +210,107 @@ function resultCode(row: EvidenceRecord): string {
   return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
 }
 
-function usableAttribution(row: EvidenceRecord): EvidenceAttribution | null {
-  const attribution = row.attribution
-  if (attribution === null || !row.succeeded) return null
-  if (!attribution.planAssociationValid || attribution.validity === 'invalid') return null
-  return attribution
+function attributionStatusLabel(status: EvidenceAttributionStatus): string {
+  if (status === 'valid') return '有效'
+  if (status === 'degraded') return '归因降级'
+  if (status === 'invalid') return '归因无效'
+  if (status === 'unavailable') return '无归因'
+  return ''
+}
+
+function attributionStatusTone(
+  status: EvidenceAttributionStatus,
+): 'success' | 'danger' | 'warning' | 'neutral' {
+  if (status === 'valid') return 'success'
+  if (status === 'degraded') return 'warning'
+  if (status === 'invalid') return 'danger'
+  return 'neutral'
+}
+
+function visibleAttributionStatus(row: EvidenceRecord): EvidenceAttributionStatus | null {
+  if (row.phase !== 'formal' && row.phase !== 'monitor') return null
+  if (!row.succeeded) return null
+  if (row.attributionStatus === 'valid' || row.attributionStatus === 'not_applicable') return null
+  return row.attributionStatus
+}
+
+function isAttributedPhase(row: EvidenceRecord): boolean {
+  return row.phase === 'formal' || row.phase === 'monitor'
+}
+
+function primarySpeedLoss(row: EvidenceRecord): number | null {
+  return row.generationSpeedLoss ?? row.throughputSpeedLoss
+}
+
+function speedLossTitle(row: EvidenceRecord): string {
+  if (row.phase === 'warmup') return '预热请求不参与网关损耗归因'
+  if (row.phase === 'probe') return '空任务探测不计算生成速度与吞吐速度损失'
+  if (!row.succeeded) return '失败请求没有可用的速度损失'
+  if (primarySpeedLoss(row) === null) return '该请求没有形成可用的速度损失'
+  return [
+    `主速度损失：${formatSignedRatio(primarySpeedLoss(row))}`,
+    `生成速度损失 ${formatSignedRatio(row.generationSpeedLoss)}`,
+    `吞吐速度损失 ${formatSignedRatio(row.throughputSpeedLoss)}`,
+    '正值表示变慢',
+  ].join('；')
 }
 
 function attributionUnavailableReason(row: EvidenceRecord): string | null {
-  if (row.phase === 'baseline') return null
+  if (!isAttributedPhase(row)) return null
   if (!row.succeeded) return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
-  if (row.attribution === null) return '缺少模拟基准关联'
-  if (!row.attribution.planAssociationValid) return '模拟计划与请求关联无效'
-  if (row.attribution.validity === 'invalid') {
+  if (row.attributionStatus === 'unavailable') return '该请求没有形成可用的归因结果'
+  if (row.attributionStatus === 'invalid') {
+    if (row.attribution === null || row.attribution === undefined) return '没有可用的模拟基准对照'
+    if (!row.attribution.planAssociationValid) return '模拟计划与请求关联无效'
     const reason = row.attribution.validityReasons.find((item) => item.severity === 'error')
       ?? row.attribution.validityReasons[0]
-    return reason?.message ?? '损耗归因无效'
+    return reason === undefined ? '损耗归因无效' : validityReasonHeadline(reason)
   }
   return null
 }
 
-function attributionDetail(row: EvidenceRecord): string | null {
-  const attribution = usableAttribution(row)
-  if (attribution?.validity === 'degraded') return '归属降级'
-  return null
+function probeDuration(row: EvidenceRecord): number | null {
+  return row.totalDurationMilliseconds ?? row.latencyMilliseconds
 }
 
-function latencyCell(row: EvidenceRecord, baselineMode: boolean): ReactNode {
-  if (baselineMode) {
+function latencyCell(row: EvidenceRecord, probeMode: boolean): ReactNode {
+  if (probeMode || row.phase === 'probe') {
     return (
       <TableMetricCell
-        value={formatMs(row.latencyMilliseconds)}
-        title="基础探测的实际响应延迟"
+        value={formatMs(probeDuration(row))}
+        title="空任务探测的完整总耗时；同一对照组的损失公式使用该总耗时"
       />
     )
   }
-
-  const attribution = usableAttribution(row)
-  const unavailable = attributionUnavailableReason(row)
-  const degraded = attributionDetail(row)
-  if (attribution === null || attribution.gatewayLatencyMilliseconds === null) {
+  if (row.phase === 'warmup') {
     return (
       <TableMetricCell
         value="—"
-        detail={unavailable ?? '未获得有效的延迟损失'}
-        title="有效请求才会展示服务端归因结果"
+        title="预热请求不参与网关损耗归因"
       />
     )
   }
 
   return (
     <TableMetricCell
-      value={formatSignedMilliseconds(attribution.gatewayLatencyMilliseconds)}
-      detail={[
-        degraded,
-        `实测 ${formatMs(row.latencyMilliseconds)}`,
-      ].filter((item): item is string => item !== null).join(' · ')}
-      title="服务端计算的延迟损失；已扣除模拟耗时与基础探测"
+      value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
+      title="网关总损失 = 网关空任务损失 + 网关额外载荷损失；正值表示延迟增加"
     />
   )
 }
 
-function speedLossCell(row: EvidenceRecord, estimate: number | null | undefined, description: string): ReactNode {
-  const attribution = usableAttribution(row)
-  const unavailable = attributionUnavailableReason(row)
-  if (attribution === null || estimate === null || estimate === undefined) {
-    return (
-      <TableMetricCell
-        value="—"
-        detail={unavailable ?? '暂无有效速度损失'}
-        title={description}
-      />
-    )
-  }
-
+function speedLossCell(row: EvidenceRecord): ReactNode {
   return (
     <TableMetricCell
-      value={formatSignedRatio(estimate)}
-      detail={attributionDetail(row) ?? '相对模拟基准'}
-      title={description}
+      value={formatSignedRatio(primarySpeedLoss(row))}
+      title={speedLossTitle(row)}
     />
   )
 }
 
 function EvidenceMobileItem(props: EvidenceMobileItemProps) {
-  const { row, baselineMode } = props
-  const attribution = usableAttribution(row)
-  const unavailable = attributionUnavailableReason(row)
+  const { row, probeMode, showConcurrency } = props
+  const attributionStatus = visibleAttributionStatus(row)
 
   return (
     <article className="min-w-0 space-y-3">
@@ -256,81 +320,74 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
             <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
               #{row.sequence + 1}
             </span>
-            <StatusText tone={phaseTone(row.phase)}>
-              {phaseLabel(row.phase)}
-            </StatusText>
+            {row.phase === 'warmup' || row.phase === 'probe' ? (
+              <StatusText tone={phaseTone(row.phase)} size="xs">
+                {phaseLabel(row)}
+              </StatusText>
+            ) : null}
+            {attributionStatus === null ? null : (
+              <StatusText tone={attributionStatusTone(attributionStatus)} size="xs">
+                {attributionStatusLabel(attributionStatus)}
+              </StatusText>
+            )}
           </div>
-          <span className="mt-1 block truncate font-mono text-ui-2xs text-muted-foreground">
-            {formatDateTime(row.startedTime)}
-          </span>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
-          <StatusText tone={row.succeeded ? 'success' : 'danger'}>
+          <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
             {row.succeeded ? '成功' : '失败'}
           </StatusText>
-          <span
-            className={`max-w-36 truncate font-mono text-ui-2xs ${
-              row.succeeded ? 'text-muted-foreground' : 'text-destructive'
-            }`}
-            title={resultCode(row)}
-          >
-            {resultCode(row)}
-          </span>
+          {row.succeeded ? null : (
+            <span
+              className="max-w-36 truncate font-mono text-ui-2xs text-destructive"
+              title={resultCode(row)}
+            >
+              {resultCode(row)}
+            </span>
+          )}
         </div>
       </div>
 
       <MobileMetricGrid>
-        {baselineMode ? (
-          <>
-            <MobileMetric
-              label="基础延迟"
-              value={formatMs(row.latencyMilliseconds)}
-              mono
-            />
-            <MobileMetric
-              label="总耗时"
-              value={formatMs(row.totalDurationMilliseconds)}
-              mono
-            />
-          </>
+        {probeMode || row.phase === 'probe' ? (
+          <MobileMetric
+            label="探测总耗时"
+            value={formatMs(probeDuration(row))}
+            detail={row.probeEndpoint === 'mimicai' ? '直连 MimicAI' : '经目标网关'}
+            mono
+          />
+        ) : row.phase === 'warmup' ? (
+          <MobileMetric
+            label="响应延迟"
+            value={formatMs(row.latencyMilliseconds)}
+            detail="预热请求不参与损耗归因"
+            mono
+          />
         ) : (
           <>
             <MobileMetric
-              label="延迟损失"
-      value={formatSignedMilliseconds(attribution?.gatewayLatencyMilliseconds)}
-              detail={attribution === null
-                ? unavailable ?? '未获得有效归因'
-                : `实测 ${formatMs(row.latencyMilliseconds)}`}
+              label="网关总损失"
+              value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
               mono
             />
             <MobileMetric
-              label="生成速度损失"
-              value={formatSignedRatio(attribution?.generationSpeedLoss)}
-              detail={attribution === null
-                ? unavailable ?? '暂无有效速度损失'
-                : attributionDetail(row) ?? '相对模拟基准'}
+              label="速度损失"
+              value={formatSignedRatio(primarySpeedLoss(row))}
               mono
             />
-            <MobileMetric
-              label="吞吐速度损失"
-              value={formatSignedRatio(attribution?.throughputSpeedLoss)}
-              detail={attribution === null
-                ? unavailable ?? '暂无有效速度损失'
-                : attributionDetail(row) ?? '相对模拟基准'}
-              mono
-            />
-            <MobileMetric
-              label="总耗时"
-              value={formatMs(row.totalDurationMilliseconds)}
-              mono
-            />
+            {showConcurrency ? (
+              <MobileMetric
+                label="并发"
+                value={row.concurrency ?? '—'}
+                mono
+              />
+            ) : null}
           </>
         )}
       </MobileMetricGrid>
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
-          {row.path}
+          点击查看完整归因与原始观测
         </span>
         <Button
           type="button"
@@ -378,14 +435,22 @@ function EvidenceMetric(props: EvidenceMetricProps) {
 }
 
 function EvidenceDrawer(props: EvidenceDrawerProps) {
-  const { row, labels } = props
-  const attribution = row === null ? null : usableAttribution(row)
+  const row = props.active?.detail ?? props.active?.summary ?? null
+  const labels = props.labels
   const unavailable = row === null ? null : attributionUnavailableReason(row)
   const rawAttribution = row?.attribution ?? null
   const protocolDisplay = props.protocolTitle ?? row?.protocol ?? '—'
+  const attributedPhase = row !== null && isAttributedPhase(row)
+  const showAttributedMetrics = attributedPhase
+    && row.succeeded
+    && (
+      row.attributionStatus === 'valid'
+      || row.attributionStatus === 'degraded'
+    )
+  const activeAttributionStatus = row === null ? null : visibleAttributionStatus(row)
 
   return (
-    <Sheet open={row !== null} onOpenChange={props.onOpenChange}>
+    <Sheet open={props.active !== null} onOpenChange={props.onOpenChange}>
       <SheetContent
         side="right"
         size="xl"
@@ -399,21 +464,22 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                 <div className="min-w-0">
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <SheetTitle>
-                      {phaseLabel(row.phase)} #{row.sequence + 1}
+                      {phaseLabel(row)} #{row.sequence + 1}
                     </SheetTitle>
-                    <StatusText tone={row.succeeded ? 'success' : 'danger'}>
+                    <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
                       {row.succeeded ? '成功' : '失败'}
                     </StatusText>
-                    {row.phase === 'baseline' ? null : attribution === null ? (
-                      <StatusText tone="danger">归因不可用</StatusText>
-                    ) : (
-                      <StatusText tone={validityTone(attribution.validity)}>
-                        归属{validityLabel(attribution.validity)}
+                    {activeAttributionStatus === null ? null : (
+                      <StatusText
+                        tone={attributionStatusTone(activeAttributionStatus)}
+                        size="xs"
+                      >
+                        {attributionStatusLabel(activeAttributionStatus)}
                       </StatusText>
                     )}
                   </div>
                   <SheetDescription className="mt-1 font-mono">
-                    {formatDateTime(row.startedTime)}
+                    {row.startedTime === undefined ? '正在读取请求时间' : formatDateTime(row.startedTime)}
                     {' · '}
                     {resultCode(row)}
                   </SheetDescription>
@@ -431,160 +497,225 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
               </div>
             </SheetHeader>
 
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
-              <section>
-                <h3 className="text-ui-xs font-semibold text-foreground">损耗结论</h3>
-                <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-                  {row.phase === 'baseline' ? (
-                    <>
+            {props.active?.loading === true ? (
+              <div className="flex min-h-56 flex-1 items-center justify-center gap-2 text-ui-sm text-muted-foreground">
+                <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
+                正在读取完整证据
+              </div>
+            ) : props.active?.error !== null && props.active?.error !== undefined ? (
+              <div className="flex min-h-56 flex-1 flex-col items-center justify-center gap-3 px-6">
+                <Alert variant="destructive" className="w-full">
+                  <AlertDescription>
+                    {getErrorMessage(props.active.error)}
+                  </AlertDescription>
+                </Alert>
+                <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
+                  <RotateCwIcon />
+                  重新读取
+                </Button>
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
+                <section>
+                  <h3 className="text-ui-xs font-semibold text-foreground">损耗结论</h3>
+                  {showAttributedMetrics ? (
+                    <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
                       <EvidenceMetric
-                        label="基础延迟"
-                        value={formatMs(row.latencyMilliseconds)}
+                        label="网关总损失"
+                        value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
                       />
                       <EvidenceMetric
-                        label="总耗时"
-                        value={formatMs(row.totalDurationMilliseconds)}
+                        label="MimicAI 探测服务损失"
+                        value={formatMs(row.mimicaiServiceLatencyMilliseconds)}
                       />
-                    </>
-                  ) : (
-                    <>
                       <EvidenceMetric
-                        label="延迟损失"
-                        value={formatSignedMilliseconds(attribution?.gatewayLatencyMilliseconds)}
-                        detail={attribution === null
-                          ? unavailable ?? '未获得有效归因'
-                          : `实测 ${formatMs(row.latencyMilliseconds)}`}
+                        label="网关空任务损失"
+                        value={formatSignedMilliseconds(row.gatewayEmptyLatencyMilliseconds)}
+                      />
+                      <EvidenceMetric
+                        label="网关额外载荷损失"
+                        value={formatSignedMilliseconds(row.gatewayPayloadLatencyMilliseconds)}
                       />
                       <EvidenceMetric
                         label="生成速度损失"
-                        value={formatSignedRatio(attribution?.generationSpeedLoss)}
-                        detail={attribution === null ? unavailable ?? '暂无有效样本' : '相对模拟基准'}
+                        value={formatSignedRatio(row.generationSpeedLoss)}
                       />
                       <EvidenceMetric
                         label="吞吐速度损失"
-                        value={formatSignedRatio(attribution?.throughputSpeedLoss)}
-                        detail={attribution === null ? unavailable ?? '暂无有效样本' : '相对模拟基准'}
+                        value={formatSignedRatio(row.throughputSpeedLoss)}
                       />
-                      <EvidenceMetric
-                        label="总耗时"
-                        value={formatMs(row.totalDurationMilliseconds)}
-                      />
+                    </div>
+                  ) : row.phase === 'probe' ? (
+                    <>
+                      <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
+                        <EvidenceMetric
+                          label="探测总耗时"
+                          value={formatMs(probeDuration(row))}
+                        />
+                      </div>
+                      <p className="mt-3 text-ui-xs leading-5 text-muted-foreground">
+                        空任务探测与对应正式请求在同一对照组内并发发送。启动探测只用于启动前预检，不参与单条请求的损失公式。
+                      </p>
                     </>
-                  )}
-                </div>
-                {row.phase !== 'baseline' && unavailable !== null ? (
-                  <p className="mt-3 border-l-2 border-destructive/60 pl-2.5 text-ui-xs leading-5 text-muted-foreground">
-                    {unavailable}
-                  </p>
-                ) : null}
-              </section>
+                  ) : row.phase === 'warmup' ? (
+                    <>
+                      <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
+                        <EvidenceMetric
+                          label={`实际${labels.latencyLabel}`}
+                          value={formatMs(row.latencyMilliseconds)}
+                        />
+                      </div>
+                      <p className="mt-3 text-ui-xs leading-5 text-muted-foreground">
+                        预热请求用于建立连接与执行上下文，不参与网关损耗归因。
+                      </p>
+                    </>
+                  ) : attributedPhase ? (
+                    <p className="mt-3 border-l-2 border-destructive/60 pl-2.5 text-ui-xs leading-5 text-muted-foreground">
+                      {unavailable ?? '该请求没有形成可用的损耗结论'}
+                    </p>
+                  ) : null}
+                </section>
 
-              <section>
-                <h3 className="text-ui-xs font-semibold text-foreground">请求信息</h3>
-                <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                  <DetailValue label="协议">
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <ProtocolLogo
-                        iconKey={props.protocolIconKey}
-                        className="size-3.5 shrink-0"
-                      />
-                      <span className="min-w-0 truncate">{protocolDisplay}</span>
-                    </span>
-                  </DetailValue>
-                  <DetailValue label="模型" mono>{row.model ?? '—'}</DetailValue>
-                  <DetailValue label="响应方式">
-                    {row.streaming ? 'SSE 流式' : 'JSON 非流式'}
-                  </DetailValue>
-                  <DetailValue label="请求方法" mono>{row.method}</DetailValue>
-                  <DetailValue label="请求路径" mono wide>{row.path}</DetailValue>
-                  {row.concurrency === null || row.concurrency === undefined ? null : (
-                    <DetailValue label="并发" mono>{row.concurrency}</DetailValue>
-                  )}
-                  <DetailValue label="请求大小" mono>
-                    {formatBytes(row.requestBytes)}
-                  </DetailValue>
-                  <DetailValue label="响应大小" mono>
-                    {formatBytes(row.responseBytes)}
-                  </DetailValue>
-                  <DetailValue label="错误码" mono>
-                    {row.succeeded ? '—' : resultCode(row)}
-                  </DetailValue>
-                </dl>
-              </section>
-
-              <section>
-                <h3 className="text-ui-xs font-semibold text-foreground">观测与模拟基准</h3>
-                <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                  <DetailValue label={`实际${labels.latencyLabel}`} mono>
-                    {formatMs(row.latencyMilliseconds)}
-                  </DetailValue>
-                  <DetailValue label="基础探测均值" mono>
-                    {formatMs(rawAttribution?.baselineMeanMilliseconds)}
-                  </DetailValue>
-                  <DetailValue label="模拟基准延迟" mono>
-                    {formatMs(rawAttribution?.plannedLatencyMilliseconds)}
-                  </DetailValue>
-                  <DetailValue label="总耗时" mono>
-                    {formatMs(row.totalDurationMilliseconds)}
-                  </DetailValue>
-                  <DetailValue label="实测生成速度" mono>
-                    {formatSpeed(row.generationSpeed, labels.speedUnit)}
-                  </DetailValue>
-                  <DetailValue label="模拟基准生成速度" mono>
-                    {formatSpeed(rawAttribution?.plannedGenerationSpeed, labels.speedUnit)}
-                  </DetailValue>
-                  <DetailValue label="实测吞吐速度" mono>
-                    {formatSpeed(row.throughputSpeed, labels.speedUnit)}
-                  </DetailValue>
-                  <DetailValue label="模拟基准吞吐速度" mono>
-                    {formatSpeed(rawAttribution?.plannedThroughputSpeed, labels.speedUnit)}
-                  </DetailValue>
-                  <DetailValue label={labels.inputLabel} mono>
-                    {row.inputUnits ?? '—'}
-                  </DetailValue>
-                  <DetailValue label={labels.outputLabel} mono>
-                    {row.outputUnits ?? '—'}
-                  </DetailValue>
-                </dl>
-              </section>
-
-              {rawAttribution === null ? null : (
                 <section>
-                  <h3 className="text-ui-xs font-semibold text-foreground">归因依据</h3>
+                  <h3 className="text-ui-xs font-semibold text-foreground">请求信息</h3>
                   <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    <DetailValue label="实验单元" mono>{rawAttribution.unitKey}</DetailValue>
-                    <DetailValue label="计划关联">
-                      {rawAttribution.planAssociationValid ? '有效' : '无效'}
+                    <DetailValue label="协议">
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <ProtocolLogo
+                          iconKey={props.protocolIconKey}
+                          className="size-3.5 shrink-0"
+                        />
+                        <span className="min-w-0 truncate">{protocolDisplay}</span>
+                      </span>
                     </DetailValue>
-                    <DetailValue label="归因方法版本" mono>
-                      {rawAttribution.methodologyVersion}
+                    <DetailValue label="模型" mono>{row.model ?? '—'}</DetailValue>
+                    <DetailValue label="响应方式">
+                      {row.streaming === undefined ? '—' : row.streaming ? 'SSE 流式' : 'JSON 非流式'}
                     </DetailValue>
-                    <DetailValue label="归属状态">
-                      <StatusText tone={validityTone(rawAttribution.validity)}>
-                        {validityLabel(rawAttribution.validity)}
-                      </StatusText>
-                    </DetailValue>
-                    {rawAttribution.validityReasons.length === 0 ? null : (
-                      <DetailValue label="原因说明" wide>
-                        {rawAttribution.validityReasons.map((reason) => reason.message).join('；')}
+                    {row.phase === 'probe' ? (
+                      <DetailValue label="探测链路">
+                        {row.probeEndpoint === 'mimicai'
+                          ? '直连 MimicAI 空任务'
+                          : '经目标网关空任务'}
+                      </DetailValue>
+                    ) : null}
+                    {row.comparisonGroupId === null || row.comparisonGroupId === undefined ? null : (
+                      <DetailValue label="对照组">
+                        <span className="font-mono">{row.comparisonGroupId}</span>
                       </DetailValue>
                     )}
+                    <DetailValue label="请求方法" mono>{row.method ?? '—'}</DetailValue>
+                    <DetailValue label="请求路径" mono wide>{row.path ?? '—'}</DetailValue>
+                    <DetailValue label="开始时间" mono>
+                      {row.startedTime === undefined ? '—' : formatDateTime(row.startedTime)}
+                    </DetailValue>
+                    <DetailValue label="完成时间" mono>
+                      {row.finishedTime === undefined ? '—' : formatDateTime(row.finishedTime)}
+                    </DetailValue>
+                    {row.concurrency === null || row.concurrency === undefined ? null : (
+                      <DetailValue label="并发" mono>{row.concurrency}</DetailValue>
+                    )}
+                    <DetailValue label="HTTP 状态" mono>{row.statusCode ?? '—'}</DetailValue>
+                    <DetailValue label="错误码" mono>
+                      {row.succeeded ? '—' : resultCode(row)}
+                    </DetailValue>
+                    <DetailValue label="请求大小" mono>
+                      {formatBytes(row.requestBytes)}
+                    </DetailValue>
+                    <DetailValue label="响应大小" mono>
+                      {formatBytes(row.responseBytes)}
+                    </DetailValue>
                   </dl>
                 </section>
-              )}
 
-              {row.details === null ? null : (
                 <section>
-                  <h3 className="mb-2 text-ui-xs font-semibold text-foreground">附加详情</h3>
-                  <JsonView
-                    value={row.details}
-                    readonly
-                    className="h-[min(22rem,42dvh)]"
-                    minHeight={140}
-                  />
+                  <h3 className="text-ui-xs font-semibold text-foreground">观测与模拟基准</h3>
+                  <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <DetailValue label={`实际${labels.latencyLabel}`} mono>
+                      {formatMs(row.latencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="总耗时" mono>
+                      {formatMs(row.totalDurationMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="MimicAI 探测服务损失" mono>
+                      {formatMs(rawAttribution?.mimicaiServiceLatencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="网关空任务损失" mono>
+                      {formatSignedMilliseconds(rawAttribution?.gatewayEmptyLatencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="网关额外载荷损失" mono>
+                      {formatSignedMilliseconds(rawAttribution?.gatewayPayloadLatencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="网关总损失" mono>
+                      {formatSignedMilliseconds(rawAttribution?.gatewayLatencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="模拟基准延迟" mono>
+                      {formatMs(rawAttribution?.plannedLatencyMilliseconds)}
+                    </DetailValue>
+                    <DetailValue label="实测生成速度" mono>
+                      {formatSpeed(row.generationSpeed, labels.speedUnit)}
+                    </DetailValue>
+                    <DetailValue label="模拟基准生成速度" mono>
+                      {formatSpeed(rawAttribution?.plannedGenerationSpeed, labels.speedUnit)}
+                    </DetailValue>
+                    <DetailValue label="实测吞吐速度" mono>
+                      {formatSpeed(row.throughputSpeed, labels.speedUnit)}
+                    </DetailValue>
+                    <DetailValue label="模拟基准吞吐速度" mono>
+                      {formatSpeed(rawAttribution?.plannedThroughputSpeed, labels.speedUnit)}
+                    </DetailValue>
+                    <DetailValue label={labels.inputLabel} mono>
+                      {row.inputUnits ?? '—'}
+                    </DetailValue>
+                    <DetailValue label={labels.outputLabel} mono>
+                      {row.outputUnits ?? '—'}
+                    </DetailValue>
+                  </dl>
                 </section>
-              )}
-            </div>
+
+                {rawAttribution === null ? null : (
+                  <section>
+                    <h3 className="text-ui-xs font-semibold text-foreground">归因依据</h3>
+                    <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                      <DetailValue label="实验单元" mono>{rawAttribution.unitKey}</DetailValue>
+                      {rawAttribution.comparisonGroupId === null ? null : (
+                        <DetailValue label="对照组 ID" mono>
+                          {rawAttribution.comparisonGroupId}
+                        </DetailValue>
+                      )}
+                      <DetailValue label="计划关联">
+                        {rawAttribution.planAssociationValid ? '有效' : '无效'}
+                      </DetailValue>
+                      <DetailValue label="归因方法版本" mono>
+                        {rawAttribution.methodologyVersion}
+                      </DetailValue>
+                      <DetailValue label="归属状态">
+                        <StatusText tone={validityTone(rawAttribution.validity)}>
+                          {validityLabel(rawAttribution.validity)}
+                        </StatusText>
+                      </DetailValue>
+                      {rawAttribution.validityReasons.length === 0 ? null : (
+                        <DetailValue label="原因说明" wide>
+                          <ValidityReasonList reasons={rawAttribution.validityReasons} />
+                        </DetailValue>
+                      )}
+                    </dl>
+                  </section>
+                )}
+
+                {row.details === null || row.details === undefined ? null : (
+                  <section>
+                    <h3 className="mb-2 text-ui-xs font-semibold text-foreground">附加详情</h3>
+                    <JsonView
+                      value={row.details}
+                      readonly
+                      className="h-[min(22rem,42dvh)]"
+                      minHeight={140}
+                    />
+                  </section>
+                )}
+              </div>
+            )}
           </>
         )}
       </SheetContent>
@@ -600,7 +731,7 @@ function EvidenceTableRow(props: DataTableRowRenderProps<EvidenceRecord>) {
     <TableRow
       className={`${className} cursor-pointer transition-colors hover:bg-(--cf-surface-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
       tabIndex={0}
-      aria-label={`查看${phaseLabel(row.phase)}第 ${row.sequence + 1} 条证据`}
+      aria-label={`查看${phaseLabel(row)}第 ${row.sequence + 1} 条证据`}
       onClick={() => open(row)}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
@@ -614,126 +745,114 @@ function EvidenceTableRow(props: DataTableRowRenderProps<EvidenceRecord>) {
   )
 }
 
-function buildColumns(baselineMode: boolean, labels: MeasurementLabels, protocolTitle?: string | null): readonly DataTableColumn<EvidenceRecord>[] {
+function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly DataTableColumn<EvidenceRecord>[] {
   const columns: DataTableColumn<EvidenceRecord>[] = [
     {
       key: 'request',
       header: '请求',
-      minWidth: 176,
-      sortValue: (row) => row.startedTime,
+      minWidth: 112,
+      sortKey: 'startedTime',
+      sortValue: (row) => row.startedTime === undefined ? null : Date.parse(row.startedTime),
       filterValue: (row) => [
-        phaseLabel(row.phase),
+        phaseLabel(row),
         `#${row.sequence + 1}`,
-        formatDateTime(row.startedTime),
-        row.method,
-        row.path,
+        row.startedTime ?? '',
+        row.method ?? '',
+        row.path ?? '',
       ].join(' '),
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[196px] flex-col items-start gap-0.5">
-          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
-            <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
-              #{row.sequence + 1}
-            </span>
-            <StatusText tone={phaseTone(row.phase)}>
-              {phaseLabel(row.phase)}
-            </StatusText>
-          </div>
-          <span className="block max-w-full truncate font-mono text-ui-2xs text-muted-foreground">
-            {formatDateTime(row.startedTime)}
+        <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+          <span className="font-mono text-ui-xs font-medium tabular-nums text-foreground">
+            #{row.sequence + 1}
           </span>
+          {row.phase === 'warmup' || row.phase === 'probe' ? (
+            <StatusText tone={phaseTone(row.phase)} size="xs">
+              {phaseLabel(row)}
+            </StatusText>
+          ) : null}
         </div>
       ),
     },
     {
       key: 'result',
       header: '结果',
-      minWidth: 112,
+      minWidth: 176,
       sortValue: (row) => row.succeeded ? `1:${row.statusCode ?? ''}` : `0:${row.errorCode ?? ''}`,
       filterValue: (row) => [
         row.succeeded ? '成功' : '失败',
         row.statusCode ?? '',
         row.errorCode ?? '',
       ].join(' '),
-      cell: (row) => (
-        <div className="flex min-w-0 max-w-[112px] flex-col items-start gap-0.5 whitespace-nowrap">
-          <StatusText tone={row.succeeded ? 'success' : 'danger'}>
-            {row.succeeded ? '成功' : '失败'}
-          </StatusText>
-          <span
-            className={`block max-w-full truncate font-mono text-ui-2xs ${
-              row.succeeded ? 'text-muted-foreground' : 'text-destructive'
-            }`}
-            title={resultCode(row)}
-          >
-            {resultCode(row)}
-          </span>
-        </div>
-      ),
+      cell: (row) => {
+        const attributionStatus = visibleAttributionStatus(row)
+        return (
+          <div className="flex min-w-0 max-w-[196px] flex-col items-start gap-0.5 whitespace-nowrap">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
+                {row.succeeded ? '成功' : '失败'}
+              </StatusText>
+              {attributionStatus === null ? null : (
+                <StatusText
+                  tone={attributionStatusTone(attributionStatus)}
+                  size="xs"
+                >
+                  {attributionStatusLabel(attributionStatus)}
+                </StatusText>
+              )}
+            </div>
+            {row.succeeded ? null : (
+              <span
+                className="block max-w-full truncate font-mono text-ui-2xs text-destructive"
+                title={resultCode(row)}
+              >
+                {resultCode(row)}
+              </span>
+            )}
+          </div>
+        )
+      },
     },
     {
       key: 'latency',
-      header: baselineMode ? '基础延迟' : '延迟损失',
+      header: probeMode ? '探测总耗时' : '延迟损失',
       align: 'right',
-      minWidth: baselineMode ? 128 : 154,
-      sortValue: (row) => baselineMode
+      minWidth: 136,
+      sortKey: probeMode ? 'latencyMilliseconds' : 'gatewayLatencyMilliseconds',
+      sortValue: (row) => probeMode
         ? row.latencyMilliseconds
-        : usableAttribution(row)?.gatewayLatencyMilliseconds ?? null,
+        : row.gatewayLatencyMilliseconds,
       filterValue: (row) => [
         formatMs(row.latencyMilliseconds),
-        formatSignedMilliseconds(usableAttribution(row)?.gatewayLatencyMilliseconds),
-        formatMs(usableAttribution(row)?.baselineMeanMilliseconds),
+        formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
       ].join(' '),
-      cell: (row) => latencyCell(row, baselineMode),
+      cell: (row) => latencyCell(row, probeMode),
     },
   ]
 
-  if (!baselineMode) {
-    columns.push(
-      {
-        key: 'generationSpeedLoss',
-        header: '生成速度损失',
-        align: 'right',
-        minWidth: 140,
-        sortValue: (row) => usableAttribution(row)?.generationSpeedLoss ?? null,
-        filterValue: (row) => formatSignedRatio(usableAttribution(row)?.generationSpeedLoss),
-        cell: (row) => speedLossCell(
-          row,
-          usableAttribution(row)?.generationSpeedLoss,
-          '生成速度相对模拟基准的带符号损失；负值表示速度提升',
-        ),
-      },
-      {
-        key: 'throughputSpeedLoss',
-        header: '吞吐速度损失',
-        align: 'right',
-        minWidth: 140,
-        sortValue: (row) => usableAttribution(row)?.throughputSpeedLoss ?? null,
-        filterValue: (row) => formatSignedRatio(usableAttribution(row)?.throughputSpeedLoss),
-        cell: (row) => speedLossCell(
-          row,
-          usableAttribution(row)?.throughputSpeedLoss,
-          '吞吐速度相对模拟基准的带符号损失；负值表示速度提升',
-        ),
-      },
-    )
+  if (!probeMode) {
+    columns.push({
+      key: 'speedLoss',
+      header: '速度损失',
+      align: 'right',
+      minWidth: 112,
+      sortKey: 'speedLoss',
+      sortValue: primarySpeedLoss,
+      filterValue: (row) => [
+        formatSignedRatio(primarySpeedLoss(row)),
+        formatSignedRatio(row.generationSpeedLoss),
+        formatSignedRatio(row.throughputSpeedLoss),
+      ].join(' '),
+      cell: speedLossCell,
+    })
   }
 
-  columns.push(
-    {
-      key: 'total',
-      header: '总耗时',
-      align: 'right',
-      minWidth: 98,
-      sortValue: (row) => row.totalDurationMilliseconds,
-      filterValue: (row) => formatMs(row.totalDurationMilliseconds),
-      cell: (row) => <TableMetricCell value={formatMs(row.totalDurationMilliseconds)} />,
-    },
-    {
+  if (!probeMode && showConcurrency) {
+    columns.push({
       key: 'concurrency',
       header: '并发',
       align: 'right',
-      minWidth: 68,
-      defaultHidden: true,
+      minWidth: 72,
+      sortKey: 'concurrency',
       sortValue: (row) => row.concurrency ?? null,
       filterValue: (row) => row.concurrency?.toString() ?? '',
       cell: (row) => (
@@ -741,174 +860,93 @@ function buildColumns(baselineMode: boolean, labels: MeasurementLabels, protocol
           {row.concurrency ?? '—'}
         </span>
       ),
-    },
-    {
-      key: 'protocol',
-      header: '协议',
-      minWidth: 150,
-      defaultHidden: true,
-      sortValue: (row) => row.protocol ?? '',
-      filterValue: (row) => [
-        row.protocol ?? '',
-        protocolTitle ?? '',
-      ].join(' '),
-      cell: (row) => (
-        <span className="block max-w-[220px] truncate text-ui-xs">
-          {protocolTitle ?? row.protocol ?? '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'path',
-      header: '请求路径',
-      minWidth: 220,
-      defaultHidden: true,
-      sortValue: (row) => row.path,
-      filterValue: (row) => `${row.method} ${row.path}`,
-      cell: (row) => (
-        <span
-          className="block max-w-[280px] truncate font-mono text-ui-xs"
-          title={`${row.method} ${row.path}`}
-        >
-          {row.method} {row.path}
-        </span>
-      ),
-    },
-    {
-      key: 'size',
-      header: '请求 / 响应大小',
-      align: 'right',
-      minWidth: 136,
-      defaultHidden: true,
-      sortValue: (row) => row.requestBytes + row.responseBytes,
-      filterValue: (row) => `${formatBytes(row.requestBytes)} ${formatBytes(row.responseBytes)}`,
-      cell: (row) => (
-        <span className="whitespace-nowrap font-mono text-ui-xs">
-          {formatBytes(row.requestBytes)} / {formatBytes(row.responseBytes)}
-        </span>
-      ),
-    },
-    {
-      key: 'inputUnits',
-      header: labels.inputLabel,
-      align: 'right',
-      minWidth: 104,
-      defaultHidden: true,
-      sortValue: (row) => row.inputUnits,
-      cell: (row) => (
-        <span className="font-mono text-ui-xs tabular-nums">
-          {row.inputUnits ?? '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'outputUnits',
-      header: labels.outputLabel,
-      align: 'right',
-      minWidth: 104,
-      defaultHidden: true,
-      sortValue: (row) => row.outputUnits,
-      cell: (row) => (
-        <span className="font-mono text-ui-xs tabular-nums">
-          {row.outputUnits ?? '—'}
-        </span>
-      ),
-    },
-    {
-      key: 'rawGeneration',
-      header: '实测生成速度',
-      align: 'right',
-      minWidth: 140,
-      defaultHidden: true,
-      sortValue: (row) => row.generationSpeed,
-      filterValue: (row) => formatSpeed(row.generationSpeed, labels.speedUnit),
-      cell: (row) => (
-        <TableMetricCell
-          value={formatSpeed(row.generationSpeed, labels.speedUnit)}
-          detail="原始观测"
-        />
-      ),
-    },
-    {
-      key: 'rawThroughput',
-      header: '实测吞吐速度',
-      align: 'right',
-      minWidth: 140,
-      defaultHidden: true,
-      sortValue: (row) => row.throughputSpeed,
-      filterValue: (row) => formatSpeed(row.throughputSpeed, labels.speedUnit),
-      cell: (row) => (
-        <TableMetricCell
-          value={formatSpeed(row.throughputSpeed, labels.speedUnit)}
-          detail="原始观测"
-        />
-      ),
-    },
-    {
-      key: 'expected',
-      header: '模拟基准',
-      align: 'right',
-      minWidth: 154,
-      defaultHidden: true,
-      sortValue: (row) => row.attribution?.plannedLatencyMilliseconds,
-      cell: (row) => (
-        <div className="flex flex-col items-end gap-0.5 whitespace-nowrap font-mono text-ui-xs text-muted-foreground">
-          <span>{formatMs(row.attribution?.plannedLatencyMilliseconds)}</span>
-          <span>{formatSpeed(row.attribution?.plannedGenerationSpeed, labels.speedUnit)}</span>
-        </div>
-      ),
-    },
-    {
-      key: 'error',
-      header: '错误码',
-      minWidth: 160,
-      defaultHidden: true,
-      sortValue: (row) => row.errorCode ?? '',
-      filterValue: (row) => row.errorCode ?? '',
-      cell: (row) => row.errorCode === null ? (
-        <span className="text-muted-foreground">—</span>
-      ) : (
-        <span
-          className="block max-w-[220px] truncate font-mono text-ui-xs text-destructive"
-          title={row.errorCode}
-        >
-          {row.errorCode}
-        </span>
-      ),
-    },
-    {
-      key: 'detail',
-      header: '详情',
-      align: 'right',
-      minWidth: 64,
-      canHide: false,
-      draggable: false,
-      pinRight: true,
-      cell: () => (
-        <span className="inline-flex items-center justify-end text-muted-foreground">
-          <ChevronRightIcon className="size-4" aria-hidden="true" />
-          <span className="sr-only">查看详情</span>
-        </span>
-      ),
-    },
-  )
+    })
+  }
+
+  columns.push({
+    key: 'detail',
+    header: '详情',
+    align: 'right',
+    minWidth: 64,
+    canHide: false,
+    draggable: false,
+    pinRight: true,
+    cell: () => (
+      <span className="inline-flex items-center justify-end text-muted-foreground">
+        <ChevronRightIcon className="size-4" aria-hidden="true" />
+        <span className="sr-only">查看详情</span>
+      </span>
+    ),
+  })
 
   return columns
 }
 
 export function EvidenceTable(props: EvidenceTableProps) {
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const { loadDetail } = props
+  const [active, setActive] = useState<EvidenceActiveState | null>(null)
+  const detailRequest = useRef(0)
+  const load = useCallback(async (summary: EvidenceRecord) => {
+    const current = ++detailRequest.current
+    if (loadDetail === undefined) {
+      setActive({
+        summary,
+        detail: summary,
+        loading: false,
+        error: null,
+      })
+      return
+    }
+    setActive({
+      summary,
+      detail: null,
+      loading: true,
+      error: null,
+    })
+    try {
+      const detail = await loadDetail(summary)
+      if (current !== detailRequest.current) return
+      setActive({
+        summary,
+        detail,
+        loading: false,
+        error: null,
+      })
+    } catch (error) {
+      if (current !== detailRequest.current) return
+      setActive({
+        summary,
+        detail: null,
+        loading: false,
+        error,
+      })
+    }
+  }, [loadDetail])
   const open = useCallback((row: EvidenceRecord) => {
-    setActiveId(row.id)
+    void load(row)
+  }, [load])
+  const close = useCallback(() => {
+    detailRequest.current += 1
+    setActive(null)
   }, [])
-  const activeRow = activeId === null
-    ? null
-    : props.rows.find((row) => row.id === activeId) ?? null
   const columns = buildColumns(
-    props.baselineMode,
-    props.labels,
-    props.protocolTitle,
+    props.probeMode,
+    props.showConcurrency === true,
   )
+  const empty = props.filtering === true
+    ? (
+        <FilteredEmpty
+          entity="请求证据"
+          onClearFilters={props.onClearFilters ?? (() => undefined)}
+        />
+      )
+    : (
+        <Empty
+          icon={<ListTreeIcon />}
+          title={props.emptyTitle}
+          description={props.emptyDescription}
+        />
+      )
 
   return (
     <>
@@ -919,36 +957,35 @@ export function EvidenceTable(props: EvidenceTableProps) {
           rows={props.rows}
           rowKey={(row) => row.id}
           rowComponent={EvidenceTableRow}
+          filterMode={props.onSortChange === undefined ? 'local' : 'external'}
+          sort={props.sort}
+          onSortChange={props.onSortChange}
+          footer={props.footer}
+          showSummary={props.footer === undefined}
           mobile={{
             label: props.mobileLabel,
             renderItem: (row) => (
               <EvidenceMobileItem
                 row={row}
-                baselineMode={props.baselineMode}
+                probeMode={props.probeMode}
+                showConcurrency={props.showConcurrency === true}
                 onOpen={open}
               />
             ),
           }}
           loading={props.loading}
           summaryTotal={props.totalCount}
-          empty={(
-            <Empty
-              icon={<ListTreeIcon />}
-              title={props.emptyTitle}
-              description={props.emptyDescription}
-            />
-          )}
+          empty={empty}
         />
       </EvidenceOpenContext.Provider>
 
       <EvidenceDrawer
-        row={activeRow}
+        active={active}
         labels={props.labels}
         protocolTitle={props.protocolTitle}
         protocolIconKey={props.protocolIconKey}
-        onOpenChange={(next) => {
-          if (!next) setActiveId(null)
-        }}
+        onOpenChange={(next) => { if (!next) close() }}
+        onRetry={() => { if (active !== null) void load(active.summary) }}
       />
     </>
   )

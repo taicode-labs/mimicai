@@ -16,11 +16,12 @@ import type {
   AttributionPlanSummary,
   AttributionResult,
   AttributionUnitSelection,
-  BaselineObservation,
+  ComparisonGroupObservation,
   DurationDistribution,
   FormalObservation,
   MeasurementIssue,
   MeasurementValidity,
+  ProbeObservation,
   RatioDistribution,
   SpeedMetric,
   ValidityReason,
@@ -60,7 +61,9 @@ export interface ObservationPlanFact {
 
 export interface ObservationAnalysisRow {
   readonly id: string
-  readonly kind: 'baseline' | 'formal'
+  readonly kind: 'probe' | 'formal'
+  readonly comparisonGroupId: string | null
+  readonly probeEndpoint: 'gateway' | 'mimicai' | null
   readonly succeeded: boolean
   readonly protocol: string | null
   readonly streaming: boolean
@@ -79,10 +82,13 @@ export interface ObservationAnalysisRow {
 
 export interface AttributedObservation {
   readonly unitKey: string
+  readonly comparisonGroupId: string | null
   readonly plannedLatencyMilliseconds: number | null
   readonly plannedGenerationSpeed: number | null
   readonly plannedThroughputSpeed: number | null
-  readonly baselineMeanMilliseconds: number | null
+  readonly mimicaiServiceLatencyMilliseconds: number | null
+  readonly gatewayEmptyLatencyMilliseconds: number | null
+  readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly gatewayLatencyMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
@@ -105,6 +111,9 @@ export interface AttributionSummary {
   readonly methodologyVersion: string | null
   readonly units: readonly ObservationAttributionUnit[]
   readonly conclusion: AttributionConclusion
+  readonly mimicaiServiceLatency: DurationDistribution
+  readonly gatewayEmptyLatency: DurationDistribution
+  readonly gatewayPayloadLatency: DurationDistribution
   readonly gatewayLatency: DurationDistribution
   readonly generationSpeedLoss: RatioDistribution
   readonly throughputSpeedLoss: RatioDistribution
@@ -128,7 +137,7 @@ interface PreparedFormalObservation {
 interface AnalysisGroup {
   readonly key: string
   readonly context: ExperimentUnitContext | null
-  readonly baselineRows: ObservationAnalysisRow[]
+  readonly probeRows: ObservationAnalysisRow[]
   readonly formalRows: ObservationAnalysisRow[]
 }
 
@@ -190,7 +199,7 @@ function plannedThroughput(plan: ObservationPlanFact): number | null {
 function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
   let startedTimeMilliseconds: number | null = null
   let finishedTimeMilliseconds: number | null = null
-  for (const row of [...group.baselineRows, ...group.formalRows]) {
+  for (const row of [...group.probeRows, ...group.formalRows]) {
     if (row.startedTime !== undefined) {
       const value = row.startedTime.getTime()
       if (Number.isFinite(value)) {
@@ -287,38 +296,81 @@ function speedLoss(observed: number | null, planned: number | null): number | nu
   return 1 - observed / planned
 }
 
+function sameComparisonContext(probe: ObservationAnalysisRow, formal: ObservationAnalysisRow): boolean {
+  const probeContext = probe.context
+  const formalContext = formal.context
+  if (probeContext === null || formalContext === null) return false
+  return probeContext.phase === formalContext.phase
+    && probeContext.stage === formalContext.stage
+    && probeContext.concurrency === formalContext.concurrency
+    && probeContext.connectionMode === formalContext.connectionMode
+    && probeContext.protocol === formalContext.protocol
+    && probeContext.method === formalContext.method
+    && probeContext.path === formalContext.path
+    && probeContext.streaming === formalContext.streaming
+}
+
+function probeOf(row: ObservationAnalysisRow | undefined, formal: ObservationAnalysisRow): ProbeObservation | null {
+  if (row === undefined) return null
+  return {
+    id: row.id,
+    succeeded: row.succeeded,
+    totalDurationMilliseconds: row.totalDurationMilliseconds,
+    contextMatches: sameComparisonContext(row, formal),
+    issues: row.issues,
+  }
+}
+
 /**
- * 从已持久化的单元置信结果投影单请求归因。
+ * 从同一对照组的配对观测投影单请求归因。
  *
- * 统计口径仍完全由 AttributionResult 决定；这里只应用同一单元的基础均值与
- * 固定计划，保证报告和监控不会各自重算一套统计。
+ * 统计口径仍完全由 AttributionResult 决定；单请求展示只读取同组正式请求、
+ * 经网关探测与直连探测，不使用单元均值回填任何缺失样本。
  */
-export function projectObservationAttribution(row: ObservationAnalysisRow, unitKey: string, result: AttributionResult): AttributedObservation | null {
+export function projectObservationAttribution(row: ObservationAnalysisRow, unitKey: string, result: AttributionResult, gatewayProbeRow: ObservationAnalysisRow | undefined, mimicaiProbeRow: ObservationAnalysisRow | undefined): AttributedObservation | null {
   if (row.kind !== 'formal') return null
 
   const prepared = prepareFormalObservation(row)
-  const baselineMeanMilliseconds = result.gatewayLatency?.baselineMeanMilliseconds ?? null
-  const attributionUsable = result.validity !== 'invalid'
   const observedLatencyMilliseconds = prepared.row.succeeded ? prepared.row.latencyMilliseconds : null
-  const gatewayLatencyMilliseconds = attributionUsable
-    && prepared.input.validPlan
+  const gatewayProbeMilliseconds = gatewayProbeRow?.succeeded === true
+    ? gatewayProbeRow.totalDurationMilliseconds
+    : null
+  const mimicaiProbeMilliseconds = mimicaiProbeRow?.succeeded === true
+    ? mimicaiProbeRow.totalDurationMilliseconds
+    : null
+  const complete = prepared.input.validPlan
     && observedLatencyMilliseconds !== null
     && prepared.plannedLatencyMilliseconds !== null
-    && baselineMeanMilliseconds !== null
-    ? observedLatencyMilliseconds - prepared.plannedLatencyMilliseconds - baselineMeanMilliseconds
+    && gatewayProbeMilliseconds !== null
+    && mimicaiProbeMilliseconds !== null
+  const gatewayEmptyLatencyMilliseconds = complete
+    ? gatewayProbeMilliseconds - mimicaiProbeMilliseconds
+    : null
+  const gatewayPayloadLatencyMilliseconds = complete
+    ? observedLatencyMilliseconds
+      - prepared.plannedLatencyMilliseconds
+      - gatewayProbeMilliseconds
+    : null
+  const gatewayLatencyMilliseconds = complete
+    ? observedLatencyMilliseconds
+      - prepared.plannedLatencyMilliseconds
+      - mimicaiProbeMilliseconds
     : null
 
   return {
     unitKey,
+    comparisonGroupId: row.comparisonGroupId,
     plannedLatencyMilliseconds: prepared.plannedLatencyMilliseconds,
     plannedGenerationSpeed: prepared.plannedGenerationSpeed,
     plannedThroughputSpeed: prepared.plannedThroughputSpeed,
-    baselineMeanMilliseconds,
+    mimicaiServiceLatencyMilliseconds: complete ? mimicaiProbeMilliseconds : null,
+    gatewayEmptyLatencyMilliseconds,
+    gatewayPayloadLatencyMilliseconds,
     gatewayLatencyMilliseconds,
-    generationSpeedLoss: attributionUsable && prepared.input.validPlan
+    generationSpeedLoss: prepared.input.validPlan
       ? speedLoss(prepared.row.generationSpeed, prepared.plannedGenerationSpeed)
       : null,
-    throughputSpeedLoss: attributionUsable && prepared.input.validPlan
+    throughputSpeedLoss: prepared.input.validPlan
       ? speedLoss(prepared.row.throughputSpeed, prepared.plannedThroughputSpeed)
       : null,
     planAssociationValid: prepared.planAssociationValid,
@@ -338,6 +390,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
   const groups = new Map<string, AnalysisGroup>()
 
   for (const row of rows) {
+    if (row.kind === 'probe') continue
     const unitContext = row.context === null ? null : contextOf(row.context)
     const key = unitContext === null
       ? `unscoped:${row.kind}:${row.id}`
@@ -347,13 +400,24 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
       group = {
         key,
         context: unitContext,
-        baselineRows: [],
+        probeRows: [],
         formalRows: [],
       }
       groups.set(key, group)
     }
-    if (row.kind === 'baseline') group.baselineRows.push(row)
-    else group.formalRows.push(row)
+    group.formalRows.push(row)
+  }
+
+  const probesByGroup = new Map<string, {
+    gateway?: ObservationAnalysisRow
+    mimicai?: ObservationAnalysisRow
+  }>()
+  for (const row of rows) {
+    if (row.kind !== 'probe' || row.comparisonGroupId === null || row.probeEndpoint === null) continue
+    const probes = probesByGroup.get(row.comparisonGroupId) ?? {}
+    if (row.probeEndpoint === 'gateway') probes.gateway = row
+    else probes.mimicai = row
+    probesByGroup.set(row.comparisonGroupId, probes)
   }
 
   const units: ObservationAttributionUnit[] = []
@@ -365,21 +429,37 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
   for (const group of groups.values()) {
     if (group.formalRows.length === 0) continue
 
-    const preparedFormal = group.formalRows.map(prepareFormalObservation)
-    const baseline: BaselineObservation[] = group.baselineRows.map((row) => ({
-      id: row.id,
-      succeeded: row.succeeded,
-      totalDurationMilliseconds: row.totalDurationMilliseconds !== null && Number.isFinite(row.totalDurationMilliseconds)
-        ? row.totalDurationMilliseconds
-        : null,
-      contextMatches: row.context !== null,
-      issues: row.issues,
+    const preparedFormal = new Map(
+      group.formalRows.map((row) => [row.id, prepareFormalObservation(row)]),
+    )
+    const comparisonGroups: ComparisonGroupObservation[] = group.formalRows.map((row) => {
+      const prepared = preparedFormal.get(row.id)
+      if (prepared === undefined) {
+        throw new Error(`Formal observation ${row.id} was not prepared`)
+      }
+      const probes = row.comparisonGroupId === null
+        ? undefined
+        : probesByGroup.get(row.comparisonGroupId)
+      return {
+        id: row.comparisonGroupId ?? `ungrouped:${row.id}`,
+        formal: prepared.input,
+        gatewayProbe: probeOf(probes?.gateway, row),
+        mimicaiProbe: probeOf(probes?.mimicai, row),
+      }
+    })
+    group.probeRows.push(...group.formalRows.flatMap((row) => {
+      const probes = row.comparisonGroupId === null
+        ? undefined
+        : probesByGroup.get(row.comparisonGroupId)
+      return [probes?.gateway, probes?.mimicai].filter(
+        (probe): probe is ObservationAnalysisRow => probe !== undefined,
+      )
     }))
     const requiredSpeedMetrics: SpeedMetric[] = []
-    if (preparedFormal.some((item) => item.input.validPlan && item.plannedGenerationSpeed !== null)) {
+    if ([...preparedFormal.values()].some((item) => item.input.validPlan && item.plannedGenerationSpeed !== null)) {
       requiredSpeedMetrics.push('generation')
     }
-    if (preparedFormal.some((item) => item.input.validPlan && item.plannedThroughputSpeed !== null)) {
+    if ([...preparedFormal.values()].some((item) => item.input.validPlan && item.plannedThroughputSpeed !== null)) {
       requiredSpeedMetrics.push('throughput')
     }
     const scopedInstrumentSamples = instrumentSamples.length === 0
@@ -390,8 +470,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
       instrumentHealthPolicy,
     )
     const result = attributeMeasurement({
-      formal: preparedFormal.map(({ input }) => input),
-      baseline,
+      groups: comparisonGroups,
       requiredSpeedMetrics,
       instrumentIssues: instrumentHealth.issues,
       ...(options.computedTime === undefined ? {} : { computedTime: options.computedTime }),
@@ -404,7 +483,16 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
     })
 
     for (const row of group.formalRows) {
-      const attribution = projectObservationAttribution(row, group.key, result)
+      const probes = row.comparisonGroupId === null
+        ? undefined
+        : probesByGroup.get(row.comparisonGroupId)
+      const attribution = projectObservationAttribution(
+        row,
+        group.key,
+        result,
+        probes?.gateway,
+        probes?.mimicai,
+      )
       if (attribution !== null) observations.set(row.id, attribution)
     }
   }
@@ -553,6 +641,9 @@ function conclusionOf(analysis: ObservationAnalysis, validity: MeasurementValidi
           validity: primary.result.validity,
           validityReasons: primary.result.validityReasons,
           counts: primary.result.counts,
+          mimicaiServiceLatency: primary.result.mimicaiServiceLatency,
+          gatewayEmptyLatency: primary.result.gatewayEmptyLatency,
+          gatewayPayloadLatency: primary.result.gatewayPayloadLatency,
           gatewayLatency: primary.result.gatewayLatency,
           generationSpeedLoss: primary.result.speedLoss.generation,
           throughputSpeedLoss: primary.result.speedLoss.throughput,
@@ -621,6 +712,15 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     methodologyVersion,
     units: analysis.units,
     conclusion: conclusionOf(analysis, validity, validityReasons, methodologyVersion),
+    mimicaiServiceLatency: durationDistribution(
+      comparableObservations.map((item) => item.mimicaiServiceLatencyMilliseconds),
+    ),
+    gatewayEmptyLatency: durationDistribution(
+      comparableObservations.map((item) => item.gatewayEmptyLatencyMilliseconds),
+    ),
+    gatewayPayloadLatency: durationDistribution(
+      comparableObservations.map((item) => item.gatewayPayloadLatencyMilliseconds),
+    ),
     gatewayLatency: durationDistribution(
       comparableObservations.map((item) => item.gatewayLatencyMilliseconds),
     ),

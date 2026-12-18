@@ -3,11 +3,12 @@ import type {
   AttributionInput,
   AttributionPolicy,
   AttributionResult,
-  BaselineObservation,
+  ComparisonGroupObservation,
   DurationEstimate,
   FormalObservation,
   MeasurementIssue,
   MeasurementValidity,
+  ProbeObservation,
   RatioEstimate,
   SpeedLossEstimates,
   SpeedMetric,
@@ -15,9 +16,9 @@ import type {
 } from './types'
 
 export const DEFAULT_ATTRIBUTION_POLICY: AttributionPolicy = Object.freeze({
-  version: 'mimicai-attribution-v1',
+  version: 'mimicai-attribution-v2',
   minimumFormalSamples: 3,
-  minimumBaselineSamples: 3,
+  minimumComparisonGroups: 3,
 })
 
 const CONFIDENCE_LEVEL = 0.95 as const
@@ -27,10 +28,15 @@ interface ReasonCollector {
   values(): ValidityReason[]
 }
 
-interface DurationEstimateInput {
-  readonly values: readonly number[]
-  readonly baselineValues: readonly number[]
-  readonly baselineMean: number | null
+interface ProbeValue {
+  readonly totalDurationMilliseconds: number
+}
+
+interface CompleteComparisonGroup {
+  readonly formalLatencyMilliseconds: number
+  readonly plannedLatencyMilliseconds: number
+  readonly gatewayProbeMilliseconds: number
+  readonly mimicaiProbeMilliseconds: number
 }
 
 function createReasonCollector(): ReasonCollector {
@@ -49,88 +55,89 @@ function createReasonCollector(): ReasonCollector {
   }
 }
 
-function observationIssues(observation: FormalObservation | BaselineObservation, reasons: ReasonCollector): void {
+function observationIssues(observation: FormalObservation | ProbeObservation, reasons: ReasonCollector): void {
   for (const issue of observation.issues ?? []) {
     reasons.add(issue)
   }
 }
 
-function hasErrorIssue(observation: FormalObservation | BaselineObservation): boolean {
+function probeIssues(observation: ProbeObservation, reasons: ReasonCollector): void {
+  for (const issue of observation.issues ?? []) {
+    reasons.add({
+      ...issue,
+      severity: issue.code === 'CLOCK_REGRESSED' ? 'error' : 'warning',
+    })
+  }
+}
+
+function hasErrorIssue(observation: FormalObservation | ProbeObservation): boolean {
   return (observation.issues ?? []).some((issue) => issue.severity === 'error')
 }
 
-function usableBaselineSamples(baseline: readonly BaselineObservation[], reasons: ReasonCollector): number[] {
-  const values: number[] = []
-  for (const observation of baseline) {
-    observationIssues(observation, reasons)
-    if (!observation.succeeded) {
-      reasons.add({
-        code: 'BASELINE_OBSERVATION_FAILED',
-        severity: 'error',
-        message: '基础探测存在失败样本，当前实验单元不可归因',
-      })
-      continue
-    }
-    if (!observation.contextMatches) {
-      reasons.add({
-        code: 'BASELINE_CONTEXT_MISMATCH',
-        severity: 'error',
-        message: '基础探测与正式请求的实验上下文不一致',
-      })
-      continue
-    }
-    if (
-      !hasErrorIssue(observation)
-      && observation.totalDurationMilliseconds !== null
-      && Number.isFinite(observation.totalDurationMilliseconds)
-      && observation.totalDurationMilliseconds >= 0
-    ) {
-      values.push(observation.totalDurationMilliseconds)
-    }
+function usableProbe(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimicai', reasons: ReasonCollector): ProbeValue | null {
+  if (probe === null) {
+    reasons.add({
+      code: 'COMPARISON_PROBE_MISSING',
+      severity: 'warning',
+      message: `对照组成员缺少${endpoint === 'gateway' ? '经目标网关' : '直连 MimicAI'}的空任务探测`,
+    })
+    return null
   }
-  return values
+  probeIssues(probe, reasons)
+  if (!probe.succeeded) {
+    reasons.add({
+      code: endpoint === 'gateway' ? 'GATEWAY_PROBE_FAILED' : 'MIMICAI_PROBE_FAILED',
+      severity: 'warning',
+      message: `${endpoint === 'gateway' ? '经目标网关' : '直连 MimicAI'}的空任务探测失败，该对照样本不参与损失统计`,
+    })
+    return null
+  }
+  if (!probe.contextMatches) {
+    reasons.add({
+      code: 'PROBE_CONTEXT_MISMATCH',
+      severity: 'error',
+      message: '空任务探测与正式请求的实验上下文不一致',
+    })
+    return null
+  }
+  if (hasErrorIssue(probe) || probe.totalDurationMilliseconds === null) return null
+  if (!Number.isFinite(probe.totalDurationMilliseconds) || probe.totalDurationMilliseconds < 0) {
+    reasons.add({
+      code: 'PROBE_DURATION_INVALID',
+      severity: 'warning',
+      message: '空任务探测总耗时不是有效的非负数',
+    })
+    return null
+  }
+  return { totalDurationMilliseconds: probe.totalDurationMilliseconds }
 }
 
-function usableFormalObservations(formal: readonly FormalObservation[], reasons: ReasonCollector): FormalObservation[] {
-  const values: FormalObservation[] = []
-  for (const observation of formal) {
-    observationIssues(observation, reasons)
-    if (!observation.validPlan) {
-      if (!(observation.issues ?? []).some((issue) => issue.code === 'PLAN_ASSOCIATION_INVALID')) {
-        reasons.add({
-          code: 'PLAN_ASSOCIATION_INVALID',
-          severity: 'error',
-          message: '请求未关联到不可变模拟计划，不能参与归因',
-        })
-      }
-      continue
+function usableFormalObservation(observation: FormalObservation, reasons: ReasonCollector): FormalObservation | null {
+  observationIssues(observation, reasons)
+  if (!observation.validPlan) {
+    if (!(observation.issues ?? []).some((issue) => issue.code === 'PLAN_ASSOCIATION_INVALID')) {
+      reasons.add({
+        code: 'PLAN_ASSOCIATION_INVALID',
+        severity: 'error',
+        message: '请求未关联到不可变模拟计划，不能参与归因',
+      })
     }
-    if (!observation.succeeded || hasErrorIssue(observation)) continue
-    values.push(observation)
+    return null
   }
-  return values
+  if (!observation.succeeded || hasErrorIssue(observation)) return null
+  return observation
 }
 
-function createDurationEstimate(input: DurationEstimateInput): DurationEstimate | null {
-  if (input.values.length === 0 || input.baselineMean === null) return null
-  const summary = summarizeSamples(input.values)
-  const baselineSummary = summarizeSamples(input.baselineValues)
+function createDurationEstimate(values: readonly number[]): DurationEstimate | null {
+  if (values.length === 0) return null
+  const summary = summarizeSamples(values)
   if (summary.mean === null) return null
-
-  const components = []
-  if (summary.sampleVariance !== null) {
-    components.push({
-      sampleSize: summary.count,
-      sampleVariance: summary.sampleVariance,
-    })
-  }
-  if (baselineSummary.sampleVariance !== null) {
-    components.push({
-      sampleSize: baselineSummary.count,
-      sampleVariance: baselineSummary.sampleVariance,
-    })
-  }
-  const interval = meanConfidenceInterval(summary.mean, components)
+  const interval = meanConfidenceInterval(
+    summary.mean,
+    summary.sampleVariance === null
+      ? []
+      : [{ sampleSize: summary.count, sampleVariance: summary.sampleVariance }],
+  )
   return {
     estimateMilliseconds: summary.mean,
     lowerMilliseconds: interval?.lower ?? null,
@@ -138,9 +145,6 @@ function createDurationEstimate(input: DurationEstimateInput): DurationEstimate 
     standardErrorMilliseconds: interval?.standardError ?? null,
     confidenceLevel: CONFIDENCE_LEVEL,
     sampleSize: summary.count,
-    baselineSampleSize: baselineSummary.count,
-    baselineMeanMilliseconds: input.baselineMean,
-    baselineDispersionMilliseconds: baselineSummary.sampleStandardDeviation,
     degreesOfFreedom: interval?.degreesOfFreedom ?? null,
   }
 }
@@ -149,10 +153,12 @@ function createRatioEstimate(values: readonly number[]): RatioEstimate | null {
   if (values.length === 0) return null
   const summary = summarizeSamples(values)
   if (summary.mean === null) return null
-  const components = summary.sampleVariance === null
-    ? []
-    : [{ sampleSize: summary.count, sampleVariance: summary.sampleVariance }]
-  const interval = meanConfidenceInterval(summary.mean, components)
+  const interval = meanConfidenceInterval(
+    summary.mean,
+    summary.sampleVariance === null
+      ? []
+      : [{ sampleSize: summary.count, sampleVariance: summary.sampleVariance }],
+  )
   return {
     estimate: summary.mean,
     lower: interval?.lower ?? null,
@@ -196,76 +202,105 @@ function validityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
   return 'valid'
 }
 
+function completeComparisonGroup(group: ComparisonGroupObservation, reasons: ReasonCollector): CompleteComparisonGroup | null {
+  const formal = usableFormalObservation(group.formal, reasons)
+  const gatewayProbe = usableProbe(group.gatewayProbe, 'gateway', reasons)
+  const mimicaiProbe = usableProbe(group.mimicaiProbe, 'mimicai', reasons)
+  if (
+    formal === null
+    || formal.observedLatencyMilliseconds === null
+    || formal.plannedLatencyMilliseconds === null
+    || gatewayProbe === null
+    || mimicaiProbe === null
+  ) {
+    return null
+  }
+  return {
+    formalLatencyMilliseconds: formal.observedLatencyMilliseconds,
+    plannedLatencyMilliseconds: formal.plannedLatencyMilliseconds,
+    gatewayProbeMilliseconds: gatewayProbe.totalDurationMilliseconds,
+    mimicaiProbeMilliseconds: mimicaiProbe.totalDurationMilliseconds,
+  }
+}
+
 /**
- * 将正式请求、基础样本和实际模拟计划归因为带符号结果。
+ * 只使用同一对照组的正式请求、经网关空任务探测和直连 MimicAI 空任务探测。
  *
- * 调用方必须先按实验单元、语义请求摘要、连接上下文和阶段拆分样本，禁止把
- * 不同上下文的基线混成一组。本函数不读取任务配置中的期望值。
+ * 组内公式：
+ * - MimicAI 探测服务损失 = 直连探测耗时
+ * - 网关空任务损失 = 经网关探测耗时 - 直连探测耗时
+ * - 网关额外载荷损失 = 正式请求耗时 - 模拟计划耗时 - 经网关探测耗时
+ * - 网关总损失 = 网关空任务损失 + 网关额外载荷损失
  */
 export function attributeMeasurement(input: AttributionInput): AttributionResult {
   const policy = input.policy ?? DEFAULT_ATTRIBUTION_POLICY
   const reasons = createReasonCollector()
-  const formalSuccessful = input.formal.filter((observation) => observation.succeeded)
-  const baselineSuccessful = input.baseline.filter((observation) => observation.succeeded)
 
   for (const issue of input.instrumentIssues ?? []) {
     reasons.add(issue)
   }
 
-  const baselineValues = usableBaselineSamples(input.baseline, reasons)
-  const formalValues = usableFormalObservations(input.formal, reasons)
+  const groups = input.groups
+  const formalSuccessful = groups.filter((group) => group.formal.succeeded)
+  const gatewayProbes = groups.flatMap(
+    (group) => group.gatewayProbe === null ? [] : [group.gatewayProbe],
+  )
+  const mimicaiProbes = groups.flatMap(
+    (group) => group.mimicaiProbe === null ? [] : [group.mimicaiProbe],
+  )
+  const completed: CompleteComparisonGroup[] = []
 
-  if (input.formal.length === 0) {
+  for (const group of groups) {
+    const complete = completeComparisonGroup(group, reasons)
+    if (complete !== null) completed.push(complete)
+  }
+
+  const formalUsable = groups.filter((group) => (
+    group.formal.validPlan
+    && group.formal.succeeded
+    && !hasErrorIssue(group.formal)
+    && group.formal.observedLatencyMilliseconds !== null
+    && group.formal.plannedLatencyMilliseconds !== null
+  )).length
+
+  if (groups.length === 0) {
     reasons.add({
       code: 'NO_FORMAL_OBSERVATIONS',
       severity: 'error',
       message: '没有正式请求观测',
     })
   }
-  if (baselineValues.length < policy.minimumBaselineSamples) {
-    reasons.add({
-      code: 'INSUFFICIENT_BASELINE_SAMPLES',
-      severity: 'error',
-      message: `基础样本不足，至少需要 ${policy.minimumBaselineSamples} 条`,
-    })
-  }
-
-  const baselineSummary = summarizeSamples(baselineValues)
-  const baselineMean = baselineSummary.mean
-  const latencyCandidates = formalValues.filter((observation): observation is FormalObservation & {
-    readonly observedLatencyMilliseconds: number
-    readonly plannedLatencyMilliseconds: number
-  } => (
-    observation.observedLatencyMilliseconds !== null
-    && observation.plannedLatencyMilliseconds !== null
-    && Number.isFinite(observation.observedLatencyMilliseconds)
-    && Number.isFinite(observation.plannedLatencyMilliseconds)
-    && observation.observedLatencyMilliseconds >= 0
-    && observation.plannedLatencyMilliseconds >= 0
-  ))
-
-  if (latencyCandidates.length < policy.minimumFormalSamples) {
+  if (formalUsable < policy.minimumFormalSamples) {
     reasons.add({
       code: 'INSUFFICIENT_FORMAL_SAMPLES',
       severity: 'error',
       message: `可用于延迟归因的正式样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
     })
   }
+  if (completed.length < policy.minimumComparisonGroups) {
+    reasons.add({
+      code: 'INSUFFICIENT_COMPARISON_GROUPS',
+      severity: 'error',
+      message: `完整对照样本不足，至少需要 ${policy.minimumComparisonGroups} 组同时成功的正式请求、经网关探测和直连探测`,
+    })
+  } else if (completed.length < groups.length) {
+    reasons.add({
+      code: 'INCOMPLETE_COMPARISON_GROUPS',
+      severity: 'warning',
+      message: `${groups.length - completed.length} 组对照样本未完整采集，仅使用 ${completed.length} 组完整样本计算损失`,
+    })
+  }
 
-  const latencyResiduals = baselineMean === null
-    ? []
-    : latencyCandidates.map((observation) => (
-        observation.observedLatencyMilliseconds
-        - observation.plannedLatencyMilliseconds
-        - baselineMean
-      ))
-
-  const generateSpeedLoss = speedLossValues(formalValues, 'generation')
+  const formalValues = groups.flatMap((group) => {
+    const formal = usableFormalObservation(group.formal, reasons)
+    return formal === null ? [] : [formal]
+  })
+  const generationSpeedLoss = speedLossValues(formalValues, 'generation')
   const throughputSpeedLoss = speedLossValues(formalValues, 'throughput')
   const requiredSpeedMetrics = new Set(input.requiredSpeedMetrics ?? [])
   for (const metric of requiredSpeedMetrics) {
     const count = metric === 'generation'
-      ? generateSpeedLoss.length
+      ? generationSpeedLoss.length
       : throughputSpeedLoss.length
     if (count < policy.minimumFormalSamples) {
       reasons.add({
@@ -276,8 +311,25 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
     }
   }
 
+  const mimicaiServiceLatencyValues = completed.map(
+    (group) => group.mimicaiProbeMilliseconds,
+  )
+  const gatewayEmptyLatencyValues = completed.map(
+    (group) => group.gatewayProbeMilliseconds - group.mimicaiProbeMilliseconds,
+  )
+  const gatewayPayloadLatencyValues = completed.map(
+    (group) => group.formalLatencyMilliseconds
+      - group.plannedLatencyMilliseconds
+      - group.gatewayProbeMilliseconds,
+  )
+  const gatewayLatencyValues = completed.map(
+    (group) => group.formalLatencyMilliseconds
+      - group.plannedLatencyMilliseconds
+      - group.mimicaiProbeMilliseconds,
+  )
+
   const speedLoss: SpeedLossEstimates = {
-    generation: createRatioEstimate(generateSpeedLoss),
+    generation: createRatioEstimate(generationSpeedLoss),
     throughput: createRatioEstimate(throughputSpeedLoss),
   }
   const validityReasons = reasons.values()
@@ -288,20 +340,23 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
     methodologyVersion: policy.version,
     computedTime: input.computedTime ?? new Date().toISOString(),
     counts: {
-      formalTotal: input.formal.length,
+      formalTotal: groups.length,
       formalSuccessful: formalSuccessful.length,
-      formalFailed: input.formal.length - formalSuccessful.length,
-      formalUsable: latencyCandidates.length,
-      baselineTotal: input.baseline.length,
-      baselineSuccessful: baselineSuccessful.length,
-      baselineFailed: input.baseline.length - baselineSuccessful.length,
-      baselineUsable: baselineValues.length,
+      formalFailed: groups.length - formalSuccessful.length,
+      formalUsable,
+      comparisonTotal: groups.length,
+      comparisonComplete: completed.length,
+      gatewayProbeTotal: gatewayProbes.length,
+      gatewayProbeSuccessful: gatewayProbes.filter((probe) => probe.succeeded).length,
+      gatewayProbeFailed: gatewayProbes.filter((probe) => !probe.succeeded).length,
+      mimicaiProbeTotal: mimicaiProbes.length,
+      mimicaiProbeSuccessful: mimicaiProbes.filter((probe) => probe.succeeded).length,
+      mimicaiProbeFailed: mimicaiProbes.filter((probe) => !probe.succeeded).length,
     },
-    gatewayLatency: createDurationEstimate({
-      values: latencyResiduals,
-      baselineValues,
-      baselineMean,
-    }),
+    mimicaiServiceLatency: createDurationEstimate(mimicaiServiceLatencyValues),
+    gatewayEmptyLatency: createDurationEstimate(gatewayEmptyLatencyValues),
+    gatewayPayloadLatency: createDurationEstimate(gatewayPayloadLatencyValues),
+    gatewayLatency: createDurationEstimate(gatewayLatencyValues),
     speedLoss,
   }
 }

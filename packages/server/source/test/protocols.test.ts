@@ -1,5 +1,5 @@
 import {
-  buildBaselineRequest,
+  buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildSyntheticResponse,
   buildTaskRequest,
@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest'
 
 describe('protocol registry', () => {
   it('maps built-in request paths to their protocol ids', () => {
-    expect(inferProtocolFromPath('/v1/chat/completions')?.id).toBe('openai-chat')
+    expect(inferProtocolFromPath('/v1/chat/completions')?.id).toBe('openai-chat-completions')
     expect(inferProtocolFromPath('/v1/responses')?.id).toBe('openai-responses')
     expect(inferProtocolFromPath('/v1/messages')?.id).toBe('anthropic-messages')
     expect(inferProtocolFromPath('/v1beta/models/gemini-pro:streamGenerateContent')?.id).toBe('google-gemini')
@@ -23,7 +23,7 @@ describe('protocol registry', () => {
 
   it('only exposes protocols registered by code adapters', () => {
     expect(listBuiltinProtocols().map((protocol) => protocol.id)).toEqual([
-      'openai-chat',
+      'openai-chat-completions',
       'openai-responses',
       'anthropic-messages',
       'google-gemini',
@@ -58,21 +58,21 @@ describe('protocol registry', () => {
   })
 
   it('builds minimal legal requests for every built-in protocol', () => {
-    expect(buildBaselineRequest('openai-chat', {
+    expect(buildEmptyTaskRequest('openai-chat-completions', {
       model: 'demo',
       streaming: true,
     })).toEqual({
       path: '/v1/chat/completions',
       body: { model: 'demo', stream: true, messages: [{ role: 'user', content: 'ping' }] },
     })
-    expect(buildBaselineRequest('openai-responses', {
+    expect(buildEmptyTaskRequest('openai-responses', {
       model: 'demo',
       streaming: false,
     })).toEqual({
       path: '/v1/responses',
       body: { model: 'demo', stream: false, input: 'ping' },
     })
-    expect(buildBaselineRequest('anthropic-messages', {
+    expect(buildEmptyTaskRequest('anthropic-messages', {
       model: 'demo',
       streaming: true,
     })).toEqual({
@@ -84,7 +84,7 @@ describe('protocol registry', () => {
         messages: [{ role: 'user', content: 'ping' }],
       },
     })
-    expect(buildBaselineRequest('google-gemini', {
+    expect(buildEmptyTaskRequest('google-gemini', {
       model: 'demo',
       streaming: true,
       recordedPath: '/v1beta/models/demo:generateContent',
@@ -110,7 +110,7 @@ describe('protocol registry', () => {
       sourceBody: null,
       recordedPath: '/v1beta/models',
     }).path).toBe('/v1beta/models/demo:generateContent')
-    expect(buildBaselineRequest('google-gemini', {
+    expect(buildEmptyTaskRequest('google-gemini', {
       model: 'demo',
       streaming: true,
     }).path).toBe('/v1beta/models/demo:streamGenerateContent')
@@ -135,7 +135,7 @@ describe('protocol registry', () => {
 
   it('builds protocol-specific authentication headers from one API key', () => {
     const base = { apiKey: 'secret', streaming: true }
-    expect(buildProtocolHeaders('openai-chat', base)).toEqual({ authorization: 'Bearer secret' })
+    expect(buildProtocolHeaders('openai-chat-completions', base)).toEqual({ authorization: 'Bearer secret' })
     expect(buildProtocolHeaders('openai-responses', base)).toEqual({ authorization: 'Bearer secret' })
     expect(buildProtocolHeaders('anthropic-messages', base)).toEqual({
       'anthropic-version': '2023-06-01',
@@ -178,7 +178,7 @@ describe('protocol registry', () => {
   it('synthesizes a legal response and usage for every built-in protocol', () => {
     const cases = [
       {
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         path: '/v1/chat/completions',
         body: { model: 'demo', stream: true, messages: [{ role: 'user', content: 'ping' }] },
       },
@@ -216,7 +216,7 @@ describe('protocol registry', () => {
     const usage = { inputUnits: 2, outputUnits: 1, totalUnits: 3 }
     const cases = [
       {
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         nativeUsageKey: 'prompt_tokens',
         body: {
           id: 'chatcmpl-test',

@@ -13,7 +13,7 @@ function metricRow(
   input: Partial<RunRequestMetricRow> & Pick<RunRequestMetricRow, 'id' | 'phase'>,
 ): RunRequestMetricRow {
   return {
-    protocol: 'openai-chat',
+    protocol: 'openai-chat-completions',
     streaming: true,
     succeeded: true,
     latencyMilliseconds: 20,
@@ -60,7 +60,7 @@ describe('Turbo stage benchmark semantics', () => {
       [
         metricRow({
           id: 'baseline-0',
-          phase: 'baseline',
+          phase: 'probe',
           startedTime: new Date(0),
           finishedTime: new Date(10_000),
         }),

@@ -41,12 +41,14 @@ import {
   useExperimentSteps,
   type ExperimentStep,
 } from '@root/base/experiment-steps'
+import { RequestContentPreview } from '@root/base/request-content-types'
 import {
   defaultGatewayEndpoint,
   gatewayDefaultModel,
   preferredGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
+import { TimingPresetSummary } from '@root/base/timing-preset-summary'
 import {
   formatBytes,
   formatDuration,
@@ -83,8 +85,7 @@ export interface MonitorFormValues {
   readonly intervalMilliseconds: string
   readonly windowDays: string
   readonly timeoutMilliseconds: string
-  readonly baselineRequests: string
-  readonly probeRequestsPerBatch: string
+  readonly startupComparisonGroupCount: string
   readonly streaming: boolean
   readonly enabled: boolean
 }
@@ -109,8 +110,7 @@ const EMPTY_MONITOR: MonitorFormValues = {
   intervalMilliseconds: '60000',
   windowDays: '7',
   timeoutMilliseconds: '120000',
-  baselineRequests: '100',
-  probeRequestsPerBatch: '1',
+  startupComparisonGroupCount: '100',
   streaming: true,
   enabled: true,
 }
@@ -149,14 +149,13 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'cadence',
     label: '节奏',
-    title: '采样节奏与基线',
-    description: '设置均匀采样间隔、滚动统计窗口，以及启动基线与后续批次穿插探测策略。',
+    title: '采样节奏与对照',
+    description: '设置均匀采样间隔、滚动统计窗口，以及启动时的同组对照预检。',
     fields: [
       'intervalMilliseconds',
       'windowDays',
       'timeoutMilliseconds',
-      'baselineRequests',
-      'probeRequestsPerBatch',
+      'startupComparisonGroupCount',
       'enabled',
     ],
   },
@@ -202,9 +201,8 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     timeoutMilliseconds: String(
       specification.executionConfiguration.timeoutMilliseconds,
     ),
-    baselineRequests: String(specification.measurementConfiguration.baselineRequests),
-    probeRequestsPerBatch: String(
-      specification.measurementConfiguration.probeRequestsPerBatch,
+    startupComparisonGroupCount: String(
+      specification.measurementConfiguration.startupComparisonGroupCount,
     ),
     streaming: specification.requestConfiguration.streaming,
     enabled: monitor.enabled,
@@ -249,12 +247,11 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
     1000,
     600_000,
   )
-  const baselineRequests = parseInteger(form.baselineRequests, '启动基线探测', 0, 200)
-  const probeRequestsPerBatch = parseInteger(
-    form.probeRequestsPerBatch,
-    '每批穿插探测',
+  const startupComparisonGroupCount = parseInteger(
+    form.startupComparisonGroupCount,
+    '启动对照组',
     0,
-    20,
+    200,
   )
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
@@ -294,8 +291,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
         expectedLatencyJitter,
         expectedGenerationSpeed,
         expectedGenerationSpeedJitter,
-        baselineRequests,
-        probeRequestsPerBatch,
+        startupComparisonGroupCount,
       },
     },
     intervalMilliseconds,
@@ -524,9 +520,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
   const formId = 'mimicai-monitor-form'
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
-  const baselineDisabled = Number(values.baselineRequests) === 0
-    && Number(values.probeRequestsPerBatch) === 0
-
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onOpenChange(false) }}>
       <DialogContent className="h-[min(88dvh,54rem)] sm:max-w-(--dialog-width-2xl)">
@@ -706,6 +699,22 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
                 </div>
 
+                {missingDatasetRevision ? (
+                  <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
+                    当前测试数据「{datasetRevisionId}」不可用，请重新选择。
+                  </div>
+                ) : (
+                  <RequestContentPreview
+                    context={{
+                      datasetRevision: selectedDatasetRevision ?? null,
+                      protocol: selectedProtocol ?? null,
+                      model: selectedGatewayModel,
+                      prompt: values.prompt,
+                      streaming,
+                    }}
+                  />
+                )}
+
                 {datasetRevisionId === '' ? (
                   <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="monitor-prompt">Prompt</Label>
@@ -718,39 +727,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       {...form.register('prompt')}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      留空时按所选协议生成一条默认请求，并由 MimicAI 返回合法的合成响应。
+                      留空时按所选协议生成默认请求；填写后作为请求正文里的用户内容。
                     </p>
                     <FieldError errors={[errors.prompt]} />
                   </Field>
-                ) : (
-                  <Alert variant="muted">
-                    <AlertDescription>
-                      {selectedDatasetRevision === undefined ? (
-                        `当前测试数据「${datasetRevisionId}」不可用，请重新选择。`
-                      ) : (
-                        <div className="space-y-1.5">
-                          <div className="font-medium text-foreground">
-                            {selectedDatasetRevision.datasetName}
-                            <span className="ml-2 font-mono text-ui-2xs text-muted-foreground">
-                              v{selectedDatasetRevision.version}
-                            </span>
-                          </div>
-                          {selectedDatasetRevision.description === null ? null : (
-                            <div>{selectedDatasetRevision.description}</div>
-                          )}
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
-                            <span>
-                              协议 {protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol}
-                            </span>
-                            <span>请求 {formatBytes(selectedDatasetRevision.requestBytes)}</span>
-                            <span>响应 {formatBytes(selectedDatasetRevision.responseBytes)}</span>
-                            <span>{selectedDatasetRevision.entryCount} 条请求</span>
-                          </div>
-                        </div>
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
+                ) : null}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
@@ -835,16 +816,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   </Field>
                 </div>
 
-                {selectedTimingPreset === undefined ? null : (
-                  <Alert variant="muted">
-                    <AlertDescription>
-                      预设「{selectedTimingPreset.name}」：模拟基准延迟 {formatMs(selectedTimingPreset.latencyMilliseconds)}，模拟基准生成速度{' '}
-                      {formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
-                      {formatPercent(selectedTimingPreset.latencyJitter)}，生成速度抖动{' '}
-                      {formatPercent(selectedTimingPreset.generationSpeedJitter)}。
-                    </AlertDescription>
-                  </Alert>
-                )}
+                <TimingPresetSummary
+                  preset={selectedTimingPreset}
+                  speedUnit={labels.speedUnit}
+                />
               </div>
 
               <div className={step === 3 ? 'space-y-5' : 'hidden'}>
@@ -904,49 +879,44 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
                 <div className="border-t border-border pt-4">
                   <div className="mb-3">
-                    <h4 className="text-ui-sm font-semibold text-foreground">基础延迟探测</h4>
+                    <h4 className="text-ui-sm font-semibold text-foreground">同组并发对照</h4>
                     <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      使用当前协议路径与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 建立网络基础延迟参照。
+                      每次采样都会同时发送正式请求、经目标网关的空任务探测与直连 MimicAI 的空任务探测。
                     </p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field data-invalid={errors.baselineRequests !== undefined}>
-                      <Label htmlFor="monitor-baseline-requests">启动基线探测</Label>
+                  <div className="grid gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+                    <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
+                      <Label htmlFor="monitor-startup-comparison-groups">启动对照组</Label>
                       <Input
-                        id="monitor-baseline-requests"
+                        id="monitor-startup-comparison-groups"
                         type="number"
                         min={0}
                         max={200}
                         step="1"
-                        aria-invalid={errors.baselineRequests !== undefined}
-                        {...form.register('baselineRequests', {
-                          validate: (value) => validateInteger(value, '启动基线探测', 0, 200),
+                        aria-invalid={errors.startupComparisonGroupCount !== undefined}
+                        {...form.register('startupComparisonGroupCount', {
+                          validate: (value) => validateInteger(value, '启动对照组', 0, 200),
                         })}
                       />
                       <p className="text-ui-xs text-muted-foreground">
-                        服务每次启动后的首个采样批次先补足；推荐 100 次，低于 100 次会降低归因可信度。
+                        服务启动或监控重新启用后先补足的完整对照请求组；推荐 100 组。
                       </p>
-                      <FieldError errors={[errors.baselineRequests]} />
+                      <FieldError errors={[errors.startupComparisonGroupCount]} />
                     </Field>
 
-                    <Field data-invalid={errors.probeRequestsPerBatch !== undefined}>
-                      <Label htmlFor="monitor-batch-probes">每批穿插探测</Label>
-                      <Input
-                        id="monitor-batch-probes"
-                        type="number"
-                        min={0}
-                        max={20}
-                        step="1"
-                        aria-invalid={errors.probeRequestsPerBatch !== undefined}
-                        {...form.register('probeRequestsPerBatch', {
-                          validate: (value) => validateInteger(value, '每批穿插探测', 0, 20),
-                        })}
-                      />
-                      <p className="text-ui-xs text-muted-foreground">
-                        启动基线达标后，每个采样批次开始前追加；默认 1 次，0 表示不穿插。
+                    <div className="rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-(--cf-surface-recessed)/45 px-3.5 py-3">
+                      <div className="text-ui-xs font-medium text-foreground">
+                        每次采样固定并发发送三请求
+                      </div>
+                      <div className="mt-2 grid gap-1.5 text-ui-2xs text-muted-foreground sm:grid-cols-3">
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">正式采样</span>
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">经网关空任务</span>
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">直连 MimicAI</span>
+                      </div>
+                      <p className="mt-2 text-ui-2xs leading-4 text-muted-foreground">
+                        这样能把 MimicAI 服务耗时、网关空任务损耗与正式负载损耗拆开归因。
                       </p>
-                      <FieldError errors={[errors.probeRequestsPerBatch]} />
-                    </Field>
+                    </div>
                   </div>
                 </div>
 
@@ -1028,10 +998,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                       <ExperimentSummaryRow label="单次超时">
                         {values.timeoutMilliseconds || '-'} ms
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="基础探测">
-                        {baselineDisabled
-                          ? '不执行基础探测'
-                          : `启动基线 ${values.baselineRequests || '-'} 次 · 每批穿插 ${values.probeRequestsPerBatch || '-'} 次`}
+                      <ExperimentSummaryRow label="对照探测">
+                        每采样三请求组
+                        {' · '}
+                        启动 {values.startupComparisonGroupCount || '-'} 组
                       </ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 

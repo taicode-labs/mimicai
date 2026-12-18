@@ -35,13 +35,14 @@ describe('immutable experiment specifications', () => {
       payload: {
         name,
         apiKey,
-        endpoints: [{ protocol: 'openai-chat', baseUrl: 'http://127.0.0.1:9' }],
+        mimicaiBaseUrl: 'http://127.0.0.1:9',
+        endpoints: [{ protocol: 'openai-chat-completions', baseUrl: 'http://127.0.0.1:9' }],
       },
     })
     expect(response.statusCode).toBe(200)
     const gateway = response.json<GatewayCreateResponse>().data
-    const endpoint = gateway.endpoints.find((item) => item.protocol === 'openai-chat')
-    if (endpoint === undefined) throw new Error('openai-chat endpoint missing')
+    const endpoint = gateway.endpoints.find((item) => item.protocol === 'openai-chat-completions')
+    if (endpoint === undefined) throw new Error('openai-chat-completions endpoint missing')
     return { gatewayId: gateway.id, endpointId: endpoint.id }
   }
 
@@ -74,7 +75,7 @@ describe('immutable experiment specifications', () => {
             ...overrides.executionConfiguration,
           },
           measurementConfiguration: {
-            baselineRequests: 0,
+            startupComparisonGroupCount: 0,
             expectedLatencyMilliseconds: 120,
             expectedGenerationSpeed: 50,
             ...overrides.measurementConfiguration,
@@ -281,7 +282,8 @@ describe('immutable experiment specifications', () => {
       gatewayName: 'experiment-specification-retention-gateway',
       gatewayEndpointId: endpointId,
       gatewayBaseUrl: 'http://127.0.0.1:9',
-      protocol: 'openai-chat',
+      mimicaiBaseUrl: 'http://127.0.0.1:8451',
+      protocol: 'openai-chat-completions',
       datasetRevisionId: null,
       datasetName: null,
     }
@@ -348,7 +350,7 @@ describe('immutable experiment specifications', () => {
         experimentSpecification: {
           gatewayEndpointId: endpointId,
           requestConfiguration: { model: 'mimicai-demo' },
-          measurementConfiguration: { baselineRequests: 0 },
+          measurementConfiguration: { startupComparisonGroupCount: 0 },
         },
       },
     })

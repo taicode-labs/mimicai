@@ -42,7 +42,9 @@ export function observationApiDetails(
   const timing = row.timing
   const details: Record<string, unknown> = {
     ...metadata,
+    comparisonGroupId: row.comparisonGroupId,
     contextDigest: row.contextDigest,
+    probeEndpoint: row.probeEndpoint,
     latencySource: timing?.latencySource ?? null,
     totalDurationMilliseconds: timing?.totalDurationMilliseconds ?? null,
     firstByteMilliseconds: timing?.firstByteMilliseconds ?? null,

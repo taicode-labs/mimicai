@@ -3,8 +3,8 @@ import type { SseEvent, Usage } from '@helpers/types'
 import { estimateUnits, mergeUsage } from '@helpers/usage'
 
 import type {
-  BaselineInput,
-  BaselineResponse,
+  EmptyTaskInput,
+  EmptyTaskResponse,
   ProtocolPlanCorrelation,
 } from './types'
 
@@ -32,7 +32,7 @@ interface FallbackPromptInput {
   readonly prompt: string | null
 }
 
-export const BASELINE_HEADER = 'x-mimicai-baseline'
+export const EMPTY_TASK_HEADER = 'x-mimicai-empty-task'
 export const MIMICAI_PLAN_HEADER = 'x-mimicai-plan-id'
 export const MIMICAI_SYNTHETIC_HEADER = 'x-mimicai-synthetic'
 export const MIMICAI_LATENCY_HEADER = 'x-mimicai-latency-milliseconds'
@@ -47,7 +47,7 @@ export const SYNTHETIC_OUTPUT_TEXT = SYNTHETIC_OUTPUT_SEGMENTS.join('')
 const JSON_HEADERS = {
   'content-type': 'application/json; charset=utf-8',
   'cache-control': 'no-store',
-  'x-mimicai-baseline': '1',
+  'x-mimicai-empty-task': '1',
 } as const
 
 const SSE_HEADERS = {
@@ -55,7 +55,7 @@ const SSE_HEADERS = {
   'cache-control': 'no-cache',
   connection: 'keep-alive',
   'x-accel-buffering': 'no',
-  'x-mimicai-baseline': '1',
+  'x-mimicai-empty-task': '1',
 } as const
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -117,8 +117,8 @@ export function acceptsEventStream(
   return headerValue(headers, 'accept')?.includes('text/event-stream') ?? false
 }
 
-export function isBaselineProbe(headers: Record<string, string | string[] | undefined>): boolean {
-  const value = headerValue(headers, BASELINE_HEADER)?.toLowerCase()
+export function isEmptyTaskProbe(headers: Record<string, string | string[] | undefined>): boolean {
+  const value = headerValue(headers, EMPTY_TASK_HEADER)?.toLowerCase()
   return value === '1' || value === 'true' || value === 'yes'
 }
 
@@ -164,7 +164,7 @@ export function requestPath(input: RequestPathInput, fallback: string): string {
   return recorded === undefined || recorded === '' ? fallback : recorded
 }
 
-export function jsonResponse(body: unknown): BaselineResponse {
+export function jsonResponse(body: unknown): EmptyTaskResponse {
   return {
     status: 200,
     headers: { ...JSON_HEADERS },
@@ -172,7 +172,7 @@ export function jsonResponse(body: unknown): BaselineResponse {
   }
 }
 
-export function sseResponse(events: readonly SseEvent[]): BaselineResponse {
+export function sseResponse(events: readonly SseEvent[]): EmptyTaskResponse {
   return {
     status: 200,
     headers: { ...SSE_HEADERS },
@@ -270,8 +270,8 @@ export function unparsedSseWeight(event: SseEvent): number {
   return Math.max(1, event.data.length / 4)
 }
 
-export function responseModel(input: BaselineInput): string {
-  return modelFromRequest(input.body) ?? 'mimicai-baseline'
+export function responseModel(input: EmptyTaskInput): string {
+  return modelFromRequest(input.body) ?? 'mimicai-empty-task'
 }
 
 export function withGeminiModel(path: string, model: string, streaming: boolean): string {

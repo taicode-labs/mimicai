@@ -112,7 +112,7 @@ function scopeOf(input: PersistObservationInput): InstrumentCaptureScope {
       stage: context.stage,
       concurrency: context.concurrency,
       connectionMode: context.connectionMode,
-      ...(input.runId === undefined
+      ...(input.runId === undefined || input.phase === 'Probe'
         ? {}
         : { unitKey: experimentUnitKey(context) }),
     },

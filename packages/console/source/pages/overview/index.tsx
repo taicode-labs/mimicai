@@ -3,14 +3,13 @@ import {
   ActivityIcon,
   ArrowDownIcon,
   ArrowUpRightIcon,
-  CheckIcon,
   ChevronRightIcon,
+  DatabaseIcon,
+  GaugeIcon,
   PlayIcon,
   RadioTowerIcon,
-  RefreshCwIcon,
   ServerIcon,
   TimerIcon,
-  TriangleAlertIcon,
   ZapIcon,
 } from 'lucide-react'
 
@@ -24,7 +23,9 @@ import {
   StatGroup,
   StatusText,
   SurfaceCard,
+  type StatusTone,
 } from '@taicode/common-web/components'
+import { RefreshButton } from '@taicode/common-web/components/list-actions'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
@@ -32,15 +33,10 @@ import {
   formatRelativeTime as formatRelativeTimeLabel,
 } from '@taicode/common-base/datetime'
 import { getErrorMessage } from '@taicode/common-base/error'
-import {
-  formatPercent,
-} from '@taicode/common-base/format'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
-  formatCompactSpeed,
-  isRunActive,
-  monitorStatusLabel,
   runStatusLabel,
   runTriggerLabel,
   statusTone,
@@ -48,16 +44,22 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
-  latencyIntervalDetail,
-  NEUTRAL_SPEED_UNIT,
   primarySpeedLoss,
-  speedLossIntervalDetail,
   trustedPrimaryUnit,
-  turboStopReasonLabel,
 } from '@root/measurement'
+import {
+  monitorState,
+  monitorStateDetail,
+  type MonitorState,
+} from '@root/monitor-status'
 import { useServices } from '@root/services/core'
 
-import type { MonitorView, TestRunView } from '@root/services/mimicai'
+import type {
+  DatasetProtocol,
+  GatewayView,
+  MonitorView,
+  TestRunView,
+} from '@root/services/mimicai'
 
 function weightedAverage(monitors: readonly MonitorView[], value: (monitor: MonitorView) => number | null, weight: (monitor: MonitorView) => number): number | null {
   let sum = 0
@@ -70,6 +72,52 @@ function weightedAverage(monitors: readonly MonitorView[], value: (monitor: Moni
     totalWeight += currentWeight
   }
   return totalWeight === 0 ? null : sum / totalWeight
+}
+
+function monitorAttentionRank(monitor: MonitorView): number {
+  if (!monitor.enabled) return 4
+  const state = monitorState(monitor)
+  if (state.tone === 'danger') return 0
+  if (state.tone === 'warning') return 1
+  if (state.tone === 'info') return 2
+  return 3
+}
+
+function formatRelativeTime(value: string | null | undefined): string {
+  if (!value) return '尚未采样'
+  return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
+}
+
+interface SectionLinkProps {
+  readonly to: string
+  readonly children: ReactNode
+}
+
+function SectionLink(props: SectionLinkProps) {
+  return (
+    <Button asChild variant="ghost" size="xs">
+      <RouterNavigationLink to={props.to}>
+        {props.children}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </RouterNavigationLink>
+    </Button>
+  )
+}
+
+interface PrimaryLinkProps {
+  readonly to: string
+  readonly children: ReactNode
+}
+
+function PrimaryLink(props: PrimaryLinkProps) {
+  return (
+    <Button asChild size="sm" className="w-full sm:w-auto min-[1340px]:w-full">
+      <RouterNavigationLink to={props.to}>
+        {props.children}
+        <ArrowUpRightIcon aria-hidden="true" />
+      </RouterNavigationLink>
+    </Button>
+  )
 }
 
 interface FlowSourceCardProps {
@@ -85,22 +133,25 @@ function FlowSourceCard(props: FlowSourceCardProps) {
     <RouterNavigationLink
       to={props.to}
       aria-label={`查看${props.title}`}
-      className="group flex h-[54px] min-w-0 items-center gap-2.5 rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-card px-3 shadow-[0_1px_1px_rgb(0_0_0/0.03)] outline-none transition-[border-color,box-shadow] hover:border-(--cf-line-overlay-strong) hover:shadow-[0_1px_3px_rgb(0_0_0/0.06)] focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex h-full min-w-0 items-center gap-2 rounded-(--radius-ui-sm) border border-(--cf-line-overlay-strong) bg-card px-2.5 shadow-[0_1px_1px_rgb(0_0_0/0.03)] outline-none transition-[background-color,border-color,box-shadow] hover:border-(--cf-line-strong) hover:bg-(--cf-surface-hover) hover:shadow-[0_1px_3px_rgb(0_0_0/0.06)] focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span
-        className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground transition-colors group-hover:text-foreground"
+        className="grid size-6 shrink-0 place-items-center rounded-(--radius-ui-xs) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground transition-colors group-hover:text-foreground"
         aria-hidden="true"
       >
         {props.icon}
       </span>
-      <span className="min-w-0 flex-1 truncate text-ui-sm font-medium text-foreground">
+      <span
+        className="min-w-0 flex-1 truncate text-ui-xs font-medium text-foreground"
+        title={props.title}
+      >
         {props.title}
       </span>
       <span className="shrink-0 rounded-(--radius-ui-xs) bg-(--cf-surface-recessed) px-1.5 py-0.5 text-ui-2xs font-medium text-foreground tabular-nums">
         {props.loaded ? props.badge : '—'}
       </span>
       <ChevronRightIcon
-        className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+        className="size-3 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
         aria-hidden="true"
       />
     </RouterNavigationLink>
@@ -114,8 +165,8 @@ interface FlowDataRowProps {
 
 function FlowDataRow(props: FlowDataRowProps) {
   return (
-    <div className="flex h-11 min-w-0 items-center justify-between gap-3 px-3.5">
-      <span className="truncate text-ui-xs text-muted-foreground">{props.label}</span>
+    <div className="flex min-h-0 min-w-0 items-center justify-between gap-3 px-3">
+      <span className="truncate text-ui-2xs text-muted-foreground">{props.label}</span>
       <span className="flex min-w-0 shrink-0 items-center justify-end">{props.children}</span>
     </div>
   )
@@ -123,55 +174,119 @@ function FlowDataRow(props: FlowDataRowProps) {
 
 interface FlowGatewayCardProps {
   readonly loaded: boolean
-  readonly gatewayCount: number
-  readonly endpointCount: number
+  readonly failed: boolean
+  readonly gateways: readonly GatewayView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly modelConfiguredCount: number
 }
 
 function FlowGatewayCard(props: FlowGatewayCardProps) {
-  const ready = props.loaded && props.gatewayCount > 0 && props.endpointCount > 0
+  const endpoints = props.gateways.flatMap((gateway) => gateway.endpoints)
+  const ready = props.loaded && props.gateways.length > 0 && endpoints.length > 0
+  const protocolById = new Map(
+    props.protocols.map((protocol) => [protocol.id, protocol]),
+  )
+  const protocolOrder = new Map(
+    props.protocols.map((protocol, index) => [protocol.id, index]),
+  )
+  const uniqueEndpoints = endpoints
+    .filter((endpoint, index, list) => (
+      list.findIndex((candidate) => candidate.protocol === endpoint.protocol) === index
+    ))
+    .sort((left, right) => (
+      (protocolOrder.get(left.protocol) ?? Number.MAX_SAFE_INTEGER)
+      - (protocolOrder.get(right.protocol) ?? Number.MAX_SAFE_INTEGER)
+    ))
+  const visibleEndpoints = uniqueEndpoints.slice(0, 4)
+  const remainingProtocolCount = uniqueEndpoints.length - visibleEndpoints.length
+  const protocolNames = uniqueEndpoints.map((endpoint) => (
+    protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol
+  ))
+  const gatewayName = props.gateways.length === 1
+    ? props.gateways[0]?.name ?? '1 个已接入网关'
+    : `${props.gateways.length} 个已接入网关`
+
   return (
     <RouterNavigationLink
       to="/gateways"
-      aria-label="查看被测网关"
-      className="group flex min-h-[178px] min-w-0 flex-col overflow-hidden rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-none transition-[border-color,box-shadow] hover:border-(--cf-line-overlay-strong) hover:shadow-[0_2px_6px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`查看被测网关，${endpoints.length} 个协议入口`}
+      className="group flex h-[166px] min-w-0 flex-col overflow-hidden rounded-(--radius-ui-sm) border border-(--cf-line-overlay-strong) bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-none transition-[background-color,border-color,box-shadow] hover:border-(--cf-line-strong) hover:bg-(--cf-surface-hover) hover:shadow-[0_2px_6px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex h-[46px] shrink-0 items-center gap-2.5 border-b border-(--cf-line) px-3.5">
+      <div className="flex h-[43px] shrink-0 items-center gap-2 border-b border-(--cf-line) px-3">
         <span
-          className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-primary/15 bg-primary/10 text-primary"
+          className="grid size-6 shrink-0 place-items-center rounded-(--radius-ui-xs) border border-primary/15 bg-primary/10 text-primary"
           aria-hidden="true"
         >
-          <ServerIcon className="size-3.5" />
+          <ServerIcon className="size-3" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-ui-sm font-semibold text-foreground">被测网关</span>
-          <span className="block truncate text-ui-2xs text-muted-foreground">
-            {props.loaded ? `${props.gatewayCount} 个已接入网关` : '正在读取配置'}
+          <span className="block truncate text-ui-xs font-semibold text-foreground">被测网关</span>
+          <span
+            className="block truncate text-ui-2xs text-muted-foreground"
+            title={props.loaded ? gatewayName : props.failed ? '未能读取网关配置' : undefined}
+          >
+            {props.loaded
+              ? gatewayName
+              : props.failed
+                ? '配置读取失败'
+                : '正在读取配置'}
           </span>
         </span>
-        <StatusText tone={ready ? 'success' : 'neutral'} size="xs" className="shrink-0">
-          {ready ? '已就绪' : props.loaded ? '待配置' : '读取中'}
+        <StatusText
+          tone={props.failed ? 'danger' : ready ? 'success' : 'neutral'}
+          size="xs"
+          className="shrink-0"
+        >
+          {props.failed
+            ? '读取失败'
+            : ready
+              ? '已就绪'
+              : props.loaded
+                ? '待配置'
+                : '读取中'}
         </StatusText>
         <ArrowUpRightIcon
-          className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+          className="size-3 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
       </div>
-      <div className="divide-y divide-(--cf-line)">
+      <div className="grid min-h-0 flex-1 grid-rows-2 divide-y divide-(--cf-line)">
         <FlowDataRow label="协议入口">
-          <span className="text-ui-xs font-medium text-foreground tabular-nums">
-            {props.loaded ? props.endpointCount : '—'} 个
+          <span className="flex items-center gap-1.5" title={protocolNames.join('、') || undefined}>
+            <span className="flex items-center">
+              {visibleEndpoints.map((endpoint, index) => (
+                <span
+                  key={endpoint.protocol}
+                  className={[
+                    'grid size-5 place-items-center rounded-full border border-(--cf-line) bg-background text-foreground shadow-xs',
+                    index === 0 ? '' : '-ml-1.5',
+                  ].join(' ')}
+                >
+                  <ProtocolLogo
+                    iconKey={protocolById.get(endpoint.protocol)?.iconKey}
+                    className="size-3"
+                  />
+                </span>
+              ))}
+              {remainingProtocolCount > 0 ? (
+                <span className="-ml-1.5 grid size-5 place-items-center rounded-full border border-(--cf-line) bg-(--cf-surface-recessed) text-ui-2xs font-medium text-muted-foreground">
+                  +{remainingProtocolCount}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-ui-2xs font-medium text-foreground tabular-nums">
+              {props.loaded ? `${endpoints.length} 个` : '—'}
+            </span>
           </span>
         </FlowDataRow>
         <FlowDataRow label="默认模型">
-          <span className="text-ui-xs font-medium text-foreground tabular-nums">
-            {props.loaded ? `${props.modelConfiguredCount} / ${props.gatewayCount}` : '—'}
+          <span className="text-ui-2xs font-medium text-foreground tabular-nums">
+            {props.loaded
+              ? props.gateways.length === 0
+                ? '—'
+                : `已配置 ${props.modelConfiguredCount} / ${props.gateways.length}`
+              : '—'}
           </span>
-        </FlowDataRow>
-        <FlowDataRow label="链路状态">
-          <StatusText tone={ready ? 'success' : 'neutral'} size="xs">
-            {ready ? '可测试' : props.loaded ? '未就绪' : '读取中'}
-          </StatusText>
         </FlowDataRow>
       </div>
     </RouterNavigationLink>
@@ -180,52 +295,77 @@ function FlowGatewayCard(props: FlowGatewayCardProps) {
 
 interface FlowUpstreamCardProps {
   readonly datasetsLoaded: boolean
+  readonly failed: boolean
   readonly datasetCount: number
   readonly timingPresetsLoaded: boolean
   readonly timingPresetCount: number
 }
 
 function FlowUpstreamCard(props: FlowUpstreamCardProps) {
-  const ready = props.datasetsLoaded && props.datasetCount > 0
+  const loading = !props.failed && (!props.datasetsLoaded || !props.timingPresetsLoaded)
+  const ready = (
+    !props.failed
+    && !loading
+    && props.datasetCount > 0
+    && props.timingPresetCount > 0
+  )
   return (
     <RouterNavigationLink
       to="/datasets"
       aria-label="查看模拟上游"
-      className="group flex min-h-[178px] min-w-0 flex-col overflow-hidden rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-none transition-[border-color,box-shadow] hover:border-(--cf-line-overlay-strong) hover:shadow-[0_2px_6px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring"
+      className="group flex h-[166px] min-w-0 flex-col overflow-hidden rounded-(--radius-ui-sm) border border-(--cf-line-overlay-strong) bg-card shadow-[0_1px_2px_rgb(0_0_0/0.04)] outline-none transition-[background-color,border-color,box-shadow] hover:border-(--cf-line-strong) hover:bg-(--cf-surface-hover) hover:shadow-[0_2px_6px_rgb(0_0_0/0.07)] focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <div className="flex h-[46px] shrink-0 items-center gap-2.5 border-b border-(--cf-line) px-3.5">
+      <div className="flex h-[43px] shrink-0 items-center gap-2 border-b border-(--cf-line) px-3">
         <span
-          className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground"
+          className="grid size-6 shrink-0 place-items-center rounded-(--radius-ui-xs) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground"
           aria-hidden="true"
         >
-          <ZapIcon className="size-3.5" />
+          <ZapIcon className="size-3" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-ui-sm font-semibold text-foreground">模拟上游</span>
-          <span className="block truncate text-ui-2xs text-muted-foreground">按协议返回录制数据</span>
+          <span className="block truncate text-ui-xs font-semibold text-foreground">模拟上游</span>
+          <span
+            className="block truncate text-ui-2xs text-muted-foreground"
+            title="按协议返回模拟响应"
+          >
+            模拟响应
+          </span>
         </span>
-        <StatusText tone={ready ? 'success' : 'neutral'} size="xs" className="shrink-0">
-          {ready ? '已就绪' : props.datasetsLoaded ? '待准备' : '读取中'}
+        <StatusText
+          tone={props.failed ? 'danger' : ready ? 'success' : 'neutral'}
+          size="xs"
+          className="shrink-0"
+        >
+          {props.failed ? '读取失败' : loading ? '读取中' : ready ? '已就绪' : '待准备'}
         </StatusText>
         <ArrowUpRightIcon
-          className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+          className="size-3 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
       </div>
-      <div className="divide-y divide-(--cf-line)">
+      <div className="grid min-h-0 flex-1 grid-rows-3 divide-y divide-(--cf-line)">
         <FlowDataRow label="测试数据">
-          <span className="text-ui-xs font-medium text-foreground tabular-nums">
-            {props.datasetsLoaded ? props.datasetCount : '—'} 套
+          <span className="text-ui-2xs font-medium text-foreground tabular-nums">
+            {props.datasetsLoaded ? `${props.datasetCount} 套` : '—'}
           </span>
         </FlowDataRow>
         <FlowDataRow label="时延预设">
-          <span className="text-ui-xs font-medium text-foreground tabular-nums">
-            {props.timingPresetsLoaded ? props.timingPresetCount : '—'} 个
+          <span className="text-ui-2xs font-medium text-foreground tabular-nums">
+            {props.timingPresetsLoaded ? `${props.timingPresetCount} 个` : '—'}
           </span>
         </FlowDataRow>
         <FlowDataRow label="基础探测">
-          <StatusText tone={ready ? 'success' : 'neutral'} size="xs">
-            {ready ? '按协议启用' : '未启用'}
+          <StatusText
+            tone={props.failed ? 'danger' : ready ? 'success' : 'neutral'}
+            size="xs"
+          >
+            {props.failed
+              ? '读取失败'
+              : loading
+                ? '读取中'
+                : ready
+                  ? '按协议启用'
+                  : '未就绪'}
           </StatusText>
         </FlowDataRow>
       </div>
@@ -235,10 +375,10 @@ function FlowUpstreamCard(props: FlowUpstreamCardProps) {
 
 function FlowSourceConnector() {
   return (
-    <div className="relative min-w-0" aria-hidden="true">
+    <div className="min-w-0" aria-hidden="true">
       <svg
-        className="absolute inset-0 h-full w-full overflow-visible"
-        viewBox="0 0 48 178"
+        className="h-full w-full overflow-visible"
+        viewBox="0 0 24 166"
         preserveAspectRatio="none"
         fill="none"
       >
@@ -249,28 +389,36 @@ function FlowSourceConnector() {
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         >
-          <path d="M0 27H24V89H40" />
-          <path d="M0 89H40" />
-          <path d="M0 151H24V89" />
-          <path d="M36 85L40 89L36 93" />
+          <path d="M0 28H10V83H20" />
+          <path d="M0 83H20" />
+          <path d="M0 138H10V83" />
+          <path d="M16 79L20 83L16 87" />
         </g>
       </svg>
     </div>
   )
 }
 
-function FlowHorizontalConnector() {
+interface FlowConnectorProps {
+  readonly label: string
+}
+
+function FlowConnector(props: FlowConnectorProps) {
   return (
-    <div className="flex min-w-0 items-center justify-center" aria-hidden="true">
-      <svg className="h-4 w-9 overflow-visible" viewBox="0 0 36 16" fill="none">
+    <div
+      className="flex h-[166px] min-w-0 flex-col items-center justify-center gap-1 text-ui-2xs text-muted-foreground"
+      aria-hidden="true"
+    >
+      <span className="whitespace-nowrap">{props.label}</span>
+      <svg className="h-3.5 w-7 overflow-visible" viewBox="0 0 28 14" fill="none">
         <g
           stroke="var(--cf-line-overlay-strong)"
           strokeWidth="1"
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M0 8H32" />
-          <path d="M28 4L32 8L28 12" />
+          <path d="M0 7H25" />
+          <path d="M21 3L25 7L21 11" />
         </g>
       </svg>
     </div>
@@ -298,66 +446,79 @@ interface FlowDiagramProps {
   readonly tasksLoaded: boolean
   readonly taskCount: number
   readonly monitorsLoaded: boolean
+  readonly enabledMonitorCount: number
   readonly monitorCount: number
   readonly selfTestAvailable: boolean
   readonly gatewaysLoaded: boolean
-  readonly gatewayCount: number
-  readonly endpointCount: number
+  readonly gatewaysFailed: boolean
+  readonly gateways: readonly GatewayView[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly modelConfiguredCount: number
   readonly datasetsLoaded: boolean
+  readonly upstreamFailed: boolean
   readonly datasetCount: number
   readonly timingPresetsLoaded: boolean
   readonly timingPresetCount: number
 }
 
 function FlowDiagram(props: FlowDiagramProps) {
+  const sourceCards = (
+    <>
+      <FlowSourceCard
+        icon={<RadioTowerIcon className="size-3" />}
+        title="实时监控"
+        badge={props.enabledMonitorCount === props.monitorCount
+          ? `${props.monitorCount} 个`
+          : `${props.enabledMonitorCount} / ${props.monitorCount}`}
+        to="/monitors"
+        loaded={props.monitorsLoaded}
+      />
+      <FlowSourceCard
+        icon={<PlayIcon className="size-3" />}
+        title="测试任务"
+        badge={`${props.taskCount} 个`}
+        to="/tasks"
+        loaded={props.tasksLoaded}
+      />
+      <FlowSourceCard
+        icon={<ActivityIcon className="size-3" />}
+        title="内置自测"
+        badge={props.selfTestAvailable ? '可运行' : '未就绪'}
+        to="/tasks"
+        loaded={props.tasksLoaded}
+      />
+    </>
+  )
+
   return (
     <div className="relative overflow-hidden">
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
-            'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 24%, transparent) 1px, transparent 1.15px)',
+            'radial-gradient(circle, color-mix(in srgb, var(--cf-neutral-400) 30%, transparent) 1px, transparent 1.15px)',
           backgroundSize: '16px 16px',
           backgroundPosition: 'center',
         }}
         aria-hidden="true"
       />
-      <div className="relative mx-auto w-full max-w-[920px] px-4 py-5 sm:px-6">
-        <div className="hidden xl:grid xl:grid-cols-[204px_48px_minmax(276px,1fr)_44px_minmax(242px,0.82fr)]">
-          <div className="flex flex-col gap-2">
-            <FlowSourceCard
-              icon={<RadioTowerIcon className="size-3.5" />}
-              title="实时监控"
-              badge={`${props.monitorCount} 个`}
-              to="/monitors"
-              loaded={props.monitorsLoaded}
-            />
-            <FlowSourceCard
-              icon={<PlayIcon className="size-3.5" />}
-              title="测试任务"
-              badge={`${props.taskCount} 个`}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
-            <FlowSourceCard
-              icon={<ActivityIcon className="size-3.5" />}
-              title="内置自测"
-              badge={props.selfTestAvailable ? '可运行' : '未就绪'}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
+      <div className="relative w-full px-3 py-3.5 sm:px-4">
+        <div className="hidden xl:grid xl:grid-cols-[176px_24px_minmax(216px,1fr)_34px_minmax(180px,0.82fr)] xl:items-stretch">
+          <div className="grid h-[166px] min-w-0 grid-rows-3 gap-1.5">
+            {sourceCards}
           </div>
           <FlowSourceConnector />
           <FlowGatewayCard
             loaded={props.gatewaysLoaded}
-            gatewayCount={props.gatewayCount}
-            endpointCount={props.endpointCount}
+            failed={props.gatewaysFailed}
+            gateways={props.gateways}
+            protocols={props.protocols}
             modelConfiguredCount={props.modelConfiguredCount}
           />
-          <FlowHorizontalConnector />
+          <FlowConnector label="转发" />
           <FlowUpstreamCard
             datasetsLoaded={props.datasetsLoaded}
+            failed={props.upstreamFailed}
             datasetCount={props.datasetCount}
             timingPresetsLoaded={props.timingPresetsLoaded}
             timingPresetCount={props.timingPresetCount}
@@ -365,51 +526,25 @@ function FlowDiagram(props: FlowDiagramProps) {
         </div>
 
         <div className="grid min-w-0 xl:hidden">
-          <div className="grid gap-2 sm:grid-cols-3">
-            <FlowSourceCard
-              icon={<RadioTowerIcon className="size-3.5" />}
-              title="实时监控"
-              badge={`${props.monitorCount} 个`}
-              to="/monitors"
-              loaded={props.monitorsLoaded}
-            />
-            <FlowSourceCard
-              icon={<PlayIcon className="size-3.5" />}
-              title="测试任务"
-              badge={`${props.taskCount} 个`}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
-            <FlowSourceCard
-              icon={<ActivityIcon className="size-3.5" />}
-              title="内置自测"
-              badge={props.selfTestAvailable ? '可运行' : '未就绪'}
-              to="/tasks"
-              loaded={props.tasksLoaded}
-            />
+          <div className="grid gap-2 min-[560px]:grid-cols-3 md:grid-cols-2 md:[&>a:last-child]:col-span-2 lg:grid-cols-3 lg:[&>a:last-child]:col-span-1">
+            {sourceCards}
           </div>
           <FlowMobileArrow label="发起请求" />
           <FlowGatewayCard
             loaded={props.gatewaysLoaded}
-            gatewayCount={props.gatewayCount}
-            endpointCount={props.endpointCount}
+            failed={props.gatewaysFailed}
+            gateways={props.gateways}
+            protocols={props.protocols}
             modelConfiguredCount={props.modelConfiguredCount}
           />
           <FlowMobileArrow label="转发到模拟上游" />
           <FlowUpstreamCard
             datasetsLoaded={props.datasetsLoaded}
+            failed={props.upstreamFailed}
             datasetCount={props.datasetCount}
             timingPresetsLoaded={props.timingPresetsLoaded}
             timingPresetCount={props.timingPresetCount}
           />
-          <FlowMobileArrow label="汇总观测结果" />
-        </div>
-
-        <div
-          className="hidden h-4 xl:grid xl:grid-cols-[204px_48px_minmax(276px,1fr)_44px_minmax(242px,0.82fr)]"
-          aria-hidden="true"
-        >
-          <span className="col-start-3 h-full w-px justify-self-center bg-(--cf-line-overlay-strong)" />
         </div>
       </div>
     </div>
@@ -418,7 +553,8 @@ function FlowDiagram(props: FlowDiagramProps) {
 
 interface FlowResultStripProps {
   readonly loaded: boolean
-  readonly reportCount: number
+  readonly failed: boolean
+  readonly selfTestAvailable: boolean
   readonly latestReport: TestRunView | null
   readonly latestLatency: string
   readonly latestSpeedLoss: string
@@ -426,50 +562,95 @@ interface FlowResultStripProps {
 }
 
 function FlowResultStrip(props: FlowResultStripProps) {
-  const ready = props.loaded && props.reportCount > 0
-  return (
-    <RouterNavigationLink
-      to={props.latestReport === null
-        ? '/reports'
-        : `/reports/${encodeURIComponent(props.latestReport.id)}`}
-      aria-label="查看链路观测结果"
-      className="group grid min-w-0 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-2 xl:grid-cols-[190px_repeat(3,minmax(0,1fr))_42px] xl:divide-x xl:divide-(--cf-line)"
-    >
-      <div className="col-span-2 flex min-w-0 items-center gap-2.5 px-4 py-3 xl:col-span-1">
+  const report = props.latestReport
+
+  if (report === null) {
+    const emptyMessage = props.failed
+      ? '测试报告读取失败，请刷新后重试'
+      : props.loaded
+        ? props.selfTestAvailable
+          ? '尚未运行测试，可从上方启动内置自测'
+          : '尚未运行测试'
+        : '正在读取测试结果'
+
+    return (
+      <RouterNavigationLink
+        to="/reports"
+        aria-label="查看测试报告"
+        className="group flex min-w-0 items-center gap-3 border-t border-(--cf-line) bg-card px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
         <span
           className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground"
           aria-hidden="true"
         >
-          <ActivityIcon className="size-3.5" />
+          <ActivityIcon className="size-3" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-ui-sm font-medium text-foreground">链路观测</span>
-          <StatusText tone={ready ? 'success' : 'neutral'} size="xs">
-            {ready ? '已有结果' : props.loaded ? '待运行' : '读取中'}
-          </StatusText>
+          <span className="block truncate text-ui-xs font-medium text-foreground">最近测试</span>
+          <span
+            className="mt-0.5 block truncate text-ui-2xs text-muted-foreground"
+            title={emptyMessage}
+          >
+            {emptyMessage}
+          </span>
+        </span>
+        <ArrowUpRightIcon
+          className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+          aria-hidden="true"
+        />
+      </RouterNavigationLink>
+    )
+  }
+
+  const reportMeta = `${report.gatewayName} · ${runTriggerLabel(report.trigger)} · ${formatRelativeTime(
+    report.startedTime ?? report.createdTime,
+  )}`
+
+  return (
+    <RouterNavigationLink
+      to={`/reports/${encodeURIComponent(report.id)}`}
+      aria-label={`查看最近测试报告：${report.taskName}`}
+      className="group grid min-w-0 grid-cols-2 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1.4fr)_minmax(108px,0.55fr)_minmax(108px,0.55fr)_32px]"
+    >
+      <div className="col-span-2 flex min-w-0 items-center gap-2.5 border-b border-(--cf-line) px-4 py-3 sm:col-span-1 sm:border-b-0 sm:border-r">
+        <span
+          className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground"
+          aria-hidden="true"
+        >
+          <ActivityIcon className="size-3" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-ui-xs font-medium text-foreground" title={report.taskName}>
+              {report.taskName}
+            </span>
+            <StatusText tone={statusTone(report.status)} size="xs" className="shrink-0">
+              {runStatusLabel(report.status)}
+            </StatusText>
+          </span>
+          <span
+            className="mt-0.5 block truncate text-ui-2xs text-muted-foreground"
+            title={reportMeta}
+          >
+            {reportMeta}
+          </span>
         </span>
       </div>
-      <div className="min-w-0 px-4 py-3">
-        <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
-          {props.loaded ? props.reportCount : '—'}
-        </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">测试报告</div>
-      </div>
-      <div className="min-w-0 px-4 py-3">
-        <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
+      <div className="min-w-0 border-r border-(--cf-line) px-4 py-3">
+        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestLatency}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">延迟损失 P50</div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">延迟损失</div>
       </div>
-      <div className="min-w-0 px-4 py-3" title={props.latestSpeedLossDetail}>
-        <div className="truncate text-ui-md font-semibold text-foreground tabular-nums">
+      <div className="min-w-0 px-4 py-3 sm:border-r sm:border-(--cf-line)" title={props.latestSpeedLossDetail}>
+        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestSpeedLoss}
         </div>
         <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">速度损失</div>
       </div>
-      <div className="hidden items-center justify-center xl:flex">
+      <div className="hidden items-center justify-center sm:flex">
         <ArrowUpRightIcon
-          className="size-4 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+          className="size-3.5 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
       </div>
@@ -477,330 +658,61 @@ function FlowResultStrip(props: FlowResultStripProps) {
   )
 }
 
-function formatRelativeTime(value: string | null | undefined): string {
-  if (!value) return '尚未运行'
-  return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
-}
-
-interface SectionLinkProps {
-  readonly to: string
-  readonly children: ReactNode
-}
-
-function SectionLink(props: SectionLinkProps) {
-  return (
-    <Button asChild variant="ghost" size="xs">
-      <RouterNavigationLink to={props.to}>
-        {props.children}
-        <ArrowUpRightIcon aria-hidden="true" />
-      </RouterNavigationLink>
-    </Button>
-  )
-}
-
-interface PrimaryLinkProps {
-  readonly to: string
-  readonly children: ReactNode
-}
-
-function PrimaryLink(props: PrimaryLinkProps) {
-  return (
-    <Button asChild size="sm">
-      <RouterNavigationLink to={props.to}>
-        {props.children}
-        <ArrowUpRightIcon aria-hidden="true" />
-      </RouterNavigationLink>
-    </Button>
-  )
-}
-
-interface OverviewStatusStripProps {
-  readonly gatewayCount: number
-  readonly endpointCount: number
-  readonly enabledMonitorCount: number
-  readonly monitorCount: number
-  readonly attentionMonitorCount: number
-  readonly latencyLossAverage: number | null
-  readonly speedLossAverage: number | null
-  readonly generationSpeedLossAverage: number | null
-  readonly throughputSpeedLossAverage: number | null
-}
-
-function OverviewStatusStrip(props: OverviewStatusStripProps) {
-  return (
-    <SurfaceCard bare padding="none" aria-label="运行状态">
-      <StatGroup columns={4} className="p-3">
-        <Stat
-          icon={RadioTowerIcon}
-          label={(
-            <span className="flex min-w-0 items-center gap-2">
-              <span>实时监控</span>
-              {props.attentionMonitorCount > 0 ? (
-                <StatusText tone="danger" size="xs" className="shrink-0">
-                  {props.attentionMonitorCount} 个异常
-                </StatusText>
-              ) : props.enabledMonitorCount > 0 ? (
-                <StatusText tone="success" size="xs" className="shrink-0">运行正常</StatusText>
-              ) : (
-                <StatusText tone="neutral" size="xs" className="shrink-0">未启用</StatusText>
-              )}
-            </span>
-          )}
-          value={`${props.enabledMonitorCount} / ${props.monitorCount}`}
-          hint={props.monitorCount === 0
-            ? '尚未配置监控'
-            : `${props.enabledMonitorCount} 个正在持续采样`}
-          tone={props.attentionMonitorCount > 0 ? 'warning' : 'default'}
-        />
-        <Stat
-          icon={TimerIcon}
-          label="延迟损失均值"
-          value={formatSignedMilliseconds(props.latencyLossAverage)}
-          hint={props.latencyLossAverage === null
-            ? '等待实时监控写入有效样本'
-            : '按有效样本加权 · 已扣除模拟耗时与基础探测'}
-        />
-        <Stat
-          icon={ZapIcon}
-          label="速度损失均值"
-          value={formatSignedRatio(props.speedLossAverage)}
-          hint={props.speedLossAverage === null
-            ? '等待实时监控写入有效样本'
-            : `生成 ${formatSignedRatio(props.generationSpeedLossAverage)} · 吞吐 ${formatSignedRatio(props.throughputSpeedLossAverage)}`}
-        />
-        <Stat
-          icon={ServerIcon}
-          label={(
-            <span className="flex min-w-0 items-center gap-2">
-              <span>被测网关</span>
-              <StatusText tone="success" size="xs" className="shrink-0">已就绪</StatusText>
-            </span>
-          )}
-          value={`${props.gatewayCount} 个`}
-          hint={`${props.endpointCount} 个协议入口可用`}
-        />
-      </StatGroup>
-    </SurfaceCard>
-  )
-}
-
-interface RecentRunsCardProps {
-  readonly runs: readonly TestRunView[]
-  readonly loaded: boolean
-}
-
-function RecentRunsCard(props: RecentRunsCardProps) {
-  const sortedRuns = [...props.runs].sort((left, right) => {
-    const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
-    const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
-    return rightTime - leftTime
-  })
-  const focusRun = sortedRuns.find((run) => isRunActive(run.status)) ?? sortedRuns[0] ?? null
-  const otherRuns = focusRun === null
-    ? []
-    : sortedRuns.filter((run) => run.id !== focusRun.id).slice(0, 2)
-  const focusUnit = focusRun === null ? null : trustedPrimaryUnit(focusRun.conclusion)
-  const focusLatency = focusUnit?.gatewayLatency ?? null
-  const focusGenerationLoss = focusUnit?.generationSpeedLoss ?? null
-  const focusThroughputLoss = focusUnit?.throughputSpeedLoss ?? null
-  const focusSpeedLoss = primarySpeedLoss(focusUnit)
-  const focusFormal = focusRun?.conclusion.formal ?? null
-
-  return (
-    <SurfaceCard
-      title="最近测试"
-      description="最近一次运行结果与关键性能"
-      actions={<SectionLink to="/reports">全部报告</SectionLink>}
-      bodyClassName="p-0"
-      className="h-full"
-    >
-      {!props.loaded ? (
-        <div className="flex min-h-[228px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
-          正在读取测试报告...
-        </div>
-      ) : focusRun === null ? (
-        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
-          <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
-            <PlayIcon className="size-4" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">还没有测试报告</h3>
-          <p className="mt-1 max-w-[320px] text-ui-xs leading-5 text-muted-foreground">
-            <span className="block sm:inline">运行测试任务后，</span>
-            <span className="block sm:inline">这里会汇总延迟损失、速度损失与失败率。</span>
-          </p>
-          <div className="mt-4">
-            <PrimaryLink to="/tasks">前往测试任务</PrimaryLink>
-          </div>
-        </div>
-      ) : (
-        <>
-          <RouterNavigationLink
-            to={`/reports/${encodeURIComponent(focusRun.id)}`}
-            className="group block min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            <div className="flex min-w-0 items-start justify-between gap-4 px-4 py-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                  <StatusText
-                    tone={statusTone(focusRun.status)}
-                    emphasize={statusTone(focusRun.status) === 'danger'}
-                  >
-                    {runStatusLabel(focusRun.status)}
-                  </StatusText>
-                  {focusRun.turbo !== null ? (
-                    <span className="text-ui-2xs font-medium text-muted-foreground">
-                      Turbo 阶梯
-                    </span>
-                  ) : null}
-                  <span className="text-ui-2xs text-muted-foreground">
-                    {runTriggerLabel(focusRun.trigger)}
-                    {' · '}
-                    {formatRelativeTime(focusRun.startedTime ?? focusRun.createdTime)}
-                  </span>
-                </div>
-                <h3 className="mt-2 truncate text-ui-lg font-semibold text-foreground transition-colors group-hover:text-foreground">
-                  {focusRun.taskName}
-                </h3>
-                <p className="mt-0.5 truncate text-ui-xs text-muted-foreground">
-                  {focusRun.gatewayName}
-                  {' · '}
-                  正式 {focusRun.conclusion.formal.total} 条
-                  {' · '}
-                  共 {focusRun.requestCount} 次请求
-                </p>
-              </div>
-              <span className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors group-hover:bg-(--cf-surface-hover) group-hover:text-foreground">
-                <ArrowUpRightIcon className="size-4" aria-hidden="true" />
-              </span>
-            </div>
-
-            <div className="border-t border-(--cf-line) p-3">
-              <StatGroup
-                columns={3}
-                className="grid-cols-1 @md:grid-cols-3"
-              >
-                <Stat
-                  icon={TimerIcon}
-                  label="延迟损失"
-                  value={formatSignedMilliseconds(focusLatency?.estimateMilliseconds)}
-                  hint={latencyIntervalDetail(focusLatency)}
-                />
-                <Stat
-                  icon={ZapIcon}
-                  label="速度损失"
-                  value={formatSignedRatio(focusSpeedLoss?.estimate)}
-                  hint={focusSpeedLoss === null
-                    ? speedLossIntervalDetail(null)
-                    : `生成 ${formatSignedRatio(focusGenerationLoss?.estimate)} · 吞吐 ${formatSignedRatio(focusThroughputLoss?.estimate)}`}
-                />
-                <Stat
-                  icon={TriangleAlertIcon}
-                  label="失败率"
-                  value={focusFormal === null || focusFormal.failureRate === null
-                    ? '—'
-                    : formatPercent(focusFormal.failureRate)}
-                  hint={focusFormal === null || focusFormal.total === 0
-                    ? '暂无正式请求'
-                    : `${focusFormal.failed} / ${focusFormal.total} 条失败`}
-                  tone={focusFormal !== null && focusFormal.failed > 0 ? 'warning' : 'default'}
-                />
-              </StatGroup>
-            </div>
-
-            {focusRun.turbo !== null ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5 text-ui-xs">
-                <span className="font-medium text-foreground">Turbo 阶梯压测</span>
-                <span className="text-muted-foreground">
-                  最大稳定并发
-                  {' '}
-                  <strong className="font-medium text-foreground tabular-nums">
-                    {focusRun.turbo.maxStableConcurrency ?? '—'}
-                  </strong>
-                </span>
-                <span className="text-muted-foreground">
-                  峰值吞吐
-                  {' '}
-                  <strong className="font-medium text-foreground tabular-nums">
-                    {formatCompactSpeed(focusRun.turbo.peakThroughputSpeed, NEUTRAL_SPEED_UNIT)}
-                  </strong>
-                </span>
-                <span className="text-muted-foreground">
-                  停止原因
-                  {' '}
-                  <strong className="font-medium text-foreground">
-                    {turboStopReasonLabel(focusRun.turbo.stopReason)}
-                  </strong>
-                </span>
-              </div>
-            ) : null}
-          </RouterNavigationLink>
-
-          {otherRuns.length > 0 ? (
-            <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
-              {otherRuns.map((run) => (
-                <RouterNavigationLink
-                  key={run.id}
-                  to={`/reports/${encodeURIComponent(run.id)}`}
-                  className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                >
-                  <StatusText
-                    tone={statusTone(run.status)}
-                    emphasize={statusTone(run.status) === 'danger'}
-                    className="w-[64px] shrink-0"
-                  >
-                    {runStatusLabel(run.status)}
-                  </StatusText>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-ui-xs font-medium text-foreground">
-                      {run.taskName}
-                    </span>
-                    <span className="block truncate text-ui-2xs text-muted-foreground">
-                      {run.gatewayName}
-                      {' · '}
-                      {formatRelativeTime(run.startedTime ?? run.createdTime)}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right text-ui-xs font-medium text-foreground tabular-nums">
-                    {formatSignedMilliseconds(
-                      trustedPrimaryUnit(run.conclusion)?.gatewayLatency?.estimateMilliseconds,
-                    )}
-                  </span>
-                  <ArrowUpRightIcon
-                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                    aria-hidden="true"
-                  />
-                </RouterNavigationLink>
-              ))}
-            </div>
-          ) : null}
-        </>
-      )}
-    </SurfaceCard>
-  )
-}
-
-function monitorAttentionRank(monitor: MonitorView): number {
-  if (!monitor.enabled) return 4
-  const status = monitor.lastStatus?.toLowerCase()
-  if (status === 'failed' || status === 'error') return 0
-  if (status === null) return 2
-  if (status === 'success') return 1
-  return 3
-}
-
-interface MonitorHealthCardProps {
+interface MonitorOverviewCardProps {
   readonly monitors: readonly MonitorView[]
   readonly loaded: boolean
-  readonly failedCount: number
+  readonly failed: boolean
+  readonly protocols: readonly DatasetProtocol[]
   readonly sampleTotal: number
+  readonly sampleFailed: number
   readonly latencyLossAverage: number | null
   readonly speedLossAverage: number | null
   readonly generationSpeedLossAverage: number | null
   readonly throughputSpeedLossAverage: number | null
 }
 
-function MonitorHealthCard(props: MonitorHealthCardProps) {
+const MONITOR_ROW_GRID = 'grid min-w-0 gap-x-3 gap-y-2 px-4 py-3 lg:grid-cols-[minmax(0,1.4fr)_108px_108px_86px_16px] lg:items-center lg:gap-y-0'
+const MONITOR_HEADER_GRID = 'hidden border-t border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2 text-ui-2xs text-muted-foreground lg:grid lg:grid-cols-[minmax(0,1.4fr)_108px_108px_86px_16px] lg:gap-x-3'
+
+function MonitorOverviewCard(props: MonitorOverviewCardProps) {
   const enabledMonitors = props.monitors.filter((monitor) => monitor.enabled)
+  const activeStates = enabledMonitors.map((monitor) => monitorState(monitor))
+  const dangerCount = activeStates.filter((state) => state.tone === 'danger').length
+  const warningCount = activeStates.filter((state) => state.tone === 'warning').length
+  const waitingCount = activeStates.filter((state) => state.tone === 'info').length
+
+  let aggregateState: MonitorState
+  if (!props.loaded) {
+    aggregateState = { label: '读取中', tone: 'neutral' }
+  } else if (props.monitors.length === 0) {
+    aggregateState = { label: '未配置', tone: 'neutral' }
+  } else if (enabledMonitors.length === 0) {
+    aggregateState = { label: '全部停用', tone: 'warning' }
+  } else if (dangerCount > 0) {
+    aggregateState = { label: `${dangerCount} 个需要处理`, tone: 'danger' }
+  } else if (warningCount > 0) {
+    aggregateState = { label: `${warningCount} 个最近降级`, tone: 'warning' }
+  } else if (waitingCount > 0) {
+    aggregateState = { label: '等待首批样本', tone: 'info' }
+  } else {
+    aggregateState = { label: '运行正常', tone: 'success' }
+  }
+
+  const summary = !props.loaded
+    ? '正在读取监控状态'
+    : props.monitors.length === 0
+      ? '配置后持续记录网关造成的损耗'
+      : enabledMonitors.length === 0
+        ? `已有 ${props.monitors.length} 个监控，全部处于停用状态`
+        : props.sampleTotal === 0
+          ? `${enabledMonitors.length} 个监控运行中，等待首批正式样本`
+          : `${enabledMonitors.length} 个监控运行中 · ${props.sampleTotal} 条正式样本${
+              props.sampleFailed > 0 ? ` · ${props.sampleFailed} 条失败` : ''
+            }`
+
+  const protocolById = new Map(
+    props.protocols.map((protocol) => [protocol.id, protocol]),
+  )
   const visibleMonitors = [...props.monitors]
     .sort((left, right) => {
       const rankDifference = monitorAttentionRank(left) - monitorAttentionRank(right)
@@ -811,125 +723,166 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
     })
     .slice(0, 3)
 
+  const latencyHint = props.latencyLossAverage === null
+    ? '等待有效样本'
+    : '网关额外引入的等待'
+  const generationLoss = formatSignedRatio(props.generationSpeedLossAverage)
+  const throughputLoss = formatSignedRatio(props.throughputSpeedLossAverage)
+  const speedHint = props.speedLossAverage === null
+    ? '等待有效样本'
+    : generationLoss === throughputLoss
+      ? `生成与吞吐 ${generationLoss}`
+      : `生成 ${generationLoss} · 吞吐 ${throughputLoss}`
+
   return (
     <SurfaceCard
       title="实时监控"
-      description="持续采样与异常状态"
-      actions={<SectionLink to="/monitors">管理监控</SectionLink>}
+      description="持续查看网关造成的延迟损失与速度损失"
+      actions={props.loaded && props.monitors.length > 0
+        ? <SectionLink to="/monitors">管理监控</SectionLink>
+        : undefined}
       bodyClassName="p-0"
-      className="h-full"
     >
       {!props.loaded ? (
-        <div className="flex min-h-[228px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
-          正在读取监控状态...
+        <div className="flex min-h-[208px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
+          {props.failed ? '实时监控加载失败，请刷新重试。' : '正在读取监控状态...'}
         </div>
       ) : props.monitors.length === 0 ? (
-        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
+        <div className="flex min-h-[208px] flex-col items-center justify-center px-6 py-7 text-center">
           <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
             <RadioTowerIcon className="size-4" aria-hidden="true" />
           </span>
-          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">持续监控尚未开始</h3>
-          <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
-            <span className="block sm:inline">启用后按固定间隔采样，持续记录</span>
-            <span className="block sm:inline">延迟损失、速度损失与失败率。</span>
+          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">还没有实时监控</h3>
+          <p className="mt-1 max-w-[360px] text-ui-xs leading-5 text-muted-foreground">
+            开启后会按固定间隔采样，持续给出网关的延迟损失和速度损失。
           </p>
           <div className="mt-4">
-            <PrimaryLink to="/monitors">配置实时监控</PrimaryLink>
-          </div>
-        </div>
-      ) : enabledMonitors.length === 0 ? (
-        <div className="flex min-h-[228px] flex-col items-center justify-center px-6 py-8 text-center">
-          <span className="grid size-10 place-items-center rounded-full bg-(--cf-surface-recessed) text-muted-foreground">
-            <RadioTowerIcon className="size-4" aria-hidden="true" />
-          </span>
-          <h3 className="mt-3 text-ui-sm font-semibold text-foreground">暂时没有启用中的监控</h3>
-          <p className="mt-1 max-w-[340px] text-ui-xs leading-5 text-muted-foreground">
-            <span className="block sm:inline">
-              已有 {props.monitors.length} 个监控处于停用状态，
-            </span>
-            <span className="block sm:inline">启用后才会开始采样。</span>
-          </p>
-          <div className="mt-4">
-            <PrimaryLink to="/monitors">查看全部监控</PrimaryLink>
+            <Button asChild size="sm">
+              <RouterNavigationLink to="/monitors">
+                配置实时监控
+                <ArrowUpRightIcon aria-hidden="true" />
+              </RouterNavigationLink>
+            </Button>
           </div>
         </div>
       ) : (
         <>
-          <div className="p-3">
-            <StatGroup columns={3}>
-              <Stat
-                icon={RadioTowerIcon}
-                label="启用监控"
-                value={`${enabledMonitors.length} / ${props.monitors.length}`}
-                hint={props.sampleTotal === 0
-                  ? `${enabledMonitors.length} 个正在持续采样`
-                  : `${props.sampleTotal} 条正式样本 · ${props.failedCount} 条失败`}
-              />
-              <Stat
-                icon={TimerIcon}
-                label="延迟损失均值"
-                value={formatSignedMilliseconds(props.latencyLossAverage)}
-                hint="按有效样本加权 · 已扣除模拟与探测"
-              />
-              <Stat
-                icon={ZapIcon}
-                label="速度损失均值"
-                value={formatSignedRatio(props.speedLossAverage)}
-                hint={`生成 ${formatSignedRatio(props.generationSpeedLossAverage)} · 吞吐 ${formatSignedRatio(props.throughputSpeedLossAverage)}`}
-              />
-            </StatGroup>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-4 pt-3.5">
+            <StatusText tone={aggregateState.tone} size="xs">
+              {aggregateState.label}
+            </StatusText>
+            <span className="min-w-0 truncate text-ui-xs text-muted-foreground" title={summary}>
+              {summary}
+            </span>
+          </div>
+
+          {enabledMonitors.length > 0 ? (
+            <div className="px-3 pb-3 pt-3">
+              <StatGroup columns={2}>
+                <Stat
+                  icon={TimerIcon}
+                  label="延迟损失"
+                  value={formatSignedMilliseconds(props.latencyLossAverage)}
+                  hint={latencyHint}
+                />
+                <Stat
+                  icon={GaugeIcon}
+                  label="速度损失"
+                  value={formatSignedRatio(props.speedLossAverage)}
+                  hint={speedHint}
+                />
+              </StatGroup>
+            </div>
+          ) : null}
+
+          <div className={MONITOR_HEADER_GRID} aria-hidden="true">
+            <span>监控</span>
+            <span className="text-right">延迟损失</span>
+            <span className="text-right">速度损失</span>
+            <span className="text-right">最近采样</span>
+            <span />
           </div>
 
           <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
             {visibleMonitors.map((monitor) => {
-              const tone = monitor.enabled
-                ? monitor.lastStatus === null
-                  ? 'neutral'
-                  : statusTone(monitor.lastStatus)
-                : 'neutral'
+              const state = monitorState(monitor)
               const unit = trustedPrimaryUnit(monitor.conclusion)
-              const formal = monitor.conclusion.formal
+              const latency = unit?.gatewayLatency ?? null
+              const speedLoss = primarySpeedLoss(unit)
+              const endpoint = monitor.experimentSpecification.gatewayEndpoint
+              const protocol = protocolById.get(endpoint.protocol)
+              const protocolTitle = protocol?.title ?? endpoint.protocol
+              const detail = monitorStateDetail(monitor)
 
               return (
                 <RouterNavigationLink
                   key={monitor.id}
                   to={`/monitors/${encodeURIComponent(monitor.id)}`}
-                  className="group flex min-w-0 items-center gap-3 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  aria-label={`查看监控 ${monitor.name}`}
+                  className={`${MONITOR_ROW_GRID} outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-ui-xs font-medium text-foreground">
+                  <div
+                    className="col-span-2 min-w-0 lg:col-span-1"
+                    title={detail ?? undefined}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className="truncate text-ui-sm font-medium text-foreground"
+                        title={monitor.name}
+                      >
                         {monitor.name}
                       </span>
-                      <StatusText tone={tone} emphasize={tone === 'danger'}>
-                        {monitorStatusLabel(monitor.lastStatus, monitor.enabled)}
+                      <StatusText
+                        tone={state.tone}
+                        size="xs"
+                        emphasize={state.tone === 'danger'}
+                        className="shrink-0"
+                      >
+                        {state.label}
                       </StatusText>
+                    </div>
+                    <div className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-2xs text-muted-foreground">
+                      <span className="truncate" title={endpoint.gatewayName}>{endpoint.gatewayName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className="inline-flex shrink-0 items-center text-foreground"
+                        title={protocolTitle}
+                      >
+                        <ProtocolLogo iconKey={protocol?.iconKey} className="size-3.5" />
+                        <span className="sr-only">{protocolTitle}</span>
+                      </span>
+                    </div>
+                    {monitor.enabled && detail !== null && state.tone !== 'success' ? (
+                      <div
+                        className={[
+                          'mt-1 line-clamp-2 text-ui-2xs leading-4',
+                          state.tone === 'danger' ? 'text-destructive' : 'text-muted-foreground',
+                        ].join(' ')}
+                        title={detail}
+                      >
+                        {detail}
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 lg:block lg:text-right">
+                    <span className="text-ui-2xs text-muted-foreground lg:hidden">延迟损失</span>
+                    <span className="font-mono text-ui-sm font-medium text-foreground tabular-nums">
+                      {formatSignedMilliseconds(latency?.estimateMilliseconds)}
                     </span>
-                    <span className="mt-0.5 block truncate text-ui-2xs text-muted-foreground">
-                      {monitor.experimentSpecification.gatewayEndpoint.gatewayName}
-                      {' · '}
-                      {monitor.experimentSpecification.gatewayEndpoint.protocol}
-                      {' · '}
-                      {formatRelativeTime(monitor.lastSampleTime)}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 lg:block lg:text-right">
+                    <span className="text-ui-2xs text-muted-foreground lg:hidden">速度损失</span>
+                    <span className="font-mono text-ui-sm font-medium text-foreground tabular-nums">
+                      {formatSignedRatio(speedLoss?.estimate)}
                     </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="block text-ui-xs font-medium text-foreground tabular-nums">
-                      延迟 {formatSignedMilliseconds(unit?.gatewayLatency?.estimateMilliseconds)}
-                    </span>
-                    <span className="block text-ui-xs font-medium text-foreground tabular-nums">
-                      速度 {formatSignedRatio(primarySpeedLoss(unit)?.estimate)}
-                    </span>
-                    <span className="block text-ui-2xs text-muted-foreground tabular-nums">
-                      {formal.total === 0
-                        ? '暂无样本'
-                        : formal.failed === 0
-                          ? `${formal.total} 条样本`
-                          : `${formal.failed}/${formal.total} 失败`}
-                    </span>
-                  </span>
-                  <ArrowUpRightIcon
-                    className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
+                  </div>
+                  <div className="col-span-2 text-ui-2xs text-muted-foreground lg:col-span-1 lg:text-right">
+                    <span className="lg:hidden">最近采样 </span>
+                    {formatRelativeTime(monitor.lastSampleTime)}
+                  </div>
+                  <ChevronRightIcon
+                    className="hidden size-3.5 text-(--cf-neutral-400) transition-colors lg:block"
                     aria-hidden="true"
                   />
                 </RouterNavigationLink>
@@ -950,128 +903,157 @@ function MonitorHealthCard(props: MonitorHealthCardProps) {
   )
 }
 
-interface OnboardingCardProps {
-  readonly gatewayComplete: boolean
-  readonly dataComplete: boolean
-  readonly monitoringComplete: boolean
-  readonly selfTestAvailable: boolean
-  readonly selfTestRunning: boolean
-  readonly onRunSelfTest: () => void
+interface AccessStepProps {
+  readonly icon: ReactNode
+  readonly title: string
+  readonly meta: string
+  readonly statusLabel: string
+  readonly statusTone: StatusTone
+  readonly to: string
 }
 
-function OnboardingCard(props: OnboardingCardProps) {
-  const steps = [
-    {
-      title: '接入被测网关',
-      detail: ['把网关的 AI 上游地址改为 MimicAI', '登记网关并配置协议入口、API Key 与默认模型'],
-      action: props.gatewayComplete ? '查看网关' : '添加网关',
-      complete: props.gatewayComplete,
-      to: '/gateways',
-    },
-    {
-      title: '选择测试数据',
-      detail: ['安装现成数据，或上传真实请求与响应', 'MimicAI 会按这些数据返回模拟结果'],
-      action: props.dataComplete ? '管理数据' : '选择数据',
-      complete: props.dataComplete,
-      to: '/datasets',
-    },
-    {
-      title: '开启实时监控',
-      detail: ['选择网关、协议与测试数据，按固定间隔持续采样', '在监控中查看延迟损失、速度损失与失败率'],
-      action: props.monitoringComplete ? '查看监控' : '新建监控',
-      complete: props.monitoringComplete,
-      to: '/monitors',
-    },
-  ] as const
-  const completedCount = steps.filter((step) => step.complete).length
-  const allComplete = completedCount === steps.length
+function AccessStep(props: AccessStepProps) {
+  return (
+    <li>
+      <RouterNavigationLink
+        to={props.to}
+        className="group flex min-h-[58px] min-w-0 items-center gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      >
+        <span
+          className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground transition-colors group-hover:text-foreground"
+          aria-hidden="true"
+        >
+          {props.icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className="block truncate text-ui-sm font-medium text-foreground"
+            title={props.title}
+          >
+            {props.title}
+          </span>
+          <span
+            className="mt-0.5 block truncate text-ui-2xs text-muted-foreground"
+            title={props.meta}
+          >
+            {props.meta}
+          </span>
+        </span>
+        <StatusText tone={props.statusTone} size="xs" className="shrink-0">
+          {props.statusLabel}
+        </StatusText>
+        <ChevronRightIcon
+          className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
+          aria-hidden="true"
+        />
+      </RouterNavigationLink>
+    </li>
+  )
+}
+
+interface AccessCardProps {
+  readonly gatewayReady: boolean
+  readonly gatewaysLoaded: boolean
+  readonly gatewaysFailed: boolean
+  readonly gatewayCount: number
+  readonly endpointCount: number
+  readonly dataReady: boolean
+  readonly datasetsLoaded: boolean
+  readonly datasetsFailed: boolean
+  readonly datasetCount: number
+  readonly monitoringReady: boolean
+  readonly monitorsLoaded: boolean
+  readonly monitorsFailed: boolean
+  readonly enabledMonitorCount: number
+  readonly monitorCount: number
+}
+
+function AccessCard(props: AccessCardProps) {
+  const completedCount = [
+    props.gatewayReady,
+    props.dataReady,
+    props.monitoringReady,
+  ].filter(Boolean).length
+  const allComplete = completedCount === 3
+  const hasFailure = props.gatewaysFailed || props.datasetsFailed || props.monitorsFailed
+  const nextStep = !props.gatewayReady
+    ? {
+        to: '/gateways',
+        label: props.gatewaysFailed ? '检查被测网关' : '配置被测网关',
+      }
+    : !props.dataReady
+      ? {
+          to: '/datasets',
+          label: props.datasetsFailed ? '检查测试数据' : '准备测试数据',
+        }
+      : !props.monitoringReady
+        ? {
+            to: '/monitors',
+            label: props.monitorsFailed ? '检查实时监控' : '设置实时监控',
+          }
+        : { to: '/monitors', label: '管理实时监控' }
 
   return (
     <SurfaceCard
-      title="接入教程"
-      description="3 步开始持续测量你的网关"
+      title="接入"
+      description="准备网关、测试数据与实时监控"
+      actions={(
+        <StatusText
+          tone={hasFailure ? 'danger' : allComplete ? 'success' : 'neutral'}
+          size="xs"
+        >
+          {hasFailure ? '读取失败' : allComplete ? '已就绪' : `${completedCount} / 3`}
+        </StatusText>
+      )}
       bodyClassName="flex min-h-0 flex-1 flex-col p-0"
       className="h-full"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-(--cf-line) bg-(--cf-surface-recessed) px-4 py-2.5">
-        <span className="text-ui-2xs text-muted-foreground">准备进度</span>
-        <StatusText
-          tone={allComplete ? 'success' : 'neutral'}
-          size="xs"
-          className="font-medium tabular-nums"
-        >
-          {allComplete ? '已就绪' : `已完成 ${completedCount} / ${steps.length}`}
-        </StatusText>
-      </div>
-
-      <ol className="flex min-h-0 flex-1 flex-col divide-y divide-(--cf-line)">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex min-h-[72px] flex-1">
-            <RouterNavigationLink
-              to={step.to}
-              className="group flex h-full w-full min-w-0 items-center gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <span
-                className={`grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold leading-none tabular-nums ${
-                  step.complete
-                    ? 'bg-(--cf-success-soft) text-(--cf-success)'
-                    : 'bg-(--cf-surface-recessed) text-muted-foreground shadow-[0_0_0_1px_var(--cf-line)]'
-                }`}
-              >
-                {step.complete ? (
-                  <CheckIcon className="size-3" strokeWidth={2.5} aria-hidden="true" />
-                ) : (
-                  index + 1
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-ui-sm font-medium text-foreground">
-                  {step.title}
-                </span>
-                <span className="mt-1 block space-y-0.5 text-ui-xs leading-5 text-muted-foreground">
-                  {step.detail.map((line) => (
-                    <span key={line} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              </span>
-              <span className="shrink-0 text-ui-2xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
-                {step.action}
-              </span>
-              <ArrowUpRightIcon
-                className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground"
-                aria-hidden="true"
-              />
-            </RouterNavigationLink>
-          </li>
-        ))}
+      <ol className="flex flex-col divide-y divide-(--cf-line)">
+        <AccessStep
+          icon={<ServerIcon className="size-3.5" />}
+          title="被测网关"
+          meta={!props.gatewaysLoaded
+            ? props.gatewaysFailed ? '未能读取网关配置' : '正在读取配置'
+            : props.gatewayCount === 0
+              ? '尚未添加网关'
+              : `${props.gatewayCount} 个网关 · ${props.endpointCount} 个协议入口`}
+          statusLabel={props.gatewaysFailed
+            ? '读取失败'
+            : props.gatewayReady ? '已就绪' : props.gatewaysLoaded ? '待配置' : '读取中'}
+          statusTone={props.gatewaysFailed ? 'danger' : props.gatewayReady ? 'success' : 'neutral'}
+          to="/gateways"
+        />
+        <AccessStep
+          icon={<DatabaseIcon className="size-3.5" />}
+          title="测试数据"
+          meta={!props.datasetsLoaded
+            ? props.datasetsFailed ? '未能读取测试数据' : '正在读取数据'
+            : props.datasetCount === 0
+              ? '尚未安装测试数据'
+              : `${props.datasetCount} 套测试数据`}
+          statusLabel={props.datasetsFailed
+            ? '读取失败'
+            : props.dataReady ? '已安装' : props.datasetsLoaded ? '待安装' : '读取中'}
+          statusTone={props.datasetsFailed ? 'danger' : props.dataReady ? 'success' : 'neutral'}
+          to="/datasets"
+        />
+        <AccessStep
+          icon={<RadioTowerIcon className="size-3.5" />}
+          title="实时监控"
+          meta={!props.monitorsLoaded
+            ? props.monitorsFailed ? '未能读取监控配置' : '正在读取监控'
+            : props.monitorCount === 0
+              ? '尚未创建监控'
+              : `${props.enabledMonitorCount} / ${props.monitorCount} 运行中`}
+          statusLabel={props.monitorsFailed
+            ? '读取失败'
+            : props.monitoringReady ? '已启用' : props.monitorsLoaded ? '未启用' : '读取中'}
+          statusTone={props.monitorsFailed ? 'danger' : props.monitoringReady ? 'success' : 'neutral'}
+          to="/monitors"
+        />
       </ol>
-
-      <div className="border-t border-(--cf-line) p-3">
-        <div className="grid gap-2 sm:grid-cols-2 min-[1520px]:grid-cols-1">
-          <Button asChild size="sm" className="w-full">
-            <RouterNavigationLink to="/monitors">
-              <RadioTowerIcon aria-hidden="true" />
-              新建实时监控
-            </RouterNavigationLink>
-          </Button>
-          <LoadingButton
-            as={Button}
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full"
-            loading={props.selfTestRunning}
-            loadingText="正在启动..."
-            disabled={!props.selfTestAvailable}
-            title={props.selfTestAvailable ? undefined : '内置自测任务尚未就绪'}
-            onClick={props.onRunSelfTest}
-          >
-            <PlayIcon aria-hidden="true" />
-            运行内置自测
-          </LoadingButton>
-        </div>
+      <div className="mt-auto flex justify-end border-t border-(--cf-line) p-3">
+        <PrimaryLink to={nextStep.to}>{nextStep.label}</PrimaryLink>
       </div>
     </SurfaceCard>
   )
@@ -1168,6 +1150,8 @@ export function OverviewPage() {
     (monitor) => primarySpeedLoss(trustedPrimaryUnit(monitor.conclusion))?.sampleSize ?? 0,
   )
   const installedDatasets = datasets.data?.list.filter((dataset) => dataset.installed).length
+  const datasetCount = installedDatasets ?? 0
+  const timingPresetCount = timingPresets.timingPresets.length
   const gatewayCount = gateways.gateways.length
   const endpointCount = gateways.gateways.reduce(
     (sum, gateway) => sum + gateway.endpoints.length,
@@ -1176,8 +1160,6 @@ export function OverviewPage() {
   const modelConfiguredGatewayCount = gateways.gateways.filter((gateway) => (
     gateway.defaultModel !== null && gateway.defaultModel.trim() !== ''
   )).length
-  const datasetCount = installedDatasets ?? 0
-  const timingPresetCount = timingPresets.timingPresets.length
   const latestReport = [...reports.runs]
     .sort((left, right) => {
       const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
@@ -1189,6 +1171,7 @@ export function OverviewPage() {
     : trustedPrimaryUnit(latestReport.conclusion)
   const latestGenerationLoss = latestReportUnit?.generationSpeedLoss?.estimate ?? null
   const latestThroughputLoss = latestReportUnit?.throughputSpeedLoss?.estimate ?? null
+
   const failedSections = [
     monitors.error === null ? null : '实时监控',
     gateways.error === null ? null : '网关',
@@ -1198,46 +1181,50 @@ export function OverviewPage() {
     timingPresets.error === null ? null : '时延预设',
   ].filter((section): section is string => section !== null)
   const hasPartialError = failedSections.length > 0
+  const monitorsFailed = monitors.error !== null && !monitors.loaded
+  const gatewaysFailed = gateways.error !== null && !gateways.loaded
+  const datasetsFailed = datasets.error !== null && !datasets.loaded
+  const reportsFailed = reports.error !== null && !reports.loaded
+  const timingPresetsFailed = timingPresets.error !== null && !timingPresets.loaded
+  const upstreamFailed = datasetsFailed || timingPresetsFailed
   const gatewayReady = gateways.loaded && gatewayCount > 0 && endpointCount > 0
-  const flowDescription = !gateways.loaded
-    ? '正在读取网关设置。'
-    : gatewayCount === 0
-      ? '先在「网关管理」添加被测网关。'
-      : endpointCount === 0
-        ? '网关已添加，还需配置至少 1 个接口地址。'
-        : !datasets.loaded
-          ? '网关已就绪，正在读取测试数据。'
-          : datasetCount === 0
-            ? '网关已就绪，选择或上传测试数据后即可开始测试。'
-            : '请求依次经过测试入口、被测网关与模拟上游，最终汇总为观测结果。'
   const dataReady = datasets.loaded && datasetCount > 0
-  const validationReady = monitors.loaded && monitors.monitors.length > 0
-  const workspaceReady = gatewayReady && dataReady && validationReady
+  const enabledMonitorCount = activeMonitors.length
+  const monitoringReady = monitors.loaded && enabledMonitorCount > 0
   const selfTestAvailable = tasks.loaded && builtInTask !== null
-  const enabledMonitorCount = monitors.monitors.filter((monitor) => monitor.enabled).length
-  const attentionMonitorCount = monitors.monitors.filter((monitor) => {
-    if (!monitor.enabled) return false
-    const status = monitor.lastStatus?.toLowerCase()
-    return status === 'failed' || status === 'error'
-  }).length
+  let flowDescription = '请求经过被测网关进入模拟上游，响应返回后用于计算网关损耗。'
+  if (gatewaysFailed) {
+    flowDescription = '网关配置读取失败，请刷新后重试。'
+  } else if (!gateways.loaded) {
+    flowDescription = '正在读取网关设置。'
+  } else if (gatewayCount === 0) {
+    flowDescription = '先在「网关」接入被测网关。'
+  } else if (endpointCount === 0) {
+    flowDescription = '网关已添加，还需配置至少 1 个协议入口。'
+  } else if (datasetsFailed) {
+    flowDescription = '测试数据读取失败，请刷新后重试。'
+  } else if (!datasets.loaded) {
+    flowDescription = '网关已就绪，正在读取测试数据。'
+  } else if (datasetCount === 0) {
+    flowDescription = '网关已就绪，选择或上传测试数据后即可开始测试。'
+  } else if (timingPresetsFailed) {
+    flowDescription = '时延预设读取失败，请刷新后重试。'
+  } else if (!timingPresets.loaded) {
+    flowDescription = '网关与测试数据已就绪，正在读取时延预设。'
+  } else if (timingPresetCount === 0) {
+    flowDescription = '网关与测试数据已就绪，还需配置时延预设。'
+  }
 
   return (
     <ManageContent
       title="概览"
-      description={workspaceReady
-        ? '优先查看实时监控、延迟损失与速度损失。'
-        : '完成接入并开启实时监控后，从这里持续查看测量结果。'}
+      description="实时掌握网关损耗，检查测试链路与接入状态。"
       toolbar={(
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={refreshing}
+        <RefreshButton
+          label="刷新"
+          loading={refreshing}
           onClick={() => { void refresh() }}
-        >
-          <RefreshCwIcon className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />
-          刷新
-        </Button>
+        />
       )}
     >
       {hasPartialError ? (
@@ -1248,31 +1235,49 @@ export function OverviewPage() {
               : '部分概览数据加载失败'}
           </AlertTitle>
           <AlertDescription>
-            未能加载：{failedSections.join('、')}。请点击右上角「刷新」重试。
+            未能加载：{failedSections.join('、')}。请点击右上角的刷新按钮重试。
           </AlertDescription>
         </Alert>
       ) : null}
 
-      {workspaceReady ? (
-        <OverviewStatusStrip
-          gatewayCount={gatewayCount}
-          endpointCount={endpointCount}
-          enabledMonitorCount={enabledMonitorCount}
-          monitorCount={monitors.monitors.length}
-          attentionMonitorCount={attentionMonitorCount}
-          latencyLossAverage={latencyLossAverage}
-          speedLossAverage={speedLossAverage}
-          generationSpeedLossAverage={generationSpeedLossAverage}
-          throughputSpeedLossAverage={throughputSpeedLossAverage}
-        />
-      ) : null}
+      <MonitorOverviewCard
+        monitors={monitors.monitors}
+        loaded={monitors.loaded}
+        failed={monitorsFailed}
+        protocols={gateways.protocols}
+        sampleTotal={sampleTotal}
+        sampleFailed={sampleFailed}
+        latencyLossAverage={latencyLossAverage}
+        speedLossAverage={speedLossAverage}
+        generationSpeedLossAverage={generationSpeedLossAverage}
+        throughputSpeedLossAverage={throughputSpeedLossAverage}
+      />
 
-      <div className="grid min-w-0 gap-3 min-[1520px]:grid-cols-[minmax(0,1fr)_380px] min-[1600px]:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid min-w-0 gap-3 min-[1340px]:grid-cols-[minmax(0,1fr)_320px] min-[1600px]:grid-cols-[minmax(0,1fr)_360px]">
         <SurfaceCard
           aria-label="测试链路"
           title="测试链路"
           description={flowDescription}
-          actions={<SectionLink to="/gateways">管理网关</SectionLink>}
+          actions={(
+            <>
+              <LoadingButton
+                as={Button}
+                type="button"
+                variant="ghost"
+                size="xs"
+                loading={selfTestRunning}
+                loadingText="启动中..."
+                disabled={!selfTestAvailable}
+                title={selfTestAvailable ? undefined : '内置自测任务尚未就绪'}
+                onClick={() => { void runSelfTest() }}
+              >
+                <PlayIcon aria-hidden="true" />
+                运行自测
+              </LoadingButton>
+              <SectionLink to="/reports">全部报告</SectionLink>
+            </>
+          )}
+          headerClassName="[&>div:first-child>h2]:shrink-0 [&>div:first-child>p]:hidden lg:[&>div:first-child>p]:block"
           bodyClassName="p-0"
           className="h-full"
         >
@@ -1280,20 +1285,24 @@ export function OverviewPage() {
             tasksLoaded={tasks.loaded}
             taskCount={tasks.tasks.length}
             monitorsLoaded={monitors.loaded}
+            enabledMonitorCount={enabledMonitorCount}
             monitorCount={monitors.monitors.length}
             selfTestAvailable={selfTestAvailable}
             gatewaysLoaded={gateways.loaded}
-            gatewayCount={gatewayCount}
-            endpointCount={endpointCount}
+            gatewaysFailed={gatewaysFailed}
+            gateways={gateways.gateways}
+            protocols={gateways.protocols}
             modelConfiguredCount={modelConfiguredGatewayCount}
             datasetsLoaded={datasets.loaded}
+            upstreamFailed={upstreamFailed}
             datasetCount={datasetCount}
             timingPresetsLoaded={timingPresets.loaded}
             timingPresetCount={timingPresetCount}
           />
           <FlowResultStrip
             loaded={reports.loaded}
-            reportCount={reports.runs.length}
+            failed={reportsFailed}
+            selfTestAvailable={selfTestAvailable}
             latestReport={latestReport}
             latestLatency={formatSignedMilliseconds(
               latestReportUnit?.gatewayLatency?.estimateMilliseconds,
@@ -1305,34 +1314,23 @@ export function OverviewPage() {
           />
         </SurfaceCard>
 
-        <OnboardingCard
-          gatewayComplete={gatewayReady}
-          dataComplete={dataReady}
-          monitoringComplete={validationReady}
-          selfTestAvailable={selfTestAvailable}
-          selfTestRunning={selfTestRunning}
-          onRunSelfTest={() => { void runSelfTest() }}
+        <AccessCard
+          gatewayReady={gatewayReady}
+          gatewaysLoaded={gateways.loaded}
+          gatewaysFailed={gatewaysFailed}
+          gatewayCount={gatewayCount}
+          endpointCount={endpointCount}
+          dataReady={dataReady}
+          datasetsLoaded={datasets.loaded}
+          datasetsFailed={datasetsFailed}
+          datasetCount={datasetCount}
+          monitoringReady={monitoringReady}
+          monitorsLoaded={monitors.loaded}
+          monitorsFailed={monitorsFailed}
+          enabledMonitorCount={enabledMonitorCount}
+          monitorCount={monitors.monitors.length}
         />
       </div>
-
-      {workspaceReady ? (
-        <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-          <MonitorHealthCard
-            monitors={monitors.monitors}
-            loaded={monitors.loaded}
-            failedCount={sampleFailed}
-            sampleTotal={sampleTotal}
-            latencyLossAverage={latencyLossAverage}
-            speedLossAverage={speedLossAverage}
-            generationSpeedLossAverage={generationSpeedLossAverage}
-            throughputSpeedLossAverage={throughputSpeedLossAverage}
-          />
-          <RecentRunsCard
-            runs={reports.runs}
-            loaded={reports.loaded}
-          />
-        </div>
-      ) : null}
     </ManageContent>
   )
 }

@@ -13,13 +13,16 @@ import {
   refreshRunAnalysis,
 } from '@modules/observation'
 import { createSimulationPlan } from '@modules/simulation'
+import type { Database } from '@root/stores/database'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'
 
 const FORBIDDEN_OBSERVATION_FIELDS = [
   'gatewayLatencyMilliseconds',
-  'baselineMeanMilliseconds',
+  'mimicaiServiceLatencyMilliseconds',
+  'gatewayEmptyLatencyMilliseconds',
+  'gatewayPayloadLatencyMilliseconds',
   'generationSpeedLoss',
   'throughputSpeedLoss',
   'plannedLatencyMilliseconds',
@@ -30,7 +33,9 @@ interface ExecutedRequestTestInput {
   readonly id: string
   readonly batchId: string
   readonly startedTime: Date
-  readonly kind: 'baseline' | 'formal'
+  readonly kind: 'probe' | 'formal'
+  readonly probeEndpoint?: 'gateway' | 'mimicai'
+  readonly totalDurationMilliseconds?: number
 }
 
 describe('unified observation persistence', () => {
@@ -56,15 +61,15 @@ describe('unified observation persistence', () => {
         name: '观测测试网关',
         endpoints: {
           create: {
-            id: 'gateway-observation-openai-chat',
-            protocol: 'openai-chat',
+            id: 'gateway-observation-openai-chat-completions',
+            protocol: 'openai-chat-completions',
             baseUrl: 'http://gateway.test',
           },
         },
       },
     })
     const experimentSpecification = await ensureExperimentSpecification(database, {
-      gatewayEndpointId: 'gateway-observation-openai-chat',
+      gatewayEndpointId: 'gateway-observation-openai-chat-completions',
       datasetRevisionId: null,
       requestConfiguration: {
         model: 'mimicai-demo',
@@ -82,21 +87,21 @@ describe('unified observation persistence', () => {
       measurementConfiguration: {
         timingPresetId: null,
         timingPresetName: null,
-        expectedLatencyMilliseconds: 100,
+        expectedLatencyMilliseconds: 100.25,
         expectedLatencyJitter: 0,
-        expectedGenerationSpeed: 100,
+        expectedGenerationSpeed: 100.025,
         expectedGenerationSpeedJitter: 0,
-        baselineRequests: 3,
-        probeRequestsPerBatch: 0,
+        startupComparisonGroupCount: 3,
       },
     })
     const environment = {
       version: 1,
       gatewayId: 'gateway-observation',
       gatewayName: '观测测试网关',
-      gatewayEndpointId: 'gateway-observation-openai-chat',
+      gatewayEndpointId: 'gateway-observation-openai-chat-completions',
       gatewayBaseUrl: 'http://gateway.test',
-      protocol: 'openai-chat',
+      mimicaiBaseUrl: 'http://mimicai.test',
+      protocol: 'openai-chat-completions',
       datasetRevisionId: null,
       datasetName: null,
     } as const
@@ -125,18 +130,18 @@ describe('unified observation persistence', () => {
         concurrency: 1,
         connectionMode: 'shared-agent',
       },
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       path: '/v1/chat/completions',
       streaming: true,
       requestDigest: requestDigestValue,
     })
-    const plan = input.kind === 'baseline'
+    const plan = input.kind === 'probe'
       ? null
       : createSimulationPlan({
           id: `plan:${input.id}`,
           specificationDigest: digestJson({ experimentSpecification: 'observation-test' }),
           binding: {
-            protocol: 'openai-chat',
+            protocol: 'openai-chat-completions',
             method: 'POST',
             path: '/v1/chat/completions',
             streaming: true,
@@ -155,9 +160,11 @@ describe('unified observation persistence', () => {
           createdTimeMilliseconds: 1_000,
           expiresTimeMilliseconds: 120_000,
         })
-    const totalDurationMilliseconds = input.kind === 'baseline'
-      ? 10.125 + Number(input.id.at(-1)) * 2.25
-      : 120.5 + Number(input.id.at(-1)) * 1.25
+    const totalDurationMilliseconds = input.totalDurationMilliseconds ?? (
+      input.kind === 'probe'
+        ? 10.125 + Number(input.id.at(-1)) * 2.25
+        : 120.5 + Number(input.id.at(-1)) * 1.25
+    )
     return {
       requestId: input.id,
       context,
@@ -167,19 +174,20 @@ describe('unified observation persistence', () => {
       finishedTime: new Date(input.startedTime.getTime() + Math.round(totalDurationMilliseconds)),
       method: 'POST',
       path: '/v1/chat/completions',
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       model: 'mimicai-demo',
       streaming: true,
       requestBytes: 123,
       responseBytes: 456,
       statusCode: 200,
       succeeded: true,
+      probeEndpoint: input.kind === 'probe' ? input.probeEndpoint ?? null : null,
       latencyMilliseconds: totalDurationMilliseconds,
-      latencySource: 'first_content',
+      latencySource: input.kind === 'probe' ? 'response_complete' : 'first_content',
       totalDurationMilliseconds,
-      firstByteMilliseconds: 4.125,
-      firstContentMilliseconds: totalDurationMilliseconds - 1.375,
-      lastChunkMilliseconds: totalDurationMilliseconds - 0.375,
+      firstByteMilliseconds: input.kind === 'probe' ? null : 4.125,
+      firstContentMilliseconds: input.kind === 'probe' ? null : totalDurationMilliseconds - 1.375,
+      lastChunkMilliseconds: input.kind === 'probe' ? null : totalDurationMilliseconds - 0.375,
       inputUnits: input.kind === 'formal' ? 50 : null,
       outputUnits: input.kind === 'formal' ? 100 : null,
       generationDurationMilliseconds: input.kind === 'formal' ? 1_100.625 : null,
@@ -189,7 +197,7 @@ describe('unified observation persistence', () => {
         ? null
         : {
             id: plan.id,
-            protocol: 'openai-chat',
+            protocol: 'openai-chat-completions',
             source: 'datasetRevision',
             streaming: true,
             timing: plan.timing,
@@ -203,60 +211,97 @@ describe('unified observation persistence', () => {
     }
   }
 
-  it('persists float milliseconds and binds baseline and formal facts to one unit', async () => {
-    const database = testApp.stores.database
-    const run = await seedRun()
-    const started = new Date('2026-12-15T01:00:00.000Z')
-    const unitIds = new Set<string>()
+  interface SeedPairedRunInput {
+    readonly runId: string
+    readonly startedTime: Date
+  }
 
+  async function seedPairedRun(database: Database, input: SeedPairedRunInput): Promise<void> {
+    const { runId, startedTime } = input
+    let probeSequence = 0
     for (let sequence = 0; sequence < 3; sequence += 1) {
-      const baseline = await persistObservation(database, {
-        source: 'Experiment',
-        phase: 'Baseline',
-        trigger: 'manual',
-        runId: run.id,
+      const comparisonGroup = {
+        id: `comparison-group-${sequence}`,
+        purpose: 'measurement' as const,
         sequence,
-        result: executedRequest({
-          id: `baseline-${sequence}`,
-          batchId: `baseline-batch-${sequence}`,
-          startedTime: new Date(started.getTime() + sequence * 100),
-          kind: 'baseline',
-        }),
-      })
-      expect(baseline.unitId).not.toBeNull()
-      unitIds.add(baseline.unitId ?? '')
-
-      const formal = await persistObservation(database, {
+        batchId: 'formal-batch',
+        startedTime: new Date(startedTime.getTime() + 1_000 + sequence * 100),
+      }
+      for (const [probeEndpoint, totalDurationMilliseconds] of [
+        ['gateway', 15.125 + sequence * 1.25],
+        ['mimicai', 12.125 + sequence * 0.25],
+      ] as const) {
+        await persistObservation(database, {
+          source: 'Experiment',
+          phase: 'Probe',
+          trigger: 'manual',
+          runId,
+          sequence: probeSequence,
+          result: executedRequest({
+            id: `${probeEndpoint}-${sequence}`,
+            batchId: 'formal-batch',
+            startedTime: new Date(startedTime.getTime() + 1_000 + sequence * 100),
+            kind: 'probe',
+            probeEndpoint,
+            totalDurationMilliseconds,
+          }),
+          comparisonGroup,
+        })
+        probeSequence += 1
+      }
+      await persistObservation(database, {
         source: 'Experiment',
         phase: 'Formal',
         trigger: 'manual',
-        runId: run.id,
+        runId,
         sequence,
         result: executedRequest({
           id: `formal-${sequence}`,
-          batchId: 'formal-batch',
-          startedTime: new Date(started.getTime() + 1_000 + sequence * 100),
+          batchId: `formal-batch-${sequence}`,
+          startedTime: new Date(startedTime.getTime() + 1_500 + sequence * 100),
           kind: 'formal',
         }),
+        comparisonGroup,
       })
-      expect(formal.unitId).toBe(baseline.unitId)
-      unitIds.add(formal.unitId ?? '')
     }
+  }
 
-    expect(unitIds.size).toBe(1)
+  it('persists paired probes and formal facts in one unit without derived columns', async () => {
+    const database = testApp.stores.database
+    const run = await seedRun()
+    const started = new Date('2026-12-15T01:00:00.000Z')
+    await seedPairedRun(database, { runId: run.id, startedTime: started })
+
     const units = await database.experimentUnit.findMany({ where: { runId: run.id } })
     expect(units).toHaveLength(1)
-
-    const baselineRows = await database.observation.findMany({
-      where: { runId: run.id, phase: 'Baseline' },
-      orderBy: { sequence: 'asc' },
-      include: { timing: true },
+    const observations = await database.observation.findMany({
+      where: { runId: run.id },
+      orderBy: [{ phase: 'asc' }, { sequence: 'asc' }],
     })
-    expect(baselineRows.map((row) => row.timing?.totalDurationMilliseconds)).toEqual([
-      10.125,
-      12.375,
-      14.625,
+    expect(observations).toHaveLength(9)
+    expect(new Set(observations.map((row) => row.unitId))).toEqual(new Set([units[0]!.id]))
+    expect(await database.comparisonGroup.count({ where: { runId: run.id } })).toBe(3)
+
+    const probes = observations.filter((row) => row.phase === 'Probe')
+    expect(probes.map((row) => row.probeEndpoint)).toEqual([
+      'TargetGateway',
+      'MimicaiService',
+      'TargetGateway',
+      'MimicaiService',
+      'TargetGateway',
+      'MimicaiService',
     ])
+    for (const groupSequence of [0, 1, 2]) {
+      const groupObservations = probes.filter(
+        (row) => row.comparisonGroupId === `comparison-group-${groupSequence}`,
+      )
+      expect(groupObservations).toHaveLength(2)
+      expect(groupObservations.map((row) => row.probeEndpoint).sort()).toEqual([
+        'MimicaiService',
+        'TargetGateway',
+      ])
+    }
+
     const formalRow = await database.observation.findFirstOrThrow({
       where: { runId: run.id, phase: 'Formal', sequence: 0 },
       include: {
@@ -280,10 +325,11 @@ describe('unified observation persistence', () => {
     })
     expect(formalRow.plan).toMatchObject({
       simulationPlanId: 'plan:formal-0',
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       associationValid: true,
     })
     expect(formalRow.issues).toEqual([])
+    expect(formalRow.comparisonGroupId).toBe('comparison-group-0')
     for (const field of FORBIDDEN_OBSERVATION_FIELDS) {
       expect(formalRow).not.toHaveProperty(field)
     }
@@ -292,7 +338,13 @@ describe('unified observation persistence', () => {
       where: { observationId: formalRow.id },
       orderBy: { sequence: 'asc' },
     })
-    expect(events.map((event) => event.elapsedMilliseconds)).toEqual([2.5, 4.125, 119.125, 120.125, 120.5])
+    expect(events.map((event) => event.elapsedMilliseconds)).toEqual([
+      2.5,
+      4.125,
+      119.125,
+      120.125,
+      120.5,
+    ])
   })
 
   it('persists an observation batch atomically and keeps replays idempotent', async () => {
@@ -344,48 +396,23 @@ describe('unified observation persistence', () => {
     expect(await database.experimentUnit.count({ where: { runId: run.id } })).toBe(1)
   })
 
-  it('writes idempotent analysis snapshots and appends new versions when facts change', async () => {
+  it('stores split attribution tables and appends a new snapshot when paired facts change', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
     const started = new Date('2026-12-15T01:00:00.000Z')
-
-    for (let sequence = 0; sequence < 3; sequence += 1) {
-      await persistObservation(database, {
-        source: 'Experiment',
-        phase: 'Baseline',
-        trigger: 'manual',
-        runId: run.id,
-        sequence,
-        result: executedRequest({
-          id: `baseline-${sequence}`,
-          batchId: `baseline-batch-${sequence}`,
-          startedTime: new Date(started.getTime() + sequence * 100),
-          kind: 'baseline',
-        }),
-      })
-      await persistObservation(database, {
-        source: 'Experiment',
-        phase: 'Formal',
-        trigger: 'manual',
-        runId: run.id,
-        sequence,
-        result: executedRequest({
-          id: `formal-${sequence}`,
-          batchId: 'formal-batch',
-          startedTime: new Date(started.getTime() + 1_000 + sequence * 100),
-          kind: 'formal',
-        }),
-      })
-    }
+    await seedPairedRun(database, { runId: run.id, startedTime: started })
 
     const analysis = await refreshRunAnalysis(database, run.id)
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.units[0]?.result.gatewayLatency?.baselineMeanMilliseconds).toBeCloseTo(12.375, 10)
-    expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds).toBeCloseTo(
-      121.75 - 100.25 - 12.375,
-      10,
-    )
+    expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
+      .toBeCloseTo(12.375, 10)
+    expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
+      .toBeCloseTo(4, 10)
+    expect(analysis.units[0]?.result.gatewayPayloadLatency?.estimateMilliseconds)
+      .toBeCloseTo(5.125, 10)
+    expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds)
+      .toBeCloseTo(9.125, 10)
 
     await Promise.all([
       refreshRunAnalysis(database, run.id),
@@ -395,17 +422,30 @@ describe('unified observation persistence', () => {
     const aggregate = await database.analysisResult.findFirstOrThrow({
       where: { runId: run.id, subjectKind: 'Run' },
       include: {
+        mimicaiServiceLatency: true,
+        gatewayEmptyLatency: true,
+        gatewayPayloadLatency: true,
         gatewayLatency: true,
         generationSpeedLoss: true,
         throughputSpeedLoss: true,
         validityReasons: true,
       },
     })
+    expect(aggregate.mimicaiServiceLatency).toMatchObject({
+      estimateMilliseconds: 12.375,
+      sampleSize: 3,
+    })
+    expect(aggregate.gatewayEmptyLatency).toMatchObject({
+      estimateMilliseconds: 4,
+      sampleSize: 3,
+    })
+    expect(aggregate.gatewayPayloadLatency).toMatchObject({
+      estimateMilliseconds: 5.125,
+      sampleSize: 3,
+    })
     expect(aggregate.gatewayLatency).toMatchObject({
       estimateMilliseconds: 9.125,
-      formalSampleSize: 3,
-      baselineSampleSize: 3,
-      baselineMeanMilliseconds: 12.375,
+      sampleSize: 3,
     })
     expect(aggregate.generationSpeedLoss?.estimateRatio).toBeCloseTo(
       1 - 90.5 / 100.025,
@@ -419,6 +459,9 @@ describe('unified observation persistence', () => {
     const aggregateResult = aggregate.result as {
       validity: string
       methodologyVersion: string
+      mimicaiServiceLatency: { sampleSize: number }
+      gatewayEmptyLatency: { sampleSize: number }
+      gatewayPayloadLatency: { sampleSize: number }
       gatewayLatency: {
         sampleSize: number
         averageMilliseconds: number
@@ -436,12 +479,15 @@ describe('unified observation persistence', () => {
     }
     expect(aggregateResult).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v1',
+      methodologyVersion: 'mimicai-attribution-v2',
+      mimicaiServiceLatency: { sampleSize: 3 },
+      gatewayEmptyLatency: { sampleSize: 3 },
+      gatewayPayloadLatency: { sampleSize: 3 },
       gatewayLatency: {
         sampleSize: 3,
         averageMilliseconds: 9.125,
         p50Milliseconds: 9.125,
-        p95Milliseconds: 10.375,
+        p95Milliseconds: 10.125,
       },
       generationSpeedLoss: { sampleSize: 3 },
       throughputSpeedLoss: { sampleSize: 3 },
@@ -461,7 +507,7 @@ describe('unified observation persistence', () => {
     })
     await database.observationTiming.update({
       where: { observationId: firstFormal.id },
-      data: { latencyMilliseconds: 121.75 },
+      data: { latencyMilliseconds: 121 },
     })
     await refreshRunAnalysis(database, run.id)
 

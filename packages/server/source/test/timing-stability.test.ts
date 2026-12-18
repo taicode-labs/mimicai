@@ -23,7 +23,7 @@ const TIMING: TimingResolution = {
 
 const PROTOCOLS = [
   {
-    id: 'openai-chat',
+    id: 'openai-chat-completions',
     path: '/v1/chat/completions',
     body: { model: 'timing-model', stream: true, messages: [{ role: 'user', content: 'ping' }] },
   },

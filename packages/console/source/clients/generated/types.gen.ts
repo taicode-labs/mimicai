@@ -1360,8 +1360,7 @@ export type ListMonitorResponses = {
                         expectedLatencyJitter: number;
                         expectedGenerationSpeed: number;
                         expectedGenerationSpeedJitter: number;
-                        baselineRequests: number;
-                        probeRequestsPerBatch: number;
+                        startupComparisonGroupCount: number;
                     };
                     gatewayEndpoint: {
                         id: string;
@@ -1388,10 +1387,10 @@ export type ListMonitorResponses = {
                     success: number;
                     failed: number;
                     successRate: number;
-                    baselineCount: number;
-                    baselineSuccess: number;
-                    baselineP50Milliseconds: number | null;
-                    baselineP95Milliseconds: number | null;
+                    gatewayProbeCount: number;
+                    gatewayProbeSuccess: number;
+                    mimicaiProbeCount: number;
+                    mimicaiProbeSuccess: number;
                     latencyAverageMilliseconds: number | null;
                     latencyP50Milliseconds: number | null;
                     latencyP95Milliseconds: number | null;
@@ -1442,11 +1441,42 @@ export type ListMonitorResponses = {
                                     formalSuccessful: number;
                                     formalFailed: number;
                                     formalUsable: number;
-                                    baselineTotal: number;
-                                    baselineSuccessful: number;
-                                    baselineFailed: number;
-                                    baselineUsable: number;
+                                    comparisonTotal: number;
+                                    comparisonComplete: number;
+                                    gatewayProbeTotal: number;
+                                    gatewayProbeSuccessful: number;
+                                    gatewayProbeFailed: number;
+                                    mimicaiProbeTotal: number;
+                                    mimicaiProbeSuccessful: number;
+                                    mimicaiProbeFailed: number;
                                 };
+                                mimicaiServiceLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                gatewayEmptyLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                gatewayPayloadLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
                                 gatewayLatency: {
                                     estimateMilliseconds: number;
                                     lowerMilliseconds: number | null;
@@ -1454,9 +1484,6 @@ export type ListMonitorResponses = {
                                     standardErrorMilliseconds: number | null;
                                     confidenceLevel: 0.95;
                                     sampleSize: number;
-                                    baselineSampleSize: number;
-                                    baselineMeanMilliseconds: number | null;
-                                    baselineDispersionMilliseconds: number | null;
                                     degreesOfFreedom: number | null;
                                 } | null;
                                 speedLoss: {
@@ -1535,11 +1562,42 @@ export type ListMonitorResponses = {
                                     formalSuccessful: number;
                                     formalFailed: number;
                                     formalUsable: number;
-                                    baselineTotal: number;
-                                    baselineSuccessful: number;
-                                    baselineFailed: number;
-                                    baselineUsable: number;
+                                    comparisonTotal: number;
+                                    comparisonComplete: number;
+                                    gatewayProbeTotal: number;
+                                    gatewayProbeSuccessful: number;
+                                    gatewayProbeFailed: number;
+                                    mimicaiProbeTotal: number;
+                                    mimicaiProbeSuccessful: number;
+                                    mimicaiProbeFailed: number;
                                 };
+                                mimicaiServiceLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                gatewayEmptyLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
+                                gatewayPayloadLatency: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
                                 gatewayLatency: {
                                     estimateMilliseconds: number;
                                     lowerMilliseconds: number | null;
@@ -1547,9 +1605,6 @@ export type ListMonitorResponses = {
                                     standardErrorMilliseconds: number | null;
                                     confidenceLevel: 0.95;
                                     sampleSize: number;
-                                    baselineSampleSize: number;
-                                    baselineMeanMilliseconds: number | null;
-                                    baselineDispersionMilliseconds: number | null;
                                     degreesOfFreedom: number | null;
                                 } | null;
                                 generationSpeedLoss: {
@@ -1584,6 +1639,24 @@ export type ListMonitorResponses = {
                                 degraded: number;
                                 invalid: number;
                             };
+                        };
+                        mimicaiServiceLatency: {
+                            sampleSize: number;
+                            averageMilliseconds: number | null;
+                            p50Milliseconds: number | null;
+                            p95Milliseconds: number | null;
+                        };
+                        gatewayEmptyLatency: {
+                            sampleSize: number;
+                            averageMilliseconds: number | null;
+                            p50Milliseconds: number | null;
+                            p95Milliseconds: number | null;
+                        };
+                        gatewayPayloadLatency: {
+                            sampleSize: number;
+                            averageMilliseconds: number | null;
+                            p50Milliseconds: number | null;
+                            p95Milliseconds: number | null;
                         };
                         gatewayLatency: {
                             sampleSize: number;
@@ -1641,11 +1714,42 @@ export type ListMonitorResponses = {
                             formalSuccessful: number;
                             formalFailed: number;
                             formalUsable: number;
-                            baselineTotal: number;
-                            baselineSuccessful: number;
-                            baselineFailed: number;
-                            baselineUsable: number;
+                            comparisonTotal: number;
+                            comparisonComplete: number;
+                            gatewayProbeTotal: number;
+                            gatewayProbeSuccessful: number;
+                            gatewayProbeFailed: number;
+                            mimicaiProbeTotal: number;
+                            mimicaiProbeSuccessful: number;
+                            mimicaiProbeFailed: number;
                         };
+                        mimicaiServiceLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayEmptyLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayPayloadLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         gatewayLatency: {
                             estimateMilliseconds: number;
                             lowerMilliseconds: number | null;
@@ -1653,9 +1757,6 @@ export type ListMonitorResponses = {
                             standardErrorMilliseconds: number | null;
                             confidenceLevel: 0.95;
                             sampleSize: number;
-                            baselineSampleSize: number;
-                            baselineMeanMilliseconds: number | null;
-                            baselineDispersionMilliseconds: number | null;
                             degreesOfFreedom: number | null;
                         } | null;
                         generationSpeedLoss: {
@@ -1711,6 +1812,9 @@ export type ListMonitorResponses = {
                     success: number;
                     failed: number;
                     validity: 'valid' | 'degraded' | 'invalid';
+                    mimicaiServiceLatencyMilliseconds: number | null;
+                    gatewayEmptyLatencyMilliseconds: number | null;
+                    gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
@@ -1797,8 +1901,7 @@ export type GetMonitorResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;
@@ -1827,10 +1930,10 @@ export type GetMonitorResponses = {
                 success: number;
                 failed: number;
                 successRate: number;
-                baselineCount: number;
-                baselineSuccess: number;
-                baselineP50Milliseconds: number | null;
-                baselineP95Milliseconds: number | null;
+                gatewayProbeCount: number;
+                gatewayProbeSuccess: number;
+                mimicaiProbeCount: number;
+                mimicaiProbeSuccess: number;
                 latencyAverageMilliseconds: number | null;
                 latencyP50Milliseconds: number | null;
                 latencyP95Milliseconds: number | null;
@@ -1881,11 +1984,42 @@ export type GetMonitorResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -1893,9 +2027,6 @@ export type GetMonitorResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -1974,11 +2105,42 @@ export type GetMonitorResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -1986,9 +2148,6 @@ export type GetMonitorResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             generationSpeedLoss: {
@@ -2024,6 +2183,24 @@ export type GetMonitorResponses = {
                             invalid: number;
                         };
                     };
+                    mimicaiServiceLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayEmptyLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayPayloadLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
                     gatewayLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
@@ -2057,8 +2234,10 @@ export type GetMonitorResponses = {
                 success: number;
                 failed: number;
                 successRate: number;
-                baselineCount: number;
-                baselineP50Milliseconds: number | null;
+                gatewayProbeCount: number;
+                gatewayProbeSuccess: number;
+                mimicaiProbeCount: number;
+                mimicaiProbeSuccess: number;
                 latencyAverageMilliseconds: number | null;
                 generationSpeedAverage: number | null;
                 throughputSpeedAverage: number | null;
@@ -2097,11 +2276,42 @@ export type GetMonitorResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -2109,9 +2319,6 @@ export type GetMonitorResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -2190,11 +2397,42 @@ export type GetMonitorResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -2202,9 +2440,6 @@ export type GetMonitorResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             generationSpeedLoss: {
@@ -2240,6 +2475,24 @@ export type GetMonitorResponses = {
                             invalid: number;
                         };
                     };
+                    mimicaiServiceLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayEmptyLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayPayloadLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
                     gatewayLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
@@ -2273,7 +2526,7 @@ export type GetMonitorResponses = {
             monitorSamples: Array<{
                 id: string;
                 monitorId: string;
-                phase: 'baseline' | 'monitor';
+                phase: 'probe' | 'monitor';
                 trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
@@ -2284,6 +2537,8 @@ export type GetMonitorResponses = {
                 protocol: string;
                 model: string;
                 streaming: boolean;
+                comparisonGroupId: string | null;
+                probeEndpoint: 'gateway' | 'mimicai';
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
@@ -2297,10 +2552,13 @@ export type GetMonitorResponses = {
                 errorCode: string | null;
                 attribution: {
                     unitKey: string;
+                    comparisonGroupId: string | null;
                     plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMilliseconds: number | null;
+                    mimicaiServiceLatencyMilliseconds: number | null;
+                    gatewayEmptyLatencyMilliseconds: number | null;
+                    gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
@@ -2317,10 +2575,10 @@ export type GetMonitorResponses = {
                     [key: string]: unknown;
                 } | null;
             }>;
-            baselineSamples: Array<{
+            probeSamples: Array<{
                 id: string;
                 monitorId: string;
-                phase: 'baseline' | 'monitor';
+                phase: 'probe' | 'monitor';
                 trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
@@ -2331,6 +2589,8 @@ export type GetMonitorResponses = {
                 protocol: string;
                 model: string;
                 streaming: boolean;
+                comparisonGroupId: string | null;
+                probeEndpoint: 'gateway' | 'mimicai';
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
@@ -2344,10 +2604,13 @@ export type GetMonitorResponses = {
                 errorCode: string | null;
                 attribution: {
                     unitKey: string;
+                    comparisonGroupId: string | null;
                     plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMilliseconds: number | null;
+                    mimicaiServiceLatencyMilliseconds: number | null;
+                    gatewayEmptyLatencyMilliseconds: number | null;
+                    gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
@@ -2396,8 +2659,7 @@ export type CreateMonitorData = {
                 expectedLatencyJitter?: number;
                 expectedGenerationSpeed?: number;
                 expectedGenerationSpeedJitter?: number;
-                baselineRequests?: number;
-                probeRequestsPerBatch?: number;
+                startupComparisonGroupCount?: number;
             };
         };
         intervalMilliseconds?: number;
@@ -2473,8 +2735,7 @@ export type CreateMonitorResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;
@@ -2528,8 +2789,7 @@ export type UpdateMonitorData = {
                 expectedLatencyJitter?: number;
                 expectedGenerationSpeed?: number;
                 expectedGenerationSpeedJitter?: number;
-                baselineRequests?: number;
-                probeRequestsPerBatch?: number;
+                startupComparisonGroupCount?: number;
             };
         };
         intervalMilliseconds?: number;
@@ -2607,8 +2867,7 @@ export type UpdateMonitorResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;
@@ -3042,7 +3301,7 @@ export type QueryTestRunResponses = {
                 errorMessage: string | null;
                 requestCount: number;
                 formalRequestCount: number;
-                baselineRequestCount: number;
+                probeRequestCount: number;
                 warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
@@ -3074,11 +3333,42 @@ export type QueryTestRunResponses = {
                             formalSuccessful: number;
                             formalFailed: number;
                             formalUsable: number;
-                            baselineTotal: number;
-                            baselineSuccessful: number;
-                            baselineFailed: number;
-                            baselineUsable: number;
+                            comparisonTotal: number;
+                            comparisonComplete: number;
+                            gatewayProbeTotal: number;
+                            gatewayProbeSuccessful: number;
+                            gatewayProbeFailed: number;
+                            mimicaiProbeTotal: number;
+                            mimicaiProbeSuccessful: number;
+                            mimicaiProbeFailed: number;
                         };
+                        mimicaiServiceLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayEmptyLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayPayloadLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         gatewayLatency: {
                             estimateMilliseconds: number;
                             lowerMilliseconds: number | null;
@@ -3086,9 +3376,6 @@ export type QueryTestRunResponses = {
                             standardErrorMilliseconds: number | null;
                             confidenceLevel: 0.95;
                             sampleSize: number;
-                            baselineSampleSize: number;
-                            baselineMeanMilliseconds: number | null;
-                            baselineDispersionMilliseconds: number | null;
                             degreesOfFreedom: number | null;
                         } | null;
                         generationSpeedLoss: {
@@ -3188,6 +3475,7 @@ export type GetTestRunResponses = {
                 gatewayName: string;
                 gatewayEndpointId: string;
                 gatewayBaseUrl: string;
+                mimicaiBaseUrl: string;
                 protocol: string;
                 datasetRevisionId: string | null;
                 datasetName: string | null;
@@ -3217,8 +3505,7 @@ export type GetTestRunResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;
@@ -3248,9 +3535,6 @@ export type GetTestRunResponses = {
                 inputUnits: number;
                 outputUnits: number;
                 totalUnits: number;
-                baselineP50Milliseconds: number | null;
-                baselineP95Milliseconds: number | null;
-                baselineErrorRate: number | null;
                 latencyAverageMilliseconds: number | null;
                 latencyP50Milliseconds: number | null;
                 latencyP90Milliseconds: number | null;
@@ -3299,11 +3583,42 @@ export type GetTestRunResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -3311,9 +3626,6 @@ export type GetTestRunResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             speedLoss: {
@@ -3392,11 +3704,42 @@ export type GetTestRunResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -3404,9 +3747,6 @@ export type GetTestRunResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             generationSpeedLoss: {
@@ -3441,6 +3781,24 @@ export type GetTestRunResponses = {
                             degraded: number;
                             invalid: number;
                         };
+                    };
+                    mimicaiServiceLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayEmptyLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                    };
+                    gatewayPayloadLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p95Milliseconds: number | null;
                     };
                     gatewayLatency: {
                         sampleSize: number;
@@ -3489,13 +3847,27 @@ export type GetTestRunResponses = {
             createdTime: string;
             requestCount: number;
             formalRequestCount: number;
-            baselineRequestCount: number;
+            probeRequestCount: number;
             warmupRequestCount: number;
             requests: Array<{
                 id: string;
-                runId: string;
-                phase: 'baseline' | 'warmup' | 'formal';
+                phase: 'probe' | 'warmup' | 'formal';
                 sequence: number;
+                concurrency: number | null;
+                succeeded: boolean;
+                statusCode: number | null;
+                errorCode: string | null;
+                attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
+                comparisonGroupId: string | null;
+                probeEndpoint: 'gateway' | 'mimicai';
+                latencyMilliseconds: number | null;
+                mimicaiServiceLatencyMilliseconds: number | null;
+                gatewayEmptyLatencyMilliseconds: number | null;
+                gatewayPayloadLatencyMilliseconds: number | null;
+                gatewayLatencyMilliseconds: number | null;
+                generationSpeedLoss: number | null;
+                throughputSpeedLoss: number | null;
+                runId: string;
                 offsetMilliseconds: number;
                 startedTime: string;
                 finishedTime: string;
@@ -3506,22 +3878,20 @@ export type GetTestRunResponses = {
                 streaming: boolean;
                 requestBytes: number;
                 responseBytes: number;
-                statusCode: number | null;
-                succeeded: boolean;
-                latencyMilliseconds: number | null;
                 totalDurationMilliseconds: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
                 throughputSpeed: number | null;
-                concurrency: number | null;
-                errorCode: string | null;
                 attribution: {
                     unitKey: string;
+                    comparisonGroupId: string | null;
                     plannedLatencyMilliseconds: number | null;
                     plannedGenerationSpeed: number | null;
                     plannedThroughputSpeed: number | null;
-                    baselineMeanMilliseconds: number | null;
+                    mimicaiServiceLatencyMilliseconds: number | null;
+                    gatewayEmptyLatencyMilliseconds: number | null;
+                    gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
@@ -3543,6 +3913,215 @@ export type GetTestRunResponses = {
 };
 
 export type GetTestRunResponse = GetTestRunResponses[keyof GetTestRunResponses];
+
+export type QueryTestRunRequestData = {
+    body: {
+        /**
+         * 过滤条件
+         */
+        filter: {
+            keyword?: string;
+            phases?: Array<'probe' | 'warmup' | 'formal'>;
+            probeEndpoint?: 'gateway' | 'mimicai';
+            result?: 'succeeded' | 'failed';
+            attribution?: 'valid' | 'degraded' | 'invalid' | 'unavailable';
+            concurrency?: number;
+        };
+        /**
+         * 分页参数
+         */
+        paging: {
+            /**
+             * 每页数据量，最大100条
+             */
+            size: number;
+            /**
+             * 页面索引，从1开始
+             */
+            index: number;
+        };
+        /**
+         * 排序条件
+         */
+        sort?: Array<{
+            /**
+             * 排序字段
+             */
+            key: 'startedTime' | 'sequence' | 'concurrency' | 'latencyMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            /**
+             * 排序方向：ASC-升序，DESC-降序
+             */
+            order: 'ASC' | 'DESC';
+        }>;
+    };
+    path: {
+        runId: string;
+    };
+    query?: never;
+    url: '/test/run/request/query/{runId}';
+};
+
+export type QueryTestRunRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type QueryTestRunRequestError = QueryTestRunRequestErrors[keyof QueryTestRunRequestErrors];
+
+export type QueryTestRunRequestResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
+            list: Array<{
+                id: string;
+                phase: 'probe' | 'warmup' | 'formal';
+                sequence: number;
+                concurrency: number | null;
+                succeeded: boolean;
+                statusCode: number | null;
+                errorCode: string | null;
+                attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
+                comparisonGroupId: string | null;
+                probeEndpoint: 'gateway' | 'mimicai';
+                latencyMilliseconds: number | null;
+                mimicaiServiceLatencyMilliseconds: number | null;
+                gatewayEmptyLatencyMilliseconds: number | null;
+                gatewayPayloadLatencyMilliseconds: number | null;
+                gatewayLatencyMilliseconds: number | null;
+                generationSpeedLoss: number | null;
+                throughputSpeedLoss: number | null;
+            }>;
+        };
+    };
+};
+
+export type QueryTestRunRequestResponse = QueryTestRunRequestResponses[keyof QueryTestRunRequestResponses];
+
+export type GetTestRunRequestData = {
+    body?: never;
+    path: {
+        observationId: string;
+    };
+    query?: never;
+    url: '/test/run/request/get/{observationId}';
+};
+
+export type GetTestRunRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetTestRunRequestError = GetTestRunRequestErrors[keyof GetTestRunRequestErrors];
+
+export type GetTestRunRequestResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            phase: 'probe' | 'warmup' | 'formal';
+            sequence: number;
+            concurrency: number | null;
+            succeeded: boolean;
+            statusCode: number | null;
+            errorCode: string | null;
+            attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
+            comparisonGroupId: string | null;
+            probeEndpoint: 'gateway' | 'mimicai';
+            latencyMilliseconds: number | null;
+            mimicaiServiceLatencyMilliseconds: number | null;
+            gatewayEmptyLatencyMilliseconds: number | null;
+            gatewayPayloadLatencyMilliseconds: number | null;
+            gatewayLatencyMilliseconds: number | null;
+            generationSpeedLoss: number | null;
+            throughputSpeedLoss: number | null;
+            runId: string;
+            offsetMilliseconds: number;
+            startedTime: string;
+            finishedTime: string;
+            method: string;
+            path: string;
+            protocol: string | null;
+            model: string | null;
+            streaming: boolean;
+            requestBytes: number;
+            responseBytes: number;
+            totalDurationMilliseconds: number;
+            inputUnits: number | null;
+            outputUnits: number | null;
+            generationSpeed: number | null;
+            throughputSpeed: number | null;
+            attribution: {
+                unitKey: string;
+                comparisonGroupId: string | null;
+                plannedLatencyMilliseconds: number | null;
+                plannedGenerationSpeed: number | null;
+                plannedThroughputSpeed: number | null;
+                mimicaiServiceLatencyMilliseconds: number | null;
+                gatewayEmptyLatencyMilliseconds: number | null;
+                gatewayPayloadLatencyMilliseconds: number | null;
+                gatewayLatencyMilliseconds: number | null;
+                generationSpeedLoss: number | null;
+                throughputSpeedLoss: number | null;
+                planAssociationValid: boolean;
+                validity: 'valid' | 'degraded' | 'invalid';
+                readonly validityReasons: Array<{
+                    code: string;
+                    severity: 'warning' | 'error';
+                    message: string;
+                }>;
+                methodologyVersion: string;
+            } | null;
+            details: {
+                [key: string]: unknown;
+            } | null;
+        };
+    };
+};
+
+export type GetTestRunRequestResponse = GetTestRunRequestResponses[keyof GetTestRunRequestResponses];
 
 export type ExportTestRunData = {
     body: {
@@ -3643,6 +4222,7 @@ export type ListTestTaskResponses = {
                 builtIn: boolean;
                 mode: 'manual' | 'once' | 'cron';
                 cronExpression: string | null;
+                runTime: string | null;
                 enabled: boolean;
                 nextRunTime: string | null;
                 lastRun: {
@@ -3653,7 +4233,7 @@ export type ListTestTaskResponses = {
                     errorMessage: string | null;
                     requestCount: number;
                     formalRequestCount: number;
-                    baselineRequestCount: number;
+                    probeRequestCount: number;
                     warmupRequestCount: number;
                     conclusion: {
                         validity: 'valid' | 'degraded' | 'invalid';
@@ -3685,11 +4265,42 @@ export type ListTestTaskResponses = {
                                 formalSuccessful: number;
                                 formalFailed: number;
                                 formalUsable: number;
-                                baselineTotal: number;
-                                baselineSuccessful: number;
-                                baselineFailed: number;
-                                baselineUsable: number;
+                                comparisonTotal: number;
+                                comparisonComplete: number;
+                                gatewayProbeTotal: number;
+                                gatewayProbeSuccessful: number;
+                                gatewayProbeFailed: number;
+                                mimicaiProbeTotal: number;
+                                mimicaiProbeSuccessful: number;
+                                mimicaiProbeFailed: number;
                             };
+                            mimicaiServiceLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayEmptyLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayPayloadLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             gatewayLatency: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
@@ -3697,9 +4308,6 @@ export type ListTestTaskResponses = {
                                 standardErrorMilliseconds: number | null;
                                 confidenceLevel: 0.95;
                                 sampleSize: number;
-                                baselineSampleSize: number;
-                                baselineMeanMilliseconds: number | null;
-                                baselineDispersionMilliseconds: number | null;
                                 degreesOfFreedom: number | null;
                             } | null;
                             generationSpeedLoss: {
@@ -3767,8 +4375,7 @@ export type ListTestTaskResponses = {
                         expectedLatencyJitter: number;
                         expectedGenerationSpeed: number;
                         expectedGenerationSpeedJitter: number;
-                        baselineRequests: number;
-                        probeRequestsPerBatch: number;
+                        startupComparisonGroupCount: number;
                     };
                     gatewayEndpoint: {
                         id: string;
@@ -3823,8 +4430,7 @@ export type CreateTestTaskData = {
                 expectedLatencyJitter?: number;
                 expectedGenerationSpeed?: number;
                 expectedGenerationSpeedJitter?: number;
-                baselineRequests?: number;
-                probeRequestsPerBatch?: number;
+                startupComparisonGroupCount?: number;
             };
         };
         mode?: 'manual' | 'once' | 'cron';
@@ -3872,6 +4478,7 @@ export type CreateTestTaskResponses = {
             builtIn: boolean;
             mode: 'manual' | 'once' | 'cron';
             cronExpression: string | null;
+            runTime: string | null;
             enabled: boolean;
             nextRunTime: string | null;
             lastRun: {
@@ -3882,7 +4489,7 @@ export type CreateTestTaskResponses = {
                 errorMessage: string | null;
                 requestCount: number;
                 formalRequestCount: number;
-                baselineRequestCount: number;
+                probeRequestCount: number;
                 warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
@@ -3914,11 +4521,42 @@ export type CreateTestTaskResponses = {
                             formalSuccessful: number;
                             formalFailed: number;
                             formalUsable: number;
-                            baselineTotal: number;
-                            baselineSuccessful: number;
-                            baselineFailed: number;
-                            baselineUsable: number;
+                            comparisonTotal: number;
+                            comparisonComplete: number;
+                            gatewayProbeTotal: number;
+                            gatewayProbeSuccessful: number;
+                            gatewayProbeFailed: number;
+                            mimicaiProbeTotal: number;
+                            mimicaiProbeSuccessful: number;
+                            mimicaiProbeFailed: number;
                         };
+                        mimicaiServiceLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayEmptyLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayPayloadLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         gatewayLatency: {
                             estimateMilliseconds: number;
                             lowerMilliseconds: number | null;
@@ -3926,9 +4564,6 @@ export type CreateTestTaskResponses = {
                             standardErrorMilliseconds: number | null;
                             confidenceLevel: 0.95;
                             sampleSize: number;
-                            baselineSampleSize: number;
-                            baselineMeanMilliseconds: number | null;
-                            baselineDispersionMilliseconds: number | null;
                             degreesOfFreedom: number | null;
                         } | null;
                         generationSpeedLoss: {
@@ -3996,8 +4631,7 @@ export type CreateTestTaskResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;
@@ -4051,8 +4685,7 @@ export type UpdateTestTaskData = {
                 expectedLatencyJitter?: number;
                 expectedGenerationSpeed?: number;
                 expectedGenerationSpeedJitter?: number;
-                baselineRequests?: number;
-                probeRequestsPerBatch?: number;
+                startupComparisonGroupCount?: number;
             };
         };
         mode?: 'manual' | 'once' | 'cron';
@@ -4102,6 +4735,7 @@ export type UpdateTestTaskResponses = {
             builtIn: boolean;
             mode: 'manual' | 'once' | 'cron';
             cronExpression: string | null;
+            runTime: string | null;
             enabled: boolean;
             nextRunTime: string | null;
             lastRun: {
@@ -4112,7 +4746,7 @@ export type UpdateTestTaskResponses = {
                 errorMessage: string | null;
                 requestCount: number;
                 formalRequestCount: number;
-                baselineRequestCount: number;
+                probeRequestCount: number;
                 warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
@@ -4144,11 +4778,42 @@ export type UpdateTestTaskResponses = {
                             formalSuccessful: number;
                             formalFailed: number;
                             formalUsable: number;
-                            baselineTotal: number;
-                            baselineSuccessful: number;
-                            baselineFailed: number;
-                            baselineUsable: number;
+                            comparisonTotal: number;
+                            comparisonComplete: number;
+                            gatewayProbeTotal: number;
+                            gatewayProbeSuccessful: number;
+                            gatewayProbeFailed: number;
+                            mimicaiProbeTotal: number;
+                            mimicaiProbeSuccessful: number;
+                            mimicaiProbeFailed: number;
                         };
+                        mimicaiServiceLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayEmptyLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayPayloadLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         gatewayLatency: {
                             estimateMilliseconds: number;
                             lowerMilliseconds: number | null;
@@ -4156,9 +4821,6 @@ export type UpdateTestTaskResponses = {
                             standardErrorMilliseconds: number | null;
                             confidenceLevel: 0.95;
                             sampleSize: number;
-                            baselineSampleSize: number;
-                            baselineMeanMilliseconds: number | null;
-                            baselineDispersionMilliseconds: number | null;
                             degreesOfFreedom: number | null;
                         } | null;
                         generationSpeedLoss: {
@@ -4226,8 +4888,7 @@ export type UpdateTestTaskResponses = {
                     expectedLatencyJitter: number;
                     expectedGenerationSpeed: number;
                     expectedGenerationSpeedJitter: number;
-                    baselineRequests: number;
-                    probeRequestsPerBatch: number;
+                    startupComparisonGroupCount: number;
                 };
                 gatewayEndpoint: {
                     id: string;

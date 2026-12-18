@@ -2,14 +2,14 @@ import { UserError } from '@errors'
 
 import { anthropicMessagesAdapter } from './definitions/anthropic-messages'
 import { googleGeminiAdapter } from './definitions/google-gemini'
-import { openaiChatAdapter } from './definitions/openai-chat'
+import { openaiChatCompletionsAdapter } from './definitions/openai-chat-completions'
 import { openaiResponsesAdapter } from './definitions/openai-responses'
 import { normalizePathname } from './shared'
 import type {
-  BaselineInput,
-  BaselineRequest,
-  BaselineRequestInput,
-  BaselineResponse,
+  EmptyTaskInput,
+  EmptyTaskRequest,
+  EmptyTaskRequestInput,
+  EmptyTaskResponse,
   ProtocolAdapter,
   ProtocolHeaderInput,
   ProtocolPathInput,
@@ -26,8 +26,8 @@ import type {
 import { ProtocolDescriptorSchema } from './types'
 
 export {
-  BASELINE_HEADER,
-  isBaselineProbe,
+  EMPTY_TASK_HEADER,
+  isEmptyTaskProbe,
   isSyntheticRequest,
   MIMICAI_GENERATION_SPEED_HEADER,
   MIMICAI_GENERATION_SPEED_JITTER_HEADER,
@@ -39,10 +39,10 @@ export {
   SYNTHETIC_OUTPUT_TEXT,
 } from './shared'
 export type {
-  BaselineInput,
-  BaselineRequest,
-  BaselineRequestInput,
-  BaselineResponse,
+  EmptyTaskInput,
+  EmptyTaskRequest,
+  EmptyTaskRequestInput,
+  EmptyTaskResponse,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolHeaderInput,
@@ -70,7 +70,7 @@ export {
  * 除此之外不需要新增配置表、协议参数列或跨模块供应商分支。
  */
 const BUILTIN_ADAPTERS: readonly ProtocolAdapter[] = [
-  openaiChatAdapter,
+  openaiChatCompletionsAdapter,
   openaiResponsesAdapter,
   anthropicMessagesAdapter,
   googleGeminiAdapter,
@@ -141,12 +141,12 @@ export function parseProtocolResponse(protocolId: string, input: ProtocolRespons
   return requireProtocolAdapter(protocolId).parseResponse(input)
 }
 
-export function buildBaselineRequest(protocolId: string, input: BaselineRequestInput): BaselineRequest {
-  return requireProtocolAdapter(protocolId).buildBaselineRequest(input)
+export function buildEmptyTaskRequest(protocolId: string, input: EmptyTaskRequestInput): EmptyTaskRequest {
+  return requireProtocolAdapter(protocolId).buildEmptyTaskRequest(input)
 }
 
-export function buildBaselineResponse(protocolId: string, input: BaselineInput): BaselineResponse {
-  return requireProtocolAdapter(protocolId).buildBaselineResponse(input)
+export function buildEmptyTaskResponse(protocolId: string, input: EmptyTaskInput): EmptyTaskResponse {
+  return requireProtocolAdapter(protocolId).buildEmptyTaskResponse(input)
 }
 
 export function buildSyntheticResponse(protocolId: string, input: SyntheticResponseInput): SyntheticResponse {

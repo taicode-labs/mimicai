@@ -8,7 +8,7 @@ import { experimentUnitKey } from '@modules/measurement'
 import type {
   ObservationPhase as PrismaObservationPhase,
   ObservationSource as PrismaObservationSource,
-  Prisma,
+  Prisma as PrismaTypes,
 } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
@@ -31,6 +31,16 @@ export interface PersistObservationInput {
   readonly scheduledTime?: Date | null
   readonly offsetMilliseconds?: number | null
   readonly metadata?: Record<string, unknown>
+  readonly comparisonGroup?: PersistComparisonGroupInput
+}
+
+export interface PersistComparisonGroupInput {
+  readonly id: string
+  readonly purpose: 'startup' | 'measurement'
+  readonly sequence: number
+  readonly batchId: string
+  readonly startedTime: Date
+  readonly scheduledTime?: Date | null
 }
 
 export interface PersistedObservation {
@@ -66,7 +76,7 @@ export function observationScopeKey(input: Pick<
   return `${owner}:${input.phase}:${input.sequence}`
 }
 
-function observationCreateData(record: ObservationWriteRecord, unitId: string | null): Prisma.ObservationCreateManyInput {
+function observationCreateData(record: ObservationWriteRecord, unitId: string | null): PrismaTypes.ObservationCreateManyInput {
   const input = record.input
   ownerIdOf(input)
   const result = input.result
@@ -81,6 +91,7 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         runId: input.runId ?? null,
         unitId,
         monitorId: input.monitorId ?? null,
+        comparisonGroupId: input.comparisonGroup?.id ?? null,
         sequence: input.sequence,
         scheduledTime: input.scheduledTime ?? null,
         batchId: context.batchId,
@@ -101,8 +112,13 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         succeeded: result.succeeded,
+        probeEndpoint: result.probeEndpoint === 'gateway'
+          ? 'TargetGateway'
+          : result.probeEndpoint === 'mimicai'
+            ? 'MimicaiService'
+            : null,
         errorCode: result.errorCode,
-        metadata: metadata as Prisma.InputJsonValue | undefined,
+        metadata: metadata as PrismaTypes.InputJsonValue | undefined,
   }
 }
 
@@ -114,10 +130,37 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
   for (const record of records) ownerIdOf(record.input)
 
   return db.$transaction(async (tx) => {
+    const comparisonGroups = new Map<string, PrismaTypes.ComparisonGroupCreateManyInput>()
+    for (const record of records) {
+      const input = record.input
+      if (input.comparisonGroup === undefined) continue
+      ownerIdOf(input)
+      const group = input.comparisonGroup
+      comparisonGroups.set(group.id, {
+        id: group.id,
+        runId: input.runId ?? null,
+        monitorId: input.monitorId ?? null,
+        purpose: group.purpose === 'startup' ? 'Startup' : 'Measurement',
+        batchId: group.batchId,
+        sequence: group.sequence,
+        startedTime: group.startedTime,
+        scheduledTime: group.scheduledTime ?? null,
+      })
+    }
+    if (comparisonGroups.size > 0) {
+      await tx.comparisonGroup.createMany({
+        data: [...comparisonGroups.values()],
+        skipDuplicates: true,
+      })
+    }
+
     const unitIds = new Map<string, string>()
     for (const record of records) {
       const input = record.input
-      if (input.runId === undefined) continue
+      const belongsToMeasurementUnit = input.phase === 'Probe'
+        ? input.comparisonGroup?.purpose === 'measurement'
+        : true
+      if (input.runId === undefined || !belongsToMeasurementUnit) continue
       const context = input.result.context
       const key = `${input.runId}:${experimentUnitKey(context)}`
       if (unitIds.has(key)) continue
@@ -149,7 +192,10 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
 
     const observationData = records.map((record) => {
       const input = record.input
-      const unitId = input.runId === undefined
+      const belongsToMeasurementUnit = input.phase === 'Probe'
+        ? input.comparisonGroup?.purpose === 'measurement'
+        : true
+      const unitId = input.runId === undefined || !belongsToMeasurementUnit
         ? null
         : unitIds.get(`${input.runId}:${experimentUnitKey(input.result.context)}`) ?? null
       return observationCreateData(record, unitId)
@@ -178,11 +224,11 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const byScope = new Map(stored.map((row) => [row.scopeKey, row]))
     const byRequest = new Map(stored.map((row) => [row.requestId, row]))
 
-    const timingData: Prisma.ObservationTimingCreateManyInput[] = []
-    const usageData: Prisma.ObservationUsageCreateManyInput[] = []
-    const planData: Prisma.ObservationPlanCreateManyInput[] = []
-    const issueData: Prisma.ObservationIssueCreateManyInput[] = []
-    const eventData: Prisma.ObservationEventCreateManyInput[] = []
+    const timingData: PrismaTypes.ObservationTimingCreateManyInput[] = []
+    const usageData: PrismaTypes.ObservationUsageCreateManyInput[] = []
+    const planData: PrismaTypes.ObservationPlanCreateManyInput[] = []
+    const issueData: PrismaTypes.ObservationIssueCreateManyInput[] = []
+    const eventData: PrismaTypes.ObservationEventCreateManyInput[] = []
     const observations: PersistedObservation[] = []
     for (const record of records) {
       const scopeKey = observationScopeKey(record.input)

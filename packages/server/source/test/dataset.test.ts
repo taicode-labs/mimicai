@@ -67,18 +67,18 @@ describe('dataset management', () => {
     }>()
     expect(body.data.total).toBe(body.data.list.length)
     expect(body.data.list).toHaveLength(32)
-    expect(body.data.list.map((item) => item.name)).toContain('openai-chat-demo')
+    expect(body.data.list.map((item) => item.name)).toContain('openai-chat-completions-demo')
     expect(body.data.list.map((item) => item.name)).toEqual(expect.arrayContaining([
       'openai-responses-demo',
       'anthropic-messages-demo',
       'google-gemini-demo',
-      'openai-chat-tiny',
-      'openai-chat-prompt-32k',
-      'openai-chat-output-1k',
-      'openai-chat-balanced',
-      'openai-chat-heavy',
-      'openai-chat-agent-cache',
-      'openai-chat-agent-heavy',
+      'openai-chat-completions-tiny',
+      'openai-chat-completions-prompt-32k',
+      'openai-chat-completions-output-1k',
+      'openai-chat-completions-balanced',
+      'openai-chat-completions-heavy',
+      'openai-chat-completions-agent-cache',
+      'openai-chat-completions-agent-heavy',
       'openai-responses-heavy',
       'openai-responses-agent-cache',
       'openai-responses-agent-heavy',
@@ -95,7 +95,7 @@ describe('dataset management', () => {
       total: 4,
     })
     expect(protocols.json<{ data: { list: Array<{ id: string }> } }>().data.list.map((item) => item.id)).toEqual([
-      'openai-chat',
+      'openai-chat-completions',
       'openai-responses',
       'anthropic-messages',
       'google-gemini',
@@ -124,7 +124,7 @@ describe('dataset management', () => {
       streamingLoadShape?.responseModes.streaming,
     )
 
-    for (const protocol of ['openai-chat', 'openai-responses', 'anthropic-messages', 'google-gemini']) {
+    for (const protocol of ['openai-chat-completions', 'openai-responses', 'anthropic-messages', 'google-gemini']) {
       const tiny = body.data.list.find((item) => item.name === `${protocol}-tiny`)
       const prompt = body.data.list.find((item) => item.name === `${protocol}-prompt-32k`)
       const output = body.data.list.find((item) => item.name === `${protocol}-output-1k`)
@@ -148,7 +148,7 @@ describe('dataset management', () => {
   it('keeps bundled entries when the official catalog reuses a version with different content', async () => {
     const install = await testApp.app.inject({
       method: 'POST',
-      url: '/dataset/install/openai-chat-demo',
+      url: '/dataset/install/openai-chat-completions-demo',
       payload: { replace: true },
     })
     expect(install.statusCode).toBe(200)
@@ -189,7 +189,7 @@ describe('dataset management', () => {
       expect(datasets.every((dataset) => dataset.loadShape !== null)).toBe(true)
       expect(datasets.every((dataset) => dataset.source === 'builtin')).toBe(true)
       expect(datasets.every((dataset) => dataset.sha256 !== '0'.repeat(64))).toBe(true)
-      expect(datasets.find((dataset) => dataset.name === 'openai-chat-demo')).toMatchObject({
+      expect(datasets.find((dataset) => dataset.name === 'openai-chat-completions-demo')).toMatchObject({
         installed: true,
         updateAvailable: false,
       })
@@ -204,7 +204,7 @@ describe('dataset management', () => {
   })
 
   it('installs every protocol dataset and preserves version plus checksum', async () => {
-    for (const id of ['openai-chat-demo', 'openai-responses-demo', 'anthropic-messages-demo', 'google-gemini-demo']) {
+    for (const id of ['openai-chat-completions-demo', 'openai-responses-demo', 'anthropic-messages-demo', 'google-gemini-demo']) {
       const install = await testApp.app.inject({
         method: 'POST',
         url: `/dataset/install/${id}`,
@@ -395,7 +395,7 @@ describe('dataset management', () => {
           url,
           payload: {
             ...(url === '/dataset/upload' ? { name: prefix } : { datasetName: prefix }),
-            protocol: 'openai-chat',
+            protocol: 'openai-chat-completions',
             entries,
           },
         })
@@ -430,7 +430,7 @@ describe('dataset management', () => {
       url: '/dataset/revision/import',
       payload: {
         datasetName: 'entry-detail-api',
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         replace: true,
         entries: [{
           request: {
@@ -477,7 +477,7 @@ describe('dataset management', () => {
       datasetRevisionId,
       datasetName: 'entry-detail-api',
       datasetVersion: '1.0.0',
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       usage: { inputUnits: 3, outputUnits: 5, totalUnits: 8 },
     })
     expect(data.entry).toBeUndefined()
@@ -487,7 +487,7 @@ describe('dataset management', () => {
     const payload = (version: string, content: string) => ({
       datasetName: 'versioned-chat',
       description: `version ${version}`,
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       version,
       entries: [{
         request: {
@@ -539,7 +539,7 @@ describe('dataset management', () => {
     expect(conflicting.json<{ status: string }>().status).toBe('DATASET_REVISION_CONFLICT')
 
     const endpoint = await testApp.stores.database.gatewayEndpoint.findFirstOrThrow({
-      where: { gatewayId: 'system-mimicai', protocol: 'openai-chat' },
+      where: { gatewayId: 'system-mimicai', protocol: 'openai-chat-completions' },
     })
     const task = await testApp.app.inject({
       method: 'POST',

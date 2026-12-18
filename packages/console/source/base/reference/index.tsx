@@ -177,8 +177,7 @@ interface RequestDefinitionReferenceProps {
   readonly datasetRevisionName: string | null
   readonly timingPresetName?: string | null
   readonly loadLabel?: string
-  readonly baselineRequests?: number
-  readonly probeRequestsPerBatch?: number
+  readonly startupComparisonGroupCount?: number
   readonly warmupRequests?: number
 }
 
@@ -196,8 +195,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
     datasetRevision: props.datasetRevisionName,
     timingPreset: props.timingPresetName,
     load: props.loadLabel,
-    baselineRequests: props.baselineRequests,
-    probeRequestsPerBatch: props.probeRequestsPerBatch,
+    startupComparisonGroupCount: props.startupComparisonGroupCount,
     warmupRequests: props.warmupRequests,
   }, null, 2)
 
@@ -239,12 +237,9 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
           ...(props.loadLabel === undefined
             ? []
             : [{ label: '执行负载', value: props.loadLabel }]),
-          ...(props.baselineRequests === undefined
+          ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动基线', value: `${props.baselineRequests} 次` }]),
-          ...(props.probeRequestsPerBatch === undefined
-            ? []
-            : [{ label: '每批穿插', value: `${props.probeRequestsPerBatch} 次` }]),
+            : [{ label: '启动对照组', value: `${props.startupComparisonGroupCount} 组` }]),
           ...(props.warmupRequests === undefined
             ? []
             : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
@@ -382,8 +377,7 @@ interface ExperimentReferenceProps {
   readonly concurrency: number
   readonly requestsPerStage: number
   readonly turbo?: boolean
-  readonly baselineRequests?: number
-  readonly probeRequestsPerBatch?: number
+  readonly startupComparisonGroupCount?: number
   readonly warmupRequests?: number
 }
 
@@ -401,8 +395,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
     stream: props.streaming,
     prompt: props.prompt,
     datasetRevision: props.datasetRevisionName,
-    baselineRequests: props.baselineRequests,
-    probeRequestsPerBatch: props.probeRequestsPerBatch,
+    startupComparisonGroupCount: props.startupComparisonGroupCount,
     warmupRequests: props.warmupRequests,
   }, null, 2)
 
@@ -439,12 +432,9 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
           ...(props.warmupRequests === undefined
             ? []
             : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
-          ...(props.baselineRequests === undefined
+          ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动基线', value: `${props.baselineRequests} 次` }]),
-          ...(props.probeRequestsPerBatch === undefined
-            ? []
-            : [{ label: '每批穿插', value: `${props.probeRequestsPerBatch} 次` }]),
+            : [{ label: '启动对照组', value: `${props.startupComparisonGroupCount} 组` }]),
         ],
         content: (
           <div>

@@ -21,13 +21,32 @@ interface MonitorDetailResponse {
       success: number
       failed: number
       successRate: number
-      baselineCount: number
-      baselineSuccess: number
-      baselineP50Milliseconds: number | null
+      gatewayProbeCount: number
+      gatewayProbeSuccess: number
+      mimicaiProbeCount: number
+      mimicaiProbeSuccess: number
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
         methodologyVersion: string | null
+        mimicaiServiceLatency: {
+          sampleSize: number
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
+        }
+        gatewayEmptyLatency: {
+          sampleSize: number
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
+        }
+        gatewayPayloadLatency: {
+          sampleSize: number
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
+        }
         gatewayLatency: {
           sampleSize: number
           averageMilliseconds: number | null
@@ -59,13 +78,29 @@ interface MonitorDetailResponse {
             counts: {
               formalTotal: number
               formalSuccessful: number
-              baselineUsable: number
+              formalUsable: number
+              comparisonTotal: number
+              comparisonComplete: number
+              gatewayProbeTotal: number
+              gatewayProbeSuccessful: number
+              mimicaiProbeTotal: number
+              mimicaiProbeSuccessful: number
             }
+            mimicaiServiceLatency: {
+              estimateMilliseconds: number
+              sampleSize: number
+            } | null
+            gatewayEmptyLatency: {
+              estimateMilliseconds: number
+              sampleSize: number
+            } | null
+            gatewayPayloadLatency: {
+              estimateMilliseconds: number
+              sampleSize: number
+            } | null
             gatewayLatency: {
               estimateMilliseconds: number
-              baselineMeanMilliseconds: number | null
               sampleSize: number
-              baselineSampleSize: number
             } | null
             speedLoss: {
               generation: { estimate: number } | null
@@ -77,7 +112,6 @@ interface MonitorDetailResponse {
     }
     buckets: Array<{
       total: number
-      baselineP50Milliseconds: number | null
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         gatewayLatency: {
@@ -95,18 +129,26 @@ interface MonitorDetailResponse {
       latencyMilliseconds: number | null
       totalDurationMilliseconds: number
       attribution: {
+        mimicaiServiceLatencyMilliseconds: number | null
+        gatewayEmptyLatencyMilliseconds: number | null
+        gatewayPayloadLatencyMilliseconds: number | null
         gatewayLatencyMilliseconds: number | null
         validity: 'valid' | 'degraded' | 'invalid'
       } | null
       outputUnits: number | null
       details: Record<string, unknown> | null
     }>
-    baselineSamples: Array<{ phase: 'baseline'; sequence: number }>
+    probeSamples: Array<{
+      phase: 'probe'
+      sequence: number
+      comparisonGroupId: string | null
+      probeEndpoint: 'gateway' | 'mimicai' | null
+    }>
   }
 }
 
 interface TargetRequest {
-  readonly baseline: boolean
+  readonly emptyTask: boolean
   readonly url: string
   readonly body: string
 }
@@ -135,14 +177,14 @@ function startTargetServer(upstreamUrl: string): Promise<{
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(Buffer.from(chunk))
     const rawBody = Buffer.concat(chunks)
-    const baseline = request.headers['x-mimicai-baseline'] === '1'
+    const emptyTask = request.headers['x-mimicai-empty-task'] === '1'
     requests.push({
-      baseline,
+      emptyTask,
       url: request.url ?? '',
       body: rawBody.toString('utf8'),
     })
 
-    if (baseline) {
+    if (emptyTask) {
       const upstream = await forwardToUpstream(request, rawBody)
       response.writeHead(upstream.status, Object.fromEntries(upstream.headers.entries()))
       response.end(Buffer.from(await upstream.arrayBuffer()))
@@ -200,6 +242,8 @@ interface SampleInput {
   monitorId: string
   sequence: number
   startedTime: Date
+  comparisonGroupId?: string | null
+  probeEndpoint?: 'TargetGateway' | 'MimicaiService' | null
   succeeded?: boolean
   latencyMilliseconds?: number | null
   totalDurationMilliseconds?: number
@@ -214,8 +258,7 @@ interface MonitorSpecificationOptions {
   timingPresetId?: string
   expectedLatencyMilliseconds?: number
   expectedGenerationSpeed?: number
-  baselineRequests?: number
-  probeRequestsPerBatch?: number
+  startupComparisonGroupCount?: number
 }
 
 function monitorCreatePayload(name: string, gatewayEndpointId: string, options: MonitorSpecificationOptions = {}): Record<string, unknown> {
@@ -240,12 +283,9 @@ function monitorCreatePayload(name: string, gatewayEndpointId: string, options: 
         ...(options.expectedGenerationSpeed === undefined
           ? {}
           : { expectedGenerationSpeed: options.expectedGenerationSpeed }),
-        ...(options.baselineRequests === undefined
+        ...(options.startupComparisonGroupCount === undefined
           ? {}
-          : { baselineRequests: options.baselineRequests }),
-        ...(options.probeRequestsPerBatch === undefined
-          ? {}
-          : { probeRequestsPerBatch: options.probeRequestsPerBatch }),
+          : { startupComparisonGroupCount: options.startupComparisonGroupCount }),
       },
     },
   }
@@ -258,7 +298,7 @@ function observationContext(input: SampleInput) {
     stage: 'monitor',
     concurrency: 1,
     connectionMode: 'shared-agent',
-    protocol: 'openai-chat',
+    protocol: 'openai-chat-completions',
     method: 'POST',
     path: '/v1/chat/completions',
     streaming: true,
@@ -267,7 +307,7 @@ function observationContext(input: SampleInput) {
 }
 
 const monitoredPlan = {
-  protocol: 'openai-chat',
+  protocol: 'openai-chat-completions',
   streaming: true,
   associationValid: true,
   timing: {
@@ -280,7 +320,7 @@ const monitoredPlan = {
   },
 } as const
 
-function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): ReturnType<typeof observationFixture> {
+function commonSampleData(input: SampleInput, phase: 'Probe' | 'Monitor'): ReturnType<typeof observationFixture> {
   const succeeded = input.succeeded ?? true
   const totalDurationMilliseconds = input.totalDurationMilliseconds ?? input.latencyMilliseconds ?? 100
   const context = observationContext(input)
@@ -291,6 +331,8 @@ function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Re
     phase,
     trigger: input.trigger ?? 'manual',
     monitorId: input.monitorId,
+    comparisonGroupId: input.comparisonGroupId ?? null,
+    probeEndpoint: input.probeEndpoint ?? null,
     sequence: input.sequence,
     scheduledTime: input.startedTime,
     context,
@@ -305,12 +347,6 @@ function commonSampleData(input: SampleInput, phase: 'Baseline' | 'Monitor'): Re
     errorCode: input.errorCode ?? (succeeded ? null : 'HTTP_500'),
     plan: phase === 'Monitor' ? monitoredPlan : null,
   })
-}
-
-function baselineSampleData(
-  input: SampleInput,
-): ReturnType<typeof observationFixture> {
-  return commonSampleData(input, 'Baseline')
 }
 
 function testSampleData(
@@ -333,6 +369,82 @@ function testSampleData(
   }
 }
 
+function gatewayProbeSampleData(
+  input: SampleInput,
+): ReturnType<typeof observationFixture> {
+  return commonSampleData({ ...input, probeEndpoint: 'TargetGateway' }, 'Probe')
+}
+
+function mimicaiProbeSampleData(
+  input: SampleInput,
+): ReturnType<typeof observationFixture> {
+  return commonSampleData({ ...input, probeEndpoint: 'MimicaiService' }, 'Probe')
+}
+
+interface SeedMeasurementGroupInput {
+  readonly monitorId: string
+  readonly sequence: number
+  readonly startedTime: Date
+  readonly formalLatencyMilliseconds: number
+  readonly formalSucceeded?: boolean
+  readonly gatewayProbeMilliseconds: number
+  readonly mimicaiProbeMilliseconds: number
+  readonly gatewayProbeSucceeded?: boolean
+  readonly mimicaiProbeSucceeded?: boolean
+  readonly trigger?: 'manual' | 'schedule'
+  readonly probeSequenceBase: number
+}
+
+async function seedMeasurementGroup(app: Awaited<ReturnType<typeof createTestApp>>, input: SeedMeasurementGroupInput): Promise<void> {
+  const comparisonGroupId = `monitor-group:${input.monitorId}:${input.sequence}`
+  await app.stores.database.comparisonGroup.create({
+    data: {
+      id: comparisonGroupId,
+      monitorId: input.monitorId,
+      purpose: 'Measurement',
+      batchId: `monitor-batch-${input.sequence}`,
+      sequence: input.sequence,
+      startedTime: input.startedTime,
+    },
+  })
+  const formalSucceeded = input.formalSucceeded ?? true
+  await createObservationFixtures(app.stores.database, [
+    testSampleData({
+      monitorId: input.monitorId,
+      sequence: input.sequence,
+      startedTime: input.startedTime,
+      comparisonGroupId,
+      trigger: input.trigger,
+      succeeded: formalSucceeded,
+      latencyMilliseconds: input.formalLatencyMilliseconds,
+      totalDurationMilliseconds: 525,
+      errorCode: formalSucceeded ? null : 'HTTP_502',
+    }),
+    gatewayProbeSampleData({
+      monitorId: input.monitorId,
+      sequence: input.probeSequenceBase,
+      startedTime: input.startedTime,
+      comparisonGroupId,
+      trigger: input.trigger,
+      succeeded: input.gatewayProbeSucceeded ?? true,
+      latencyMilliseconds: input.gatewayProbeMilliseconds,
+      totalDurationMilliseconds: input.gatewayProbeMilliseconds,
+      errorCode: input.gatewayProbeSucceeded === false ? 'HTTP_502' : null,
+    }),
+    mimicaiProbeSampleData({
+      monitorId: input.monitorId,
+      sequence: input.probeSequenceBase + 1,
+      startedTime: input.startedTime,
+      comparisonGroupId,
+      trigger: input.trigger,
+      succeeded: input.mimicaiProbeSucceeded ?? true,
+      latencyMilliseconds: input.mimicaiProbeMilliseconds,
+      totalDurationMilliseconds: input.mimicaiProbeMilliseconds,
+      errorCode: input.mimicaiProbeSucceeded === false ? 'HTTP_502' : null,
+    }),
+  ])
+}
+
 describe('realtime gateway monitors', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let upstreamUrl = ''
@@ -351,8 +463,9 @@ describe('realtime gateway monitors', () => {
       payload: {
         name,
         apiKey: 'sk-monitor-secret',
+        mimicaiBaseUrl: upstreamUrl,
         endpoints: [
-          { protocol: 'openai-chat', baseUrl: url },
+          { protocol: 'openai-chat-completions', baseUrl: url },
           { protocol: 'anthropic-messages', baseUrl: url },
         ],
       },
@@ -384,7 +497,7 @@ describe('realtime gateway monitors', () => {
     target.requests.length = 0
     const gateway = await createGateway(target.url)
     gatewayId = gateway.gatewayId
-    openaiEndpointId = gateway.endpointIds['openai-chat'] ?? ''
+    openaiEndpointId = gateway.endpointIds['openai-chat-completions'] ?? ''
     anthropicEndpointId = gateway.endpointIds['anthropic-messages'] ?? ''
   })
 
@@ -397,7 +510,7 @@ describe('realtime gateway monitors', () => {
   it('validates monitor configuration and protects referenced gateways', async () => {
     const [revision, timingPreset] = await Promise.all([
       testApp.stores.database.datasetRevision.findFirstOrThrow({
-        where: { dataset: { name: 'openai-chat-agent-cache' } },
+        where: { dataset: { name: 'openai-chat-completions-agent-cache' } },
         orderBy: { revisionNumber: 'desc' },
       }),
       testApp.stores.database.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
@@ -409,7 +522,7 @@ describe('realtime gateway monitors', () => {
         ...monitorCreatePayload('核心网关实时监控', openaiEndpointId, {
           datasetRevisionId: revision.id,
           timingPresetId: timingPreset.id,
-          baselineRequests: 1,
+          startupComparisonGroupCount: 1,
         }),
         description: '最近七天持续观测',
         intervalMilliseconds: 60_000,
@@ -428,7 +541,7 @@ describe('realtime gateway monitors', () => {
     }>().data
     expect(monitor).toMatchObject({
       experimentSpecification: {
-        gatewayEndpoint: { protocol: 'openai-chat' },
+        gatewayEndpoint: { protocol: 'openai-chat-completions' },
         resolvedPath: '/v1/chat/completions',
       },
     })
@@ -518,55 +631,51 @@ describe('realtime gateway monitors', () => {
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const now = Date.now()
     await Promise.all([
-      createObservationFixtures(
-        testApp.stores.database,
-        [10, 11, 12].map((latencyMilliseconds, sequence) => baselineSampleData({
+      seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence: 0,
+        probeSequenceBase: 0,
+        startedTime: new Date(now - 30_000),
+        formalLatencyMilliseconds: 60,
+        gatewayProbeMilliseconds: 15,
+        mimicaiProbeMilliseconds: 10,
+      }),
+      seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence: 1,
+        probeSequenceBase: 2,
+        startedTime: new Date(now - 25_000),
+        formalLatencyMilliseconds: 61,
+        gatewayProbeMilliseconds: 16,
+        mimicaiProbeMilliseconds: 11,
+      }),
+      seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence: 2,
+        probeSequenceBase: 4,
+        startedTime: new Date(now - 20_000),
+        formalLatencyMilliseconds: 62,
+        gatewayProbeMilliseconds: 17,
+        mimicaiProbeMilliseconds: 12,
+      }),
+      seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence: 3,
+        probeSequenceBase: 6,
+        startedTime: new Date(now - 20_000),
+        formalLatencyMilliseconds: 90,
+        formalSucceeded: false,
+        gatewayProbeMilliseconds: 15,
+        mimicaiProbeMilliseconds: 10,
+      }),
+      createObservationFixtures(testApp.stores.database, [
+        testSampleData({
           monitorId,
-          sequence,
-          startedTime: new Date(now - 50_000 + sequence * 1_000),
-          latencyMilliseconds,
-        })),
-      ),
-      createObservationFixtures(
-        testApp.stores.database,
-        [
-          testSampleData({
-            monitorId,
-            sequence: 0,
-            startedTime: new Date(now - 30_000),
-            latencyMilliseconds: 60,
-            totalDurationMilliseconds: 525,
-          }),
-          testSampleData({
-            monitorId,
-            sequence: 1,
-            startedTime: new Date(now - 25_000),
-            latencyMilliseconds: 61,
-            totalDurationMilliseconds: 525,
-          }),
-          testSampleData({
-            monitorId,
-            sequence: 2,
-            startedTime: new Date(now - 20_000),
-            latencyMilliseconds: 62,
-            totalDurationMilliseconds: 525,
-          }),
-          testSampleData({
-            monitorId,
-            sequence: 3,
-            startedTime: new Date(now - 20_000),
-            succeeded: false,
-            latencyMilliseconds: 90,
-            errorCode: 'HTTP_502',
-          }),
-          testSampleData({
-            monitorId,
-            sequence: 4,
-            startedTime: new Date(now - 10 * 86_400_000),
-            latencyMilliseconds: 999,
-          }),
-        ],
-      ),
+          sequence: 4,
+          startedTime: new Date(now - 10 * 86_400_000),
+          latencyMilliseconds: 999,
+        }),
+      ]),
     ])
 
     const response = await testApp.app.inject({
@@ -581,38 +690,68 @@ describe('realtime gateway monitors', () => {
       success: 3,
       failed: 1,
       successRate: 0.75,
-      baselineCount: 3,
-      baselineSuccess: 3,
-      baselineP50Milliseconds: 11,
+      gatewayProbeCount: 4,
+      gatewayProbeSuccess: 4,
+      mimicaiProbeCount: 4,
+      mimicaiProbeSuccess: 4,
     })
     expect(detail.summary.attribution.units).toHaveLength(1)
     expect(detail.summary.attribution.units[0]?.result).toMatchObject({
-      validity: 'valid',
+      validity: 'degraded',
       counts: {
         formalTotal: 4,
         formalSuccessful: 3,
-        baselineUsable: 3,
+        formalUsable: 3,
+        comparisonTotal: 4,
+        comparisonComplete: 3,
+        gatewayProbeTotal: 4,
+        gatewayProbeSuccessful: 4,
+        mimicaiProbeTotal: 4,
+        mimicaiProbeSuccessful: 4,
+      },
+      mimicaiServiceLatency: {
+        estimateMilliseconds: 11,
+        sampleSize: 3,
+      },
+      gatewayEmptyLatency: {
+        estimateMilliseconds: 5,
+        sampleSize: 3,
+      },
+      gatewayPayloadLatency: {
+        estimateMilliseconds: 20,
+        sampleSize: 3,
       },
       gatewayLatency: {
         estimateMilliseconds: 25,
-        baselineMeanMilliseconds: 11,
         sampleSize: 3,
-        baselineSampleSize: 3,
       },
     })
+    expect(detail.summary.attribution.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
       .toBeCloseTo(0.25, 6)
     expect(detail.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(0.4, 6)
     expect(detail.summary.attribution).toMatchObject({
-      validity: 'valid',
-      validityReasons: [],
-      methodologyVersion: 'mimicai-attribution-v1',
+      validity: 'degraded',
+      methodologyVersion: 'mimicai-attribution-v2',
+      mimicaiServiceLatency: {
+        sampleSize: 3,
+        averageMilliseconds: 11,
+      },
+      gatewayEmptyLatency: {
+        sampleSize: 3,
+        averageMilliseconds: 5,
+      },
+      gatewayPayloadLatency: {
+        sampleSize: 3,
+        averageMilliseconds: 20,
+      },
       gatewayLatency: {
         sampleSize: 3,
         averageMilliseconds: 25,
         p50Milliseconds: 25,
-        p95Milliseconds: 26,
+        p95Milliseconds: 25,
       },
       generationSpeedLoss: {
         sampleSize: 3,
@@ -627,6 +766,8 @@ describe('realtime gateway monitors', () => {
         throughputSpeedAverage: 20,
       },
     })
+    expect(detail.summary.attribution.validityReasons.map((reason) => reason.code))
+      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.25, 10)
     expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.25, 10)
     expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.25, 10)
@@ -636,6 +777,9 @@ describe('realtime gateway monitors', () => {
     const storedWindow = await testApp.stores.database.analysisResult.findFirstOrThrow({
       where: { monitorId, subjectKind: 'MonitorWindow' },
       include: {
+        mimicaiServiceLatency: true,
+        gatewayEmptyLatency: true,
+        gatewayPayloadLatency: true,
         gatewayLatency: true,
         generationSpeedLoss: true,
         throughputSpeedLoss: true,
@@ -643,10 +787,10 @@ describe('realtime gateway monitors', () => {
       },
     })
     expect(storedWindow).toMatchObject({
-      validity: 'Valid',
-      methodologyVersion: 'mimicai-attribution-v1',
+      validity: 'Degraded',
+      methodologyVersion: 'mimicai-attribution-v2',
       result: {
-        validity: 'valid',
+        validity: 'degraded',
         gatewayLatency: {
           sampleSize: 3,
           averageMilliseconds: 25,
@@ -659,23 +803,34 @@ describe('realtime gateway monitors', () => {
         },
       },
     })
+    expect(storedWindow.mimicaiServiceLatency).toMatchObject({
+      estimateMilliseconds: 11,
+      sampleSize: 3,
+    })
+    expect(storedWindow.gatewayEmptyLatency).toMatchObject({
+      estimateMilliseconds: 5,
+      sampleSize: 3,
+    })
+    expect(storedWindow.gatewayPayloadLatency).toMatchObject({
+      estimateMilliseconds: 20,
+      sampleSize: 3,
+    })
     expect(storedWindow.gatewayLatency).toMatchObject({
       estimateMilliseconds: 25,
-      formalSampleSize: 3,
-      baselineSampleSize: 3,
-      baselineMeanMilliseconds: 11,
+      sampleSize: 3,
     })
     expect(storedWindow.generationSpeedLoss?.estimateRatio).toBeCloseTo(0.25, 10)
     expect(storedWindow.throughputSpeedLoss?.estimateRatio).toBeCloseTo(0.4, 10)
-    expect(storedWindow.validityReasons).toEqual([])
+    expect(storedWindow.validityReasons.map((reason) => reason.code))
+      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
       null,
-      26,
       25,
-      24,
+      25,
+      25,
     ])
-    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('valid')
+    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('degraded')
     expect(detail.monitorSamples).toHaveLength(4)
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
@@ -722,34 +877,28 @@ describe('realtime gateway monitors', () => {
         errorCode: 'CONNECT_TIMEOUT',
       },
     })
-    await createObservationFixtures(
-      testApp.stores.database,
-      [
-        ...[10, 11, 12].map((latencyMilliseconds, sequence) => baselineSampleData({
-          monitorId,
-          sequence,
-          startedTime: new Date(now - 9_000 + sequence * 100),
-          latencyMilliseconds,
-          trigger: 'schedule',
-        })),
-        ...[0, 1, 2, 3, 4, 5, 6].map((sequence) => testSampleData({
-          monitorId,
-          sequence,
-          startedTime: new Date(now - 8_000 + sequence * 1_000),
-          latencyMilliseconds: 60 + sequence,
-          totalDurationMilliseconds: 525,
-          trigger: 'schedule',
-        })),
-        ...[7, 8].map((sequence) => testSampleData({
-          monitorId,
-          sequence,
-          startedTime: new Date(now - 1_500 + (sequence - 7) * 200),
-          latencyMilliseconds: 70,
-          totalDurationMilliseconds: 525,
-          trigger: 'manual',
-        })),
-      ],
-    )
+    await Promise.all([
+      ...[0, 1, 2, 3, 4, 5, 6].map((sequence) => seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence,
+        probeSequenceBase: sequence * 2,
+        startedTime: new Date(now - 8_000 + sequence * 1_000),
+        formalLatencyMilliseconds: 60 + sequence,
+        gatewayProbeMilliseconds: 15,
+        mimicaiProbeMilliseconds: 10,
+        trigger: 'schedule',
+      })),
+      ...[7, 8].map((sequence) => seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence,
+        probeSequenceBase: sequence * 2,
+        startedTime: new Date(now - 1_500 + (sequence - 7) * 200),
+        formalLatencyMilliseconds: 70,
+        gatewayProbeMilliseconds: 15,
+        mimicaiProbeMilliseconds: 10,
+        trigger: 'manual',
+      })),
+    ])
 
     const first = await testApp.app.inject({
       method: 'POST',
@@ -840,7 +989,7 @@ describe('realtime gateway monitors', () => {
     expect(secondItem?.summary.total).toBe(9)
   })
 
-  it('fills the startup baseline, then probes before every subsequent sample', async () => {
+  it('fills startup comparison groups, then pairs every sample with fresh probes', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -849,8 +998,7 @@ describe('realtime gateway monitors', () => {
           prompt: 'stable monitor probe',
           expectedLatencyMilliseconds: 25,
           expectedGenerationSpeed: 20,
-          baselineRequests: 2,
-          probeRequestsPerBatch: 1,
+          startupComparisonGroupCount: 2,
         }),
         intervalMilliseconds: 1000,
         enabled: false,
@@ -875,16 +1023,24 @@ describe('realtime gateway monitors', () => {
     const detail = response.json<MonitorDetailResponse>().data
     expect(detail.summary.total).toBe(3)
     expect(detail.summary.success).toBe(3)
-    expect(detail.summary.baselineCount).toBe(4)
-    expect(detail.summary.baselineSuccess).toBe(4)
-    expect(detail.summary.baselineP50Milliseconds).not.toBeNull()
-    expect(detail.baselineSamples).toHaveLength(4)
-    expect(detail.baselineSamples[0]?.sequence).toBe(0)
-    expect(detail.baselineSamples.at(-1)?.sequence).toBe(3)
+    expect(detail.summary.gatewayProbeCount).toBe(5)
+    expect(detail.summary.gatewayProbeSuccess).toBe(5)
+    expect(detail.summary.mimicaiProbeCount).toBe(5)
+    expect(detail.summary.mimicaiProbeSuccess).toBe(5)
+    expect(detail.probeSamples).toHaveLength(10)
+    expect(detail.probeSamples[0]?.sequence).toBe(0)
+    expect(detail.probeSamples.at(-1)?.sequence).toBe(9)
+    expect(detail.probeSamples.every((sample) => sample.comparisonGroupId !== null)).toBe(true)
+    expect(detail.probeSamples.every((sample) => sample.probeEndpoint !== null)).toBe(true)
     expect(detail.summary.attribution.units).toHaveLength(1)
-    expect(detail.summary.attribution.units[0]?.result.validity).toBe('degraded')
-    expect(detail.summary.attribution.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('BASELINE_SAMPLE_SIZE_LOW')
+    expect(detail.summary.attribution.units[0]?.result.validity).toBe('valid')
+    expect(detail.summary.attribution.units[0]?.result.counts).toMatchObject({
+      formalTotal: 3,
+      comparisonTotal: 3,
+      comparisonComplete: 3,
+      gatewayProbeSuccessful: 3,
+      mimicaiProbeSuccessful: 3,
+    })
 
     const formal = [...detail.monitorSamples]
       .sort((left, right) => left.sequence - right.sequence)
@@ -894,22 +1050,21 @@ describe('realtime gateway monitors', () => {
       && sample.outputUnits === 8
       && sample.totalDurationMilliseconds > 0
       && sample.attribution !== null
-      && sample.attribution.validity === 'degraded'
+      && sample.attribution.validity === 'valid'
       && sample.attribution.gatewayLatencyMilliseconds !== null
+      && sample.attribution.mimicaiServiceLatencyMilliseconds !== null
+      && sample.attribution.gatewayEmptyLatencyMilliseconds !== null
+      && sample.attribution.gatewayPayloadLatencyMilliseconds !== null
       && sample.details?.planAssociationValid === true
     ))).toBe(true)
-    const expectedBaselineCounts = [2, 1, 1]
-    for (const [index, sample] of formal.entries()) {
+    for (const sample of formal) {
       expect(sample.details).toMatchObject({
-        baselineState: 'refreshed',
-        baselinePolicy: index === 0 ? 'startup' : 'interspersed',
-        baselineTargetCount: 2,
-        baselinePerBatchCount: 1,
-        baselineRetainedCount: index === 0 ? 0 : index === 1 ? 2 : 3,
-        baselineExpectedCount: expectedBaselineCounts[index],
-        baselineSampleCount: expectedBaselineCounts[index],
-        baselineSuccessfulCount: expectedBaselineCounts[index],
-        baselineFailedCount: 0,
+        startupState: 'refreshed',
+        startupComparisonGroupCount: 2,
+        startupProbeRetainedGroupCount: sample.sequence === 0 ? 0 : 2,
+        startupProbeRemainingGroupCount: sample.sequence === 0 ? 2 : 0,
+        startupProbeSuccessfulGroupCount: sample.sequence === 0 ? 2 : 0,
+        startupProbeFailedGroupCount: 0,
         plan: {
           streaming: true,
           associationValid: true,
@@ -921,25 +1076,31 @@ describe('realtime gateway monitors', () => {
         },
       })
       expect(sample.details?.contextDigest).toBeTypeOf('string')
-      expect(sample.details?.baselineBatchId).toBeTypeOf('string')
-      expect(sample.details?.baselineEpochStartTime).toBeTypeOf('string')
+      expect(sample.details?.comparisonGroupId).toBeTypeOf('string')
+      expect(sample.details?.startupProbeEpochStartTime).toBeTypeOf('string')
     }
 
-    const baselineRequests = target.requests.filter((request) => request.baseline)
-    const formalRequests = target.requests.filter((request) => !request.baseline)
-    expect(baselineRequests).toHaveLength(4)
+    const gatewayProbeRequests = target.requests.filter((request) => request.emptyTask)
+    const formalRequests = target.requests.filter((request) => !request.emptyTask)
+    expect(gatewayProbeRequests).toHaveLength(5)
     expect(formalRequests).toHaveLength(3)
-    expect(baselineRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
+    expect(gatewayProbeRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
     expect(formalRequests.every((request) => request.url === '/v1/chat/completions')).toBe(true)
-    let requestOffset = 0
-    for (const baselineCount of expectedBaselineCounts) {
-      const batchRequestCount = baselineCount + 1
-      const batchBodies = target.requests
-        .slice(requestOffset, requestOffset + batchRequestCount)
-        .map((request) => request.body)
-      expect(new Set(batchBodies).size).toBe(1)
-      requestOffset += batchRequestCount
-    }
+    expect(gatewayProbeRequests.every((request) => {
+      const body = JSON.parse(request.body) as {
+        model?: string
+        stream?: boolean
+        messages?: Array<{ content?: string }>
+      }
+      return body.model === 'mimicai-demo'
+        && body.stream === true
+        && body.messages?.[0]?.content === 'ping'
+    })).toBe(true)
+    expect(formalRequests.every((request) => request.body.includes('stable monitor probe'))).toBe(true)
+    expect(new Set([
+      ...gatewayProbeRequests,
+      ...formalRequests,
+    ].map((request) => request.url)).size).toBe(1)
     const gateway = await testApp.stores.database.gateway.findUniqueOrThrow({
       where: { id: gatewayId },
       select: { lastUsedTime: true },
@@ -954,8 +1115,7 @@ describe('realtime gateway monitors', () => {
       payload: {
         ...monitorCreatePayload('触发方式与实验单元', openaiEndpointId, {
           prompt: 'shared monitor context',
-          baselineRequests: 2,
-          probeRequestsPerBatch: 1,
+          startupComparisonGroupCount: 2,
         }),
         intervalMilliseconds: 60_000,
         enabled: true,
@@ -971,21 +1131,45 @@ describe('realtime gateway monitors', () => {
     expect(await testApp.services.monitor.sampleNow(monitorId)).toEqual({ started: true })
     await testApp.services.monitor.flush()
 
-    const [baselineRows, monitorRows] = await Promise.all([
+    const [probeRows, monitorRows, comparisonGroups] = await Promise.all([
       testApp.stores.database.observation.findMany({
-        where: { monitorId, phase: 'Baseline' },
+        where: { monitorId, phase: 'Probe' },
         orderBy: { sequence: 'asc' },
       }),
       testApp.stores.database.observation.findMany({
         where: { monitorId, phase: 'Monitor' },
         orderBy: { sequence: 'asc' },
       }),
+      testApp.stores.database.comparisonGroup.findMany({
+        where: { monitorId },
+        orderBy: { startedTime: 'asc' },
+      }),
     ])
-    expect(baselineRows).toHaveLength(3)
-    expect(baselineRows.map((row) => row.trigger)).toEqual(['schedule', 'schedule', 'manual'])
+    expect(probeRows).toHaveLength(8)
+    expect(probeRows.map((row) => row.trigger)).toEqual([
+      'schedule',
+      'schedule',
+      'schedule',
+      'schedule',
+      'schedule',
+      'schedule',
+      'manual',
+      'manual',
+    ])
     expect(monitorRows.map((row) => row.trigger)).toEqual(['schedule', 'manual'])
-    expect([...baselineRows, ...monitorRows].every((row) => row.stage === 'monitor')).toBe(true)
-    expect(new Set([...baselineRows, ...monitorRows].map((row) => row.contextDigest)).size).toBe(1)
+    expect(comparisonGroups.filter((group) => group.purpose === 'Startup')).toHaveLength(2)
+    expect(comparisonGroups.filter((group) => group.purpose === 'Measurement')).toHaveLength(2)
+    const allRows = [...probeRows, ...monitorRows]
+    expect(allRows.every((row) => row.stage === 'monitor')).toBe(true)
+    expect(new Set(allRows.map((row) => [
+      row.protocol,
+      row.method,
+      row.path,
+      row.streaming,
+      row.stage,
+      row.concurrency,
+      row.connectionMode,
+    ].join(':'))).size).toBe(1)
 
     const detailResponse = await testApp.app.inject({
       method: 'POST',
@@ -1013,7 +1197,7 @@ describe('realtime gateway monitors', () => {
 
   it('advances the fixed grid without backfilling and reconciles stale schedules', async () => {
     const revision = await testApp.stores.database.datasetRevision.findFirstOrThrow({
-      where: { dataset: { name: 'openai-chat-agent-cache' } },
+      where: { dataset: { name: 'openai-chat-completions-agent-cache' } },
       orderBy: { revisionNumber: 'desc' },
     })
     const created = await testApp.app.inject({
@@ -1022,7 +1206,7 @@ describe('realtime gateway monitors', () => {
       payload: {
         ...monitorCreatePayload('网格调度', openaiEndpointId, {
           datasetRevisionId: revision.id,
-          baselineRequests: 1,
+          startupComparisonGroupCount: 1,
         }),
         intervalMilliseconds: 1000,
         enabled: false,
@@ -1136,7 +1320,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         ...monitorCreatePayload('启动基线重置', openaiEndpointId, {
-          baselineRequests: 1,
+          startupComparisonGroupCount: 1,
         }),
         enabled: true,
       },
@@ -1157,17 +1341,16 @@ describe('realtime gateway monitors', () => {
     expect(reset.nextSampleTime?.getTime()).toBe(startedTime.getTime())
   })
 
-  it('replenishes startup baseline after service restart and then only adds configured batch probes', async () => {
+  it('replenishes startup comparison groups after service restart', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
         ...monitorCreatePayload('重启基线补足', openaiEndpointId, {
-          prompt: 'restart baseline probe',
+          prompt: 'restart comparison probe',
           expectedLatencyMilliseconds: 20,
           expectedGenerationSpeed: 50,
-          baselineRequests: 2,
-          probeRequestsPerBatch: 1,
+          startupComparisonGroupCount: 2,
         }),
         intervalMilliseconds: 60_000,
         enabled: true,
@@ -1197,42 +1380,55 @@ describe('realtime gateway monitors', () => {
     expect(await testApp.services.monitor.dispatchDue(restartedTime)).toBe(1)
     await testApp.services.monitor.flush()
 
-    const [baseline, formal] = await Promise.all([
+    const [probes, formal, groups] = await Promise.all([
       testApp.stores.database.observation.findMany({
-        where: { monitorId, phase: 'Baseline' },
+        where: { monitorId, phase: 'Probe' },
         orderBy: { sequence: 'asc' },
       }),
       testApp.stores.database.observation.findMany({
         where: { monitorId, phase: 'Monitor' },
         orderBy: { sequence: 'asc' },
       }),
+      testApp.stores.database.comparisonGroup.findMany({
+        where: { monitorId },
+      }),
     ])
-    expect(baseline).toHaveLength(5)
+    expect(probes).toHaveLength(14)
     expect(formal).toHaveLength(3)
+    expect(groups.filter((group) => group.purpose === 'Startup')).toHaveLength(4)
+    expect(groups.filter((group) => group.purpose === 'Measurement')).toHaveLength(3)
     const metadata = formal.map((row) => row.metadata as Record<string, unknown>)
     expect(metadata.map((item) => ({
-      baselinePolicy: item.baselinePolicy,
-      baselineRetainedCount: item.baselineRetainedCount,
-      baselineExpectedCount: item.baselineExpectedCount,
-      baselineEpochStartTime: item.baselineEpochStartTime,
+      startupState: item.startupState,
+      startupComparisonGroupCount: item.startupComparisonGroupCount,
+      startupProbeRetainedGroupCount: item.startupProbeRetainedGroupCount,
+      startupProbeRemainingGroupCount: item.startupProbeRemainingGroupCount,
+      startupProbeSuccessfulGroupCount: item.startupProbeSuccessfulGroupCount,
+      startupProbeEpochStartTime: item.startupProbeEpochStartTime,
     }))).toEqual([
       {
-        baselinePolicy: 'startup',
-        baselineRetainedCount: 0,
-        baselineExpectedCount: 2,
-        baselineEpochStartTime: startedTime.toISOString(),
+        startupState: 'refreshed',
+        startupComparisonGroupCount: 2,
+        startupProbeRetainedGroupCount: 0,
+        startupProbeRemainingGroupCount: 2,
+        startupProbeSuccessfulGroupCount: 2,
+        startupProbeEpochStartTime: startedTime.toISOString(),
       },
       {
-        baselinePolicy: 'interspersed',
-        baselineRetainedCount: 2,
-        baselineExpectedCount: 1,
-        baselineEpochStartTime: startedTime.toISOString(),
+        startupState: 'refreshed',
+        startupComparisonGroupCount: 2,
+        startupProbeRetainedGroupCount: 2,
+        startupProbeRemainingGroupCount: 0,
+        startupProbeSuccessfulGroupCount: 0,
+        startupProbeEpochStartTime: startedTime.toISOString(),
       },
       {
-        baselinePolicy: 'startup',
-        baselineRetainedCount: 0,
-        baselineExpectedCount: 2,
-        baselineEpochStartTime: restartedTime.toISOString(),
+        startupState: 'refreshed',
+        startupComparisonGroupCount: 2,
+        startupProbeRetainedGroupCount: 0,
+        startupProbeRemainingGroupCount: 2,
+        startupProbeSuccessfulGroupCount: 2,
+        startupProbeEpochStartTime: restartedTime.toISOString(),
       },
     ])
   })
@@ -1243,7 +1439,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         ...monitorCreatePayload('协议入口引用保护', openaiEndpointId, {
-          baselineRequests: 1,
+          startupComparisonGroupCount: 1,
         }),
         intervalMilliseconds: 1000,
         enabled: false,

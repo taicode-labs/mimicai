@@ -24,7 +24,7 @@ import {
   withGeminiModel,
 } from '../shared'
 import type {
-  BaselineInput,
+  EmptyTaskInput,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolPathInput,
@@ -61,7 +61,7 @@ function modelFromPath(path: string): string | null {
   return matched === null ? null : decodeURIComponent(matched[1])
 }
 
-function responseModelFor(input: BaselineInput): string {
+function responseModelFor(input: EmptyTaskInput): string {
   return modelFromPath(input.path) ?? responseModel(input)
 }
 
@@ -319,7 +319,7 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     }
   },
 
-  buildBaselineRequest(input) {
+  buildEmptyTaskRequest(input) {
     return {
       path: resolveGeminiPath(input),
       body: {
@@ -328,7 +328,7 @@ export const googleGeminiAdapter: ProtocolAdapter = {
     }
   },
 
-  buildBaselineResponse(input) {
+  buildEmptyTaskResponse(input) {
     const body = responseBody(
       responseModelFor(input),
       'ok',

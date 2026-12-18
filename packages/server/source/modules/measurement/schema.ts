@@ -17,9 +17,6 @@ export const DurationEstimateSchema = z.object({
   standardErrorMilliseconds: z.number().nullable(),
   confidenceLevel: z.literal(0.95),
   sampleSize: z.number().int(),
-  baselineSampleSize: z.number().int(),
-  baselineMeanMilliseconds: z.number().nullable(),
-  baselineDispersionMilliseconds: z.number().nullable(),
   degreesOfFreedom: z.number().nullable(),
 })
 
@@ -38,10 +35,14 @@ export const AttributionCountsSchema = z.object({
   formalSuccessful: z.number().int(),
   formalFailed: z.number().int(),
   formalUsable: z.number().int(),
-  baselineTotal: z.number().int(),
-  baselineSuccessful: z.number().int(),
-  baselineFailed: z.number().int(),
-  baselineUsable: z.number().int(),
+  comparisonTotal: z.number().int(),
+  comparisonComplete: z.number().int(),
+  gatewayProbeTotal: z.number().int(),
+  gatewayProbeSuccessful: z.number().int(),
+  gatewayProbeFailed: z.number().int(),
+  mimicaiProbeTotal: z.number().int(),
+  mimicaiProbeSuccessful: z.number().int(),
+  mimicaiProbeFailed: z.number().int(),
 })
 
 export const AttributionResultSchema = z.object({
@@ -50,6 +51,9 @@ export const AttributionResultSchema = z.object({
   methodologyVersion: z.string(),
   computedTime: z.iso.datetime(),
   counts: AttributionCountsSchema,
+  mimicaiServiceLatency: DurationEstimateSchema.nullable(),
+  gatewayEmptyLatency: DurationEstimateSchema.nullable(),
+  gatewayPayloadLatency: DurationEstimateSchema.nullable(),
   gatewayLatency: DurationEstimateSchema.nullable(),
   speedLoss: z.object({
     generation: RatioEstimateSchema.nullable(),
@@ -101,10 +105,13 @@ export const ObservationAttributionUnitSchema = z.object({
 
 export const AttributedObservationSchema = z.object({
   unitKey: z.string(),
+  comparisonGroupId: z.string().nullable(),
   plannedLatencyMilliseconds: z.number().nullable(),
   plannedGenerationSpeed: z.number().nullable(),
   plannedThroughputSpeed: z.number().nullable(),
-  baselineMeanMilliseconds: z.number().nullable(),
+  mimicaiServiceLatencyMilliseconds: z.number().nullable(),
+  gatewayEmptyLatencyMilliseconds: z.number().nullable(),
+  gatewayPayloadLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
@@ -150,6 +157,9 @@ export const AttributionPrimaryUnitSchema = z.object({
   validity: z.enum(['valid', 'degraded', 'invalid']),
   validityReasons: z.array(ValidityReasonSchema).readonly(),
   counts: AttributionCountsSchema,
+  mimicaiServiceLatency: DurationEstimateSchema.nullable(),
+  gatewayEmptyLatency: DurationEstimateSchema.nullable(),
+  gatewayPayloadLatency: DurationEstimateSchema.nullable(),
   gatewayLatency: DurationEstimateSchema.nullable(),
   generationSpeedLoss: RatioEstimateSchema.nullable(),
   throughputSpeedLoss: RatioEstimateSchema.nullable(),
@@ -184,6 +194,9 @@ export const AttributionSummarySchema = z.object({
   methodologyVersion: z.string().nullable(),
   units: z.array(ObservationAttributionUnitSchema).readonly(),
   conclusion: AttributionConclusionSchema,
+  mimicaiServiceLatency: DurationDistributionSchema,
+  gatewayEmptyLatency: DurationDistributionSchema,
+  gatewayPayloadLatency: DurationDistributionSchema,
   gatewayLatency: DurationDistributionSchema,
   generationSpeedLoss: RatioDistributionSchema,
   throughputSpeedLoss: RatioDistributionSchema,

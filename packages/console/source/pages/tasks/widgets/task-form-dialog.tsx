@@ -12,6 +12,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -41,12 +42,27 @@ import {
   useExperimentSteps,
   type ExperimentStep,
 } from '@root/base/experiment-steps'
+import { RequestContentPreview } from '@root/base/request-content-types'
+import {
+  TaskScheduleFields,
+  TaskScheduleModeSelector,
+} from '@root/base/schedule-controls'
+import {
+  taskEnabledDescription,
+  taskScheduleMode,
+  taskScheduleCronExpression,
+  taskScheduleRunTime,
+  taskScheduleSummary,
+  taskScheduleValidation,
+  type TaskMode,
+} from '@root/base/schedule-modes'
 import {
   defaultGatewayEndpoint,
   gatewayDefaultModel,
   preferredGatewayEndpoint,
   validateInteger,
 } from '@root/base/execution-form'
+import { TimingPresetSummary } from '@root/base/timing-preset-summary'
 import {
   formatBytes,
   formatMs,
@@ -66,8 +82,6 @@ import type {
   UpdateTestTaskInput,
 } from '@root/services/mimicai'
 
-export type TaskMode = 'manual' | 'once' | 'cron'
-
 export interface TaskFormValues {
   readonly name: string
   readonly description: string
@@ -85,8 +99,7 @@ export interface TaskFormValues {
   readonly requestsPerStage: string
   readonly warmupRequests: string
   readonly timeoutMilliseconds: string
-  readonly baselineRequests: string
-  readonly probeRequestsPerBatch: string
+  readonly startupComparisonGroupCount: string
   readonly mode: TaskMode
   readonly cronExpression: string
   readonly runTime: string
@@ -116,8 +129,7 @@ const EMPTY_TASK: TaskFormValues = {
   requestsPerStage: '20',
   warmupRequests: '2',
   timeoutMilliseconds: '120000',
-  baselineRequests: '100',
-  probeRequestsPerBatch: '1',
+  startupComparisonGroupCount: '100',
   mode: 'manual',
   cronExpression: '*/30 * * * *',
   runTime: '',
@@ -160,15 +172,14 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     key: 'load',
     label: '负载',
     title: '负载与基线',
-    description: '控制请求规模，并设置启动基线与后续批次穿插的延迟探测。',
+    description: '控制请求规模；每条正式请求都会并发执行同组对照探测。',
     fields: [
       'concurrency',
       'turbo',
       'requestsPerStage',
       'warmupRequests',
       'timeoutMilliseconds',
-      'baselineRequests',
-      'probeRequestsPerBatch',
+      'startupComparisonGroupCount',
     ],
   },
   {
@@ -231,13 +242,12 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     timeoutMilliseconds: String(
       specification.executionConfiguration.timeoutMilliseconds,
     ),
-    baselineRequests: String(specification.measurementConfiguration.baselineRequests),
-    probeRequestsPerBatch: String(
-      specification.measurementConfiguration.probeRequestsPerBatch,
+    startupComparisonGroupCount: String(
+      specification.measurementConfiguration.startupComparisonGroupCount,
     ),
     mode: task.mode === 'once' || task.mode === 'cron' ? task.mode : 'manual',
     cronExpression: task.cronExpression ?? '*/30 * * * *',
-    runTime: task.mode === 'once' ? toDateTimeLocal(task.nextRunTime) : '',
+    runTime: task.mode === 'once' ? toDateTimeLocal(task.runTime) : '',
     streaming: specification.requestConfiguration.streaming,
     enabled: task.enabled,
   }
@@ -285,8 +295,12 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     0,
     600_000,
   )
-  const baselineRequests = parseInteger(form.baselineRequests, '启动基线探测', 0, 200)
-  const probeRequestsPerBatch = parseInteger(form.probeRequestsPerBatch, '每批穿插探测', 0, 20)
+  const startupComparisonGroupCount = parseInteger(
+    form.startupComparisonGroupCount,
+    '启动对照组',
+    0,
+    200,
+  )
   const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
@@ -302,17 +316,8 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
   }
 
-  if (form.mode === 'cron' && form.cronExpression.trim() === '') {
-    throw new Error('定时任务必须填写 cron 表达式')
-  }
-
-  let runTime: string | undefined
-  if (form.mode === 'once') {
-    if (form.runTime === '') throw new Error('单次任务必须填写执行时间')
-    const date = new Date(form.runTime)
-    if (Number.isNaN(date.getTime())) throw new Error('执行时间格式不正确')
-    runTime = date.toISOString()
-  }
+  const scheduleError = taskScheduleValidation(form)
+  if (scheduleError !== null) throw new Error(scheduleError)
 
   const datasetRevisionId = form.datasetRevisionId.trim() || null
   const timingPresetId = form.timingPresetId.trim() || null
@@ -343,13 +348,12 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
         expectedLatencyJitter,
         expectedGenerationSpeed,
         expectedGenerationSpeedJitter,
-        baselineRequests,
-        probeRequestsPerBatch,
+        startupComparisonGroupCount,
       },
     },
     mode: form.mode,
-    cronExpression: form.mode === 'cron' ? form.cronExpression.trim() : undefined,
-    runTime,
+    cronExpression: taskScheduleCronExpression(form),
+    runTime: taskScheduleRunTime(form),
     enabled: form.enabled,
   }
 
@@ -365,16 +369,6 @@ function parseJitter(value: string, label: string): number {
     throw new Error(`${label}必须是 0 到 1 之间的数字`)
   }
   return parsed
-}
-
-function scheduleLabel(values: TaskFormValues): string {
-  if (values.mode === 'once') {
-    return values.runTime === '' ? '单次 · 未设置时间' : `单次 · ${values.runTime.replace('T', ' ')}`
-  }
-  if (values.mode === 'cron') {
-    return `Cron · ${values.cronExpression.trim() || '未填写表达式'}`
-  }
-  return '手动触发'
 }
 
 export function TaskFormDialog(props: TaskFormDialogProps) {
@@ -456,6 +450,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const streaming = values.streaming
   const turbo = values.turbo
   const enabled = values.enabled
+  const scheduleMode = taskScheduleMode(mode)
+  const ScheduleModeIcon = scheduleMode.icon
   const protocolById = new Map(protocols.map((item) => [item.id, item]))
   const configuredGateways = gateways.filter((gateway) => gateway.endpoints.length > 0)
   const selectedGateway = gateways.find((gateway) => gateway.id === values.gatewayId)
@@ -603,7 +599,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           <DialogDescription>
             {copying
               ? '已带入原任务配置并创建独立副本；定时副本默认停用，确认后再启用。'
-              : '按步骤完成目标网关、请求与调度配置；开始运行时会先测量同协议基础延迟。'}
+              : '按步骤完成目标网关、请求与调度配置；正式请求会固定并发执行同组对照探测。'}
           </DialogDescription>
         </DialogHeader>
 
@@ -778,6 +774,22 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
                 </div>
 
+                {missingDatasetRevision ? (
+                  <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
+                    当前测试数据「{datasetRevisionId}」不可用，请重新选择。
+                  </div>
+                ) : (
+                  <RequestContentPreview
+                    context={{
+                      datasetRevision: selectedDatasetRevision ?? null,
+                      protocol: selectedProtocol ?? null,
+                      model: selectedGatewayModel,
+                      prompt: values.prompt,
+                      streaming,
+                    }}
+                  />
+                )}
+
                 {datasetRevisionId === '' ? (
                   <Field data-invalid={errors.prompt !== undefined}>
                     <Label htmlFor="task-prompt">Prompt</Label>
@@ -790,39 +802,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       {...form.register('prompt')}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      留空时按所选协议生成一条默认请求，并由 MimicAI 返回合法的合成响应。
+                      留空时按所选协议生成默认请求；填写后作为请求正文里的用户内容。
                     </p>
                     <FieldError errors={[errors.prompt]} />
                   </Field>
-                ) : (
-                  <Alert variant="muted">
-                    <AlertDescription>
-                      {selectedDatasetRevision === undefined ? (
-                        `当前测试数据「${datasetRevisionId}」不可用，请重新选择。`
-                      ) : (
-                        <div className="space-y-1.5">
-                          <div className="font-medium text-foreground">
-                            {selectedDatasetRevision.datasetName}
-                            <span className="ml-2 font-mono text-ui-2xs text-muted-foreground">
-                              v{selectedDatasetRevision.version}
-                            </span>
-                          </div>
-                          {selectedDatasetRevision.description === null ? null : (
-                            <div>{selectedDatasetRevision.description}</div>
-                          )}
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-ui-2xs">
-                            <span>
-                              协议 {protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol}
-                            </span>
-                            <span>请求 {formatBytes(selectedDatasetRevision.requestBytes)}</span>
-                            <span>响应 {formatBytes(selectedDatasetRevision.responseBytes)}</span>
-                            <span>{selectedDatasetRevision.entryCount} 条请求</span>
-                          </div>
-                        </div>
-                      )}
-                    </AlertDescription>
-                  </Alert>
-                )}
+                ) : null}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
@@ -907,16 +891,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </Field>
                 </div>
 
-                {selectedTimingPreset === undefined ? null : (
-                  <Alert variant="muted">
-                    <AlertDescription>
-                      预设「{selectedTimingPreset.name}」：模拟基准延迟 {formatMs(selectedTimingPreset.latencyMilliseconds)}，模拟基准生成速度{' '}
-                      {formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}，模拟基准延迟抖动{' '}
-                      {formatPercent(selectedTimingPreset.latencyJitter)}，生成速度抖动{' '}
-                      {formatPercent(selectedTimingPreset.generationSpeedJitter)}。
-                    </AlertDescription>
-                  </Alert>
-                )}
+                <TimingPresetSummary
+                  preset={selectedTimingPreset}
+                  speedUnit={labels.speedUnit}
+                />
               </div>
 
               <div className={step === 3 ? 'space-y-5' : 'hidden'}>
@@ -1022,131 +1000,146 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
                 <div className="border-t border-border pt-4">
                   <div className="mb-3">
-                    <h4 className="text-ui-sm font-semibold text-foreground">基础延迟探测</h4>
+                    <h4 className="text-ui-sm font-semibold text-foreground">同组并发对照</h4>
                     <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      使用当前协议路径与流式设置，通过 <code className="font-mono">x-mimicai-baseline: 1</code> 发送最小合法请求并立即获得合法响应。
+                      每条正式请求都会同时发送正式请求、经目标网关的空任务探测与直连 MimicAI 的空任务探测，用于拆分链路损耗。
                     </p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field data-invalid={errors.baselineRequests !== undefined}>
-                      <Label htmlFor="task-baseline-requests">启动基线探测</Label>
+                  <div className="grid gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+                    <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
+                      <Label htmlFor="task-startup-comparison-groups">启动对照组</Label>
                       <Input
-                        id="task-baseline-requests"
+                        id="task-startup-comparison-groups"
                         type="number"
                         min={0}
                         max={200}
                         step="1"
-                        aria-invalid={errors.baselineRequests !== undefined}
-                        {...form.register('baselineRequests', {
-                          validate: (value) => validateInteger(value, '启动基线探测', 0, 200),
+                        aria-invalid={errors.startupComparisonGroupCount !== undefined}
+                        {...form.register('startupComparisonGroupCount', {
+                          validate: (value) => validateInteger(value, '启动对照组', 0, 200),
                         })}
                       />
                       <p className="text-ui-xs text-muted-foreground">
-                        每次任务启动或每个负载阶段开始时先执行；推荐 100 次，低于 100 次会降低归因可信度。
+                        启动时先发送的完整对照请求组；推荐 100 组，0 表示跳过启动预检。
                       </p>
-                      <FieldError errors={[errors.baselineRequests]} />
+                      <FieldError errors={[errors.startupComparisonGroupCount]} />
                     </Field>
 
-                    <Field data-invalid={errors.probeRequestsPerBatch !== undefined}>
-                      <Label htmlFor="task-batch-probes">每批穿插探测</Label>
-                      <Input
-                        id="task-batch-probes"
-                        type="number"
-                        min={0}
-                        max={20}
-                        step="1"
-                        aria-invalid={errors.probeRequestsPerBatch !== undefined}
-                        {...form.register('probeRequestsPerBatch', {
-                          validate: (value) => validateInteger(value, '每批穿插探测', 0, 20),
-                        })}
-                      />
-                      <p className="text-ui-xs text-muted-foreground">
-                        启动基线达标后，每个后续并发批次开始前追加；默认 1 次，0 表示不穿插。
+                    <div className="rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-(--cf-surface-recessed)/45 px-3.5 py-3">
+                      <div className="text-ui-xs font-medium text-foreground">
+                        每个正式请求固定并发发送三请求
+                      </div>
+                      <div className="mt-2 grid gap-1.5 text-ui-2xs text-muted-foreground sm:grid-cols-3">
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">正式请求</span>
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">经网关空任务</span>
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">直连 MimicAI</span>
+                      </div>
+                      <p className="mt-2 text-ui-2xs leading-4 text-muted-foreground">
+                        三者使用同一协议、模型与流式设置，只有同组完整的探测结果才进入归因。
                       </p>
-                      <FieldError errors={[errors.probeRequestsPerBatch]} />
-                    </Field>
+                    </div>
                   </div>
                 </div>
               </div>
 
               <div className={step === 4 ? 'space-y-5' : 'hidden'}>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field>
-                    <Label htmlFor="task-mode">调度方式</Label>
-                    <NativeSelect
-                      id="task-mode"
-                      aria-label="调度方式"
-                      value={mode}
-                      onChange={(event) => changeMode(event.target.value as TaskMode)}
-                    >
-                      <NativeSelectOption value="manual">手动</NativeSelectOption>
-                      <NativeSelectOption value="once">单次</NativeSelectOption>
-                      <NativeSelectOption value="cron">Cron 定时</NativeSelectOption>
-                    </NativeSelect>
-                    <p className="text-ui-xs text-muted-foreground">
-                      {mode === 'manual' ? '创建后仅手动运行，不自动触发。' : '启用后会按设定时间自动触发。'}
-                    </p>
-                  </Field>
-
-                  {mode === 'once' ? (
-                    <Field data-invalid={errors.runTime !== undefined}>
-                      <Label htmlFor="task-run-at">执行时间</Label>
-                      <Input
-                        id="task-run-at"
-                        type="datetime-local"
-                        aria-invalid={errors.runTime !== undefined}
-                        {...form.register('runTime', {
-                          validate: (value) => (
-                            form.getValues('mode') !== 'once'
-                              || value !== ''
-                              || '单次任务必须填写执行时间'
-                          ),
-                        })}
-                      />
-                      <FieldError errors={[errors.runTime]} />
-                    </Field>
-                  ) : mode === 'cron' ? (
-                    <Field data-invalid={errors.cronExpression !== undefined}>
-                      <Label htmlFor="task-cron">Cron 表达式</Label>
-                      <Input
-                        id="task-cron"
-                        autoComplete="off"
-                        maxLength={120}
-                        className="font-mono"
-                        placeholder="*/30 * * * *"
-                        aria-invalid={errors.cronExpression !== undefined}
-                        {...form.register('cronExpression', {
-                          validate: (value) => (
-                            form.getValues('mode') !== 'cron'
-                              || value.trim() !== ''
-                              || '定时任务必须填写 cron 表达式'
-                          ),
-                        })}
-                      />
-                      <p className="text-ui-xs text-muted-foreground">使用 5 段 cron 表达式，例如 */30 * * * *。</p>
-                      <FieldError errors={[errors.cronExpression]} />
-                    </Field>
-                  ) : (
-                    <Alert variant="muted">
-                      <AlertDescription>手动任务创建后不会占用调度器，可随时在任务列表运行。</AlertDescription>
-                    </Alert>
-                  )}
-
-                  <Field className="sm:col-span-2">
-                    <Label>任务状态</Label>
-                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+                <section className="overflow-hidden rounded-(--radius-ui-lg) border border-(--cf-line-overlay-strong) bg-card">
+                  <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-recessed) text-muted-foreground">
+                        <ScheduleModeIcon className="size-4" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-ui-sm font-semibold text-foreground">调度计划</h4>
+                          <Badge variant="outline">{scheduleMode.label}</Badge>
+                        </div>
+                        <p className="mt-0.5 text-ui-xs text-muted-foreground">
+                          {taskEnabledDescription(mode, enabled)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-ui-xs text-muted-foreground">
+                        {enabled ? '已启用' : '已停用'}
+                      </span>
                       <Switch
                         checked={enabled}
                         onCheckedChange={(checked) => form.setValue('enabled', checked === true, { shouldDirty: true })}
                         aria-label="启用任务"
                       />
-                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {enabled ? '已启用' : '已停用'}
-                      </span>
                     </div>
-                    <p className="text-ui-xs text-muted-foreground">停用后定时任务不再触发，仍可手动运行。</p>
-                  </Field>
-                </div>
+                  </header>
+
+                  <div className="space-y-4 border-t border-(--cf-line-overlay) px-4 py-4">
+                    <TaskScheduleModeSelector
+                      mode={mode}
+                      onChange={changeMode}
+                    />
+
+                    <TaskScheduleFields
+                      mode={mode}
+                      runTime={(
+                        <Field data-invalid={errors.runTime !== undefined}>
+                          <Label htmlFor="task-run-at">执行时间</Label>
+                          <Input
+                            id="task-run-at"
+                            type="datetime-local"
+                            aria-invalid={errors.runTime !== undefined}
+                            {...form.register('runTime', {
+                              validate: (value) => (
+                                form.getValues('mode') !== 'once'
+                                  || value !== ''
+                                  || '单次任务必须填写执行时间'
+                              ),
+                            })}
+                          />
+                          <p className="text-ui-xs text-muted-foreground">
+                            到达执行时间后自动运行一次，完成后任务自动停用。
+                          </p>
+                          <FieldError errors={[errors.runTime]} />
+                        </Field>
+                      )}
+                      cronExpression={(
+                        <Field data-invalid={errors.cronExpression !== undefined}>
+                          <Label htmlFor="task-cron">Cron 表达式</Label>
+                          <Input
+                            id="task-cron"
+                            autoComplete="off"
+                            maxLength={120}
+                            className="font-mono"
+                            placeholder="*/30 * * * *"
+                            aria-invalid={errors.cronExpression !== undefined}
+                            {...form.register('cronExpression', {
+                              validate: (value) => (
+                                form.getValues('mode') !== 'cron'
+                                  || value.trim().split(/\s+/).length === 5
+                                  || 'Cron 表达式需要包含 5 个字段'
+                              ),
+                            })}
+                          />
+                          <p className="text-ui-xs text-muted-foreground">
+                            例如 <code className="font-mono">*/30 * * * *</code> 表示每 30 分钟运行一次。
+                          </p>
+                          <FieldError errors={[errors.cronExpression]} />
+                        </Field>
+                      )}
+                      manualNote={(
+                        <div className="flex items-start gap-2.5 rounded-(--radius-ui-md) border border-dashed border-(--cf-line-overlay-strong) bg-(--cf-surface-recessed)/35 px-3.5 py-2.5 text-ui-xs leading-5 text-muted-foreground">
+                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden="true" />
+                          <span>任务保存后保留在任务列表，需要时点击“运行”触发，不占用自动调度。</span>
+                        </div>
+                      )}
+                    />
+                  </div>
+
+                  <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-(--cf-line-overlay) bg-(--cf-surface-recessed)/35 px-4 py-2.5">
+                    <span className="text-ui-2xs text-muted-foreground">当前计划</span>
+                    <span className="text-ui-xs font-medium text-foreground">
+                      {taskScheduleSummary(values)}
+                    </span>
+                  </footer>
+                </section>
 
                 <div className="border-t border-border pt-4">
                   <div className="mb-4">
@@ -1213,14 +1206,15 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         {' · '}
                         {values.timeoutMilliseconds || '-'} ms
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="基础探测">
-                        启动基线 {values.baselineRequests || '-'} 次 · 每批穿插{' '}
-                        {values.probeRequestsPerBatch || '-'} 次
+                      <ExperimentSummaryRow label="对照探测">
+                        每请求三请求组
+                        {' · '}
+                        启动 {values.startupComparisonGroupCount || '-'} 组
                       </ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 
                     <ExperimentSummaryGroup title="调度">
-                      <ExperimentSummaryRow label="触发方式">{scheduleLabel(values)}</ExperimentSummaryRow>
+                      <ExperimentSummaryRow label="触发方式">{taskScheduleSummary(values)}</ExperimentSummaryRow>
                       <ExperimentSummaryRow label="生效状态">
                         {enabled ? '已启用' : '已停用'}
                       </ExperimentSummaryRow>

@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net'
 
 import { formatSseEvents } from '@helpers/sse'
 import {
-  executeBaselineRequest,
   executeFormalRequest,
+  executeProbeRequest,
   type ExecutionPlanCoordinator,
   type ExecutionTarget,
   type ObservationContext,
@@ -17,7 +17,7 @@ import {
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
 
-const VALID_BASELINE_BODY = JSON.stringify({
+const VALID_PROBE_BODY = JSON.stringify({
   id: 'chatcmpl-baseline-test',
   object: 'chat.completion',
   created: 1,
@@ -30,7 +30,7 @@ const VALID_BASELINE_BODY = JSON.stringify({
   usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
 })
 
-const VALID_BASELINE_STREAM = [
+const VALID_PROBE_STREAM = [
   formatSseEvents({
     data: JSON.stringify({
       id: 'chatcmpl-baseline-stream-test',
@@ -68,15 +68,20 @@ interface ExecuteBaselineWithResponseInput {
   readonly headers: Record<string, string>
   readonly body: string
   readonly streaming?: boolean
+  readonly probeEndpoint?: 'gateway' | 'mimicai'
+  readonly gatewayBaseUrl?: string
+  readonly mimicaiBaseUrl?: string
+  readonly apiKey?: string
 }
 
 function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): ExecutionTarget {
-  return {
+  const target: ExecutionTarget = {
     gatewayId: 'gateway-mock',
     gatewayName: 'Mock Gateway',
     gatewayBaseUrl: `http://127.0.0.1:${port}`,
+    mimicaiBaseUrl: `http://127.0.0.1:${port}`,
     apiKey: '',
-    protocol: 'openai-chat',
+    protocol: 'openai-chat-completions',
     model: 'timing-model',
     prompt: null,
     datasetRevisionId: null,
@@ -89,7 +94,11 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
       latencyJitter: 0,
       generationSpeedJitter: 0,
     },
+  }
+  return {
+    ...target,
     ...overrides,
+    mimicaiBaseUrl: overrides.mimicaiBaseUrl ?? target.mimicaiBaseUrl,
   }
 }
 
@@ -103,7 +112,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
       const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
       const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
-      const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat'
+      const protocol = request.headers['x-mimicai-protocol'] ?? 'openai-chat-completions'
       const createdTimeMilliseconds = Date.now()
       const plan = createSimulationPlan({
         id: request.planId,
@@ -186,13 +195,14 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
   const dispatcher = new Agent()
 
   try {
-    return await executeBaselineRequest({
+    return await executeProbeRequest({
       target: {
         gatewayId: 'gateway-baseline-test',
         gatewayName: 'Baseline Test Gateway',
-        gatewayBaseUrl: `http://127.0.0.1:${port}`,
-        apiKey: '',
-        protocol: 'openai-chat',
+        gatewayBaseUrl: input.gatewayBaseUrl ?? `http://127.0.0.1:${port}`,
+        mimicaiBaseUrl: input.mimicaiBaseUrl ?? `http://127.0.0.1:${port}`,
+        apiKey: input.apiKey ?? '',
+        protocol: 'openai-chat-completions',
         model: 'baseline-model',
         prompt: null,
         datasetRevisionId: null,
@@ -212,6 +222,7 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
       sampleIndex: 0,
       sampleCount: 1,
       context: EXECUTION_CONTEXT,
+      probeEndpoint: input.probeEndpoint ?? 'gateway',
       signal: AbortSignal.timeout(3000),
       dispatcher,
     })
@@ -259,7 +270,7 @@ describe('formal request execution against immutable plans', () => {
           id: 'entry-pinned',
           datasetRevisionId: 'revision-pinned',
           datasetName: 'dataset-pinned',
-          protocol: 'openai-chat',
+          protocol: 'openai-chat-completions',
           datasetVersion: '1.0.0',
           sequence: 0,
           sessionId: null,
@@ -686,36 +697,36 @@ describe('formal request execution against immutable plans', () => {
   })
 })
 
-describe('executeBaselineRequest response validation', () => {
+describe('executeProbeRequest response validation', () => {
   it('accepts a response only when the baseline header, content type, and body are valid', async () => {
     const result = await executeBaselineWithResponse({
       headers: {
         'content-type': 'application/json; charset=utf-8',
-        'x-mimicai-baseline': '1',
+        'x-mimicai-empty-task': '1',
       },
-      body: VALID_BASELINE_BODY,
+      body: VALID_PROBE_BODY,
     })
 
     expect(result.succeeded).toBe(true)
     expect(result.errorCode).toBeNull()
     expect(result.responseBytes).toBeGreaterThan(0)
-    expect(result.details.baselineValidationIssues).toEqual([])
-    expect(result.details.baselineResponseHeader).toBe('1')
+    expect(result.details.probeValidationIssues).toEqual([])
+    expect(result.details.probeResponseHeader).toBe('1')
   })
 
   it('validates streaming responses using the SSE content type and protocol body', async () => {
     const result = await executeBaselineWithResponse({
       headers: {
         'content-type': 'text/event-stream; charset=utf-8',
-        'x-mimicai-baseline': '1',
+        'x-mimicai-empty-task': '1',
       },
-      body: VALID_BASELINE_STREAM,
+      body: VALID_PROBE_STREAM,
       streaming: true,
     })
 
     expect(result.succeeded).toBe(true)
     expect(result.errorCode).toBeNull()
-    expect(result.details.baselineValidationIssues).toEqual([])
+    expect(result.details.probeValidationIssues).toEqual([])
   })
 
   it('rejects a successful HTTP response with missing headers and an invalid body', async () => {
@@ -726,11 +737,124 @@ describe('executeBaselineRequest response validation', () => {
 
     expect(result.succeeded).toBe(false)
     expect(result.statusCode).toBe(200)
-    expect(result.errorCode).toBe('BASELINE_HEADER_INVALID')
-    expect(result.details.baselineValidationIssues).toEqual([
-      'BASELINE_HEADER_INVALID',
-      'BASELINE_CONTENT_TYPE_INVALID',
-      'BASELINE_BODY_INVALID',
+    expect(result.errorCode).toBe('PROBE_HEADER_INVALID')
+    expect(result.details.probeValidationIssues).toEqual([
+      'PROBE_HEADER_INVALID',
+      'PROBE_CONTENT_TYPE_INVALID',
+      'PROBE_BODY_INVALID',
     ])
+  })
+
+  it('sends the gateway comparison probe through the gateway credential and normalized path', async () => {
+    const received: Array<{
+      readonly url: string
+      readonly authorization: string | string[] | undefined
+    }> = []
+    const server = createServer((request, response) => {
+      received.push({
+        url: request.url ?? '',
+        authorization: request.headers.authorization,
+      })
+      request.resume()
+      request.on('end', () => {
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'x-mimicai-empty-task': '1',
+        })
+        response.end(VALID_PROBE_BODY)
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeProbeRequest({
+        target: targetFor(port, {
+          gatewayBaseUrl: `http://127.0.0.1:${port}/v1`,
+          mimicaiBaseUrl: 'http://127.0.0.1:9',
+          apiKey: 'sk-gateway-only',
+          streaming: false,
+        }),
+        entries: [],
+        executionId: 'execution-gateway-probe',
+        requestIndex: 0,
+        sampleIndex: 0,
+        sampleCount: 1,
+        context: EXECUTION_CONTEXT,
+        probeEndpoint: 'gateway',
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(received).toEqual([{
+        url: '/v1/chat/completions',
+        authorization: 'Bearer sk-gateway-only',
+      }])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('sends the direct comparison probe to MimicAI without the gateway credential', async () => {
+    const received: Array<{
+      readonly url: string
+      readonly authorization: string | string[] | undefined
+      readonly baseline: string | string[] | undefined
+    }> = []
+    const server = createServer((request, response) => {
+      received.push({
+        url: request.url ?? '',
+        authorization: request.headers.authorization,
+        baseline: request.headers['x-mimicai-empty-task'],
+      })
+      request.resume()
+      request.on('end', () => {
+        response.writeHead(200, {
+          'content-type': 'application/json',
+          'x-mimicai-empty-task': '1',
+        })
+        response.end(VALID_PROBE_BODY)
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeProbeRequest({
+        target: targetFor(port, {
+          gatewayBaseUrl: 'http://127.0.0.1:9',
+          mimicaiBaseUrl: `http://127.0.0.1:${port}/v1`,
+          apiKey: 'sk-gateway-only',
+          streaming: false,
+        }),
+        entries: [],
+        executionId: 'execution-mimicai-probe',
+        requestIndex: 0,
+        sampleIndex: 0,
+        sampleCount: 1,
+        context: EXECUTION_CONTEXT,
+        probeEndpoint: 'mimicai',
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(received).toEqual([{
+        url: '/v1/chat/completions',
+        authorization: undefined,
+        baseline: '1',
+      }])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
   })
 })

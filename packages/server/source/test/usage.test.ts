@@ -59,7 +59,7 @@ describe('protocol response usage', () => {
   })
 
   it('does not double-count cached subsets from OpenAI or Gemini', () => {
-    expect(requireProtocolAdapter('openai-chat').parseResponse({
+    expect(requireProtocolAdapter('openai-chat-completions').parseResponse({
       streaming: false,
       body: {
         choices: [],

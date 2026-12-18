@@ -3,15 +3,22 @@ import { z } from 'zod'
 
 import {
   QueryTestRunBodySchema,
+  QueryTestRunRequestBodySchema,
   RunExportBodySchema,
   RunExportResponseSchema,
   TestRunDetailSchema,
   TestRunListItemSchema,
+  TestRunRequestSummarySchema,
+  TestRunRequestViewSchema,
 } from './schema'
 import { reportService } from './service'
 
 const RunIdParamsSchema = z.object({
   runId: z.string().trim().min(1),
+})
+
+const ObservationIdParamsSchema = z.object({
+  observationId: z.string().trim().min(1),
 })
 
 export const reportRoutes = [
@@ -42,6 +49,44 @@ export const reportRoutes = [
     response: TestRunDetailSchema,
     handler(request, ctx) {
       return ctx.services.report.getRun(request.params.runId)
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/run/request/query/:runId',
+    operationId: 'queryTestRunRequest',
+    summary: '测试请求证据分页查询',
+    description: '按阶段、结果、归因状态、并发与关键词筛选测试运行中的请求证据。',
+    tags: ['测试报告'],
+    access: 'public',
+    uses: [reportService] as const,
+    request: {
+      params: RunIdParamsSchema,
+      body: QueryTestRunRequestBodySchema,
+    },
+    response: queryResultSchema(TestRunRequestSummarySchema),
+    handler(request, ctx) {
+      return ctx.services.report.queryRunRequests(
+        request.params.runId,
+        request.body,
+      )
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/run/request/get/:observationId',
+    operationId: 'getTestRunRequest',
+    summary: '单条请求证据详情',
+    description: '返回单条请求的完整观测、模拟基准、归因依据与附加详情。',
+    tags: ['测试报告'],
+    access: 'public',
+    uses: [reportService] as const,
+    request: { params: ObservationIdParamsSchema },
+    response: TestRunRequestViewSchema,
+    handler(request, ctx) {
+      return ctx.services.report.getRunRequest(request.params.observationId)
     },
   }),
 

@@ -65,7 +65,7 @@ describe('dataset revision import and replay', () => {
     expect(response.status).toBe(200)
     expect(response.headers.get('x-mimicai-latency-milliseconds')).toBe('40')
     expect(response.headers.get('x-mimicai-generation-speed')).toBe('50.000')
-    expect(response.headers.get('x-mimicai-protocol')).toBe('openai-chat')
+    expect(response.headers.get('x-mimicai-protocol')).toBe('openai-chat-completions')
     expect(response.headers.get('x-mimicai-dataset')).toBe('replay-test')
     expect(response.headers.get('x-mimicai-dataset-version')).toBe('1.0.0')
     expect(response.headers.get('x-mimicai-request-id')).not.toBeNull()

@@ -7,7 +7,9 @@ import { AttributionConclusionSchema } from '@modules/measurement'
 import { RunStatusSchema, RunTurboOutcomeSchema } from '@modules/runner/schema'
 import { z } from 'zod'
 
-export const TaskModeSchema = z.enum(['manual', 'once', 'cron'])
+import { TASK_MODE_KEYS } from './schedule-modes'
+
+export const TaskModeSchema = z.enum(TASK_MODE_KEYS)
 
 const TaskEditableFields = {
   name: z.string().trim().min(1).max(120),
@@ -41,7 +43,7 @@ export const TaskLastRunSchema = z.object({
   errorMessage: z.string().nullable(),
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
-  baselineRequestCount: z.number().int(),
+  probeRequestCount: z.number().int(),
   warmupRequestCount: z.number().int(),
   conclusion: AttributionConclusionSchema,
   turbo: RunTurboOutcomeSchema.nullable(),
@@ -56,6 +58,7 @@ export const TestTaskViewSchema = z.object({
   builtIn: z.boolean(),
   mode: TaskModeSchema,
   cronExpression: z.string().nullable(),
+  runTime: z.iso.datetime().nullable(),
   enabled: z.boolean(),
   nextRunTime: z.iso.datetime().nullable(),
   lastRun: TaskLastRunSchema.nullable(),

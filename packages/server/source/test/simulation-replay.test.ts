@@ -126,7 +126,7 @@ describe('planned replay data plane', () => {
     expect(prepared).toMatchObject({
       succeeded: true,
       planId: 'plan-once',
-      protocol: 'openai-chat',
+      protocol: 'openai-chat-completions',
       source: 'datasetRevision',
       streaming: true,
       timing: {
@@ -143,13 +143,13 @@ describe('planned replay data plane', () => {
       id: 'plan-once',
       seed: 'seed:plan-once',
       binding: {
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         method: 'POST',
         path: REQUEST_PATH,
         streaming: true,
       },
       payload: {
-        protocol: 'openai-chat',
+        protocol: 'openai-chat-completions',
         source: 'datasetRevision',
         streaming: true,
       },

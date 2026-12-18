@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "name": "openai-chat-completions-demo",
+  "title": "OpenAI Chat 基础样例",
+  "description": "三条 OpenAI Chat Completions 录制，覆盖短回答、长回答与固定 usage，可直接用于回放与网关压测。",
+  "protocol": "openai-chat-completions",
+  "version": "1.0.0",
+  "tags": [
+    "openai",
+    "chat",
+    "demo"
+  ],
+  "entries": [
+    {
+      "sessionId": "demo-session",
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "mimicai-demo",
+          "stream": true,
+          "messages": [
+            {
+              "role": "user",
+              "content": "用一句话介绍 MimicAI。"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-mimic-demo-1",
+          "object": "chat.completion",
+          "created": 1765660800,
+          "model": "mimicai-demo",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "MimicAI 是一个把真实 AI 请求录制下来、再按固定延迟与生成速度稳定回放的上游模拟器。"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 18,
+            "completion_tokens": 42,
+            "total_tokens": 60
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 420,
+        "totalDurationMilliseconds": 1470
+      },
+      "tags": [
+        "demo",
+        "short"
+      ]
+    },
+    {
+      "sessionId": "demo-session",
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "mimicai-demo",
+          "stream": true,
+          "messages": [
+            {
+              "role": "user",
+              "content": "用一句话介绍 MimicAI。"
+            },
+            {
+              "role": "assistant",
+              "content": "MimicAI 是一个把真实 AI 请求录制下来、再按固定延迟与生成速度稳定回放的上游模拟器。"
+            },
+            {
+              "role": "user",
+              "content": "它和普通 mock 有什么区别？"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-mimic-demo-2",
+          "object": "chat.completion",
+          "created": 1765660860,
+          "model": "mimicai-demo",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "普通 mock 只返回固定内容，MimicAI 还会按真实 usage 还原流式节奏，让网关看到可复现的延迟和吞吐。"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 64,
+            "completion_tokens": 58,
+            "total_tokens": 122
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 460,
+        "totalDurationMilliseconds": 1910
+      },
+      "tags": [
+        "demo",
+        "multi-turn"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "body": {
+          "model": "mimicai-demo",
+          "stream": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": "列出三个观测网关性能的指标。"
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-mimic-demo-3",
+          "object": "chat.completion",
+          "created": 1765660920,
+          "model": "mimicai-demo",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "1. 响应延迟；2. 生成阶段 tokens/s；3. 端到端总耗时与错误率。"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 24,
+            "completion_tokens": 36,
+            "total_tokens": 60
+          }
+        }
+      },
+      "timing": {
+        "latencyMilliseconds": 380,
+        "totalDurationMilliseconds": 1180
+      },
+      "tags": [
+        "demo",
+        "non-stream"
+      ]
+    }
+  ]
+}

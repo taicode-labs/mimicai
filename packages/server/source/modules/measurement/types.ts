@@ -41,9 +41,6 @@ export interface DurationEstimate {
   readonly standardErrorMilliseconds: number | null
   readonly confidenceLevel: 0.95
   readonly sampleSize: number
-  readonly baselineSampleSize: number
-  readonly baselineMeanMilliseconds: number | null
-  readonly baselineDispersionMilliseconds: number | null
   readonly degreesOfFreedom: number | null
 }
 
@@ -68,10 +65,14 @@ export interface AttributionCounts {
   readonly formalSuccessful: number
   readonly formalFailed: number
   readonly formalUsable: number
-  readonly baselineTotal: number
-  readonly baselineSuccessful: number
-  readonly baselineFailed: number
-  readonly baselineUsable: number
+  readonly comparisonTotal: number
+  readonly comparisonComplete: number
+  readonly gatewayProbeTotal: number
+  readonly gatewayProbeSuccessful: number
+  readonly gatewayProbeFailed: number
+  readonly mimicaiProbeTotal: number
+  readonly mimicaiProbeSuccessful: number
+  readonly mimicaiProbeFailed: number
 }
 
 export interface AttributionResult {
@@ -80,6 +81,9 @@ export interface AttributionResult {
   readonly methodologyVersion: string
   readonly computedTime: string
   readonly counts: AttributionCounts
+  readonly mimicaiServiceLatency: DurationEstimate | null
+  readonly gatewayEmptyLatency: DurationEstimate | null
+  readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
   readonly speedLoss: SpeedLossEstimates
 }
@@ -119,6 +123,9 @@ export interface AttributionPrimaryUnit {
   readonly validity: MeasurementValidity
   readonly validityReasons: readonly ValidityReason[]
   readonly counts: AttributionCounts
+  readonly mimicaiServiceLatency: DurationEstimate | null
+  readonly gatewayEmptyLatency: DurationEstimate | null
+  readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
   readonly generationSpeedLoss: RatioEstimate | null
   readonly throughputSpeedLoss: RatioEstimate | null
@@ -160,7 +167,7 @@ export interface AttributionConclusion {
 export interface AttributionPolicy {
   readonly version: string
   readonly minimumFormalSamples: number
-  readonly minimumBaselineSamples: number
+  readonly minimumComparisonGroups: number
 }
 
 export interface FormalObservation {
@@ -176,7 +183,7 @@ export interface FormalObservation {
   readonly issues?: readonly MeasurementIssue[]
 }
 
-export interface BaselineObservation {
+export interface ProbeObservation {
   readonly id: string
   readonly succeeded: boolean
   readonly totalDurationMilliseconds: number | null
@@ -184,11 +191,17 @@ export interface BaselineObservation {
   readonly issues?: readonly MeasurementIssue[]
 }
 
+export interface ComparisonGroupObservation {
+  readonly id: string
+  readonly formal: FormalObservation
+  readonly gatewayProbe: ProbeObservation | null
+  readonly mimicaiProbe: ProbeObservation | null
+}
+
 export type SpeedMetric = 'generation' | 'throughput'
 
 export interface AttributionInput {
-  readonly formal: readonly FormalObservation[]
-  readonly baseline: readonly BaselineObservation[]
+  readonly groups: readonly ComparisonGroupObservation[]
   readonly requiredSpeedMetrics?: readonly SpeedMetric[]
   readonly instrumentIssues?: readonly MeasurementIssue[]
   readonly policy?: AttributionPolicy
