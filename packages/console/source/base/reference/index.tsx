@@ -178,7 +178,6 @@ interface RequestDefinitionReferenceProps {
   readonly timingPresetName?: string | null
   readonly loadLabel?: string
   readonly startupComparisonGroupCount?: number
-  readonly warmupRequests?: number
 }
 
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
@@ -196,7 +195,6 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
     timingPreset: props.timingPresetName,
     load: props.loadLabel,
     startupComparisonGroupCount: props.startupComparisonGroupCount,
-    warmupRequests: props.warmupRequests,
   }, null, 2)
 
   return (
@@ -239,10 +237,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
             : [{ label: '执行负载', value: props.loadLabel }]),
           ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动对照组', value: `${props.startupComparisonGroupCount} 组` }]),
-          ...(props.warmupRequests === undefined
-            ? []
-            : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
+            : [{ label: '启动预检组', value: `${props.startupComparisonGroupCount} 组` }]),
         ],
         content: (
           <div>
@@ -378,7 +373,6 @@ interface ExperimentReferenceProps {
   readonly requestsPerStage: number
   readonly turbo?: boolean
   readonly startupComparisonGroupCount?: number
-  readonly warmupRequests?: number
 }
 
 export function ExperimentReference(props: ExperimentReferenceProps) {
@@ -396,7 +390,6 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
     prompt: props.prompt,
     datasetRevision: props.datasetRevisionName,
     startupComparisonGroupCount: props.startupComparisonGroupCount,
-    warmupRequests: props.warmupRequests,
   }, null, 2)
 
   return (
@@ -429,12 +422,9 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
           { label: '测试数据', value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
           { label: '时延预设', value: timingPresetLabel },
           { label: '执行负载', value: loadLabel },
-          ...(props.warmupRequests === undefined
-            ? []
-            : [{ label: '预热请求', value: `${props.warmupRequests} 次` }]),
           ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动对照组', value: `${props.startupComparisonGroupCount} 组` }]),
+            : [{ label: '启动预检组', value: `${props.startupComparisonGroupCount} 组` }]),
         ],
         content: (
           <div>

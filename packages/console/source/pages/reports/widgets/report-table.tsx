@@ -24,6 +24,8 @@ import {
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayLatencyLossExplanation,
+  gatewayLossLabel,
   latencyIntervalDetail,
   primarySpeedLoss,
   speedLossIntervalDetail,
@@ -206,7 +208,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'trigger',
-      header: '触发',
+      header: '触发模式',
       minWidth: 56,
       sortValue: (row) => row.trigger,
       cell: (row) => (
@@ -248,7 +250,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'validity',
-      header: '有效性',
+      header: '测量状态',
       minWidth: 92,
       sortValue: (row) => row.conclusion.validity,
       cell: (row) => {
@@ -291,7 +293,7 @@ export function ReportTable(props: ReportTableProps) {
           ? isRunActive(row.status)
             ? '运行中，等待可用的延迟损失结论'
             : '没有可展示的可信延迟损失结论'
-          : `网关延迟损失：${value}；${latencyIntervalDetail(latency)}；已扣除模拟耗时与基础探测，正值表示延迟增加`
+          : `${gatewayLossLabel(row.gatewayName)}：${value}；${latencyIntervalDetail(latency)}；${gatewayLatencyLossExplanation(row.gatewayName)}`
         return (
           <TableMetricCell
             value={value}
@@ -416,7 +418,7 @@ export function ReportTable(props: ReportTableProps) {
       cell: (row) => (
         <TableMetricCell
           value={row.requestCount}
-          detail={`正式 ${row.formalRequestCount} · 探测 ${row.probeRequestCount} · 预热 ${row.warmupRequestCount}`}
+          detail={`正式 ${row.formalRequestCount} · 探测 ${row.probeRequestCount}`}
         />
       ),
     },
@@ -501,7 +503,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title="还没有测试报告"
-          description="运行测试任务后，这里会按测量有效性汇总延迟损失与速度损失。"
+          description="运行测试任务后，这里会按测量状态汇总延迟损失与速度损失。"
         />
       )}
     />

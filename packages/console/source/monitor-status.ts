@@ -27,9 +27,9 @@ export function monitorState(monitor: MonitorView): MonitorState {
     return { label: '运行正常', tone: 'success' }
   }
   if (monitor.conclusion.validity === 'degraded') {
-    return { label: '最近降级', tone: 'warning' }
+    return { label: '最近测量降级', tone: 'warning' }
   }
-  return { label: '最近无效', tone: 'danger' }
+  return { label: '最近测量异常', tone: 'danger' }
 }
 
 export function monitorStateDetail(monitor: MonitorView): string | null {

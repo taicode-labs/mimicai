@@ -97,7 +97,6 @@ export interface TaskFormValues {
   readonly concurrency: string
   readonly turbo: boolean
   readonly requestsPerStage: string
-  readonly warmupRequests: string
   readonly timeoutMilliseconds: string
   readonly startupComparisonGroupCount: string
   readonly mode: TaskMode
@@ -127,7 +126,6 @@ const EMPTY_TASK: TaskFormValues = {
   concurrency: '4',
   turbo: false,
   requestsPerStage: '20',
-  warmupRequests: '2',
   timeoutMilliseconds: '120000',
   startupComparisonGroupCount: '100',
   mode: 'manual',
@@ -172,12 +170,11 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     key: 'load',
     label: '负载',
     title: '负载与基线',
-    description: '控制请求规模；每条正式请求都会并发执行同组对照探测。',
+    description: '控制请求规模；每批正式请求发送前都会执行一组批前双探测。',
     fields: [
       'concurrency',
       'turbo',
       'requestsPerStage',
-      'warmupRequests',
       'timeoutMilliseconds',
       'startupComparisonGroupCount',
     ],
@@ -238,7 +235,6 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     concurrency: String(specification.executionConfiguration.concurrency),
     turbo: specification.executionConfiguration.turbo,
     requestsPerStage: String(specification.executionConfiguration.requestsPerStage),
-    warmupRequests: String(specification.executionConfiguration.warmupRequests),
     timeoutMilliseconds: String(
       specification.executionConfiguration.timeoutMilliseconds,
     ),
@@ -282,7 +278,6 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
 
   const concurrency = parseInteger(form.concurrency, '并发', 1, 200)
   const requestsPerStage = parseInteger(form.requestsPerStage, '请求数', 1, 20_000)
-  const warmupRequests = parseInteger(form.warmupRequests, '预热请求', 0, 2000)
   const timeoutMilliseconds = parseInteger(
     form.timeoutMilliseconds,
     '超时',
@@ -297,7 +292,7 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   )
   const startupComparisonGroupCount = parseInteger(
     form.startupComparisonGroupCount,
-    '启动对照组',
+    '启动预检组',
     0,
     200,
   )
@@ -339,7 +334,6 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
         concurrency,
         turbo: form.turbo,
         requestsPerStage,
-        warmupRequests,
         timeoutMilliseconds,
       },
       measurementConfiguration: {
@@ -599,7 +593,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           <DialogDescription>
             {copying
               ? '已带入原任务配置并创建独立副本；定时副本默认停用，确认后再启用。'
-              : '按步骤完成目标网关、请求与调度配置；正式请求会固定并发执行同组对照探测。'}
+              : '按步骤完成目标网关、请求与调度配置；每批正式请求发送前会执行一组批前双探测。'}
           </DialogDescription>
         </DialogHeader>
 
@@ -912,7 +906,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   </div>
                   <p className="text-ui-xs text-muted-foreground">
                     {turbo
-                      ? '从起始并发开始，每级并发翻倍（不超过每级请求数且最高 200）；某级吞吐速度低于上一级或出现失败时停止，用于找出网关最大负载能力。'
+                      ? '从起始并发开始，每级并发翻倍（不超过每级请求数且最高 200）；连续两级吞吐 P50 下降、出现失败请求或达到并发上限时停止，用于找出网关最大负载能力。'
                       : '按固定并发执行全部正式请求。'}
                   </p>
                 </Field>
@@ -963,23 +957,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     <FieldError errors={[errors.requestsPerStage]} />
                   </Field>
 
-                  <Field data-invalid={errors.warmupRequests !== undefined}>
-                    <Label htmlFor="task-warmup">预热请求</Label>
-                    <Input
-                      id="task-warmup"
-                      type="number"
-                      min={0}
-                      max={2000}
-                      step="1"
-                      aria-invalid={errors.warmupRequests !== undefined}
-                      {...form.register('warmupRequests', {
-                        validate: (value) => validateInteger(value, '预热请求', 0, 2000),
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">不计入报告的预热请求数。</p>
-                    <FieldError errors={[errors.warmupRequests]} />
-                  </Field>
-
                   <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
                     <Label htmlFor="task-timeout">超时 (ms)</Label>
                     <Input
@@ -1000,14 +977,14 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
                 <div className="border-t border-border pt-4">
                   <div className="mb-3">
-                    <h4 className="text-ui-sm font-semibold text-foreground">同组并发对照</h4>
+                    <h4 className="text-ui-sm font-semibold text-foreground">批前双探测</h4>
                     <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      每条正式请求都会同时发送正式请求、经目标网关的空任务探测与直连 MimicAI 的空任务探测，用于拆分链路损耗。
+                      每批正式请求发送前，先并发发送经目标网关空任务探测与 MimicAI 自测探测，本批共享这组基线，用于拆分链路损耗。
                     </p>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
                     <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
-                      <Label htmlFor="task-startup-comparison-groups">启动对照组</Label>
+                      <Label htmlFor="task-startup-comparison-groups">启动预检组</Label>
                       <Input
                         id="task-startup-comparison-groups"
                         type="number"
@@ -1016,26 +993,25 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         step="1"
                         aria-invalid={errors.startupComparisonGroupCount !== undefined}
                         {...form.register('startupComparisonGroupCount', {
-                          validate: (value) => validateInteger(value, '启动对照组', 0, 200),
+                          validate: (value) => validateInteger(value, '启动预检组', 0, 200),
                         })}
                       />
                       <p className="text-ui-xs text-muted-foreground">
-                        启动时先发送的完整对照请求组；推荐 100 组，0 表示跳过启动预检。
+                        启动时先发送的启动预检组；推荐 100 组，0 表示跳过启动预检。
                       </p>
                       <FieldError errors={[errors.startupComparisonGroupCount]} />
                     </Field>
 
                     <div className="rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-(--cf-surface-recessed)/45 px-3.5 py-3">
                       <div className="text-ui-xs font-medium text-foreground">
-                        每个正式请求固定并发发送三请求
+                        每批正式请求前先发送两条探测
                       </div>
-                      <div className="mt-2 grid gap-1.5 text-ui-2xs text-muted-foreground sm:grid-cols-3">
-                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">正式请求</span>
+                      <div className="mt-2 grid gap-1.5 text-ui-2xs text-muted-foreground sm:grid-cols-2">
                         <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">经网关空任务</span>
-                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">直连 MimicAI</span>
+                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">MimicAI 自测探测</span>
                       </div>
                       <p className="mt-2 text-ui-2xs leading-4 text-muted-foreground">
-                        三者使用同一协议、模型与流式设置，只有同组完整的探测结果才进入归因。
+                        MimicAI 自测探测直连 MimicAI，不经过目标网关；两者使用同一协议、模型与流式设置，只用于本批正式请求，不占用正式请求的并发额度。
                       </p>
                     </div>
                   </div>
@@ -1201,15 +1177,13 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                           ? `${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
                           : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`}
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="预热与超时">
-                        预热 {values.warmupRequests.trim() === '' ? '-' : values.warmupRequests}
-                        {' · '}
+                      <ExperimentSummaryRow label="超时">
                         {values.timeoutMilliseconds || '-'} ms
                       </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="对照探测">
-                        每请求三请求组
+                      <ExperimentSummaryRow label="批前双探测">
+                        经网关空任务 + MimicAI 自测探测
                         {' · '}
-                        启动 {values.startupComparisonGroupCount || '-'} 组
+                        启动预检 {values.startupComparisonGroupCount || '-'} 组
                       </ExperimentSummaryRow>
                     </ExperimentSummaryGroup>
 

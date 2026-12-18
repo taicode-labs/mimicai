@@ -157,10 +157,8 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const unitIds = new Map<string, string>()
     for (const record of records) {
       const input = record.input
-      const belongsToMeasurementUnit = input.phase === 'Probe'
-        ? input.comparisonGroup?.purpose === 'measurement'
-        : true
-      if (input.runId === undefined || !belongsToMeasurementUnit) continue
+      // 空任务探测通过 comparisonGroupId 参与测算，不占用正式实验单元。
+      if (input.runId === undefined || input.phase === 'Probe') continue
       const context = input.result.context
       const key = `${input.runId}:${experimentUnitKey(context)}`
       if (unitIds.has(key)) continue
@@ -175,7 +173,6 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
         create: {
           runId: input.runId,
           key: experimentUnitKey(context),
-          phase: context.phase === 'warmup' ? 'Warmup' : 'Formal',
           stage: context.stage,
           concurrency: context.concurrency,
           connectionMode: context.connectionMode,
@@ -192,10 +189,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
 
     const observationData = records.map((record) => {
       const input = record.input
-      const belongsToMeasurementUnit = input.phase === 'Probe'
-        ? input.comparisonGroup?.purpose === 'measurement'
-        : true
-      const unitId = input.runId === undefined || !belongsToMeasurementUnit
+      const unitId = input.runId === undefined || input.phase === 'Probe'
         ? null
         : unitIds.get(`${input.runId}:${experimentUnitKey(input.result.context)}`) ?? null
       return observationCreateData(record, unitId)

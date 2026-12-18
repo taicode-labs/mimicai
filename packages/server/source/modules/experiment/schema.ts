@@ -15,13 +15,12 @@ export const ExperimentRequestConfigurationSchema = z.object({
 export type ExperimentRequestConfiguration = z.infer<typeof ExperimentRequestConfigurationSchema>
 
 /**
- * 协议无关的执行策略，包含负载、预热、连接方式和超时。
+ * 协议无关的执行策略，包含负载、连接方式和超时。
  */
 export const ExperimentExecutionConfigurationSchema = z.object({
   concurrency: z.number().int().min(1).max(200),
   turbo: z.boolean(),
   requestsPerStage: z.number().int().min(1).max(20_000),
-  warmupRequests: z.number().int().min(0).max(2000),
   timeoutMilliseconds: z.number().int().min(1000).max(600_000),
   connectionMode: z.literal('shared-agent'),
 }).strict()
@@ -30,7 +29,7 @@ export type ExperimentExecutionConfiguration = z.infer<typeof ExperimentExecutio
 
 /**
  * 协议无关的测量配置，包含模拟节奏与启动链路预检组数。
- * 每条正式请求都会固定并发携带一组经网关与直连 MimicAI 的空任务探测。
+ * 每批正式请求发送前都会固定并发执行一组经目标网关空任务探测与 MimicAI 自测探测。
  */
 export const ExperimentMeasurementConfigurationSchema = z.object({
   timingPresetId: z.string().nullable(),

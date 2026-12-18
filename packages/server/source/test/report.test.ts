@@ -15,7 +15,6 @@ interface ReportResponse {
     requestCount: number
     formalRequestCount: number
     probeRequestCount: number
-    warmupRequestCount: number
     summary: {
       total: number
       success: number
@@ -31,6 +30,18 @@ interface ReportResponse {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
         methodologyVersion: string | null
+        comparisons: {
+          total: number
+          complete: number
+        }
+        probes: {
+          gatewayTotal: number
+          gatewaySuccessful: number
+          gatewayFailed: number
+          mimicaiTotal: number
+          mimicaiSuccessful: number
+          mimicaiFailed: number
+        }
         mimicaiServiceLatency: {
           sampleSize: number
           averageMilliseconds: number | null
@@ -128,6 +139,7 @@ interface ReportResponse {
       phase: string
       sequence: number
       succeeded: boolean
+      probePurpose: 'startup' | 'measurement' | null
       latencyMilliseconds: number | null
       totalDurationMilliseconds: number
       attribution: {
@@ -246,7 +258,6 @@ describe('realtime report and export', () => {
         concurrency: 2,
         turbo: false,
         requestsPerStage: 10,
-        warmupRequests: 0,
         timeoutMilliseconds: 120_000,
         connectionMode: 'shared-agent',
       },
@@ -286,22 +297,9 @@ describe('realtime report and export', () => {
       ...observationContext,
       batchId: 'formal-batch',
     }
-    const warmupContext = {
-      ...observationContext,
-      phase: 'warmup' as const,
-      stage: 'warmup',
-      concurrency: 1,
-      batchId: 'warmup-batch',
-      requestDigest: 'sha256-warmup',
-    }
-    const [formalUnit, warmupUnit] = await Promise.all([
-      database.experimentUnit.create({
-        data: experimentUnitFixture(run.id, formalContext),
-      }),
-      database.experimentUnit.create({
-        data: experimentUnitFixture(run.id, warmupContext),
-      }),
-    ])
+    const formalUnit = await database.experimentUnit.create({
+      data: experimentUnitFixture(run.id, formalContext),
+    })
     await database.comparisonGroup.createMany({
       data: [0, 1, 2, 3].map((sequence) => ({
         id: `report-group-${sequence}`,
@@ -351,23 +349,6 @@ describe('realtime report and export', () => {
         latencySource: 'response_complete',
         totalDurationMilliseconds: probe.duration,
       }))
-    })
-    const warmup = observationFixture({
-      requestId: 'warmup-0',
-      scopeKey: `run:${run.id}:Warmup:0`,
-      source: 'Experiment',
-      phase: 'Warmup',
-      trigger: 'manual',
-      runId: run.id,
-      unitId: warmupUnit.id,
-      sequence: 0,
-      offsetMilliseconds: 0,
-      context: warmupContext,
-      startedTime: new Date(startedTime.getTime() + 100),
-      finishedTime: new Date(startedTime.getTime() + 500),
-      succeeded: true,
-      latencyMilliseconds: 150,
-      totalDurationMilliseconds: 400,
     })
     const formal = [
       {
@@ -442,7 +423,7 @@ describe('realtime report and export', () => {
         ...(item.metadata === undefined ? {} : { metadata: item.metadata }),
       })
     })
-    await createObservationFixtures(database, [...probes, warmup, ...formal])
+    await createObservationFixtures(database, [...probes, ...formal])
     await database.instrumentSample.create({
       data: {
         role: 'experiment-executor',
@@ -472,12 +453,10 @@ describe('realtime report and export', () => {
 
     const report = response.json<ReportResponse>().data
     expect(report.status).toBe('Running')
-    expect(report.requestCount).toBe(13)
+    expect(report.requestCount).toBe(12)
     expect(report.probeRequestCount).toBe(8)
-    expect(report.warmupRequestCount).toBe(1)
     expect(report.formalRequestCount).toBe(4)
     expect(report.requests.map((request) => request.phase)).toEqual([
-      'warmup',
       'probe',
       'probe',
       'formal',
@@ -522,7 +501,7 @@ describe('realtime report and export', () => {
       },
     })
     expect(report.summary.attribution.units[0]?.result).toMatchObject({
-      validity: 'degraded',
+      validity: 'valid',
       counts: {
         formalTotal: 4,
         formalSuccessful: 3,
@@ -549,15 +528,25 @@ describe('realtime report and export', () => {
         sampleSize: 3,
       },
     })
-    expect(report.summary.attribution.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(report.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
       .toBeCloseTo(-0.15, 6)
     expect(report.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(-0.2, 6)
     expect(report.summary.attribution).toMatchObject({
-      validity: 'degraded',
-      methodologyVersion: 'mimicai-attribution-v2',
+      validity: 'valid',
+      methodologyVersion: 'mimicai-attribution-v3',
+      comparisons: {
+        total: 4,
+        complete: 3,
+      },
+      probes: {
+        gatewayTotal: 4,
+        gatewaySuccessful: 4,
+        gatewayFailed: 0,
+        mimicaiTotal: 4,
+        mimicaiSuccessful: 4,
+        mimicaiFailed: 0,
+      },
       mimicaiServiceLatency: {
         sampleSize: 3,
         averageMilliseconds: 11,
@@ -583,7 +572,7 @@ describe('realtime report and export', () => {
         sampleSize: 3,
       },
       plan: {
-        sampleSize: 4,
+        sampleSize: 3,
         latencyAverageMilliseconds: 100,
         generationSpeedAverage: 100,
         throughputSpeedAverage: 100,
@@ -595,8 +584,6 @@ describe('realtime report and export', () => {
     expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(-0.2, 10)
     expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(-0.2, 10)
     expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
-    expect(report.summary.attribution.validityReasons.map((reason) => reason.code))
-      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     const formal = report.requests.filter((request) => request.phase === 'formal')
     expect(formal.map((request) => request.attribution?.gatewayLatencyMilliseconds)).toEqual([
       -15,
@@ -608,7 +595,7 @@ describe('realtime report and export', () => {
       mimicaiServiceLatencyMilliseconds: 10,
       gatewayEmptyLatencyMilliseconds: 5,
       gatewayPayloadLatencyMilliseconds: -20,
-      validity: 'degraded',
+      validity: 'valid',
     })
     expect(formal[0]?.attribution?.generationSpeedLoss).toBeCloseTo(-0.2, 6)
     expect(formal[0]?.attribution?.throughputSpeedLoss).toBeCloseTo(-0.1, 6)
@@ -631,13 +618,17 @@ describe('realtime report and export', () => {
           list: Array<{
             id: string
             phase: string
+            stage: string
             sequence: number
             concurrency: number | null
+            probeEndpoint: 'gateway' | 'mimicai' | null
+            probePurpose: 'startup' | 'measurement' | null
             succeeded: boolean
             statusCode: number | null
             errorCode: string | null
             attributionStatus: string | null
             latencyMilliseconds: number | null
+            totalDurationMilliseconds: number | null
             gatewayLatencyMilliseconds: number | null
             generationSpeedLoss: number | null
             throughputSpeedLoss: number | null
@@ -651,16 +642,18 @@ describe('realtime report and export', () => {
       paging: { index: 1, size: 2 },
       sort: [{ key: 'startedTime', order: 'ASC' }],
     })
-    expect(firstPage.total).toBe(13)
-    expect(firstPage.list.map((item) => [item.phase, item.sequence])).toEqual([
-      ['warmup', 0],
-      ['probe', 0],
+    expect(firstPage.total).toBe(12)
+    expect(firstPage.list.map((item) => [item.phase, item.sequence, item.stage])).toEqual([
+      ['probe', 0, 'fixed'],
+      ['probe', 1, 'fixed'],
     ])
     expect(firstPage.list[0]).not.toHaveProperty('details')
     expect(firstPage.list[0]).not.toHaveProperty('path')
     expect(firstPage.list[1]).toMatchObject({
       attributionStatus: 'not_applicable',
-      latencyMilliseconds: 15,
+      probePurpose: 'measurement',
+      latencyMilliseconds: 10,
+      totalDurationMilliseconds: 10,
       gatewayLatencyMilliseconds: null,
       generationSpeedLoss: null,
       throughputSpeedLoss: null,
@@ -679,11 +672,26 @@ describe('realtime report and export', () => {
       null,
     ])
     expect(latencySorted.list.map((item) => item.attributionStatus)).toEqual([
-      'degraded',
-      'degraded',
-      'degraded',
+      'valid',
+      'valid',
+      'valid',
       'unavailable',
     ])
+
+    const mixedDurationSorted = await query({
+      filter: {},
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'latencyOrProbeDurationMilliseconds', order: 'ASC' }],
+    })
+    expect(mixedDurationSorted.list.slice(0, 3).map((item) => (
+      item.gatewayLatencyMilliseconds
+    ))).toEqual([-27, -21, -15])
+    expect(mixedDurationSorted.list.slice(3, 11).map((item) => (
+      item.phase === 'probe' ? item.totalDurationMilliseconds : null
+    ))).toEqual([10, 11, 12, 13, 15, 16, 17, 18])
+    expect(mixedDurationSorted.list.slice(11).every((item) => (
+      item.phase !== 'probe' && item.gatewayLatencyMilliseconds === null
+    ))).toBe(true)
 
     const speedLossSorted = await query({
       filter: { phases: ['formal'] },
@@ -732,21 +740,21 @@ describe('realtime report and export', () => {
       sequence: 1,
     })
 
-    const degraded = await query({
+    const validAttribution = await query({
       filter: {
         phases: ['formal'],
-        attribution: 'degraded',
+        attribution: 'valid',
         concurrency: 2,
       },
       paging: { index: 1, size: 20 },
     })
-    expect(degraded.total).toBe(3)
-    expect(degraded.list.every((item) => item.attributionStatus === 'degraded')).toBe(true)
+    expect(validAttribution.total).toBe(3)
+    expect(validAttribution.list.every((item) => item.attributionStatus === 'valid')).toBe(true)
 
     const secondPage = await query({
       filter: {
         phases: ['formal'],
-        attribution: 'degraded',
+        attribution: 'valid',
       },
       paging: { index: 2, size: 2 },
       sort: [{ key: 'gatewayLatencyMilliseconds', order: 'DESC' }],
@@ -754,6 +762,155 @@ describe('realtime report and export', () => {
     expect(secondPage.total).toBe(3)
     expect(secondPage.list).toHaveLength(1)
     expect(secondPage.list[0]?.gatewayLatencyMilliseconds).toBe(-27)
+
+    const purpose = await query({
+      filter: { keyword: '批前测量' },
+      paging: { index: 1, size: 20 },
+    })
+    expect(purpose.total).toBe(8)
+    expect(purpose.list.every((item) => (
+      item.phase === 'probe'
+      && item.stage === 'fixed'
+      && item.probePurpose === 'measurement'
+    ))).toBe(true)
+
+    const measurementPurpose = await query({
+      filter: { phases: ['probe'], probePurpose: 'measurement' },
+      paging: { index: 1, size: 20 },
+    })
+    expect(measurementPurpose.total).toBe(8)
+    expect(measurementPurpose.list.every((item) => item.probePurpose === 'measurement')).toBe(true)
+
+    const gatewayProbes = await query({
+      filter: { keyword: '经目标网关', phases: ['probe'] },
+      paging: { index: 1, size: 20 },
+    })
+    expect(gatewayProbes.total).toBe(4)
+    expect(gatewayProbes.list.every((item) => item.probeEndpoint === 'gateway')).toBe(true)
+
+    const fixedFormal = await query({
+      filter: { keyword: '固定并发正式测量' },
+      paging: { index: 1, size: 20 },
+    })
+    expect(fixedFormal.total).toBe(4)
+    expect(fixedFormal.list.every((item) => (
+      item.phase === 'formal' && item.stage === 'fixed'
+    ))).toBe(true)
+  })
+
+  it('searches startup preflight separately and excludes it from measurement totals', async () => {
+    const runId = await seedReport()
+    const startedTime = new Date('2026-12-15T03:00:00.000Z')
+    const startupContext = {
+      ...observationContext,
+      batchId: 'startup-batch',
+      stage: 'startup',
+    }
+    await testApp.stores.database.comparisonGroup.create({
+      data: {
+        id: 'startup-report-group',
+        runId,
+        purpose: 'Startup',
+        sequence: 4,
+        batchId: 'startup-batch',
+        startedTime,
+      },
+    })
+    await createObservationFixtures(testApp.stores.database, [
+      observationFixture({
+        requestId: 'startup-gateway-probe',
+        scopeKey: `run:${runId}:Probe:startup:gateway`,
+        source: 'Experiment',
+        phase: 'Probe',
+        trigger: 'manual',
+        runId,
+        comparisonGroupId: 'startup-report-group',
+        probeEndpoint: 'TargetGateway',
+        sequence: 8,
+        offsetMilliseconds: 0,
+        context: startupContext,
+        startedTime,
+        finishedTime: new Date(startedTime.getTime() + 15),
+        succeeded: true,
+        latencyMilliseconds: 15,
+        totalDurationMilliseconds: 15,
+      }),
+      observationFixture({
+        requestId: 'startup-mimicai-probe',
+        scopeKey: `run:${runId}:Probe:startup:mimicai`,
+        source: 'Experiment',
+        phase: 'Probe',
+        trigger: 'manual',
+        runId,
+        comparisonGroupId: 'startup-report-group',
+        probeEndpoint: 'MimicaiService',
+        sequence: 9,
+        offsetMilliseconds: 0,
+        context: startupContext,
+        startedTime,
+        finishedTime: new Date(startedTime.getTime() + 10),
+        succeeded: true,
+        latencyMilliseconds: 10,
+        totalDurationMilliseconds: 10,
+      }),
+    ])
+
+    const queryResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/run/request/query/${runId}`,
+      payload: {
+        filter: { phases: ['probe'], probePurpose: 'startup' },
+        paging: { index: 1, size: 20 },
+        sort: [{ key: 'sequence', order: 'ASC' }],
+      },
+    })
+    expect(queryResponse.statusCode).toBe(200)
+    const query = queryResponse.json<{
+      data: {
+        total: number
+        list: Array<{
+          phase: string
+          stage: string
+          probeEndpoint: string | null
+          probePurpose: 'startup' | 'measurement' | null
+          totalDurationMilliseconds: number | null
+        }>
+      }
+    }>().data
+    expect(query.total).toBe(2)
+    expect(query.list).toEqual([
+      expect.objectContaining({
+        phase: 'probe',
+        stage: 'startup',
+        probeEndpoint: 'gateway',
+        probePurpose: 'startup',
+        totalDurationMilliseconds: 15,
+      }),
+      expect.objectContaining({
+        phase: 'probe',
+        stage: 'startup',
+        probeEndpoint: 'mimicai',
+        probePurpose: 'startup',
+        totalDurationMilliseconds: 10,
+      }),
+    ])
+
+    const reportResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/run/get/${runId}`,
+    })
+    expect(reportResponse.statusCode).toBe(200)
+    const report = reportResponse.json<ReportResponse>().data
+    expect(report.probeRequestCount).toBe(10)
+    expect(report.summary.attribution.comparisons).toEqual({ total: 4, complete: 3 })
+    expect(report.summary.attribution.probes).toEqual({
+      gatewayTotal: 4,
+      gatewaySuccessful: 4,
+      gatewayFailed: 0,
+      mimicaiTotal: 4,
+      mimicaiSuccessful: 4,
+      mimicaiFailed: 0,
+    })
   })
 
   it('loads complete request evidence on demand without returning it in the query list', async () => {
@@ -801,14 +958,14 @@ describe('realtime report and export', () => {
       sequence: 0,
       path: '/v1/chat/completions',
       totalDurationMilliseconds: 1_050,
-      attributionStatus: 'degraded',
+      attributionStatus: 'valid',
       gatewayLatencyMilliseconds: -15,
       attribution: {
         plannedLatencyMilliseconds: 100,
         mimicaiServiceLatencyMilliseconds: 10,
         gatewayEmptyLatencyMilliseconds: 5,
         gatewayPayloadLatencyMilliseconds: -20,
-        validity: 'degraded',
+        validity: 'valid',
       },
     })
     expect(detail.details).toMatchObject({
@@ -850,9 +1007,9 @@ describe('realtime report and export', () => {
     }>().data.list.find((item) => item.id === runId)
     expect(firstItem).toMatchObject({
       id: runId,
-      requestCount: 13,
+      requestCount: 12,
       conclusion: {
-        validity: 'degraded',
+        validity: 'valid',
         formal: {
           total: 4,
           usable: 3,
@@ -874,10 +1031,10 @@ describe('realtime report and export', () => {
     const secondItem = second.json<{
       data: { list: Array<{ id: string; requestCount: number }> }
     }>().data.list.find((item) => item.id === runId)
-    expect(secondItem?.requestCount).toBe(13)
+    expect(secondItem?.requestCount).toBe(12)
   })
 
-  it('exports a Markdown report and a complete escaped CSV of every phase', async () => {
+  it('exports a Markdown report and a complete escaped CSV of every request', async () => {
     const runId = await seedReport()
 
     const markdown = await testApp.app.inject({
@@ -895,13 +1052,20 @@ describe('realtime report and export', () => {
     })
     expect(markdownData.content).toContain('# MimicAI 测试报告：实时报告验收')
     expect(markdownData.content).toContain('## 指标明细')
-    expect(markdownData.content).toContain('## 网关归因')
-    expect(markdownData.content).toContain('归因只读取实际执行的不可变 SimulationPlan')
-    expect(markdownData.content).toContain('### 归因摘要')
+    expect(markdownData.content).toContain('## 网关损耗测算')
+    expect(markdownData.content).toContain(
+      '测算只读取实际执行的不可变 SimulationPlan 与观测事实，不读取任务配置中的期望值。',
+    )
+    expect(markdownData.content).toContain('### 测算摘要')
+    expect(markdownData.content).toContain('### 批前对照与探测')
+    expect(markdownData.content).toContain('完整批前对照（正式请求） | 3 / 4')
+    expect(markdownData.content).toContain('经目标网关批前探测（参与测算） | 4 / 4')
+    expect(markdownData.content).toContain('MimicAI 自测探测（参与测算） | 4 / 4')
+    expect(markdownData.content).toContain('启动预检不进入以上统计，也不进入损耗公式。')
     expect(markdownData.content).toContain('-21.00 ms / -21.00 ms / -15.00 ms')
     expect(markdownData.content).toContain('-15.00% / -15.00% / -10.00%')
     expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 100.00 token/s')
-    expect(markdownData.content).toContain('mimicai-attribution-v2')
+    expect(markdownData.content).toContain('mimicai-attribution-v3')
     expect(markdownData.content).toContain('-21.00 ms')
     expect(markdownData.content).toContain('95% CI')
     expect(markdownData.content).toContain('-15.00%')
@@ -921,8 +1085,7 @@ describe('realtime report and export', () => {
       'mimicaiServiceLatencyMilliseconds = directMimicaiProbeDurationMilliseconds',
     )
     expect(markdownData.content).not.toContain('max(0')
-    expect(markdownData.content).toContain('基础探测 | 8')
-    expect(markdownData.content).toContain('预热请求 | 1')
+    expect(markdownData.content).toContain('空任务探测（含启动预检） | 8')
     expect(markdownData.content).toContain('正式请求 | 4')
     expect(markdownData.content).toContain('### 首内容延迟')
     expect(markdownData.content).not.toContain('TTFT')
@@ -948,13 +1111,15 @@ describe('realtime report and export', () => {
       contentType: 'text/csv; charset=utf-8',
     })
     const rows = parseCsv(csvData.content)
-    expect(rows).toHaveLength(14)
+    expect(rows).toHaveLength(13)
     expect(rows[0]).toEqual(expect.arrayContaining([
       'phase',
+      'stage',
       'latencyMilliseconds',
       'totalDurationMilliseconds',
       'comparisonGroupId',
       'probeEndpoint',
+      'probePurpose',
       'attributionUnitKey',
       'plannedLatencyMilliseconds',
       'mimicaiServiceLatencyMilliseconds',
@@ -995,38 +1160,43 @@ describe('realtime report and export', () => {
       'probe',
       'probe',
       'probe',
-      'warmup',
       'formal',
       'formal',
       'formal',
       'formal',
     ])
+    const stageIndex = rows[0]?.indexOf('stage') ?? -1
+    expect(rows[1]?.[stageIndex]).toBe('fixed')
+    expect(rows[9]?.[stageIndex]).toBe('fixed')
     const usageUnitIndex = rows[0]?.indexOf('usageUnit') ?? -1
     expect(rows[1]?.[usageUnitIndex]).toBe('token')
     const gatewayLatencyIndex = rows[0]?.indexOf('gatewayLatencyMilliseconds') ?? -1
-    expect(rows[10]?.[gatewayLatencyIndex]).toBe('-15')
-    expect(rows[11]?.[gatewayLatencyIndex]).toBe('-21')
-    expect(rows[12]?.[gatewayLatencyIndex]).toBe('-27')
-    expect(rows[13]?.[gatewayLatencyIndex]).toBe('')
+    expect(rows[9]?.[gatewayLatencyIndex]).toBe('-15')
+    expect(rows[10]?.[gatewayLatencyIndex]).toBe('-21')
+    expect(rows[11]?.[gatewayLatencyIndex]).toBe('-27')
+    expect(rows[12]?.[gatewayLatencyIndex]).toBe('')
     const plannedLatencyIndex = rows[0]?.indexOf('plannedLatencyMilliseconds') ?? -1
-    expect(rows[10]?.[plannedLatencyIndex]).toBe('100')
+    expect(rows[9]?.[plannedLatencyIndex]).toBe('100')
     const mimicaiServiceIndex = rows[0]?.indexOf('mimicaiServiceLatencyMilliseconds') ?? -1
     const gatewayEmptyIndex = rows[0]?.indexOf('gatewayEmptyLatencyMilliseconds') ?? -1
     const gatewayPayloadIndex = rows[0]?.indexOf('gatewayPayloadLatencyMilliseconds') ?? -1
-    expect(rows[10]?.[mimicaiServiceIndex]).toBe('10')
-    expect(rows[10]?.[gatewayEmptyIndex]).toBe('5')
-    expect(rows[10]?.[gatewayPayloadIndex]).toBe('-20')
+    expect(rows[9]?.[mimicaiServiceIndex]).toBe('10')
+    expect(rows[9]?.[gatewayEmptyIndex]).toBe('5')
+    expect(rows[9]?.[gatewayPayloadIndex]).toBe('-20')
     const comparisonGroupIndex = rows[0]?.indexOf('comparisonGroupId') ?? -1
-    expect(rows[10]?.[comparisonGroupIndex]).toBe('report-group-0')
+    expect(rows[9]?.[comparisonGroupIndex]).toBe('report-group-0')
+    const probePurposeIndex = rows[0]?.indexOf('probePurpose') ?? -1
+    expect(rows.slice(1, 9).every((row) => row[probePurposeIndex] === 'measurement')).toBe(true)
+    expect(rows[9]?.[probePurposeIndex]).toBe('')
     const detailsIndex = rows[0]?.indexOf('details') ?? -1
-    expect(rows[10]?.[detailsIndex]).toContain('\\"quoted\\"')
-    expect(rows[10]?.[detailsIndex]).toContain('\\nnext line')
+    expect(rows[9]?.[detailsIndex]).toContain('\\"quoted\\"')
+    expect(rows[9]?.[detailsIndex]).toContain('\\nnext line')
     const healthValidityIndex = rows[0]?.indexOf('instrumentHealthValidity') ?? -1
     const healthSamplesIndex = rows[0]?.indexOf('instrumentHealthSampleCount') ?? -1
     const eventLoopIndex = rows[0]?.indexOf('instrumentEventLoopP95Milliseconds') ?? -1
-    expect(rows[10]?.[healthValidityIndex]).toBe('valid')
-    expect(rows[10]?.[healthSamplesIndex]).toBe('1')
-    expect(rows[10]?.[eventLoopIndex]).toBe('6.2')
+    expect(rows[9]?.[healthValidityIndex]).toBe('valid')
+    expect(rows[9]?.[healthSamplesIndex]).toBe('1')
+    expect(rows[9]?.[eventLoopIndex]).toBe('6.2')
   })
 
   it('marks insufficient samples and missing plans as invalid in the report contract', async () => {
@@ -1069,6 +1239,6 @@ describe('realtime report and export', () => {
     const formal = report.requests.filter((request) => request.phase === 'formal')
     expect(formal[0]?.attribution?.gatewayLatencyMilliseconds).toBe(-15)
     expect(formal[1]?.attribution?.gatewayLatencyMilliseconds).toBeNull()
-    expect(formal.every((request) => request.attribution?.validity === 'invalid')).toBe(true)
+    expect(formal.map((request) => request.attribution?.validity)).toEqual(['valid', 'invalid'])
   })
 })

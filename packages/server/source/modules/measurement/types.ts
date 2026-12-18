@@ -75,6 +75,24 @@ export interface AttributionCounts {
   readonly mimicaiProbeFailed: number
 }
 
+export interface AttributionComparisonCounts {
+  /** 参与损耗测算判断的正式请求数；同批共享探测仍按每条正式请求计数。 */
+  readonly total: number
+  /** 具备同批完整双探测与有效模拟基准的正式请求数。 */
+  readonly complete: number
+}
+
+export interface AttributionProbeCounts {
+  /** 经目标网关的批前物理探测数；按观测去重，启动预检不计入。 */
+  readonly gatewayTotal: number
+  readonly gatewaySuccessful: number
+  readonly gatewayFailed: number
+  /** MimicAI 自测探测的批前物理探测数；按观测去重，启动预检不计入。 */
+  readonly mimicaiTotal: number
+  readonly mimicaiSuccessful: number
+  readonly mimicaiFailed: number
+}
+
 export interface AttributionResult {
   readonly validity: MeasurementValidity
   readonly validityReasons: readonly ValidityReason[]

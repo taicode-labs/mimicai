@@ -137,7 +137,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索任务、网关、报告编号或触发方式',
+      inputPlaceholder: '搜索任务、网关、报告编号或触发模式',
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,

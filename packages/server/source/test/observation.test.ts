@@ -80,7 +80,6 @@ describe('unified observation persistence', () => {
         concurrency: 1,
         turbo: false,
         requestsPerStage: 3,
-        warmupRequests: 0,
         timeoutMilliseconds: 120_000,
         connectionMode: 'shared-agent',
       },
@@ -266,7 +265,7 @@ describe('unified observation persistence', () => {
     }
   }
 
-  it('persists paired probes and formal facts in one unit without derived columns', async () => {
+  it('persists paired probes outside experiment units without derived columns', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
     const started = new Date('2026-12-15T01:00:00.000Z')
@@ -279,7 +278,13 @@ describe('unified observation persistence', () => {
       orderBy: [{ phase: 'asc' }, { sequence: 'asc' }],
     })
     expect(observations).toHaveLength(9)
-    expect(new Set(observations.map((row) => row.unitId))).toEqual(new Set([units[0]!.id]))
+    expect(observations.filter((row) => row.phase === 'Probe')).toHaveLength(6)
+    expect(observations
+      .filter((row) => row.phase === 'Probe')
+      .every((row) => row.unitId === null)).toBe(true)
+    expect(observations
+      .filter((row) => row.phase === 'Formal')
+      .every((row) => row.unitId === units[0]!.id)).toBe(true)
     expect(await database.comparisonGroup.count({ where: { runId: run.id } })).toBe(3)
 
     const probes = observations.filter((row) => row.phase === 'Probe')
@@ -479,7 +484,7 @@ describe('unified observation persistence', () => {
     }
     expect(aggregateResult).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v2',
+      methodologyVersion: 'mimicai-attribution-v3',
       mimicaiServiceLatency: { sampleSize: 3 },
       gatewayEmptyLatency: { sampleSize: 3 },
       gatewayPayloadLatency: { sampleSize: 3 },

@@ -44,7 +44,6 @@ export const TaskLastRunSchema = z.object({
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
   probeRequestCount: z.number().int(),
-  warmupRequestCount: z.number().int(),
   conclusion: AttributionConclusionSchema,
   turbo: RunTurboOutcomeSchema.nullable(),
 })

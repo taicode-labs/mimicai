@@ -54,12 +54,10 @@ export interface RunListProjectionData {
   readonly requestCount: number
   readonly formalRequestCount: number
   readonly probeRequestCount: number
-  readonly warmupRequestCount: number
 }
 
 function runRequestPhaseOf(phase: RunMetricObservation['phase']): RunRequestPhase {
   if (phase === 'Probe') return 'probe'
-  if (phase === 'Warmup') return 'warmup'
   if (phase === 'Formal') return 'formal'
   throw new Error(`Run observation cannot have ${phase} phase`)
 }
@@ -124,13 +122,11 @@ function turboOutcomeOf(turbo: RunSummaryMetrics['turbo']): RunTurboOutcome | nu
 
 function countsOf(rows: readonly RunRequestMetricRow[]) {
   const probeRequestCount = rows.filter((row) => row.phase === 'probe').length
-  const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
   const formalRequestCount = rows.filter((row) => row.phase === 'formal').length
   return {
-    requestCount: probeRequestCount + warmupRequestCount + formalRequestCount,
+    requestCount: probeRequestCount + formalRequestCount,
     formalRequestCount,
     probeRequestCount,
-    warmupRequestCount,
   }
 }
 
@@ -174,7 +170,6 @@ export async function writeRunListProjection(db: Database, runId: string, data: 
       requestCount: data.requestCount,
       formalRequestCount: data.formalRequestCount,
       probeRequestCount: data.probeRequestCount,
-      warmupRequestCount: data.warmupRequestCount,
       computedTime,
     },
     update: {
@@ -183,7 +178,6 @@ export async function writeRunListProjection(db: Database, runId: string, data: 
       requestCount: data.requestCount,
       formalRequestCount: data.formalRequestCount,
       probeRequestCount: data.probeRequestCount,
-      warmupRequestCount: data.warmupRequestCount,
       computedTime,
     },
   })

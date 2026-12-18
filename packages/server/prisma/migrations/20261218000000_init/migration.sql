@@ -20,16 +20,13 @@ CREATE TYPE "MonitorStatus" AS ENUM ('Success', 'Failed', 'Error');
 CREATE TYPE "ObservationSource" AS ENUM ('Experiment', 'Monitor');
 
 -- CreateEnum
-CREATE TYPE "ObservationPhase" AS ENUM ('Probe', 'Warmup', 'Formal', 'Monitor');
+CREATE TYPE "ObservationPhase" AS ENUM ('Probe', 'Formal', 'Monitor');
 
 -- CreateEnum
 CREATE TYPE "ProbeEndpoint" AS ENUM ('TargetGateway', 'MimicaiService');
 
 -- CreateEnum
 CREATE TYPE "ComparisonGroupPurpose" AS ENUM ('Startup', 'Measurement');
-
--- CreateEnum
-CREATE TYPE "ExperimentUnitPhase" AS ENUM ('Warmup', 'Formal');
 
 -- CreateEnum
 CREATE TYPE "AnalysisSubjectKind" AS ENUM ('Run', 'Unit', 'Monitor', 'MonitorWindow', 'MonitorSample');
@@ -170,9 +167,9 @@ CREATE TABLE "TestTask" (
     "name" TEXT NOT NULL,
     "builtIn" BOOLEAN NOT NULL DEFAULT false,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
+    "runTime" TIMESTAMPTZ(3),
     "description" TEXT,
     "cronExpression" TEXT,
-    "runTime" TIMESTAMPTZ(3),
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "nextRunTime" TIMESTAMPTZ(3),
     "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -247,8 +244,8 @@ CREATE TABLE "ComparisonGroup" (
     "id" TEXT NOT NULL,
     "runId" TEXT,
     "monitorId" TEXT,
-    "purpose" "ComparisonGroupPurpose" NOT NULL,
     "batchId" TEXT NOT NULL,
+    "purpose" "ComparisonGroupPurpose" NOT NULL,
     "sequence" INTEGER NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "startedTime" TIMESTAMPTZ(3) NOT NULL,
@@ -263,9 +260,8 @@ CREATE TABLE "RunListProjection" (
     "turbo" JSONB,
     "conclusion" JSONB NOT NULL,
     "requestCount" INTEGER NOT NULL DEFAULT 0,
-    "formalRequestCount" INTEGER NOT NULL DEFAULT 0,
-    "warmupRequestCount" INTEGER NOT NULL DEFAULT 0,
     "probeRequestCount" INTEGER NOT NULL DEFAULT 0,
+    "formalRequestCount" INTEGER NOT NULL DEFAULT 0,
     "computedTime" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "RunListProjection_pkey" PRIMARY KEY ("runId")
@@ -292,7 +288,6 @@ CREATE TABLE "ExperimentUnit" (
     "key" TEXT NOT NULL,
     "runId" TEXT NOT NULL,
     "path" TEXT NOT NULL,
-    "phase" "ExperimentUnitPhase" NOT NULL,
     "stage" TEXT NOT NULL,
     "method" TEXT NOT NULL,
     "protocol" TEXT NOT NULL,
@@ -680,9 +675,6 @@ CREATE INDEX "comparisonGroupMonitorPurposeStartedIndex" ON "ComparisonGroup"("m
 
 -- CreateIndex
 CREATE INDEX "comparisonGroupRunPurposeStartedIndex" ON "ComparisonGroup"("runId", "purpose", "startedTime");
-
--- CreateIndex
-CREATE INDEX "experimentUnitRunPhaseIndex" ON "ExperimentUnit"("runId", "phase");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ExperimentUnit_runId_key_key" ON "ExperimentUnit"("runId", "key");

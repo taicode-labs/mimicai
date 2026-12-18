@@ -20,7 +20,28 @@ interface TestRunDetailResponse {
       total: number
       success: number
       attribution: {
+        comparisons: {
+          total: number
+          complete: number
+        }
+        probes: {
+          gatewayTotal: number
+          gatewaySuccessful: number
+          gatewayFailed: number
+          mimicaiTotal: number
+          mimicaiSuccessful: number
+          mimicaiFailed: number
+        }
+        mimicaiServiceLatency: {
+          sampleSize: number
+        }
+        gatewayLatency: {
+          sampleSize: number
+        }
         units: Array<{
+          context: {
+            concurrency: number | null
+          } | null
           result: {
             validity: 'valid' | 'degraded' | 'invalid'
             validityReasons: Array<{ code: string }>
@@ -48,21 +69,22 @@ interface TestRunDetailResponse {
           failed: number
           complete: boolean
           throughputSpeedAverage: number | null
+          throughputSpeedP50: number | null
         }>
       } | null
     }
     requestCount: number
     probeRequestCount: number
     formalRequestCount: number
-    warmupRequestCount: number
     requests: Array<{
-      phase: 'probe' | 'warmup' | 'formal'
+      phase: 'probe' | 'formal'
       sequence: number
       statusCode: number | null
       succeeded: boolean
       protocol: string | null
       model: string | null
       streaming: boolean
+      probeEndpoint: 'gateway' | 'mimicai' | null
       latencyMilliseconds: number | null
       totalDurationMilliseconds: number
       attribution: {
@@ -87,7 +109,6 @@ interface TaskSpecificationOptions {
   concurrency?: number
   turbo?: boolean
   requestsPerStage?: number
-  warmupRequests?: number
   timeoutMilliseconds?: number
   expectedLatencyMilliseconds?: number
   expectedLatencyJitter?: number
@@ -112,9 +133,6 @@ function taskCreatePayload(name: string, gatewayEndpointId: string, options: Tas
         ...(options.requestsPerStage === undefined
           ? {}
           : { requestsPerStage: options.requestsPerStage }),
-        ...(options.warmupRequests === undefined
-          ? {}
-          : { warmupRequests: options.warmupRequests }),
         ...(options.timeoutMilliseconds === undefined
           ? {}
           : { timeoutMilliseconds: options.timeoutMilliseconds }),
@@ -375,7 +393,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(duplicateUpdate.body).toContain('TEST_TASK_NAME_EXISTS')
   })
 
-  it('persists every phase, exposes live progress, and records immutable plan facts', async () => {
+  it('persists every request, exposes live progress, and records immutable plan facts', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
@@ -388,7 +406,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
           expectedGenerationSpeedJitter: 0.2,
           concurrency: 1,
           requestsPerStage: 4,
-          warmupRequests: 1,
           startupComparisonGroupCount: 3,
         }),
       },
@@ -431,18 +448,18 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(detail.data.status, 'run did not reach a terminal state before polling timed out').toBe('Success')
     expect(sawLiveFormalProgress, 'formal progress was never visible while the run was active').toBe(true)
     expect(detail.data.probeRequestCount).toBe(14)
-    expect(detail.data.warmupRequestCount).toBe(1)
     expect(detail.data.formalRequestCount).toBe(4)
-    expect(detail.data.requestCount).toBe(19)
+    expect(detail.data.requestCount).toBe(18)
     expect(detail.data.summary.total).toBe(4)
     expect(detail.data.summary.success).toBe(4)
 
     const probeRequests = detail.data.requests.filter((request) => request.phase === 'probe')
-    const warmup = detail.data.requests.filter((request) => request.phase === 'warmup')
     const formal = detail.data.requests.filter((request) => request.phase === 'formal')
     expect(probeRequests).toHaveLength(14)
-    expect(warmup).toHaveLength(1)
     expect(formal).toHaveLength(4)
+    expect(new Set(probeRequests.map((request) => request.probeEndpoint))).toEqual(
+      new Set(['gateway', 'mimicai']),
+    )
     expect(probeRequests.map((request) => request.sequence)).toEqual(
       Array.from({ length: 14 }, (_, sequence) => sequence),
     )
@@ -454,14 +471,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
       && request.streaming
       && request.totalDurationMilliseconds > 0
     ))).toBe(true)
-    expect(warmup[0]).toMatchObject({
-      sequence: 0,
-      succeeded: true,
-      protocol: 'openai-chat-completions',
-      model: 'mimicai-test',
-      streaming: true,
-      attribution: null,
-    })
     expect(formal.every((request) => (
       request.succeeded
       && request.protocol === 'openai-chat-completions'
@@ -525,7 +534,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
             requestCount: number
             formalRequestCount: number
             probeRequestCount: number
-            warmupRequestCount: number
             conclusion: {
               validity: string
               formal: { total: number }
@@ -538,10 +546,9 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(listedTask?.lastRun).toMatchObject({
       runId,
       status: 'Success',
-      requestCount: 19,
+      requestCount: 18,
       formalRequestCount: 4,
       probeRequestCount: 14,
-      warmupRequestCount: 1,
       conclusion: {
         validity: 'valid',
         formal: {
@@ -552,7 +559,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
     })
     expect(listedTask).not.toHaveProperty('lastRunTime')
     expect(listedTask).not.toHaveProperty('lastRunStatus')
-    expect(warmup[0]?.attribution).toBeNull()
     for (const request of formal) {
       expect(request.attribution).toMatchObject({
         validity: 'valid',
@@ -595,10 +601,10 @@ describe('test task comparison groups and gateway latency attribution', () => {
       && request.body.model === 'mimicai-test'
       && request.body.stream === true
     ))).toBe(true)
-    expect(nonEmptyTaskRequests).toHaveLength(5)
+    expect(nonEmptyTaskRequests).toHaveLength(4)
   }, 15_000)
 
-  it('runs each formal request in a complete concurrent comparison group', async () => {
+  it('runs a shared pre-batch probe for each formal batch', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/task/create',
@@ -608,7 +614,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
           expectedGenerationSpeed: 40,
           concurrency: 2,
           requestsPerStage: 4,
-          warmupRequests: 0,
           startupComparisonGroupCount: 2,
         }),
       },
@@ -634,10 +639,10 @@ describe('test task comparison groups and gateway latency attribution', () => {
     }
 
     expect(detail?.data.status).toBe('Success')
-    expect(detail?.data.probeRequestCount).toBe(12)
+    expect(detail?.data.probeRequestCount).toBe(8)
     expect(detail?.data.formalRequestCount).toBe(4)
-    expect(detail?.data.requestCount).toBe(16)
-    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(6)
+    expect(detail?.data.requestCount).toBe(12)
+    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(4)
     expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(4)
 
     const groups = await testApp.stores.database.comparisonGroup.findMany({
@@ -655,10 +660,10 @@ describe('test task comparison groups and gateway latency attribution', () => {
     const measurementGroups = groups.filter((group) => group.purpose === 'Measurement')
     expect(startupGroups).toHaveLength(2)
     expect(startupGroups.every((group) => group.observations.length === 2)).toBe(true)
-    expect(measurementGroups).toHaveLength(4)
+    expect(measurementGroups).toHaveLength(2)
     expect(measurementGroups.every((group) => (
-      group.observations.length === 3
-      && group.observations.some((observation) => observation.phase === 'Formal')
+      group.observations.length === 4
+      && group.observations.filter((observation) => observation.phase === 'Formal').length === 2
       && group.observations.filter((observation) => observation.phase === 'Probe').length === 2
       && new Set(group.observations
         .filter((observation) => observation.phase === 'Probe')
@@ -672,12 +677,23 @@ describe('test task comparison groups and gateway latency attribution', () => {
         formalUsable: 4,
         comparisonTotal: 4,
         comparisonComplete: 4,
-        gatewayProbeTotal: 4,
-        gatewayProbeSuccessful: 4,
-        mimicaiProbeTotal: 4,
-        mimicaiProbeSuccessful: 4,
+        gatewayProbeTotal: 2,
+        gatewayProbeSuccessful: 2,
+        mimicaiProbeTotal: 2,
+        mimicaiProbeSuccessful: 2,
       },
     })
+    expect(detail?.data.summary.attribution.comparisons).toEqual({ total: 4, complete: 4 })
+    expect(detail?.data.summary.attribution.probes).toEqual({
+      gatewayTotal: 2,
+      gatewaySuccessful: 2,
+      gatewayFailed: 0,
+      mimicaiTotal: 2,
+      mimicaiSuccessful: 2,
+      mimicaiFailed: 0,
+    })
+    expect(detail?.data.summary.attribution.mimicaiServiceLatency.sampleSize).toBe(2)
+    expect(detail?.data.summary.attribution.gatewayLatency.sampleSize).toBe(4)
   }, 15_000)
 
   it('keeps measurement attribution valid after 100 startup comparison groups', async () => {
@@ -690,7 +706,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
           expectedGenerationSpeed: 40,
           concurrency: 1,
           requestsPerStage: 3,
-          warmupRequests: 0,
           startupComparisonGroupCount: 100,
         }),
       },
@@ -749,6 +764,16 @@ describe('test task comparison groups and gateway latency attribution', () => {
         mimicaiProbeTotal: 3,
       },
     })
+    expect(detail?.data.summary.attribution.comparisons).toEqual({ total: 3, complete: 3 })
+    expect(detail?.data.summary.attribution.probes).toEqual({
+      gatewayTotal: 3,
+      gatewaySuccessful: 3,
+      gatewayFailed: 0,
+      mimicaiTotal: 3,
+      mimicaiSuccessful: 3,
+      mimicaiFailed: 0,
+    })
+    expect(detail?.data.summary.attribution.mimicaiServiceLatency.sampleSize).toBe(3)
   }, 15_000)
 
   it('ramps turbo concurrency and stops after throughput declines', async () => {
@@ -762,7 +787,6 @@ describe('test task comparison groups and gateway latency attribution', () => {
           concurrency: 2,
           turbo: true,
           requestsPerStage: 8,
-          warmupRequests: 0,
           startupComparisonGroupCount: 1,
         }),
       },
@@ -802,24 +826,40 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(turbo.stages.map((stage) => stage.concurrency)).toEqual([2, 4, 8])
     expect(turbo.stages.map((stage) => stage.total)).toEqual([8, 8, 8])
     expect(turbo.stages.every((stage) => stage.complete && stage.failed === 0)).toBe(true)
-    expect(turbo.stages[1]?.throughputSpeedAverage ?? 0).toBeGreaterThan(
-      turbo.stages[0]?.throughputSpeedAverage ?? 0,
+    expect(turbo.stages[1]?.throughputSpeedP50 ?? 0).toBeGreaterThan(
+      turbo.stages[0]?.throughputSpeedP50 ?? 0,
     )
-    expect(turbo.stages[2]?.throughputSpeedAverage ?? 0).toBeLessThan(
-      turbo.stages[1]?.throughputSpeedAverage ?? 0,
+    expect(turbo.stages[2]?.throughputSpeedP50 ?? 0).toBeLessThan(
+      turbo.stages[1]?.throughputSpeedP50 ?? 0,
     )
     expect(turbo.maxStableConcurrency).toBe(4)
-    expect(turbo.stopReason).toBe('throughput_drop')
+    expect(turbo.stopReason).toBe('concurrency_limit')
     expect(detail?.data.formalRequestCount).toBe(24)
-    expect(detail?.data.probeRequestCount).toBe(50)
-    expect(detail?.data.requestCount).toBe(74)
+    expect(detail?.data.probeRequestCount).toBe(16)
+    expect(detail?.data.requestCount).toBe(40)
     expect(detail?.data.summary.attribution.units).toHaveLength(3)
-    expect(detail?.data.summary.attribution.units.every((unit) => (
-      unit.result.counts.comparisonComplete === 8
-      && unit.result.counts.gatewayProbeSuccessful === 8
-      && unit.result.counts.mimicaiProbeSuccessful === 8
-    ))).toBe(true)
-    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(25)
+    expect(detail?.data.summary.attribution.units.map((unit) => ({
+      concurrency: unit.context?.concurrency,
+      formal: unit.result.counts.comparisonComplete,
+      gatewayProbes: unit.result.counts.gatewayProbeSuccessful,
+      mimicaiProbes: unit.result.counts.mimicaiProbeSuccessful,
+    }))).toEqual([
+      { concurrency: 2, formal: 8, gatewayProbes: 4, mimicaiProbes: 4 },
+      { concurrency: 4, formal: 8, gatewayProbes: 2, mimicaiProbes: 2 },
+      { concurrency: 8, formal: 8, gatewayProbes: 1, mimicaiProbes: 1 },
+    ])
+    expect(detail?.data.summary.attribution.comparisons).toEqual({ total: 24, complete: 24 })
+    expect(detail?.data.summary.attribution.probes).toEqual({
+      gatewayTotal: 7,
+      gatewaySuccessful: 7,
+      gatewayFailed: 0,
+      mimicaiTotal: 7,
+      mimicaiSuccessful: 7,
+      mimicaiFailed: 0,
+    })
+    expect(detail?.data.summary.attribution.mimicaiServiceLatency.sampleSize).toBe(7)
+    expect(detail?.data.summary.attribution.gatewayLatency.sampleSize).toBe(24)
+    expect(target.requests.filter((request) => request.emptyTask)).toHaveLength(8)
     expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(24)
   })
 })

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useForm } from 'react-hook-form'
 import {
+  CheckCircle2Icon,
   ChevronLeftIcon,
   ChevronRightIcon,
   TriangleAlertIcon,
@@ -12,6 +13,7 @@ import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
   AlertDescription,
+  Badge,
   Button,
   Dialog,
   DialogBody,
@@ -21,8 +23,14 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldContent,
+  FieldDescription,
   FieldError,
+  FieldTitle,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
   Label,
   NativeSelect,
   NativeSelectOption,
@@ -120,21 +128,21 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     key: 'basic',
     label: '基础',
     title: '监控基础信息',
-    description: '为持续监控命名并说明适用环境，便于在列表和趋势页中快速识别。',
+    description: '为持续监控命名并说明适用环境，便于在列表和趋势页中识别。',
     fields: ['name', 'description'],
   },
   {
     key: 'gateway',
     label: '网关',
     title: '目标网关',
-    description: '选择目标网关和本次执行入口；接口协议由网关统一管理。',
+    description: '选择被持续观测的网关与本次执行使用的协议入口。',
     fields: ['gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
     label: '请求',
-    title: '请求内容与模拟基准',
-    description: '选择测试数据或通用 Prompt，并设定 MimicAI 的模拟基准延迟与生成速度。',
+    title: '请求与回放',
+    description: '配置发往目标网关的请求内容，以及 MimicAI 回放时的模拟基准。',
     fields: [
       'streaming',
       'datasetRevisionId',
@@ -149,8 +157,8 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'cadence',
     label: '节奏',
-    title: '采样节奏与对照',
-    description: '设置均匀采样间隔、滚动统计窗口，以及启动时的同组对照预检。',
+    title: '采样节奏',
+    description: '设置采样间隔、统计窗口、超时与启动预检。',
     fields: [
       'intervalMilliseconds',
       'windowDays',
@@ -158,6 +166,13 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
       'startupComparisonGroupCount',
       'enabled',
     ],
+  },
+  {
+    key: 'confirm',
+    label: '确认',
+    title: '确认配置',
+    description: '核对测量对象、模拟内容与采样节奏后完成配置。',
+    fields: [],
   },
 ]
 
@@ -249,7 +264,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
   )
   const startupComparisonGroupCount = parseInteger(
     form.startupComparisonGroupCount,
-    '启动对照组',
+    '启动预检组',
     0,
     200,
   )
@@ -323,6 +338,29 @@ function formatInterval(value: string): string {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed <= 0) return '未设置'
   return formatDuration(parsed)
+}
+
+interface FormSectionProps {
+  readonly title: string
+  readonly description?: string
+  readonly className?: string
+  readonly children: ReactNode
+}
+
+function FormSection(props: FormSectionProps) {
+  return (
+    <section className={props.className}>
+      <div className="mb-3">
+        <h4 className="text-ui-sm font-semibold text-foreground">{props.title}</h4>
+        {props.description === undefined ? null : (
+          <p className="mt-0.5 text-ui-xs leading-5 text-muted-foreground">
+            {props.description}
+          </p>
+        )}
+      </div>
+      <div className="space-y-4">{props.children}</div>
+    </section>
+  )
 }
 
 export function MonitorFormDialog(props: MonitorFormDialogProps) {
@@ -526,7 +564,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>{editing ? '编辑实时监控' : '新建实时监控'}</DialogTitle>
           <DialogDescription>
-            按固定间隔持续向目标网关发送均匀请求，并按最近 n 天滚动统计延迟损失、速度损失与失败率。
+            按固定间隔持续采样目标网关，并滚动统计延迟损失、速度损失与失败率。
           </DialogDescription>
         </DialogHeader>
 
@@ -633,23 +671,30 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 ) : null}
               </div>
 
-              <div className={step === 2 ? 'space-y-4' : 'hidden'}>
-                <Field>
-                  <Label>响应方式</Label>
-                  <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
+              <div className={step === 2 ? 'space-y-6' : 'hidden'}>
+                <FormSection
+                  title="请求内容"
+                  description="决定发往目标网关的请求形态、测试数据与 Prompt。"
+                >
+                  <Field
+                    orientation="horizontal"
+                    className="rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/35 px-3.5 py-3"
+                  >
+                    <FieldContent>
+                      <FieldTitle className="text-ui-xs font-medium">流式响应</FieldTitle>
+                      <FieldDescription className="text-ui-xs leading-5">
+                        {streaming
+                          ? 'SSE 流式，响应延迟记录至首个内容单元。'
+                          : 'JSON 非流式，响应延迟记录至完整响应。'}
+                      </FieldDescription>
+                    </FieldContent>
                     <Switch
                       checked={streaming}
                       onCheckedChange={(checked) => changeStreaming(checked === true)}
                       aria-label="流式响应"
                     />
-                    <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                      {streaming ? 'SSE 流式，响应延迟记录至首个内容单元' : 'JSON 非流式，响应延迟记录至完整响应'}
-                    </span>
-                  </div>
-                  <p className="text-ui-xs text-muted-foreground">关闭后不会启用 SSE 首个内容单元解析。</p>
-                </Field>
+                  </Field>
 
-                <div className="grid gap-4 sm:grid-cols-2">
                   <Field>
                     <Label htmlFor="monitor-dataset-revision">测试数据</Label>
                     <NativeSelect
@@ -675,6 +720,46 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     </p>
                   </Field>
 
+                  {missingDatasetRevision ? (
+                    <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
+                      当前测试数据「{datasetRevisionId}」不可用，请重新选择。
+                    </div>
+                  ) : (
+                    <RequestContentPreview
+                      context={{
+                        datasetRevision: selectedDatasetRevision ?? null,
+                        protocol: selectedProtocol ?? null,
+                        model: selectedGatewayModel,
+                        prompt: values.prompt,
+                        streaming,
+                      }}
+                    />
+                  )}
+
+                  {datasetRevisionId === '' ? (
+                    <Field data-invalid={errors.prompt !== undefined}>
+                      <Label htmlFor="monitor-prompt">Prompt</Label>
+                      <Textarea
+                        id="monitor-prompt"
+                        rows={3}
+                        maxLength={20_000}
+                        className="min-h-20 resize-none"
+                        placeholder="mimicai monitor"
+                        {...form.register('prompt')}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">
+                        留空时按所选协议生成默认请求；填写后作为请求正文里的用户内容。
+                      </p>
+                      <FieldError errors={[errors.prompt]} />
+                    </Field>
+                  ) : null}
+                </FormSection>
+
+                <FormSection
+                  className="border-t border-border pt-5"
+                  title="模拟基准"
+                  description="设置 MimicAI 回放时的基准延迟与生成速度。"
+                >
                   <Field>
                     <Label htmlFor="monitor-timing-preset">时延预设</Label>
                     <NativeSelect
@@ -697,325 +782,333 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     </NativeSelect>
                     <p className="text-ui-xs text-muted-foreground">选择后自动填充模拟基准延迟与生成速度。</p>
                   </Field>
-                </div>
 
-                {missingDatasetRevision ? (
-                  <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
-                    当前测试数据「{datasetRevisionId}」不可用，请重新选择。
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
+                      <Label htmlFor="monitor-expected-latency">模拟基准延迟</Label>
+                      <InputGroup>
+                        <InputGroupInput
+                          id="monitor-expected-latency"
+                          type="number"
+                          min={0}
+                          max={600000}
+                          step="1"
+                          className="tabular-nums"
+                          aria-invalid={errors.expectedLatencyMilliseconds !== undefined}
+                          {...form.register('expectedLatencyMilliseconds', {
+                            validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
+                          })}
+                        />
+                        <InputGroupAddon align="inline-end">ms</InputGroupAddon>
+                      </InputGroup>
+                      <FieldError errors={[errors.expectedLatencyMilliseconds]} />
+                    </Field>
+
+                    <Field data-invalid={errors.expectedLatencyJitter !== undefined}>
+                      <Label htmlFor="monitor-expected-latency-jitter">延迟抖动</Label>
+                      <Input
+                        id="monitor-expected-latency-jitter"
+                        type="number"
+                        min={0}
+                        max={1}
+                        step="0.01"
+                        className="tabular-nums"
+                        aria-invalid={errors.expectedLatencyJitter !== undefined}
+                        {...form.register('expectedLatencyJitter', {
+                          validate: (value) => {
+                            const parsed = Number(value)
+                            return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+                              ? true
+                              : '延迟抖动必须是 0 到 1 之间的数字'
+                          },
+                        })}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
+                      <FieldError errors={[errors.expectedLatencyJitter]} />
+                    </Field>
+
+                    <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
+                      <Label htmlFor="monitor-expected-generation-speed">模拟基准生成速度</Label>
+                      <InputGroup>
+                        <InputGroupInput
+                          id="monitor-expected-generation-speed"
+                          type="number"
+                          min={0.1}
+                          max={100000}
+                          step="0.1"
+                          className="tabular-nums"
+                          aria-invalid={errors.expectedGenerationSpeed !== undefined}
+                          {...form.register('expectedGenerationSpeed', {
+                            validate: (value) => {
+                              const parsed = Number(value)
+                              return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
+                                ? true
+                                : '模拟基准生成速度必须是大于 0 且不超过 100000 的数字'
+                            },
+                          })}
+                        />
+                        <InputGroupAddon align="inline-end">{labels.speedUnit}</InputGroupAddon>
+                      </InputGroup>
+                      <FieldError errors={[errors.expectedGenerationSpeed]} />
+                    </Field>
+
+                    <Field data-invalid={errors.expectedGenerationSpeedJitter !== undefined}>
+                      <Label htmlFor="monitor-expected-generation-speed-jitter">速度抖动</Label>
+                      <Input
+                        id="monitor-expected-generation-speed-jitter"
+                        type="number"
+                        min={0}
+                        max={1}
+                        step="0.01"
+                        className="tabular-nums"
+                        aria-invalid={errors.expectedGenerationSpeedJitter !== undefined}
+                        {...form.register('expectedGenerationSpeedJitter', {
+                          validate: (value) => {
+                            const parsed = Number(value)
+                            return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+                              ? true
+                              : '速度抖动必须是 0 到 1 之间的数字'
+                          },
+                        })}
+                      />
+                      <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
+                      <FieldError errors={[errors.expectedGenerationSpeedJitter]} />
+                    </Field>
                   </div>
-                ) : (
-                  <RequestContentPreview
-                    context={{
-                      datasetRevision: selectedDatasetRevision ?? null,
-                      protocol: selectedProtocol ?? null,
-                      model: selectedGatewayModel,
-                      prompt: values.prompt,
-                      streaming,
-                    }}
+
+                  <TimingPresetSummary
+                    preset={selectedTimingPreset}
+                    speedUnit={labels.speedUnit}
                   />
-                )}
-
-                {datasetRevisionId === '' ? (
-                  <Field data-invalid={errors.prompt !== undefined}>
-                    <Label htmlFor="monitor-prompt">Prompt</Label>
-                    <Textarea
-                      id="monitor-prompt"
-                      rows={4}
-                      maxLength={20_000}
-                      className="min-h-24 resize-none"
-                      placeholder="mimicai monitor"
-                      {...form.register('prompt')}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">
-                      留空时按所选协议生成默认请求；填写后作为请求正文里的用户内容。
-                    </p>
-                    <FieldError errors={[errors.prompt]} />
-                  </Field>
-                ) : null}
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field data-invalid={errors.expectedLatencyMilliseconds !== undefined}>
-                    <Label htmlFor="monitor-expected-latency">模拟基准延迟 (ms)</Label>
-                    <Input
-                      id="monitor-expected-latency"
-                      type="number"
-                      min={0}
-                      max={600000}
-                      step="1"
-                      aria-invalid={errors.expectedLatencyMilliseconds !== undefined}
-                      {...form.register('expectedLatencyMilliseconds', {
-                        validate: (value) => validateInteger(value, '模拟基准延迟', 0, 600_000),
-                      })}
-                    />
-                    <FieldError errors={[errors.expectedLatencyMilliseconds]} />
-                  </Field>
-
-                  <Field data-invalid={errors.expectedLatencyJitter !== undefined}>
-                    <Label htmlFor="monitor-expected-latency-jitter">延迟抖动</Label>
-                    <Input
-                      id="monitor-expected-latency-jitter"
-                      type="number"
-                      min={0}
-                      max={1}
-                      step="0.01"
-                      aria-invalid={errors.expectedLatencyJitter !== undefined}
-                      {...form.register('expectedLatencyJitter', {
-                        validate: (value) => {
-                          const parsed = Number(value)
-                          return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
-                            ? true
-                            : '延迟抖动必须是 0 到 1 之间的数字'
-                        },
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
-                    <FieldError errors={[errors.expectedLatencyJitter]} />
-                  </Field>
-
-                  <Field data-invalid={errors.expectedGenerationSpeed !== undefined}>
-                    <Label htmlFor="monitor-expected-generation-speed">模拟基准生成速度 ({labels.speedUnit})</Label>
-                    <Input
-                      id="monitor-expected-generation-speed"
-                      type="number"
-                      min={0.1}
-                      max={100000}
-                      step="0.1"
-                      aria-invalid={errors.expectedGenerationSpeed !== undefined}
-                      {...form.register('expectedGenerationSpeed', {
-                        validate: (value) => {
-                          const parsed = Number(value)
-                          return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
-                            ? true
-                            : '模拟基准生成速度必须是大于 0 且不超过 100000 的数字'
-                        },
-                      })}
-                    />
-                    <FieldError errors={[errors.expectedGenerationSpeed]} />
-                  </Field>
-
-                  <Field data-invalid={errors.expectedGenerationSpeedJitter !== undefined}>
-                    <Label htmlFor="monitor-expected-generation-speed-jitter">速度抖动</Label>
-                    <Input
-                      id="monitor-expected-generation-speed-jitter"
-                      type="number"
-                      min={0}
-                      max={1}
-                      step="0.01"
-                      aria-invalid={errors.expectedGenerationSpeedJitter !== undefined}
-                      {...form.register('expectedGenerationSpeedJitter', {
-                        validate: (value) => {
-                          const parsed = Number(value)
-                          return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
-                            ? true
-                            : '速度抖动必须是 0 到 1 之间的数字'
-                        },
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">0 到 1，按采样序号稳定波动。</p>
-                    <FieldError errors={[errors.expectedGenerationSpeedJitter]} />
-                  </Field>
-                </div>
-
-                <TimingPresetSummary
-                  preset={selectedTimingPreset}
-                  speedUnit={labels.speedUnit}
-                />
+                </FormSection>
               </div>
 
-              <div className={step === 3 ? 'space-y-5' : 'hidden'}>
-                <div className="grid gap-4 sm:grid-cols-2">
+              <div className={step === 3 ? 'space-y-6' : 'hidden'}>
+                <div className="grid gap-4 sm:grid-cols-3">
                   <Field data-invalid={errors.intervalMilliseconds !== undefined}>
-                    <Label htmlFor="monitor-interval">采样间隔 (ms)</Label>
-                    <Input
-                      id="monitor-interval"
-                      type="number"
-                      min={1000}
-                      max={86400000}
-                      step={1000}
-                      aria-invalid={errors.intervalMilliseconds !== undefined}
-                      {...form.register('intervalMilliseconds', {
-                        validate: (value) => validateInteger(value, '采样间隔', 1000, 86_400_000),
-                      })}
-                    />
+                    <Label htmlFor="monitor-interval">采样间隔</Label>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="monitor-interval"
+                        type="number"
+                        min={1000}
+                        max={86400000}
+                        step={1000}
+                        className="tabular-nums"
+                        aria-invalid={errors.intervalMilliseconds !== undefined}
+                        {...form.register('intervalMilliseconds', {
+                          validate: (value) => validateInteger(value, '采样间隔', 1000, 86_400_000),
+                        })}
+                      />
+                      <InputGroupAddon align="inline-end">ms</InputGroupAddon>
+                    </InputGroup>
                     <p className="text-ui-xs text-muted-foreground">
-                      当前 {formatInterval(values.intervalMilliseconds)}；监控按均匀时间网格持续发送单请求。
+                      当前 {formatInterval(values.intervalMilliseconds)}。
                     </p>
                     <FieldError errors={[errors.intervalMilliseconds]} />
                   </Field>
 
                   <Field data-invalid={errors.windowDays !== undefined}>
-                    <Label htmlFor="monitor-window">默认统计窗口 (天)</Label>
-                    <Input
-                      id="monitor-window"
-                      type="number"
-                      min={1}
-                      max={365}
-                      step="1"
-                      aria-invalid={errors.windowDays !== undefined}
-                      {...form.register('windowDays', {
-                        validate: (value) => validateInteger(value, '默认统计窗口', 1, 365),
-                      })}
-                    />
-                    <p className="text-ui-xs text-muted-foreground">详情页仍可在当天、7、30、90 天之间切换。</p>
+                    <Label htmlFor="monitor-window">默认统计窗口</Label>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="monitor-window"
+                        type="number"
+                        min={1}
+                        max={365}
+                        step="1"
+                        className="tabular-nums"
+                        aria-invalid={errors.windowDays !== undefined}
+                        {...form.register('windowDays', {
+                          validate: (value) => validateInteger(value, '默认统计窗口', 1, 365),
+                        })}
+                      />
+                      <InputGroupAddon align="inline-end">天</InputGroupAddon>
+                    </InputGroup>
+                    <p className="text-ui-xs text-muted-foreground">
+                      详情页仍可切换当天、7、30、90 天。
+                    </p>
                     <FieldError errors={[errors.windowDays]} />
                   </Field>
 
                   <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
-                    <Label htmlFor="monitor-timeout">单次请求超时 (ms)</Label>
-                    <Input
-                      id="monitor-timeout"
-                      type="number"
-                      min={1000}
-                      max={600000}
-                      step={1000}
-                      aria-invalid={errors.timeoutMilliseconds !== undefined}
-                      {...form.register('timeoutMilliseconds', {
-                        validate: (value) => validateInteger(value, '超时', 1000, 600_000),
-                      })}
-                    />
+                    <Label htmlFor="monitor-timeout">单次请求超时</Label>
+                    <InputGroup>
+                      <InputGroupInput
+                        id="monitor-timeout"
+                        type="number"
+                        min={1000}
+                        max={600000}
+                        step={1000}
+                        className="tabular-nums"
+                        aria-invalid={errors.timeoutMilliseconds !== undefined}
+                        {...form.register('timeoutMilliseconds', {
+                          validate: (value) => validateInteger(value, '超时', 1000, 600_000),
+                        })}
+                      />
+                      <InputGroupAddon align="inline-end">ms</InputGroupAddon>
+                    </InputGroup>
                     <FieldError errors={[errors.timeoutMilliseconds]} />
                   </Field>
                 </div>
 
-                <div className="border-t border-border pt-4">
-                  <div className="mb-3">
-                    <h4 className="text-ui-sm font-semibold text-foreground">同组并发对照</h4>
-                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      每次采样都会同时发送正式请求、经目标网关的空任务探测与直连 MimicAI 的空任务探测。
+                <FormSection
+                  className="border-t border-border pt-5"
+                  title="采样前双探测"
+                  description="每次采样前先并发发送两条空任务探测，以本次探测作为当下基线，再发送正式请求。"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">经网关空任务</Badge>
+                    <Badge variant="outline">MimicAI 自测探测</Badge>
+                    <span className="text-ui-2xs text-muted-foreground">
+                      先于正式请求并发发送
+                    </span>
+                  </div>
+
+                  <Field
+                    className="max-w-64"
+                    data-invalid={errors.startupComparisonGroupCount !== undefined}
+                  >
+                    <Label htmlFor="monitor-startup-comparison-groups">启动预检组</Label>
+                    <Input
+                      id="monitor-startup-comparison-groups"
+                      type="number"
+                      min={0}
+                      max={200}
+                      step="1"
+                      className="tabular-nums"
+                      aria-invalid={errors.startupComparisonGroupCount !== undefined}
+                      {...form.register('startupComparisonGroupCount', {
+                        validate: (value) => validateInteger(value, '启动预检组', 0, 200),
+                      })}
+                    />
+                    <p className="text-ui-xs text-muted-foreground">
+                      服务启动或监控重新启用后先补足的启动预检组；推荐 100 组。
                     </p>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-                    <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
-                      <Label htmlFor="monitor-startup-comparison-groups">启动对照组</Label>
-                      <Input
-                        id="monitor-startup-comparison-groups"
-                        type="number"
-                        min={0}
-                        max={200}
-                        step="1"
-                        aria-invalid={errors.startupComparisonGroupCount !== undefined}
-                        {...form.register('startupComparisonGroupCount', {
-                          validate: (value) => validateInteger(value, '启动对照组', 0, 200),
-                        })}
-                      />
-                      <p className="text-ui-xs text-muted-foreground">
-                        服务启动或监控重新启用后先补足的完整对照请求组；推荐 100 组。
-                      </p>
-                      <FieldError errors={[errors.startupComparisonGroupCount]} />
-                    </Field>
-
-                    <div className="rounded-(--radius-ui-md) border border-(--cf-line-overlay-strong) bg-(--cf-surface-recessed)/45 px-3.5 py-3">
-                      <div className="text-ui-xs font-medium text-foreground">
-                        每次采样固定并发发送三请求
-                      </div>
-                      <div className="mt-2 grid gap-1.5 text-ui-2xs text-muted-foreground sm:grid-cols-3">
-                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">正式采样</span>
-                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">经网关空任务</span>
-                        <span className="rounded-(--radius-ui-xs) bg-card px-2 py-1.5">直连 MimicAI</span>
-                      </div>
-                      <p className="mt-2 text-ui-2xs leading-4 text-muted-foreground">
-                        这样能把 MimicAI 服务耗时、网关空任务损耗与正式负载损耗拆开归因。
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field>
-                    <Label>监控状态</Label>
-                    <div className="flex h-(--control-md) items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
-                      <Switch
-                        checked={enabled}
-                        onCheckedChange={(checked) => form.setValue('enabled', checked === true, { shouldDirty: true })}
-                        aria-label="启用实时监控"
-                      />
-                      <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-                        {enabled ? '保存后立即按间隔采样' : '保存为停用，可稍后手动启用'}
-                      </span>
-                    </div>
-                    <p className="text-ui-xs text-muted-foreground">停用后调度器不再发起请求，历史样本会保留到留存期结束。</p>
+                    <FieldError errors={[errors.startupComparisonGroupCount]} />
                   </Field>
+                </FormSection>
+
+                <FormSection
+                  className="border-t border-border pt-5"
+                  title="运行状态"
+                  description="决定保存后是否立即开始定时采样。"
+                >
+                  <Field
+                    orientation="horizontal"
+                    className="rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/35 px-3.5 py-3"
+                  >
+                    <FieldContent>
+                      <FieldTitle className="text-ui-xs font-medium">启用定时采样</FieldTitle>
+                      <FieldDescription className="text-ui-xs leading-5">
+                        {enabled
+                          ? `保存后立即按 ${formatInterval(values.intervalMilliseconds)} 的间隔开始采样。`
+                          : '保存后暂不采样，可稍后手动启用。'}
+                        {' '}
+                        停用后调度器不再发起请求，历史样本会保留至留存期结束。
+                      </FieldDescription>
+                    </FieldContent>
+                    <Switch
+                      checked={enabled}
+                      onCheckedChange={(checked) => form.setValue('enabled', checked === true, { shouldDirty: true })}
+                      aria-label="启用实时监控"
+                    />
+                  </Field>
+                </FormSection>
+              </div>
+
+              <div className={step === 4 ? 'space-y-6' : 'hidden'}>
+                <div className="flex items-start gap-2.5 text-ui-xs leading-5 text-muted-foreground">
+                  <CheckCircle2Icon
+                    className="mt-0.5 size-3.5 shrink-0 text-(--cf-success)"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {editing
+                      ? (enabled ? '保存后立即启用实时监控。' : '保存后保持停用。')
+                      : (enabled ? '创建后立即启用实时监控。' : '创建后保持停用。')}
+                    {' '}
+                    {editing ? '请核对关键配置后保存。' : '请核对关键配置后创建。'}
+                  </span>
                 </div>
 
-                <div className="border-t border-border pt-4">
-                  <div className="mb-4">
-                    <h4 className="text-ui-sm font-semibold text-foreground">配置核对</h4>
-                    <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                      确认测量对象、模拟内容与采样节奏后提交监控。
-                    </p>
-                  </div>
-                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                    <ExperimentSummaryGroup title="测量对象">
-                      <ExperimentSummaryRow label="监控">{values.name.trim() || '未填写'}</ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议入口" mono>
-                        {selectedEndpoint?.baseUrl ?? '未选择入口'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议">
-                        {selectedProtocol?.title ?? '未选择协议'}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+                  <ExperimentSummaryGroup title="测量对象">
+                    <ExperimentSummaryRow label="监控">{values.name.trim() || '未填写'}</ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="协议入口" mono>
+                      {selectedEndpoint?.baseUrl ?? '未选择入口'}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="协议">
+                      {selectedProtocol?.title ?? '未选择协议'}
+                    </ExperimentSummaryRow>
+                  </ExperimentSummaryGroup>
 
-                    <ExperimentSummaryGroup title="模拟内容">
-                      <ExperimentSummaryRow label="请求内容">
-                        {datasetRevisionId === ''
-                          ? '通用 Prompt'
-                          : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="响应方式">
-                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="时延预设">
-                        {selectedTimingPreset?.name ?? '自定义'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="基准延迟">
-                        {values.expectedLatencyMilliseconds.trim() === ''
-                          ? '-'
-                          : formatMs(Number(values.expectedLatencyMilliseconds))}
-                        {' ± '}
-                        {values.expectedLatencyJitter.trim() === ''
-                          ? '-'
-                          : formatPercent(Number(values.expectedLatencyJitter))}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="生成速度">
-                        {values.expectedGenerationSpeed.trim() === ''
-                          ? '-'
-                          : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
-                        {' ± '}
-                        {values.expectedGenerationSpeedJitter.trim() === ''
-                          ? '-'
-                          : formatPercent(Number(values.expectedGenerationSpeedJitter))}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                  <ExperimentSummaryGroup title="模拟内容">
+                    <ExperimentSummaryRow label="请求内容">
+                      {datasetRevisionId === ''
+                        ? '通用 Prompt'
+                        : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="响应方式">
+                      {streaming ? 'SSE 流式' : 'JSON 非流式'}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="时延预设">
+                      {selectedTimingPreset?.name ?? '自定义'}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="基准延迟">
+                      {values.expectedLatencyMilliseconds.trim() === ''
+                        ? '-'
+                        : formatMs(Number(values.expectedLatencyMilliseconds))}
+                      {' ± '}
+                      {values.expectedLatencyJitter.trim() === ''
+                        ? '-'
+                        : formatPercent(Number(values.expectedLatencyJitter))}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="生成速度">
+                      {values.expectedGenerationSpeed.trim() === ''
+                        ? '-'
+                        : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
+                      {' ± '}
+                      {values.expectedGenerationSpeedJitter.trim() === ''
+                        ? '-'
+                        : formatPercent(Number(values.expectedGenerationSpeedJitter))}
+                    </ExperimentSummaryRow>
+                  </ExperimentSummaryGroup>
 
-                    <ExperimentSummaryGroup title="采样节奏">
-                      <ExperimentSummaryRow label="采样间隔">
-                        每 {formatInterval(values.intervalMilliseconds)}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="统计窗口">
-                        最近 {values.windowDays || '-'} 天
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="单次超时">
-                        {values.timeoutMilliseconds || '-'} ms
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="对照探测">
-                        每采样三请求组
-                        {' · '}
-                        启动 {values.startupComparisonGroupCount || '-'} 组
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                  <ExperimentSummaryGroup title="采样节奏">
+                    <ExperimentSummaryRow label="采样间隔">
+                      每 {formatInterval(values.intervalMilliseconds)}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="统计窗口">
+                      最近 {values.windowDays || '-'} 天
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="单次超时">
+                      {values.timeoutMilliseconds.trim() === ''
+                        ? '-'
+                        : formatMs(Number(values.timeoutMilliseconds))}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="批前双探测">
+                      每次采样前 2 条
+                      {' · '}
+                      启动预检 {values.startupComparisonGroupCount || '-'} 组
+                    </ExperimentSummaryRow>
+                  </ExperimentSummaryGroup>
 
-                    <ExperimentSummaryGroup title="运行状态">
-                      <ExperimentSummaryRow label="生效状态">
-                        {enabled ? '保存后立即启用' : '保存后保持停用'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="最近采样">
-                        {editing && monitor.lastSampleTime !== null
-                          ? formatDate(monitor.lastSampleTime)
-                          : '尚无采样记录'}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
-                  </div>
+                  <ExperimentSummaryGroup title="运行状态">
+                    <ExperimentSummaryRow label="生效状态">
+                      {`${editing ? '保存后' : '创建后'}${enabled ? '立即启用' : '保持停用'}`}
+                    </ExperimentSummaryRow>
+                    <ExperimentSummaryRow label="最近采样">
+                      {editing && monitor.lastSampleTime !== null
+                        ? formatDate(monitor.lastSampleTime)
+                        : editing
+                          ? '尚无采样记录'
+                          : enabled
+                            ? '创建后开始首次采样'
+                            : '尚未启用'}
+                    </ExperimentSummaryRow>
+                  </ExperimentSummaryGroup>
                 </div>
               </div>
             </div>

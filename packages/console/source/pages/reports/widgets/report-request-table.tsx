@@ -39,6 +39,7 @@ const SERVER_SORT_KEYS = new Set<string>([
   'sequence',
   'concurrency',
   'latencyMilliseconds',
+  'latencyOrProbeDurationMilliseconds',
   'mimicaiServiceLatencyMilliseconds',
   'gatewayEmptyLatencyMilliseconds',
   'gatewayPayloadLatencyMilliseconds',
@@ -50,12 +51,12 @@ const SERVER_SORT_KEYS = new Set<string>([
 
 type RequestPhaseFilter = NonNullable<QueryRunRequestsInput['filter']['phases']>[number]
 type RequestProbeEndpointFilter = NonNullable<QueryRunRequestsInput['filter']['probeEndpoint']>
+type RequestProbePurposeFilter = NonNullable<QueryRunRequestsInput['filter']['probePurpose']>
 type RequestResultFilter = NonNullable<QueryRunRequestsInput['filter']['result']>
 type RequestAttributionFilter = NonNullable<QueryRunRequestsInput['filter']['attribution']>
 
 const PHASE_OPTIONS = [
   { value: 'formal', label: '正式请求' },
-  { value: 'warmup', label: '预热请求' },
   { value: 'probe', label: '空任务探测' },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestPhaseFilter
@@ -63,10 +64,18 @@ const PHASE_OPTIONS = [
 }>
 
 const PROBE_ENDPOINT_OPTIONS = [
-  { value: 'gateway', label: '经目标网关' },
-  { value: 'mimicai', label: '直连 MimicAI' },
+  { value: 'gateway', label: '经目标网关空任务' },
+  { value: 'mimicai', label: 'MimicAI 自测探测' },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestProbeEndpointFilter
+  readonly label: string
+}>
+
+const PROBE_PURPOSE_OPTIONS = [
+  { value: 'startup', label: '启动预检' },
+  { value: 'measurement', label: '批前探测' },
+] as const satisfies ReadonlyArray<{
+  readonly value: RequestProbePurposeFilter
   readonly label: string
 }>
 
@@ -79,10 +88,10 @@ const RESULT_OPTIONS = [
 }>
 
 const ATTRIBUTION_OPTIONS = [
-  { value: 'valid', label: '有效' },
-  { value: 'degraded', label: '归因降级' },
-  { value: 'invalid', label: '归因无效' },
-  { value: 'unavailable', label: '无归因' },
+  { value: 'valid', label: '损失可用' },
+  { value: 'degraded', label: '测量降级' },
+  { value: 'invalid', label: '测量异常' },
+  { value: 'unavailable', label: '暂无可比损失' },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestAttributionFilter
   readonly label: string
@@ -93,6 +102,7 @@ interface ReportRequestTableProps {
   readonly labels: MeasurementLabels
   readonly protocolTitle?: string | null
   readonly protocolIconKey?: string | null
+  readonly gatewayName: string
   readonly refreshVersion: number
   readonly showConcurrency: boolean
   readonly concurrencyOptions: readonly number[]
@@ -114,6 +124,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
   const [keyword, setKeyword] = useState('')
   const [phaseFilter, setPhaseFilter] = useState<RequestPhaseFilter>()
   const [probeEndpointFilter, setProbeEndpointFilter] = useState<RequestProbeEndpointFilter>()
+  const [probePurposeFilter, setProbePurposeFilter] = useState<RequestProbePurposeFilter>()
   const [resultFilter, setResultFilter] = useState<RequestResultFilter>()
   const [attributionFilter, setAttributionFilter] = useState<RequestAttributionFilter>()
   const [concurrencyFilter, setConcurrencyFilter] = useState<number>()
@@ -125,6 +136,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
   const filtering = keyword.trim() !== ''
     || phaseFilter !== undefined
     || probeEndpointFilter !== undefined
+    || probePurposeFilter !== undefined
     || resultFilter !== undefined
     || attributionFilter !== undefined
     || concurrencyFilter !== undefined
@@ -139,6 +151,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     }
     if (keyword.trim() !== '') filter.keyword = keyword.trim()
     if (probeEndpointFilter !== undefined) filter.probeEndpoint = probeEndpointFilter
+    if (probePurposeFilter !== undefined) filter.probePurpose = probePurposeFilter
     if (resultFilter !== undefined) filter.result = resultFilter
     if (attributionFilter !== undefined) filter.attribution = attributionFilter
     if (concurrencyFilter !== undefined) filter.concurrency = concurrencyFilter
@@ -176,6 +189,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     pageIndex,
     phaseFilter,
     probeEndpointFilter,
+    probePurposeFilter,
     props.refreshVersion,
     props.runId,
     resultFilter,
@@ -192,6 +206,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     setKeyword('')
     setPhaseFilter(undefined)
     setProbeEndpointFilter(undefined)
+    setProbePurposeFilter(undefined)
     setResultFilter(undefined)
     setAttributionFilter(undefined)
     setConcurrencyFilter(undefined)
@@ -207,7 +222,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         setKeyword(value)
         setPageIndex(1)
       },
-      inputPlaceholder: '搜索 #序号、错误码、模型或路径',
+      inputPlaceholder: '搜索 #序号、用途、阶段、链路、错误码或模型',
       defaultActive: true,
       editorWidth: 340,
       debounceMs: 400,
@@ -236,6 +251,18 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       allLabel: '全部探测链路',
       editorWidth: 190,
     }),
+    createSelectFilterField<RequestProbePurposeFilter>({
+      key: 'probePurpose',
+      label: '探测用途',
+      value: probePurposeFilter,
+      options: PROBE_PURPOSE_OPTIONS,
+      onChange: (value) => {
+        setProbePurposeFilter(value)
+        setPageIndex(1)
+      },
+      allLabel: '全部探测用途',
+      editorWidth: 180,
+    }),
     createSelectFilterField<RequestResultFilter>({
       key: 'result',
       label: '结果',
@@ -250,14 +277,14 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     }),
     createSelectFilterField<RequestAttributionFilter>({
       key: 'attribution',
-      label: '归因状态',
+      label: '测量状态',
       value: attributionFilter,
       options: ATTRIBUTION_OPTIONS,
       onChange: (value) => {
         setAttributionFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部归因状态',
+      allLabel: '全部测量状态',
       editorWidth: 200,
     }),
     ...(props.concurrencyOptions.length > 1 ? [
@@ -285,7 +312,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <div className="min-w-0">
           <h3 className="text-ui-sm font-semibold text-foreground">请求证据</h3>
           <p className="mt-0.5 text-ui-xs text-muted-foreground">
-            正式请求、预热请求与两类空任务探测统一展示；点击任意一行查看同组对照详情。
+            启动预检只确认链路；每批正式请求前先并发完成一组批前双探测，再发送正式请求。点击任意一行查看完整证据。
           </p>
         </div>
         <div className="flex min-w-0 justify-end xl:flex-1">
@@ -329,15 +356,16 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <EvidenceTable
           rows={rows}
           totalCount={total}
-          storageKey="report-requests-v8"
+          storageKey="report-requests-v10"
           loading={loading}
           probeMode={false}
           labels={props.labels}
           protocolTitle={props.protocolTitle}
           protocolIconKey={props.protocolIconKey}
-          mobileLabel="测试请求与对照证据"
+          gatewayName={props.gatewayName}
+          mobileLabel="测试请求与探测证据"
           emptyTitle="还没有请求证据"
-          emptyDescription="任务开始后会写入预热请求，并为每条正式请求并发保存经网关与直连 MimicAI 的空任务探测。"
+          emptyDescription="任务开始后会记录启动预检；每批正式请求发送前会先并发保存经目标网关空任务探测与 MimicAI 自测探测。"
           showConcurrency={props.showConcurrency}
           filtering={filtering}
           onClearFilters={clearFilters}

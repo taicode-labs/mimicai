@@ -54,7 +54,6 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
         concurrency: 1,
         turbo: false,
         requestsPerStage: 1,
-        warmupRequests: 0,
         timeoutMilliseconds: 120_000,
         connectionMode: 'shared-agent' as const,
       },

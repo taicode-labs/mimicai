@@ -3,7 +3,6 @@ import {
   ArrowLeftIcon,
   PlayIcon,
   TimerIcon,
-  TriangleAlertIcon,
   ZapIcon,
 } from 'lucide-react'
 
@@ -48,6 +47,8 @@ import {
 } from '@root/format'
 import {
   formatSignedRatio,
+  formatSignedMilliseconds,
+  gatewayLossLabel,
   measurementLabels,
 } from '@root/measurement'
 import { useServices } from '@root/services/core'
@@ -76,7 +77,7 @@ function ErrorDistribution(props: ErrorDistributionProps) {
   return (
     <SurfaceCard
       title="错误分布"
-      description={`最近 ${props.detail.analysisWindowDays} 天正式样本中的失败错误码`}
+      description={`最近 ${props.detail.analysisWindowDays} 天正式样本 ${props.detail.summary.total} 条：成功 ${props.detail.summary.success}，失败 ${props.detail.summary.failed}`}
       bodyClassName="p-4"
     >
       {errors.length === 0 ? (
@@ -229,6 +230,32 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         { value: configuredWindow, label: `${configuredWindow} 天` },
       ].sort((left, right) => left.value - right.value)
 
+  const latencyLoss = detail?.summary.attribution.gatewayLatency
+  const latencyEstimate = detail?.summary.attribution.conclusion.primaryUnit?.gatewayLatency
+  const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
+  const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
+  const latencyIntervalText = (
+    latencyEstimate?.lowerMilliseconds !== null
+    && latencyEstimate?.lowerMilliseconds !== undefined
+    && latencyEstimate.upperMilliseconds !== null
+  )
+    ? `95% CI ${formatSignedMilliseconds(latencyEstimate.lowerMilliseconds)}–${formatSignedMilliseconds(latencyEstimate.upperMilliseconds)}`
+    : null
+  const latencyHint = [
+    `平均 ${formatSignedMilliseconds(latencyLoss?.averageMilliseconds)}`,
+    ...(latencyIntervalText === null ? [] : [latencyIntervalText]),
+    `P95 ${formatSignedMilliseconds(latencyLoss?.p95Milliseconds)}`,
+  ].join(' · ')
+  const generationSpeedP50 = generationSpeedLoss?.p50 ?? null
+  const throughputSpeedP50 = throughputSpeedLoss?.p50 ?? null
+  const speedValue = generationSpeedP50 ?? throughputSpeedP50
+  const speedHint = generationSpeedP50 === null && throughputSpeedP50 === null
+    ? '当前窗口暂无速度损失样本'
+    : [
+        ...(generationSpeedP50 === null ? [] : [`生成 P50 ${formatSignedRatio(generationSpeedP50)}`]),
+        ...(throughputSpeedP50 === null ? [] : [`吞吐 P50 ${formatSignedRatio(throughputSpeedP50)}`]),
+      ].join(' · ')
+
   return (
     <ManageContent
       title={detail?.name ?? '实时监控'}
@@ -333,33 +360,18 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           )}
 
           <section aria-label="网关测量结论">
-            <StatGroup columns={3}>
+            <StatGroup columns={2}>
               <Stat
-                label="延迟损失 P50"
-                value={formatMs(detail.summary.attribution.gatewayLatency.p50Milliseconds)}
-                hint={`平均 ${formatMs(detail.summary.attribution.gatewayLatency.averageMilliseconds)} · P95 ${formatMs(detail.summary.attribution.gatewayLatency.p95Milliseconds)}`}
+                label={`${gatewayLossLabel(detail.experimentSpecification.gatewayEndpoint.gatewayName)} P50`}
+                value={formatSignedMilliseconds(latencyLoss?.p50Milliseconds)}
+                hint={latencyHint}
                 icon={TimerIcon}
               />
               <Stat
-                label="速度损失"
-                value={formatSignedRatio(
-                  detail.summary.attribution.generationSpeedLoss.average
-                    ?? detail.summary.attribution.throughputSpeedLoss.average,
-                )}
-                hint={detail.summary.attribution.generationSpeedLoss.average === null
-                  && detail.summary.attribution.throughputSpeedLoss.average === null
-                  ? '当前窗口暂无速度损失样本'
-                  : `生成 ${formatSignedRatio(detail.summary.attribution.generationSpeedLoss.average)} · 吞吐 ${formatSignedRatio(detail.summary.attribution.throughputSpeedLoss.average)}`}
+                label="速度损失 P50"
+                value={formatSignedRatio(speedValue)}
+                hint={speedHint}
                 icon={ZapIcon}
-              />
-              <Stat
-                label="失败请求"
-                value={`${detail.summary.failed} 条`}
-                hint={detail.summary.total === 0
-                  ? '当前窗口暂无正式样本'
-                  : `成功 ${detail.summary.success} / 共 ${detail.summary.total} · 成功率 ${formatPercent(detail.summary.successRate)}`}
-                tone={detail.summary.failed > 0 ? 'warning' : 'default'}
-                icon={TriangleAlertIcon}
               />
             </StatGroup>
           </section>
@@ -378,7 +390,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
           <SurfaceCard
             title="采样配置"
-            description="监控目标、节奏、模拟基准与基础延迟策略"
+            description="监控目标、节奏、模拟基准与批前探测策略"
             bodyClassName="p-4"
           >
             <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -442,15 +454,17 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">对照探测</dt>
+                <dt className="text-ui-2xs text-muted-foreground">批前双探测</dt>
                 <dd className="mt-1 text-ui-xs text-foreground">
-                  每采样三请求组
+                  每次采样前 2 条
                   {' · '}
-                  启动 {detail.experimentSpecification.measurementConfiguration.startupComparisonGroupCount} 组
+                  参与损耗测算 经目标网关{' '}
+                  {detail.summary.attribution.probes.gatewaySuccessful}/{detail.summary.attribution.probes.gatewayTotal}
+                  {' · '}
+                  MimicAI 自测探测{' '}
+                  {detail.summary.attribution.probes.mimicaiSuccessful}/{detail.summary.attribution.probes.mimicaiTotal}
                   <span className="mt-0.5 block text-muted-foreground">
-                    网关探测成功 {detail.summary.gatewayProbeSuccess}/{detail.summary.gatewayProbeCount}
-                    {' · '}
-                    直连探测成功 {detail.summary.mimicaiProbeSuccess}/{detail.summary.mimicaiProbeCount}
+                    窗口内记录 {detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} 条物理探测；启动预检只确认链路，不计入损耗测算。
                   </span>
                 </dd>
               </div>

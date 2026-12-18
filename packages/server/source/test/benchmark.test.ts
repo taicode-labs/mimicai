@@ -30,17 +30,23 @@ function metricRow(
 }
 
 describe('Turbo stage benchmark semantics', () => {
-  it('evaluates a stage from its own sample span and throughput average', () => {
+  it('uses median throughput as the primary stage score', () => {
     const assessment = assessTurboStage([
       {
         succeeded: true,
-        throughputSpeed: 90,
+        throughputSpeed: 70,
         startedTime: new Date(1_000),
         finishedTime: new Date(1_100),
       },
       {
         succeeded: true,
-        throughputSpeed: 110,
+        throughputSpeed: 100,
+        startedTime: new Date(1_500),
+        finishedTime: new Date(1_600),
+      },
+      {
+        succeeded: true,
+        throughputSpeed: 140,
         startedTime: new Date(2_000),
         finishedTime: new Date(2_100),
       },
@@ -48,8 +54,9 @@ describe('Turbo stage benchmark semantics', () => {
 
     expect(assessment).toEqual({
       durationMilliseconds: 1_100,
-      requestsPerSecond: 2 / 1.1,
-      throughputSpeedAverage: 100,
+      requestsPerSecond: 3 / 1.1,
+      throughputSpeedAverage: 310 / 3,
+      throughputSpeedP50: 100,
       score: 100,
     })
   })
@@ -89,10 +96,69 @@ describe('Turbo stage benchmark semantics', () => {
       durationMilliseconds: 2_000,
       requestsPerSecond: 1,
       throughputSpeedAverage: null,
+      throughputSpeedP50: null,
     })
     expect(summary.turbo).toMatchObject({
       maxStableConcurrency: 2,
       stopReason: 'concurrency_limit',
     })
+  })
+
+  it('requires two consecutive throughput declines before stopping', () => {
+    const attribution = summarizeObservationAnalysis(analyzeObservations([]))
+    const rows = [2, 4, 8]
+      .flatMap((concurrency, stageIndex) => Array.from({ length: 16 }, (_, index) => {
+        const throughputSpeed = [100, 90, 80][stageIndex] ?? 0
+        const start = stageIndex * 10_000 + index * 10
+        return metricRow({
+          id: `${concurrency}-${index}`,
+          phase: 'formal',
+          concurrency,
+          throughputSpeed,
+          startedTime: new Date(start),
+          finishedTime: new Date(start + 10),
+        })
+      }))
+
+    const summary = summarizeRunRequests(rows, {
+      turbo: true,
+      turboRequestsPerStage: 16,
+      attribution,
+    })
+
+    expect(summary.turbo).toMatchObject({
+      maxStableConcurrency: 2,
+      stopReason: 'throughput_drop',
+    })
+    expect(summary.turbo?.stages.map((stage) => stage.concurrency)).toEqual([2, 4, 8])
+  })
+
+  it('ignores a single dip when the next stage recovers', () => {
+    const attribution = summarizeObservationAnalysis(analyzeObservations([]))
+    const rows = [2, 4, 8, 16]
+      .flatMap((concurrency, stageIndex) => Array.from({ length: 16 }, (_, index) => {
+        const throughputSpeed = [100, 90, 95, 100][stageIndex] ?? 0
+        const start = stageIndex * 10_000 + index * 10
+        return metricRow({
+          id: `${concurrency}-${index}`,
+          phase: 'formal',
+          concurrency,
+          throughputSpeed,
+          startedTime: new Date(start),
+          finishedTime: new Date(start + 10),
+        })
+      }))
+
+    const summary = summarizeRunRequests(rows, {
+      turbo: true,
+      turboRequestsPerStage: 16,
+      attribution,
+    })
+
+    expect(summary.turbo).toMatchObject({
+      maxStableConcurrency: 16,
+      stopReason: 'concurrency_limit',
+    })
+    expect(summary.turbo?.stages.map((stage) => stage.concurrency)).toEqual([2, 4, 8, 16])
   })
 })

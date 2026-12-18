@@ -11,8 +11,8 @@ MimicAI 是一个部署在 AI 网关上游位置的录制回放模拟器，也�
 它解决四类问题：
 
 1. **稳定模拟 AI 上游**：按录制的请求、响应与 usage 回放各 AI 协议，也支持通用 Prompt 由协议适配器合成合法响应，并通过固定的延迟、生成速度和吞吐速度控制返回节奏。
-2. **测量目标网关**：MimicAI 主动向目标网关发送请求，目标网关再把上游指向 MimicAI，从而隔离真实模型服务，测量网关自身的鉴权、路由、排队、转发与流处理能力。
-3. **执行单次或定时测试**：按固定请求数、并发、预热与同组对照探测生成可实时查看和导出的报告。
+2. **测量目标网关**：MimicAI 主动向目标网关发送请求，目标网关再把上游指向 MimicAI，从而隔离真实模型服务，围绕网关延迟损失、生成速度损失与吞吐速度损失测量其鉴权、路由、排队、转发与流处理能力。
+3. **执行单次或定时测试**：按固定请求数、并发与批前双探测生成可实时查看和导出的报告。
 4. **持续观测网关状态**：按均匀时间网格持续发送单请求，滚动统计最近 `n` 天的成功率、延迟与速度。
 
 明确非目标：
@@ -55,22 +55,40 @@ Web、报告和导出展示层自行决定显示精度，并
 | 生成速度 | `generationSpeed` | 流式成功请求的 `outputUnits / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)`；非流式或不具备生成阶段的请求为 `null`。 |
 | 吞吐速度 | `throughputSpeed` | 成功请求的 `(inputUnits + outputUnits) / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)`，用于衡量排除首段延迟后的内容处理速度。 |
 | 实际计划延迟 | `plannedLatencyMilliseconds` | 实际执行的不可变 `SimulationPlan` 中经过抖动采样后的延迟；流式取首内容计划时间，非流式取模拟总时长。 |
-| MimicAI 探测服务损失 | `mimicaiServiceLatencyMilliseconds` | 同一对照组的直连 MimicAI 空任务探测 `totalDurationMilliseconds`。 |
-| 网关空任务损失 | `gatewayEmptyLatencyMilliseconds` | 同一对照组的 `经网关空任务耗时 - 直连 MimicAI 空任务耗时`。 |
-| 网关额外载荷损失 | `gatewayPayloadLatencyMilliseconds` | `正式请求延迟 - 实际计划延迟 - 经网关空任务耗时`。 |
-| 网关总损失 | `gatewayLatencyMilliseconds` | `网关空任务损失 + 网关额外载荷损失`，等于 `正式请求延迟 - 实际计划延迟 - 直连 MimicAI 空任务耗时`。 |
+| 目标网关延迟损失 | `gatewayLatencyMilliseconds` | `网关空任务损失 + 网关额外载荷损失`，等于 `正式请求延迟 - 实际计划延迟 - MimicAI 自测探测耗时`。 |
 | 生成速度损失 | `generationSpeedLoss` | `1 - observedGenerationSpeed / plannedGenerationSpeed` 的带符号比例。 |
 | 吞吐速度损失 | `throughputSpeedLoss` | `1 - observedThroughputSpeed / plannedThroughputSpeed` 的带符号比例。 |
-| 置信区间 | `lowerMilliseconds` / `upperMilliseconds` 等 | 基于完整同组样本方差计算的 95% 置信区间。 |
+| MimicAI 探测服务损失 | `mimicaiServiceLatencyMilliseconds` | 同批批前 MimicAI 自测探测的 `totalDurationMilliseconds`。 |
+| 网关空任务损失 | `gatewayEmptyLatencyMilliseconds` | 同批批前 `经目标网关空任务探测耗时 - MimicAI 自测探测耗时`。 |
+| 网关额外载荷损失 | `gatewayPayloadLatencyMilliseconds` | `正式请求延迟 - 实际计划延迟 - 经网关空任务耗时`。 |
+| 置信区间 | `lowerMilliseconds` / `upperMilliseconds` 等 | 基于完整有效样本方差计算的 95% 置信区间。 |
 | 有效性 | `validity` / `validityReasons` | `valid`、`degraded` 或 `invalid`，并给出计划关联、样本量、上下文等判定原因。 |
 | 请求吞吐 | `requestsPerSecond` | 正式请求数除以正式请求起止有效耗时；用于报告汇总，并在协议缺少吞吐速度时作为 Turbo 阶梯比较的回退指标。 |
 
-### 计算公式
+### 结果层级
+
+对目标网关的最终判断只围绕两大类：
+
+1. **延迟损失**：`gatewayLatencyMilliseconds`，表示目标网关给正式请求带来的总延迟损失；
+2. **速度损失**：`generationSpeedLoss` 与 `throughputSpeedLoss` 两项，分别衡量生成阶段速度和整体吞吐相对不可变模拟计划的下降。
+
+生成速度损失和吞吐速度损失采用不同计算口径，必须分别保留和展示，不能合并成一个复合速度值。MimicAI 探测服务损失、网关空任务损失与网关额外载荷损失是延迟损失的测算依据和拆分诊断：它们需要完整存储、可查询并带置信区间，但不与目标网关的三项核心结果并列，也不属于速度损失。
+
+### 现行最终测量模型
+
+每批正式请求发送前，先并发执行经目标网关空任务探测与 MimicAI 自测探测；两条探测完成后再发送本批正式请求。本批共享这组基线，探测不占用正式请求的并发额度。探测与正式请求必须同协议、同模型、同方法、同路径、同流式方式、同阶段上下文、同并发和同连接模式，不要求拥有相同的语义请求摘要 `requestDigest`。目标网关的核心结果固定为延迟损失、生成速度损失与吞吐速度损失；生成与吞吐速度损失直接比较正式请求实测速度与实际执行的不可变模拟计划，不增加直连正式请求副本。启动预检默认 `100` 组、最多 `8` 组并发推进，只验证链路，不进入损耗公式。Turbo 以吞吐速度 P50 为主判据，缺失时回退请求吞吐；出现失败、连续两级下降或达到并发上限时停止。
+
+> 用户可见统一称为“损耗测算”；内部模块和代码符号继续沿用 `attribution`、`attributeMeasurement` 与 `analyzeObservations`。
 
 ```text
 plannedLatencyMilliseconds = streaming
   ? plan.timing.latencyMilliseconds
   : plan.timing.totalDurationMilliseconds
+
+directMimicAIProbeDurationMilliseconds =
+  directMimicAIProbe.totalDurationMilliseconds
+gatewayProbeDurationMilliseconds =
+  gatewayProbe.totalDurationMilliseconds
 
 mimicaiServiceLatencyMilliseconds =
   directMimicAIProbeDurationMilliseconds
@@ -88,13 +106,14 @@ generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed
 throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed
 ```
 
-- `ComparisonGroup` 是损失计算的最小单位。正式请求、经网关空任务探测和直连 MimicAI 空任务探测必须同组、同协议、同模型、同流式方式且同时发出。
-- 实验单元仍按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组，用于报告聚合；损失公式只读取同组三条请求，不跨组借样本。
+- `ComparisonGroup` 表示一个对照批次：两条批前探测与共享该基线的一批正式请求。同批正式请求共享探测基线，正式请求级损耗与速度损失逐条计算，批次级基线分布按 `ComparisonGroup` 去重。
+- 实验单元仍按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组，用于报告聚合；损耗公式只读取同一批次关联的探测与正式请求，不跨批借样本。
 - 启动预检组使用 `ComparisonGroupPurpose.Startup`，只验证链路，不进入损失公式；正式与监控请求使用 `ComparisonGroupPurpose.Measurement`。
 - 触发方式 `manual` / `schedule` 是逐请求事实 `Observation.trigger`，不进入实验单元键或上下文摘要。实时监控的定时采样与手动立即采样统一使用 `stage=monitor`；覆盖率按 `trigger` 区分定时与手动样本。
-- 归因使用不可变 `SimulationPlan` 中实际执行的节奏，不读取任务或监控配置中的期望值。请求头只影响模拟数据面的输入，不是报告扣减来源。
-- 网关延迟与速度损失保留正负号，并同时输出 95% 置信区间、样本量、基础离散度、`methodologyVersion`、`validity` 与原因。
-- 至少需要 3 个完整对照请求组。探测缺失或失败、计划关联无效或上下文不匹配时，该组不参与损失统计；完整组不足时标记为无效，不伪造 0 损失。
+- 损耗测算使用不可变 `SimulationPlan` 中实际执行的节奏，不读取任务或监控配置中的期望值。请求头只影响模拟数据面的输入，不是报告扣减来源。
+- 目标网关延迟损失、生成速度损失与吞吐速度损失保留正负号，并同时输出 95% 置信区间、样本量、批前探测离散度、`methodologyVersion`、`validity` 与原因。
+- 至少需要 3 条具备完整批前对照的正式请求。探测缺失或失败、计划关联无效或上下文不匹配时，对应正式请求不参与损耗统计；完整样本不足时标记为无效，不伪造 0 损失。
+- 网关空任务损失与 MimicAI 探测服务损失是批次级测算基线，完整对照中的基线分布按 `ComparisonGroup` 去重；目标网关延迟损失、额外载荷损失、生成速度损失与吞吐速度损失按正式请求计数。
 - 非流式请求的 `latencyMilliseconds` 等于 `totalDurationMilliseconds`，没有独立的生成阶段，因此生成速度与吞吐速度为空。
 - `inputUnits` 与 `outputUnits` 优先来自录制或协议响应中的 usage；缺少 usage 时分别按请求文本与响应文本估算。
 - 失败请求不计算网关延迟与速度，保留测试客户端从目标网关实际收到的状态码、错误码、请求/响应大小、总耗时和诊断 `details`。不要求网关透传上游状态码、错误体或错误语义；网关对上游错误的重写、归一化和包装属于正常转发行为，不作为测试目标或质量判定项。
@@ -140,7 +159,7 @@ packages/server/source/
     timing-preset/    延迟、生成速度与抖动预设
     replay/           请求匹配、数据集回放、合成计划与即时基础响应
     execution/  ExecutionTarget、HTTP 执行、空任务探测、指标计算
-    measurement/ 单调时钟、样本统计、置信区间与带符号归因
+    measurement/ 单调时钟、样本统计、置信区间与带符号损耗测算
     observation/ 统一观测事实、流式事件、实验单元与分析快照持久化
     simulation/ 不可变 SimulationPlan、完整性校验与计划注册表
     experiment/ 版本化 ExperimentSpecification 与持久化边界
@@ -163,7 +182,7 @@ packages/server/source/
 
 - `/overview`：指标、测试流程图、上游接入说明与资源入口。
 - `/gateways`：网关名称、加密 API Key 与各协议入口。
-- `/tasks`：可点击分步表单、手动/单次/Cron 任务、复制与内置自测。
+- `/tasks`：可点击分步表单、手动/单次/Cron 任务、复制与 MimicAI 内置自测。
 - `/monitors`、`/monitors/:monitorId`：实时监控管理与最近 `n` 天分析。
 - `/reports`、`/reports/:runId`：报告列表与运行中可实时查看的独立报告页。
 - `/datasets`：按协议管理、安装、刷新、上传测试数据。
@@ -194,7 +213,7 @@ interface ExecutionTarget {
 
 `ExecutionTarget` 是单次请求的中性快照。配置关联使用稳定 ID，名称只用于界面展示与历史快照。协议由 `gatewayEndpointId` 对应的入口解析，路径与请求体由该协议的代码适配器生成；任务和监控定义都不保存自由路径。`apiKey` 只存在于执行期内存，不写入 `ExperimentRun.environment`、`Observation`、报告、日志或导出。执行器先向模拟数据面申请不可变 `SimulationPlan`，取得包含实际抖动结果、生成时长、输出单位与完整性摘要的计划，再通过协议适配器的关联策略传递计划 ID。
 
-计划绑定校验请求语义，不要求目标网关原样保留传输控制字段。协议、方法、路径和流式方式单独比较；请求体摘要只覆盖模型、消息、工具等语义内容，顶层 `stream` 与 `stream_options` 等字段不参与摘要。同一份 `requestDigest` 同时用于计划绑定、数据集匹配、实验单元、同组探测上下文校验、观测持久化与归因，避免不同层各自解释“同一请求”。因此网关合法补齐 `stream_options.include_usage` 等参数不会导致 `PLAN_BINDING_MISMATCH`，而模型、消息或工具参数发生变化仍会被拒绝。
+计划绑定校验请求语义，不要求目标网关原样保留传输控制字段。协议、方法、路径和流式方式单独比较；请求体摘要只覆盖模型、消息、工具等语义内容，顶层 `stream` 与 `stream_options` 等字段不参与摘要。同一份 `requestDigest` 用于计划绑定、数据集匹配和实验单元；批前探测与正式请求必须同协议、同模型、同方法、同路径、同流式方式、同阶段上下文、同并发和同连接模式，不要求空任务与正式请求具有相同请求体摘要。因此网关合法补齐 `stream_options.include_usage` 等参数不会导致 `PLAN_BINDING_MISMATCH`，而模型、消息或工具参数发生变化仍会被拒绝。
 
 计划是否真正执行以 MimicAI 内部的 `SimulationPlanRegistry` 为事实源。执行器在响应结束后查询计划状态，只有 `claimedTimeMilliseconds` 非空才认为计划关联有效。目标网关返回的 `x-mimicai-planned` 与 `x-mimicai-plan-id` 只写入诊断详情，网关剥离、改写或保留这些响应头都不会影响有效测量；请求未到达数据面、计划仍为 `prepared` 时，即使上游返回 200 或伪造计划响应头，关联也无效并记录 `PLAN_ASSOCIATION_INVALID`。
 
@@ -223,17 +242,16 @@ interface ExecutionTarget {
 
 1. 创建 `ExperimentRun` 时固化不可变 `ExperimentSpecification`、实际环境快照与摘要，状态为 `Pending`。
 2. 后台执行器将运行转为 `Running` 并记录开始时间。
-3. 预热请求按配置顺序执行并写入 `Observation(phase=Warmup)`；预热不参与归因，也不执行对照探测。
-4. 运行开始时按 `startupComparisonGroupCount` 执行 `ComparisonGroupPurpose.Startup` 预检组，每组同时发送经网关与直连 MimicAI 的空任务探测；启动预检只验证链路，不进入损失公式。
-5. 每条正式请求创建新的 `ComparisonGroupPurpose.Measurement` 对照请求组，并固定并发发送正式请求、经网关空任务探测与直连 MimicAI 空任务探测。固定并发与 Turbo 每个并发级别使用相同规则。
-6. 每条正式请求先申请不可变 `SimulationPlan`，再以 `Observation` 与 `ObservationEvent` 保存原始事实。
-7. 固定并发模式只有一个正式阶段，并按 `concurrency` 划分为一个或多个请求批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，当任一级出现失败或平均吞吐速度低于上一级时停止。
-8. 每个请求完成后立即写入统一 `Observation`，并记录本次运行的 `trigger`；报告与监控读取原始事实后按实验单元实时归因，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
-9. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
+3. 运行开始时按 `startupComparisonGroupCount` 执行 `ComparisonGroupPurpose.Startup` 预检组，每组同时发送经目标网关空任务探测与 MimicAI 自测探测；启动预检只验证链路，不进入损失公式。
+4. 每批正式请求发送前创建一个 `ComparisonGroupPurpose.Measurement` 对照批次，先并发执行经目标网关空任务探测与 MimicAI 自测探测，再按配置并发发送本批正式请求；本批共享这组基线。固定并发与 Turbo 每个并发级别使用相同规则。
+5. 每条正式请求先申请不可变 `SimulationPlan`，再以 `Observation` 与 `ObservationEvent` 保存原始事实。
+6. 固定并发模式只有一个正式阶段，并按 `concurrency` 划分为一个或多个请求批次；Turbo 模式从 `concurrency` 开始，每级并发翻倍，以吞吐速度 P50 为主判据，缺少吞吐速度时回退请求吞吐；出现失败、连续两级下降或达到并发上限时停止。
+7. 每个请求完成后立即写入统一 `Observation`，并记录本次运行的 `trigger`；报告与监控读取原始事实后按实验单元实时进行损耗测算，并以 `inputDigest` 幂等写入版本化 `AnalysisResult`，不等待最终汇总结果。
+8. 正式请求至少一条成功则运行标记为 `Success`，全部失败为 `Failed`，主动取消为 `Cancelled`。
 
 服务启动时，遗留的 `Pending`、`Running` 运行会被标记为 `Failed` 并注明服务重启中断，避免幽灵运行永久占用任务。
 
-## 5. 同组空任务对照
+## 5. 批前空任务对照
 
 空任务探测不增加独立空接口，因为真实 AI 网关通常不会为 MimicAI 暴露额外路径。探测复用当前协议的正式路径、模型、流式设置、鉴权头和该协议必需的最小参数，并携带：
 
@@ -243,22 +261,22 @@ x-mimicai-empty-task: 1
 
 数据面在进入数据集匹配和模拟节奏前识别该请求头，并调用对应协议适配器立即返回合法最小响应。探测必须同时校验状态、响应头、Content-Type 和协议响应体，任一校验失败都将该探测标记为失败。
 
-每个测量对照组的链路关系固定为：
+每个测量批次的链路关系固定为：
 
 ```text
-正式请求 -------------------------> 目标网关 -> MimicAI -> 目标网关
 经目标网关空任务探测 -------------> 目标网关 -> MimicAI -> 目标网关
-直连 MimicAI 空任务探测 ---------------------> MimicAI --------->
+MimicAI 自测探测 -------------------------> MimicAI --------->
+随后本批正式请求 -----------------> 目标网关 -> MimicAI -> 目标网关
 ```
 
-三者使用同一协议、模型与流式方式，并在同一组内并发发出。这样可以直接拆分：
+两条探测使用同一协议、模型与流式方式并同时发出；完成后再发送本批正式请求。这样既保留当下基线，也不让探测请求与被测负载争抢网关并发：
 
-1. `mimicaiServiceLatencyMilliseconds`：直连 MimicAI 的探测服务损失；
+1. `mimicaiServiceLatencyMilliseconds`：MimicAI 自测探测的总耗时，即 MimicAI 探测服务损失；
 2. `gatewayEmptyLatencyMilliseconds`：同一空任务经过网关后相对直连新增的耗时；
 3. `gatewayPayloadLatencyMilliseconds`：正式负载相对经网关空任务新增的耗时；
 4. `gatewayLatencyMilliseconds`：前两类网关损失之和。
 
-`startupComparisonGroupCount` 默认和推荐值为 `100`，由 `startup-comparison-policy.ts` 控制，最多同时推进 8 个启动组。启动组使用 `ComparisonGroupPurpose.Startup`，不参与损失公式。正式与监控请求使用 `ComparisonGroupPurpose.Measurement`；至少 3 个完整组才可形成有效损失，组内任一条请求缺失、失败或上下文不一致时，该组只保留原始事实，不进入公式。
+`startupComparisonGroupCount` 默认和推荐值为 `100`，由 `startup-comparison-policy.ts` 控制，最多同时推进 8 个启动组。启动组使用 `ComparisonGroupPurpose.Startup`，不参与损耗测算。正式与监控请求使用 `ComparisonGroupPurpose.Measurement`；至少 3 条具备完整批前探测的正式请求才可形成有效损耗，同批任一侧探测缺失、失败或上下文不一致时，对应正式请求只保留原始事实，不进入公式。完整对照中的批次级基线分布按 `ComparisonGroup` 去重。
 
 ## 6. 协议扩展
 
@@ -343,7 +361,7 @@ interface ProtocolAdapter {
 - `intervalMilliseconds`、`windowDays` 定义均匀采样间隔与滚动分析窗口；
 - `enabled`、`nextSampleTime`、`lastSampleTime`、`lastStatus`、`lastErrorCode` 保存调度游标与最近状态。
 
-监控原始样本与测试运行共享 `Observation`：空任务探测写入 `phase=Probe`，正式采样写入 `phase=Monitor`，两者通过 `comparisonGroupId` 固化同组关系。`phase` 各自从 `0` 编号，避免探测数量影响正式样本顺序；`AnalysisResult` 保存按窗口与方法版本生成的派生结果。详情 API 返回 `probeSamples` 与 `monitorSamples`，每条样本使用 `phase=probe|monitor` 区分来源。
+监控原始样本与测试运行共享 `Observation`：空任务探测写入 `phase=Probe`，正式采样写入 `phase=Monitor`，两者通过 `comparisonGroupId` 固化同批对应关系。`phase` 各自从 `0` 编号，避免探测数量影响正式样本顺序；`AnalysisResult` 保存按窗口与方法版本生成的派生结果。详情 API 返回 `probeSamples` 与 `monitorSamples`，每条样本使用 `phase=probe|monitor` 区分来源。
 
 ### 固定网格调度
 
@@ -366,12 +384,12 @@ next = previousGrid + interval
 6. 服务重启、监控重新启用或采样间隔变化时重新执行启动预检；目标入口、模型、数据集版本或流式方式变化后，旧上下文样本不会被新周期复用；已有历史样本不改写。
 7. 监控与任务一样支持通用 Prompt；未选择数据集版本时按当前协议合成合法响应并应用监控配置的期望节奏。
 
-### 监控同组探测
+### 监控批前探测
 
 1. 每个监控启动周期先执行 `startupComparisonGroupCount` 个 `Startup` 预检组，写入 `Observation(phase=Probe, monitorId=...)`；预检只验证链路，不进入损失公式。
-2. 每次采样（含定时采样与立即采样）创建新的 `Measurement` 对照请求组，固定并发发送正式采样、经网关空任务探测与直连 MimicAI 空任务探测。定时与手动采样使用同一 `stage=monitor` 上下文，只通过 `Observation.trigger` 区分触发方式。
-3. 监控查询按完整对照请求组计算 MimicAI 探测服务损失、网关空任务损失、网关额外载荷损失、网关总损失、速度损失、95% 置信区间与有效性。
-4. 探测失败、完整组不足或上下文不匹配时，对应单元标记为无效并给出原因，不使用历史值或 0 代替。
+2. 每次采样（含定时采样与立即采样）创建新的 `Measurement` 批次，先并发发送经目标网关空任务探测与 MimicAI 自测探测，再发送正式采样。定时与手动采样使用同一 `stage=monitor` 上下文，只通过 `Observation.trigger` 区分触发方式。
+3. 监控查询首先给出目标网关延迟损失、生成速度损失与吞吐速度损失及 95% 置信区间与有效性；MimicAI 探测服务损失、网关空任务损失和网关额外载荷损失作为延迟测算拆分同步保留。
+4. 探测失败、完整样本不足或上下文不匹配时，对应单元标记为无效并给出原因，不使用历史值或 0 代替。
 
 ### 监控失败语义
 
@@ -386,16 +404,18 @@ next = previousGrid + interval
 
 ### 滚动窗口统计
 
-查询监控详情时可指定最近 `windowDays` 天，服务端实时读取该监控的 `Observation`，调用统一归因核心并刷新 `AnalysisResult` 后聚合：
+查询监控详情时可指定最近 `windowDays` 天，服务端实时读取该监控的 `Observation`，调用统一损耗测算核心并刷新 `AnalysisResult` 后聚合：
 
 - 正式样本总数、成功数、失败数、成功率；
-- 经网关探测量、直连探测量与成功率；
-- 原始延迟、探测服务损失、网关空任务损失、网关额外载荷损失、网关总损失与 95% 置信区间；
-- 平均生成速度、平均吞吐速度、速度损失与端到端总耗时；
+- 经目标网关空任务探测量、MimicAI 自测探测量与成功率；
+- 目标网关延迟损失、生成速度损失、吞吐速度损失与 95% 置信区间；
+- 原始延迟、平均生成速度、平均吞吐速度与端到端总耗时；
+- 用于解释延迟损失的 MimicAI 探测服务损失、网关空任务损失与网关额外载荷损失；
 - 各实验单元的有效性与原因；
 - 输出计量与请求/响应流量；
 - 错误码计数；
 - 自适应时间桶趋势，桶宽在 1 小时到 7 天之间选择，最多 60 个桶；
+- 主图默认展示目标网关延迟损失 P50/P95、生成速度损失 P50/P95 与吞吐速度损失 P50/P95；MimicAI 探测服务损失、网关空任务损失与网关额外载荷损失默认隐藏，可通过公共图例开启；
 - 最近样本预览与空任务探测样本。
 
 监控窗口详情按请求窗口读取 `Observation(monitorId, startedTime)` 并持久化版本化 `AnalysisResult`；监控列表使用 `MonitorListProjection` 保存摘要、覆盖率与紧凑趋势，避免列表查询随样本量线性读取。投影是读模型，不替代原始观测事实。
@@ -409,30 +429,31 @@ next = previousGrid + interval
 
 ## 8. 报告与导出
 
-报告的数据源是统一 `Observation` 表，通过 `runId` 与 `phase=Probe|Warmup|Formal` 区分阶段；服务层映射为统一的 `phase=probe|warmup|formal` 契约返回。正式请求与两条空任务探测通过 `comparisonGroupId` 组成损失计算单元，同时通过 `unitId` 参与实验单元聚合。
+报告的数据源是统一 `Observation` 表，通过 `runId` 与 `phase=Probe|Formal` 区分阶段；服务层映射为统一的 `phase=probe|formal` 契约返回。一批正式请求与批前的两条探测通过 `comparisonGroupId` 建立对照关系；只有正式请求通过 `unitId` 进入实验单元，经目标网关空任务探测与 MimicAI 自测探测都不单独形成实验单元。
 
 运行中查看：
 
 - 页面按 2 秒间隔静默刷新运行状态、指标与样本；
-- 空任务探测、预热与正式请求分阶段保存和过滤；
+- 经目标网关空任务探测、MimicAI 自测探测与正式请求分阶段保存和过滤；
 - 报告预览限制为最近部分数据，避免大运行拖慢渲染；
 - 完整 CSV 导出从数据库读取全部阶段的所有请求。
 
 报告展示：
 
 - 运行状态与不可变配置快照；
-- 延迟、速度、探测服务损失、网关空任务损失、网关额外载荷损失与网关总损失；
-- 生成速度与吞吐速度；
+- 目标网关延迟损失、生成速度损失与吞吐速度损失；
+- 原始延迟、生成速度与吞吐速度；
+- 作为延迟测算诊断的 MimicAI 探测服务损失、网关空任务损失与网关额外载荷损失；
 - Turbo 阶梯压测的逐级并发、吞吐变化、最大稳定并发与停止原因；
-- 正式请求、预热请求和空任务探测的逐条明细；
+- 正式请求、经目标网关空任务探测和 MimicAI 自测探测的逐条明细；
 - 延迟校正公式与失败原因。
 
 导出格式：
 
 - **Markdown**：任务与运行摘要、关键指标、配置和校正公式；
-- **CSV**：全部请求的阶段、对照请求组、顺序、时间、协议、路径、大小、状态、原始指标、实际计划值、同组探测耗时、四类延迟损失、两类速度损失、有效性、方法版本、usage、错误码与 `details`。
+- **CSV**：全部请求的阶段、对照批次、顺序、时间、协议、路径、大小、状态、原始指标、实际计划值、同批探测耗时、目标网关延迟损失、生成速度损失、吞吐速度损失、延迟拆分诊断、有效性、方法版本、usage、错误码与 `details`。
 
-报告详情、汇总、Markdown 与 CSV 共享同一次 `analyzeObservations` 结果，并使用 `AnalysisResult` 保存带 `methodologyVersion` 与 `inputDigest` 的版本化快照，不在展示层重复实现归因公式。
+报告详情、汇总、Markdown 与 CSV 共享同一次 `analyzeObservations` 结果，并使用 `AnalysisResult` 保存带 `methodologyVersion` 与 `inputDigest` 的版本化快照，不在展示层重复实现损耗测算公式。
 
 从任务列表运行后，控制台自动导航到对应 `/reports/:runId`。任务快照和运行报告独立于任务当前配置，后续修改或删除任务不会改写历史运行。
 
@@ -503,9 +524,9 @@ data/
 | `ExperimentSpecification` | 不可变、版本化完整实验规格 | 稳定列只保存版本、摘要与引用键；`requestConfiguration`、`executionConfiguration`、`measurementConfiguration` 为严格校验 JSON；`(lineageId, version)` 与 `(lineageId, digest)` 唯一 |
 | `TestTask` | 测试任务定义 | 引用 `experimentSpecificationId`；`mode` 与 `enabled/nextRunTime` 负责调度 |
 | `ExperimentRun` | 单次运行与生命周期 | 固化实验规格、环境快照与摘要；`trigger` 使用统一 `ExecutionTrigger`；`taskId` 仅在任务删除后置空 |
-| `ComparisonGroup` | 启动预检或正式测量的同组对照关系 | 引用运行或监控；`purpose` 区分 `Startup` 与 `Measurement`；一组最多包含两条空任务探测和一个正式请求 |
+| `ComparisonGroup` | 启动预检或正式测量批次的对照关系 | 引用运行或监控；`purpose` 区分 `Startup` 与 `Measurement`；一组包含两条空任务探测及共享该基线的一批正式请求 |
 | `ExperimentUnit` | 报告聚合使用的可比实验单元 | `(runId, key)` 唯一；空任务探测不占用单元，正式请求按上下文共享单元 |
-| `Observation` | 请求身份、执行上下文、触发方式、对照组与结果状态 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)`、`scopeKey` 与 `(comparisonGroupId, probeEndpoint)` 唯一；`trigger` 不进入上下文摘要；不保存归因派生字段 |
+| `Observation` | 请求身份、执行上下文、触发方式、对照批次与结果状态 | `(runId, phase, sequence)`、`(monitorId, phase, sequence)`、`scopeKey` 与 `(comparisonGroupId, probeEndpoint)` 唯一；`trigger` 不进入上下文摘要；不保存损耗测算派生字段 |
 | `ObservationPlan` | 请求实际关联的不可变模拟计划 | `observationId` 唯一；按计划 ID 查询关联有效性 |
 | `ObservationTiming` | 请求端时延与流式关键时间点 | `observationId` 唯一；时间字段全部以 `Milliseconds` 结尾 |
 | `ObservationUsage` | 协议中立的输入输出计量与速度 | `observationId` 唯一；只保存 `inputUnits`、`outputUnits` 与速度 |
@@ -517,14 +538,14 @@ data/
 | `MimicaiServiceLatencyAnalysis` | MimicAI 探测服务损失、区间与样本统计 | `analysisResultId` 唯一 |
 | `GatewayEmptyLatencyAnalysis` | 网关空任务损失、区间与样本统计 | `analysisResultId` 唯一 |
 | `GatewayPayloadLatencyAnalysis` | 网关额外载荷损失、区间与样本统计 | `analysisResultId` 唯一 |
-| `GatewayLatencyAnalysis` | 网关总损失、区间与样本统计 | `analysisResultId` 唯一 |
+| `GatewayLatencyAnalysis` | 目标网关延迟损失、区间与样本统计 | `analysisResultId` 唯一 |
 | `GenerationSpeedLossAnalysis` | 生成速度损失、区间与样本统计 | `analysisResultId` 唯一 |
 | `ThroughputSpeedLossAnalysis` | 吞吐速度损失、区间与样本统计 | `analysisResultId` 唯一 |
 | `Monitor` | 持续监控定义与游标 | 引用 `experimentSpecificationId`；`enabled/nextSampleTime` 用于调度，原始样本引用同一 `Observation` |
 | `MonitorScheduleInterval`、`MonitorGap` | 监控启停区间与压缩后的未采样区间 | 支撑固定网格槽位计算，不伪造观测样本 |
 | `RunListProjection`、`MonitorListProjection` | 列表页预计算投影 | 摘要与紧凑趋势独立缓存，不改变原始事实 |
 
-有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`，持续时间与延迟使用浮点毫秒。任务与监控只通过 ID 引用可复用配置；不可变 `ExperimentSpecification` 固化实验语义，其中稳定关联进入强类型列，协议请求参数进入 `requestConfiguration`，负载与连接策略进入 `executionConfiguration`，节奏、启动对照预检与归因输入进入 `measurementConfiguration`。三块 JSON 都由应用侧严格 schema 校验并参与规格摘要，因此新增协议字段只需要调整代码模型，不需要为每种协议扩充数据库列。`ExperimentRun.environment` 继续保存实际执行环境与摘要。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
+有限状态统一使用数据库枚举，所有业务时间使用 `TIMESTAMPTZ(3)`，持续时间与延迟使用浮点毫秒。任务与监控只通过 ID 引用可复用配置；不可变 `ExperimentSpecification` 固化实验语义，其中稳定关联进入强类型列，协议请求参数进入 `requestConfiguration`，负载与连接策略进入 `executionConfiguration`，节奏、启动对照预检与损耗测算输入进入 `measurementConfiguration`。三块 JSON 都由应用侧严格 schema 校验并参与规格摘要，因此新增协议字段只需要调整代码模型，不需要为每种协议扩充数据库列。`ExperimentRun.environment` 继续保存实际执行环境与摘要。这样删除或改名可复用配置不会悄悄改写历史事实，也不能通过名称建立脆弱关系。
 
 ### 建模约定
 
@@ -577,7 +598,7 @@ data/
 - 系统不内置登录。
 - `MIMICAI_ADMIN_TOKEN` 可保护管理 API；回放数据面 `/v1/*`、`/v1beta/*` 与 `/health` 保持目标网关可访问。
 - 删除网关前检查任务与监控引用，并由数据库 `Restrict` 约束兜底。
-- 内置网关和内置自测任务只读，但可以运行与复制。
+- 内置网关和 MimicAI 内置自测任务只读，但可以运行与复制。
 - 回放数据面未知或未匹配请求返回明确错误码，不暴露堆栈和密钥。
 - 上传数据只接受已注册协议，避免用数据内容定义执行能力。
 
@@ -681,9 +702,9 @@ data/
 | 24 | 支持基于当前任务复制创建新任务 | 任务管理 | 任务复制入口、独立副本名称、定时副本默认停用 |
 | 25 | 概览展示指标、流程示意图和接入说明 | 控制台 | `/overview`、`OverviewPage`、接入步骤与上游地址复制 |
 | 26 | 删除多余的请求观测页 | 最终信息架构 | 路由、导航与 `/replay/summary/get` 均已移除，测试覆盖 404 |
-| 27 | 空任务探测不使用单独空接口 | 同组对照 | 正式协议路径 + `x-mimicai-empty-task: 1` + `ProtocolAdapter` |
-| 28 | 报告拆分探测服务损失、网关空任务损失、网关额外载荷损失与网关总损失 | 报告与指标 | 同组三请求、带符号归因、95% 置信区间、报告图表 |
-| 29 | 启动时预检链路，每条正式请求重新执行同组对照 | 同组对照 | `startupComparisonGroupCount` 启动预检仅为 `Startup`；每个正式请求固定并发发送三请求 `Measurement` 组 |
+| 27 | 空任务探测不使用单独空接口 | 批前对照 | 正式协议路径 + `x-mimicai-empty-task: 1` + `ProtocolAdapter` |
+| 28 | 报告以目标网关延迟损失、生成速度损失与吞吐速度损失为核心结论，并保留延迟测算拆分 | 报告与指标 | 批前双探测、带符号损耗测算、95% 置信区间、报告图表 |
+| 29 | 启动时预检链路，每批正式请求发送前重新执行对照探测 | 批前对照 | `startupComparisonGroupCount` 启动预检仅为 `Startup`；每批正式请求前发送双探测 `Measurement` 组并共享基线 |
 | 30 | 逐请求记录详细信息并支持运行中实时查看 | 报告架构 | 统一 `Observation` / `ObservationEvent` 即时写入，版本化 `AnalysisResult` 按需聚合，详情页轮询 |
 | 31 | 报告使用独立页面，运行中也可查看 | 控制台 | `/reports/:runId`、`ReportDetailPage` |
 | 32 | 运行任务后自动跳转到对应报告 | 任务交互 | `/tasks` 调用 `/test/task/run` 后导航到 `/reports/:runId` |
@@ -717,11 +738,11 @@ data/
 | 60 | 任务、监控通过稳定 ID 引用可复用配置，不保存脆弱名称关系 | 数据库设计 | `TestTask/Monitor -> experimentSpecificationId`；`ExperimentSpecification` 强类型引用 `gatewayEndpointId`、`datasetRevisionId`，`measurementConfiguration` 固化时延预设 ID 与生效节奏值 |
 | 61 | 任务与监控表格拆分协议、请求参数和状态 | 控制台表格 | 协议独立列、请求配置 `{...}` 展开、完成状态独立列 |
 | 62 | 报告与监控图表合并同类指标并允许点击图例切换系列 | 控制台图表 | `InteractiveChartLegend`、合并延迟/速度图表、成功率图表 |
-| 63 | 空任务探测与正式样本的顺序号互不干扰 | 监控事实模型 | 统一 `Observation` 使用 `(monitorId, phase, sequence)` 唯一键按阶段独立编号，并通过 `comparisonGroupId` 绑定同组关系 |
+| 63 | 空任务探测与正式样本的顺序号互不干扰 | 监控事实模型 | 统一 `Observation` 使用 `(monitorId, phase, sequence)` 唯一键按阶段独立编号，并通过 `comparisonGroupId` 绑定同批关系 |
 | 64 | 网关、任务和监控分步表单复用同一套步骤导航和完成态语义 | 控制台表单 | 共享 `FormStepNavigation`，仅真实校验通过的步骤显示完成 |
-| 65 | 原始观测、流式事件与派生分析分层，避免派生值污染事实 | 数据库设计 | 原始事实写入 `Observation`，计划、时延、用量、问题和事件分别落子表，带符号归因和置信区间写入版本化 `AnalysisResult` 及其分类子表 |
+| 65 | 原始观测、流式事件与派生分析分层，避免派生值污染事实 | 数据库设计 | 原始事实写入 `Observation`，计划、时延、用量、问题和事件分别落子表，带符号损耗测算和置信区间写入版本化 `AnalysisResult` 及其分类子表 |
 | 66 | 数据库按业务拆表，完整命名并显式声明单位 | 数据库设计 | `DatasetEntry/DatasetResponse`、`Observation*`、`AnalysisResult*` 按生命周期拆分；非专有名词不缩写，单位使用 `Milliseconds`、`Bytes` 等后缀 |
-| 67 | 每条正式请求使用同组三请求并发对照，拆分探测服务损失、网关空任务损失、网关额外载荷损失与网关总损失 | 测量架构 | `ComparisonGroup`、`executeProbeRequest()`、`attributeMeasurement()`、`probe.test.ts`、`monitor.test.ts` |
+| 67 | 每批正式请求前先执行一组双探测并共享基线，输出目标网关延迟损失、生成速度损失与吞吐速度损失，并保留延迟拆分诊断 | 测量架构 | `ComparisonGroup`、`executeProbeRequest()`、`attributeMeasurement()`、`measurement.test.ts`、`monitor.test.ts` |
 | 68 | 启动预检与正式测量分离，启动预检不得进入损失公式 | 测量架构 | `ComparisonGroupPurpose.Startup|Measurement`、`startup-comparison-policy.ts` |
 | 69 | 请求内容预览必须可由注册表扩展，新增类型不改公共组件分支 | 控制台架构 | `request-content-registry.ts`、`RequestContentPreview` |
 | 70 | 任务调度模式必须由前后端注册表驱动，新增模式不改公共条件链 | 调度架构 | `base/schedule-modes.ts`、`schedule-controls.tsx`、`modules/task/schedule-modes.ts`、`schedule-modes.test.ts` |
@@ -754,17 +775,17 @@ docker compose config --quiet
 - [ ] 协议参数、执行策略与测量策略放入 `ExperimentSpecification` 的边界 JSON，由代码侧严格 schema 校验；不要为单个协议扩数据库列。
 - [ ] 新指标优先使用中性语义；协议专有行为放入 `ProtocolAdapter`，结构化观测问题放入 `ObservationIssue`，只有非结构化扩展上下文才放入 `Observation.metadata`，流式时间线放入 `ObservationEvent`。
 - [ ] 任务、监控和报告各自保持清晰领域边界，不用模式字符串硬塞进同表。
-- [ ] 空任务探测、预热、正式请求和监控样本先落 `Observation` 与独立事实子表，再按 `ComparisonGroup` 归因；派生结果写入版本化 `AnalysisResult` 及其子表，不把归因值写回事实，也不提前引入双写汇总。
+- [ ] 经目标网关空任务探测、MimicAI 自测探测、正式请求和监控样本先落 `Observation` 与独立事实子表，再按 `ComparisonGroup` 进行损耗测算；派生结果写入版本化 `AnalysisResult` 及其子表，不把损耗测算值写回事实，也不提前引入双写汇总。
 - [ ] 新数据按业务生命周期拆表；非专有名词不缩写，带单位的数值字段显式包含 `Milliseconds`、`Bytes` 等单位后缀；同模型字段按类别与功能分段，段内短字段在前、长字段在后。
 - [ ] 首次正式发布前，初始化 migration 必须从最终 schema 由 Prisma 生成；首次正式发布后，结构变化只追加新 migration。
 - [ ] 运行时不为已删除的旧路由、旧字段或旧页面保留静默兼容层。
 - [ ] API Key 永不出现在查询结果、快照、日志或导出中。
 - [ ] 空任务探测继续复用正式协议路径与 `x-mimicai-empty-task: 1`。
 - [ ] 通用 Prompt 继续经过 `ProtocolAdapter.buildSyntheticResponse()` 与 `x-mimicai-synthetic: 1`，不新增空接口或静默吞掉未匹配请求。
-- [ ] 执行器必须继续先申请并由协议适配器关联不可变 `SimulationPlan`；计划关联只以内部注册表状态为准，目标网关响应头仅作诊断，归因不使用期望值或响应头回退。
+- [ ] 执行器必须继续先申请并由协议适配器关联不可变 `SimulationPlan`；计划关联只以内部注册表状态为准，目标网关响应头仅作诊断，损耗测算不使用期望值或响应头回退。
 - [ ] 持续时间、延迟和事件偏移在采集、存储、计算与 API 中保持浮点毫秒；只有展示与明确导出格式可以按场景格式化。
-- [ ] 每条正式请求必须固定并发执行同组三请求，并使用同一份语义请求摘要 `requestDigest`；启动预检不得进入损失公式。
-- [ ] 手动与调度只是 `Observation.trigger`，不得进入实验单元键；同一监控的定时与手动采样必须共享同一 `stage=monitor` 上下文，并各自执行完整同组三请求。
+- [ ] 每批正式请求发送前必须并发执行经目标网关空任务探测与 MimicAI 自测探测；探测与本批正式请求保持协议、模型、流式方式和实验上下文一致，不要求探测与正式请求具有相同的语义请求摘要 `requestDigest`；启动预检不得进入损耗公式。
+- [ ] 手动与调度只是 `Observation.trigger`，不得进入实验单元键；同一监控的定时与手动采样必须共享同一 `stage=monitor` 上下文，并各自在采样前执行一组双探测。
 - [ ] 监控目标解析失败只记录状态，不创建伪造样本。
 - [ ] 表格、弹窗、标签、状态和操作继续使用 common 组件与交互规则。
 - [ ] 新功能补充服务端测试、控制台类型检查或真实浏览器回归。

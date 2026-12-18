@@ -26,13 +26,10 @@ import type { Database } from '@root/stores/database'
 import { issuesOf } from './facts'
 import { observationDetailsInclude } from './view'
 
-const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v2'
+const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v3'
 const runAnalysisInFlight = new WeakMap<Database, Map<string, Promise<ObservationAnalysis>>>()
 
-const observationFactInclude = {
-  ...observationDetailsInclude,
-  unit: { select: { phase: true } },
-} as const satisfies Prisma.ObservationInclude
+const observationFactInclude = observationDetailsInclude
 
 export type ObservationFactRow = Prisma.ObservationGetPayload<{
   include: typeof observationFactInclude
@@ -103,10 +100,8 @@ function contextOf(row: ObservationFactRow): ObservationContextFact | null {
   let phase: ObservationContextFact['phase']
   if (row.phase === 'Monitor' || (row.phase === 'Probe' && row.monitorId !== null)) {
     phase = 'monitor'
-  } else if (row.phase === 'Probe') {
+  } else if (row.phase === 'Probe' || row.phase === 'Formal') {
     phase = 'formal'
-  } else if (row.unit !== null) {
-    phase = row.unit.phase === 'Warmup' ? 'warmup' : 'formal'
   } else {
     return null
   }
@@ -125,7 +120,6 @@ function contextOf(row: ObservationFactRow): ObservationContextFact | null {
 }
 
 export function observationAnalysisRow(row: ObservationFactRow): ObservationAnalysisRow | null {
-  if (row.phase === 'Warmup') return null
   return {
     id: row.id,
     kind: row.phase === 'Probe' ? 'probe' : 'formal',
@@ -137,6 +131,7 @@ export function observationAnalysisRow(row: ObservationFactRow): ObservationAnal
         : null,
     succeeded: row.succeeded,
     protocol: row.protocol,
+    model: row.model,
     streaming: row.streaming,
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
@@ -167,6 +162,7 @@ function analysisDigestRows(rows: readonly ObservationAnalysisRow[]) {
       probeEndpoint: row.probeEndpoint,
       succeeded: row.succeeded,
       protocol: row.protocol,
+      model: row.model,
       streaming: row.streaming,
       latencyMilliseconds: row.latencyMilliseconds,
       totalDurationMilliseconds: row.totalDurationMilliseconds,
@@ -515,7 +511,22 @@ async function computeAndPersistRunAnalysis(db: Database, runId: string): Promis
   const stored: StoredAnalysisInput[] = []
 
   for (const unit of analysis.units) {
-    const unitRows = rows.filter((row) => rowUnitKey(row) === unit.key)
+    const formalUnitRows = rows.filter((row) => (
+      row.kind === 'formal' && rowUnitKey(row) === unit.key
+    ))
+    const comparisonGroupIds = new Set(
+      formalUnitRows.flatMap((row) => (
+        row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
+      )),
+    )
+    const linkedProbeRows = rows.filter((row) => (
+      row.kind === 'probe'
+      && row.comparisonGroupId !== null
+      && comparisonGroupIds.has(row.comparisonGroupId)
+    ))
+    const unitRows = [...new Map(
+      [...formalUnitRows, ...linkedProbeRows].map((row) => [row.id, row] as const),
+    ).values()]
     const unitSamples = instrumentSamplesForScope(instrumentSamples, {
       unitKey: unit.key,
       stage: unit.context?.stage ?? null,

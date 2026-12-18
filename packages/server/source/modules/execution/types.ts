@@ -6,7 +6,7 @@ import type {
   SimulationPlanTiming,
 } from '@modules/simulation'
 
-export type ObservationPhase = 'warmup' | 'formal' | 'monitor'
+export type ObservationPhase = 'formal' | 'monitor'
 
 export type ConnectionMode = 'shared-agent'
 

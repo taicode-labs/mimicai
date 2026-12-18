@@ -9,7 +9,6 @@ interface TestRunDetail {
     readonly status: string
     readonly requestCount: number
     readonly probeRequestCount: number
-    readonly warmupRequestCount: number
     readonly formalRequestCount: number
     readonly summary: {
       readonly total: number
@@ -118,7 +117,7 @@ describe('built-in self-test', () => {
       }
     }>().data.list.find((task) => task.id === 'self-test')
     expect(selfTest).toMatchObject({
-      name: 'MimicAI 自测',
+      name: 'MimicAI 内置自测',
       builtIn: true,
       experimentSpecification: {
         gatewayEndpoint: {
@@ -164,7 +163,6 @@ describe('built-in self-test', () => {
             executionConfiguration: {
               concurrency: number
               requestsPerStage: number
-              warmupRequests: number
             }
             measurementConfiguration: {
               timingPresetId: string | null
@@ -197,7 +195,6 @@ describe('built-in self-test', () => {
         executionConfiguration: {
           concurrency: 1,
           requestsPerStage: 1,
-          warmupRequests: 0,
         },
         measurementConfiguration: {
           timingPresetId: selfTest?.experimentSpecification.measurementConfiguration.timingPresetId,
@@ -268,10 +265,9 @@ describe('built-in self-test', () => {
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('self-test run detail missing')
     expect(detail.data.status).toBe('Success')
-    expect(detail.data.probeRequestCount).toBe(240)
-    expect(detail.data.warmupRequestCount).toBe(1)
+    expect(detail.data.probeRequestCount).toBe(210)
     expect(detail.data.formalRequestCount).toBe(20)
-    expect(detail.data.requestCount).toBe(261)
+    expect(detail.data.requestCount).toBe(230)
     expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })
     expect(detail.data.summary.durationMilliseconds).toBeGreaterThanOrEqual(20_000)
     const health = detail.data.summary.attribution.units[0]?.instrumentHealth

@@ -17,7 +17,7 @@ export interface ObservationFixtureInput {
   readonly requestId: string
   readonly scopeKey: string
   readonly source: 'Experiment' | 'Monitor'
-  readonly phase: 'Probe' | 'Warmup' | 'Formal' | 'Monitor'
+  readonly phase: 'Probe' | 'Formal' | 'Monitor'
   readonly trigger: ExecutionTrigger
   readonly runId?: string | null
   readonly unitId?: string | null
@@ -53,7 +53,6 @@ export function experimentUnitFixture(runId: string, context: ExperimentUnitCont
   return {
     runId,
     key: experimentUnitKey(context),
-    phase: context.phase === 'warmup' ? 'Warmup' : 'Formal',
     stage: context.stage,
     concurrency: context.concurrency,
     connectionMode: context.connectionMode,

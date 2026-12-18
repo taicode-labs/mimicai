@@ -4650,11 +4650,6 @@
                                         "minimum": 1,
                                         "maximum": 20000
                                       },
-                                      "warmupRequests": {
-                                        "type": "integer",
-                                        "minimum": 0,
-                                        "maximum": 2000
-                                      },
                                       "timeoutMilliseconds": {
                                         "type": "integer",
                                         "minimum": 1000,
@@ -4671,7 +4666,6 @@
                                       "concurrency",
                                       "turbo",
                                       "requestsPerStage",
-                                      "warmupRequests",
                                       "timeoutMilliseconds",
                                       "connectionMode"
                                     ],
@@ -4989,7 +4983,6 @@
                                                 "phase": {
                                                   "type": "string",
                                                   "enum": [
-                                                    "warmup",
                                                     "formal",
                                                     "monitor"
                                                   ]
@@ -6200,6 +6193,70 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "comparisons": {
+                                        "type": "object",
+                                        "properties": {
+                                          "total": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "complete": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "total",
+                                          "complete"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "probes": {
+                                        "type": "object",
+                                        "properties": {
+                                          "gatewayTotal": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "gatewaySuccessful": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "gatewayFailed": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "mimicaiTotal": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "mimicaiSuccessful": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "mimicaiFailed": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "gatewayTotal",
+                                          "gatewaySuccessful",
+                                          "gatewayFailed",
+                                          "mimicaiTotal",
+                                          "mimicaiSuccessful",
+                                          "mimicaiFailed"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "mimicaiServiceLatency": {
                                         "type": "object",
                                         "properties": {
@@ -6410,6 +6467,8 @@
                                       "methodologyVersion",
                                       "units",
                                       "conclusion",
+                                      "comparisons",
+                                      "probes",
                                       "mimicaiServiceLatency",
                                       "gatewayEmptyLatency",
                                       "gatewayPayloadLatency",
@@ -7163,10 +7222,6 @@
                                       "nullable": true,
                                       "type": "number"
                                     },
-                                    "gatewayPayloadLatencyMilliseconds": {
-                                      "nullable": true,
-                                      "type": "number"
-                                    },
                                     "gatewayLatencyMilliseconds": {
                                       "nullable": true,
                                       "type": "number"
@@ -7189,7 +7244,6 @@
                                     "validity",
                                     "mimicaiServiceLatencyMilliseconds",
                                     "gatewayEmptyLatencyMilliseconds",
-                                    "gatewayPayloadLatencyMilliseconds",
                                     "gatewayLatencyMilliseconds",
                                     "generationSpeedLoss",
                                     "throughputSpeedLoss"
@@ -7451,11 +7505,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -7472,7 +7521,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],
@@ -7800,7 +7848,6 @@
                                           "phase": {
                                             "type": "string",
                                             "enum": [
-                                              "warmup",
                                               "formal",
                                               "monitor"
                                             ]
@@ -9011,6 +9058,70 @@
                                   ],
                                   "additionalProperties": false
                                 },
+                                "comparisons": {
+                                  "type": "object",
+                                  "properties": {
+                                    "total": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "complete": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "total",
+                                    "complete"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "probes": {
+                                  "type": "object",
+                                  "properties": {
+                                    "gatewayTotal": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "gatewaySuccessful": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "gatewayFailed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiTotal": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiSuccessful": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiFailed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "gatewayTotal",
+                                    "gatewaySuccessful",
+                                    "gatewayFailed",
+                                    "mimicaiTotal",
+                                    "mimicaiSuccessful",
+                                    "mimicaiFailed"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "mimicaiServiceLatency": {
                                   "type": "object",
                                   "properties": {
@@ -9221,6 +9332,8 @@
                                 "methodologyVersion",
                                 "units",
                                 "conclusion",
+                                "comparisons",
+                                "probes",
                                 "mimicaiServiceLatency",
                                 "gatewayEmptyLatency",
                                 "gatewayPayloadLatency",
@@ -9384,7 +9497,6 @@
                                             "phase": {
                                               "type": "string",
                                               "enum": [
-                                                "warmup",
                                                 "formal",
                                                 "monitor"
                                               ]
@@ -10595,6 +10707,70 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "comparisons": {
+                                    "type": "object",
+                                    "properties": {
+                                      "total": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "complete": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "total",
+                                      "complete"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "probes": {
+                                    "type": "object",
+                                    "properties": {
+                                      "gatewayTotal": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "gatewaySuccessful": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "gatewayFailed": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "mimicaiTotal": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "mimicaiSuccessful": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "mimicaiFailed": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "gatewayTotal",
+                                      "gatewaySuccessful",
+                                      "gatewayFailed",
+                                      "mimicaiTotal",
+                                      "mimicaiSuccessful",
+                                      "mimicaiFailed"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "mimicaiServiceLatency": {
                                     "type": "object",
                                     "properties": {
@@ -10805,6 +10981,8 @@
                                   "methodologyVersion",
                                   "units",
                                   "conclusion",
+                                  "comparisons",
+                                  "probes",
                                   "mimicaiServiceLatency",
                                   "gatewayEmptyLatency",
                                   "gatewayPayloadLatency",
@@ -10874,6 +11052,9 @@
                                   "monitor"
                                 ]
                               },
+                              "stage": {
+                                "type": "string"
+                              },
                               "trigger": {
                                 "type": "string",
                                 "enum": [
@@ -10929,6 +11110,14 @@
                                 "enum": [
                                   "gateway",
                                   "mimicai"
+                                ]
+                              },
+                              "probePurpose": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "startup",
+                                  "measurement"
                                 ]
                               },
                               "requestBytes": {
@@ -11100,6 +11289,7 @@
                               "id",
                               "monitorId",
                               "phase",
+                              "stage",
                               "trigger",
                               "sequence",
                               "scheduledTime",
@@ -11112,6 +11302,7 @@
                               "streaming",
                               "comparisonGroupId",
                               "probeEndpoint",
+                              "probePurpose",
                               "requestBytes",
                               "responseBytes",
                               "statusCode",
@@ -11147,6 +11338,9 @@
                                   "monitor"
                                 ]
                               },
+                              "stage": {
+                                "type": "string"
+                              },
                               "trigger": {
                                 "type": "string",
                                 "enum": [
@@ -11202,6 +11396,14 @@
                                 "enum": [
                                   "gateway",
                                   "mimicai"
+                                ]
+                              },
+                              "probePurpose": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "startup",
+                                  "measurement"
                                 ]
                               },
                               "requestBytes": {
@@ -11373,6 +11575,7 @@
                               "id",
                               "monitorId",
                               "phase",
+                              "stage",
                               "trigger",
                               "sequence",
                               "scheduledTime",
@@ -11385,6 +11588,7 @@
                               "streaming",
                               "comparisonGroupId",
                               "probeEndpoint",
+                              "probePurpose",
                               "requestBytes",
                               "responseBytes",
                               "statusCode",
@@ -11570,11 +11774,6 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 20000
-                          },
-                          "warmupRequests": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 2000
                           },
                           "timeoutMilliseconds": {
                             "type": "integer",
@@ -11782,11 +11981,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -11803,7 +11997,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],
@@ -12126,11 +12319,6 @@
                             "minimum": 1,
                             "maximum": 20000
                           },
-                          "warmupRequests": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 2000
-                          },
                           "timeoutMilliseconds": {
                             "type": "integer",
                             "minimum": 1000,
@@ -12329,11 +12517,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -12350,7 +12533,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],
@@ -13686,11 +13868,6 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
-                              "warmupRequestCount": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
                               "conclusion": {
                                 "type": "object",
                                 "properties": {
@@ -14344,7 +14521,6 @@
                               "requestCount",
                               "formalRequestCount",
                               "probeRequestCount",
-                              "warmupRequestCount",
                               "conclusion",
                               "turbo"
                             ],
@@ -14621,11 +14797,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -14642,7 +14813,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],
@@ -14938,7 +15108,6 @@
                                           "phase": {
                                             "type": "string",
                                             "enum": [
-                                              "warmup",
                                               "formal",
                                               "monitor"
                                             ]
@@ -16149,6 +16318,70 @@
                                   ],
                                   "additionalProperties": false
                                 },
+                                "comparisons": {
+                                  "type": "object",
+                                  "properties": {
+                                    "total": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "complete": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "total",
+                                    "complete"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "probes": {
+                                  "type": "object",
+                                  "properties": {
+                                    "gatewayTotal": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "gatewaySuccessful": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "gatewayFailed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiTotal": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiSuccessful": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "mimicaiFailed": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "gatewayTotal",
+                                    "gatewaySuccessful",
+                                    "gatewayFailed",
+                                    "mimicaiTotal",
+                                    "mimicaiSuccessful",
+                                    "mimicaiFailed"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "mimicaiServiceLatency": {
                                   "type": "object",
                                   "properties": {
@@ -16359,6 +16592,8 @@
                                 "methodologyVersion",
                                 "units",
                                 "conclusion",
+                                "comparisons",
+                                "probes",
                                 "mimicaiServiceLatency",
                                 "gatewayEmptyLatency",
                                 "gatewayPayloadLatency",
@@ -16433,6 +16668,10 @@
                                         "nullable": true,
                                         "type": "number"
                                       },
+                                      "throughputSpeedP50": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
                                       "generationSpeedAverage": {
                                         "nullable": true,
                                         "type": "number"
@@ -16447,6 +16686,7 @@
                                       "durationMilliseconds",
                                       "requestsPerSecond",
                                       "throughputSpeedAverage",
+                                      "throughputSpeedP50",
                                       "generationSpeedAverage"
                                     ],
                                     "additionalProperties": false
@@ -16515,11 +16755,6 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
-                        "warmupRequestCount": {
-                          "type": "integer",
-                          "minimum": -9007199254740991,
-                          "maximum": 9007199254740991
-                        },
                         "requests": {
                           "type": "array",
                           "items": {
@@ -16532,9 +16767,11 @@
                                 "type": "string",
                                 "enum": [
                                   "probe",
-                                  "warmup",
                                   "formal"
                                 ]
+                              },
+                              "stage": {
+                                "type": "string"
                               },
                               "sequence": {
                                 "type": "integer",
@@ -16582,8 +16819,19 @@
                                   "mimicai"
                                 ]
                               },
+                              "probePurpose": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "startup",
+                                  "measurement"
+                                ]
+                              },
                               "latencyMilliseconds": {
                                 "nullable": true,
+                                "type": "number"
+                              },
+                              "totalDurationMilliseconds": {
                                 "type": "number"
                               },
                               "mimicaiServiceLatencyMilliseconds": {
@@ -16655,9 +16903,6 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
-                              },
-                              "totalDurationMilliseconds": {
-                                "type": "number"
                               },
                               "inputUnits": {
                                 "nullable": true,
@@ -16797,6 +17042,7 @@
                             "required": [
                               "id",
                               "phase",
+                              "stage",
                               "sequence",
                               "concurrency",
                               "succeeded",
@@ -16805,7 +17051,9 @@
                               "attributionStatus",
                               "comparisonGroupId",
                               "probeEndpoint",
+                              "probePurpose",
                               "latencyMilliseconds",
+                              "totalDurationMilliseconds",
                               "mimicaiServiceLatencyMilliseconds",
                               "gatewayEmptyLatencyMilliseconds",
                               "gatewayPayloadLatencyMilliseconds",
@@ -16823,7 +17071,6 @@
                               "streaming",
                               "requestBytes",
                               "responseBytes",
-                              "totalDurationMilliseconds",
                               "inputUnits",
                               "outputUnits",
                               "generationSpeed",
@@ -16851,7 +17098,6 @@
                         "requestCount",
                         "formalRequestCount",
                         "probeRequestCount",
-                        "warmupRequestCount",
                         "requests"
                       ],
                       "additionalProperties": false
@@ -16928,7 +17174,7 @@
       "post": {
         "operationId": "queryTestRunRequest",
         "summary": "测试请求证据分页查询",
-        "description": "按阶段、结果、归因状态、并发与关键词筛选测试运行中的请求证据。",
+        "description": "按阶段、探测用途与链路、结果、损耗状态、并发与关键词筛选测试运行中的请求证据。",
         "tags": [
           "测试报告"
         ],
@@ -16961,13 +17207,12 @@
                       },
                       "phases": {
                         "minItems": 1,
-                        "maxItems": 3,
+                        "maxItems": 2,
                         "type": "array",
                         "items": {
                           "type": "string",
                           "enum": [
                             "probe",
-                            "warmup",
                             "formal"
                           ]
                         }
@@ -16977,6 +17222,13 @@
                         "enum": [
                           "gateway",
                           "mimicai"
+                        ]
+                      },
+                      "probePurpose": {
+                        "type": "string",
+                        "enum": [
+                          "startup",
+                          "measurement"
                         ]
                       },
                       "result": {
@@ -17037,6 +17289,7 @@
                             "sequence",
                             "concurrency",
                             "latencyMilliseconds",
+                            "latencyOrProbeDurationMilliseconds",
                             "mimicaiServiceLatencyMilliseconds",
                             "gatewayEmptyLatencyMilliseconds",
                             "gatewayPayloadLatencyMilliseconds",
@@ -17108,9 +17361,11 @@
                                 "type": "string",
                                 "enum": [
                                   "probe",
-                                  "warmup",
                                   "formal"
                                 ]
+                              },
+                              "stage": {
+                                "type": "string"
                               },
                               "sequence": {
                                 "type": "integer",
@@ -17158,7 +17413,19 @@
                                   "mimicai"
                                 ]
                               },
+                              "probePurpose": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "startup",
+                                  "measurement"
+                                ]
+                              },
                               "latencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "totalDurationMilliseconds": {
                                 "nullable": true,
                                 "type": "number"
                               },
@@ -17190,6 +17457,7 @@
                             "required": [
                               "id",
                               "phase",
+                              "stage",
                               "sequence",
                               "concurrency",
                               "succeeded",
@@ -17198,7 +17466,9 @@
                               "attributionStatus",
                               "comparisonGroupId",
                               "probeEndpoint",
+                              "probePurpose",
                               "latencyMilliseconds",
+                              "totalDurationMilliseconds",
                               "mimicaiServiceLatencyMilliseconds",
                               "gatewayEmptyLatencyMilliseconds",
                               "gatewayPayloadLatencyMilliseconds",
@@ -17289,7 +17559,7 @@
       "post": {
         "operationId": "getTestRunRequest",
         "summary": "单条请求证据详情",
-        "description": "返回单条请求的完整观测、模拟基准、归因依据与附加详情。",
+        "description": "返回单条请求的完整观测、模拟基准、测算依据与附加详情。",
         "tags": [
           "测试报告"
         ],
@@ -17333,9 +17603,11 @@
                           "type": "string",
                           "enum": [
                             "probe",
-                            "warmup",
                             "formal"
                           ]
+                        },
+                        "stage": {
+                          "type": "string"
                         },
                         "sequence": {
                           "type": "integer",
@@ -17383,8 +17655,19 @@
                             "mimicai"
                           ]
                         },
+                        "probePurpose": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "startup",
+                            "measurement"
+                          ]
+                        },
                         "latencyMilliseconds": {
                           "nullable": true,
+                          "type": "number"
+                        },
+                        "totalDurationMilliseconds": {
                           "type": "number"
                         },
                         "mimicaiServiceLatencyMilliseconds": {
@@ -17456,9 +17739,6 @@
                           "type": "integer",
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
-                        },
-                        "totalDurationMilliseconds": {
-                          "type": "number"
                         },
                         "inputUnits": {
                           "nullable": true,
@@ -17598,6 +17878,7 @@
                       "required": [
                         "id",
                         "phase",
+                        "stage",
                         "sequence",
                         "concurrency",
                         "succeeded",
@@ -17606,7 +17887,9 @@
                         "attributionStatus",
                         "comparisonGroupId",
                         "probeEndpoint",
+                        "probePurpose",
                         "latencyMilliseconds",
+                        "totalDurationMilliseconds",
                         "mimicaiServiceLatencyMilliseconds",
                         "gatewayEmptyLatencyMilliseconds",
                         "gatewayPayloadLatencyMilliseconds",
@@ -17624,7 +17907,6 @@
                         "streaming",
                         "requestBytes",
                         "responseBytes",
-                        "totalDurationMilliseconds",
                         "inputUnits",
                         "outputUnits",
                         "generationSpeed",
@@ -17974,11 +18256,6 @@
                                     "maximum": 9007199254740991
                                   },
                                   "probeRequestCount": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
-                                  },
-                                  "warmupRequestCount": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
@@ -18629,7 +18906,6 @@
                                   "requestCount",
                                   "formalRequestCount",
                                   "probeRequestCount",
-                                  "warmupRequestCount",
                                   "conclusion",
                                   "turbo"
                                 ],
@@ -18692,11 +18968,6 @@
                                         "minimum": 1,
                                         "maximum": 20000
                                       },
-                                      "warmupRequests": {
-                                        "type": "integer",
-                                        "minimum": 0,
-                                        "maximum": 2000
-                                      },
                                       "timeoutMilliseconds": {
                                         "type": "integer",
                                         "minimum": 1000,
@@ -18713,7 +18984,6 @@
                                       "concurrency",
                                       "turbo",
                                       "requestsPerStage",
-                                      "warmupRequests",
                                       "timeoutMilliseconds",
                                       "connectionMode"
                                     ],
@@ -19037,11 +19307,6 @@
                             "minimum": 1,
                             "maximum": 20000
                           },
-                          "warmupRequests": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 2000
-                          },
                           "timeoutMilliseconds": {
                             "type": "integer",
                             "minimum": 1000,
@@ -19234,11 +19499,6 @@
                               "maximum": 9007199254740991
                             },
                             "probeRequestCount": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "warmupRequestCount": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
@@ -19889,7 +20149,6 @@
                             "requestCount",
                             "formalRequestCount",
                             "probeRequestCount",
-                            "warmupRequestCount",
                             "conclusion",
                             "turbo"
                           ],
@@ -19952,11 +20211,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -19973,7 +20227,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],
@@ -20296,11 +20549,6 @@
                             "minimum": 1,
                             "maximum": 20000
                           },
-                          "warmupRequests": {
-                            "type": "integer",
-                            "minimum": 0,
-                            "maximum": 2000
-                          },
                           "timeoutMilliseconds": {
                             "type": "integer",
                             "minimum": 1000,
@@ -20485,11 +20733,6 @@
                               "maximum": 9007199254740991
                             },
                             "probeRequestCount": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
-                            },
-                            "warmupRequestCount": {
                               "type": "integer",
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
@@ -21140,7 +21383,6 @@
                             "requestCount",
                             "formalRequestCount",
                             "probeRequestCount",
-                            "warmupRequestCount",
                             "conclusion",
                             "turbo"
                           ],
@@ -21203,11 +21445,6 @@
                                   "minimum": 1,
                                   "maximum": 20000
                                 },
-                                "warmupRequests": {
-                                  "type": "integer",
-                                  "minimum": 0,
-                                  "maximum": 2000
-                                },
                                 "timeoutMilliseconds": {
                                   "type": "integer",
                                   "minimum": 1000,
@@ -21224,7 +21461,6 @@
                                 "concurrency",
                                 "turbo",
                                 "requestsPerStage",
-                                "warmupRequests",
                                 "timeoutMilliseconds",
                                 "connectionMode"
                               ],

@@ -17,6 +17,7 @@ import type { ObservationDetailsRow } from '@modules/observation'
 import {
   observationApiDetails,
   observationDetailsInclude,
+  probePurposeOf,
   refreshRunAnalysis,
 } from '@modules/observation'
 import {
@@ -54,11 +55,9 @@ export type ReportService = ReturnType<typeof createReportService>
 
 const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
-const WARMUP_PREVIEW_LIMIT = 100
 const PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
   probe: 0,
-  warmup: 1,
-  formal: 2,
+  formal: 1,
 }
 
 interface PhaseRow {
@@ -69,7 +68,6 @@ interface PhaseCounts {
   requestCount: number
   formalRequestCount: number
   probeRequestCount: number
-  warmupRequestCount: number
 }
 
 const runViewInclude = {
@@ -82,7 +80,6 @@ type RunViewSource = Prisma.ExperimentRunGetPayload<{ include: typeof runViewInc
 
 interface RequestSources {
   readonly probe: readonly ObservationDetailsRow[]
-  readonly warmup: readonly ObservationDetailsRow[]
   readonly formal: readonly ObservationDetailsRow[]
 }
 
@@ -91,10 +88,16 @@ const requestSummarySelect = {
   requestId: true,
   runId: true,
   phase: true,
+  stage: true,
   sequence: true,
   concurrency: true,
   comparisonGroupId: true,
   probeEndpoint: true,
+  comparisonGroup: {
+    select: {
+      purpose: true,
+    },
+  },
   startedTime: true,
   method: true,
   path: true,
@@ -106,6 +109,7 @@ const requestSummarySelect = {
   timing: {
     select: {
       latencyMilliseconds: true,
+      totalDurationMilliseconds: true,
     },
   },
 } as const satisfies Prisma.ObservationSelect
@@ -117,15 +121,20 @@ type RequestSummaryRow = Prisma.ObservationGetPayload<{
 interface RequestFactRow {
   readonly id: string
   readonly phase: string
+  readonly stage: string
   readonly sequence: number
   readonly concurrency: number | null
   readonly comparisonGroupId: string | null
+  readonly comparisonGroup: {
+    readonly purpose: 'Startup' | 'Measurement'
+  } | null
   readonly probeEndpoint: 'TargetGateway' | 'MimicaiService' | null
   readonly succeeded: boolean
   readonly statusCode: number | null
   readonly errorCode: string | null
   readonly timing: {
     readonly latencyMilliseconds: number | null
+    readonly totalDurationMilliseconds: number | null
   } | null
 }
 
@@ -141,24 +150,62 @@ type RunExportInput = RunExportBody & { readonly runId: string }
 
 function runRequestPhaseOf(value: string): RunRequestPhase | null {
   if (value === 'Probe') return 'probe'
-  if (value === 'Warmup') return 'warmup'
   if (value === 'Formal') return 'formal'
   return null
 }
 
 function requestPhaseLabel(phase: RunRequestPhase): string {
-  if (phase === 'probe') return '基础探测'
-  if (phase === 'warmup') return '预热'
+  if (phase === 'probe') return '空任务探测'
   return '正式'
 }
 
 function requestAttributionStatusLabel(status: RunRequestAttributionStatus | null): string {
-  if (status === 'valid') return '有效'
-  if (status === 'degraded') return '归因降级'
-  if (status === 'invalid') return '归因无效'
-  if (status === 'unavailable') return '无归因'
+  if (status === 'valid') return '损耗可用'
+  if (status === 'degraded') return '测量降级'
+  if (status === 'invalid') return '测量异常'
+  if (status === 'unavailable') return '暂无可比损耗'
   if (status === 'not_applicable') return '不适用'
   return ''
+}
+
+function requestStageLabel(stage: string): string {
+  switch (stage) {
+    case 'startup':
+      return '启动预检'
+    case 'fixed':
+      return '固定并发'
+    case 'turbo':
+      return 'Turbo 阶梯'
+    case 'monitor':
+      return '实时监控'
+    default:
+      return stage
+  }
+}
+
+function requestProbeEndpointLabel(endpoint: RequestFactRow['probeEndpoint']): string {
+  if (endpoint === 'TargetGateway') return '经目标网关空任务'
+  if (endpoint === 'MimicaiService') return 'MimicAI 自测探测'
+  return ''
+}
+
+function requestPurposeLabel(
+  row: Pick<RequestFactRow, 'phase' | 'stage' | 'probeEndpoint' | 'comparisonGroup'>,
+): string {
+  if (row.phase === 'Probe') {
+    const endpoint = requestProbeEndpointLabel(row.probeEndpoint)
+    const purpose = probePurposeOf(row)
+    if (purpose === 'startup') {
+      return `启动预检 · ${endpoint}（仅确认链路，不参与损耗测算）`
+    }
+    if (purpose === 'measurement') {
+      return `批前测量 · ${endpoint}（与本批正式请求共享基线）`
+    }
+    return `空任务探测 · ${endpoint}（未记录测算用途）`
+  }
+  if (row.phase === 'Monitor') return '实时监控采样'
+  if (row.stage === 'turbo') return 'Turbo 阶梯正式测量'
+  return '固定并发正式测量'
 }
 
 function requestAttributionStatusOf(row: RequestFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): RunRequestAttributionStatus {
@@ -174,6 +221,7 @@ function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attributi
   return {
     id: row.id,
     phase,
+    stage: row.stage,
     sequence: row.sequence,
     concurrency: row.concurrency,
     succeeded: row.succeeded,
@@ -186,7 +234,9 @@ function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attributi
       : row.probeEndpoint === 'MimicaiService'
         ? 'mimicai'
         : null,
+    probePurpose: probePurposeOf(row),
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
     mimicaiServiceLatencyMilliseconds: attributed
       ? attribution?.mimicaiServiceLatencyMilliseconds ?? null
       : null,
@@ -220,6 +270,12 @@ function requestSearchTextOf(row: RequestSummaryRow, phase: RunRequestPhase, sum
     row.concurrency === null ? '' : '并发',
     phase,
     requestPhaseLabel(phase),
+    row.stage,
+    requestStageLabel(row.stage),
+    requestPurposeLabel(row),
+    row.probeEndpoint === null ? '' : requestProbeEndpointLabel(row.probeEndpoint),
+    row.probeEndpoint === 'TargetGateway' ? '网关空任务' : '',
+    row.probeEndpoint === 'MimicaiService' ? 'MimicAI 自测探测 直连 MimicAI 空任务' : '',
     row.succeeded ? '成功 succeeded success' : '失败 failed failure',
     summary.attributionStatus ?? '',
     requestAttributionStatusLabel(summary.attributionStatus),
@@ -271,6 +327,13 @@ function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSort
       return item.summary.concurrency
     case 'latencyMilliseconds':
       return item.summary.latencyMilliseconds
+    case 'latencyOrProbeDurationMilliseconds':
+      if (item.summary.phase === 'probe') {
+        return item.summary.totalDurationMilliseconds ?? item.summary.latencyMilliseconds
+      }
+      return item.summary.phase === 'formal'
+        ? item.summary.gatewayLatencyMilliseconds
+        : null
     case 'mimicaiServiceLatencyMilliseconds':
       return item.summary.mimicaiServiceLatencyMilliseconds
     case 'gatewayEmptyLatencyMilliseconds':
@@ -326,13 +389,11 @@ function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, attribu
 
 function phaseCounts(rows: readonly PhaseRow[]): PhaseCounts {
   const probeRequestCount = rows.filter((row) => row.phase === 'probe').length
-  const warmupRequestCount = rows.filter((row) => row.phase === 'warmup').length
   const formalRequestCount = rows.filter((row) => row.phase === 'formal').length
   return {
-    requestCount: probeRequestCount + warmupRequestCount + formalRequestCount,
+    requestCount: probeRequestCount + formalRequestCount,
     formalRequestCount,
     probeRequestCount,
-    warmupRequestCount,
   }
 }
 
@@ -389,9 +450,9 @@ function durationEstimateText(estimate: DurationEstimate | null): string {
 }
 
 function validityLabel(value: ObservationAttributionUnit['result']['validity']): string {
-  if (value === 'valid') return '有效'
-  if (value === 'degraded') return '降级'
-  return '无效'
+  if (value === 'valid') return '损耗可用'
+  if (value === 'degraded') return '测量降级'
+  return '测量异常'
 }
 
 function instrumentHealthLabel(unit: ObservationAttributionUnit): string {
@@ -453,7 +514,7 @@ function summaryReasonsText(summary: RunSummaryMetrics['attribution']): string {
 
 function turboStopReasonLabel(reason: string | null): string {
   if (reason === 'request_failure') return '出现失败请求'
-  if (reason === 'throughput_drop') return '吞吐速度下降'
+  if (reason === 'throughput_drop') return '连续两级吞吐 P50 下降'
   if (reason === 'concurrency_limit') return '达到并发上限'
   return '-'
 }
@@ -518,8 +579,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('开始时间', run.startedTime ?? '-'),
     markdownRow('完成时间', run.finishedTime ?? '-'),
     markdownRow('请求总数', run.requestCount),
-    markdownRow('基础探测', run.probeRequestCount),
-    markdownRow('预热请求', run.warmupRequestCount),
+    markdownRow('空任务探测（含启动预检）', run.probeRequestCount),
     markdownRow('正式请求', run.formalRequestCount),
     '',
     '## 任务配置',
@@ -536,20 +596,19 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('负载模式', execution.turbo ? 'Turbo 阶梯压测' : '固定并发'),
     markdownRow(execution.turbo ? '起始并发' : '并发', execution.concurrency),
     ...(execution.turbo ? [markdownRow('每级请求数', execution.requestsPerStage)] : []),
-    markdownRow('预热请求', execution.warmupRequests),
-    markdownRow('启动对照探测组', measurementConfiguration.startupComparisonGroupCount),
+    markdownRow('启动预检组', measurementConfiguration.startupComparisonGroupCount),
     markdownRow('响应方式', request.streaming ? 'SSE 流式' : 'JSON 非流式'),
     '',
-    '## 网关归因',
+    '## 网关损耗测算',
     '',
-    '归因只读取实际执行的不可变 SimulationPlan 与观测事实，不读取任务配置中的期望值。',
+    '测算只读取实际执行的不可变 SimulationPlan 与观测事实，不读取任务配置中的期望值。',
     '',
-    '### 归因摘要',
+    '### 测算摘要',
     '',
     '| 项目 | 均值 / P50 / P95 |',
     '| --- | --- |',
-    markdownRow('有效性', validityLabel(attribution.validity)),
-    markdownRow('无效或降级原因', summaryReasonsText(attribution)),
+    markdownRow('测量状态', validityLabel(attribution.validity)),
+    markdownRow('测量异常或降级原因', summaryReasonsText(attribution)),
     markdownRow('MimicAI 探测服务损失', durationDistributionText(attribution.mimicaiServiceLatency)),
     markdownRow(`${gatewayName}空任务损失`, durationDistributionText(attribution.gatewayEmptyLatency)),
     markdownRow(`${gatewayName}额外载荷损失`, durationDistributionText(attribution.gatewayPayloadLatency)),
@@ -562,14 +621,34 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     ),
     markdownRow('方法版本', attribution.methodologyVersion ?? '-'),
     '',
+    '### 批前对照与探测',
+    '',
+    '| 项目 | 成功 / 总数 |',
+    '| --- | --- |',
+    markdownRow(
+      '完整批前对照（正式请求）',
+      `${attribution.comparisons.complete} / ${attribution.comparisons.total}`,
+    ),
+    markdownRow(
+      '经目标网关批前探测（参与测算）',
+      `${attribution.probes.gatewaySuccessful} / ${attribution.probes.gatewayTotal}`,
+    ),
+    markdownRow(
+      'MimicAI 自测探测（参与测算）',
+      `${attribution.probes.mimicaiSuccessful} / ${attribution.probes.mimicaiTotal}`,
+    ),
+    '',
+    '- 批前探测按物理请求去重；同一批正式请求共享的一组双探测只计一次。',
+    '- 启动预检不进入以上统计，也不进入损耗公式。',
+    '',
   ]
   if (units.length === 0) {
-    lines.push('当前没有可归因的正式请求。', '')
+    lines.push('当前没有可用于损耗测算的正式请求。', '')
   } else {
     lines.push(
       '### 实验单元',
       '',
-      `| 实验单元 | 阶段与语义请求 | 状态 | MimicAI 探测服务损失 | ${gatewayName}空任务损失 | ${gatewayName}额外载荷损失 | ${gatewayName}损失 | 完整对照 | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
+      `| 实验单元 | 阶段与语义请求 | 测量状态 | MimicAI 探测服务损失 | ${gatewayName}空任务损失 | ${gatewayName}额外载荷损失 | ${gatewayName}损失 | 完整批前对照（正式请求） | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [
         '|',
@@ -679,10 +758,10 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
       '## Turbo 阶梯压测',
       '',
       `- 最大稳定并发：${metric(summary.turbo.maxStableConcurrency)}`,
-      `- 峰值吞吐速度：${metric(summary.turbo.peakThroughputSpeed, ` ${measurement.usageLabel}/s`)}`,
+      `- 峰值吞吐速度 P50：${metric(summary.turbo.peakThroughputSpeed, ` ${measurement.usageLabel}/s`)}`,
       `- 停止原因：${turboStopReasonLabel(summary.turbo.stopReason)}`,
       '',
-      '| 并发 | 成功 / 总数 | 吞吐速度均值 | 请求吞吐 | 状态 |',
+      '| 并发 | 成功 / 总数 | 吞吐速度 P50 | 请求吞吐 | 状态 |',
       '| --- | --- | --- | --- | --- |',
       ...summary.turbo.stages.map((stage) => {
         const status = !stage.complete
@@ -690,7 +769,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
           : stage.failed > 0
             ? '有失败'
             : '正常'
-        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedAverage, ` ${measurement.usageLabel}/s`)} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
+        return `| ${stage.concurrency} | ${stage.success} / ${stage.total} | ${metric(stage.throughputSpeedP50, ` ${measurement.usageLabel}/s`)} | ${metric(stage.requestsPerSecond, ' req/s')} | ${status} |`
       }),
       '',
     )
@@ -701,7 +780,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '```text',
     'streaming plannedLatencyMilliseconds = plan.timing.latencyMilliseconds',
     'nonStreaming plannedLatencyMilliseconds = plan.timing.totalDurationMilliseconds',
-    '每个对照组的正式请求、经网关空任务探测和直连 MimicAI 空任务探测同时发送',
+    '每批正式请求发送前先并发发送经目标网关空任务探测和 MimicAI 自测探测，本批共享这组基线',
     'mimicaiServiceLatencyMilliseconds = directMimicaiProbeDurationMilliseconds',
     `${gatewayName}EmptyLatencyMilliseconds = gatewayProbeDurationMilliseconds - directMimicaiProbeDurationMilliseconds`,
     `${gatewayName}PayloadLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - gatewayProbeDurationMilliseconds`,
@@ -712,13 +791,12 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '```',
     '',
     '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
-    '- 每个正式请求都与其经网关空任务探测、直连 MimicAI 空任务探测同组并发发送，避免网络波动被串行探测均值掩盖。',
-    '- MimicAI 探测服务损失包含执行器到 MimicAI 的直连网络与处理成本；经网关空任务探测与直连探测的差值表示网关空任务链路损失。',
+    '- 每批正式请求发送前先并发执行经目标网关空任务探测与 MimicAI 自测探测，本批共享这组当下基线，避免探测请求与被测负载争抢网关并发。',
+    '- MimicAI 探测服务损失包含执行器直连 MimicAI 的网络与处理成本；经网关空任务探测与 MimicAI 自测探测的差值表示网关空任务链路损失。',
     `- ${gatewayName}损失 = 空任务损失 + 额外载荷损失；额外载荷损失表示正式请求相对同一时刻经网关空任务探测多出的耗时，并已扣除模拟计划延迟。`,
     '- 所有损失保留正负号。正延迟表示增加耗时，负延迟表示实测快于对应参照；正速度损失表示变慢，负速度损失表示变快。',
-    '- 损失与速度损失均给出 95% 置信区间。至少需要 3 组完整对照；缺任一侧探测时不会回填全局均值，只会减少参与计算的完整组数。',
-    '- 启动对照探测用于确认启动阶段的链路与网络状态，不替代每个正式请求的同组并发对照。',
-    '- 预热请求会逐条保存，但不参与正式请求统计和归因。',
+    '- 损失与速度损失均给出 95% 置信区间。至少需要 3 条具备完整批前对照的正式请求；缺任一侧探测时不会回填全局均值，只会减少参与计算的完整样本数。',
+    '- 启动预检用于确认启动阶段的链路与网络状态，不替代每批正式请求前的批前双探测基线。',
     '',
   )
   return lines.join('\n')
@@ -802,6 +880,7 @@ function csvInstrumentHealthValue(health: ObservationAttributionUnit['instrument
 function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healthByUnit: ReadonlyMap<string, ObservationAttributionUnit['instrumentHealth']>): string {
   const headers = [
     'phase',
+    'stage',
     'sequence',
     'offsetMilliseconds',
     'startedTime',
@@ -824,6 +903,7 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healt
     'throughputSpeed',
     'comparisonGroupId',
     'probeEndpoint',
+    'probePurpose',
     'attributionUnitKey',
     'plannedLatencyMilliseconds',
     'plannedGenerationSpeed',
@@ -891,12 +971,10 @@ export function createReportService(db: Database) {
         requestCount: 0,
         formalRequestCount: 0,
         probeRequestCount: 0,
-        warmupRequestCount: 0,
       }
       const count = group._count._all
       counts.requestCount += count
       if (group.phase === 'Probe') counts.probeRequestCount += count
-      else if (group.phase === 'Warmup') counts.warmupRequestCount += count
       else counts.formalRequestCount += count
       result.set(group.runId, counts)
     }
@@ -992,7 +1070,6 @@ export function createReportService(db: Database) {
               requestCount: run.listProjection.requestCount,
               formalRequestCount: run.listProjection.formalRequestCount,
               probeRequestCount: run.listProjection.probeRequestCount,
-              warmupRequestCount: run.listProjection.warmupRequestCount,
             }
       )
       if (projection === null) {
@@ -1014,7 +1091,6 @@ export function createReportService(db: Database) {
         requestCount: projection.requestCount,
         formalRequestCount: projection.formalRequestCount,
         probeRequestCount: projection.probeRequestCount,
-        warmupRequestCount: projection.warmupRequestCount,
         conclusion: projection.conclusion,
         turbo: projection.turbo,
       }
@@ -1038,7 +1114,7 @@ export function createReportService(db: Database) {
       db.observation.findMany({
         where: {
           runId,
-          phase: { in: ['Probe', 'Warmup', 'Formal'] },
+          phase: { in: ['Probe', 'Formal'] },
         },
         select: requestSummarySelect,
       }),
@@ -1078,6 +1154,12 @@ export function createReportService(db: Database) {
       if (
         options.filter.probeEndpoint !== undefined
         && item.summary.probeEndpoint !== options.filter.probeEndpoint
+      ) {
+        return false
+      }
+      if (
+        options.filter.probePurpose !== undefined
+        && item.summary.probePurpose !== options.filter.probePurpose
       ) {
         return false
       }
@@ -1152,7 +1234,7 @@ export function createReportService(db: Database) {
     const run = await requireRun(runId)
     const environment = RunEnvironmentSchema.parse(run.environment)
     const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const [groupedMetrics, countsByRun, analysis, probe, warmup, formal] = await Promise.all([
+    const [groupedMetrics, countsByRun, analysis, probe, formal] = await Promise.all([
       metricRowsForRuns(db, [runId]),
       requestCounts([runId]),
       refreshRunAnalysis(db, runId),
@@ -1161,12 +1243,6 @@ export function createReportService(db: Database) {
         include: observationDetailsInclude,
         orderBy: { sequence: 'asc' },
         take: BASELINE_PREVIEW_LIMIT,
-      }),
-      db.observation.findMany({
-        where: { runId, phase: 'Warmup' },
-        include: observationDetailsInclude,
-        orderBy: { sequence: 'desc' },
-        take: WARMUP_PREVIEW_LIMIT,
       }),
       db.observation.findMany({
         where: { runId, phase: 'Formal' },
@@ -1180,11 +1256,9 @@ export function createReportService(db: Database) {
       requestCount: 0,
       formalRequestCount: 0,
       probeRequestCount: 0,
-      warmupRequestCount: 0,
     }
     const previewRows = [
       ...probe.map((row) => requestView(row, 'probe', null)),
-      ...warmup.map((row) => requestView(row, 'warmup', null)),
       ...formal.map((row) => requestView(
         row,
         'formal',
@@ -1212,14 +1286,13 @@ export function createReportService(db: Database) {
     const rows = await db.observation.findMany({
       where: {
         runId,
-        phase: { in: ['Probe', 'Warmup', 'Formal'] },
+        phase: { in: ['Probe', 'Formal'] },
       },
       include: observationDetailsInclude,
       orderBy: { sequence: 'asc' },
     })
     return {
       probe: rows.filter((row) => row.phase === 'Probe'),
-      warmup: rows.filter((row) => row.phase === 'Warmup'),
       formal: rows.filter((row) => row.phase === 'Formal'),
     }
   }
@@ -1238,7 +1311,6 @@ export function createReportService(db: Database) {
     ])
     const rows = [
       ...sources.probe.map((row) => requestView(row, 'probe', null)),
-      ...sources.warmup.map((row) => requestView(row, 'warmup', null)),
       ...sources.formal.map((row) => requestView(
         row,
         'formal',
@@ -1247,7 +1319,6 @@ export function createReportService(db: Database) {
     ]
     const metrics = metricRowsByRun([
       ...sources.probe,
-      ...sources.warmup,
       ...sources.formal,
     ]).get(body.runId) ?? []
     const summary = summarizeRunMetrics(experimentSpecification.executionConfiguration, metrics, analysis)

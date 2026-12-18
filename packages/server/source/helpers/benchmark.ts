@@ -4,7 +4,7 @@ import {
   percentile,
 } from '@modules/measurement'
 
-export const RUN_REQUEST_PHASES = ['probe', 'warmup', 'formal'] as const
+export const RUN_REQUEST_PHASES = ['probe', 'formal'] as const
 
 export type RunRequestPhase = (typeof RUN_REQUEST_PHASES)[number]
 
@@ -36,7 +36,15 @@ export interface TurboStageAssessment {
   readonly durationMilliseconds: number
   readonly requestsPerSecond: number
   readonly throughputSpeedAverage: number | null
+  readonly throughputSpeedP50: number | null
   readonly score: number
+}
+
+export const TURBO_CONFIRMED_DECLINE_STAGES = 2
+
+export interface TurboTrendState {
+  readonly previousScore: number | null
+  readonly consecutiveDeclines: number
 }
 
 export interface TurboStageMetrics {
@@ -48,6 +56,7 @@ export interface TurboStageMetrics {
   durationMilliseconds: number
   requestsPerSecond: number
   throughputSpeedAverage: number | null
+  throughputSpeedP50: number | null
   generationSpeedAverage: number | null
 }
 
@@ -101,6 +110,23 @@ function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequ
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
+export function advanceTurboTrend(state: TurboTrendState, score: number): {
+  readonly state: TurboTrendState
+  readonly confirmedDecline: boolean
+} {
+  if (state.previousScore !== null && score < state.previousScore) {
+    const consecutiveDeclines = state.consecutiveDeclines + 1
+    return {
+      state: { previousScore: score, consecutiveDeclines },
+      confirmedDecline: consecutiveDeclines >= TURBO_CONFIRMED_DECLINE_STAGES,
+    }
+  }
+  return {
+    state: { previousScore: score, consecutiveDeclines: 0 },
+    confirmedDecline: false,
+  }
+}
+
 /**
  * 按正式请求自身的起止时间评估一个 Turbo 并发阶段。
  *
@@ -108,9 +134,11 @@ function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequ
  */
 export function assessTurboStage(samples: readonly TurboStageSample[]): TurboStageAssessment {
   const successful = samples.filter((sample) => sample.succeeded)
-  const throughputSpeedAverage = average(successful.map((sample) => sample.throughputSpeed).filter(
+  const throughputSpeeds = successful.map((sample) => sample.throughputSpeed).filter(
     (value): value is number => value !== null,
-  ))
+  )
+  const throughputSpeedAverage = average(throughputSpeeds)
+  const throughputSpeedP50 = percentile(throughputSpeeds, 0.5)
   const durationMilliseconds = samples.length === 0
     ? 0
     : Math.max(0,
@@ -124,7 +152,8 @@ export function assessTurboStage(samples: readonly TurboStageSample[]): TurboSta
     durationMilliseconds,
     requestsPerSecond,
     throughputSpeedAverage,
-    score: throughputSpeedAverage ?? requestsPerSecond,
+    throughputSpeedP50,
+    score: throughputSpeedP50 ?? requestsPerSecond,
   }
 }
 
@@ -155,43 +184,41 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
           durationMilliseconds: assessment.durationMilliseconds,
           requestsPerSecond: assessment.requestsPerSecond,
           throughputSpeedAverage: assessment.throughputSpeedAverage,
+          throughputSpeedP50: assessment.throughputSpeedP50,
           generationSpeedAverage: average(numericValues(successful, (row) => row.generationSpeed)),
         } satisfies TurboStageMetrics,
       }
     })
   const stages = evaluatedStages.map((stage) => stage.metrics)
+  const concurrencyLimit = Math.min(200, Math.max(1, expected.requestsPerStage))
 
   let maxStableConcurrency: number | null = null
   let peakThroughputSpeed: number | null = null
-  let previousScore: number | null = null
-  for (const { metrics: stage, score } of evaluatedStages) {
-    if (!stage.complete) continue
-    const declined = stage.failed > 0 || (
-      previousScore !== null && score < previousScore
-    )
-    if (declined) break
-    maxStableConcurrency = stage.concurrency
-    if (stage.throughputSpeedAverage !== null) {
-      peakThroughputSpeed = Math.max(peakThroughputSpeed ?? stage.throughputSpeedAverage, stage.throughputSpeedAverage)
-    }
-    previousScore = score
-  }
-
-  const completeStages = stages.filter((stage) => stage.complete)
-  const allComplete = stages.length > 0 && completeStages.length === stages.length
-  const last = allComplete ? evaluatedStages[evaluatedStages.length - 1] ?? null : null
+  let trend: TurboTrendState = { previousScore: null, consecutiveDeclines: 0 }
   let stopReason: TurboSummaryMetrics['stopReason'] = null
-  if (last !== null) {
-    const previous = evaluatedStages.length > 1
-      ? evaluatedStages[evaluatedStages.length - 2] ?? null
-      : null
-    const concurrencyLimit = Math.min(200, Math.max(1, expected.requestsPerStage))
-    if (last.metrics.failed > 0) {
+  for (const { metrics: stage, score } of evaluatedStages) {
+    if (!stage.complete) break
+    if (stage.failed > 0) {
       stopReason = 'request_failure'
-    } else if (previous !== null && last.score < previous.score) {
+      break
+    }
+    const declined = trend.previousScore !== null && score < trend.previousScore
+    const atConcurrencyLimit = stage.concurrency >= concurrencyLimit
+    const nextTrend = advanceTurboTrend(trend, score)
+    if (nextTrend.confirmedDecline) {
       stopReason = 'throughput_drop'
-    } else if (last.metrics.concurrency >= concurrencyLimit) {
+      break
+    }
+    trend = nextTrend.state
+    if (!declined) {
+      maxStableConcurrency = stage.concurrency
+      if (stage.throughputSpeedP50 !== null) {
+        peakThroughputSpeed = Math.max(peakThroughputSpeed ?? stage.throughputSpeedP50, stage.throughputSpeedP50)
+      }
+    }
+    if (atConcurrencyLimit) {
       stopReason = 'concurrency_limit'
+      break
     }
   }
 

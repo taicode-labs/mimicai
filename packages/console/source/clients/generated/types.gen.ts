@@ -1349,7 +1349,6 @@ export type ListMonitorResponses = {
                         concurrency: number;
                         turbo: boolean;
                         requestsPerStage: number;
-                        warmupRequests: number;
                         timeoutMilliseconds: number;
                         connectionMode: 'shared-agent';
                     };
@@ -1417,7 +1416,7 @@ export type ListMonitorResponses = {
                         readonly units: Array<{
                             key: string;
                             context: {
-                                phase: 'warmup' | 'formal' | 'monitor';
+                                phase: 'formal' | 'monitor';
                                 stage: string;
                                 concurrency: number | null;
                                 connectionMode: string;
@@ -1640,6 +1639,18 @@ export type ListMonitorResponses = {
                                 invalid: number;
                             };
                         };
+                        comparisons: {
+                            total: number;
+                            complete: number;
+                        };
+                        probes: {
+                            gatewayTotal: number;
+                            gatewaySuccessful: number;
+                            gatewayFailed: number;
+                            mimicaiTotal: number;
+                            mimicaiSuccessful: number;
+                            mimicaiFailed: number;
+                        };
                         mimicaiServiceLatency: {
                             sampleSize: number;
                             averageMilliseconds: number | null;
@@ -1814,7 +1825,6 @@ export type ListMonitorResponses = {
                     validity: 'valid' | 'degraded' | 'invalid';
                     mimicaiServiceLatencyMilliseconds: number | null;
                     gatewayEmptyLatencyMilliseconds: number | null;
-                    gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
@@ -1890,7 +1900,6 @@ export type GetMonitorResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };
@@ -1960,7 +1969,7 @@ export type GetMonitorResponses = {
                     readonly units: Array<{
                         key: string;
                         context: {
-                            phase: 'warmup' | 'formal' | 'monitor';
+                            phase: 'formal' | 'monitor';
                             stage: string;
                             concurrency: number | null;
                             connectionMode: string;
@@ -2182,6 +2191,18 @@ export type GetMonitorResponses = {
                             degraded: number;
                             invalid: number;
                         };
+                    };
+                    comparisons: {
+                        total: number;
+                        complete: number;
+                    };
+                    probes: {
+                        gatewayTotal: number;
+                        gatewaySuccessful: number;
+                        gatewayFailed: number;
+                        mimicaiTotal: number;
+                        mimicaiSuccessful: number;
+                        mimicaiFailed: number;
                     };
                     mimicaiServiceLatency: {
                         sampleSize: number;
@@ -2252,7 +2273,7 @@ export type GetMonitorResponses = {
                     readonly units: Array<{
                         key: string;
                         context: {
-                            phase: 'warmup' | 'formal' | 'monitor';
+                            phase: 'formal' | 'monitor';
                             stage: string;
                             concurrency: number | null;
                             connectionMode: string;
@@ -2475,6 +2496,18 @@ export type GetMonitorResponses = {
                             invalid: number;
                         };
                     };
+                    comparisons: {
+                        total: number;
+                        complete: number;
+                    };
+                    probes: {
+                        gatewayTotal: number;
+                        gatewaySuccessful: number;
+                        gatewayFailed: number;
+                        mimicaiTotal: number;
+                        mimicaiSuccessful: number;
+                        mimicaiFailed: number;
+                    };
                     mimicaiServiceLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
@@ -2527,6 +2560,7 @@ export type GetMonitorResponses = {
                 id: string;
                 monitorId: string;
                 phase: 'probe' | 'monitor';
+                stage: string;
                 trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
@@ -2539,6 +2573,7 @@ export type GetMonitorResponses = {
                 streaming: boolean;
                 comparisonGroupId: string | null;
                 probeEndpoint: 'gateway' | 'mimicai';
+                probePurpose: 'startup' | 'measurement';
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
@@ -2579,6 +2614,7 @@ export type GetMonitorResponses = {
                 id: string;
                 monitorId: string;
                 phase: 'probe' | 'monitor';
+                stage: string;
                 trigger: 'manual' | 'schedule';
                 sequence: number;
                 scheduledTime: string;
@@ -2591,6 +2627,7 @@ export type GetMonitorResponses = {
                 streaming: boolean;
                 comparisonGroupId: string | null;
                 probeEndpoint: 'gateway' | 'mimicai';
+                probePurpose: 'startup' | 'measurement';
                 requestBytes: number;
                 responseBytes: number;
                 statusCode: number | null;
@@ -2649,7 +2686,6 @@ export type CreateMonitorData = {
                 concurrency?: number;
                 turbo?: boolean;
                 requestsPerStage?: number;
-                warmupRequests?: number;
                 timeoutMilliseconds?: number;
                 connectionMode?: 'shared-agent';
             };
@@ -2724,7 +2760,6 @@ export type CreateMonitorResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };
@@ -2779,7 +2814,6 @@ export type UpdateMonitorData = {
                 concurrency?: number;
                 turbo?: boolean;
                 requestsPerStage?: number;
-                warmupRequests?: number;
                 timeoutMilliseconds?: number;
                 connectionMode?: 'shared-agent';
             };
@@ -2856,7 +2890,6 @@ export type UpdateMonitorResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };
@@ -3302,7 +3335,6 @@ export type QueryTestRunResponses = {
                 requestCount: number;
                 formalRequestCount: number;
                 probeRequestCount: number;
-                warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{
@@ -3494,7 +3526,6 @@ export type GetTestRunResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };
@@ -3559,7 +3590,7 @@ export type GetTestRunResponses = {
                     readonly units: Array<{
                         key: string;
                         context: {
-                            phase: 'warmup' | 'formal' | 'monitor';
+                            phase: 'formal' | 'monitor';
                             stage: string;
                             concurrency: number | null;
                             connectionMode: string;
@@ -3782,6 +3813,18 @@ export type GetTestRunResponses = {
                             invalid: number;
                         };
                     };
+                    comparisons: {
+                        total: number;
+                        complete: number;
+                    };
+                    probes: {
+                        gatewayTotal: number;
+                        gatewaySuccessful: number;
+                        gatewayFailed: number;
+                        mimicaiTotal: number;
+                        mimicaiSuccessful: number;
+                        mimicaiFailed: number;
+                    };
                     mimicaiServiceLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
@@ -3839,6 +3882,7 @@ export type GetTestRunResponses = {
                         durationMilliseconds: number;
                         requestsPerSecond: number;
                         throughputSpeedAverage: number | null;
+                        throughputSpeedP50: number | null;
                         generationSpeedAverage: number | null;
                     }>;
                 } | null;
@@ -3848,10 +3892,10 @@ export type GetTestRunResponses = {
             requestCount: number;
             formalRequestCount: number;
             probeRequestCount: number;
-            warmupRequestCount: number;
             requests: Array<{
                 id: string;
-                phase: 'probe' | 'warmup' | 'formal';
+                phase: 'probe' | 'formal';
+                stage: string;
                 sequence: number;
                 concurrency: number | null;
                 succeeded: boolean;
@@ -3860,7 +3904,9 @@ export type GetTestRunResponses = {
                 attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
                 comparisonGroupId: string | null;
                 probeEndpoint: 'gateway' | 'mimicai';
+                probePurpose: 'startup' | 'measurement';
                 latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number;
                 mimicaiServiceLatencyMilliseconds: number | null;
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
@@ -3878,7 +3924,6 @@ export type GetTestRunResponses = {
                 streaming: boolean;
                 requestBytes: number;
                 responseBytes: number;
-                totalDurationMilliseconds: number;
                 inputUnits: number | null;
                 outputUnits: number | null;
                 generationSpeed: number | null;
@@ -3921,8 +3966,9 @@ export type QueryTestRunRequestData = {
          */
         filter: {
             keyword?: string;
-            phases?: Array<'probe' | 'warmup' | 'formal'>;
+            phases?: Array<'probe' | 'formal'>;
             probeEndpoint?: 'gateway' | 'mimicai';
+            probePurpose?: 'startup' | 'measurement';
             result?: 'succeeded' | 'failed';
             attribution?: 'valid' | 'degraded' | 'invalid' | 'unavailable';
             concurrency?: number;
@@ -3947,7 +3993,7 @@ export type QueryTestRunRequestData = {
             /**
              * 排序字段
              */
-            key: 'startedTime' | 'sequence' | 'concurrency' | 'latencyMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            key: 'startedTime' | 'sequence' | 'concurrency' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
             /**
              * 排序方向：ASC-升序，DESC-降序
              */
@@ -3999,7 +4045,8 @@ export type QueryTestRunRequestResponses = {
              */
             list: Array<{
                 id: string;
-                phase: 'probe' | 'warmup' | 'formal';
+                phase: 'probe' | 'formal';
+                stage: string;
                 sequence: number;
                 concurrency: number | null;
                 succeeded: boolean;
@@ -4008,7 +4055,9 @@ export type QueryTestRunRequestResponses = {
                 attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
                 comparisonGroupId: string | null;
                 probeEndpoint: 'gateway' | 'mimicai';
+                probePurpose: 'startup' | 'measurement';
                 latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number | null;
                 mimicaiServiceLatencyMilliseconds: number | null;
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
@@ -4061,7 +4110,8 @@ export type GetTestRunRequestResponses = {
         message: string;
         data: {
             id: string;
-            phase: 'probe' | 'warmup' | 'formal';
+            phase: 'probe' | 'formal';
+            stage: string;
             sequence: number;
             concurrency: number | null;
             succeeded: boolean;
@@ -4070,7 +4120,9 @@ export type GetTestRunRequestResponses = {
             attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
             comparisonGroupId: string | null;
             probeEndpoint: 'gateway' | 'mimicai';
+            probePurpose: 'startup' | 'measurement';
             latencyMilliseconds: number | null;
+            totalDurationMilliseconds: number;
             mimicaiServiceLatencyMilliseconds: number | null;
             gatewayEmptyLatencyMilliseconds: number | null;
             gatewayPayloadLatencyMilliseconds: number | null;
@@ -4088,7 +4140,6 @@ export type GetTestRunRequestResponses = {
             streaming: boolean;
             requestBytes: number;
             responseBytes: number;
-            totalDurationMilliseconds: number;
             inputUnits: number | null;
             outputUnits: number | null;
             generationSpeed: number | null;
@@ -4234,7 +4285,6 @@ export type ListTestTaskResponses = {
                     requestCount: number;
                     formalRequestCount: number;
                     probeRequestCount: number;
-                    warmupRequestCount: number;
                     conclusion: {
                         validity: 'valid' | 'degraded' | 'invalid';
                         readonly validityReasons: Array<{
@@ -4364,7 +4414,6 @@ export type ListTestTaskResponses = {
                         concurrency: number;
                         turbo: boolean;
                         requestsPerStage: number;
-                        warmupRequests: number;
                         timeoutMilliseconds: number;
                         connectionMode: 'shared-agent';
                     };
@@ -4420,7 +4469,6 @@ export type CreateTestTaskData = {
                 concurrency?: number;
                 turbo?: boolean;
                 requestsPerStage?: number;
-                warmupRequests?: number;
                 timeoutMilliseconds?: number;
                 connectionMode?: 'shared-agent';
             };
@@ -4490,7 +4538,6 @@ export type CreateTestTaskResponses = {
                 requestCount: number;
                 formalRequestCount: number;
                 probeRequestCount: number;
-                warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{
@@ -4620,7 +4667,6 @@ export type CreateTestTaskResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };
@@ -4675,7 +4721,6 @@ export type UpdateTestTaskData = {
                 concurrency?: number;
                 turbo?: boolean;
                 requestsPerStage?: number;
-                warmupRequests?: number;
                 timeoutMilliseconds?: number;
                 connectionMode?: 'shared-agent';
             };
@@ -4747,7 +4792,6 @@ export type UpdateTestTaskResponses = {
                 requestCount: number;
                 formalRequestCount: number;
                 probeRequestCount: number;
-                warmupRequestCount: number;
                 conclusion: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{
@@ -4877,7 +4921,6 @@ export type UpdateTestTaskResponses = {
                     concurrency: number;
                     turbo: boolean;
                     requestsPerStage: number;
-                    warmupRequests: number;
                     timeoutMilliseconds: number;
                     connectionMode: 'shared-agent';
                 };

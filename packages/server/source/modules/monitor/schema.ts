@@ -12,6 +12,7 @@ import {
   AttributionConclusionSchema,
   AttributionSummarySchema,
 } from '@modules/measurement'
+import { ProbePurposeSchema } from '@modules/observation'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 
@@ -107,7 +108,6 @@ export const MonitorTrendBucketSchema = z.object({
   validity: z.enum(['valid', 'degraded', 'invalid']),
   mimicaiServiceLatencyMilliseconds: z.number().nullable(),
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
-  gatewayPayloadLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
@@ -148,6 +148,7 @@ export const MonitorSampleViewSchema = z.object({
   id: z.string(),
   monitorId: z.string(),
   phase: z.enum(MONITOR_SAMPLE_PHASES),
+  stage: z.string(),
   trigger: ExecutionTriggerSchema,
   sequence: z.number().int(),
   scheduledTime: z.iso.datetime(),
@@ -160,6 +161,7 @@ export const MonitorSampleViewSchema = z.object({
   streaming: z.boolean(),
   comparisonGroupId: z.string().nullable(),
   probeEndpoint: z.enum(['gateway', 'mimicai']).nullable(),
+  probePurpose: ProbePurposeSchema.nullable(),
   requestBytes: z.number().int(),
   responseBytes: z.number().int(),
   statusCode: z.number().int().nullable(),

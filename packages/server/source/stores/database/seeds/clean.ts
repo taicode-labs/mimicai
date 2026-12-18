@@ -8,7 +8,6 @@ export async function cleanDatabase(db: Database): Promise<void> {
   await db.analysisValidityReason.deleteMany()
   await db.mimicaiServiceLatencyAnalysis.deleteMany()
   await db.gatewayEmptyLatencyAnalysis.deleteMany()
-  await db.gatewayPayloadLatencyAnalysis.deleteMany()
   await db.gatewayLatencyAnalysis.deleteMany()
   await db.generationSpeedLossAnalysis.deleteMany()
   await db.throughputSpeedLossAnalysis.deleteMany()

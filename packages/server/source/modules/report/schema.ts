@@ -6,6 +6,7 @@ import {
   AttributionConclusionSchema,
   AttributionSummarySchema,
 } from '@modules/measurement'
+import { ProbePurposeSchema } from '@modules/observation'
 import {
   RunEnvironmentSchema,
   RunStatusSchema,
@@ -37,6 +38,7 @@ export const RunRequestAttributionFilterSchema = z.enum([
 export const TestRunRequestSummarySchema = z.object({
   id: z.string(),
   phase: RunRequestPhaseSchema,
+  stage: z.string(),
   sequence: z.number().int(),
   concurrency: z.number().int().nullable(),
   succeeded: z.boolean(),
@@ -45,7 +47,9 @@ export const TestRunRequestSummarySchema = z.object({
   attributionStatus: RunRequestAttributionStatusSchema,
   comparisonGroupId: z.string().nullable(),
   probeEndpoint: z.enum(['gateway', 'mimicai']).nullable(),
+  probePurpose: ProbePurposeSchema.nullable(),
   latencyMilliseconds: z.number().nullable(),
+  totalDurationMilliseconds: z.number().nullable(),
   mimicaiServiceLatencyMilliseconds: z.number().nullable(),
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
   gatewayPayloadLatencyMilliseconds: z.number().nullable(),
@@ -88,6 +92,7 @@ export const TurboStageSchema = z.object({
   durationMilliseconds: z.number(),
   requestsPerSecond: z.number(),
   throughputSpeedAverage: z.number().nullable(),
+  throughputSpeedP50: z.number().nullable(),
   generationSpeedAverage: z.number().nullable(),
 })
 
@@ -144,7 +149,6 @@ export const TestRunBaseSchema = z.object({
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
   probeRequestCount: z.number().int(),
-  warmupRequestCount: z.number().int(),
 })
 
 export type TestRunBase = z.infer<typeof TestRunBaseSchema>
@@ -171,7 +175,6 @@ export const TestRunListItemSchema = z.object({
   requestCount: z.number().int(),
   formalRequestCount: z.number().int(),
   probeRequestCount: z.number().int(),
-  warmupRequestCount: z.number().int(),
   conclusion: AttributionConclusionSchema,
   turbo: RunTurboOutcomeSchema.nullable(),
 })
@@ -201,8 +204,9 @@ export type QueryTestRunBody = z.infer<typeof QueryTestRunBodySchema>
 
 export const TestRunRequestFilterSchema = z.object({
   keyword: z.string().trim().min(1).optional(),
-  phases: z.array(RunRequestPhaseSchema).min(1).max(3).optional(),
+  phases: z.array(RunRequestPhaseSchema).min(1).max(2).optional(),
   probeEndpoint: z.enum(['gateway', 'mimicai']).optional(),
+  probePurpose: ProbePurposeSchema.optional(),
   result: z.enum(['succeeded', 'failed']).optional(),
   attribution: RunRequestAttributionFilterSchema.optional(),
   concurrency: z.number().int().min(1).optional(),
@@ -213,6 +217,7 @@ export const TestRunRequestSortKeySchema = z.enum([
   'sequence',
   'concurrency',
   'latencyMilliseconds',
+  'latencyOrProbeDurationMilliseconds',
   'mimicaiServiceLatencyMilliseconds',
   'gatewayEmptyLatencyMilliseconds',
   'gatewayPayloadLatencyMilliseconds',

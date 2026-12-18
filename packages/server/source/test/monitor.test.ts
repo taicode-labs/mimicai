@@ -29,6 +29,14 @@ interface MonitorDetailResponse {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
         methodologyVersion: string | null
+        probes: {
+          gatewayTotal: number
+          gatewaySuccessful: number
+          gatewayFailed: number
+          mimicaiTotal: number
+          mimicaiSuccessful: number
+          mimicaiFailed: number
+        }
         mimicaiServiceLatency: {
           sampleSize: number
           averageMilliseconds: number | null
@@ -143,6 +151,7 @@ interface MonitorDetailResponse {
       sequence: number
       comparisonGroupId: string | null
       probeEndpoint: 'gateway' | 'mimicai' | null
+      probePurpose: 'startup' | 'measurement' | null
     }>
   }
 }
@@ -697,7 +706,7 @@ describe('realtime gateway monitors', () => {
     })
     expect(detail.summary.attribution.units).toHaveLength(1)
     expect(detail.summary.attribution.units[0]?.result).toMatchObject({
-      validity: 'degraded',
+      validity: 'valid',
       counts: {
         formalTotal: 4,
         formalSuccessful: 3,
@@ -726,15 +735,13 @@ describe('realtime gateway monitors', () => {
         sampleSize: 3,
       },
     })
-    expect(detail.summary.attribution.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
       .toBeCloseTo(0.25, 6)
     expect(detail.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(0.4, 6)
     expect(detail.summary.attribution).toMatchObject({
-      validity: 'degraded',
-      methodologyVersion: 'mimicai-attribution-v2',
+      validity: 'valid',
+      methodologyVersion: 'mimicai-attribution-v3',
       mimicaiServiceLatency: {
         sampleSize: 3,
         averageMilliseconds: 11,
@@ -760,14 +767,12 @@ describe('realtime gateway monitors', () => {
         sampleSize: 3,
       },
       plan: {
-        sampleSize: 4,
+        sampleSize: 3,
         latencyAverageMilliseconds: 25,
         generationSpeedAverage: 20,
         throughputSpeedAverage: 20,
       },
     })
-    expect(detail.summary.attribution.validityReasons.map((reason) => reason.code))
-      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.25, 10)
     expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.25, 10)
     expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.25, 10)
@@ -787,16 +792,16 @@ describe('realtime gateway monitors', () => {
       },
     })
     expect(storedWindow).toMatchObject({
-      validity: 'Degraded',
-      methodologyVersion: 'mimicai-attribution-v2',
+      validity: 'Valid',
+      methodologyVersion: 'mimicai-attribution-v3',
       result: {
-        validity: 'degraded',
+        validity: 'valid',
         gatewayLatency: {
           sampleSize: 3,
           averageMilliseconds: 25,
         },
         plan: {
-          sampleSize: 4,
+          sampleSize: 3,
           latencyAverageMilliseconds: 25,
           generationSpeedAverage: 20,
           throughputSpeedAverage: 20,
@@ -821,8 +826,6 @@ describe('realtime gateway monitors', () => {
     })
     expect(storedWindow.generationSpeedLoss?.estimateRatio).toBeCloseTo(0.25, 10)
     expect(storedWindow.throughputSpeedLoss?.estimateRatio).toBeCloseTo(0.4, 10)
-    expect(storedWindow.validityReasons.map((reason) => reason.code))
-      .toContain('INCOMPLETE_COMPARISON_GROUPS')
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
       null,
@@ -830,7 +833,7 @@ describe('realtime gateway monitors', () => {
       25,
       25,
     ])
-    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('degraded')
+    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('valid')
     expect(detail.monitorSamples).toHaveLength(4)
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
@@ -989,7 +992,7 @@ describe('realtime gateway monitors', () => {
     expect(secondItem?.summary.total).toBe(9)
   })
 
-  it('fills startup comparison groups, then pairs every sample with fresh probes', async () => {
+  it('fills startup comparison groups, then sends fresh probes before every sample', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -1032,8 +1035,18 @@ describe('realtime gateway monitors', () => {
     expect(detail.probeSamples.at(-1)?.sequence).toBe(9)
     expect(detail.probeSamples.every((sample) => sample.comparisonGroupId !== null)).toBe(true)
     expect(detail.probeSamples.every((sample) => sample.probeEndpoint !== null)).toBe(true)
+    expect(detail.probeSamples.filter((sample) => sample.probePurpose === 'startup')).toHaveLength(4)
+    expect(detail.probeSamples.filter((sample) => sample.probePurpose === 'measurement')).toHaveLength(6)
     expect(detail.summary.attribution.units).toHaveLength(1)
     expect(detail.summary.attribution.units[0]?.result.validity).toBe('valid')
+    expect(detail.summary.attribution.probes).toEqual({
+      gatewayTotal: 3,
+      gatewaySuccessful: 3,
+      gatewayFailed: 0,
+      mimicaiTotal: 3,
+      mimicaiSuccessful: 3,
+      mimicaiFailed: 0,
+    })
     expect(detail.summary.attribution.units[0]?.result.counts).toMatchObject({
       formalTotal: 3,
       comparisonTotal: 3,
@@ -1041,6 +1054,32 @@ describe('realtime gateway monitors', () => {
       gatewayProbeSuccessful: 3,
       mimicaiProbeSuccessful: 3,
     })
+
+    const measurementGroups = await testApp.stores.database.comparisonGroup.findMany({
+      where: { monitorId, purpose: 'Measurement' },
+      include: {
+        observations: {
+          select: {
+            phase: true,
+            probeEndpoint: true,
+            startedTime: true,
+            finishedTime: true,
+          },
+        },
+      },
+    })
+    expect(measurementGroups).toHaveLength(3)
+    for (const group of measurementGroups) {
+      const probes = group.observations.filter((observation) => observation.phase === 'Probe')
+      const formal = group.observations.filter((observation) => observation.phase === 'Monitor')
+      expect(probes).toHaveLength(2)
+      expect(new Set(probes.map((probe) => probe.probeEndpoint))).toEqual(
+        new Set(['TargetGateway', 'MimicaiService']),
+      )
+      expect(formal).toHaveLength(1)
+      expect(Math.max(...probes.map((probe) => probe.finishedTime.getTime())))
+        .toBeLessThanOrEqual(formal[0]!.startedTime.getTime())
+    }
 
     const formal = [...detail.monitorSamples]
       .sort((left, right) => left.sequence - right.sequence)

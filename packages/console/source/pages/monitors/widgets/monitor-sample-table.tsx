@@ -26,7 +26,22 @@ function sampleAttributionStatus(sample: MonitorSample): EvidenceAttributionStat
   return sample.attribution.validity
 }
 
-function toEvidenceRecord(sample: MonitorSample): EvidenceRecord {
+function monitorSequenceByGroup(detail: MonitorDetail): ReadonlyMap<string, number> {
+  const sequenceByGroup = new Map<string, number>()
+  for (const sample of detail.monitorSamples) {
+    if (sample.comparisonGroupId === null) continue
+    sequenceByGroup.set(sample.comparisonGroupId, sample.sequence)
+  }
+  return sequenceByGroup
+}
+
+function sampleSequenceOf(sample: MonitorSample, sequenceByGroup: ReadonlyMap<string, number>): number | null {
+  if (sample.phase === 'monitor') return sample.sequence
+  if (sample.comparisonGroupId === null) return null
+  return sequenceByGroup.get(sample.comparisonGroupId) ?? null
+}
+
+function toEvidenceRecord(sample: MonitorSample, sampleSequence: number | null): EvidenceRecord {
   const attributionStatus = sampleAttributionStatus(sample)
   const attribution = attributionStatus === 'valid' || attributionStatus === 'degraded'
     ? sample.attribution
@@ -34,6 +49,7 @@ function toEvidenceRecord(sample: MonitorSample): EvidenceRecord {
 
   return {
     ...sample,
+    sampleSequence,
     concurrency: null,
     attributionStatus,
     mimicaiServiceLatencyMilliseconds: attribution?.mimicaiServiceLatencyMilliseconds ?? null,
@@ -45,14 +61,14 @@ function toEvidenceRecord(sample: MonitorSample): EvidenceRecord {
   }
 }
 
-function latestSamples(samples: readonly MonitorSample[]): readonly EvidenceRecord[] {
+function latestSamples(samples: readonly MonitorSample[], sequenceByGroup: ReadonlyMap<string, number>): readonly EvidenceRecord[] {
   return [...samples]
     .sort((left, right) => (
       right.startedTime.localeCompare(left.startedTime)
       || right.sequence - left.sequence
     ))
     .slice(0, SAMPLE_PREVIEW_LIMIT)
-    .map(toEvidenceRecord)
+    .map((sample) => toEvidenceRecord(sample, sampleSequenceOf(sample, sequenceByGroup)))
 }
 
 export function MonitorSampleTable(props: MonitorSampleTableProps) {
@@ -60,24 +76,25 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
   const rows = latestSamples([
     ...detail.monitorSamples,
     ...detail.probeSamples,
-  ])
-  const totalCount = detail.summary.total
+  ], monitorSequenceByGroup(detail))
+  const physicalRecordCount = detail.summary.total
     + detail.summary.gatewayProbeCount
     + detail.summary.mimicaiProbeCount
 
   return (
     <EvidenceTable
       rows={rows}
-      totalCount={totalCount}
-      storageKey="monitor-samples-v6"
+      totalCount={physicalRecordCount}
+      storageKey="monitor-samples-v7"
       loading={refreshing}
       probeMode={false}
       labels={labels}
       protocolTitle={protocolTitle}
       protocolIconKey={props.protocolIconKey}
-      mobileLabel="监控样本与对照证据"
+      gatewayName={detail.experimentSpecification.gatewayEndpoint.gatewayName}
+      mobileLabel="监控样本与探测证据"
       emptyTitle="还没有监控样本"
-      emptyDescription="监控启用后会按固定间隔写入正式样本，并为每次采样并发保存经网关与直连 MimicAI 的空任务探测。"
+      emptyDescription="监控启用后会按固定间隔写入正式样本；启动预检只确认链路，每次采样前另会并发保存一组参与损耗测算的批前双探测。"
     />
   )
 }

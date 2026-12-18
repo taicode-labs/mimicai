@@ -138,7 +138,7 @@ describe('same-group concurrent latency attribution', () => {
     })
 
     expect(result.validity).toBe('valid')
-    expect(result.methodologyVersion).toBe('mimicai-attribution-v2')
+    expect(result.methodologyVersion).toBe('mimicai-attribution-v3')
     expect(result.counts).toMatchObject({
       formalTotal: 3,
       formalSuccessful: 3,
@@ -164,6 +164,47 @@ describe('same-group concurrent latency attribution', () => {
     expect(result.speedLoss.generation!.estimate).toBeCloseTo(-0.15, 10)
     expect(result.speedLoss.generation!.upper).toBeLessThan(0)
     expect(result.speedLoss.throughput!.estimate).toBeCloseTo(-0.35 / 3, 10)
+  })
+
+  it('counts shared batch probes once while keeping every formal request', () => {
+    const gatewayProbe = probe('gateway-shared', 15)
+    const mimicaiProbe = probe('mimicai-shared', 10)
+    const groups = Array.from({ length: 6 }, (_, index) => ({
+      id: 'shared-batch',
+      formal: {
+        id: `formal-shared-${index}`,
+        succeeded: true,
+        validPlan: true,
+        observedLatencyMilliseconds: 100 + index,
+        plannedLatencyMilliseconds: 100,
+        observedGenerationSpeed: 100,
+        plannedGenerationSpeed: 100,
+        observedThroughputSpeed: 200,
+        plannedThroughputSpeed: 200,
+      },
+      gatewayProbe,
+      mimicaiProbe,
+    })) satisfies ComparisonGroupObservation[]
+
+    const result = attributeMeasurement({
+      groups,
+      requiredSpeedMetrics: ['generation', 'throughput'],
+    })
+
+    expect(result.validity).toBe('valid')
+    expect(result.counts).toMatchObject({
+      formalTotal: 6,
+      formalSuccessful: 6,
+      comparisonComplete: 6,
+      gatewayProbeTotal: 1,
+      gatewayProbeSuccessful: 1,
+      mimicaiProbeTotal: 1,
+      mimicaiProbeSuccessful: 1,
+    })
+    expect(result.mimicaiServiceLatency?.sampleSize).toBe(1)
+    expect(result.gatewayEmptyLatency?.sampleSize).toBe(1)
+    expect(result.gatewayPayloadLatency?.sampleSize).toBe(6)
+    expect(result.gatewayLatency?.sampleSize).toBe(6)
   })
 
   it('never backfills a missing probe from another group', () => {
@@ -230,6 +271,45 @@ describe('same-group concurrent latency attribution', () => {
     )
     expect(result.counts.comparisonComplete).toBe(3)
     expect(result.mimicaiServiceLatency?.estimateMilliseconds).toBeCloseTo(11, 10)
+  })
+
+  it('does not let a failed formal request invalidate complete comparison groups', () => {
+    const failed = comparisonGroup('4', {
+      formalObserved: 100,
+      gatewayProbe: 16,
+      mimicaiProbe: 10,
+    })
+    const groups = [
+      ...signedGroups(),
+      {
+        ...failed,
+        formal: {
+          ...failed.formal,
+          succeeded: false,
+          validPlan: false,
+          issues: [{
+            code: 'PLAN_ASSOCIATION_INVALID',
+            severity: 'error' as const,
+            message: '模拟数据面未认领执行计划（当前状态：prepared）',
+          }],
+        },
+      },
+    ]
+
+    const result = attributeMeasurement({
+      groups,
+      requiredSpeedMetrics: ['generation', 'throughput'],
+    })
+
+    expect(result.validity).toBe('valid')
+    expect(result.validityReasons).toEqual([])
+    expect(result.counts).toMatchObject({
+      formalTotal: 4,
+      formalSuccessful: 3,
+      formalFailed: 1,
+      comparisonComplete: 3,
+    })
+    expect(result.gatewayLatency?.sampleSize).toBe(3)
   })
 
   it('keeps generic data-integrity issues and errors as non-valid', () => {
@@ -308,6 +388,7 @@ function probeRow(id: string, comparisonGroupId: string, probeEndpoint: 'gateway
     probeEndpoint,
     succeeded,
     protocol: context.protocol,
+    model: 'test-model',
     streaming: context.streaming,
     latencyMilliseconds: totalDurationMilliseconds,
     totalDurationMilliseconds,
@@ -329,6 +410,7 @@ function formalRow(id: string, comparisonGroupId: string, latencyMilliseconds: n
     probeEndpoint: null,
     succeeded: true,
     protocol: context.protocol,
+    model: 'test-model',
     streaming: context.streaming,
     latencyMilliseconds,
     totalDurationMilliseconds: 1200,
@@ -434,14 +516,14 @@ describe('observation attribution analysis', () => {
     })).not.toBe(experimentUnitKey(second))
   })
 
-  it('pairs each formal request with its own gateway and direct probes', () => {
+  it('pairs each formal request with its batch probes', () => {
     const analysis = analyzeObservations(signedObservationRows(), {
       computedTime: '2026-12-15T00:00:00.000Z',
     })
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v2')
+    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v3')
     expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
       .toBeCloseTo(11, 10)
     expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
@@ -462,12 +544,176 @@ describe('observation attribution analysis', () => {
       gatewayLatencyMilliseconds: -10,
       planAssociationValid: true,
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v2',
+      methodologyVersion: 'mimicai-attribution-v3',
     })
     expect(analysis.observations.get('formal-2')?.gatewayLatencyMilliseconds).toBe(-16)
     expect(analysis.observations.get('formal-3')?.gatewayLatencyMilliseconds).toBe(-14)
     expect(analysis.observations.has('gateway-1')).toBe(false)
     expect(analysis.observations.has('mimicai-1')).toBe(false)
+  })
+
+  it('shares one batch baseline without inflating baseline distributions', () => {
+    const rows = [
+      probeRow('gateway-shared', 'shared-batch', 'gateway', 15),
+      probeRow('mimicai-shared', 'shared-batch', 'mimicai', 10),
+      ...Array.from({ length: 6 }, (_, index) => formalRow(
+        `formal-shared-${index}`,
+        'shared-batch',
+        100 + index,
+        100,
+        200,
+      )),
+    ]
+
+    const analysis = analyzeObservations(rows)
+    const summary = summarizeObservationAnalysis(analysis)
+    const unit = analysis.units[0]!
+
+    expect(unit.result.counts).toMatchObject({
+      formalTotal: 6,
+      formalSuccessful: 6,
+      comparisonComplete: 6,
+      gatewayProbeTotal: 1,
+      gatewayProbeSuccessful: 1,
+      mimicaiProbeTotal: 1,
+      mimicaiProbeSuccessful: 1,
+    })
+    expect(summary.mimicaiServiceLatency.sampleSize).toBe(1)
+    expect(summary.gatewayEmptyLatency.sampleSize).toBe(1)
+    expect(summary.comparisons).toEqual({ total: 6, complete: 6 })
+    expect(summary.probes).toEqual({
+      gatewayTotal: 1,
+      gatewaySuccessful: 1,
+      gatewayFailed: 0,
+      mimicaiTotal: 1,
+      mimicaiSuccessful: 1,
+      mimicaiFailed: 0,
+    })
+    expect(summary.gatewayLatency.sampleSize).toBe(6)
+    expect(analysis.observations.get('formal-shared-0')).toMatchObject({
+      comparisonGroupId: 'shared-batch',
+      mimicaiServiceLatencyMilliseconds: 10,
+      gatewayEmptyLatencyMilliseconds: 5,
+      gatewayPayloadLatencyMilliseconds: -15,
+      gatewayLatencyMilliseconds: -10,
+      validity: 'valid',
+    })
+  })
+
+  it('deduplicates one physical batch probe across experiment units', () => {
+    const firstContext = {
+      ...experimentContext,
+      requestDigest: 'sha256-request-a',
+    }
+    const secondContext = {
+      ...experimentContext,
+      requestDigest: 'sha256-request-b',
+    }
+    const rows = [
+      probeRow('gateway-shared-unit', 'shared-unit-batch', 'gateway', 15, firstContext),
+      probeRow('mimicai-shared-unit', 'shared-unit-batch', 'mimicai', 10, firstContext),
+      ...Array.from({ length: 3 }, (_, index) => formalRow(
+        `formal-a-${index}`,
+        'shared-unit-batch',
+        100 + index,
+        100,
+        200,
+        firstContext,
+      )),
+      ...Array.from({ length: 3 }, (_, index) => formalRow(
+        `formal-b-${index}`,
+        'shared-unit-batch',
+        110 + index,
+        100,
+        200,
+        secondContext,
+      )),
+    ]
+
+    const summary = summarizeObservationAnalysis(analyzeObservations(rows))
+
+    expect(summary.units).toHaveLength(2)
+    expect(summary.units.every((unit) => unit.result.validity === 'valid')).toBe(true)
+    expect(summary.mimicaiServiceLatency.sampleSize).toBe(1)
+    expect(summary.gatewayEmptyLatency.sampleSize).toBe(1)
+    expect(summary.comparisons).toEqual({ total: 6, complete: 6 })
+    expect(summary.probes).toEqual({
+      gatewayTotal: 1,
+      gatewaySuccessful: 1,
+      gatewayFailed: 0,
+      mimicaiTotal: 1,
+      mimicaiSuccessful: 1,
+      mimicaiFailed: 0,
+    })
+    expect(summary.gatewayLatency.sampleSize).toBe(6)
+  })
+
+  it('summarizes every turbo stage while excluding unreferenced startup probes', () => {
+    const turboTwoContext: ObservationContextFact = {
+      ...experimentContext,
+      stage: 'turbo',
+      concurrency: 2,
+      batchId: 'turbo-stage-2',
+    }
+    const turboFourContext: ObservationContextFact = {
+      ...experimentContext,
+      stage: 'turbo',
+      concurrency: 4,
+      batchId: 'turbo-stage-4',
+    }
+    const startupContext: ObservationContextFact = {
+      ...experimentContext,
+      stage: 'startup',
+      concurrency: 2,
+      batchId: 'startup-batch',
+    }
+    const rows = [
+      probeRow('startup-gateway', 'startup-group', 'gateway', 15, startupContext),
+      probeRow('startup-mimicai', 'startup-group', 'mimicai', 10, startupContext),
+      probeRow('turbo-two-gateway', 'turbo-stage-2-group', 'gateway', 15, turboTwoContext),
+      probeRow('turbo-two-mimicai', 'turbo-stage-2-group', 'mimicai', 10, turboTwoContext),
+      ...Array.from({ length: 3 }, (_, index) => formalRow(
+        `formal-turbo-two-${index}`,
+        'turbo-stage-2-group',
+        100 + index,
+        100,
+        200,
+        turboTwoContext,
+      )),
+      probeRow('turbo-four-gateway', 'turbo-stage-4-group', 'gateway', 18, turboFourContext),
+      probeRow('turbo-four-mimicai', 'turbo-stage-4-group', 'mimicai', 11, turboFourContext),
+      ...Array.from({ length: 4 }, (_, index) => formalRow(
+        `formal-turbo-four-${index}`,
+        'turbo-stage-4-group',
+        104 + index,
+        100,
+        200,
+        turboFourContext,
+      )),
+    ]
+
+    const analysis = analyzeObservations(rows)
+    const summary = summarizeObservationAnalysis(analysis)
+
+    expect(summary.units.map((unit) => ({
+      stage: unit.context?.stage,
+      concurrency: unit.context?.concurrency,
+    }))).toEqual([
+      { stage: 'turbo', concurrency: 2 },
+      { stage: 'turbo', concurrency: 4 },
+    ])
+    expect(summary.comparisons).toEqual({ total: 7, complete: 7 })
+    expect(summary.probes).toEqual({
+      gatewayTotal: 2,
+      gatewaySuccessful: 2,
+      gatewayFailed: 0,
+      mimicaiTotal: 2,
+      mimicaiSuccessful: 2,
+      mimicaiFailed: 0,
+    })
+    expect(summary.mimicaiServiceLatency.sampleSize).toBe(2)
+    expect(summary.gatewayLatency.sampleSize).toBe(7)
+    expect(analysis.probes).toEqual(summary.probes)
   })
 
   it('uses semantic request digests for context identity but keeps batch ids out', () => {
@@ -641,6 +887,57 @@ describe('observation attribution analysis', () => {
       gatewayLatencyMilliseconds: null,
       validity: 'degraded',
     })
+    expect(analysis.observations.get('formal-1')?.validity).toBe('valid')
+  })
+
+  it('keeps a failed request from invalidating valid per-request observations', () => {
+    const rows = [
+      ...signedObservationRows(),
+      ...pairedRows({
+        index: 4,
+        formalLatency: 100,
+        gatewayProbe: 16,
+        mimicaiProbe: 10,
+        formalSucceeded: false,
+        plan: null,
+      }),
+    ]
+
+    const analysis = analyzeObservations(rows)
+    const failed = analysis.observations.get('formal-4')
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.observations.get('formal-1')?.validity).toBe('valid')
+    expect(failed?.validity).toBe('invalid')
+    expect(failed?.validityReasons).toEqual([])
+    expect(failed?.gatewayLatencyMilliseconds).toBeNull()
+  })
+
+  it('rejects a baseline whose model differs from the formal request', () => {
+    const rows = [
+      ...signedObservationRows(),
+      ...pairedRows({
+        index: 4,
+        formalLatency: 100,
+        gatewayProbe: 16,
+        mimicaiProbe: 10,
+      }),
+    ].map((row) => (
+      row.id === 'mimicai-4'
+        ? { ...row, model: 'different-model' }
+        : row
+    ))
+
+    const analysis = analyzeObservations(rows)
+    const unit = analysis.units[0]!
+
+    expect(unit.result.validity).toBe('invalid')
+    expect(unit.result.validityReasons.map((reason) => reason.code)).toContain('PROBE_CONTEXT_MISMATCH')
+    expect(analysis.observations.get('formal-4')).toMatchObject({
+      validity: 'invalid',
+    })
+    expect(analysis.observations.get('formal-4')?.validityReasons.map((reason) => reason.code))
+      .toContain('PROBE_CONTEXT_MISMATCH')
   })
 
   it('does not require throughput attribution when a protocol lacks input units', () => {
@@ -676,7 +973,7 @@ describe('observation attribution analysis', () => {
 
     expect(summary.validity).toBe('valid')
     expect(summary.validityReasons).toEqual([])
-    expect(summary.methodologyVersion).toBe('mimicai-attribution-v2')
+    expect(summary.methodologyVersion).toBe('mimicai-attribution-v3')
     expect(summary.mimicaiServiceLatency).toMatchObject({
       sampleSize: 3,
       averageMilliseconds: 11,
@@ -765,6 +1062,7 @@ describe('observation attribution analysis', () => {
           },
         ]),
       ),
+      probes: base.probes,
     })
     expect(degraded.validity).toBe('degraded')
     expect(degraded.gatewayLatency.sampleSize).toBe(3)
@@ -791,10 +1089,10 @@ describe('observation attribution analysis', () => {
         unit,
         {
           ...unit,
-          key: `${unit.key}:v3`,
+          key: `${unit.key}:v4`,
           result: {
             ...unit.result,
-            methodologyVersion: 'mimicai-attribution-v3',
+            methodologyVersion: 'mimicai-attribution-v4',
           },
         },
       ],

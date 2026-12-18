@@ -21,6 +21,7 @@ export interface MonitorSampleMetricRow {
   readonly comparisonGroupId: string | null
   readonly probeEndpoint: 'gateway' | 'mimicai' | null
   readonly protocol: string
+  readonly model: string
   readonly streaming: boolean
   readonly succeeded: boolean
   readonly latencyMilliseconds: number | null
@@ -107,6 +108,7 @@ function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
     probeEndpoint: row.probeEndpoint,
     succeeded: row.succeeded,
     protocol: row.protocol,
+    model: row.model,
     streaming: row.streaming,
     latencyMilliseconds: row.latencyMilliseconds,
     totalDurationMilliseconds: row.totalDurationMilliseconds,

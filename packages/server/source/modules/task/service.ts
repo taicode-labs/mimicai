@@ -64,7 +64,6 @@ function projectionDataOf(run: RunWithProjection): RunListProjectionData | null 
     requestCount: run.listProjection.requestCount,
     formalRequestCount: run.listProjection.formalRequestCount,
     probeRequestCount: run.listProjection.probeRequestCount,
-    warmupRequestCount: run.listProjection.warmupRequestCount,
   }
 }
 
@@ -78,7 +77,6 @@ function lastRunView(run: RunWithProjection, projection: RunListProjectionData):
     requestCount: projection.requestCount,
     formalRequestCount: projection.formalRequestCount,
     probeRequestCount: projection.probeRequestCount,
-    warmupRequestCount: projection.warmupRequestCount,
     conclusion: projection.conclusion,
     turbo: projection.turbo,
   }

@@ -301,7 +301,7 @@ export const getTestRun = <ThrowOnError extends boolean = false>(options: Option
 /**
  * 测试请求证据分页查询
  *
- * 按阶段、结果、归因状态、并发与关键词筛选测试运行中的请求证据。
+ * 按阶段、探测用途与链路、结果、损耗状态、并发与关键词筛选测试运行中的请求证据。
  */
 export const queryTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<QueryTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<QueryTestRunRequestResponses, QueryTestRunRequestErrors, ThrowOnError>({
     url: '/test/run/request/query/{runId}',
@@ -315,7 +315,7 @@ export const queryTestRunRequest = <ThrowOnError extends boolean = false>(option
 /**
  * 单条请求证据详情
  *
- * 返回单条请求的完整观测、模拟基准、归因依据与附加详情。
+ * 返回单条请求的完整观测、模拟基准、测算依据与附加详情。
  */
 export const getTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<GetTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<GetTestRunRequestResponses, GetTestRunRequestErrors, ThrowOnError>({ url: '/test/run/request/get/{observationId}', ...options });
 

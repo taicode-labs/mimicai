@@ -12,8 +12,10 @@ import {
 } from './instrument-health'
 import { average, percentile } from './statistics'
 import type {
+  AttributionComparisonCounts,
   AttributionConclusion,
   AttributionPlanSummary,
+  AttributionProbeCounts,
   AttributionResult,
   AttributionUnitSelection,
   ComparisonGroupObservation,
@@ -28,7 +30,7 @@ import type {
 } from './types'
 
 export interface ExperimentUnitContext {
-  readonly phase: 'warmup' | 'formal' | 'monitor'
+  readonly phase: 'formal' | 'monitor'
   readonly stage: string
   readonly concurrency: number | null
   readonly connectionMode: string
@@ -66,6 +68,7 @@ export interface ObservationAnalysisRow {
   readonly probeEndpoint: 'gateway' | 'mimicai' | null
   readonly succeeded: boolean
   readonly protocol: string | null
+  readonly model: string | null
   readonly streaming: boolean
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number | null
@@ -111,6 +114,8 @@ export interface AttributionSummary {
   readonly methodologyVersion: string | null
   readonly units: readonly ObservationAttributionUnit[]
   readonly conclusion: AttributionConclusion
+  readonly comparisons: AttributionComparisonCounts
+  readonly probes: AttributionProbeCounts
   readonly mimicaiServiceLatency: DurationDistribution
   readonly gatewayEmptyLatency: DurationDistribution
   readonly gatewayPayloadLatency: DurationDistribution
@@ -123,6 +128,7 @@ export interface AttributionSummary {
 export interface ObservationAnalysis {
   readonly units: readonly ObservationAttributionUnit[]
   readonly observations: ReadonlyMap<string, AttributedObservation>
+  readonly probes: AttributionProbeCounts
 }
 
 interface PreparedFormalObservation {
@@ -305,6 +311,7 @@ function sameComparisonContext(probe: ObservationAnalysisRow, formal: Observatio
     && probeContext.concurrency === formalContext.concurrency
     && probeContext.connectionMode === formalContext.connectionMode
     && probeContext.protocol === formalContext.protocol
+    && probe.model === formal.model
     && probeContext.method === formalContext.method
     && probeContext.path === formalContext.path
     && probeContext.streaming === formalContext.streaming
@@ -321,23 +328,138 @@ function probeOf(row: ObservationAnalysisRow | undefined, formal: ObservationAna
   }
 }
 
+function usableProbeDuration(probe: ObservationAnalysisRow | undefined, formal: ObservationAnalysisRow): number | null {
+  if (
+    probe === undefined
+    || !probe.succeeded
+    || !sameComparisonContext(probe, formal)
+    || probe.totalDurationMilliseconds === null
+    || !Number.isFinite(probe.totalDurationMilliseconds)
+    || probe.totalDurationMilliseconds < 0
+    || probe.issues.some((item) => item.severity === 'error')
+  ) {
+    return null
+  }
+  return probe.totalDurationMilliseconds
+}
+
+function physicalProbeCountsOf(rows: readonly ObservationAnalysisRow[]): AttributionProbeCounts {
+  const referencedComparisonGroups = new Set(
+    rows.flatMap((row) => (
+      row.kind === 'formal' && row.comparisonGroupId !== null
+        ? [row.comparisonGroupId]
+        : []
+    )),
+  )
+  const physicalProbes = new Map<string, ObservationAnalysisRow>()
+  for (const row of rows) {
+    if (
+      row.kind !== 'probe'
+      || row.comparisonGroupId === null
+      || row.probeEndpoint === null
+      || !referencedComparisonGroups.has(row.comparisonGroupId)
+    ) {
+      continue
+    }
+    physicalProbes.set(row.id, row)
+  }
+
+  const gateway = [...physicalProbes.values()]
+    .filter((row) => row.probeEndpoint === 'gateway')
+  const mimicai = [...physicalProbes.values()]
+    .filter((row) => row.probeEndpoint === 'mimicai')
+  return {
+    gatewayTotal: gateway.length,
+    gatewaySuccessful: gateway.filter((row) => row.succeeded).length,
+    gatewayFailed: gateway.filter((row) => !row.succeeded).length,
+    mimicaiTotal: mimicai.length,
+    mimicaiSuccessful: mimicai.filter((row) => row.succeeded).length,
+    mimicaiFailed: mimicai.filter((row) => !row.succeeded).length,
+  }
+}
+
+function comparisonProbeIssues(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimicai'): MeasurementIssue[] {
+  const label = endpoint === 'gateway' ? '经目标网关空任务' : 'MimicAI 自测探测'
+  if (probe === null) {
+    return [{
+      code: 'COMPARISON_PROBE_MISSING',
+      severity: 'warning',
+      message: `正式请求缺少${label}的空任务探测`,
+    }]
+  }
+  if (!probe.succeeded) {
+    return [{
+      code: endpoint === 'gateway' ? 'GATEWAY_PROBE_FAILED' : 'MIMICAI_PROBE_FAILED',
+      severity: 'warning',
+      message: `${label}的空任务探测失败，该正式请求不参与损耗测算`,
+    }]
+  }
+
+  const issues: MeasurementIssue[] = []
+  if (!probe.contextMatches) {
+    issues.push({
+      code: 'PROBE_CONTEXT_MISMATCH',
+      severity: 'error',
+      message: '空任务探测与正式请求的实验上下文不一致',
+    })
+  }
+  for (const issue of probe.issues ?? []) {
+    issues.push({
+      ...issue,
+      severity: issue.code === 'CLOCK_REGRESSED' ? 'error' : 'warning',
+    })
+  }
+  if (
+    probe.totalDurationMilliseconds === null
+    || !Number.isFinite(probe.totalDurationMilliseconds)
+    || probe.totalDurationMilliseconds < 0
+  ) {
+    issues.push({
+      code: 'PROBE_DURATION_INVALID',
+      severity: 'warning',
+      message: '空任务探测总耗时不是有效的非负数',
+    })
+  }
+  return issues
+}
+
+function formalObservationIssues(prepared: PreparedFormalObservation): MeasurementIssue[] {
+  if (!prepared.row.succeeded) return []
+  const issues = [...(prepared.input.issues ?? [])]
+  if (
+    !prepared.input.validPlan
+    && !issues.some((issue) => issue.code === 'PLAN_ASSOCIATION_INVALID')
+  ) {
+    issues.push({
+      code: 'PLAN_ASSOCIATION_INVALID',
+      severity: 'error',
+      message: '请求未关联到不可变模拟基准，无法计算损耗',
+    })
+  }
+  return issues
+}
+
+function observationValidityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
+  if (reasons.some((reason) => reason.severity === 'error')) return 'invalid'
+  if (reasons.length > 0) return 'degraded'
+  return 'valid'
+}
+
 /**
- * 从同一对照组的配对观测投影单请求归因。
+ * 从同一批次的配对观测投影单请求归因。
  *
- * 统计口径仍完全由 AttributionResult 决定；单请求展示只读取同组正式请求、
- * 经网关探测与直连探测，不使用单元均值回填任何缺失样本。
+ * 统计口径仍完全由 AttributionResult 决定；单请求展示只读取同一批次关联的
+ * 经网关空任务探测与 MimicAI 自测探测，不使用单元均值回填任何缺失样本。
  */
-export function projectObservationAttribution(row: ObservationAnalysisRow, unitKey: string, result: AttributionResult, gatewayProbeRow: ObservationAnalysisRow | undefined, mimicaiProbeRow: ObservationAnalysisRow | undefined): AttributedObservation | null {
+export function projectObservationAttribution(row: ObservationAnalysisRow, unitKey: string, result: AttributionResult, gatewayProbeRow: ObservationAnalysisRow | undefined, mimicaiProbeRow: ObservationAnalysisRow | undefined, instrumentIssues: readonly MeasurementIssue[] = []): AttributedObservation | null {
   if (row.kind !== 'formal') return null
 
   const prepared = prepareFormalObservation(row)
+  const gatewayProbe = probeOf(gatewayProbeRow, row)
+  const mimicaiProbe = probeOf(mimicaiProbeRow, row)
   const observedLatencyMilliseconds = prepared.row.succeeded ? prepared.row.latencyMilliseconds : null
-  const gatewayProbeMilliseconds = gatewayProbeRow?.succeeded === true
-    ? gatewayProbeRow.totalDurationMilliseconds
-    : null
-  const mimicaiProbeMilliseconds = mimicaiProbeRow?.succeeded === true
-    ? mimicaiProbeRow.totalDurationMilliseconds
-    : null
+  const gatewayProbeMilliseconds = usableProbeDuration(gatewayProbeRow, row)
+  const mimicaiProbeMilliseconds = usableProbeDuration(mimicaiProbeRow, row)
   const complete = prepared.input.validPlan
     && observedLatencyMilliseconds !== null
     && prepared.plannedLatencyMilliseconds !== null
@@ -356,6 +478,14 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
       - prepared.plannedLatencyMilliseconds
       - mimicaiProbeMilliseconds
     : null
+  const localReasons = prepared.row.succeeded
+    ? deduplicatedReasons([
+        ...formalObservationIssues(prepared),
+        ...comparisonProbeIssues(gatewayProbe, 'gateway'),
+        ...comparisonProbeIssues(mimicaiProbe, 'mimicai'),
+        ...instrumentIssues,
+      ])
+    : []
 
   return {
     unitKey,
@@ -374,8 +504,10 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
       ? speedLoss(prepared.row.throughputSpeed, prepared.plannedThroughputSpeed)
       : null,
     planAssociationValid: prepared.planAssociationValid,
-    validity: result.validity,
-    validityReasons: result.validityReasons,
+    validity: prepared.row.succeeded
+      ? observationValidityOf(localReasons)
+      : 'invalid',
+    validityReasons: localReasons,
     methodologyVersion: result.methodologyVersion,
   }
 }
@@ -492,6 +624,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
         result,
         probes?.gateway,
         probes?.mimicai,
+        instrumentHealth.issues,
       )
       if (attribution !== null) observations.set(row.id, attribution)
     }
@@ -500,6 +633,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
   return {
     units,
     observations,
+    probes: physicalProbeCountsOf(rows),
   }
 }
 
@@ -685,7 +819,7 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     reasons.push({
       code: 'MIXED_METHODOLOGY_VERSIONS',
       severity: 'error',
-      message: `分析结果混合了多个归因方法版本：${methodologyVersions.join(', ')}`,
+      message: `损耗测算结果混用了多个方法版本：${methodologyVersions.join(', ')}`,
     })
   }
 
@@ -705,6 +839,19 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
   const methodologyVersion = methodologyVersions.length === 1
     ? methodologyVersions[0] ?? null
     : null
+  const baselineSamples = (pick: (item: AttributedObservation) => number | null): (number | null)[] => {
+    const samples: (number | null)[] = []
+    const seenGroups = new Set<string>()
+    for (const item of comparableObservations) {
+      if (item.comparisonGroupId !== null) {
+        const key = item.comparisonGroupId
+        if (seenGroups.has(key)) continue
+        seenGroups.add(key)
+      }
+      samples.push(pick(item))
+    }
+    return samples
+  }
 
   return {
     validity,
@@ -712,11 +859,22 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     methodologyVersion,
     units: analysis.units,
     conclusion: conclusionOf(analysis, validity, validityReasons, methodologyVersion),
+    comparisons: {
+      total: analysis.units.reduce(
+        (total, unit) => total + unit.result.counts.comparisonTotal,
+        0,
+      ),
+      complete: analysis.units.reduce(
+        (total, unit) => total + unit.result.counts.comparisonComplete,
+        0,
+      ),
+    },
+    probes: analysis.probes,
     mimicaiServiceLatency: durationDistribution(
-      comparableObservations.map((item) => item.mimicaiServiceLatencyMilliseconds),
+      baselineSamples((item) => item.mimicaiServiceLatencyMilliseconds),
     ),
     gatewayEmptyLatency: durationDistribution(
-      comparableObservations.map((item) => item.gatewayEmptyLatencyMilliseconds),
+      baselineSamples((item) => item.gatewayEmptyLatencyMilliseconds),
     ),
     gatewayPayloadLatency: durationDistribution(
       comparableObservations.map((item) => item.gatewayPayloadLatencyMilliseconds),

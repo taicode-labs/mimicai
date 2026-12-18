@@ -40,6 +40,12 @@ export {
   createObservationPipeline,
   observationPipelineService,
 } from './pipeline'
+export type { ProbePurpose } from './probe-purpose'
+export {
+  PROBE_PURPOSES,
+  probePurposeOf,
+  ProbePurposeSchema,
+} from './probe-purpose'
 export type { ObservationDetailsRow } from './view'
 export {
   observationApiDetails,

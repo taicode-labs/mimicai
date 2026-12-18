@@ -4,10 +4,16 @@ import {
   issuesOf,
   metadataRecord,
 } from './facts'
+import { probePurposeOf } from './probe-purpose'
 
 export const observationDetailsInclude = {
   timing: true,
   usage: true,
+  comparisonGroup: {
+    select: {
+      purpose: true,
+    },
+  },
   issues: {
     orderBy: { sequence: 'asc' },
     select: {
@@ -44,6 +50,7 @@ export function observationApiDetails(
     ...metadata,
     comparisonGroupId: row.comparisonGroupId,
     contextDigest: row.contextDigest,
+    probePurpose: probePurposeOf(row),
     probeEndpoint: row.probeEndpoint,
     latencySource: timing?.latencySource ?? null,
     totalDurationMilliseconds: timing?.totalDurationMilliseconds ?? null,

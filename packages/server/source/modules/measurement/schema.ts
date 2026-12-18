@@ -45,6 +45,20 @@ export const AttributionCountsSchema = z.object({
   mimicaiProbeFailed: z.number().int(),
 })
 
+export const AttributionComparisonCountsSchema = z.object({
+  total: z.number().int(),
+  complete: z.number().int(),
+})
+
+export const AttributionProbeCountsSchema = z.object({
+  gatewayTotal: z.number().int(),
+  gatewaySuccessful: z.number().int(),
+  gatewayFailed: z.number().int(),
+  mimicaiTotal: z.number().int(),
+  mimicaiSuccessful: z.number().int(),
+  mimicaiFailed: z.number().int(),
+})
+
 export const AttributionResultSchema = z.object({
   validity: z.enum(['valid', 'degraded', 'invalid']),
   validityReasons: z.array(ValidityReasonSchema).readonly(),
@@ -62,7 +76,7 @@ export const AttributionResultSchema = z.object({
 })
 
 export const ExperimentUnitContextSchema = z.object({
-  phase: z.enum(['warmup', 'formal', 'monitor']),
+  phase: z.enum(['formal', 'monitor']),
   stage: z.string(),
   concurrency: z.number().int().nullable(),
   connectionMode: z.string(),
@@ -194,6 +208,8 @@ export const AttributionSummarySchema = z.object({
   methodologyVersion: z.string().nullable(),
   units: z.array(ObservationAttributionUnitSchema).readonly(),
   conclusion: AttributionConclusionSchema,
+  comparisons: AttributionComparisonCountsSchema,
+  probes: AttributionProbeCountsSchema,
   mimicaiServiceLatency: DurationDistributionSchema,
   gatewayEmptyLatency: DurationDistributionSchema,
   gatewayPayloadLatency: DurationDistributionSchema,

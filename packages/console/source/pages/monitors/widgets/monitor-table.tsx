@@ -32,6 +32,8 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayLatencyLossExplanation,
+  gatewayLossLabel,
   latencyIntervalDetail,
   primarySpeedLoss,
   trustedPrimaryUnit,
@@ -83,7 +85,7 @@ function monitorMetricUnavailableTitle(monitor: MonitorView, metricLabel: string
   if (!monitor.enabled) return `监控已停用，暂无${metricLabel}结论`
   if (monitorWaitingForSamples(monitor)) return `等待首批正式样本，暂无${metricLabel}结论`
   const reason = monitorStateDetail(monitor)
-  const state = monitor.conclusion.validity === 'degraded' ? '最近测量降级' : '最近测量无效'
+  const state = monitor.conclusion.validity === 'degraded' ? '最近测量降级' : '最近测量异常'
   return reason === null
     ? `暂无可展示的${metricLabel}结论`
     : `${state}：${reason}`
@@ -377,9 +379,10 @@ export function MonitorTable(props: MonitorTableProps) {
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
+        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? monitorMetricUnavailableTitle(row, '延迟损失')
-          : `最近 ${row.windowDays} 天延迟损失均值：${value}；${latencyIntervalDetail(latency)}；${coverageLabel(row)}；已扣除模拟耗时与基础探测，正值表示延迟增加`
+          : `最近 ${row.windowDays} 天${gatewayLossLabel(gatewayName)}均值：${value}；${latencyIntervalDetail(latency)}；${coverageLabel(row)}；${gatewayLatencyLossExplanation(gatewayName)}`
         return <TableMetricCell value={value} title={title} />
       },
     },

@@ -43,6 +43,7 @@ import {
   observationAnalysisRow,
   observationApiDetails,
   observationDetailsInclude,
+  probePurposeOf,
   refreshMonitorAnalysis,
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
@@ -87,7 +88,6 @@ const MONITOR_EXECUTION_CONFIGURATION = {
   concurrency: 1,
   turbo: false,
   requestsPerStage: 1,
-  warmupRequests: 0,
   connectionMode: 'shared-agent',
 } as const
 
@@ -242,6 +242,7 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
     id: row.id,
     monitorId: row.monitorId,
     phase: monitorSamplePhaseOf(row.phase),
+    stage: row.stage,
     trigger: row.trigger,
     sequence: row.sequence,
     scheduledTime: (row.scheduledTime ?? row.startedTime).toISOString(),
@@ -258,6 +259,7 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
       : row.probeEndpoint === 'MimicaiService'
         ? 'mimicai'
         : null,
+    probePurpose: probePurposeOf(row),
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
@@ -281,7 +283,7 @@ function monitorSamplePhaseOf(phase: ObservationDetailsRow['phase']): MonitorSam
 }
 
 function metricRowOf(row: ObservationDetailsRow): MetricRow {
-  const analysis = observationAnalysisRow({ ...row, unit: null })
+  const analysis = observationAnalysisRow(row)
   return {
     id: row.id,
     phase: monitorSamplePhaseOf(row.phase),
@@ -294,6 +296,7 @@ function metricRowOf(row: ObservationDetailsRow): MetricRow {
           : null
     ),
     protocol: row.protocol,
+    model: row.model,
     streaming: row.streaming,
     succeeded: row.succeeded,
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
@@ -456,9 +459,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           : null,
         gatewayEmptyLatencyMilliseconds: trusted
           ? primary?.gatewayEmptyLatency?.estimateMilliseconds ?? null
-          : null,
-        gatewayPayloadLatencyMilliseconds: trusted
-          ? primary?.gatewayPayloadLatency?.estimateMilliseconds ?? null
           : null,
         gatewayLatencyMilliseconds: trusted
           ? primary?.gatewayLatency?.estimateMilliseconds ?? null
@@ -787,7 +787,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       throw new UserError(
         'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
         { gatewayId: connection.gatewayId },
-        `网关「${connection.gatewayName}」尚未配置 MimicAI 地址，无法执行直连对照探测`,
+        `网关「${connection.gatewayName}」尚未配置 MimicAI 地址，无法执行直连空任务探测`,
       )
     }
     return {
@@ -1124,19 +1124,11 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       const gatewayProbeSequence = probeSequence
       probeSequence += 1
       const mimicaiProbeSequence = probeSequence
-      const [formalResult, gatewayProbeResult, mimicaiProbeResult] = await Promise.all([
-        executeFormalRequest({
-          target,
-          entries,
-          executionId,
-          index: monitorSequence,
-          requestKey: `sample:${monitorSequence}`,
-          context,
-          signal,
-          dispatcher,
-          planCoordinator,
-          clock,
-        }),
+      probeSequence += 1
+
+      // 每次采样只有一条正式请求，先发一组空任务探测作为本次采样基线，
+      // 再发送正式请求，避免探测与采样负载争抢网关并发。
+      const [gatewayProbeResult, mimicaiProbeResult] = await Promise.all([
         executeProbeRequest({
           target,
           entries,
@@ -1164,6 +1156,18 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           clock,
         }),
       ])
+      const formalResult = await executeFormalRequest({
+        target,
+        entries,
+        executionId,
+        index: monitorSequence,
+        requestKey: `sample:${monitorSequence}`,
+        context,
+        signal,
+        dispatcher,
+        planCoordinator,
+        clock,
+      })
       result = formalResult
       pipeline.enqueue({
         source: 'Monitor',

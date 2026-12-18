@@ -71,7 +71,6 @@ describe('immutable experiment specifications', () => {
           executionConfiguration: {
             concurrency: 2,
             requestsPerStage: 3,
-            warmupRequests: 0,
             ...overrides.executionConfiguration,
           },
           measurementConfiguration: {

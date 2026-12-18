@@ -16,14 +16,20 @@ import {
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import {
-  LATENCY_LOSS_CHART_CONFIG,
   LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
   LATENCY_LOSS_SERIES,
   SPEED_LOSS_CHART_CONFIG,
   SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
   SPEED_LOSS_SERIES,
+  latencyLossChartConfig,
 } from '@root/base/measurement-chart-config'
-import type { RunSample } from '@root/services/mimicai'
+import {
+  gatewayEmptyLossLabel,
+  gatewayLossLabel,
+  gatewayPayloadLossLabel,
+} from '@root/measurement'
+
+import type { ReportFormalRequest } from './use-report-formal-requests'
 
 interface TrendRow {
   readonly label: string
@@ -36,8 +42,9 @@ interface TrendRow {
 }
 
 interface ReportTrendsProps {
-  readonly requests: readonly RunSample[]
+  readonly requests: readonly ReportFormalRequest[]
   readonly active: boolean
+  readonly gatewayName: string
 }
 
 function ratioPercent(value: number | null | undefined): number | null {
@@ -45,6 +52,7 @@ function ratioPercent(value: number | null | undefined): number | null {
 }
 
 export function ReportTrends(props: ReportTrendsProps) {
+  const latencyChartConfig = latencyLossChartConfig(props.gatewayName)
   const latencyVisibility = useChartSeriesVisibility(
     LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
   )
@@ -55,15 +63,15 @@ export function ReportTrends(props: ReportTrendsProps) {
     .filter((sample) => sample.phase === 'formal')
     .sort((left, right) => left.sequence - right.sequence)
   const data: TrendRow[] = formalRequests.map((sample) => {
-    const attribution = sample.succeeded ? sample.attribution : null
+    const attributed = sample.succeeded
     return {
       label: `#${sample.sequence + 1}`,
-      gatewayLatencyMilliseconds: attribution?.gatewayLatencyMilliseconds ?? null,
-      gatewayEmptyLatencyMilliseconds: attribution?.gatewayEmptyLatencyMilliseconds ?? null,
-      gatewayPayloadLatencyMilliseconds: attribution?.gatewayPayloadLatencyMilliseconds ?? null,
-      mimicaiServiceLatencyMilliseconds: attribution?.mimicaiServiceLatencyMilliseconds ?? null,
-      generationSpeedLossPercent: ratioPercent(attribution?.generationSpeedLoss),
-      throughputSpeedLossPercent: ratioPercent(attribution?.throughputSpeedLoss),
+      gatewayLatencyMilliseconds: attributed ? sample.gatewayLatencyMilliseconds : null,
+      gatewayEmptyLatencyMilliseconds: attributed ? sample.gatewayEmptyLatencyMilliseconds : null,
+      gatewayPayloadLatencyMilliseconds: attributed ? sample.gatewayPayloadLatencyMilliseconds : null,
+      mimicaiServiceLatencyMilliseconds: attributed ? sample.mimicaiServiceLatencyMilliseconds : null,
+      generationSpeedLossPercent: attributed ? ratioPercent(sample.generationSpeedLoss) : null,
+      throughputSpeedLossPercent: attributed ? ratioPercent(sample.throughputSpeedLoss) : null,
     }
   })
 
@@ -74,12 +82,12 @@ export function ReportTrends(props: ReportTrendsProps) {
   const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
     || hasSeriesValues(data, 'throughputSpeedLossPercent')
   const scope = `${formalRequests.length} 条正式请求`
-  const emptyLabel = props.active ? '等待正式请求写入' : '本次没有可用的对照样本'
+  const emptyLabel = props.active ? '等待正式请求写入' : '暂无可计算的延迟损失'
   const latencyChartLabel = describeVisibleChartSeries({
     title: '延迟损失图',
     scope,
     series: LATENCY_LOSS_SERIES,
-    config: LATENCY_LOSS_CHART_CONFIG,
+    config: latencyChartConfig,
     isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
@@ -95,11 +103,11 @@ export function ReportTrends(props: ReportTrendsProps) {
     <div className="grid min-w-0 gap-4 xl:grid-cols-2">
       <ChartCard
         title="延迟损失"
-        description="同一对照组内并发测量；正值表示增加延迟，负值表示快于模拟计划"
+        description={`每条正式请求按同批批前双探测测算；${gatewayLossLabel(props.gatewayName)} = ${gatewayEmptyLossLabel(props.gatewayName)} + ${gatewayPayloadLossLabel(props.gatewayName)}；正值表示增加延迟，负值表示快于同批参照`}
         bodyClassName="p-4"
       >
         {hasLatency ? (
-          <ChartProvider config={LATENCY_LOSS_CHART_CONFIG}>
+          <ChartProvider config={latencyChartConfig}>
             <ChartLegendContent
               verticalAlign="top"
               series={LATENCY_LOSS_SERIES}
@@ -107,7 +115,7 @@ export function ReportTrends(props: ReportTrendsProps) {
               onToggle={latencyVisibility.toggle}
             />
             <ChartContainer
-              config={LATENCY_LOSS_CHART_CONFIG}
+              config={latencyChartConfig}
               className="aspect-auto h-[248px] w-full"
               role="img"
               aria-label={latencyChartLabel}
@@ -210,7 +218,7 @@ export function ReportTrends(props: ReportTrendsProps) {
 
       <ChartCard
         title="速度损失"
-        description="相对模拟基准计算；正值表示变慢，负值表示快于模拟计划"
+        description="相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准"
         bodyClassName="p-4"
       >
         {hasSpeed ? (

@@ -54,7 +54,6 @@ enum ObservationSource {
 
 enum ObservationPhase {
   Probe
-  Warmup
   Formal
   Monitor
 }
@@ -67,11 +66,6 @@ enum ProbeEndpoint {
 enum ComparisonGroupPurpose {
   Startup
   Measurement
-}
-
-enum ExperimentUnitPhase {
-  Warmup
-  Formal
 }
 
 enum AnalysisSubjectKind {
@@ -386,7 +380,7 @@ model ExperimentRun {
   @@index([taskId, createdTime], name: "experimentRunTaskCreatedTimeIndex")
 }
 
-/// 同组并发对照；正式/监控组包含正式请求与两条空任务探测，启动组只包含两条探测
+/// 同批对照；正式/监控组包含一批正式请求与批前的两条空任务探测，启动组只包含两条探测
 model ComparisonGroup {
   id        String  @id @default(uuid())
   runId     String?
@@ -418,7 +412,6 @@ model RunListProjection {
   requestCount       Int   @default(0)
   probeRequestCount  Int   @default(0)
   formalRequestCount Int   @default(0)
-  warmupRequestCount Int   @default(0)
 
   computedTime DateTime @db.Timestamptz(3)
 
@@ -443,14 +436,13 @@ model MonitorListProjection {
   monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
-/// 实验矩阵中的独立可比单元；同组空任务探测与正式观测共享同一单元
+/// 实验矩阵中的独立可比单元；空任务探测通过批次关系参与测算，不单独形成实验单元
 model ExperimentUnit {
   id    String @id @default(uuid())
   key   String
   runId String
 
   path           String
-  phase          ExperimentUnitPhase
   stage          String
   method         String
   protocol       String
@@ -467,7 +459,6 @@ model ExperimentUnit {
   observations Observation[]
 
   @@unique([runId, key], name: "experimentUnitRunKey")
-  @@index([runId, phase], name: "experimentUnitRunPhaseIndex")
 }
 
 /// 请求级原始事实：只保存请求身份、执行上下文和结果状态
@@ -768,7 +759,7 @@ model GatewayPayloadLatencyAnalysis {
   analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
-/// 网关总损失：空任务损失与额外载荷损失之和
+/// 网关总损失：正式请求延迟相对模拟基准与同批直连 MimicAI 探测的差额
 model GatewayLatencyAnalysis {
   id               String @id @default(uuid())
   analysisResultId String @unique

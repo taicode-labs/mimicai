@@ -16,7 +16,7 @@ import type {
 } from './types'
 
 export const DEFAULT_ATTRIBUTION_POLICY: AttributionPolicy = Object.freeze({
-  version: 'mimicai-attribution-v2',
+  version: 'mimicai-attribution-v3',
   minimumFormalSamples: 3,
   minimumComparisonGroups: 3,
 })
@@ -33,6 +33,7 @@ interface ProbeValue {
 }
 
 interface CompleteComparisonGroup {
+  readonly groupId: string
   readonly formalLatencyMilliseconds: number
   readonly plannedLatencyMilliseconds: number
   readonly gatewayProbeMilliseconds: number
@@ -79,7 +80,7 @@ function usableProbe(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimi
     reasons.add({
       code: 'COMPARISON_PROBE_MISSING',
       severity: 'warning',
-      message: `对照组成员缺少${endpoint === 'gateway' ? '经目标网关' : '直连 MimicAI'}的空任务探测`,
+      message: `对照批次缺少${endpoint === 'gateway' ? '经目标网关空任务探测' : 'MimicAI 自测探测'}`,
     })
     return null
   }
@@ -88,7 +89,7 @@ function usableProbe(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimi
     reasons.add({
       code: endpoint === 'gateway' ? 'GATEWAY_PROBE_FAILED' : 'MIMICAI_PROBE_FAILED',
       severity: 'warning',
-      message: `${endpoint === 'gateway' ? '经目标网关' : '直连 MimicAI'}的空任务探测失败，该对照样本不参与损失统计`,
+      message: `${endpoint === 'gateway' ? '经目标网关空任务探测' : 'MimicAI 自测探测'}失败，该批正式请求不参与损耗测算`,
     })
     return null
   }
@@ -113,18 +114,19 @@ function usableProbe(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimi
 }
 
 function usableFormalObservation(observation: FormalObservation, reasons: ReasonCollector): FormalObservation | null {
+  if (!observation.succeeded) return null
   observationIssues(observation, reasons)
   if (!observation.validPlan) {
     if (!(observation.issues ?? []).some((issue) => issue.code === 'PLAN_ASSOCIATION_INVALID')) {
       reasons.add({
         code: 'PLAN_ASSOCIATION_INVALID',
         severity: 'error',
-        message: '请求未关联到不可变模拟计划，不能参与归因',
+        message: '请求未关联到不可变模拟基准，无法计算损耗',
       })
     }
     return null
   }
-  if (!observation.succeeded || hasErrorIssue(observation)) return null
+  if (hasErrorIssue(observation)) return null
   return observation
 }
 
@@ -204,11 +206,11 @@ function validityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
 
 function completeComparisonGroup(group: ComparisonGroupObservation, reasons: ReasonCollector): CompleteComparisonGroup | null {
   const formal = usableFormalObservation(group.formal, reasons)
+  if (formal === null) return null
   const gatewayProbe = usableProbe(group.gatewayProbe, 'gateway', reasons)
   const mimicaiProbe = usableProbe(group.mimicaiProbe, 'mimicai', reasons)
   if (
-    formal === null
-    || formal.observedLatencyMilliseconds === null
+    formal.observedLatencyMilliseconds === null
     || formal.plannedLatencyMilliseconds === null
     || gatewayProbe === null
     || mimicaiProbe === null
@@ -216,6 +218,7 @@ function completeComparisonGroup(group: ComparisonGroupObservation, reasons: Rea
     return null
   }
   return {
+    groupId: group.id,
     formalLatencyMilliseconds: formal.observedLatencyMilliseconds,
     plannedLatencyMilliseconds: formal.plannedLatencyMilliseconds,
     gatewayProbeMilliseconds: gatewayProbe.totalDurationMilliseconds,
@@ -224,13 +227,13 @@ function completeComparisonGroup(group: ComparisonGroupObservation, reasons: Rea
 }
 
 /**
- * 只使用同一对照组的正式请求、经网关空任务探测和直连 MimicAI 空任务探测。
+ * 只使用同一批对照的正式请求、经目标网关空任务探测和 MimicAI 自测探测。
  *
- * 组内公式：
- * - MimicAI 探测服务损失 = 直连探测耗时
- * - 网关空任务损失 = 经网关探测耗时 - 直连探测耗时
- * - 网关额外载荷损失 = 正式请求耗时 - 模拟计划耗时 - 经网关探测耗时
- * - 网关总损失 = 网关空任务损失 + 网关额外载荷损失
+ * 每批正式请求发送前先并发完成两条探测，并共享这组当下基线：
+ * - MimicAI 自身基础损耗 = MimicAI 自测探测耗时
+ * - 网关空任务损耗 = 经目标网关空任务探测耗时 - MimicAI 自测探测耗时
+ * - 网关额外载荷损耗 = 正式请求耗时 - 模拟计划耗时 - 经网关探测耗时
+ * - 网关损耗 = 正式请求延迟 - 模拟计划延迟 - MimicAI 自测探测耗时
  */
 export function attributeMeasurement(input: AttributionInput): AttributionResult {
   const policy = input.policy ?? DEFAULT_ATTRIBUTION_POLICY
@@ -242,12 +245,12 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
 
   const groups = input.groups
   const formalSuccessful = groups.filter((group) => group.formal.succeeded)
-  const gatewayProbes = groups.flatMap(
-    (group) => group.gatewayProbe === null ? [] : [group.gatewayProbe],
-  )
-  const mimicaiProbes = groups.flatMap(
-    (group) => group.mimicaiProbe === null ? [] : [group.mimicaiProbe],
-  )
+  const gatewayProbes = [...new Map(
+    groups.flatMap((group) => group.gatewayProbe === null ? [] : [[group.gatewayProbe.id, group.gatewayProbe] as const]),
+  ).values()]
+  const mimicaiProbes = [...new Map(
+    groups.flatMap((group) => group.mimicaiProbe === null ? [] : [[group.mimicaiProbe.id, group.mimicaiProbe] as const]),
+  ).values()]
   const completed: CompleteComparisonGroup[] = []
 
   for (const group of groups) {
@@ -274,20 +277,20 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
     reasons.add({
       code: 'INSUFFICIENT_FORMAL_SAMPLES',
       severity: 'error',
-      message: `可用于延迟归因的正式样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
+      message: `可用于延迟损耗测算的正式样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
     })
   }
   if (completed.length < policy.minimumComparisonGroups) {
     reasons.add({
       code: 'INSUFFICIENT_COMPARISON_GROUPS',
       severity: 'error',
-      message: `完整对照样本不足，至少需要 ${policy.minimumComparisonGroups} 组同时成功的正式请求、经网关探测和直连探测`,
+      message: `完整批前对照不足，至少需要 ${policy.minimumComparisonGroups} 条同时成功且具备同批双探测的正式请求`,
     })
-  } else if (completed.length < groups.length) {
+  } else if (completed.length < formalSuccessful.length) {
     reasons.add({
       code: 'INCOMPLETE_COMPARISON_GROUPS',
       severity: 'warning',
-      message: `${groups.length - completed.length} 组对照样本未完整采集，仅使用 ${completed.length} 组完整样本计算损失`,
+      message: `${formalSuccessful.length - completed.length} 条正式请求缺少完整批前对照，仅使用 ${completed.length} 条完整样本计算损耗`,
     })
   }
 
@@ -306,15 +309,18 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
       reasons.add({
         code: `INSUFFICIENT_${metric.toUpperCase()}_SPEED_SAMPLES`,
         severity: 'error',
-        message: `可用于${metric === 'generation' ? '生成' : '吞吐'}速度归因的样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
+        message: `可用于${metric === 'generation' ? '生成' : '吞吐'}速度损耗测算的样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
       })
     }
   }
 
-  const mimicaiServiceLatencyValues = completed.map(
+  const completedBaselines = [...new Map(
+    completed.map((group) => [group.groupId, group] as const),
+  ).values()]
+  const mimicaiServiceLatencyValues = completedBaselines.map(
     (group) => group.mimicaiProbeMilliseconds,
   )
-  const gatewayEmptyLatencyValues = completed.map(
+  const gatewayEmptyLatencyValues = completedBaselines.map(
     (group) => group.gatewayProbeMilliseconds - group.mimicaiProbeMilliseconds,
   )
   const gatewayPayloadLatencyValues = completed.map(

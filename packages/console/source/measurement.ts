@@ -53,9 +53,9 @@ export function measurementLabels(protocol: Pick<DatasetProtocol, 'measurement'>
 }
 
 export function validityLabel(value: MeasurementValidity): string {
-  if (value === 'valid') return '有效'
-  if (value === 'degraded') return '降级'
-  return '无效'
+  if (value === 'valid') return '损失可用'
+  if (value === 'degraded') return '测量降级'
+  return '测量异常'
 }
 
 export function validityTone(value: MeasurementValidity): Tone {
@@ -64,9 +64,38 @@ export function validityTone(value: MeasurementValidity): Tone {
   return 'danger'
 }
 
+function gatewayNameText(gatewayName: string | null | undefined): string {
+  const name = gatewayName?.trim()
+  return name === undefined || name === '' ? '网关' : name
+}
+
+export function gatewayLossLabel(gatewayName: string | null | undefined): string {
+  return `${gatewayNameText(gatewayName)}损失`
+}
+
+export function gatewayEmptyLossLabel(gatewayName: string | null | undefined): string {
+  return `${gatewayNameText(gatewayName)}空任务损失`
+}
+
+export function gatewayPayloadLossLabel(gatewayName: string | null | undefined): string {
+  return `${gatewayNameText(gatewayName)}额外载荷损失`
+}
+
+/**
+ * 页面提示统一使用实际网关名称，并准确说明双探测各自参与的计算部分。
+ */
+export function gatewayLatencyLossExplanation(
+  gatewayName: string | null | undefined,
+): string {
+  const gatewayLoss = gatewayLossLabel(gatewayName)
+  const emptyLoss = gatewayEmptyLossLabel(gatewayName)
+  const payloadLoss = gatewayPayloadLossLabel(gatewayName)
+  return `${gatewayLoss} = 正式请求延迟 - 模拟耗时 - 同批 MimicAI 自测探测耗时；其中${emptyLoss} = 经目标网关空任务探测耗时 - MimicAI 自测探测耗时，${payloadLoss} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照`
+}
+
 /**
  * 列表只展示服务端选定的主实验单元。整体或主单元无效时，不把原始观测拼成
- * “看起来可信”的损耗结论。
+ * “看起来可信”的损失结论。
  */
 export function trustedPrimaryUnit(conclusion: MeasurementConclusion): MeasurementUnit | null {
   const unit = conclusion.primaryUnit
@@ -155,8 +184,8 @@ export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): str
 }
 
 export function turboStopReasonLabel(reason: TurboOutcome['stopReason'] | null | undefined): string {
-  if (reason === 'request_failure') return '请求失败'
-  if (reason === 'throughput_drop') return '吞吐下降'
+  if (reason === 'request_failure') return '出现失败请求'
+  if (reason === 'throughput_drop') return '连续两级吞吐 P50 下降'
   if (reason === 'concurrency_limit') return '达到并发上限'
   return '—'
 }

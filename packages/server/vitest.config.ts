@@ -7,6 +7,7 @@ export default defineConfig({
     globalSetup: 'source/test/global-setup.ts',
     pool: 'forks',
     fileParallelism: false,
+    maxWorkers: 1,
     isolate: true,
     sequence: {
       concurrent: false,

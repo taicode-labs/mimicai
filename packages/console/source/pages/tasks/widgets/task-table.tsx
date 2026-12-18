@@ -25,6 +25,8 @@ import {
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayLatencyLossExplanation,
+  gatewayLossLabel,
   latencyIntervalDetail,
   primarySpeedLoss,
   speedLossIntervalDetail,
@@ -94,9 +96,9 @@ function taskState(task: TestTaskView): TaskStateView {
     return { label: '已启用', tone: 'success' }
   }
   if (run.conclusion.validity === 'degraded') {
-    return { label: '最近降级', tone: 'warning' }
+    return { label: '最近测量降级', tone: 'warning' }
   }
-  return { label: '最近无效', tone: 'danger' }
+  return { label: '最近测量异常', tone: 'danger' }
 }
 
 function taskLossUnavailableTitle(task: TestTaskView, metricLabel: string): string {
@@ -107,8 +109,8 @@ function taskLossUnavailableTitle(task: TestTaskView, metricLabel: string): stri
   }
   const reason = conclusionReasonText(run.conclusion)
   return reason === null
-    ? `最近一次运行无效，没有可用的${metricLabel}；不会回退到历史运行`
-    : `最近一次运行无效：${reason}；不会回退到历史运行`
+    ? `最近一次测量没有形成可用的${metricLabel}；不会回退到历史运行`
+    : `最近一次测量异常：${reason}；不会回退到历史运行`
 }
 
 function TaskMobileItem(props: TaskMobileItemProps) {
@@ -335,9 +337,10 @@ export function TaskTable(props: TaskTableProps) {
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
+        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? taskLossUnavailableTitle(row, '延迟损失')
-          : `最近一次运行的延迟损失：${value}；${latencyIntervalDetail(latency)}；已扣除模拟耗时与基础探测，正值表示延迟增加`
+          : `最近一次运行的${gatewayLossLabel(gatewayName)}：${value}；${latencyIntervalDetail(latency)}；${gatewayLatencyLossExplanation(gatewayName)}`
         return <TableMetricCell value={value} title={title} />
       },
     },
@@ -406,7 +409,6 @@ export function TaskTable(props: TaskTableProps) {
             timingPresetName={measurement.timingPresetName}
             loadLabel={taskLoadLabel(row)}
             startupComparisonGroupCount={measurement.startupComparisonGroupCount}
-            warmupRequests={specification.executionConfiguration.warmupRequests}
           />
         )
       },
@@ -418,13 +420,12 @@ export function TaskTable(props: TaskTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.executionConfiguration.concurrency,
       cell: (row) => {
-        const execution = row.experimentSpecification.executionConfiguration
         const measurement = row.experimentSpecification.measurementConfiguration
         return (
           <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5 text-ui-xs">
             <span className="truncate">{taskLoadLabel(row)}</span>
             <span className="truncate text-ui-2xs text-muted-foreground">
-              预热 {execution.warmupRequests} · 每请求三请求组 · 启动 {measurement.startupComparisonGroupCount} 组
+              每批双探测 · 启动预检 {measurement.startupComparisonGroupCount} 组
             </span>
           </div>
         )

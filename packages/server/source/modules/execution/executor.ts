@@ -580,16 +580,15 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         firstContentMilliseconds = lastChunkMilliseconds ?? totalDurationMilliseconds
       }
     }
-    const planAssociation = checkPlanAssociation(planId, planCoordinator)
-    if (!planAssociation.valid) {
-      issues.push(planAssociationIssue(planId, planAssociation))
-    }
-
     const raw = Buffer.concat(chunks)
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
     const statusCode = response.statusCode
     const succeeded = statusCode >= 200 && statusCode < 300
+    const planAssociation = checkPlanAssociation(planId, planCoordinator)
+    if (succeeded && !planAssociation.valid) {
+      issues.push(planAssociationIssue(planId, planAssociation))
+    }
     let latencyMilliseconds: number
     let latencySource: ExecutedRequest['latencySource']
     if (!target.streaming) {
@@ -726,10 +725,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     const finished = clock.now()
     const finishedTime = epochMillisecondsToDate(finished.epochMilliseconds)
     const totalDurationMilliseconds = elapsedMillisecondsOf(finished)
+    // 网络失败时请求没有到达模拟上游，计划保持 prepared 属于预期结果。
+    // 这里只记录诊断状态，不把内部计划状态升级为测量有效性问题。
     const planAssociation = checkPlanAssociation(planId, planCoordinator)
-    if (!planAssociation.valid) {
-      issues.push(planAssociationIssue(planId, planAssociation))
-    }
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
       protocol: prepared.protocol,

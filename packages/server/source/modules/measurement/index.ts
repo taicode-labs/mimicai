@@ -43,10 +43,12 @@ export {
 } from './instrument-health'
 export {
   AttributedObservationSchema,
+  AttributionComparisonCountsSchema,
   AttributionConclusionSchema,
   AttributionCountsSchema,
   AttributionPlanSummarySchema,
   AttributionPrimaryUnitSchema,
+  AttributionProbeCountsSchema,
   AttributionResultSchema,
   AttributionSummarySchema,
   AttributionUnitSelectionSchema,
@@ -72,6 +74,7 @@ export {
   summarizeSamples,
 } from './statistics'
 export type {
+  AttributionComparisonCounts,
   AttributionConclusion,
   AttributionCounts,
   AttributionFormalCounts,
@@ -79,6 +82,7 @@ export type {
   AttributionPlanSummary,
   AttributionPolicy,
   AttributionPrimaryUnit,
+  AttributionProbeCounts,
   AttributionResult,
   AttributionUnitCounts,
   AttributionUnitSelection,

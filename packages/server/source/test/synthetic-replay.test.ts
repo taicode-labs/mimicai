@@ -10,7 +10,7 @@ interface TaskRunDetail {
   probeRequestCount: number
   formalRequestCount: number
   requests: Array<{
-    phase: 'probe' | 'warmup' | 'formal'
+    phase: 'probe' | 'formal'
     protocol: string | null
     path: string
     succeeded: boolean
@@ -175,7 +175,6 @@ describe('generic prompt synthetic replay', () => {
             executionConfiguration: {
               concurrency: 1,
               requestsPerStage: 2,
-              warmupRequests: 0,
             },
             measurementConfiguration: {
               expectedLatencyMilliseconds: 25,
@@ -234,7 +233,7 @@ describe('generic prompt synthetic replay', () => {
         expect(request.generationSpeed!).toBeLessThan(135)
         expect(request.totalDurationMilliseconds).toBeGreaterThan(0)
         expect(request.attribution).toMatchObject({
-          validity: 'invalid',
+          validity: 'valid',
         })
         expect(request.attribution?.gatewayLatencyMilliseconds).not.toBeNull()
         expect(request.details).toMatchObject({

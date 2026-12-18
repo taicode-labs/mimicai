@@ -32,7 +32,6 @@ const DEFAULT_EXECUTION_CONFIGURATION: ExperimentExecutionConfiguration = {
   concurrency: 1,
   turbo: false,
   requestsPerStage: 10,
-  warmupRequests: 0,
   timeoutMilliseconds: 120_000,
   connectionMode: 'shared-agent',
 }

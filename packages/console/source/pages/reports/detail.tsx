@@ -83,15 +83,24 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayEmptyLossLabel,
+  gatewayLatencyLossExplanation,
+  gatewayLossLabel,
+  gatewayPayloadLossLabel,
   measurementLabels,
+  turboStopReasonLabel,
   type MeasurementLabels,
 } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
 import { ReportRequestTable } from './widgets/report-request-table'
 import { ReportTrends } from './widgets/report-trends'
+import {
+  useReportFormalRequests,
+  type ReportFormalRequest,
+} from './widgets/use-report-formal-requests'
 
-import type { RunSample, RunSummary, TestRunDetail } from '@root/services/mimicai'
+import type { RunSummary, TestRunDetail } from '@root/services/mimicai'
 
 const POLL_INTERVAL_MILLISECONDS = 2_000
 const MIN_REFRESH_FEEDBACK_MILLISECONDS = 400
@@ -130,14 +139,7 @@ function downloadTextFile(filename: string, content: string, contentType: string
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function turboStopReasonLabel(reason: string | null): string {
-  if (reason === 'request_failure') return '出现失败请求'
-  if (reason === 'throughput_drop') return '吞吐速度下降'
-  if (reason === 'concurrency_limit') return '达到并发上限'
-  return '—'
-}
-
-function formalFailureGroups(requests: readonly RunSample[]): FailureGroup[] {
+function formalFailureGroups(requests: readonly ReportFormalRequest[]): FailureGroup[] {
   const counts = new Map<string, number>()
   for (const request of requests) {
     if (request.phase !== 'formal' || request.succeeded) continue
@@ -162,9 +164,9 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   const failureText = failureSummary(failures)
 
   if (isRunActive(detail.status)) {
-    let copy = '正在执行启动对照探测，首条结果写入后会自动更新。'
+    let copy = '正在准备测量，启动预检或首批请求结果写入后会自动更新。'
     if (detail.requestCount > 0 && summary.total === 0) {
-      copy = '启动对照探测与预热已经开始，正在等待第一批正式请求。'
+      copy = '正在建立测试基线并准备第一批正式请求。'
     } else if (summary.total > 0) {
       copy = `已收到 ${summary.total} 条正式请求，${summary.success} 条成功${
         summary.failed > 0 ? `，${summary.failed} 条失败` : ''
@@ -248,9 +250,9 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   const attributionReasons = summary.attribution.validityReasons
   if (summary.attribution.validity === 'invalid') {
     return {
-      title: '测量已完成，但损耗归因无效',
+      title: '测量已完成，部分损失结果不可用',
       summary: attributionReasons.length === 0
-        ? '正式请求已经写入，但缺少完整的三请求对照组。'
+        ? '正式请求已经写入，但缺少完整的批前对照：同批需要同时具备经目标网关空任务探测与 MimicAI 自测探测。'
         : attributionReasons.map((reason) => reason.message).join('；'),
       tone: 'danger',
       icon: TriangleAlertIcon,
@@ -258,8 +260,10 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   }
   if (summary.attribution.validity === 'degraded') {
     return {
-      title: '测量已完成，部分对照不完整',
-      summary: `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开详细指标可查看可信范围。`,
+      title: '测量已完成，结果精度下降',
+      summary: attributionReasons.length === 0
+        ? '部分样本未形成完整测算，已写入的样本仍会保留，展开详细指标可查看测量范围。'
+        : `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开详细指标可查看测量范围。`,
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
@@ -268,13 +272,13 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
   const evidence = [
     summary.attribution.gatewayLatency.p50Milliseconds === null
       ? null
-      : `延迟损失 P50 ${formatSignedMilliseconds(summary.attribution.gatewayLatency.p50Milliseconds)}`,
-    summary.attribution.generationSpeedLoss.average === null
+      : `${gatewayLossLabel(detail.environment.gatewayName)} P50 ${formatSignedMilliseconds(summary.attribution.gatewayLatency.p50Milliseconds)}`,
+    summary.attribution.generationSpeedLoss.p50 === null
       ? null
-      : `生成速度损失 ${formatSignedRatio(summary.attribution.generationSpeedLoss.average)}`,
-    summary.attribution.throughputSpeedLoss.average === null
+      : `生成速度损失 P50 ${formatSignedRatio(summary.attribution.generationSpeedLoss.p50)}`,
+    summary.attribution.throughputSpeedLoss.p50 === null
       ? null
-      : `吞吐速度损失 ${formatSignedRatio(summary.attribution.throughputSpeedLoss.average)}`,
+      : `吞吐速度损失 P50 ${formatSignedRatio(summary.attribution.throughputSpeedLoss.p50)}`,
   ].filter((item): item is string => item !== null)
 
   return {
@@ -364,7 +368,7 @@ function ReportHero(props: ReportHeroProps) {
   return (
     <SurfaceCard
       title="测试概览"
-      description={`${runTriggerLabel(detail.trigger)}触发 · 网关性能测量`}
+      description={`触发模式：${runTriggerLabel(detail.trigger)} · 网关性能测量`}
       actions={(
         <StatusText tone={statusTone(detail.status)}>
           {runStatusLabel(detail.status)}
@@ -412,7 +416,7 @@ function ReportHero(props: ReportHeroProps) {
           <span>
             {execution.turbo
               ? `Turbo 阶梯，起始 ${execution.concurrency} 并发`
-              : `${execution.concurrency} 并发`}
+              : `${execution.concurrency} 并发 · ${execution.requestsPerStage} 次请求`}
           </span>
         </span>
         {timeLabel === null ? null : (
@@ -432,10 +436,13 @@ interface KeyReadingsProps {
 
 function KeyReadings(props: KeyReadingsProps) {
   const { summary } = props.detail
+  const gatewayName = props.detail.environment.gatewayName
   const gatewayLatency = summary.attribution.gatewayLatency
   const generationSpeedLoss = summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = summary.attribution.throughputSpeedLoss
-  const speedLossAverage = generationSpeedLoss.average ?? throughputSpeedLoss.average
+  const generationSpeedP50 = generationSpeedLoss.p50
+  const throughputSpeedP50 = throughputSpeedLoss.p50
+  const speedLossP50 = generationSpeedP50 ?? throughputSpeedP50
   const gatewayLatencyHint = [
     gatewayLatency.averageMilliseconds === null
       ? null
@@ -444,33 +451,27 @@ function KeyReadings(props: KeyReadingsProps) {
       ? null
       : `P95 ${formatSignedMilliseconds(gatewayLatency.p95Milliseconds)}`,
   ].filter((item): item is string => item !== null).join(' · ')
-  const speedLossHint = speedLossAverage === null
+  const speedLossHint = generationSpeedP50 === null && throughputSpeedP50 === null
     ? '当前没有可用的速度损失样本'
-    : `生成 ${formatSignedRatio(generationSpeedLoss.average)} · 吞吐 ${formatSignedRatio(throughputSpeedLoss.average)}`
+    : [
+        ...(generationSpeedP50 === null ? [] : [`生成 ${formatSignedRatio(generationSpeedP50)}`]),
+        ...(throughputSpeedP50 === null ? [] : [`吞吐 ${formatSignedRatio(throughputSpeedP50)}`]),
+      ].join(' · ')
 
   return (
     <section aria-label="网关测量结论" className="min-w-0">
-      <StatGroup columns={3}>
+      <StatGroup columns={2}>
         <Stat
           icon={TimerIcon}
-          label="延迟损失 P50"
+          label={`${gatewayLossLabel(gatewayName)} P50`}
           value={displaySignedMilliseconds(gatewayLatency.p50Milliseconds)}
-          hint={gatewayLatencyHint || '同一对照组内并发扣除空任务探测'}
+          hint={gatewayLatencyHint || gatewayLatencyLossExplanation(gatewayName)}
         />
         <Stat
           icon={ZapIcon}
-          label="速度损失"
-          value={formatSignedRatio(speedLossAverage)}
+          label="速度损失 P50"
+          value={formatSignedRatio(speedLossP50)}
           hint={speedLossHint}
-        />
-        <Stat
-          icon={TriangleAlertIcon}
-          label="失败请求"
-          value={`${summary.failed} 条`}
-          hint={summary.total === 0
-            ? '暂无正式请求'
-            : `失败率 ${formatPercent(summary.errorRate)} · 共 ${summary.total} 条`}
-          tone={summary.failed > 0 ? 'warning' : 'default'}
         />
       </StatGroup>
     </section>
@@ -488,7 +489,7 @@ function TurboSection(props: TurboSectionProps) {
   return (
     <SurfaceCard
       title="Turbo 最大负载"
-      description="逐级增加并发，直到吞吐下降、出现失败请求或达到并发上限"
+      description="逐级增加并发，连续两级吞吐 P50 下降、出现失败请求或达到并发上限时停止"
       bodyClassName="p-0"
     >
       <div className="p-4">
@@ -501,7 +502,7 @@ function TurboSection(props: TurboSectionProps) {
           <Stat
             label="峰值吞吐"
             value={displayCompactSpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
-            hint="稳定级别中的最高平均吞吐速度"
+            hint="稳定级别中的最高吞吐速度 P50"
             icon={ZapIcon}
           />
           <Stat
@@ -520,7 +521,7 @@ function TurboSection(props: TurboSectionProps) {
           <TableRow>
             <TableHead scope="col">并发</TableHead>
             <TableHead scope="col" className="text-right">失败率</TableHead>
-            <TableHead scope="col" className="text-right">吞吐速度</TableHead>
+            <TableHead scope="col" className="text-right">吞吐 P50</TableHead>
             <TableHead scope="col" className="text-right">请求吞吐</TableHead>
             <TableHead scope="col" className="text-right">阶段</TableHead>
           </TableRow>
@@ -543,8 +544,11 @@ function TurboSection(props: TurboSectionProps) {
                   {stage.failed}/{stage.total}
                 </span>
               </TableCell>
-              <TableCell className="text-right font-mono tabular-nums">
-                {displaySpeed(stage.throughputSpeedAverage, labels.speedUnit)}
+              <TableCell
+                className="text-right font-mono tabular-nums"
+                title={`阶段平均 ${displaySpeed(stage.throughputSpeedAverage, labels.speedUnit)}`}
+              >
+                {displaySpeed(stage.throughputSpeedP50, labels.speedUnit)}
               </TableCell>
               <TableCell className="text-right font-mono tabular-nums">
                 {formatNumber(stage.requestsPerSecond, 2)} req/s
@@ -571,6 +575,7 @@ interface ReportAnalysisProps {
   readonly labels: MeasurementLabels
   readonly failures: readonly FailureGroup[]
   readonly protocolTitle: string
+  readonly requests: readonly ReportFormalRequest[]
 }
 
 function ReportAnalysis(props: ReportAnalysisProps) {
@@ -587,8 +592,9 @@ function ReportAnalysis(props: ReportAnalysisProps) {
       <KeyReadings detail={detail} />
 
       <ReportTrends
-        requests={detail.requests}
+        requests={props.requests}
         active={isRunActive(detail.status)}
+        gatewayName={detail.environment.gatewayName}
       />
 
       {detail.summary.turbo === null ? null : (
@@ -601,6 +607,7 @@ function ReportAnalysis(props: ReportAnalysisProps) {
 interface MetricRow {
   readonly label: string
   readonly value: ReactNode
+  readonly title?: string
 }
 
 interface MetricGroupProps {
@@ -617,6 +624,7 @@ function MetricGroup(props: MetricGroupProps) {
           <div
             key={row.label}
             className="flex items-baseline justify-between gap-3 border-b border-(--cf-line) py-1.5 last:border-0"
+            title={row.title}
           >
             <dt className="min-w-0 text-ui-xs text-muted-foreground">{row.label}</dt>
             <dd className="shrink-0 font-mono text-ui-xs font-medium tabular-nums text-foreground">
@@ -632,10 +640,11 @@ function MetricGroup(props: MetricGroupProps) {
 interface DetailedMetricsProps {
   readonly summary: RunSummary
   readonly labels: MeasurementLabels
+  readonly gatewayName: string
 }
 
 function DetailedMetrics(props: DetailedMetricsProps) {
-  const { summary, labels } = props
+  const { summary, labels, gatewayName } = props
   const { attribution } = summary
 
   return (
@@ -643,12 +652,28 @@ function DetailedMetrics(props: DetailedMetricsProps) {
       <MetricGroup
         title="延迟损失"
         rows={[
-          { label: '网关总损失平均', value: displaySignedMilliseconds(attribution.gatewayLatency.averageMilliseconds) },
-          { label: '网关总损失 P50', value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
-          { label: '网关总损失 P95', value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
-          { label: 'MimicAI 探测服务损失平均', value: displaySignedMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds) },
-          { label: '网关空任务损失平均', value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds) },
-          { label: '网关额外载荷损失平均', value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds) },
+          {
+            label: `${gatewayLossLabel(gatewayName)}平均`,
+            value: displaySignedMilliseconds(attribution.gatewayLatency.averageMilliseconds),
+            title: `${gatewayEmptyLossLabel(gatewayName)} + ${gatewayPayloadLossLabel(gatewayName)}，等价于正式请求延迟相对模拟基准与同批 MimicAI 自测探测的差额`,
+          },
+          { label: `${gatewayLossLabel(gatewayName)} P50`, value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
+          { label: `${gatewayLossLabel(gatewayName)} P95`, value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
+          {
+            label: 'MimicAI 探测服务损失平均',
+            value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
+            title: 'MimicAI 自测探测的总耗时，表示 MimicAI 自身直连网络与处理成本',
+          },
+          {
+            label: `${gatewayEmptyLossLabel(gatewayName)}平均`,
+            value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
+            title: '经目标网关空任务探测耗时 - MimicAI 自测探测耗时',
+          },
+          {
+            label: `${gatewayPayloadLossLabel(gatewayName)}平均`,
+            value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
+            title: '正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时',
+          },
           { label: '失败请求', value: summary.failed },
           {
             label: '失败率',
@@ -700,19 +725,22 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         ]}
       />
       <MetricGroup
-        title="对照探测与执行"
+        title="批前对照与执行"
         rows={[
           {
-            label: '完整对照组',
-            value: `${attribution.conclusion.primaryUnit?.counts.comparisonComplete ?? 0} / ${attribution.conclusion.primaryUnit?.counts.comparisonTotal ?? 0}`,
+            label: '完整批前对照（正式请求）',
+            value: `${attribution.comparisons.complete} / ${attribution.comparisons.total}`,
+            title: '具备同批经目标网关空任务探测与 MimicAI 自测探测，并形成损失测算的正式请求数 / 正式请求总数',
           },
           {
-            label: '网关空任务探测',
-            value: `${attribution.conclusion.primaryUnit?.counts.gatewayProbeSuccessful ?? 0} / ${attribution.conclusion.primaryUnit?.counts.gatewayProbeTotal ?? 0}`,
+            label: '经目标网关批前探测',
+            value: `${attribution.probes.gatewaySuccessful} / ${attribution.probes.gatewayTotal}`,
+            title: '参与正式请求损失测算的经目标网关空任务探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
           },
           {
-            label: '直连 MimicAI 探测',
-            value: `${attribution.conclusion.primaryUnit?.counts.mimicaiProbeSuccessful ?? 0} / ${attribution.conclusion.primaryUnit?.counts.mimicaiProbeTotal ?? 0}`,
+            label: 'MimicAI 自测探测',
+            value: `${attribution.probes.mimicaiSuccessful} / ${attribution.probes.mimicaiTotal}`,
+            title: '参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
           },
           { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
           {
@@ -789,10 +817,11 @@ function RunConfiguration(props: RunConfigurationProps) {
             ? `Turbo 阶梯，起始 ${execution.concurrency}`
             : `${execution.concurrency} 并发`}
         </ConfigItem>
-        <ConfigItem label="每级请求数">{execution.requestsPerStage}</ConfigItem>
-        <ConfigItem label="预热请求">{execution.warmupRequests}</ConfigItem>
-        <ConfigItem label="启动对照探测组">{measurement.startupComparisonGroupCount}</ConfigItem>
-        <ConfigItem label="正式请求对照">每请求固定并发发送三请求组</ConfigItem>
+        <ConfigItem label={execution.turbo ? '每级请求数' : '请求总数'}>
+          {execution.requestsPerStage}
+        </ConfigItem>
+        <ConfigItem label="启动预检组">{measurement.startupComparisonGroupCount}</ConfigItem>
+        <ConfigItem label="批前双探测">经目标网关空任务 + MimicAI 自测探测</ConfigItem>
         <ConfigItem label="模拟基准延迟">
           {formatMs(measurement.expectedLatencyMilliseconds)}
           {' ± '}
@@ -985,11 +1014,12 @@ function SupplementalData(props: SupplementalDataProps) {
     <>
       <CollapsibleSurface
         title="详细指标"
-        description="延迟损失、速度损失、对照完整性与执行信息"
+        description="测量状态、延迟损失、速度损失、批前对照与执行信息"
       >
         <DetailedMetrics
           summary={props.detail.summary}
           labels={props.labels}
+          gatewayName={props.detail.environment.gatewayName}
         />
       </CollapsibleSurface>
       <CollapsibleSurface
@@ -1143,7 +1173,14 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
     ?? (detail === null
       ? '—'
       : detail.experimentSpecification.gatewayEndpoint.protocol)
-  const failures = detail === null ? [] : formalFailureGroups(detail.requests)
+  const formalRequests = useReportFormalRequests({
+    enabled: detail !== null,
+    formalTotal: detail?.summary.total ?? 0,
+    preview: detail?.requests ?? [],
+    refreshVersion: dataVersion,
+    runId,
+  })
+  const failures = detail === null ? [] : formalFailureGroups(formalRequests)
 
   return (
     <ManageContent
@@ -1241,6 +1278,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             labels={labels}
             failures={failures}
             protocolTitle={protocolTitle}
+            requests={formalRequests}
           />
 
           <ReportRequestTable
@@ -1250,6 +1288,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             labels={labels}
             protocolTitle={protocolTitle}
             protocolIconKey={selectedProtocol?.iconKey}
+            gatewayName={detail.environment.gatewayName}
             showConcurrency={detail.summary.turbo !== null}
             concurrencyOptions={[...new Set(
               detail.summary.turbo?.stages.map((stage) => stage.concurrency) ?? [],
