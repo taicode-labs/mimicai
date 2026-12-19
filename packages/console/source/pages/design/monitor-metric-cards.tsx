@@ -404,11 +404,284 @@ function AccentTopMetric(props: MetricProps) {
   )
 }
 
+function CenteredMetric(props: MetricProps) {
+  const Icon = props.metric.icon
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div className="px-4 py-3 text-center">
+        <span className="inline-grid size-7 place-items-center rounded-full" style={accentStyle(props.metric)}>
+          <Icon className="size-3.5" />
+        </span>
+        <div className="mt-1.5 flex items-center justify-center gap-1.5">
+          <span className="truncate text-ui-xs font-medium text-foreground">{props.metric.label}</span>
+          <span className="font-mono text-ui-2xs text-muted-foreground">P50</span>
+        </div>
+        <div className="mt-1.5 font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+          {props.metric.value}
+        </div>
+      </div>
+      <MetricDetails
+        metric={props.metric}
+        className="divide-x divide-(--cf-line) border-t border-(--cf-line) bg-(--cf-surface-recessed)/35 [&>div]:px-3 [&>div]:py-2 [&>div]:text-center"
+      />
+    </SurfaceCard>
+  )
+}
+
+function LabelRailMetric(props: MetricProps) {
+  const Icon = props.metric.icon
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div className="grid min-w-0 grid-cols-[138px_minmax(0,1fr)]">
+        <div
+          className="flex min-w-0 flex-col justify-between border-r border-(--cf-line) px-3 py-3"
+          style={{ backgroundColor: `color-mix(in srgb, ${props.metric.accent} 7%, var(--cf-surface))` }}
+        >
+          <span className="grid size-7 place-items-center rounded-(--radius-ui-md)" style={accentStyle(props.metric)}>
+            <Icon className="size-3.5" />
+          </span>
+          <div className="mt-3 text-ui-xs font-medium leading-4 text-foreground">
+            {props.metric.label}
+          </div>
+          <span className="mt-1.5 font-mono text-ui-2xs text-muted-foreground">P50</span>
+        </div>
+        <div className="min-w-0 px-4 py-3">
+          <div className="font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+            {props.metric.value}
+          </div>
+          <MetricDetails
+            metric={props.metric}
+            columnsClassName={props.metric.details.length === 3
+              ? 'grid-cols-[minmax(54px,0.65fr)_minmax(112px,1.35fr)_minmax(62px,0.8fr)]'
+              : 'grid-cols-2'}
+            className="mt-3 gap-3 [&>div+div]:border-l [&>div+div]:border-(--cf-line) [&>div+div]:pl-3"
+          />
+        </div>
+      </div>
+    </SurfaceCard>
+  )
+}
+
+function PillValueMetric(props: MetricProps) {
+  return (
+    <SurfaceCard bare className="px-4 py-3">
+      <MetricLabel metric={props.metric} />
+      <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <span
+          className="inline-flex items-baseline gap-1.5 rounded-full border px-3 py-1"
+          style={{
+            ...accentStyle(props.metric),
+            borderColor: `color-mix(in srgb, ${props.metric.accent} 28%, var(--cf-line))`,
+          }}
+        >
+          <span className="font-mono text-ui-lg font-semibold tabular-nums">
+            {props.metric.value}
+          </span>
+          <span className="font-mono text-ui-2xs opacity-70">P50</span>
+        </span>
+        <MetricDetails
+          metric={props.metric}
+          columnsClassName={props.metric.details.length === 3
+            ? 'grid-cols-[minmax(54px,0.65fr)_minmax(126px,1.4fr)_minmax(68px,0.8fr)]'
+            : 'grid-cols-2'}
+          className="min-w-0 flex-1 gap-3 [&>div+div]:border-l [&>div+div]:border-(--cf-line) [&>div+div]:pl-3"
+        />
+      </div>
+    </SurfaceCard>
+  )
+}
+
+function DualDetailMetric(props: MetricProps) {
+  return (
+    <div className="min-w-0 px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <MetricLabel metric={props.metric} />
+      </div>
+      <div className="mt-2.5 font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+        {props.metric.value}
+      </div>
+      <MetricDetails
+        metric={props.metric}
+        columnsClassName={props.metric.details.length === 3
+          ? 'grid-cols-[minmax(52px,0.65fr)_minmax(116px,1.35fr)_minmax(64px,0.8fr)]'
+          : 'grid-cols-2'}
+        className={`mt-3 gap-3 border-t border-(--cf-line) pt-2 [&>div+div]:border-l [&>div+div]:border-(--cf-line) [&>div+div]:pl-3`}
+      />
+    </div>
+  )
+}
+
+function MetricMatrixRow(props: MetricProps) {
+  const Icon = props.metric.icon
+  const details = props.metric.details
+  const middle = props.metric.key === 'latency'
+    ? [
+        `${details[0]?.label} ${details[0]?.value}`,
+        `${details[1]?.label} ${details[1]?.value}`,
+      ].join(' · ')
+    : `${details[0]?.label} ${details[0]?.value}`
+  const tail = props.metric.key === 'latency'
+    ? `${details[2]?.label} ${details[2]?.value}`
+    : `${details[1]?.label} ${details[1]?.value}`
+
+  return (
+    <div className="grid min-w-[760px] grid-cols-[minmax(180px,0.9fr)_120px_minmax(260px,1.4fr)_150px] items-center divide-x divide-(--cf-line) px-3 py-3">
+      <div className="flex min-w-0 items-center gap-2 pr-3">
+        <span className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm)" style={accentStyle(props.metric)}>
+          <Icon className="size-3.5" />
+        </span>
+        <span className="min-w-0 truncate text-ui-xs font-medium text-foreground">{props.metric.label}</span>
+      </div>
+      <div className="px-3 font-mono text-ui-md font-semibold text-foreground tabular-nums">
+        {props.metric.value}
+      </div>
+      <div className="truncate px-3 font-mono text-ui-2xs text-muted-foreground" title={middle}>
+        {middle}
+      </div>
+      <div className="truncate pl-3 font-mono text-ui-2xs font-medium text-foreground tabular-nums" title={tail}>
+        {tail}
+      </div>
+    </div>
+  )
+}
+
+function RightValueMetric(props: MetricProps) {
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1.35fr)_minmax(156px,0.65fr)]">
+        <div className="min-w-0 px-4 py-3">
+          <MetricLabel metric={props.metric} />
+          <MetricDetails
+            metric={props.metric}
+            columnsClassName={props.metric.details.length === 3
+              ? 'grid-cols-[minmax(54px,0.65fr)_minmax(116px,1.35fr)_minmax(66px,0.8fr)]'
+              : 'grid-cols-2'}
+            className="mt-3 gap-3 [&>div+div]:border-l [&>div+div]:border-(--cf-line) [&>div+div]:pl-3"
+          />
+        </div>
+        <div
+          className="flex min-w-0 flex-col items-end justify-center border-l border-(--cf-line) px-4 py-3 text-right"
+          style={{ backgroundColor: `color-mix(in srgb, ${props.metric.accent} 7%, var(--cf-surface))` }}
+        >
+          <span className="font-mono text-ui-2xs text-muted-foreground">当前 P50</span>
+          <span className="mt-1 font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+            {props.metric.value}
+          </span>
+        </div>
+      </div>
+    </SurfaceCard>
+  )
+}
+
+function HeaderValueMetric(props: MetricProps) {
+  const Icon = props.metric.icon
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div
+        className="flex min-w-0 items-center gap-3 border-b border-(--cf-line) px-4 py-3"
+        style={{ backgroundColor: `color-mix(in srgb, ${props.metric.accent} 7%, var(--cf-surface-elevated))` }}
+      >
+        <span className="grid size-8 shrink-0 place-items-center rounded-(--radius-ui-md)" style={accentStyle(props.metric)}>
+          <Icon className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-ui-xs font-semibold text-foreground">
+          {props.metric.label}
+        </span>
+        <div className="shrink-0 text-right">
+          <div className="font-mono text-ui-2xs text-muted-foreground">P50</div>
+          <div className="font-mono text-ui-lg font-semibold leading-6 text-foreground tabular-nums">
+            {props.metric.value}
+          </div>
+        </div>
+      </div>
+      <MetricDetails
+        metric={props.metric}
+        columnsClassName={props.metric.details.length === 3
+          ? 'grid-cols-[minmax(62px,0.7fr)_minmax(142px,1.5fr)_minmax(78px,0.8fr)]'
+          : 'grid-cols-2'}
+        className="gap-4 px-4 py-3 [&>div+div]:border-l [&>div+div]:border-(--cf-line) [&>div+div]:pl-4"
+      />
+    </SurfaceCard>
+  )
+}
+
+function BorderlessMetricRow(props: MetricProps) {
+  const Icon = props.metric.icon
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(190px,0.8fr)_120px_minmax(360px,1.4fr)] items-center gap-4 border-b border-(--cf-line) py-3 last:border-b-0">
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm)" style={accentStyle(props.metric)}>
+          <Icon className="size-3.5" />
+        </span>
+        <span className="min-w-0 truncate text-ui-xs font-medium text-foreground">{props.metric.label}</span>
+        <span className="font-mono text-ui-2xs text-muted-foreground">P50</span>
+      </span>
+      <span className="font-mono text-ui-lg font-semibold text-foreground tabular-nums">
+        {props.metric.value}
+      </span>
+      <MetricDetails
+        metric={props.metric}
+        className="gap-3 border-l border-(--cf-line) pl-4"
+      />
+    </div>
+  )
+}
+
+function FooterBandMetric(props: MetricProps) {
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <MetricLabel metric={props.metric} />
+        <span className="shrink-0 font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+          {props.metric.value}
+        </span>
+      </div>
+      <MetricDetails
+        metric={props.metric}
+        columnsClassName={props.metric.details.length === 3
+          ? 'grid-cols-[minmax(60px,0.72fr)_minmax(136px,1.45fr)_minmax(72px,0.8fr)]'
+          : 'grid-cols-2'}
+        className="divide-x divide-(--cf-line) border-t border-(--cf-line) bg-(--cf-surface-recessed)/45 [&>div]:px-4 [&>div]:py-2"
+      />
+    </SurfaceCard>
+  )
+}
+
+function RightDetailMetric(props: MetricProps) {
+  return (
+    <SurfaceCard bare className="overflow-hidden">
+      <div className="px-4 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <MetricLabel metric={props.metric} />
+        </div>
+        <div className="mt-2.5 grid min-w-0 grid-cols-[auto_minmax(190px,1fr)] items-end gap-5">
+          <div className="font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+            {props.metric.value}
+          </div>
+          <dl className="min-w-0">
+            {props.metric.details.map((detail) => (
+              <div
+                key={detail.label}
+                className="flex min-w-0 items-center justify-between gap-3 border-b border-(--cf-line) py-1 first:pt-0 last:border-b-0 last:pb-0"
+              >
+                <dt className="shrink-0 text-ui-2xs text-muted-foreground">{detail.label}</dt>
+                <dd className="truncate font-mono text-ui-2xs font-medium text-foreground tabular-nums" title={detail.value}>
+                  {detail.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </SurfaceCard>
+  )
+}
+
 export function MonitorMetricCardsPage() {
   return (
     <ManageContent
       title="监控指标卡片方案候选"
-      description="10 套实时监控详情指标卡布局。使用同一组延迟与速度示例数值，比较信息层级、密度与扫视效率。"
+      description="20 套实时监控详情指标卡布局（A–T）。使用同一组延迟与速度示例数值，比较信息层级、密度与扫视效率。"
     >
       <div className="space-y-8">
         <Candidate
@@ -510,6 +783,116 @@ export function MonitorMetricCardsPage() {
         >
           <div className="grid gap-3 lg:grid-cols-2">
             {METRICS.map((metric) => <AccentTopMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="K"
+          title="居中读数"
+          description="图标、标签和主值居中排列，底部用对称三栏承载次要口径，视觉更稳定。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <CenteredMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="L"
+          title="标识侧栏"
+          description="左侧固定为指标身份栏，右侧集中展示 P50 与补充统计，分区清楚但不强调主次底色。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <LabelRailMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="M"
+          title="胶囊主值"
+          description="P50 放进指标色淡底胶囊，其余数字保持简洁文字，适合轻松一些的监控页面。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <PillValueMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="N"
+          title="双栏明细"
+          description="一个白色容器分成左右两栏，每栏都按“标签、主值、明细”纵向展开，结构最规整。"
+        >
+          <SurfaceCard bare className="overflow-hidden">
+            <div className="grid divide-x divide-(--cf-line) lg:grid-cols-2">
+              {METRICS.map((metric) => <DualDetailMetric key={metric.key} metric={metric} />)}
+            </div>
+          </SurfaceCard>
+        </Candidate>
+
+        <Candidate
+          code="O"
+          title="指标矩阵"
+          description="把两项指标改成两行数据矩阵，P50、补充统计和尾部指标各占一列，最适合横向比较。"
+        >
+          <SurfaceCard bare className="overflow-x-auto">
+            <div className="grid min-w-[760px] grid-cols-[minmax(180px,0.9fr)_120px_minmax(260px,1.4fr)_150px] border-b border-(--cf-line) bg-(--cf-surface-elevated) px-3 py-2 text-ui-2xs font-medium text-muted-foreground">
+              <span>指标</span>
+              <span className="pl-3">主值 P50</span>
+              <span className="pl-3">补充统计</span>
+              <span className="pl-3">尾部 / 细分</span>
+            </div>
+            <div className="divide-y divide-(--cf-line)">
+              {METRICS.map((metric) => <MetricMatrixRow key={metric.key} metric={metric} />)}
+            </div>
+          </SurfaceCard>
+        </Candidate>
+
+        <Candidate
+          code="P"
+          title="右侧主值块"
+          description="补充口径留在左侧，P50 放在右侧指标色淡底区域，阅读终点自然落到主数字。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <RightValueMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="Q"
+          title="色带标题值"
+          description="把指标名和 P50 一起放进浅色标题带，底部只承载明细，层级明确且高度紧凑。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <HeaderValueMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="R"
+          title="无壳清单"
+          description="取消卡片外壳，用两条横向数据行直接展示指标，页面最轻，适合追求信息的界面。"
+        >
+          <div className="-mt-3 divide-y divide-(--cf-line) border-t border-(--cf-line)">
+            {METRICS.map((metric) => <BorderlessMetricRow key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="S"
+          title="底部口径带"
+          description="标签与主值同处顶部一行，次要统计集中在底部浅灰带，信息分区和高度都很均衡。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <FooterBandMetric key={metric.key} metric={metric} />)}
+          </div>
+        </Candidate>
+
+        <Candidate
+          code="T"
+          title="右对齐明细"
+          description="主值留在左侧，次要口径改为右对齐纵向明细行，适合数值长短差异大的指标。"
+        >
+          <div className="grid gap-3 lg:grid-cols-2">
+            {METRICS.map((metric) => <RightDetailMetric key={metric.key} metric={metric} />)}
           </div>
         </Candidate>
       </div>
