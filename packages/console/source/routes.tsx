@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import {
+  AvailabilityColorsPage,
   DatasetsPage,
   GatewaysPage,
   MonitorDetailPage,
@@ -121,6 +122,11 @@ export const routes = [
         title: '时延预设',
         search: timingPresetsListSearch,
         component: TimingPresetsPage,
+      }),
+      defineRoute({
+        path: 'design/availability-colors',
+        title: '可用性柱状图配色候选',
+        component: AvailabilityColorsPage,
       }),
       defineRoute({
         path: 'design/monitor-stat-controls',

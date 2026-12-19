@@ -9,5 +9,6 @@ export const ReportsPage = lazy(() => import('@root/pages/reports').then((module
 export const ReportDetailPage = lazy(() => import('@root/pages/reports/detail').then((module) => ({ default: module.ReportDetailPage })))
 export const DatasetsPage = lazy(() => import('@root/pages/datasets').then((module) => ({ default: module.DatasetsPage })))
 export const TimingPresetsPage = lazy(() => import('@root/pages/timing-presets').then((module) => ({ default: module.TimingPresetsPage })))
+export const AvailabilityColorsPage = lazy(() => import('@root/pages/design/availability-colors').then((module) => ({ default: module.AvailabilityColorsPage })))
 export const MonitorStatControlsPage = lazy(() => import('@root/pages/design/monitor-stat-controls').then((module) => ({ default: module.MonitorStatControlsPage })))
 export const MonitorOverviewCardsPage = lazy(() => import('@root/pages/design/monitor-overview-cards').then((module) => ({ default: module.MonitorOverviewCardsPage })))

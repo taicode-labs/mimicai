@@ -39,7 +39,6 @@ import {
   availabilityRateOf,
   formatRelativeTime,
   formatTrendTime,
-  type AvailabilityLevel,
   type OverviewMonitorTrend,
 } from './monitor-overview-data'
 
@@ -62,6 +61,17 @@ interface SparkProps {
   readonly points: readonly TrendBucket[]
   readonly height: number
   readonly className?: string
+}
+
+export interface AvailabilityChartColors {
+  readonly success: string
+  readonly warning: string
+  readonly danger: string
+  readonly empty: string
+}
+
+export interface AvailabilitySparkProps extends SparkProps {
+  readonly colors?: AvailabilityChartColors
 }
 
 interface SpeedSparkProps extends SparkProps {
@@ -107,7 +117,7 @@ const AVAILABILITY_MINI_CONFIG = {
   },
 } as const satisfies ChartConfig
 
-const AVAILABILITY_COLORS: Record<AvailabilityLevel, string> = {
+const AVAILABILITY_COLORS: AvailabilityChartColors = {
   success: 'var(--success)',
   warning: 'var(--warning)',
   danger: 'var(--danger)',
@@ -215,7 +225,7 @@ function tooltipContent() {
   )
 }
 
-function AvailabilitySpark(props: SparkProps) {
+export function AvailabilitySpark(props: AvailabilitySparkProps) {
   const data = props.points.map((point) => {
     const availability = {
       total: point.availabilityTotal,
@@ -233,6 +243,7 @@ function AvailabilitySpark(props: SparkProps) {
   if (!data.some((point) => point.availabilityPercent !== null)) {
     return <MiniPlaceholder height={props.height} label="暂无可用性曲线" />
   }
+  const colors = props.colors ?? AVAILABILITY_COLORS
 
   return (
     <MiniChartFrame
@@ -274,7 +285,7 @@ function AvailabilitySpark(props: SparkProps) {
             {data.map((point) => (
               <Cell
                 key={point.startTime}
-                fill={AVAILABILITY_COLORS[point.level]}
+                fill={colors[point.level]}
                 fillOpacity={0.9}
               />
             ))}
