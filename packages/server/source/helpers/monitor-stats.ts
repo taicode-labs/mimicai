@@ -93,10 +93,17 @@ export interface MonitorBucketMetrics {
   attribution: AttributionSummary
 }
 
-const HOUR_MILLISECONDS = 3_600_000
+const MINUTE_MILLISECONDS = 60_000
+const HOUR_MILLISECONDS = 60 * MINUTE_MILLISECONDS
 const DAY_MILLISECONDS = 86_400_000
+const TARGET_BUCKET_COUNT = 96
+const MAX_BUCKET_COUNT = 120
 const BUCKET_SIZES = [
+  5 * MINUTE_MILLISECONDS,
+  15 * MINUTE_MILLISECONDS,
+  30 * MINUTE_MILLISECONDS,
   HOUR_MILLISECONDS,
+  2 * HOUR_MILLISECONDS,
   3 * HOUR_MILLISECONDS,
   6 * HOUR_MILLISECONDS,
   12 * HOUR_MILLISECONDS,
@@ -194,7 +201,10 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
 }
 
 export function monitorBucketSizeMilliseconds(windowMilliseconds: number): number {
-  const targetSize = Math.max(HOUR_MILLISECONDS, windowMilliseconds / 48)
+  const targetSize = Math.max(
+    BUCKET_SIZES[0],
+    windowMilliseconds / TARGET_BUCKET_COUNT,
+  )
   return BUCKET_SIZES.find((size) => size >= targetSize) ?? BUCKET_SIZES[BUCKET_SIZES.length - 1]
 }
 
@@ -202,15 +212,27 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
   const windowMilliseconds = Math.max(1, windowEnd.getTime() - windowStart.getTime())
   const bucketMilliseconds = monitorBucketSizeMilliseconds(windowMilliseconds)
   let cursor = Math.floor(windowStart.getTime() / bucketMilliseconds) * bucketMilliseconds
-  const buckets: MonitorBucketMetrics[] = []
+  const bucketCount = Math.min(
+    MAX_BUCKET_COUNT,
+    Math.ceil((windowEnd.getTime() - cursor) / bucketMilliseconds),
+  )
+  const rowsByBucket: MonitorSampleMetricRow[][] = Array.from(
+    { length: bucketCount },
+    () => [],
+  )
 
-  while (cursor < windowEnd.getTime() && buckets.length < 60) {
+  for (const row of rows) {
+    const time = row.startedTime.getTime()
+    const index = Math.floor((time - cursor) / bucketMilliseconds)
+    if (index < 0 || index >= bucketCount || time >= windowEnd.getTime()) continue
+    rowsByBucket[index]?.push(row)
+  }
+
+  const buckets: MonitorBucketMetrics[] = []
+  for (let index = 0; index < bucketCount; index += 1) {
     const bucketStart = cursor
     const bucketEnd = Math.min(cursor + bucketMilliseconds, windowEnd.getTime())
-    const bucketRows = rows.filter((row) => {
-      const time = row.startedTime.getTime()
-      return time >= bucketStart && time < bucketEnd
-    })
+    const bucketRows = rowsByBucket[index] ?? []
     const summary = summarizeMonitorSamples(bucketRows)
     buckets.push({
       startTime: new Date(bucketStart).toISOString(),
