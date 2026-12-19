@@ -17,36 +17,25 @@ import {
   executionRequestIdentity,
 } from '@modules/execution'
 import type { ExperimentSpecificationService } from '@modules/experiment'
-import {
-  experimentSpecificationService,
-  experimentSpecificationViewInclude,
-  experimentSpecificationViewOf,
-} from '@modules/experiment'
+import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
 import {
-  type AttributedObservation,
   AttributionConclusionSchema,
   createSystemMonotonicClock,
   type ObservationAnalysis,
   STARTUP_COMPARISON_GROUP_CONCURRENCY,
-  storedGatewayAvailabilityOf,
 } from '@modules/measurement'
 import {
   buildMonitorBuckets,
-  type MonitorSampleMetricRow,
   type MonitorSamplePhase,
   summarizeMonitorSamples,
 } from '@modules/monitor/stats'
 import type { ObservationPipeline } from '@modules/observation'
-import type { ObservationDetailsRow } from '@modules/observation'
 import {
-  observationAnalysisRow,
-  observationApiDetails,
   observationDetailsInclude,
-  probePurposeOf,
   refreshMonitorAnalysis,
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
@@ -57,12 +46,18 @@ import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
+import {
+  type MetricRow,
+  monitorInclude,
+  monitorListInclude,
+  type MonitorListRow,
+  type MonitorRow,
+} from './model'
 import type {
   CreateMonitorBody,
   MonitorCoverage,
   MonitorDetail,
   MonitorListItem,
-  MonitorSampleView,
   MonitorTrendBucket,
   MonitorView,
   UpdateMonitorBody,
@@ -72,6 +67,20 @@ import {
   MonitorTrendBucketSchema,
   MonitorWindowSummarySchema,
 } from './schema'
+import {
+  errorCode,
+  expectedScheduledSlots,
+  GAP_REASON,
+  nextGridTime,
+  type NextSchedule,
+  recordMonitorGap,
+  sampleErrorCode,
+} from './time'
+import {
+  metricRowOf,
+  toSampleView,
+  toView,
+} from './view'
 
 export type MonitorService = ReturnType<typeof createMonitorService>
 
@@ -80,14 +89,6 @@ const MONITOR_RETENTION_DAYS = 90
 const SAMPLE_PREVIEW_LIMIT = 20
 const MONITOR_MAX_CONCURRENT_SAMPLES = 8
 
-const GAP_REASON = {
-  serviceRestart: 'service_restart',
-  scheduleReconciled: 'schedule_reconciled',
-  targetUnavailable: 'target_unavailable',
-  samplingError: 'sampling_error',
-  samplingOverrun: 'sampling_overrun',
-} as const
-
 const MONITOR_EXECUTION_CONFIGURATION = {
   concurrency: 1,
   turbo: false,
@@ -95,230 +96,7 @@ const MONITOR_EXECUTION_CONFIGURATION = {
   connectionMode: 'shared-agent',
 } as const
 
-const monitorInclude = {
-  experimentSpecification: {
-    include: experimentSpecificationViewInclude,
-  },
-} as const
-
-const monitorListInclude = {
-  ...monitorInclude,
-  listProjection: true,
-} as const
-
-type MonitorRow = Prisma.MonitorGetPayload<{ include: typeof monitorInclude }>
-type MonitorListRow = Prisma.MonitorGetPayload<{ include: typeof monitorListInclude }>
-type MetricRow = MonitorSampleMetricRow & { readonly observation: ObservationDetailsRow }
-type MonitorGapClient = Pick<Database, 'monitorGap'>
-
-interface ScheduleIntervalFact {
-  readonly startTime: Date
-  readonly endTime: Date | null
-  readonly intervalMilliseconds: number
-}
-
-interface NextSchedule {
-  readonly currentCursor: Date
-  readonly intervalMilliseconds: number
-  readonly nextSampleTime: Date | null
-}
-
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
-
-function errorCode(error: unknown): string {
-  if (UserError.is(error)) return error.type
-  return 'MONITOR_TARGET_UNAVAILABLE'
-}
-
-function sampleErrorCode(error: unknown): string {
-  if (UserError.is(error)) return error.type
-  return 'MONITOR_SAMPLE_FAILED'
-}
-
-function nextGridTime(previous: Date, now: Date, intervalMilliseconds: number): Date {
-  const previousMilliseconds = previous.getTime()
-  const nowMilliseconds = now.getTime()
-  if (nowMilliseconds < previousMilliseconds + intervalMilliseconds) return new Date(previousMilliseconds + intervalMilliseconds)
-  const skipped = Math.floor((nowMilliseconds - previousMilliseconds) / intervalMilliseconds) + 1
-  return new Date(previousMilliseconds + skipped * intervalMilliseconds)
-}
-
-function expectedScheduledSlots(intervals: readonly ScheduleIntervalFact[], windowStart: Date, windowEnd: Date): number {
-  const windowStartMilliseconds = windowStart.getTime()
-  const windowEndExclusiveMilliseconds = windowEnd.getTime() + 1
-  let total = 0
-
-  for (const interval of intervals) {
-    if (interval.intervalMilliseconds <= 0) continue
-    const intervalStart = interval.startTime.getTime()
-    const activeStart = Math.max(windowStartMilliseconds, intervalStart)
-    const upperExclusive = interval.endTime === null
-      ? windowEndExclusiveMilliseconds
-      : Math.min(windowEndExclusiveMilliseconds, interval.endTime.getTime())
-    if (upperExclusive <= activeStart) continue
-
-    const firstIndex = Math.max(
-      0,
-      Math.ceil((activeStart - intervalStart) / interval.intervalMilliseconds),
-    )
-    const firstSlot = intervalStart + firstIndex * interval.intervalMilliseconds
-    if (firstSlot >= upperExclusive) continue
-    total += Math.floor((upperExclusive - 1 - firstSlot) / interval.intervalMilliseconds) + 1
-  }
-
-  return total
-}
-
-async function recordMonitorGap(client: MonitorGapClient, monitorId: string, startTime: Date, endTime: Date, reason: string, code: string | null = null): Promise<void> {
-  if (endTime.getTime() <= startTime.getTime()) return
-  const overlapping = await client.monitorGap.findMany({
-    where: {
-      monitorId,
-      reason,
-      errorCode: code,
-      startTime: { lte: endTime },
-      endTime: { gte: startTime },
-    },
-    orderBy: { startTime: 'asc' },
-  })
-  if (overlapping.length === 0) {
-    await client.monitorGap.create({
-      data: {
-        monitorId,
-        startTime,
-        endTime,
-        reason,
-        errorCode: code,
-      },
-    })
-    return
-  }
-
-  const first = overlapping[0]
-  if (first === undefined) return
-  const mergedStart = new Date(Math.min(
-    startTime.getTime(),
-    ...overlapping.map((row) => row.startTime.getTime()),
-  ))
-  const mergedEnd = new Date(Math.max(
-    endTime.getTime(),
-    ...overlapping.map((row) => row.endTime.getTime()),
-  ))
-  await client.monitorGap.update({
-    where: { id: first.id },
-    data: { startTime: mergedStart, endTime: mergedEnd },
-  })
-  const duplicateIds = overlapping.slice(1).map((row) => row.id)
-  if (duplicateIds.length > 0) {
-    await client.monitorGap.deleteMany({
-      where: { id: { in: duplicateIds } },
-    })
-  }
-}
-
-function toView(row: MonitorRow): MonitorView {
-  return {
-    id: row.id,
-    name: row.name,
-    builtIn: row.builtIn,
-    description: row.description,
-    intervalMilliseconds: row.intervalMilliseconds,
-    windowDays: row.windowDays,
-    enabled: row.enabled,
-    nextSampleTime: row.nextSampleTime?.toISOString() ?? null,
-    lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
-    lastStatus: row.lastStatus,
-    lastErrorCode: row.lastErrorCode,
-    experimentSpecification: experimentSpecificationViewOf(row.experimentSpecification),
-    createdTime: row.createdTime.toISOString(),
-    updatedTime: row.updatedTime.toISOString(),
-  }
-}
-
-function toSampleView(row: ObservationDetailsRow, attribution: AttributedObservation | null): MonitorSampleView {
-  if (row.monitorId === null) {
-    throw new Error('Monitor observation is missing monitorId')
-  }
-  return {
-    id: row.id,
-    monitorId: row.monitorId,
-    phase: monitorSamplePhaseOf(row.phase),
-    stage: row.stage,
-    trigger: row.trigger,
-    sequence: row.sequence,
-    scheduledTime: (row.scheduledTime ?? row.startedTime).toISOString(),
-    startedTime: row.startedTime.toISOString(),
-    finishedTime: row.finishedTime.toISOString(),
-    method: row.method,
-    path: row.path,
-    protocol: row.protocol as MonitorSampleView['protocol'],
-    model: row.model,
-    streaming: row.streaming,
-    comparisonGroupId: row.comparisonGroupId,
-    probeEndpoint: row.probeEndpoint === 'TargetGateway'
-      ? 'gateway'
-      : row.probeEndpoint === 'MimicaiService'
-        ? 'mimicai'
-        : null,
-    probePurpose: probePurposeOf(row),
-    requestBytes: row.requestBytes,
-    responseBytes: row.responseBytes,
-    statusCode: row.statusCode,
-    succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
-    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
-    inputUnits: row.usage?.inputUnits ?? null,
-    outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
-    errorCode: row.errorCode,
-    attribution: row.phase === 'Probe' ? null : attribution,
-    details: observationApiDetails(row),
-  }
-}
-
-function monitorSamplePhaseOf(phase: ObservationDetailsRow['phase']): MonitorSamplePhase {
-  if (phase === 'Probe') return 'probe'
-  if (phase === 'Monitor') return 'monitor'
-  throw new Error(`Monitor observation cannot have ${phase} phase`)
-}
-
-function metricRowOf(row: ObservationDetailsRow): MetricRow {
-  const analysis = observationAnalysisRow(row)
-  return {
-    id: row.id,
-    phase: monitorSamplePhaseOf(row.phase),
-    comparisonGroupId: analysis?.comparisonGroupId ?? row.comparisonGroupId,
-    probeEndpoint: analysis?.probeEndpoint ?? (
-      row.probeEndpoint === 'TargetGateway'
-        ? 'gateway'
-        : row.probeEndpoint === 'MimicaiService'
-          ? 'mimicai'
-          : null
-    ),
-    protocol: row.protocol,
-    model: row.model,
-    streaming: row.streaming,
-    succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
-    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
-    inputUnits: row.usage?.inputUnits ?? null,
-    outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
-    requestBytes: row.requestBytes,
-    responseBytes: row.responseBytes,
-    errorCode: row.errorCode,
-    startedTime: row.startedTime,
-    finishedTime: row.finishedTime,
-    context: analysis?.context ?? null,
-    plan: analysis?.plan ?? null,
-    issues: analysis?.issues ?? [],
-    observation: row,
-  }
-}
 
 export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const dispatcher = new Agent({
