@@ -16,8 +16,6 @@ import {
   DateRangePresetSelect,
   IdCell,
   LoadingState,
-  Stat,
-  StatGroup,
   StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
@@ -54,6 +52,7 @@ import {
 import { useServices } from '@root/services/core'
 
 import { MonitorCharts } from './widgets/monitor-charts'
+import { MonitorMetricBand } from './widgets/monitor-metric-band'
 import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
@@ -234,27 +233,16 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const latencyEstimate = detail?.summary.attribution.conclusion.primaryUnit?.gatewayLatency
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
-  const latencyIntervalText = (
+  const latencyInterval = (
     latencyEstimate?.lowerMilliseconds !== null
     && latencyEstimate?.lowerMilliseconds !== undefined
     && latencyEstimate.upperMilliseconds !== null
   )
-    ? `95% CI ${formatSignedMilliseconds(latencyEstimate.lowerMilliseconds)}–${formatSignedMilliseconds(latencyEstimate.upperMilliseconds)}`
+    ? `${formatSignedMilliseconds(latencyEstimate.lowerMilliseconds)}–${formatSignedMilliseconds(latencyEstimate.upperMilliseconds)}`
     : null
-  const latencyHint = [
-    `平均 ${formatSignedMilliseconds(latencyLoss?.averageMilliseconds)}`,
-    ...(latencyIntervalText === null ? [] : [latencyIntervalText]),
-    `P95 ${formatSignedMilliseconds(latencyLoss?.p95Milliseconds)}`,
-  ].join(' · ')
   const generationSpeedP50 = generationSpeedLoss?.p50 ?? null
   const throughputSpeedP50 = throughputSpeedLoss?.p50 ?? null
   const speedValue = generationSpeedP50 ?? throughputSpeedP50
-  const speedHint = generationSpeedP50 === null && throughputSpeedP50 === null
-    ? '当前窗口暂无速度损失样本'
-    : [
-        ...(generationSpeedP50 === null ? [] : [`生成 P50 ${formatSignedRatio(generationSpeedP50)}`]),
-        ...(throughputSpeedP50 === null ? [] : [`吞吐 P50 ${formatSignedRatio(throughputSpeedP50)}`]),
-      ].join(' · ')
 
   return (
     <ManageContent
@@ -360,20 +348,50 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           )}
 
           <section aria-label="网关测量结论">
-            <StatGroup columns={2}>
-              <Stat
-                label={`${gatewayLossLabel(detail.experimentSpecification.gatewayEndpoint.gatewayName)} P50`}
-                value={formatSignedMilliseconds(latencyLoss?.p50Milliseconds)}
-                hint={latencyHint}
-                icon={TimerIcon}
-              />
-              <Stat
-                label="速度损失 P50"
-                value={formatSignedRatio(speedValue)}
-                hint={speedHint}
-                icon={ZapIcon}
-              />
-            </StatGroup>
+            <MonitorMetricBand
+              items={[
+                {
+                  key: 'latency',
+                  label: gatewayLossLabel(
+                    detail.experimentSpecification.gatewayEndpoint.gatewayName,
+                  ),
+                  value: formatSignedMilliseconds(latencyLoss?.p50Milliseconds),
+                  accent: 'var(--chart-cat-1)',
+                  icon: TimerIcon,
+                  details: [
+                    {
+                      label: '平均',
+                      value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds),
+                    },
+                    {
+                      label: '95% CI',
+                      value: latencyInterval ?? '—',
+                    },
+                    {
+                      label: 'P95',
+                      value: formatSignedMilliseconds(latencyLoss?.p95Milliseconds),
+                    },
+                  ],
+                },
+                {
+                  key: 'speed',
+                  label: '速度损失',
+                  value: formatSignedRatio(speedValue),
+                  accent: 'var(--chart-cat-5)',
+                  icon: ZapIcon,
+                  details: [
+                    {
+                      label: '生成 P50',
+                      value: formatSignedRatio(generationSpeedP50),
+                    },
+                    {
+                      label: '吞吐 P50',
+                      value: formatSignedRatio(throughputSpeedP50),
+                    },
+                  ],
+                },
+              ]}
+            />
           </section>
 
           <MonitorCharts detail={detail} />
