@@ -15,12 +15,12 @@ export {
 export {
   executeFormalRequest,
   executeProbeRequest,
-  executionRequestIdentity,
 } from './executor'
 export {
   capturePostWitness,
   type CapturePostWitnessInput,
 } from './post-witness'
+export { executionRequestIdentity } from './request'
 export {
   type ExecutionTrigger,
   ExecutionTriggerSchema,

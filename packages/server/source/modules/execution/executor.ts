@@ -15,11 +15,8 @@ import { verifySimulationPlan } from '@modules/simulation'
 import {
   applyMimicaiRequestControl,
   buildEmptyTaskRequest,
-  buildProtocolHeaders,
-  buildTaskRequest,
   getProtocolAdapter,
   inspectProtocolRequest,
-  parseProtocolResponse,
 } from '@root/protocols'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest as semanticRequestDigest } from '@shared/request-identity'
@@ -34,6 +31,22 @@ import {
   createExecutedObservationContext,
   observationContextDigest,
 } from './context'
+import {
+  checkPlanAssociation,
+  executionSpecificationDigest,
+  planAssociationDetails,
+  planAssociationIssue,
+  planIssue,
+} from './plan'
+import {
+  baseHeaders,
+  errorInfo,
+  payloadForTarget,
+  responseHeader,
+  serializeBody,
+  usageOfResponse,
+  validateEmptyTaskResponse,
+} from './request'
 import type {
   ExecutedObservationContext,
   ExecutedRequest,
@@ -45,24 +58,6 @@ import type {
 } from './types'
 
 const processClock = createSystemMonotonicClock()
-
-interface RequestFailure {
-  readonly code: string
-  readonly name: string
-  readonly message: string
-}
-
-interface EmptyTaskValidation {
-  readonly errorCode: string | null
-  readonly issues: readonly string[]
-}
-
-interface EmptyTaskValidationInput {
-  readonly protocol: string
-  readonly streaming: boolean
-  readonly headers: Record<string, string | string[] | undefined>
-  readonly text: string
-}
 
 interface EmptyRequestResultInput {
   readonly requestId: string
@@ -105,201 +100,6 @@ interface ExecuteProbeRequestInput {
   readonly dispatcher: Dispatcher
   readonly planCoordinator: ExecutionPlanCoordinator
   readonly clock?: MonotonicClock
-}
-
-function errorInfo(error: unknown, aborted: boolean): RequestFailure {
-  if (aborted || (error instanceof Error && error.name === 'AbortError')) {
-    return { code: 'ABORTED', name: 'AbortError', message: '请求已取消' }
-  }
-  if (error instanceof Error) {
-    const name = error.name
-    const code = name === 'HeadersTimeoutError'
-      ? 'HEADERS_TIMEOUT'
-      : name === 'BodyTimeoutError'
-        ? 'BODY_TIMEOUT'
-        : typeof (error as Error & { code?: unknown }).code === 'string'
-          ? String((error as Error & { code?: unknown }).code)
-          : 'REQUEST_FAILED'
-    return { code, name, message: error.message.slice(0, 500) }
-  }
-  return { code: 'REQUEST_FAILED', name: 'Error', message: String(error).slice(0, 500) }
-}
-
-function bodyRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null
-}
-
-function serializeBody(body: unknown): string {
-  return JSON.stringify(body)
-}
-
-function responseHeader(headers: Record<string, string | string[] | undefined>, name: string): string {
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() !== name.toLowerCase()) continue
-    return Array.isArray(value) ? value.join(', ') : value ?? ''
-  }
-  return ''
-}
-
-function validateEmptyTaskResponse(input: EmptyTaskValidationInput): EmptyTaskValidation {
-  const issues: string[] = []
-  const expectedContentType = input.streaming ? 'text/event-stream' : 'application/json'
-  const contentType = responseHeader(input.headers, 'content-type').toLowerCase()
-
-  if (!contentType.includes(expectedContentType)) {
-    issues.push('PROBE_CONTENT_TYPE_INVALID')
-  }
-
-  try {
-    const observation = input.streaming
-      ? parseProtocolResponse(input.protocol, {
-          streaming: true,
-          stream: parseSseText(input.text.trim()),
-        })
-      : parseProtocolResponse(input.protocol, {
-          streaming: false,
-          body: JSON.parse(input.text) as unknown,
-        })
-    if (observation.text.trim() !== 'ok') issues.push('PROBE_BODY_INVALID')
-  } catch {
-    issues.push('PROBE_BODY_INVALID')
-  }
-
-  return {
-    errorCode: issues[0] ?? null,
-    issues,
-  }
-}
-
-function baseHeaders(target: ExecutionTarget, accept: string, apiKey = target.apiKey): Record<string, string> {
-  return {
-    'content-type': 'application/json',
-    accept,
-    'user-agent': 'mimicai-executor/0.2',
-    ...buildProtocolHeaders(target.protocol, {
-      apiKey,
-      streaming: target.streaming,
-    }),
-  }
-}
-
-function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry[], index: number): { path: string; body: Record<string, unknown>; entry: ReplayEntry | null } {
-  const entry = entries.length === 0 ? null : entries[index % entries.length] ?? null
-  const payload = buildTaskRequest(target.protocol, {
-    model: target.model,
-    streaming: target.streaming,
-    prompt: target.prompt,
-    sourceBody: entry === null ? null : bodyRecord(entry.request.body),
-    recordedPath: entry?.request.path ?? null,
-  })
-  return { ...payload, entry }
-}
-
-export function executionRequestIdentity(target: ExecutionTarget, entries: readonly ReplayEntry[], requestIndex: number): { readonly path: string; readonly requestDigest: string } {
-  const payload = payloadForTarget(target, entries, requestIndex)
-  return {
-    path: payload.path,
-    requestDigest: semanticRequestDigest(payload.body),
-  }
-}
-
-function usageOfResponse(protocol: string, streaming: boolean, text: string): {
-  readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
-  readonly fallbackText: string
-} {
-  try {
-    const stream = streaming ? parseSseText(text) : undefined
-    let body: unknown
-    if (!streaming) {
-      try {
-        body = JSON.parse(text) as unknown
-      } catch {
-        body = undefined
-      }
-    }
-    const observation = parseProtocolResponse(protocol, {
-      streaming,
-      ...(body === undefined ? {} : { body }),
-      ...(stream === undefined ? {} : { stream }),
-    })
-    return {
-      usage: observation.usage,
-      fallbackText: observation.text || text,
-    }
-  } catch {
-    return { usage: null, fallbackText: text }
-  }
-}
-
-function executionSpecificationDigest(target: ExecutionTarget): string {
-  return digestJson({
-    gatewayId: target.gatewayId,
-    protocol: target.protocol,
-    model: target.model,
-    streaming: target.streaming,
-    timeoutMilliseconds: target.timeoutMilliseconds,
-    timing: target.timing,
-    datasetRevisionId: target.datasetRevisionId,
-    datasetName: target.datasetName,
-    prompt: target.prompt,
-  })
-}
-
-function planIssue(code: string, message: string): MeasurementIssue {
-  return { code, severity: 'error', message }
-}
-
-interface PlanAssociationCheck {
-  readonly valid: boolean
-  readonly state: string | null
-  readonly claimedTimeMilliseconds: number | null
-  readonly completedTimeMilliseconds: number | null
-  readonly failureCode: string | null
-  readonly queryErrorMessage: string | null
-}
-
-function checkPlanAssociation(planId: string, planCoordinator: ExecutionPlanCoordinator): PlanAssociationCheck {
-  try {
-    const status = planCoordinator.planStatus(planId)
-    return {
-      valid: status !== null && status.claimedTimeMilliseconds !== null,
-      state: status?.state ?? null,
-      claimedTimeMilliseconds: status?.claimedTimeMilliseconds ?? null,
-      completedTimeMilliseconds: status?.completedTimeMilliseconds ?? null,
-      failureCode: status?.failureCode ?? null,
-      queryErrorMessage: null,
-    }
-  } catch (error) {
-    return {
-      valid: false,
-      state: null,
-      claimedTimeMilliseconds: null,
-      completedTimeMilliseconds: null,
-      failureCode: null,
-      queryErrorMessage: errorInfo(error, false).message,
-    }
-  }
-}
-
-function planAssociationIssue(planId: string, association: PlanAssociationCheck): MeasurementIssue {
-  const message = association.queryErrorMessage !== null
-    ? `查询内部执行计划状态失败：${association.queryErrorMessage}`
-    : association.state === null
-      ? `内部执行计划注册表不存在计划 ${planId}`
-      : `模拟数据面未认领执行计划（当前状态：${association.state}）`
-  return planIssue('PLAN_ASSOCIATION_INVALID', message)
-}
-
-function planAssociationDetails(association: PlanAssociationCheck): Record<string, unknown> {
-  return {
-    planRegistryState: association.state,
-    planRegistryClaimedTimeMilliseconds: association.claimedTimeMilliseconds,
-    planRegistryCompletedTimeMilliseconds: association.completedTimeMilliseconds,
-    planRegistryFailureCode: association.failureCode,
-    planRegistryQueryErrorMessage: association.queryErrorMessage,
-  }
 }
 
 function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
