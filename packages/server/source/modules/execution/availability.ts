@@ -51,3 +51,10 @@ export function annotatedGatewayAvailability(result: ExecutedRequest, evidence: 
     gatewayAvailability,
   }
 }
+
+export function annotateTargetResults(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postWitness: ExecutedRequest | null): ExecutedRequest[] {
+  const evidence = availabilityEvidenceOf(mimicaiProbe, postWitness)
+  return targetResults.map((result) => (
+    annotatedGatewayAvailability(result, evidence).result
+  ))
+}

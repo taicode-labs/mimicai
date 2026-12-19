@@ -1,5 +1,6 @@
 export {
   annotatedGatewayAvailability,
+  annotateTargetResults,
   availabilityEvidenceOf,
   withGatewayAvailability,
 } from './availability'
@@ -16,6 +17,10 @@ export {
   executeProbeRequest,
   executionRequestIdentity,
 } from './executor'
+export {
+  capturePostWitness,
+  type CapturePostWitnessInput,
+} from './post-witness'
 export {
   type ExecutionTrigger,
   ExecutionTriggerSchema,

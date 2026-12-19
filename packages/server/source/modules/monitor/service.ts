@@ -10,8 +10,8 @@ import type {
   ObservationContext,
 } from '@modules/execution'
 import {
-  annotatedGatewayAvailability,
-  availabilityEvidenceOf,
+  annotateTargetResults,
+  capturePostWitness as capturePostWitnessRequest,
   executeFormalRequest,
   executeProbeRequest,
   executionRequestIdentity,
@@ -825,45 +825,20 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       startupProbeRemainingGroupCount: startupRemainingCount,
     }
     async function capturePostWitness(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postSampleIndex: number): Promise<ExecutedRequest | null> {
-      if (
-        signal.aborted
-        || mimicaiProbe.probeEndpoint !== 'mimicai'
-        || !mimicaiProbe.succeeded
-      ) {
-        return null
-      }
-      const needsWitness = targetResults.some((item) => (
-        !item.succeeded
-        && item.errorCode !== 'ABORTED'
-        && item.errorCode !== 'PLAN_PREPARE_FAILED'
-        && item.errorCode !== 'PLAN_INTEGRITY_INVALID'
-      ))
-      if (!needsWitness) return null
-      try {
-        return await executeProbeRequest({
-          target,
-          entries,
-          executionId,
-          requestIndex: monitorSequence,
-          sampleIndex: postSampleIndex,
-          sampleCount: 1,
-          context,
-          probeEndpoint: 'mimicai',
-          signal,
-          dispatcher,
-          planCoordinator,
-          clock,
-        })
-      } catch {
-        return null
-      }
-    }
-
-    function annotateTargetResults(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postWitness: ExecutedRequest | null): ExecutedRequest[] {
-      const evidence = availabilityEvidenceOf(mimicaiProbe, postWitness)
-      return targetResults.map((item) => (
-        annotatedGatewayAvailability(item, evidence).result
-      ))
+      return capturePostWitnessRequest({
+        target,
+        entries,
+        executionId,
+        requestIndex: monitorSequence,
+        postSampleIndex,
+        context,
+        targetResults,
+        mimicaiProbe,
+        signal,
+        dispatcher,
+        planCoordinator,
+        clock,
+      })
     }
 
     const instrumentMonitor = instrumentation.beginMonitor(monitor.id, {

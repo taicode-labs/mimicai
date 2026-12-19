@@ -6,21 +6,16 @@ import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   ExecutedRequest,
   ExecutionPlanCoordinator,
-  ExecutionTarget,
   ExecutionTrigger,
   ObservationContext,
 } from '@modules/execution'
 import {
-  annotatedGatewayAvailability,
-  availabilityEvidenceOf,
+  annotateTargetResults,
+  capturePostWitness as capturePostWitnessRequest,
   executeFormalRequest,
   executeProbeRequest,
-  resolveExecutionPath,
 } from '@modules/execution'
-import type {
-  ExperimentSpecificationDefinition,
-  ExperimentSpecificationService,
-} from '@modules/experiment'
+import type { ExperimentSpecificationService } from '@modules/experiment'
 import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
@@ -49,84 +44,12 @@ import { digestJson } from '@shared/canonical-json'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 
-import type { RunEnvironment } from './schema'
-import { RunEnvironmentSchema } from './schema'
+import {
+  type RunnerTaskSnapshot,
+  snapshotOf,
+} from './task-snapshot'
 
 export type RunnerService = ReturnType<typeof createRunnerService>
-
-export interface RunnerTaskSnapshot {
-  readonly id: string
-  readonly name: string
-  readonly experimentSpecificationId: string
-  readonly definition: ExperimentSpecificationDefinition
-  readonly environment: RunEnvironment
-  readonly target: ExecutionTarget
-}
-
-async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: ExperimentSpecificationService): Promise<RunnerTaskSnapshot> {
-  const experimentSpecification = task.experimentSpecification
-  const definition = experiments.definitionOf(experimentSpecification)
-  const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
-  if (connection.mimicaiBaseUrl === null || connection.mimicaiBaseUrl.trim() === '') {
-    throw new UserError(
-      'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
-      { gatewayId: connection.gatewayId },
-      `网关「${connection.gatewayName}」尚未配置 MimicAI 地址，无法执行直连空任务探测`,
-    )
-  }
-  const path = resolveExecutionPath(connection.protocol, {
-    model: definition.requestConfiguration.model,
-    streaming: definition.requestConfiguration.streaming,
-    recordedPath: experimentSpecification.datasetRevision?.requestPath ?? null,
-  })
-  if (path.trim() === '') {
-    throw new UserError(
-      'INVALID_EXPERIMENT_SPECIFICATION',
-      { field: 'requestConfiguration.model' },
-      '实验规格无法解析请求路径',
-    )
-  }
-  const datasetName = experimentSpecification.datasetRevision?.dataset.name ?? null
-  const environment = RunEnvironmentSchema.parse({
-    version: 1,
-    gatewayId: connection.gatewayId,
-    gatewayName: connection.gatewayName,
-    gatewayEndpointId: connection.gatewayEndpointId,
-    gatewayBaseUrl: connection.baseUrl,
-    mimicaiBaseUrl: connection.mimicaiBaseUrl,
-    protocol: connection.protocol,
-    datasetRevisionId: experimentSpecification.datasetRevisionId,
-    datasetName,
-  })
-  return {
-    id: task.id,
-    name: task.name,
-    experimentSpecificationId: task.experimentSpecificationId,
-    definition,
-    environment,
-    target: {
-      taskId: task.id,
-      gatewayId: connection.gatewayId,
-      gatewayName: connection.gatewayName,
-      gatewayBaseUrl: connection.baseUrl,
-      mimicaiBaseUrl: connection.mimicaiBaseUrl,
-      apiKey: connection.apiKey,
-      protocol: connection.protocol,
-      model: definition.requestConfiguration.model,
-      prompt: definition.requestConfiguration.prompt,
-      datasetRevisionId: experimentSpecification.datasetRevisionId,
-      datasetName,
-      streaming: definition.requestConfiguration.streaming,
-      timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
-      timing: {
-        latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,
-        generationSpeed: definition.measurementConfiguration.expectedGenerationSpeed,
-        latencyJitter: definition.measurementConfiguration.expectedLatencyJitter,
-        generationSpeedJitter: definition.measurementConfiguration.expectedGenerationSpeedJitter,
-      },
-    },
-  }
-}
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -184,45 +107,20 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     }
 
     async function capturePostWitness(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, requestIndex: number, postSampleIndex: number, context: ObservationContext): Promise<ExecutedRequest | null> {
-      if (
-        controller.signal.aborted
-        || mimicaiProbe.probeEndpoint !== 'mimicai'
-        || !mimicaiProbe.succeeded
-      ) {
-        return null
-      }
-      const needsWitness = targetResults.some((result) => (
-        !result.succeeded
-        && result.errorCode !== 'ABORTED'
-        && result.errorCode !== 'PLAN_PREPARE_FAILED'
-        && result.errorCode !== 'PLAN_INTEGRITY_INVALID'
-      ))
-      if (!needsWitness) return null
-      try {
-        return await executeProbeRequest({
-          target,
-          entries,
-          executionId: runId,
-          requestIndex,
-          sampleIndex: postSampleIndex,
-          sampleCount: 1,
-          context,
-          probeEndpoint: 'mimicai',
-          signal: controller.signal,
-          dispatcher,
-          planCoordinator,
-          clock,
-        })
-      } catch {
-        return null
-      }
-    }
-
-    function annotateTargetResults(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postWitness: ExecutedRequest | null): ExecutedRequest[] {
-      const evidence = availabilityEvidenceOf(mimicaiProbe, postWitness)
-      return targetResults.map((result) => (
-        annotatedGatewayAvailability(result, evidence).result
-      ))
+      return capturePostWitnessRequest({
+        target,
+        entries,
+        executionId: runId,
+        requestIndex,
+        postSampleIndex,
+        context,
+        targetResults,
+        mimicaiProbe,
+        signal: controller.signal,
+        dispatcher,
+        planCoordinator,
+        clock,
+      })
     }
 
     async function probeStartupGroups(context: ObservationContext, requestIndex: number, groupCount: number): Promise<void> {
