@@ -11,21 +11,20 @@ import {
   ChartTooltip,
   ChartTooltipContent,
   chartAxisTick,
-  useChartSeriesVisibility,
   ToggleGroup,
   ToggleGroupItem,
-  type ChartConfig,
+  useChartSeriesVisibility,
 } from '@taicode/common-web/ui'
 
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import {
-  MONITOR_LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
-  MONITOR_LATENCY_LOSS_SERIES,
-  MONITOR_SPEED_LOSS_CHART_CONFIG,
-  MONITOR_SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
-  MONITOR_SPEED_LOSS_SERIES,
-  monitorLatencyLossChartConfig,
+  LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
+  LATENCY_LOSS_SERIES,
+  SPEED_LOSS_CHART_CONFIG,
+  SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
+  SPEED_LOSS_SERIES,
+  latencyLossChartConfig,
 } from '@root/base/measurement-chart-config'
 import type { MonitorDetail } from '@root/services/mimicai'
 
@@ -64,46 +63,73 @@ function ratioPercent(value: number | null): number | null {
   return value === null ? null : value * 100
 }
 
-interface MonitorChartsProps {
-  readonly detail: MonitorDetail
-}
-
-type PercentileStatistic = 'p50' | 'p95'
-
-const LATENCY_P50_SERIES = MONITOR_LATENCY_LOSS_SERIES.filter(
-  (series) => series.key !== 'gatewayLatencyP95Milliseconds',
-)
-const LATENCY_P95_SERIES = [
-  { key: 'gatewayLatencyP95Milliseconds' },
+const STATISTIC_OPTIONS = [
+  { value: 'average', label: '均值' },
+  { value: 'p90', label: 'P90' },
+  { value: 'p95', label: 'P95' },
+  { value: 'p99', label: 'P99' },
 ] as const
-const SPEED_P50_SERIES = MONITOR_SPEED_LOSS_SERIES.filter(
-  (series) => !series.key.endsWith('P95Percent'),
-)
-const SPEED_P95_SERIES = MONITOR_SPEED_LOSS_SERIES.filter(
-  (series) => series.key.endsWith('P95Percent'),
-)
 
-function withoutPercentileSuffix(config: ChartConfig): ChartConfig {
-  return Object.fromEntries(
-    Object.entries(config).map(([key, value]) => [
-      key,
-      {
-        ...value,
-        label: typeof value.label === 'string'
-          ? value.label.replace(/ P(?:50|95)$/, '')
-          : value.label,
-      },
-    ]),
-  ) as ChartConfig
+type MetricStatistic = (typeof STATISTIC_OPTIONS)[number]['value']
+
+const STATISTIC_LABELS: Record<MetricStatistic, string> = {
+  average: '均值',
+  p90: 'P90',
+  p95: 'P95',
+  p99: 'P99',
 }
 
-interface PercentileToggleProps {
+const STATISTIC_VALUES = new Set<string>(
+  STATISTIC_OPTIONS.map((option) => option.value),
+)
+
+interface DurationDistributionValues {
+  readonly averageMilliseconds: number | null
+  readonly p90Milliseconds: number | null
+  readonly p95Milliseconds: number | null
+  readonly p99Milliseconds: number | null
+}
+
+interface RatioDistributionValues {
+  readonly average: number | null
+  readonly p90: number | null
+  readonly p95: number | null
+  readonly p99: number | null
+}
+
+function durationValue(distribution: DurationDistributionValues, statistic: MetricStatistic): number | null {
+  switch (statistic) {
+    case 'average':
+      return distribution.averageMilliseconds
+    case 'p90':
+      return distribution.p90Milliseconds
+    case 'p95':
+      return distribution.p95Milliseconds
+    case 'p99':
+      return distribution.p99Milliseconds
+  }
+}
+
+function ratioValue(distribution: RatioDistributionValues, statistic: MetricStatistic): number | null {
+  switch (statistic) {
+    case 'average':
+      return distribution.average
+    case 'p90':
+      return distribution.p90
+    case 'p95':
+      return distribution.p95
+    case 'p99':
+      return distribution.p99
+  }
+}
+
+interface StatisticToggleProps {
   readonly label: string
-  readonly value: PercentileStatistic
-  readonly onChange: (value: PercentileStatistic) => void
+  readonly value: MetricStatistic
+  readonly onChange: (value: MetricStatistic) => void
 }
 
-function PercentileToggle(props: PercentileToggleProps) {
+function StatisticToggle(props: StatisticToggleProps) {
   return (
     <ToggleGroup
       type="single"
@@ -113,59 +139,75 @@ function PercentileToggle(props: PercentileToggleProps) {
       size="sm"
       aria-label={`${props.label}统计口径`}
       onValueChange={(next) => {
-        if (next === 'p50' || next === 'p95') props.onChange(next)
+        if (STATISTIC_VALUES.has(next)) {
+          props.onChange(next as MetricStatistic)
+        }
       }}
     >
-      <ToggleGroupItem value="p50" aria-label={`${props.label} P50`}>P50</ToggleGroupItem>
-      <ToggleGroupItem value="p95" aria-label={`${props.label} P95`}>P95</ToggleGroupItem>
+      {STATISTIC_OPTIONS.map((option) => (
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          aria-label={`${props.label}${option.label}`}
+        >
+          {option.label}
+        </ToggleGroupItem>
+      ))}
     </ToggleGroup>
   )
 }
 
+interface MonitorChartsProps {
+  readonly detail: MonitorDetail
+}
+
 export function MonitorCharts(props: MonitorChartsProps) {
   const { detail } = props
-  const [latencyStatistic, setLatencyStatistic] = useState<PercentileStatistic>('p50')
-  const [speedStatistic, setSpeedStatistic] = useState<PercentileStatistic>('p50')
+  const [latencyStatistic, setLatencyStatistic] = useState<MetricStatistic>('average')
+  const [speedStatistic, setSpeedStatistic] = useState<MetricStatistic>('average')
   const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
-  const latencyChartConfig = withoutPercentileSuffix(
-    monitorLatencyLossChartConfig(gatewayName),
-  )
-  const speedChartConfig = withoutPercentileSuffix(MONITOR_SPEED_LOSS_CHART_CONFIG)
-  const latencySeries = latencyStatistic === 'p50'
-    ? LATENCY_P50_SERIES
-    : LATENCY_P95_SERIES
-  const speedSeries = speedStatistic === 'p50'
-    ? SPEED_P50_SERIES
-    : SPEED_P95_SERIES
+  const latencyChartConfig = latencyLossChartConfig(gatewayName)
   const latencyVisibility = useChartSeriesVisibility(
-    MONITOR_LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
+    LATENCY_LOSS_DEFAULT_HIDDEN_KEYS,
   )
   const speedVisibility = useChartSeriesVisibility(
-    MONITOR_SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
+    SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
   )
   const data = detail.buckets.map((bucket) => ({
     startTime: bucket.startTime,
     label: formatBucketLabel(bucket.startTime, detail.analysisWindowDays),
-    gatewayLatencyP50Milliseconds: bucket.attribution.gatewayLatency.p50Milliseconds,
-    gatewayLatencyP95Milliseconds: bucket.attribution.gatewayLatency.p95Milliseconds,
-    gatewayEmptyLatencyMilliseconds: bucket.attribution.gatewayEmptyLatency.p50Milliseconds,
-    gatewayPayloadLatencyMilliseconds: bucket.attribution.gatewayPayloadLatency.p50Milliseconds,
-    mimicaiServiceLatencyMilliseconds: bucket.attribution.mimicaiServiceLatency.p50Milliseconds,
-    generationSpeedLossP50Percent: ratioPercent(bucket.attribution.generationSpeedLoss.p50),
-    generationSpeedLossP95Percent: ratioPercent(bucket.attribution.generationSpeedLoss.p95),
-    throughputSpeedLossP50Percent: ratioPercent(bucket.attribution.throughputSpeedLoss.p50),
-    throughputSpeedLossP95Percent: ratioPercent(bucket.attribution.throughputSpeedLoss.p95),
+    gatewayLatencyMilliseconds: durationValue(
+      bucket.attribution.gatewayLatency,
+      latencyStatistic,
+    ),
+    gatewayEmptyLatencyMilliseconds: durationValue(
+      bucket.attribution.gatewayEmptyLatency,
+      latencyStatistic,
+    ),
+    gatewayPayloadLatencyMilliseconds: durationValue(
+      bucket.attribution.gatewayPayloadLatency,
+      latencyStatistic,
+    ),
+    mimicaiServiceLatencyMilliseconds: durationValue(
+      bucket.attribution.mimicaiServiceLatency,
+      latencyStatistic,
+    ),
+    generationSpeedLossPercent: ratioPercent(ratioValue(
+      bucket.attribution.generationSpeedLoss,
+      speedStatistic,
+    )),
+    throughputSpeedLossPercent: ratioPercent(ratioValue(
+      bucket.attribution.throughputSpeedLoss,
+      speedStatistic,
+    )),
   }))
 
-  const hasLatency = hasSeriesValues(data, 'gatewayLatencyP50Milliseconds')
-    || hasSeriesValues(data, 'gatewayLatencyP95Milliseconds')
+  const hasLatency = hasSeriesValues(data, 'gatewayLatencyMilliseconds')
     || hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
     || hasSeriesValues(data, 'gatewayPayloadLatencyMilliseconds')
     || hasSeriesValues(data, 'mimicaiServiceLatencyMilliseconds')
-  const hasSpeed = hasSeriesValues(data, 'generationSpeedLossP50Percent')
-    || hasSeriesValues(data, 'generationSpeedLossP95Percent')
-    || hasSeriesValues(data, 'throughputSpeedLossP50Percent')
-    || hasSeriesValues(data, 'throughputSpeedLossP95Percent')
+  const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
+    || hasSeriesValues(data, 'throughputSpeedLossPercent')
 
   const tooltipLabel = (value: unknown): string => {
     const index = data.findIndex((item) => item.label === String(value))
@@ -176,23 +218,24 @@ export function MonitorCharts(props: MonitorChartsProps) {
           detail.analysisWindowDays,
         )
   }
-  const scope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶`
+  const latencyScope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶，${STATISTIC_LABELS[latencyStatistic]}`
+  const speedScope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶，${STATISTIC_LABELS[speedStatistic]}`
   const latencyChartLabel = describeVisibleChartSeries({
     title: '延迟损失图',
-    scope,
-    series: latencySeries,
+    scope: latencyScope,
+    series: LATENCY_LOSS_SERIES,
     config: latencyChartConfig,
     isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
     title: '速度损失图',
-    scope,
-    series: speedSeries,
-    config: speedChartConfig,
+    scope: speedScope,
+    series: SPEED_LOSS_SERIES,
+    config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
-  const latencyDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示增加延迟，负值表示快于同批参照`
-  const speedDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总 P50/P95；正值表示变慢，负值表示变快`
+  const latencyDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总${STATISTIC_LABELS[latencyStatistic]}；正值表示增加延迟，负值表示快于同批参照`
+  const speedDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总${STATISTIC_LABELS[speedStatistic]}；正值表示变慢，负值表示变快`
 
   return (
     <div className="grid gap-4 xl:grid-cols-2">
@@ -202,7 +245,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
           <span title={latencyDescription}>最近 {detail.analysisWindowDays} 天</span>
         )}
         actions={(
-          <PercentileToggle
+          <StatisticToggle
             label="延迟损失"
             value={latencyStatistic}
             onChange={setLatencyStatistic}
@@ -214,7 +257,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
           <ChartProvider config={latencyChartConfig}>
             <ChartLegendContent
               verticalAlign="top"
-              series={latencySeries}
+              series={LATENCY_LOSS_SERIES}
               hiddenKeys={latencyVisibility.hiddenKeys}
               onToggle={latencyVisibility.toggle}
             />
@@ -251,33 +294,16 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     />
                   )}
                 />
-                {latencyVisibility.isVisible('gatewayLatencyP95Milliseconds') ? (
+                {latencyVisibility.isVisible('gatewayLatencyMilliseconds') ? (
                   <Line
                     type="monotone"
-                    dataKey="gatewayLatencyP95Milliseconds"
-                    stroke="var(--color-gatewayLatencyP95Milliseconds)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.6}
-                    dot={pointDotForSeries(
-                      data,
-                      'gatewayLatencyP95Milliseconds',
-                      'var(--color-gatewayLatencyP95Milliseconds)',
-                    )}
-                    connectNulls={false}
-                    activeDot={{ r: 2.5, strokeWidth: 0 }}
-                  />
-                ) : null}
-                {latencyVisibility.isVisible('gatewayLatencyP50Milliseconds') ? (
-                  <Line
-                    type="monotone"
-                    dataKey="gatewayLatencyP50Milliseconds"
-                    stroke="var(--color-gatewayLatencyP50Milliseconds)"
+                    dataKey="gatewayLatencyMilliseconds"
+                    stroke="var(--color-gatewayLatencyMilliseconds)"
                     strokeWidth={2.1}
                     dot={pointDotForSeries(
                       data,
-                      'gatewayLatencyP50Milliseconds',
-                      'var(--color-gatewayLatencyP50Milliseconds)',
+                      'gatewayLatencyMilliseconds',
+                      'var(--color-gatewayLatencyMilliseconds)',
                     )}
                     connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
@@ -343,7 +369,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
           <span title={speedDescription}>最近 {detail.analysisWindowDays} 天</span>
         )}
         actions={(
-          <PercentileToggle
+          <StatisticToggle
             label="速度损失"
             value={speedStatistic}
             onChange={setSpeedStatistic}
@@ -352,15 +378,15 @@ export function MonitorCharts(props: MonitorChartsProps) {
         bodyClassName="p-4"
       >
         {hasSpeed ? (
-          <ChartProvider config={speedChartConfig}>
+          <ChartProvider config={SPEED_LOSS_CHART_CONFIG}>
             <ChartLegendContent
               verticalAlign="top"
-              series={speedSeries}
+              series={SPEED_LOSS_SERIES}
               hiddenKeys={speedVisibility.hiddenKeys}
               onToggle={speedVisibility.toggle}
             />
             <ChartContainer
-              config={speedChartConfig}
+              config={SPEED_LOSS_CHART_CONFIG}
               className="aspect-auto h-[248px] w-full"
               role="img"
               aria-label={speedChartLabel}
@@ -392,65 +418,31 @@ export function MonitorCharts(props: MonitorChartsProps) {
                     />
                   )}
                 />
-                {speedVisibility.isVisible('generationSpeedLossP95Percent') ? (
+                {speedVisibility.isVisible('generationSpeedLossPercent') ? (
                   <Line
                     type="monotone"
-                    dataKey="generationSpeedLossP95Percent"
-                    stroke="var(--color-generationSpeedLossP95Percent)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.6}
-                    dot={pointDotForSeries(
-                      data,
-                      'generationSpeedLossP95Percent',
-                      'var(--color-generationSpeedLossP95Percent)',
-                    )}
-                    connectNulls={false}
-                    activeDot={{ r: 2.5, strokeWidth: 0 }}
-                  />
-                ) : null}
-                {speedVisibility.isVisible('throughputSpeedLossP95Percent') ? (
-                  <Line
-                    type="monotone"
-                    dataKey="throughputSpeedLossP95Percent"
-                    stroke="var(--color-throughputSpeedLossP95Percent)"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 4"
-                    strokeOpacity={0.6}
-                    dot={pointDotForSeries(
-                      data,
-                      'throughputSpeedLossP95Percent',
-                      'var(--color-throughputSpeedLossP95Percent)',
-                    )}
-                    connectNulls={false}
-                    activeDot={{ r: 2.5, strokeWidth: 0 }}
-                  />
-                ) : null}
-                {speedVisibility.isVisible('generationSpeedLossP50Percent') ? (
-                  <Line
-                    type="monotone"
-                    dataKey="generationSpeedLossP50Percent"
-                    stroke="var(--color-generationSpeedLossP50Percent)"
+                    dataKey="generationSpeedLossPercent"
+                    stroke="var(--color-generationSpeedLossPercent)"
                     strokeWidth={2}
                     dot={pointDotForSeries(
                       data,
-                      'generationSpeedLossP50Percent',
-                      'var(--color-generationSpeedLossP50Percent)',
+                      'generationSpeedLossPercent',
+                      'var(--color-generationSpeedLossPercent)',
                     )}
                     connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}
                   />
                 ) : null}
-                {speedVisibility.isVisible('throughputSpeedLossP50Percent') ? (
+                {speedVisibility.isVisible('throughputSpeedLossPercent') ? (
                   <Line
                     type="monotone"
-                    dataKey="throughputSpeedLossP50Percent"
-                    stroke="var(--color-throughputSpeedLossP50Percent)"
+                    dataKey="throughputSpeedLossPercent"
+                    stroke="var(--color-throughputSpeedLossPercent)"
                     strokeWidth={1.8}
                     dot={pointDotForSeries(
                       data,
-                      'throughputSpeedLossP50Percent',
-                      'var(--color-throughputSpeedLossP50Percent)',
+                      'throughputSpeedLossPercent',
+                      'var(--color-throughputSpeedLossPercent)',
                     )}
                     connectNulls={false}
                     activeDot={{ r: 2.5, strokeWidth: 0 }}

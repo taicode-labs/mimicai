@@ -659,7 +659,9 @@ function durationDistribution(values: readonly (number | null)[]): DurationDistr
     sampleSize: samples.length,
     averageMilliseconds: average(samples),
     p50Milliseconds: percentile(samples, 0.5),
+    p90Milliseconds: percentile(samples, 0.9),
     p95Milliseconds: percentile(samples, 0.95),
+    p99Milliseconds: percentile(samples, 0.99),
   }
 }
 
@@ -669,7 +671,9 @@ function ratioDistribution(values: readonly (number | null)[]): RatioDistributio
     sampleSize: samples.length,
     average: average(samples),
     p50: percentile(samples, 0.5),
+    p90: percentile(samples, 0.9),
     p95: percentile(samples, 0.95),
+    p99: percentile(samples, 0.99),
   }
 }
 

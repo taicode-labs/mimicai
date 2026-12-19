@@ -1656,37 +1656,49 @@ export type ListMonitorResponses = {
                             sampleSize: number;
                             averageMilliseconds: number | null;
                             p50Milliseconds: number | null;
+                            p90Milliseconds: number | null;
                             p95Milliseconds: number | null;
+                            p99Milliseconds: number | null;
                         };
                         gatewayEmptyLatency: {
                             sampleSize: number;
                             averageMilliseconds: number | null;
                             p50Milliseconds: number | null;
+                            p90Milliseconds: number | null;
                             p95Milliseconds: number | null;
+                            p99Milliseconds: number | null;
                         };
                         gatewayPayloadLatency: {
                             sampleSize: number;
                             averageMilliseconds: number | null;
                             p50Milliseconds: number | null;
+                            p90Milliseconds: number | null;
                             p95Milliseconds: number | null;
+                            p99Milliseconds: number | null;
                         };
                         gatewayLatency: {
                             sampleSize: number;
                             averageMilliseconds: number | null;
                             p50Milliseconds: number | null;
+                            p90Milliseconds: number | null;
                             p95Milliseconds: number | null;
+                            p99Milliseconds: number | null;
                         };
                         generationSpeedLoss: {
                             sampleSize: number;
                             average: number | null;
                             p50: number | null;
+                            p90: number | null;
                             p95: number | null;
+                            p99: number | null;
                         };
                         throughputSpeedLoss: {
                             sampleSize: number;
                             average: number | null;
                             p50: number | null;
+                            p90: number | null;
                             p95: number | null;
+                            p99: number | null;
                         };
                         plan: {
                             sampleSize: number;
@@ -2210,37 +2222,49 @@ export type GetMonitorResponses = {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayEmptyLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayPayloadLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     throughputSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     plan: {
                         sampleSize: number;
@@ -2514,37 +2538,49 @@ export type GetMonitorResponses = {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayEmptyLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayPayloadLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     throughputSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     plan: {
                         sampleSize: number;
@@ -3833,37 +3869,49 @@ export type GetTestRunResponses = {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayEmptyLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayPayloadLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     gatewayLatency: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
                         p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
                     };
                     generationSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     throughputSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
                         p50: number | null;
+                        p90: number | null;
                         p95: number | null;
+                        p99: number | null;
                     };
                     plan: {
                         sampleSize: number;

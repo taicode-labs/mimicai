@@ -110,14 +110,18 @@ export interface DurationDistribution {
   readonly sampleSize: number
   readonly averageMilliseconds: number | null
   readonly p50Milliseconds: number | null
+  readonly p90Milliseconds: number | null
   readonly p95Milliseconds: number | null
+  readonly p99Milliseconds: number | null
 }
 
 export interface RatioDistribution {
   readonly sampleSize: number
   readonly average: number | null
   readonly p50: number | null
+  readonly p90: number | null
   readonly p95: number | null
+  readonly p99: number | null
 }
 
 export interface AttributionPlanSummary {

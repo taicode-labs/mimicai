@@ -978,20 +978,32 @@ describe('observation attribution analysis', () => {
       sampleSize: 3,
       averageMilliseconds: 11,
       p50Milliseconds: 11,
+      p90Milliseconds: 12,
       p95Milliseconds: 12,
+      p99Milliseconds: 12,
     })
     expect(summary.gatewayEmptyLatency.averageMilliseconds).toBeCloseTo(17 / 3, 10)
+    expect(summary.gatewayEmptyLatency.p90Milliseconds).toBe(6)
+    expect(summary.gatewayEmptyLatency.p99Milliseconds).toBe(6)
     expect(summary.gatewayPayloadLatency.averageMilliseconds).toBe(-19)
+    expect(summary.gatewayPayloadLatency.p90Milliseconds).toBe(-15)
+    expect(summary.gatewayPayloadLatency.p99Milliseconds).toBe(-15)
     expect(summary.gatewayLatency.sampleSize).toBe(3)
     expect(summary.gatewayLatency.averageMilliseconds).toBeCloseTo(-40 / 3, 10)
     expect(summary.gatewayLatency.p50Milliseconds).toBe(-14)
+    expect(summary.gatewayLatency.p90Milliseconds).toBe(-10)
     expect(summary.gatewayLatency.p95Milliseconds).toBe(-10)
+    expect(summary.gatewayLatency.p99Milliseconds).toBe(-10)
     expect(summary.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
     expect(summary.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
+    expect(summary.generationSpeedLoss.p90).toBeCloseTo(-0.1, 10)
     expect(summary.generationSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(summary.generationSpeedLoss.p99).toBeCloseTo(-0.1, 10)
     expect(summary.throughputSpeedLoss.average).toBeCloseTo(-0.35 / 3, 10)
     expect(summary.throughputSpeedLoss.p50).toBeCloseTo(-0.1, 10)
+    expect(summary.throughputSpeedLoss.p90).toBeCloseTo(-0.1, 10)
     expect(summary.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(summary.throughputSpeedLoss.p99).toBeCloseTo(-0.1, 10)
     expect(summary.plan).toEqual({
       sampleSize: 3,
       latencyAverageMilliseconds: 100,

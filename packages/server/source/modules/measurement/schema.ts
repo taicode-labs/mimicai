@@ -139,14 +139,18 @@ export const DurationDistributionSchema = z.object({
   sampleSize: z.number().int(),
   averageMilliseconds: z.number().nullable(),
   p50Milliseconds: z.number().nullable(),
+  p90Milliseconds: z.number().nullable(),
   p95Milliseconds: z.number().nullable(),
+  p99Milliseconds: z.number().nullable(),
 })
 
 export const RatioDistributionSchema = z.object({
   sampleSize: z.number().int(),
   average: z.number().nullable(),
   p50: z.number().nullable(),
+  p90: z.number().nullable(),
   p95: z.number().nullable(),
+  p99: z.number().nullable(),
 })
 
 export const AttributionPlanSummarySchema = z.object({
