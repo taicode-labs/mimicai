@@ -271,7 +271,7 @@ function AvailabilitySpark(props: SparkProps) {
             strokeOpacity={0.75}
           />
           <ChartTooltip
-            allowEscapeViewBox={{ x: true, y: true }}
+            allowEscapeViewBox={{ x: false, y: false }}
             offset={14}
             wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
             cursor={{ fill: 'var(--cf-surface-hover)' }}
@@ -316,7 +316,7 @@ function LatencyLossSpark(props: SparkProps) {
         <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
         <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
         <ChartTooltip
-          allowEscapeViewBox={{ x: true, y: true }}
+          allowEscapeViewBox={{ x: false, y: false }}
           offset={14}
           wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
           cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
@@ -358,7 +358,7 @@ function SpeedLossSpark(props: SpeedSparkProps) {
         <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
         <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
         <ChartTooltip
-          allowEscapeViewBox={{ x: true, y: true }}
+          allowEscapeViewBox={{ x: false, y: false }}
           offset={14}
           wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
           cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
@@ -405,12 +405,12 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
   return (
     <SurfaceCard
       bare
-      className="group min-w-0 transition-[border-color,box-shadow] duration-(--motion-fast) hover:border-(--cf-line-strong) hover:shadow-[0_2px_7px_rgb(0_0_0/0.07)]"
+      className="group z-0 min-w-0 overflow-visible transition-[border-color,box-shadow] duration-(--motion-fast) hover:z-30 hover:border-(--cf-line-strong) hover:shadow-[0_2px_7px_rgb(0_0_0/0.07)] focus-within:z-30"
     >
       <RouterNavigationLink
         to={`/monitors/${encodeURIComponent(monitor.id)}`}
         aria-label={`查看实时监控：${monitor.name}`}
-        className="flex min-w-0 items-center gap-2 px-3 py-2 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className="flex min-w-0 items-center gap-2 rounded-t-(--radius-ui-lg) px-3 py-2 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span
           className="grid size-6 shrink-0 place-items-center rounded-(--radius-ui-xs) bg-(--cf-surface-recessed) text-muted-foreground"
