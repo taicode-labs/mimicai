@@ -13,3 +13,4 @@ export const AvailabilityColorsPage = lazy(() => import('@root/pages/design/avai
 export const MonitorStatControlsPage = lazy(() => import('@root/pages/design/monitor-stat-controls').then((module) => ({ default: module.MonitorStatControlsPage })))
 export const MonitorOverviewCardsPage = lazy(() => import('@root/pages/design/monitor-overview-cards').then((module) => ({ default: module.MonitorOverviewCardsPage })))
 export const MonitorMetricCardsPage = lazy(() => import('@root/pages/design/monitor-metric-cards').then((module) => ({ default: module.MonitorMetricCardsPage })))
+export const MonitorLatencyDiagnosticsPage = lazy(() => import('@root/pages/design/monitor-latency-diagnostics').then((module) => ({ default: module.MonitorLatencyDiagnosticsPage })))
