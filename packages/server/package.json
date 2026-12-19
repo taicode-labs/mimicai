@@ -38,8 +38,8 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.4.2",
     "@prisma/client": "^7.4.2",
-    "@taicode/common-base": "4.0.0-beta.138",
-    "@taicode/common-server": "4.0.0-beta.138",
+    "@taicode/common-base": "4.0.0-beta.144",
+    "@taicode/common-server": "4.0.0-beta.144",
     "cron-parser": "^5.4.0",
     "fastify": "^5.8.1",
     "pg": "^8.20.0",

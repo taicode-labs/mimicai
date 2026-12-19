@@ -7,6 +7,6 @@ allowBuilds:
   prisma: true
 
 minimumReleaseAgeExclude:
-  - "@taicode/common-base@4.0.0-beta.138 || 4.0.0-beta.142"
-  - "@taicode/common-server@4.0.0-beta.138"
-  - "@taicode/common-web@4.0.0-beta.138 || 4.0.0-beta.142 || 4.0.0-beta.143"
+  - "@taicode/common-base@4.0.0-beta.144"
+  - "@taicode/common-server@4.0.0-beta.144"
+  - "@taicode/common-web@4.0.0-beta.144"
