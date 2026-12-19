@@ -4,7 +4,6 @@ import {
   ArrowLeftIcon,
   GaugeIcon,
   PlayIcon,
-  TimerIcon,
   ZapIcon,
 } from 'lucide-react'
 
@@ -47,8 +46,6 @@ import {
 } from '@root/format'
 import {
   formatSignedRatio,
-  formatSignedMilliseconds,
-  gatewayLossLabel,
   measurementLabels,
   validityLabel,
   validityTone,
@@ -242,8 +239,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         { value: configuredWindow, label: `${configuredWindow} 天` },
       ].sort((left, right) => left.value - right.value)
 
-  const latencyLoss = detail?.summary.attribution.gatewayLatency
-  const latencyEstimate = detail?.summary.attribution.conclusion.primaryUnit?.gatewayLatency
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
   const availability = detail?.summary.availability
@@ -261,13 +256,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         ? 'danger'
         : 'neutral'
   const attributionValidity = detail?.summary.attribution.validity
-  const latencyInterval = (
-    latencyEstimate?.lowerMilliseconds !== null
-    && latencyEstimate?.lowerMilliseconds !== undefined
-    && latencyEstimate.upperMilliseconds !== null
-  )
-    ? `${formatSignedMilliseconds(latencyEstimate.lowerMilliseconds)}–${formatSignedMilliseconds(latencyEstimate.upperMilliseconds)}`
-    : null
   const generationSpeedP50 = generationSpeedLoss?.p50 ?? null
   const throughputSpeedP50 = throughputSpeedLoss?.p50 ?? null
 
@@ -421,30 +409,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                     {
                       label: '目标网关请求',
                       value: formatCount(detail.summary.availability.total),
-                    },
-                  ],
-                },
-                {
-                  key: 'latency',
-                  label: gatewayLossLabel(
-                    detail.experimentSpecification.gatewayEndpoint.gatewayName,
-                  ),
-                  value: formatSignedMilliseconds(latencyLoss?.p50Milliseconds),
-                  badge: 'P50',
-                  accent: 'var(--chart-cat-1)',
-                  icon: TimerIcon,
-                  details: [
-                    {
-                      label: '平均',
-                      value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds),
-                    },
-                    {
-                      label: '95% CI',
-                      value: latencyInterval ?? '—',
-                    },
-                    {
-                      label: 'P95',
-                      value: formatSignedMilliseconds(latencyLoss?.p95Milliseconds),
                     },
                   ],
                 },
