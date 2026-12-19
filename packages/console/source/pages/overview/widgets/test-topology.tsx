@@ -301,14 +301,14 @@ function TopologyElbowIn() {
     <svg
       viewBox="0 0 48 148"
       preserveAspectRatio="none"
-      className="hidden h-[148px] w-10 shrink-0 text-(--cf-line-overlay-strong) @lg:block"
+      className="hidden h-[148px] w-12 shrink-0 text-(--cf-line-overlay-strong) @lg:block"
       aria-hidden="true"
     >
       <g fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M0 22 H16 Q24 22 24 30 V64 Q24 74 34 74 H44" />
-        <path d="M0 74 H44" />
+        <path d="M0 22 H16 Q24 22 24 30 V64 Q24 74 34 74 H48" />
+        <path d="M0 74 H48" />
         <path d="M0 126 H16 Q24 126 24 118 V84 Q24 74 34 74" />
-        <path d="M40 70 L44 74 L40 78" />
+        <path d="M44 70 L48 74 L44 78" />
       </g>
     </svg>
   )
@@ -416,7 +416,7 @@ export function GatewayTestTopology(props: GatewayTestTopologyViewProps) {
   const data = buildTopologyData(props)
   return (
     <TopologyShell embedded={props.embedded}>
-      <div className="grid items-stretch gap-2 @lg:grid-cols-[minmax(0,1fr)_40px_minmax(0,1.12fr)_32px_minmax(0,0.9fr)]">
+      <div className="grid items-stretch gap-2 @lg:grid-cols-[minmax(0,1fr)_48px_minmax(0,1.12fr)_32px_minmax(0,0.9fr)]">
         <TopologySourceStack sources={data.sources} />
         <div className="flex justify-center @lg:hidden">
           <TopologyArrowDown className="h-4" />
@@ -432,7 +432,7 @@ export function GatewayTestTopology(props: GatewayTestTopologyViewProps) {
         <div className="flex justify-center @lg:hidden">
           <TopologyArrowDown className="h-4" />
         </div>
-        <TopologyArrowRight className="hidden h-4 @lg:flex" />
+        <TopologyArrowRight className="hidden h-4 self-center @lg:flex" />
         <TopologyUpstreamCard data={data} />
       </div>
     </TopologyShell>

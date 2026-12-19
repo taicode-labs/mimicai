@@ -78,6 +78,15 @@ interface LoadingOrProps {
   readonly children: ReactNode
 }
 
+interface MiniChartFrameProps {
+  readonly points: readonly TrendBucket[]
+  readonly height: number
+  readonly className?: string
+  readonly maxBarSize: number
+  readonly isMissing: (point: TrendBucket) => boolean
+  readonly children: ReactNode
+}
+
 const LATENCY_MINI_CONFIG = {
   gatewayLatencyMilliseconds: {
     label: '目标网关延迟损失',
@@ -152,6 +161,38 @@ function MiniPlaceholder(props: MiniPlaceholderProps) {
   )
 }
 
+function MiniChartFrame(props: MiniChartFrameProps) {
+  return (
+    <div
+      className={`relative w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+    >
+      <div
+        className="pointer-events-none absolute inset-x-[2px] bottom-[2px] top-[3px] grid"
+        style={{
+          gridTemplateColumns: `repeat(${props.points.length}, minmax(0, 1fr))`,
+        }}
+        aria-hidden="true"
+      >
+        {props.points.map((point) => (
+          <span key={point.startTime} className="flex min-w-0 justify-center">
+            {props.isMissing(point) ? (
+              <span
+                className="block h-full rounded-t-[2px] bg-(--cf-surface-recessed)"
+                style={{
+                  maxWidth: props.maxBarSize,
+                  width: 'calc(100% - 1px)',
+                }}
+              />
+            ) : null}
+          </span>
+        ))}
+      </div>
+      <div className="relative h-full">{props.children}</div>
+    </div>
+  )
+}
+
 function tooltipContent() {
   return (
     <ChartTooltipContent
@@ -181,51 +222,65 @@ function AvailabilitySpark(props: SparkProps) {
   }
 
   return (
-    <ChartContainer
-      config={AVAILABILITY_MINI_CONFIG}
-      className={`aspect-auto w-full ${props.className ?? ''}`}
-      style={{ height: props.height }}
-      role="img"
-      aria-label="近 7 天目标网关可用性柱状趋势，绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下"
+    <MiniChartFrame
+      points={props.points}
+      height={props.height}
+      className={props.className}
+      maxBarSize={12}
+      isMissing={(point) => (
+        availabilityRateOf({
+          total: point.availabilityTotal,
+          success: point.availabilitySuccess,
+          failed: point.availabilityTotal - point.availabilitySuccess,
+          successRate: point.availabilityRate,
+        }) === null
+      )}
     >
-      <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
-        <XAxis dataKey="startTime" hide />
-        <YAxis hide domain={availabilityDomain(props.points)} />
-        <ReferenceLine
-          y={90}
-          stroke="var(--warning)"
-          strokeDasharray="2 3"
-          strokeOpacity={0.7}
-        />
-        <ReferenceLine
-          y={99}
-          stroke="var(--success)"
-          strokeDasharray="2 3"
-          strokeOpacity={0.75}
-        />
-        <ChartTooltip
-          allowEscapeViewBox={{ x: true, y: true }}
-          offset={14}
-          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-          cursor={{ fill: 'var(--cf-surface-hover)' }}
-          content={tooltipContent()}
-        />
-        <Bar
-          dataKey="availabilityPercent"
-          radius={[2, 2, 0, 0]}
-          maxBarSize={12}
-          isAnimationActive={false}
-        >
-          {data.map((point) => (
-            <Cell
-              key={point.startTime}
-              fill={AVAILABILITY_COLORS[point.level]}
-              fillOpacity={0.9}
-            />
-          ))}
-        </Bar>
-      </BarChart>
-    </ChartContainer>
+      <ChartContainer
+        config={AVAILABILITY_MINI_CONFIG}
+        className="aspect-auto h-full w-full"
+        role="img"
+        aria-label="近 7 天目标网关可用性柱状趋势，绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下"
+      >
+        <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+          <XAxis dataKey="startTime" hide />
+          <YAxis hide domain={availabilityDomain(props.points)} />
+          <ReferenceLine
+            y={90}
+            stroke="var(--warning)"
+            strokeDasharray="2 3"
+            strokeOpacity={0.7}
+          />
+          <ReferenceLine
+            y={99}
+            stroke="var(--success)"
+            strokeDasharray="2 3"
+            strokeOpacity={0.75}
+          />
+          <ChartTooltip
+            allowEscapeViewBox={{ x: true, y: true }}
+            offset={14}
+            wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+            cursor={{ fill: 'var(--cf-surface-hover)' }}
+            content={tooltipContent()}
+          />
+          <Bar
+            dataKey="availabilityPercent"
+            radius={[2, 2, 0, 0]}
+            maxBarSize={12}
+            isAnimationActive={false}
+          >
+            {data.map((point) => (
+              <Cell
+                key={point.startTime}
+                fill={AVAILABILITY_COLORS[point.level]}
+                fillOpacity={0.9}
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ChartContainer>
+    </MiniChartFrame>
   )
 }
 
@@ -236,34 +291,41 @@ function LatencyLossSpark(props: SparkProps) {
   }
 
   return (
-    <ChartContainer
-      config={LATENCY_MINI_CONFIG}
-      className={`aspect-auto w-full ${props.className ?? ''}`}
-      style={{ height: props.height }}
-      role="img"
-      aria-label="近 7 天目标网关延迟损失柱状趋势，正值表示增加延迟"
+    <MiniChartFrame
+      points={props.points}
+      height={props.height}
+      className={props.className}
+      maxBarSize={14}
+      isMissing={(point) => point.gatewayLatencyMilliseconds === null}
     >
-      <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
-        <XAxis dataKey="startTime" hide />
-        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
-        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
-        <ChartTooltip
-          allowEscapeViewBox={{ x: true, y: true }}
-          offset={14}
-          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-          cursor={{ fill: 'var(--cf-surface-hover)' }}
-          content={tooltipContent()}
-        />
-        <Bar
-          dataKey="gatewayLatencyMilliseconds"
-          fill="var(--color-gatewayLatencyMilliseconds)"
-          fillOpacity={0.85}
-          radius={[2, 2, 0, 0]}
-          maxBarSize={14}
-          isAnimationActive={false}
-        />
-      </BarChart>
-    </ChartContainer>
+      <ChartContainer
+        config={LATENCY_MINI_CONFIG}
+        className="aspect-auto h-full w-full"
+        role="img"
+        aria-label="近 7 天目标网关延迟损失柱状趋势，正值表示增加延迟"
+      >
+        <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+          <XAxis dataKey="startTime" hide />
+          <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+          <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+          <ChartTooltip
+            allowEscapeViewBox={{ x: true, y: true }}
+            offset={14}
+            wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+            cursor={{ fill: 'var(--cf-surface-hover)' }}
+            content={tooltipContent()}
+          />
+          <Bar
+            dataKey="gatewayLatencyMilliseconds"
+            fill="var(--color-gatewayLatencyMilliseconds)"
+            fillOpacity={0.85}
+            radius={[2, 2, 0, 0]}
+            maxBarSize={14}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ChartContainer>
+    </MiniChartFrame>
   )
 }
 
@@ -276,42 +338,52 @@ function SpeedLossSpark(props: SpeedSparkProps) {
   }
 
   return (
-    <ChartContainer
-      config={SPEED_LOSS_CHART_CONFIG}
-      className={`aspect-auto w-full ${props.className ?? ''}`}
-      style={{ height: props.height }}
-      role="img"
-      aria-label={props.ariaLabel}
+    <MiniChartFrame
+      points={props.points}
+      height={props.height}
+      className={props.className}
+      maxBarSize={12}
+      isMissing={(point) => (
+        point.generationSpeedLossPercent === null
+        && point.throughputSpeedLossPercent === null
+      )}
     >
-      <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
-        <XAxis dataKey="startTime" hide />
-        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
-        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
-        <ChartTooltip
-          allowEscapeViewBox={{ x: true, y: true }}
-          offset={14}
-          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-          cursor={{ fill: 'var(--cf-surface-hover)' }}
-          content={tooltipContent()}
-        />
-        <Bar
-          dataKey="generationSpeedLossPercent"
-          fill="var(--color-generationSpeedLossPercent)"
-          fillOpacity={0.85}
-          radius={[2, 2, 0, 0]}
-          maxBarSize={12}
-          isAnimationActive={false}
-        />
-        <Bar
-          dataKey="throughputSpeedLossPercent"
-          fill="var(--color-throughputSpeedLossPercent)"
-          fillOpacity={0.55}
-          radius={[2, 2, 0, 0]}
-          maxBarSize={12}
-          isAnimationActive={false}
-        />
-      </BarChart>
-    </ChartContainer>
+      <ChartContainer
+        config={SPEED_LOSS_CHART_CONFIG}
+        className="aspect-auto h-full w-full"
+        role="img"
+        aria-label={props.ariaLabel}
+      >
+        <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+          <XAxis dataKey="startTime" hide />
+          <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+          <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+          <ChartTooltip
+            allowEscapeViewBox={{ x: true, y: true }}
+            offset={14}
+            wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+            cursor={{ fill: 'var(--cf-surface-hover)' }}
+            content={tooltipContent()}
+          />
+          <Bar
+            dataKey="generationSpeedLossPercent"
+            fill="var(--color-generationSpeedLossPercent)"
+            fillOpacity={0.85}
+            radius={[2, 2, 0, 0]}
+            maxBarSize={12}
+            isAnimationActive={false}
+          />
+          <Bar
+            dataKey="throughputSpeedLossPercent"
+            fill="var(--color-throughputSpeedLossPercent)"
+            fillOpacity={0.55}
+            radius={[2, 2, 0, 0]}
+            maxBarSize={12}
+            isAnimationActive={false}
+          />
+        </BarChart>
+      </ChartContainer>
+    </MiniChartFrame>
   )
 }
 
