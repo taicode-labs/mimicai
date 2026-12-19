@@ -1078,7 +1078,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           </button>
 
           {advancedOpen ? (
-            <div className="grid items-start gap-4 pt-1 md:grid-cols-2">
+            <div className="grid gap-3 pt-1">
               <div className="grid content-start gap-1.5">
                 <Label htmlFor="gateway-default-model">默认测试模型</Label>
                 <InputGroup>
