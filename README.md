@@ -169,18 +169,11 @@ Chart 默认行为：
 | `DATABASE_URL` | Compose 注入 | PostgreSQL 连接串 |
 | `LOG_LEVEL` | `info` | Fastify 日志级别 |
 | `MIMICAI_ADMIN_TOKEN` | 空 | 管理 API 可选 Bearer token；留空表示不校验 |
-| `MIMICAI_ON_MISS` | `error` | 数据集未命中时返回 `404` 或最近条目 `nearest` |
-| `MIMICAI_MATCH_THRESHOLD` | `0.35` | 数据集内容匹配最低相似度 |
 | `MIMICAI_MONITOR_RETENTION_DAYS` | `90` | 实时监控样本保留天数与可查窗口上限 |
 | `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置数据仓库目录 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | 本仓库 `data/index.json` | 官方数据索引地址；留空可关闭远端刷新 |
 | `MIMICAI_STATE_DIR` | 本地 `.mimicai`，镜像内 `/var/lib/mimicai` | 自动生成加密密钥的持久化目录 |
 | `MIMICAI_ENCRYPTION_KEY` | 空 | 可选 32 字节密钥，支持 64 位十六进制或 base64url |
-| `MIMICAI_OBSERVATION_QUEUE_CAPACITY` | `10000` | 观测事实异步写入队列容量 |
-| `MIMICAI_OBSERVATION_BATCH_SIZE` | `100` | 每批写入的最大观测数 |
-| `MIMICAI_OBSERVATION_FLUSH_INTERVAL_MILLISECONDS` | `50` | 观测队列定时刷新间隔 |
-| `MIMICAI_INSTRUMENT_SAMPLE_INTERVAL_MILLISECONDS` | `1000` | 仪器健康采样间隔 |
-| `MIMICAI_INSTRUMENT_ROLE` | `combined` | 当前实例的仪器角色标识 |
 
 ### 网关凭据与访问边界
 

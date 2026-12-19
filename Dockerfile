@@ -17,11 +17,16 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
   pnpm install --frozen-lockfile --store-dir=/pnpm/store --registry=${NPM_REGISTRY}
 
 FROM deps AS build
+# prisma generate 会加载 prisma.config.ts，但构建阶段不连接数据库。
+ENV DATABASE_URL=postgresql://postgres:password@127.0.0.1:5432/mimicai?schema=mimicai
 COPY . .
 
-# 服务端先产出 OpenAPI 文档，控制台再据此生成客户端，避免并行构建的竞态。
-RUN pnpm --filter mimicai-service build \
-  && pnpm --filter @taicode/mimicai-console build
+# 服务端先产出 OpenAPI 文档，控制台再据此生成客户端；最后部署独立的生产依赖目录。
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm --filter mimicai-service build \
+  && pnpm --filter @taicode/mimicai-console build \
+  && pnpm --filter mimicai-service deploy --prod --prefer-offline \
+    --store-dir=/pnpm/store --registry=${NPM_REGISTRY} /prod/server
 
 FROM ${NODE_IMAGE} AS production
 
@@ -42,12 +47,11 @@ ENV NODE_ENV=production \
     MIMICAI_STATE_DIR=/var/lib/mimicai \
     RUN_MIGRATIONS=true
 
-# 这里保留工作区的 node_modules：pnpm 的依赖链接跨根目录和 packages/server 两层。
-COPY --from=build --chown=nodejs:nodejs /app/node_modules ./node_modules
-COPY --from=build --chown=nodejs:nodejs /app/packages/server/node_modules ./packages/server/node_modules
+COPY --from=build --chown=nodejs:nodejs /prod/server/node_modules ./packages/server/node_modules
 COPY --from=build --chown=nodejs:nodejs /app/packages/server/package.json ./packages/server/package.json
 COPY --from=build --chown=nodejs:nodejs /app/packages/server/output ./packages/server/output
-COPY --from=build --chown=nodejs:nodejs /app/packages/server/prisma ./packages/server/prisma
+COPY --from=build --chown=nodejs:nodejs /app/packages/server/prisma/schema.prisma ./packages/server/prisma/schema.prisma
+COPY --from=build --chown=nodejs:nodejs /app/packages/server/prisma/migrations ./packages/server/prisma/migrations
 COPY --from=build --chown=nodejs:nodejs /app/packages/server/prisma.config.ts ./packages/server/prisma.config.ts
 COPY --from=build --chown=nodejs:nodejs /app/data ./data
 COPY --from=build --chown=nodejs:nodejs /app/packages/console/output /usr/share/nginx/html

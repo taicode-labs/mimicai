@@ -66,15 +66,8 @@ mimicai:
   logLevel: info
   adminToken: ""
   encryptionKey: ""
-  onMiss: error
-  matchThreshold: "0.35"
   monitorRetentionDays: 90
   officialDatasetUrl: https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json
-  observationQueueCapacity: 10000
-  observationBatchSize: 100
-  observationFlushIntervalMilliseconds: 50
-  instrumentSampleIntervalMilliseconds: 1000
-  instrumentRole: combined
   runMigrations: true
   additionalEnv: []
 

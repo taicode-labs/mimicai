@@ -15,7 +15,6 @@ import type {
   SimulationSource,
 } from '@modules/simulation'
 import { createSimulationPlanRegistry } from '@modules/simulation'
-import { runtimeConfig } from '@root/configs'
 import {
   extractMimicaiRequestControl,
   getProtocolAdapter,
@@ -168,6 +167,11 @@ const PROTOCOL_DEFAULT_RESPONSE_TIMING: SimulationTiming = {
   generationSpeed: 10_000,
   latencyJitter: 0,
   generationSpeedJitter: 0,
+}
+
+const DEFAULT_REPLAY_OPTIONS: ReplayServiceRuntime = {
+  onMiss: 'error',
+  matchThreshold: 0.35,
 }
 
 const PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST = digestJson({
@@ -668,9 +672,9 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
 
 export const replayService = defineService({
   name: 'replay',
-  uses: [runtimeConfig, datasetRevisionService] as const,
+  uses: [datasetRevisionService] as const,
   create: (ctx) => createReplayService(
-    ctx.configs.runtime,
+    DEFAULT_REPLAY_OPTIONS,
     ctx.services.datasetRevision,
   ),
 })

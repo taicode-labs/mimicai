@@ -7,7 +7,6 @@ import type {
 } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
 import { experimentUnitKey } from '@modules/measurement'
-import { runtimeConfig } from '@root/configs'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -56,6 +55,12 @@ export interface ObservationPipelineStats {
   readonly totalDropped: number
   readonly writeFailures: number
 }
+
+const DEFAULT_OBSERVATION_PIPELINE_OPTIONS = {
+  capacity: 10_000,
+  batchSize: 100,
+  flushIntervalMilliseconds: 50,
+} as const
 
 export type ObservationPipeline = ReturnType<typeof createObservationPipeline>
 
@@ -379,15 +384,11 @@ export function createObservationPipeline(db: Database, instrumentation: Instrum
 
 export const observationPipelineService = defineService({
   name: 'observationPipeline',
-  uses: [databaseStore, runtimeConfig, instrumentationService] as const,
+  uses: [databaseStore, instrumentationService] as const,
   create: (ctx) => createObservationPipeline(
     ctx.stores.database,
     ctx.services.instrumentation,
-    {
-      capacity: ctx.configs.runtime.observationQueueCapacity,
-      batchSize: ctx.configs.runtime.observationBatchSize,
-      flushIntervalMilliseconds: ctx.configs.runtime.observationFlushIntervalMilliseconds,
-    },
+    DEFAULT_OBSERVATION_PIPELINE_OPTIONS,
   ),
   async dispose(service) {
     await service.dispose()

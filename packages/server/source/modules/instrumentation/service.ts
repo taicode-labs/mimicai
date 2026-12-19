@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
 import type { Prisma } from '@prisma/generated/client'
-import { runtimeConfig } from '@root/configs'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -47,6 +46,11 @@ export interface InstrumentationOptions {
   readonly batchSize?: number
   readonly bufferCapacity?: number
 }
+
+const DEFAULT_INSTRUMENTATION_OPTIONS = {
+  role: 'combined',
+  sampleIntervalMilliseconds: 1_000,
+} as const
 
 export type InstrumentationService = ReturnType<typeof createInstrumentationService>
 
@@ -424,11 +428,11 @@ export function createInstrumentationService(db: Database, options: Instrumentat
 
 export const instrumentationService = defineService({
   name: 'instrumentation',
-  uses: [databaseStore, runtimeConfig] as const,
-  create: (ctx) => createInstrumentationService(ctx.stores.database, {
-    role: ctx.configs.runtime.instrumentRole,
-    sampleIntervalMilliseconds: ctx.configs.runtime.instrumentSampleIntervalMilliseconds,
-  }),
+  uses: [databaseStore] as const,
+  create: (ctx) => createInstrumentationService(
+    ctx.stores.database,
+    DEFAULT_INSTRUMENTATION_OPTIONS,
+  ),
   async init(service) {
     service.start()
   },

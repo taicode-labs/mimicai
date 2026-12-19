@@ -19,7 +19,6 @@
   "license": "ISC",
   "devDependencies": {
     "@eslint/js": "^9.39.3",
-    "@hey-api/openapi-ts": "^0.94.0",
     "@types/node": "^24.11.0",
     "@types/pg": "^8.18.0",
     "@yinxulai/eslint-plugin-peculiar": "^1.0.6",
@@ -29,7 +28,6 @@
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "globals": "^16.5.0",
     "npm-run-all": "^4.1.5",
-    "prisma": "^7.4.2",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.56.1",
@@ -45,6 +43,7 @@
     "cron-parser": "^5.4.0",
     "fastify": "^5.8.1",
     "pg": "^8.20.0",
+    "prisma": "^7.4.2",
     "undici": "^7.29.0",
     "zod": "^4.6.7"
   },

@@ -129,28 +129,10 @@ spec:
                 secretKeyRef:
                   name: {{ include "mimicai.secretName" . }}
                   key: encryption-key
-            - name: MIMICAI_ON_MISS
-              value: {{ .Values.mimicai.onMiss | quote }}
-            - name: MIMICAI_MATCH_THRESHOLD
-              value: {{ .Values.mimicai.matchThreshold | quote }}
             - name: MIMICAI_MONITOR_RETENTION_DAYS
               value: {{ .Values.mimicai.monitorRetentionDays | quote }}
-            - name: MIMICAI_DATA_DIR
-              value: /app/data
             - name: MIMICAI_OFFICIAL_DATASET_URL
               value: {{ .Values.mimicai.officialDatasetUrl | quote }}
-            - name: MIMICAI_STATE_DIR
-              value: /var/lib/mimicai
-            - name: MIMICAI_OBSERVATION_QUEUE_CAPACITY
-              value: {{ .Values.mimicai.observationQueueCapacity | quote }}
-            - name: MIMICAI_OBSERVATION_BATCH_SIZE
-              value: {{ .Values.mimicai.observationBatchSize | quote }}
-            - name: MIMICAI_OBSERVATION_FLUSH_INTERVAL_MILLISECONDS
-              value: {{ .Values.mimicai.observationFlushIntervalMilliseconds | quote }}
-            - name: MIMICAI_INSTRUMENT_SAMPLE_INTERVAL_MILLISECONDS
-              value: {{ .Values.mimicai.instrumentSampleIntervalMilliseconds | quote }}
-            - name: MIMICAI_INSTRUMENT_ROLE
-              value: {{ .Values.mimicai.instrumentRole | quote }}
             - name: RUN_MIGRATIONS
               value: {{ ternary "true" "false" .Values.mimicai.runMigrations | quote }}
             {{- with .Values.mimicai.additionalEnv }}
