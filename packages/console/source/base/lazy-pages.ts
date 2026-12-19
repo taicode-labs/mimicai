@@ -10,3 +10,4 @@ export const ReportDetailPage = lazy(() => import('@root/pages/reports/detail').
 export const DatasetsPage = lazy(() => import('@root/pages/datasets').then((module) => ({ default: module.DatasetsPage })))
 export const TimingPresetsPage = lazy(() => import('@root/pages/timing-presets').then((module) => ({ default: module.TimingPresetsPage })))
 export const MonitorStatControlsPage = lazy(() => import('@root/pages/design/monitor-stat-controls').then((module) => ({ default: module.MonitorStatControlsPage })))
+export const MonitorOverviewCardsPage = lazy(() => import('@root/pages/design/monitor-overview-cards').then((module) => ({ default: module.MonitorOverviewCardsPage })))
