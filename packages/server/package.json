@@ -6,6 +6,7 @@
     "test": "pnpm run build:prisma && vitest run",
     "test:architecture": "vitest run --config vitest.architecture.config.ts",
     "test:dev": "vitest",
+    "test:unit": "vitest run --config vitest.unit.config.ts",
     "deploy": "prisma migrate deploy",
     "start": "node ./output/index.js",
     "dev": "tsx watch ./source/index.ts",

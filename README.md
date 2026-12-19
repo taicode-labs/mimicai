@@ -402,6 +402,7 @@ Vite 开发服务器将 `/api/*` 代理到 `VITE_API_BASE_URL` 并去掉 `/api` 
 
 ```bash
 pnpm --filter mimicai-service lint
+pnpm --filter mimicai-service test:unit
 pnpm --filter mimicai-service test
 pnpm --filter mimicai-service build
 pnpm --filter @taicode/mimicai-console lint
@@ -413,7 +414,7 @@ pnpm build
 docker compose config --quiet
 ```
 
-服务端测试使用独立的 PostgreSQL `_test` schema。
+`test:unit` 运行不依赖数据库的协议、执行器、测量、监控统计与架构边界测试；完整 `test` 使用独立的 PostgreSQL `_test` schema，并在开始前重置该测试库。
 
 ## CI 与发布
 
