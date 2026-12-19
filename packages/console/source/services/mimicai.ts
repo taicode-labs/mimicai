@@ -10,6 +10,7 @@ import {
   deleteMonitor,
   deleteTestTask,
   deleteTimingPreset,
+  getConfig,
   getDatasetSource,
   getMonitor,
   getTestRun,
@@ -46,6 +47,7 @@ import type {
   CreateTestTaskData,
   DeleteGatewayData,
   ExportTestRunResponse,
+  GetConfigResponse,
   GetDatasetSourceResponse,
   GetMonitorResponse,
   GetTestRunResponse,
@@ -100,6 +102,7 @@ export type TestRunDetail = ApiData<GetTestRunResponse>
 export type TestRunView = ApiData<QueryTestRunResponse>['list'][number]
 export type TestTaskView = ApiData<ListTestTaskResponse>['list'][number]
 export type TimingPreset = ApiData<ListTimingPresetResponse>['list'][number]
+export type PublicConfigResult = ApiData<GetConfigResponse>
 
 export type CreateTestTaskInput = CreateTestTaskData['body']
 export type UpdateTestTaskInput = Omit<UpdateTestTaskData['body'], 'taskId'>
@@ -145,6 +148,7 @@ export interface ReportsState {
 export interface GatewaysState {
   readonly gateways: readonly GatewayView[]
   readonly protocols: readonly DatasetProtocol[]
+  readonly defaultMimicaiBaseUrl: string | null
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -188,6 +192,7 @@ const INITIAL_STATE: MimicaiState = {
   gateways: {
     gateways: [],
     protocols: [],
+    defaultMimicaiBaseUrl: null,
     loading: false,
     loaded: false,
     error: null,
@@ -420,9 +425,10 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       this.updateGateways({ loading: true, error: null })
     }
 
-    const [gatewayResult, protocolResult] = await Promise.allSettled([
+    const [gatewayResult, protocolResult, configResult] = await Promise.allSettled([
       listGateway({ client: this.mimicai, throwOnError: true }),
       listProtocol({ client: this.mimicai, throwOnError: true }),
+      getConfig({ client: this.mimicai, throwOnError: true }),
     ])
     if (request !== this.gatewaysRequest) return
 
@@ -432,12 +438,16 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     const protocols = protocolResult.status === 'fulfilled'
       ? protocolResult.value.data.data.list
       : undefined
+    const defaultMimicaiBaseUrl = configResult.status === 'fulfilled'
+      ? configResult.value.data.data.mimicaiBaseUrl
+      : undefined
     const failed = [gatewayResult, protocolResult]
       .find((result): result is PromiseRejectedResult => result.status === 'rejected')
 
     this.updateGateways({
       ...(gateways === undefined ? {} : { gateways }),
       ...(protocols === undefined ? {} : { protocols }),
+      ...(defaultMimicaiBaseUrl === undefined ? {} : { defaultMimicaiBaseUrl }),
       loading: false,
       loaded: gateways === undefined ? this.state.gateways.loaded : true,
       error: failed?.reason ?? null,

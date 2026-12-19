@@ -9,6 +9,7 @@ const RuntimeConfigSchema = z.object({
   officialDatasetUrl: z.string().url().nullable().default(DEFAULT_OFFICIAL_DATASET_URL),
   stateDir: z.string().min(1).default('.mimicai'),
   encryptionKey: z.string().min(1).nullable().default(null),
+  publicBaseUrl: z.string().trim().url().or(z.literal('')).default(''),
 })
 
 export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>
@@ -19,6 +20,7 @@ export interface RuntimeEnv {
   MIMICAI_OFFICIAL_DATASET_URL?: string
   MIMICAI_STATE_DIR?: string
   MIMICAI_ENCRYPTION_KEY?: string
+  MIMICAI_PUBLIC_BASE_URL?: string
 }
 
 function numberOrUndefined(value: string | undefined): number | undefined {
@@ -36,6 +38,7 @@ export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeE
       officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,
       stateDir: ctx.env.MIMICAI_STATE_DIR?.trim() || undefined,
       encryptionKey: ctx.env.MIMICAI_ENCRYPTION_KEY?.trim() || null,
+      publicBaseUrl: ctx.env.MIMICAI_PUBLIC_BASE_URL?.trim() || '',
     })
   },
 })

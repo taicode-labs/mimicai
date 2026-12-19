@@ -1,3 +1,4 @@
+import { configService } from '@modules/config/service'
 import { datasetService } from '@modules/dataset/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import { experimentSpecificationService } from '@modules/experiment/service'
@@ -20,6 +21,7 @@ import { timingPresetService } from '@modules/timing-preset/service'
  * monitor 保存并调度持续采样，scheduler 负责触发。
  */
 export const services = [
+  configService,
   datasetRevisionService,
   timingPresetService,
   protocolService,

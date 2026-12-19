@@ -127,6 +127,8 @@ spec:
               value: {{ .Values.mimicai.monitorRetentionDays | quote }}
             - name: MIMICAI_OFFICIAL_DATASET_URL
               value: {{ .Values.mimicai.officialDatasetUrl | quote }}
+            - name: MIMICAI_PUBLIC_BASE_URL
+              value: {{ .Values.mimicai.publicBaseUrl | quote }}
             - name: RUN_MIGRATIONS
               value: {{ ternary "true" "false" .Values.mimicai.runMigrations | quote }}
             {{- with .Values.mimicai.additionalEnv }}

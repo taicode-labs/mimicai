@@ -171,6 +171,7 @@ Chart 默认行为：
 | `MIMICAI_MONITOR_RETENTION_DAYS` | `90` | 实时监控样本保留天数与可查窗口上限 |
 | `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置数据仓库目录 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | 本仓库 `data/index.json` | 官方数据索引地址；留空可关闭远端刷新 |
+| `MIMICAI_PUBLIC_BASE_URL` | 空 | 目标网关访问 MimicAI 的公开根地址；留空时控制台按当前域名自动填充 |
 | `MIMICAI_STATE_DIR` | 本地 `.mimicai`，镜像内 `/var/lib/mimicai` | 自动生成加密密钥的持久化目录 |
 | `MIMICAI_ENCRYPTION_KEY` | 空 | 可选 32 字节密钥，支持 64 位十六进制或 base64url |
 

@@ -189,6 +189,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
         open={formOpen}
         gateway={editing}
         protocols={gateways.protocols}
+        defaultMimicaiBaseUrl={gateways.defaultMimicaiBaseUrl}
         saving={saving}
         onOpenChange={(open) => {
           setFormOpen(open)

@@ -2,6 +2,7 @@ import { defineServer } from '@taicode/common-server'
 
 import packageJson from '../package.json'
 import { configs } from './configs/index'
+import { configRoutes } from './modules/config/index'
 import { datasetRoutes } from './modules/dataset/index'
 import { datasetRevisionRoutes } from './modules/dataset-revision/index'
 import { gatewayRoutes } from './modules/gateway/index'
@@ -34,6 +35,7 @@ export const server = defineServer({
   services,
   plugins: [protocolPlugin, seedSyncPlugin],
   routes: [
+    ...configRoutes,
     ...datasetRevisionRoutes,
     ...datasetRoutes,
     ...gatewayRoutes,

@@ -36,6 +36,7 @@ import {
   AlertTitle,
   Button,
   Checkbox,
+  Input,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -57,6 +58,7 @@ import {
   hasProtocolPath,
   isHttpUrl,
   normalizeBaseUrl,
+  resolveDefaultMimicaiBaseUrl,
   type FieldCheck,
   type GatewayDraft,
   type GatewaySubmitPayload,
@@ -276,8 +278,8 @@ function FieldVerifyButton(props: FieldVerifyButtonProps) {
   return (
     <InputGroupButton
       type="button"
-      variant="outline"
-      size="sm"
+      variant="ghost"
+      size="xs"
       disabled={testing || props.disabled === true}
       onClick={props.onClick}
     >
@@ -291,6 +293,7 @@ interface GatewayFormDialogProps {
   readonly open: boolean
   readonly gateway: GatewayView | null
   readonly protocols: readonly DatasetProtocol[]
+  readonly defaultMimicaiBaseUrl: string | null
   readonly saving: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly onSubmit: (payload: GatewaySubmitPayload) => Promise<void>
@@ -302,10 +305,11 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   const { toaster } = useCore()
   const editingGateway = props.gateway
   const protocols = props.protocols
+  const defaultMimicaiBaseUrl = resolveDefaultMimicaiBaseUrl(props.defaultMimicaiBaseUrl)
   const [draft, setDraft] = useState<GatewayDraft | null>(() => (
     editingGateway === null
-      ? createNewGatewayDraft(protocols)
-      : createGatewayDraft(editingGateway, protocols)
+      ? createNewGatewayDraft(protocols, defaultMimicaiBaseUrl)
+      : createGatewayDraft(editingGateway, protocols, defaultMimicaiBaseUrl)
   ))
   const [step, setStep] = useState<0 | 1 | 2>(0)
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -322,8 +326,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   useEffect(() => {
     if (!props.open) return
     setDraft(editingGateway === null
-      ? createNewGatewayDraft(protocols)
-      : createGatewayDraft(editingGateway, protocols))
+      ? createNewGatewayDraft(protocols, defaultMimicaiBaseUrl)
+      : createGatewayDraft(editingGateway, protocols, defaultMimicaiBaseUrl))
     setStep(0)
     setAdvancedOpen(false)
     setVerificationOpen(false)
@@ -332,7 +336,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     fieldRevisions.current = {}
     verificationRevision.current += 1
     setSaveError(null)
-  }, [editingGateway, protocols, props.open])
+  }, [defaultMimicaiBaseUrl, editingGateway, protocols, props.open])
 
   useEffect(() => {
     const scroller = bodyRef.current?.closest('[data-slot="dialog-body"]')
@@ -395,22 +399,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       ...current,
       [key]: { ...result, revision },
     }))
-  }
-
-  function validateGatewayName(): void {
-    if (draft === null) return
-    const revision = beginFieldCheck('gatewayName')
-    const value = draft.name.trim()
-    if (value === '') {
-      finishFieldCheck('gatewayName', revision, { status: 'failed', message: '请填写网关名称' })
-    } else if (value.length > 120) {
-      finishFieldCheck('gatewayName', revision, {
-        status: 'failed',
-        message: '网关名称不能超过 120 个字符',
-      })
-    } else {
-      finishFieldCheck('gatewayName', revision, { status: 'passed', message: '名称格式可用' })
-    }
   }
 
   function validateDefaultModel(): void {
@@ -549,68 +537,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       })
     } catch (cause) {
       finishFieldCheck(key, revision, {
-        status: 'failed',
-        message: getErrorMessage(cause),
-      })
-    }
-  }
-
-  async function validateApiKey(): Promise<void> {
-    if (draft === null) return
-    const revision = beginFieldCheck('apiKey')
-    const protocol = selectedProtocols.find((item) => (
-      isHttpUrl(draft.gatewayUrls[item.id] ?? '')
-    ))
-    if (
-      protocol === undefined
-      || !isHttpUrl(draft.mimicaiBaseUrl)
-      || draft.defaultModel.trim() === ''
-    ) {
-      finishFieldCheck('apiKey', revision, {
-        status: 'failed',
-        message: '请先填写有效的目标网关根地址、MimicAI 地址和默认测试模型',
-      })
-      return
-    }
-    const input = buildGatewayTestInput(draft, editingGateway, protocol.id)
-    if (input === null) {
-      finishFieldCheck('apiKey', revision, {
-        status: 'failed',
-        message: '当前配置不足以测试目标网关鉴权',
-      })
-      return
-    }
-    try {
-      const result = await props.onTestConnection(input)
-      const probe = result.gateway
-      if (probe.statusCode === null) {
-        finishFieldCheck('apiKey', revision, {
-          status: 'failed',
-          message: probe.message,
-        })
-      } else if (probe.statusCode === 401 || probe.statusCode === 403) {
-        finishFieldCheck('apiKey', revision, {
-          status: 'failed',
-          message: `鉴权未通过：${probe.message}`,
-        })
-      } else if (probe.statusCode >= 500) {
-        finishFieldCheck('apiKey', revision, {
-          status: 'warning',
-          message: `目标网关已响应 HTTP ${probe.statusCode}，暂时无法确认鉴权`,
-        })
-      } else if (probe.statusCode >= 400) {
-        finishFieldCheck('apiKey', revision, {
-          status: 'failed',
-          message: probe.message,
-        })
-      } else {
-        finishFieldCheck('apiKey', revision, {
-          status: 'passed',
-          message: `鉴权预检通过 · 网关已响应 HTTP ${probe.statusCode}`,
-        })
-      }
-    } catch (cause) {
-      finishFieldCheck('apiKey', revision, {
         status: 'failed',
         message: getErrorMessage(cause),
       })
@@ -950,7 +876,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     const value = event.target.value
                     mutateDraft((current) => ({ ...current, mimicaiBaseUrl: value }), [
                       'mimicaiBaseUrl',
-                      'apiKey',
                     ])
                   }}
                 />
@@ -1048,63 +973,40 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       )
     }
 
-    const nameCheck = fieldChecks.gatewayName
-    const apiKeyCheck = fieldChecks.apiKey
     const modelCheck = fieldChecks.defaultModel
     return (
         <div className="space-y-4 px-4 py-4 sm:px-5">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="gateway-name">网关名称</Label>
-              <InputGroup>
-                <InputGroupInput
-                  id="gateway-name"
-                  autoComplete="off"
-                  maxLength={120}
-                  value={draft.name}
-                  placeholder="例如：OSW 本地代理"
-                  onChange={(event) => {
-                    const value = event.target.value
-                    mutateDraft((current) => ({ ...current, name: value }), ['gatewayName'])
-                  }}
-                />
-                <InputGroupAddon align="inline-end">
-                  <FieldVerifyButton
-                    check={nameCheck}
-                    label="检查"
-                    onClick={validateGatewayName}
-                  />
-                </InputGroupAddon>
-              </InputGroup>
-              <FieldFeedback check={nameCheck} />
+              <Input
+                id="gateway-name"
+                autoComplete="off"
+                maxLength={120}
+                value={draft.name}
+                placeholder="例如：OSW 本地代理"
+                onChange={(event) => {
+                  const value = event.target.value
+                  mutateDraft((current) => ({ ...current, name: value }))
+                }}
+              />
             </div>
 
             <div className="grid gap-1.5">
               <Label htmlFor="gateway-api-key">MimicAI 访问目标网关时的 API Key</Label>
-              <InputGroup>
-                <InputGroupInput
-                  id="gateway-api-key"
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={500}
-                  disabled={draft.clearApiKey}
-                  value={draft.apiKey}
-                  placeholder={editingGateway?.apiKeySet ? '留空保持原值' : '可选，只写不读'}
-                  onChange={(event) => {
-                    const value = event.target.value
-                    mutateDraft((current) => ({ ...current, apiKey: value }), ['apiKey'])
-                  }}
-                />
-                <InputGroupAddon align="inline-end">
-                  <FieldVerifyButton
-                    check={apiKeyCheck}
-                    label="验证鉴权"
-                    disabled={draft.clearApiKey}
-                    onClick={() => { void validateApiKey() }}
-                  />
-                </InputGroupAddon>
-              </InputGroup>
-              <FieldFeedback check={apiKeyCheck} />
+              <Input
+                id="gateway-api-key"
+                type="password"
+                autoComplete="new-password"
+                maxLength={500}
+                disabled={draft.clearApiKey}
+                value={draft.apiKey}
+                placeholder={editingGateway?.apiKeySet ? '留空保持原值' : '可选，只写不读'}
+                onChange={(event) => {
+                  const value = event.target.value
+                  mutateDraft((current) => ({ ...current, apiKey: value }))
+                }}
+              />
             </div>
 
             {editingGateway?.apiKeySet === true ? (
@@ -1122,7 +1024,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                       ...current,
                       clearApiKey: checked === true,
                       ...(checked === true ? { apiKey: '' } : {}),
-                    }), ['apiKey'])
+                    }))
                   }}
                   aria-label="清除已保存的 API Key"
                 />
@@ -1184,7 +1086,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                                 ...current.gatewayUrls,
                                 [protocol.id]: nextValue,
                               },
-                            }), [key, 'apiKey'])
+                            }), [key])
                           }}
                         />
                         <InputGroupAddon align="inline-end">
@@ -1240,7 +1142,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                       const value = event.target.value
                       mutateDraft((current) => ({ ...current, defaultModel: value }), [
                         'defaultModel',
-                        'apiKey',
                       ])
                     }}
                   />

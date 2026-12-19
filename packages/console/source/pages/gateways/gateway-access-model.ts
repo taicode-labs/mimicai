@@ -6,7 +6,6 @@ import type {
 } from '@root/services/mimicai'
 
 export const DEFAULT_GATEWAY_MODEL = 'mimicai-demo'
-export const DEFAULT_MIMICAI_BASE_URL = 'https://mimicai.example.com'
 export const DEFAULT_GATEWAY_BASE_URL = 'https://gateway.example.com'
 
 export interface GatewayDraft {
@@ -83,17 +82,26 @@ export function fullEndpointPreview(baseUrl: string, protocol: DatasetProtocol, 
   return `${normalizeBaseUrl(baseUrl)}${endpointPathOf(protocol, model)}`
 }
 
+export function resolveDefaultMimicaiBaseUrl(configured: string | null): string {
+  const normalized = normalizeBaseUrl(configured ?? '')
+  if (normalized !== '') return normalized
+  if (typeof window !== 'undefined' && window.location.origin !== '') {
+    return normalizeBaseUrl(window.location.origin)
+  }
+  return ''
+}
+
 function preferredProtocol(protocols: readonly DatasetProtocol[]): DatasetProtocol | undefined {
   return protocols.find((protocol) => protocol.id === 'openai-chat-completions')
     ?? protocols[0]
 }
 
-export function createNewGatewayDraft(protocols: readonly DatasetProtocol[]): GatewayDraft {
+export function createNewGatewayDraft(protocols: readonly DatasetProtocol[], mimicaiBaseUrl: string): GatewayDraft {
   const selected = preferredProtocol(protocols)
   return {
     name: '',
     description: '',
-    mimicaiBaseUrl: DEFAULT_MIMICAI_BASE_URL,
+    mimicaiBaseUrl,
     defaultModel: DEFAULT_GATEWAY_MODEL,
     apiKey: '',
     clearApiKey: false,
@@ -105,14 +113,14 @@ export function createNewGatewayDraft(protocols: readonly DatasetProtocol[]): Ga
   }
 }
 
-export function createGatewayDraft(gateway: GatewayView, protocols: readonly DatasetProtocol[]): GatewayDraft {
+export function createGatewayDraft(gateway: GatewayView, protocols: readonly DatasetProtocol[], mimicaiBaseUrl: string): GatewayDraft {
   const endpointUrls = new Map(
     gateway.endpoints.map((endpoint) => [endpoint.protocol, endpoint.baseUrl]),
   )
   return {
     name: gateway.name,
     description: gateway.description ?? '',
-    mimicaiBaseUrl: gateway.mimicaiBaseUrl ?? DEFAULT_MIMICAI_BASE_URL,
+    mimicaiBaseUrl: gateway.mimicaiBaseUrl ?? mimicaiBaseUrl,
     defaultModel: gateway.defaultModel ?? DEFAULT_GATEWAY_MODEL,
     apiKey: '',
     clearApiKey: false,

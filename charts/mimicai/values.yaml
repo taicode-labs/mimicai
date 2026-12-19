@@ -67,6 +67,7 @@ mimicai:
   encryptionKey: ""
   monitorRetentionDays: 90
   officialDatasetUrl: https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json
+  publicBaseUrl: ""
   runMigrations: true
   additionalEnv: []
 

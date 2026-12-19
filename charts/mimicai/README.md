@@ -33,6 +33,7 @@ helm template mimicai ./charts/mimicai --namespace mimicai >/dev/null
 | `postgresql.persistence.size` | `10Gi` | PostgreSQL 数据卷 |
 | `postgresql.external.databaseUrl` | 空 | 关闭内置 PostgreSQL 时使用的外部连接串 |
 | `mimicai.encryptionKey` | 空 | 可选 32 字节密钥；留空时自动生成并持久化到 Secret |
+| `mimicai.publicBaseUrl` | 空 | 目标网关访问 MimicAI 的公开根地址；留空时控制台按当前域名自动填充 |
 
 ## Secret
 
