@@ -163,6 +163,17 @@ function MiniPlaceholder(props: MiniPlaceholderProps) {
   )
 }
 
+function MiniLinePlaceholder(props: MiniPlaceholderProps) {
+  return (
+    <div
+      className="flex w-full items-center justify-center text-ui-2xs text-muted-foreground"
+      style={{ height: props.height }}
+    >
+      {props.label}
+    </div>
+  )
+}
+
 function MiniChartFrame(props: MiniChartFrameProps) {
   return (
     <div
@@ -289,47 +300,40 @@ function AvailabilitySpark(props: SparkProps) {
 function LatencyLossSpark(props: SparkProps) {
   const data = [...props.points]
   if (!hasSeriesValues(data, 'gatewayLatencyMilliseconds')) {
-    return <MiniPlaceholder height={props.height} label="暂无延迟曲线" />
+    return <MiniLinePlaceholder height={props.height} label="暂无延迟曲线" />
   }
 
   return (
-    <MiniChartFrame
-      points={props.points}
-      height={props.height}
-      className={props.className}
-      maxBarSize={14}
-      isMissing={(point) => point.gatewayLatencyMilliseconds === null}
+    <ChartContainer
+      config={LATENCY_MINI_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label="近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟"
     >
-      <ChartContainer
-        config={LATENCY_MINI_CONFIG}
-        className="aspect-auto h-full w-full"
-        role="img"
-        aria-label="近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟"
-      >
-        <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
-          <XAxis dataKey="startTime" hide />
-          <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
-          <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
-          <ChartTooltip
-            allowEscapeViewBox={{ x: true, y: true }}
-            offset={14}
-            wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-            cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
-            content={tooltipContent()}
-          />
-          <Line
-            dataKey="gatewayLatencyMilliseconds"
-            type="monotone"
-            stroke="var(--color-gatewayLatencyMilliseconds)"
-            strokeWidth={1.75}
-            dot={false}
-            activeDot={{ r: 2.5, strokeWidth: 0 }}
-            connectNulls={false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ChartContainer>
-    </MiniChartFrame>
+      <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={14}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
+          content={tooltipContent()}
+        />
+        <Line
+          dataKey="gatewayLatencyMilliseconds"
+          type="monotone"
+          stroke="var(--color-gatewayLatencyMilliseconds)"
+          strokeWidth={1.75}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
   )
 }
 
@@ -338,61 +342,51 @@ function SpeedLossSpark(props: SpeedSparkProps) {
   const hasGeneration = hasSeriesValues(data, 'generationSpeedLossPercent')
   const hasThroughput = hasSeriesValues(data, 'throughputSpeedLossPercent')
   if (!hasGeneration && !hasThroughput) {
-    return <MiniPlaceholder height={props.height} label="暂无速度曲线" />
+    return <MiniLinePlaceholder height={props.height} label="暂无速度曲线" />
   }
 
   return (
-    <MiniChartFrame
-      points={props.points}
-      height={props.height}
-      className={props.className}
-      maxBarSize={12}
-      isMissing={(point) => (
-        point.generationSpeedLossPercent === null
-        && point.throughputSpeedLossPercent === null
-      )}
+    <ChartContainer
+      config={SPEED_LOSS_CHART_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label={props.ariaLabel}
     >
-      <ChartContainer
-        config={SPEED_LOSS_CHART_CONFIG}
-        className="aspect-auto h-full w-full"
-        role="img"
-        aria-label={props.ariaLabel}
-      >
-        <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
-          <XAxis dataKey="startTime" hide />
-          <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
-          <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
-          <ChartTooltip
-            allowEscapeViewBox={{ x: true, y: true }}
-            offset={14}
-            wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-            cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
-            content={tooltipContent()}
-          />
-          <Line
-            dataKey="generationSpeedLossPercent"
-            type="monotone"
-            stroke="var(--color-generationSpeedLossPercent)"
-            strokeWidth={1.75}
-            dot={false}
-            activeDot={{ r: 2.5, strokeWidth: 0 }}
-            connectNulls={false}
-            isAnimationActive={false}
-          />
-          <Line
-            dataKey="throughputSpeedLossPercent"
-            type="monotone"
-            stroke="var(--color-throughputSpeedLossPercent)"
-            strokeOpacity={0.65}
-            strokeWidth={1.5}
-            dot={false}
-            activeDot={{ r: 2.5, strokeWidth: 0 }}
-            connectNulls={false}
-            isAnimationActive={false}
-          />
-        </LineChart>
-      </ChartContainer>
-    </MiniChartFrame>
+      <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={14}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
+          content={tooltipContent()}
+        />
+        <Line
+          dataKey="generationSpeedLossPercent"
+          type="monotone"
+          stroke="var(--color-generationSpeedLossPercent)"
+          strokeWidth={1.75}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+        <Line
+          dataKey="throughputSpeedLossPercent"
+          type="monotone"
+          stroke="var(--color-throughputSpeedLossPercent)"
+          strokeOpacity={0.65}
+          strokeWidth={1.5}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
   )
 }
 
