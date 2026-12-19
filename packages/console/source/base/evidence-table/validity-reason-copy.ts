@@ -42,12 +42,6 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     impact: '依赖这条探测的正式请求不参与损耗测算。',
     action: '重新运行测试；若持续出现，检查测试机时钟与执行器日志。',
   },
-  PROBE_HEADER_INVALID: {
-    title: '空任务探测响应头校验失败',
-    meaning: '空任务探测会检查 MimicAI 返回的专用响应头，确认请求确实被 MimicAI 按空任务模式处理，而不是被网关或错误页面改写。',
-    impact: '这条探测会被判定为失败，不能用于计算网关和 MimicAI 的损耗。',
-    action: '检查目标网关是否透传 MimicAI 响应头，并确认上游地址指向正确的 MimicAI 服务。',
-  },
   PROBE_CONTENT_TYPE_INVALID: {
     title: '空任务探测响应类型不符',
     meaning: '探测返回的响应类型与协议或响应方式不一致。流式响应应为 text/event-stream，非流式响应应为 application/json。',

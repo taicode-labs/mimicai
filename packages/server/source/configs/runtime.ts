@@ -5,8 +5,6 @@ export const DEFAULT_OFFICIAL_DATASET_URL = 'https://raw.githubusercontent.com/t
 
 const RuntimeConfigSchema = z.object({
   adminToken: z.string().min(1).nullable(),
-  defaultLatencyMilliseconds: z.number().int().min(0).default(150),
-  defaultGenerationSpeed: z.number().positive().default(40),
   onMiss: z.enum(['error', 'nearest']).default('error'),
   matchThreshold: z.number().min(0).max(1).default(0.35),
   monitorRetentionDays: z.number().int().positive().default(90),
@@ -25,8 +23,6 @@ export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>
 
 export interface RuntimeEnv {
   MIMICAI_ADMIN_TOKEN?: string
-  MIMICAI_DEFAULT_LATENCY_MILLISECONDS?: string
-  MIMICAI_DEFAULT_GENERATION_SPEED?: string
   MIMICAI_ON_MISS?: string
   MIMICAI_MATCH_THRESHOLD?: string
   MIMICAI_MONITOR_RETENTION_DAYS?: string
@@ -52,8 +48,6 @@ export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeE
     const officialDatasetUrl = ctx.env.MIMICAI_OFFICIAL_DATASET_URL?.trim()
     return RuntimeConfigSchema.parse({
       adminToken: ctx.env.MIMICAI_ADMIN_TOKEN?.trim() || null,
-      defaultLatencyMilliseconds: numberOrUndefined(ctx.env.MIMICAI_DEFAULT_LATENCY_MILLISECONDS),
-      defaultGenerationSpeed: numberOrUndefined(ctx.env.MIMICAI_DEFAULT_GENERATION_SPEED),
       onMiss: ctx.env.MIMICAI_ON_MISS?.trim() || undefined,
       matchThreshold: numberOrUndefined(ctx.env.MIMICAI_MATCH_THRESHOLD),
       monitorRetentionDays: numberOrUndefined(ctx.env.MIMICAI_MONITOR_RETENTION_DAYS),

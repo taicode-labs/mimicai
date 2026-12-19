@@ -9,7 +9,7 @@ const DATA_DIR = join(ROOT, 'data', 'protocols')
 const CREATED = 1765660800
 const DATASET_VERSION = '1.1.0'
 
-const LEGACY_CASES = [
+const BASE_CASES = [
   {
     key: 'tiny',
     title: '极小请求与响应',
@@ -91,7 +91,7 @@ const AGENT_CASES = [
   },
 ]
 
-const CASES = [...LEGACY_CASES, ...AGENT_CASES]
+const CASES = [...BASE_CASES, ...AGENT_CASES]
 
 /**
  * 聚合统计来自真实任务，但所有会话内容都在这里确定性生成。

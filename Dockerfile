@@ -26,7 +26,7 @@ RUN pnpm --filter mimicai-service build \
 FROM ${NODE_IMAGE} AS production
 
 LABEL org.opencontainers.image.title="MimicAI" \
-      org.opencontainers.image.description="AI upstream replay simulator and gateway benchmark console" \
+      org.opencontainers.image.description="AI gateway end-to-end performance measurement platform" \
       org.opencontainers.image.vendor="taicode-labs"
 
 RUN apk add --no-cache openssl libc6-compat nginx supervisor \

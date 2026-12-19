@@ -3,15 +3,10 @@ import { useEffect } from 'react'
 import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import {
-  AvailabilityColorsPage,
   DatasetsPage,
   GatewaysPage,
   MonitorDetailPage,
-  MonitorLatencyDiagnosticsPage,
-  MonitorMetricCardsPage,
-  MonitorOverviewCardsPage,
   MonitorsPage,
-  MonitorStatControlsPage,
   OverviewPage,
   ReportDetailPage,
   ReportsPage,
@@ -124,31 +119,6 @@ export const routes = [
         title: '时延预设',
         search: timingPresetsListSearch,
         component: TimingPresetsPage,
-      }),
-      defineRoute({
-        path: 'design/availability-colors',
-        title: '可用性柱状图配色候选',
-        component: AvailabilityColorsPage,
-      }),
-      defineRoute({
-        path: 'design/monitor-stat-controls',
-        title: '统计口径控件候选',
-        component: MonitorStatControlsPage,
-      }),
-      defineRoute({
-        path: 'design/monitor-overview-cards',
-        title: '监控卡片方案候选',
-        component: MonitorOverviewCardsPage,
-      }),
-      defineRoute({
-        path: 'design/monitor-metric-cards',
-        title: '监控指标卡片方案候选',
-        component: MonitorMetricCardsPage,
-      }),
-      defineRoute({
-        path: 'design/monitor-latency-diagnostics',
-        title: '延迟拆分诊断方案候选',
-        component: MonitorLatencyDiagnosticsPage,
       }),
     ],
   }),

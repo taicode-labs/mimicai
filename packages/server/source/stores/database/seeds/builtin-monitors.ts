@@ -48,7 +48,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
     const monitor = {
       id: BUILTIN_SELF_MONITOR_ID,
       name: BUILTIN_SELF_MONITOR_NAME,
-      description: '持续监测 MimicAI 内置网关与模拟上游的延迟损失、速度损失和失败率。',
+      description: '持续监测 MimicAI 内置网关与模拟上游的延迟损失、速度损失和目标网关可用性。',
       lineageId: BUILTIN_SELF_MONITOR_LINEAGE_ID,
       definition: ExperimentSpecificationDefinitionSchema.parse({
         gatewayEndpointId: selfEndpoint.id,

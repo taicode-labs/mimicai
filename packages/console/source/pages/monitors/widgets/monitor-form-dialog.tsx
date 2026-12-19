@@ -564,7 +564,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle>{editing ? '编辑实时监控' : '新建实时监控'}</DialogTitle>
           <DialogDescription>
-            按固定间隔持续采样目标网关，并滚动统计延迟损失、速度损失与失败率。
+            按固定间隔持续采样目标网关，并滚动统计延迟损失、速度损失与目标网关可用性。
           </DialogDescription>
         </DialogHeader>
 
