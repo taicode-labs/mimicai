@@ -504,9 +504,9 @@ model Observation {
   errorCode     String?
   succeeded     Boolean
   statusCode    Int?
-  gatewayAvailability GatewayAvailability @default(Inconclusive)
   requestBytes  Int     @default(0)
   responseBytes Int     @default(0)
+  gatewayAvailability GatewayAvailability @default(Inconclusive)
 
   createdTime   DateTime  @default(now()) @db.Timestamptz(3)
   startedTime   DateTime  @db.Timestamptz(3)
