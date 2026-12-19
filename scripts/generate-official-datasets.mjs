@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DATA_DIR = join(ROOT, 'data', 'protocols')
 const CREATED = 1765660800
+const DATASET_VERSION = '1.1.0'
 
 const LEGACY_CASES = [
   {
@@ -15,43 +16,48 @@ const LEGACY_CASES = [
     description: '最小请求体与极短响应，适合确认协议兼容性、链路正确性和最低转发开销。',
     requestChars: 128,
     responseTokens: 8,
+    entryCount: 1,
     requestSize: 'small',
     responseSize: 'small',
   },
   {
     key: 'prompt-32k',
-    title: '大请求 · 小响应',
-    description: '约 32 KB 上下文配合极短响应，主要压测网关的请求解析、鉴权、限流与请求体转发。',
+    title: '大请求 · 中等响应',
+    description: '约 32 KB 上下文配合约 512 输出 tokens，覆盖网关的请求解析、鉴权、限流、请求体转发与持续流式响应。',
     requestChars: 32 * 1024,
-    responseTokens: 16,
+    responseTokens: 512,
+    entryCount: 3,
     requestSize: 'large',
-    responseSize: 'small',
+    responseSize: 'medium',
   },
   {
     key: 'output-1k',
-    title: '小请求 · 大响应',
-    description: '小请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。',
-    requestChars: 256,
+    title: '中等请求 · 大响应',
+    description: '约 16 KB 请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。',
+    requestChars: 16 * 1024,
     responseTokens: 1024,
-    requestSize: 'small',
+    entryCount: 3,
+    requestSize: 'medium',
     responseSize: 'large',
   },
   {
     key: 'balanced',
     title: '均衡请求与响应',
-    description: '中等上下文配合约 256 输出 tokens，适合综合评估网关在常见业务流量下的表现。',
-    requestChars: 8 * 1024,
-    responseTokens: 256,
-    requestSize: 'medium',
-    responseSize: 'medium',
+    description: '约 64 KB 上下文配合约 1K 输出 tokens，适合综合评估网关在常见业务流量下的表现。',
+    requestChars: 64 * 1024,
+    responseTokens: 1024,
+    entryCount: 3,
+    requestSize: 'large',
+    responseSize: 'large',
   },
   {
     key: 'heavy',
     title: '大请求 · 大响应',
-    description: '约 64 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。',
-    requestChars: 64 * 1024,
+    description: '约 256 KB 上下文配合约 2K 输出 tokens，覆盖高带宽、长连接与双向流压力。',
+    requestChars: 256 * 1024,
     responseTokens: 2048,
-    requestSize: 'large',
+    entryCount: 3,
+    requestSize: 'xlarge',
     responseSize: 'large',
   },
 ]
@@ -60,12 +66,13 @@ const AGENT_CASES = [
   {
     key: 'agent-cache',
     title: '真实 Agent 会话 · 缓存命中',
-    description: '按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 312 输出 tokens。',
+    description: '按匿名任务聚合分布构造：约 9.3 万输入 tokens、约 97% 缓存命中，包含多轮工具调用、工具结果与长上下文，约 1K 输出 tokens。',
     inputTokens: 93216,
     cachedInputTokens: 90240,
-    responseTokens: 312,
+    responseTokens: 1024,
+    entryCount: 2,
     requestSize: 'large',
-    responseSize: 'medium',
+    responseSize: 'large',
     workload: 'agent-cache',
     percentile: 'p50',
   },
@@ -76,6 +83,7 @@ const AGENT_CASES = [
     inputTokens: 224409,
     cachedInputTokens: 217024,
     responseTokens: 2861,
+    entryCount: 2,
     requestSize: 'xlarge',
     responseSize: 'large',
     workload: 'agent-long',
@@ -216,9 +224,9 @@ function splitTextExact(text, pieces) {
 
 function chunkCount(tokens) {
   if (tokens <= 16) return 1
-  if (tokens <= 256) return 8
-  if (tokens <= 1024) return 32
-  return 48
+  if (tokens <= 512) return 24
+  if (tokens <= 1024) return 48
+  return 96
 }
 
 const TOOL_VERBS = [
@@ -1657,17 +1665,17 @@ async function main() {
   for (const protocol of PROTOCOLS) {
     for (const datasetCase of CASES) {
       const name = `${protocol.id}-${datasetCase.key}`
-      const built = protocol.build(datasetCase)
       const tags = caseTags(datasetCase)
-      const dataset = {
-        schemaVersion: 1,
-        name,
-        title: `${protocol.title} · ${datasetCase.title}`,
-        description: datasetCase.description,
-        protocol: protocol.id,
-        version: '1.0.0',
-        tags,
-        entries: [{
+      const entryCount = datasetCase.entryCount ?? 1
+      const entries = Array.from({ length: entryCount }, (_, variant) => {
+        const variantCase = variant === 0
+          ? datasetCase
+          : {
+              ...datasetCase,
+              key: `${datasetCase.key}-${String(variant + 1).padStart(2, '0')}`,
+            }
+        const built = protocol.build(variantCase)
+        return {
           request: {
             method: 'POST',
             path: protocol.path,
@@ -1679,11 +1687,21 @@ async function main() {
             stream: built.stream,
           },
           usage: built.usage,
-          timing: caseTiming(protocol.id, datasetCase),
-          tags: ['official', datasetCase.key, ...tags.slice(2)],
-        }],
+          timing: caseTiming(protocol.id, variantCase),
+          tags: ['official', variantCase.key, ...tags.slice(2)],
+        }
+      })
+      const dataset = {
+        schemaVersion: 1,
+        name,
+        title: `${protocol.title} · ${datasetCase.title}`,
+        description: datasetCase.description,
+        protocol: protocol.id,
+        version: DATASET_VERSION,
+        tags,
+        entries,
       }
-      const target = join(DATA_DIR, protocol.id, name, '1.0.0', 'dataset.json')
+      const target = join(DATA_DIR, protocol.id, name, DATASET_VERSION, 'dataset.json')
       await mkdir(dirname(target), { recursive: true })
       await writeFile(target, `${JSON.stringify(dataset, null, 2)}\n`, 'utf8')
     }

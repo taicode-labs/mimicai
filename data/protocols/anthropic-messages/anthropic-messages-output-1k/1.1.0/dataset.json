@@ -1,0 +1,820 @@
+{
+  "schemaVersion": 1,
+  "name": "anthropic-messages-output-1k",
+  "title": "Anthropic Messages · 中等请求 · 大响应",
+  "description": "约 16 KB 请求配合约 1K 输出 tokens，主要压测网关的流式转发、背压与响应处理。",
+  "protocol": "anthropic-messages",
+  "version": "1.1.0",
+  "tags": [
+    "official",
+    "case",
+    "request-medium",
+    "response-large"
+  ],
+  "entries": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "model": "claude-mimicai",
+          "max_tokens": 1024,
+          "stream": true,
+          "system": "Context for anthropic-messages-output-1k.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 1.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 2.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 3.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 4.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 5.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 6.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 7.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 8.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 9.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 10.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 11.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 12.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 13.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 14.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 15.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 16.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 17.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 18.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 19.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 20.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 21.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 22.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 23.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 24.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 25.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 26.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 27.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 28.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 29.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 30.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 31.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 32.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 33.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 34.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 35.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 36.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 37.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 38.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 39.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 40.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 41.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 42.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 43.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 44.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 45.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 46.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 47.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 48.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 49.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 50.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 51.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 52.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 53.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 54.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 55.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 56.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 57.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 58.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 59.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 60.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 61.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 62.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 63.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 64.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 65.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 66.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 67.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 68.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 69.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 70.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 71.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 72.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 73.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 74.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 75.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 76.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 77.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 78.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 79.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 80.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 81.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 82.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 83.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 84.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 85.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 86.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 87.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 88.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 89.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 90.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 91.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 92.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 93.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 94.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 95.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 96.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 97.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 98.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 99.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 100.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 101.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 102.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 103.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 104.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 105.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 106.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 107.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 108.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 109.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 110.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 111.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 112.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 113.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 114.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 115.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 116.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 117.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 118.\nRequest parsing, policy evaluation and queueing ",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Summarize the gateway replay requirements for output-1k in one short paragraph."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_mimicai_output-1k",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-mimicai",
+          "content": [
+            {
+              "type": "text",
+              "text": "Replay output for anthropic-messages-output-1k.\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured differen"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 4116,
+            "output_tokens": 1024
+          }
+        },
+        "stream": [
+          {
+            "event": "message_start",
+            "data": "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_mimicai_output-1k\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-mimicai\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":4116,\"output_tokens\":0}}}"
+          },
+          {
+            "event": "content_block_start",
+            "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Replay output for anthropic-messages-output-1k.\\nGateway observability records request \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"size, response size, first byte time and sustained output speed. Chunk 001. MimicAI re\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"turns deterministic protocol frames so the measured differences come from the tested g\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ateway. Chunk 002. Streaming chunks are distributed across the configured generation w\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"indow instead of being emitted in one instant. Chunk 003. A baseline probe follows the\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" same protocol path and removes transport overhead before reporting real gateway laten\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"cy. Chunk 004. Gateway observability records request size, response size, first byte t\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ime and sustained output speed. Chunk 005. MimicAI returns deterministic protocol fram\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"es so the measured differences come from the tested gateway. Chunk 006. Streaming chun\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ks are distributed across the configured generation window instead of being emitted in\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" one instant. Chunk 007. A baseline probe follows the same protocol path and removes t\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ransport overhead before reporting real gateway latency. Chunk 008. Gateway observabil\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ity records request size, response size, first byte time and sustained output speed. C\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hunk 009. MimicAI returns deterministic protocol frames so the measured differences co\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"me from the tested gateway. Chunk 010. Streaming chunks are distributed across the con\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"figured generation window instead of being emitted in one instant. Chunk 011. A baseli\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ne probe follows the same protocol path and removes transport overhead before reportin\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"g real gateway latency. Chunk 012. Gateway observability records request size, respons\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e size, first byte time and sustained output speed. Chunk 013. MimicAI returns determi\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"nistic protocol frames so the measured differences come from the tested gateway. Chunk\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" 014. Streaming chunks are distributed across the configured generation window instead\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" of being emitted in one instant. Chunk 015. A baseline probe follows the same protoco\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"l path and removes transport overhead before reporting real gateway latency. Chunk 016\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\". Gateway observability records request size, response size, first byte time and susta\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ined output speed. Chunk 017. MimicAI returns deterministic protocol frames so the mea\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"sured differences come from the tested gateway. Chunk 018. Streaming chunks are distri\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"buted across the configured generation window instead of being emitted in one instant.\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" Chunk 019. A baseline probe follows the same protocol path and removes transport over\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"head before reporting real gateway latency. Chunk 020. Gateway observability records r\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"equest size, response size, first byte time and sustained output speed. Chunk 021. Mim\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"icAI returns deterministic protocol frames so the measured differences come from the t\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ested gateway. Chunk 022. Streaming chunks are distributed across the configured gener\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ation window instead of being emitted in one instant. Chunk 023. A baseline probe foll\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ows the same protocol path and removes transport overhead before reporting real gatewa\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"y latency. Chunk 024. Gateway observability records request size, response size, first\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protoc\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ol frames so the measured differences come from the tested gateway. Chunk 026. Streami\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ng chunks are distributed across the configured generation window instead of being emi\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tted in one instant. Chunk 027. A baseline probe follows the same protocol path and re\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"moves transport overhead before reporting real gateway latency. Chunk 028. Gateway obs\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ervability records request size, response size, first byte time and sustained output s\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"peed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differe\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"nces come from the tested gateway. Chunk 030. Streaming chunks are distributed across \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"the configured generation window instead of being emitted in one instant. Chunk 031. A\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" baseline probe follows the same protocol path and removes transport overhead before r\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"eporting real gateway latency. Chunk 032. Gateway observability records request size, \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"response size, first byte time and sustained output speed. Chunk 033. MimicAI returns \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"deterministic protocol frames so the measured differen\"}}"
+          },
+          {
+            "event": "content_block_stop",
+            "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+          },
+          {
+            "event": "message_delta",
+            "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1024}}"
+          },
+          {
+            "event": "message_stop",
+            "data": "{\"type\":\"message_stop\"}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 4116,
+        "outputUnits": 1024,
+        "totalUnits": 5140
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 25900
+      },
+      "tags": [
+        "official",
+        "output-1k",
+        "request-medium",
+        "response-large"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "model": "claude-mimicai",
+          "max_tokens": 1024,
+          "stream": true,
+          "system": "Context for anthropic-messages-output-1k-02.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 1.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 2.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 3.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 4.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 5.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 6.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 7.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 8.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 9.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 10.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 11.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 12.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 13.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 14.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 15.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 16.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 17.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 18.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 19.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 20.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 21.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 22.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 23.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 24.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 25.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 26.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 27.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 28.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 29.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 30.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 31.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 32.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 33.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 34.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 35.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 36.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 37.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 38.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 39.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 40.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 41.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 42.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 43.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 44.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 45.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 46.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 47.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 48.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 49.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 50.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 51.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 52.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 53.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 54.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 55.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 56.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 57.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 58.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 59.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 60.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 61.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 62.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 63.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 64.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 65.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 66.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 67.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 68.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 69.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 70.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 71.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 72.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 73.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 74.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 75.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 76.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 77.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 78.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 79.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 80.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 81.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 82.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 83.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 84.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 85.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 86.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 87.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 88.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 89.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 90.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 91.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 92.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 93.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 94.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 95.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 96.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 97.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 98.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 99.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 100.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 101.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 102.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 103.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 104.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 105.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 106.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 107.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 108.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 109.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 110.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 111.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 112.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 113.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 114.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 115.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 116.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 117.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 118.\nRequest parsing, policy evaluation and queuei",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Summarize the gateway replay requirements for output-1k-02 in one short paragraph."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_mimicai_output-1k-02",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-mimicai",
+          "content": [
+            {
+              "type": "text",
+              "text": "Replay output for anthropic-messages-output-1k-02.\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured diffe"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 4117,
+            "output_tokens": 1024
+          }
+        },
+        "stream": [
+          {
+            "event": "message_start",
+            "data": "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_mimicai_output-1k-02\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-mimicai\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":4117,\"output_tokens\":0}}}"
+          },
+          {
+            "event": "content_block_start",
+            "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Replay output for anthropic-messages-output-1k-02.\\nGateway observability records reque\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"st size, response size, first byte time and sustained output speed. Chunk 001. MimicAI\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" returns deterministic protocol frames so the measured differences come from the teste\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"d gateway. Chunk 002. Streaming chunks are distributed across the configured generatio\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"n window instead of being emitted in one instant. Chunk 003. A baseline probe follows \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"the same protocol path and removes transport overhead before reporting real gateway la\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tency. Chunk 004. Gateway observability records request size, response size, first byt\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol f\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rames so the measured differences come from the tested gateway. Chunk 006. Streaming c\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hunks are distributed across the configured generation window instead of being emitted\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" in one instant. Chunk 007. A baseline probe follows the same protocol path and remove\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"s transport overhead before reporting real gateway latency. Chunk 008. Gateway observa\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"bility records request size, response size, first byte time and sustained output speed\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\". Chunk 009. MimicAI returns deterministic protocol frames so the measured differences\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" come from the tested gateway. Chunk 010. Streaming chunks are distributed across the \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"configured generation window instead of being emitted in one instant. Chunk 011. A bas\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"eline probe follows the same protocol path and removes transport overhead before repor\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ting real gateway latency. Chunk 012. Gateway observability records request size, resp\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"onse size, first byte time and sustained output speed. Chunk 013. MimicAI returns dete\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rministic protocol frames so the measured differences come from the tested gateway. Ch\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"unk 014. Streaming chunks are distributed across the configured generation window inst\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ead of being emitted in one instant. Chunk 015. A baseline probe follows the same prot\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ocol path and removes transport overhead before reporting real gateway latency. Chunk \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"016. Gateway observability records request size, response size, first byte time and su\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"stained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"measured differences come from the tested gateway. Chunk 018. Streaming chunks are dis\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tributed across the configured generation window instead of being emitted in one insta\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"nt. Chunk 019. A baseline probe follows the same protocol path and removes transport o\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"verhead before reporting real gateway latency. Chunk 020. Gateway observability record\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"s request size, response size, first byte time and sustained output speed. Chunk 021. \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"MimicAI returns deterministic protocol frames so the measured differences come from th\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e tested gateway. Chunk 022. Streaming chunks are distributed across the configured ge\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"neration window instead of being emitted in one instant. Chunk 023. A baseline probe f\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ollows the same protocol path and removes transport overhead before reporting real gat\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"eway latency. Chunk 024. Gateway observability records request size, response size, fi\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rst byte time and sustained output speed. Chunk 025. MimicAI returns deterministic pro\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tocol frames so the measured differences come from the tested gateway. Chunk 026. Stre\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"aming chunks are distributed across the configured generation window instead of being \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" removes transport overhead before reporting real gateway latency. Chunk 028. Gateway \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"observability records request size, response size, first byte time and sustained outpu\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"t speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured diff\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"erences come from the tested gateway. Chunk 030. Streaming chunks are distributed acro\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ss the configured generation window instead of being emitted in one instant. Chunk 031\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\". A baseline probe follows the same protocol path and removes transport overhead befor\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e reporting real gateway latency. Chunk 032. Gateway observability records request siz\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e, response size, first byte time and sustained output speed. Chunk 033. MimicAI retur\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ns deterministic protocol frames so the measured diffe\"}}"
+          },
+          {
+            "event": "content_block_stop",
+            "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+          },
+          {
+            "event": "message_delta",
+            "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1024}}"
+          },
+          {
+            "event": "message_stop",
+            "data": "{\"type\":\"message_stop\"}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 4117,
+        "outputUnits": 1024,
+        "totalUnits": 5141
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 25900
+      },
+      "tags": [
+        "official",
+        "output-1k-02",
+        "request-medium",
+        "response-large"
+      ]
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/messages",
+        "body": {
+          "model": "claude-mimicai",
+          "max_tokens": 1024,
+          "stream": true,
+          "system": "Context for anthropic-messages-output-1k-03.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 1.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 2.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 3.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 4.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 5.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 6.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 7.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 8.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 9.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 10.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 11.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 12.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 13.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 14.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 15.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 16.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 17.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 18.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 19.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 20.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 21.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 22.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 23.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 24.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 25.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 26.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 27.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 28.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 29.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 30.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 31.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 32.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 33.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 34.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 35.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 36.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 37.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 38.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 39.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 40.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 41.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 42.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 43.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 44.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 45.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 46.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 47.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 48.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 49.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 50.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 51.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 52.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 53.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 54.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 55.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 56.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 57.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 58.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 59.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 60.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 61.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 62.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 63.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 64.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 65.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 66.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 67.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 68.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 69.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 70.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 71.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 72.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 73.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 74.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 75.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 76.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 77.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 78.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 79.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 80.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 81.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 82.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 83.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 84.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 85.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 86.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 87.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 88.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 89.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 90.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 91.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 92.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 93.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 94.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 95.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 96.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 97.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 98.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 99.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 100.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 101.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 102.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 103.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 104.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 105.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 106.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 107.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 108.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 109.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 110.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 111.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 112.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 113.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 114.\nRequest parsing, policy evaluation and queueing costs grow with payload size, while long responses stress streaming backpressure. Segment 115.\nReproducible benchmark traffic uses versioned requests, deterministic usage values and observable timing characteristics. Segment 116.\nA production AI gateway forwards protocol requests while preserving authentication, routing, rate limits and streaming semantics. Segment 117.\nReliable gateway measurements separate fixed transport overhead from model generation time and report both independently. Segment 118.\nRequest parsing, policy evaluation and queuei",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Summarize the gateway replay requirements for output-1k-03 in one short paragraph."
+            }
+          ]
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "msg_mimicai_output-1k-03",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-mimicai",
+          "content": [
+            {
+              "type": "text",
+              "text": "Replay output for anthropic-messages-output-1k-03.\nGateway observability records request size, response size, first byte time and sustained output speed. Chunk 001. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 002. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 003. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 004. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 006. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 007. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 008. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 009. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 010. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 011. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 012. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 013. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 014. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 015. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 016. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 018. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 019. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 020. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 021. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 022. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 023. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 024. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 025. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 026. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 028. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured differences come from the tested gateway. Chunk 030. Streaming chunks are distributed across the configured generation window instead of being emitted in one instant. Chunk 031. A baseline probe follows the same protocol path and removes transport overhead before reporting real gateway latency. Chunk 032. Gateway observability records request size, response size, first byte time and sustained output speed. Chunk 033. MimicAI returns deterministic protocol frames so the measured diffe"
+            }
+          ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 4117,
+            "output_tokens": 1024
+          }
+        },
+        "stream": [
+          {
+            "event": "message_start",
+            "data": "{\"type\":\"message_start\",\"message\":{\"id\":\"msg_mimicai_output-1k-03\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-mimicai\",\"content\":[],\"stop_reason\":null,\"stop_sequence\":null,\"usage\":{\"input_tokens\":4117,\"output_tokens\":0}}}"
+          },
+          {
+            "event": "content_block_start",
+            "data": "{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Replay output for anthropic-messages-output-1k-03.\\nGateway observability records reque\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"st size, response size, first byte time and sustained output speed. Chunk 001. MimicAI\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" returns deterministic protocol frames so the measured differences come from the teste\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"d gateway. Chunk 002. Streaming chunks are distributed across the configured generatio\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"n window instead of being emitted in one instant. Chunk 003. A baseline probe follows \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"the same protocol path and removes transport overhead before reporting real gateway la\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tency. Chunk 004. Gateway observability records request size, response size, first byt\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e time and sustained output speed. Chunk 005. MimicAI returns deterministic protocol f\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rames so the measured differences come from the tested gateway. Chunk 006. Streaming c\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"hunks are distributed across the configured generation window instead of being emitted\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" in one instant. Chunk 007. A baseline probe follows the same protocol path and remove\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"s transport overhead before reporting real gateway latency. Chunk 008. Gateway observa\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"bility records request size, response size, first byte time and sustained output speed\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\". Chunk 009. MimicAI returns deterministic protocol frames so the measured differences\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" come from the tested gateway. Chunk 010. Streaming chunks are distributed across the \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"configured generation window instead of being emitted in one instant. Chunk 011. A bas\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"eline probe follows the same protocol path and removes transport overhead before repor\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ting real gateway latency. Chunk 012. Gateway observability records request size, resp\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"onse size, first byte time and sustained output speed. Chunk 013. MimicAI returns dete\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rministic protocol frames so the measured differences come from the tested gateway. Ch\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"unk 014. Streaming chunks are distributed across the configured generation window inst\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ead of being emitted in one instant. Chunk 015. A baseline probe follows the same prot\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ocol path and removes transport overhead before reporting real gateway latency. Chunk \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"016. Gateway observability records request size, response size, first byte time and su\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"stained output speed. Chunk 017. MimicAI returns deterministic protocol frames so the \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"measured differences come from the tested gateway. Chunk 018. Streaming chunks are dis\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tributed across the configured generation window instead of being emitted in one insta\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"nt. Chunk 019. A baseline probe follows the same protocol path and removes transport o\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"verhead before reporting real gateway latency. Chunk 020. Gateway observability record\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"s request size, response size, first byte time and sustained output speed. Chunk 021. \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"MimicAI returns deterministic protocol frames so the measured differences come from th\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e tested gateway. Chunk 022. Streaming chunks are distributed across the configured ge\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"neration window instead of being emitted in one instant. Chunk 023. A baseline probe f\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ollows the same protocol path and removes transport overhead before reporting real gat\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"eway latency. Chunk 024. Gateway observability records request size, response size, fi\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"rst byte time and sustained output speed. Chunk 025. MimicAI returns deterministic pro\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"tocol frames so the measured differences come from the tested gateway. Chunk 026. Stre\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"aming chunks are distributed across the configured generation window instead of being \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"emitted in one instant. Chunk 027. A baseline probe follows the same protocol path and\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\" removes transport overhead before reporting real gateway latency. Chunk 028. Gateway \"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"observability records request size, response size, first byte time and sustained outpu\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"t speed. Chunk 029. MimicAI returns deterministic protocol frames so the measured diff\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"erences come from the tested gateway. Chunk 030. Streaming chunks are distributed acro\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ss the configured generation window instead of being emitted in one instant. Chunk 031\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\". A baseline probe follows the same protocol path and removes transport overhead befor\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e reporting real gateway latency. Chunk 032. Gateway observability records request siz\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"e, response size, first byte time and sustained output speed. Chunk 033. MimicAI retur\"}}"
+          },
+          {
+            "event": "content_block_delta",
+            "data": "{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ns deterministic protocol frames so the measured diffe\"}}"
+          },
+          {
+            "event": "content_block_stop",
+            "data": "{\"type\":\"content_block_stop\",\"index\":0}"
+          },
+          {
+            "event": "message_delta",
+            "data": "{\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":1024}}"
+          },
+          {
+            "event": "message_stop",
+            "data": "{\"type\":\"message_stop\"}"
+          }
+        ]
+      },
+      "usage": {
+        "inputUnits": 4117,
+        "outputUnits": 1024,
+        "totalUnits": 5141
+      },
+      "timing": {
+        "latencyMilliseconds": 300,
+        "totalDurationMilliseconds": 25900
+      },
+      "tags": [
+        "official",
+        "output-1k-03",
+        "request-medium",
+        "response-large"
+      ]
+    }
+  ]
+}

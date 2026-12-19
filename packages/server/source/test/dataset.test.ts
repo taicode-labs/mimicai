@@ -106,7 +106,13 @@ describe('dataset management', () => {
     expect(source.json<{ data: { officialConfigured: boolean } }>().data.officialConfigured).toBe(false)
 
     expect(body.data.list.every((item) => item.source === 'builtin')).toBe(true)
-    expect(body.data.list.every((item) => item.protocol !== '' && item.version === '1.0.0')).toBe(true)
+    expect(body.data.list.every((item) => item.protocol !== '')).toBe(true)
+    expect(body.data.list.filter((item) => item.name.endsWith('-demo')).every(
+      (item) => item.version === '1.0.0',
+    )).toBe(true)
+    expect(body.data.list.filter((item) => !item.name.endsWith('-demo')).every(
+      (item) => item.version === '1.1.0',
+    )).toBe(true)
     expect(body.data.list.every((item) => /^[a-f0-9]{64}$/.test(item.sha256))).toBe(true)
     expect(body.data.list.every((item) => item.requestPath !== null)).toBe(true)
     expect(body.data.list.every((item) => item.requestBytes > 0 && item.responseBytes > 0)).toBe(true)
@@ -134,7 +140,8 @@ describe('dataset management', () => {
       expect(tiny?.requestBytes).toBeLessThan(1024)
       expect(prompt?.requestBytes).toBeGreaterThan(32 * 1024)
       expect(output?.responseBytes).toBeGreaterThan(4000)
-      expect(heavy?.requestBytes).toBeGreaterThan(64 * 1024)
+      expect(output?.requestBytes).toBeGreaterThan(16 * 1024)
+      expect(heavy?.requestBytes).toBeGreaterThan(256 * 1024)
       expect(heavy?.responseBytes).toBeGreaterThan(output?.responseBytes ?? 0)
       expect(agentCache?.requestBytes).toBeGreaterThan(400 * 1024)
       expect(agentCache?.responseBytes).toBeGreaterThan(24 * 1024)
