@@ -311,39 +311,17 @@ function ReportConclusion(props: ReportConclusionProps) {
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
   const validity = measurementValidityOf(detail)
-  const timeLabel = detail.finishedTime !== null
-    ? `完成于 ${formatOptionalDateTime(detail.finishedTime)}`
+  const execution = detail.experimentSpecification.executionConfiguration
+  const timeField = detail.finishedTime !== null
+    ? { label: '完成时间', value: formatOptionalDateTime(detail.finishedTime) }
     : detail.startedTime !== null
-      ? `开始于 ${formatOptionalDateTime(detail.startedTime)}`
-      : null
-
-  return (
-    <SurfaceCard
-      title="测量结论"
-      description="运行结果、测量有效性与结果边界"
-      bodyClassName="p-4"
-    >
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 shrink-0" style={{ color: toneColor }} aria-hidden="true">
-          <OutcomeIcon className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-ui-sm font-medium text-foreground">
-            {outcome.title}
-          </p>
-          <p className="mt-1 max-w-4xl text-ui-xs leading-5 text-muted-foreground">
-            {outcome.summary}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--cf-line) pt-3 text-ui-xs">
-        <StatusText tone={statusTone(detail.status)}>
-          {runStatusLabel(detail.status)}
-        </StatusText>
-        {validity === null ? null : (
-          <StatusText tone={validity.tone}>{validity.label}</StatusText>
-        )}
+      ? { label: '开始时间', value: formatOptionalDateTime(detail.startedTime) }
+      : { label: '运行时间', value: '—' }
+  const items: readonly DescriptionListItem[] = [
+    {
+      key: 'gateway',
+      label: '被测网关',
+      value: (
         <GatewayReference
           name={detail.environment.gatewayName}
           fields={[
@@ -351,6 +329,12 @@ function ReportConclusion(props: ReportConclusionProps) {
             { label: '网关地址', value: detail.environment.gatewayBaseUrl, mono: true },
           ]}
         />
+      ),
+    },
+    {
+      key: 'protocol',
+      label: '协议',
+      value: (
         <ProtocolReference
           protocol={detail.environment.protocol}
           label={props.protocolTitle}
@@ -368,24 +352,70 @@ function ReportConclusion(props: ReportConclusionProps) {
             },
           ]}
         />
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>
-            {runTriggerLabel(detail.trigger)}
-            {' · '}
-            {detail.experimentSpecification.executionConfiguration.turbo
-              ? `Turbo 阶梯，起始 ${detail.experimentSpecification.executionConfiguration.concurrency} 并发`
-              : `${detail.experimentSpecification.executionConfiguration.concurrency} 并发 · ${detail.experimentSpecification.executionConfiguration.requestsPerStage} 次请求`}
+      ),
+    },
+    {
+      key: 'trigger',
+      label: '调度方式',
+      value: runTriggerLabel(detail.trigger),
+    },
+    {
+      key: 'load',
+      label: '负载',
+      value: execution.turbo
+        ? `Turbo 阶梯，起始 ${execution.concurrency} 并发`
+        : `${execution.concurrency} 并发 · ${execution.requestsPerStage} 次请求`,
+    },
+    {
+      key: 'time',
+      label: timeField.label,
+      value: timeField.value,
+    },
+    {
+      key: 'run-id',
+      label: '运行 ID',
+      value: <IdCell value={detail.id} />,
+    },
+  ]
+
+  return (
+    <SurfaceCard
+      title="测量结论"
+      description="运行结果、测量有效性与结果边界"
+      bodyClassName="p-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="mt-0.5 shrink-0" style={{ color: toneColor }} aria-hidden="true">
+            <OutcomeIcon className="size-4" />
           </span>
-        </span>
-        {timeLabel === null ? null : (
-          <span className="inline-flex min-w-0 items-center gap-1.5 text-muted-foreground">
-            <Clock3Icon className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{timeLabel}</span>
-          </span>
-        )}
-        <IdCell value={detail.id} />
+          <div className="min-w-0">
+            <p className="text-ui-sm font-medium text-foreground">
+              {outcome.title}
+            </p>
+            <p className="mt-1 max-w-4xl text-ui-xs leading-5 text-muted-foreground">
+              {outcome.summary}
+            </p>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+          <StatusText tone={statusTone(detail.status)} size="xs">
+            {runStatusLabel(detail.status)}
+          </StatusText>
+          {validity === null ? null : (
+            <StatusText tone={validity.tone} size="xs">
+              {validity.label}
+            </StatusText>
+          )}
+        </div>
       </div>
+
+      <DescriptionList
+        variant="board"
+        columns={2}
+        items={items}
+        className="mt-4"
+      />
     </SurfaceCard>
   )
 }
