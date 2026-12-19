@@ -132,28 +132,40 @@ function ratioValue(distribution: RatioDistributionValues, statistic: MetricStat
   }
 }
 
-interface DiagnosticMetricProps {
+interface DiagnosticSummaryItemProps {
   readonly label: string
+  readonly color: string
   readonly p50: number | null
   readonly average: number | null
   readonly p95: number | null
 }
 
-function DiagnosticMetric(props: DiagnosticMetricProps) {
+function DiagnosticSummaryItem(props: DiagnosticSummaryItemProps) {
   return (
     <div className="min-w-0">
-      <dt className="truncate text-ui-2xs font-medium text-muted-foreground" title={props.label}>
-        {props.label}
+      <dt className="flex min-w-0 items-center gap-2 text-ui-2xs font-medium text-muted-foreground">
+        <span
+          className="size-2 shrink-0 rounded-full"
+          style={{ backgroundColor: props.color }}
+          aria-hidden="true"
+        />
+        <span className="truncate" title={props.label}>{props.label}</span>
       </dt>
-      <dd className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <dd className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-mono text-ui-sm font-semibold text-foreground tabular-nums">
-          P50 {formatSignedMilliseconds(props.p50)}
+          {formatSignedMilliseconds(props.p50)}
         </span>
-        <span className="text-ui-2xs text-muted-foreground">
-          均值 {formatSignedMilliseconds(props.average)}
+        <span className="inline-flex items-baseline gap-1 text-ui-2xs text-muted-foreground">
+          均值
+          <span className="font-mono font-medium text-foreground tabular-nums">
+            {formatSignedMilliseconds(props.average)}
+          </span>
         </span>
-        <span className="text-ui-2xs text-muted-foreground">
-          P95 {formatSignedMilliseconds(props.p95)}
+        <span className="inline-flex items-baseline gap-1 text-ui-2xs text-muted-foreground">
+          P95
+          <span className="font-mono font-medium text-foreground tabular-nums">
+            {formatSignedMilliseconds(props.p95)}
+          </span>
         </span>
       </dd>
     </div>
@@ -164,7 +176,6 @@ interface LatencyDiagnosticPanelProps {
   readonly detail: MonitorDetail
   readonly data: readonly LatencyChartDatum[]
   readonly statistic: MetricStatistic
-  readonly onStatisticChange: (value: MetricStatistic) => void
 }
 
 function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
@@ -186,41 +197,30 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   })
 
   return (
-    <div className="space-y-4">
-      <dl className="grid gap-3 border-b border-(--cf-line) pb-4 sm:grid-cols-3">
-        <DiagnosticMetric
+    <div className="space-y-3">
+      <dl className="grid gap-4 border-b border-(--cf-line) pb-4 sm:grid-cols-3 sm:divide-x sm:divide-(--cf-line) sm:[&>div]:px-4 sm:[&>div:first-child]:pl-0 sm:[&>div:last-child]:pr-0">
+        <DiagnosticSummaryItem
           label={gatewayEmptyLossLabel(gatewayName)}
+          color="var(--chart-cat-2)"
           p50={attribution.gatewayEmptyLatency.p50Milliseconds}
           average={attribution.gatewayEmptyLatency.averageMilliseconds}
           p95={attribution.gatewayEmptyLatency.p95Milliseconds}
         />
-        <DiagnosticMetric
+        <DiagnosticSummaryItem
           label={gatewayPayloadLossLabel(gatewayName)}
+          color="var(--chart-cat-3)"
           p50={attribution.gatewayPayloadLatency.p50Milliseconds}
           average={attribution.gatewayPayloadLatency.averageMilliseconds}
           p95={attribution.gatewayPayloadLatency.p95Milliseconds}
         />
-        <DiagnosticMetric
+        <DiagnosticSummaryItem
           label="MimicAI 探测服务损失"
+          color="var(--chart-cat-4)"
           p50={attribution.mimicaiServiceLatency.p50Milliseconds}
           average={attribution.mimicaiServiceLatency.averageMilliseconds}
           p95={attribution.mimicaiServiceLatency.p95Milliseconds}
         />
       </dl>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span
-          className="text-ui-2xs text-muted-foreground"
-          title="延迟拆分仅解释核心网关延迟损失的来源，用于定位空任务基础链路与请求载荷带来的增量。"
-        >
-          拆分趋势用于定位损耗来源，不替代上方核心结论
-        </span>
-        <MonitorStatisticToolbar
-          label="延迟拆分诊断"
-          value={statistic}
-          onChange={props.onStatisticChange}
-        />
-      </div>
 
       {hasDiagnostics ? (
         <ChartProvider config={chartConfig}>
@@ -232,7 +232,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           />
           <ChartContainer
             config={chartConfig}
-            className="aspect-auto h-[220px] w-full"
+            className="aspect-auto h-[188px] w-full"
             role="img"
             aria-label={chartLabel}
           >
@@ -320,7 +320,11 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   )
 }
 
-function LatencyDiagnosticDisclosure(props: LatencyDiagnosticPanelProps) {
+interface LatencyDiagnosticDisclosureProps extends LatencyDiagnosticPanelProps {
+  readonly onStatisticChange: (value: MetricStatistic) => void
+}
+
+function LatencyDiagnosticDisclosure(props: LatencyDiagnosticDisclosureProps) {
   const [open, setOpen] = useState(false)
   const contentId = useId()
 
@@ -332,19 +336,16 @@ function LatencyDiagnosticDisclosure(props: LatencyDiagnosticPanelProps) {
           aria-expanded={open}
           aria-controls={contentId}
           onClick={() => setOpen((current) => !current)}
-          className="flex h-full w-full min-w-0 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           <span className="shrink-0 text-ui-sm font-medium text-muted-foreground">
             延迟拆分诊断
           </span>
           <span
             className="hidden min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground sm:block"
-            title="查看网关空任务损失、额外载荷损失与 MimicAI 探测服务损失的时间趋势"
+            title="当前窗口的拆分口径、统计值与时间趋势"
           >
-            查看损耗构成与时间趋势
-          </span>
-          <span className="ml-auto shrink-0 text-ui-2xs text-muted-foreground">
-            3 项拆分
+            当前窗口拆分口径与趋势
           </span>
           <ChevronRightIcon
             className={`size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${
@@ -353,9 +354,18 @@ function LatencyDiagnosticDisclosure(props: LatencyDiagnosticPanelProps) {
             aria-hidden="true"
           />
         </button>
+        <MonitorStatisticToolbar
+          label="延迟拆分诊断"
+          value={props.statistic}
+          onChange={props.onStatisticChange}
+        />
       </SurfaceCardHeader>
       <SurfaceCardBody id={contentId} contentInset hidden={!open}>
-        <LatencyDiagnosticPanel {...props} />
+        <LatencyDiagnosticPanel
+          detail={props.detail}
+          data={props.data}
+          statistic={props.statistic}
+        />
       </SurfaceCardBody>
     </SurfaceCardShell>
   )
