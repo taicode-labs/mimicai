@@ -418,6 +418,54 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(duplicateUpdate.body).toContain('TEST_TASK_NAME_EXISTS')
   })
 
+  it('allows only one active run when the same task is triggered concurrently', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: taskCreatePayload('concurrent-launch', gatewayEndpointId, {
+        expectedLatencyMilliseconds: 20,
+        expectedGenerationSpeed: 100,
+        concurrency: 1,
+        requestsPerStage: 1,
+        startupComparisonGroupCount: 0,
+      }),
+    })
+    expect(created.statusCode).toBe(200)
+    const taskId = created.json<{ data: { id: string } }>().data.id
+
+    const responses = await Promise.all([
+      testApp.app.inject({
+        method: 'POST',
+        url: `/test/task/run/${taskId}`,
+      }),
+      testApp.app.inject({
+        method: 'POST',
+        url: `/test/task/run/${taskId}`,
+      }),
+    ])
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 400])
+    expect(responses.find((response) => response.statusCode === 400)?.body)
+      .toContain('TEST_TASK_BUSY')
+
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      const active = await testApp.stores.database.experimentRun.count({
+        where: {
+          taskId,
+          status: { in: ['Pending', 'Running'] },
+        },
+      })
+      if (active === 0) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    expect(await testApp.stores.database.experimentRun.count({
+      where: {
+        taskId,
+        status: { in: ['Pending', 'Running'] },
+      },
+    })).toBe(0)
+  })
+
   it('persists every request, exposes live progress, and records immutable plan facts', async () => {
     const created = await testApp.app.inject({
       method: 'POST',

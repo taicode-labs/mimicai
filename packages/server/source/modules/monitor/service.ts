@@ -78,6 +78,7 @@ export type MonitorService = ReturnType<typeof createMonitorService>
 const DAY_MILLISECONDS = 86_400_000
 const MONITOR_RETENTION_DAYS = 90
 const SAMPLE_PREVIEW_LIMIT = 20
+const MONITOR_MAX_CONCURRENT_SAMPLES = 8
 
 const GAP_REASON = {
   serviceRestart: 'service_restart',
@@ -1344,7 +1345,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   function launch(monitorId: string, scheduledTime: Date, scheduled: boolean): boolean {
-    if (jobs.has(monitorId)) return false
+    if (
+      jobs.has(monitorId)
+      || jobs.size >= MONITOR_MAX_CONCURRENT_SAMPLES
+    ) {
+      return false
+    }
     const controller = new AbortController()
     controllers.set(monitorId, controller)
     const job = executeSample(monitorId, scheduledTime, scheduled, controller.signal)

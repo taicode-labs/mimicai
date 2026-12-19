@@ -654,16 +654,27 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     }
     const snapshot = await snapshotOf(task, gateways, experiments)
     const environment = snapshot.environment
-    const run = await db.experimentRun.create({
-      data: {
-        taskId: task.id,
-        taskName: task.name,
-        experimentSpecificationId: snapshot.experimentSpecificationId,
-        environment: environment as unknown as Prisma.InputJsonValue,
-        environmentFingerprint: digestJson(environment),
-        trigger,
-        status: 'Pending',
-      },
+    const run = await db.$transaction(async (tx) => {
+      // 同一任务的 busy 检查与创建必须原子完成，否则手动触发和调度可能同时创建运行。
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-run:${task.id}`}))`
+      const running = await tx.experimentRun.findFirst({
+        where: { taskId: task.id, status: { in: ['Pending', 'Running'] } },
+        select: { id: true },
+      })
+      if (running !== null) {
+        throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
+      }
+      return tx.experimentRun.create({
+        data: {
+          taskId: task.id,
+          taskName: task.name,
+          experimentSpecificationId: snapshot.experimentSpecificationId,
+          environment: environment as unknown as Prisma.InputJsonValue,
+          environmentFingerprint: digestJson(environment),
+          trigger,
+          status: 'Pending',
+        },
+      })
     })
     track(run.id, snapshot)
     return run
