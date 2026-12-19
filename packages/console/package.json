@@ -1,7 +1,7 @@
 {
   "name": "@taicode/mimicai-console",
   "private": true,
-  "version": "0.0.1-beta.1",
+  "version": "0.0.1-beta.2",
   "description": "MimicAI gateway measurement console",
   "type": "module",
   "scripts": {
