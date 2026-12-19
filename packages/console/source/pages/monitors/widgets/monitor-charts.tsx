@@ -11,8 +11,6 @@ import {
   ChartTooltip,
   ChartTooltipContent,
   chartAxisTick,
-  ToggleGroup,
-  ToggleGroupItem,
   useChartSeriesVisibility,
 } from '@taicode/common-web/ui'
 
@@ -26,6 +24,11 @@ import {
   SPEED_LOSS_SERIES,
   latencyLossChartConfig,
 } from '@root/base/measurement-chart-config'
+import {
+  STATISTIC_LABELS,
+  type MetricStatistic,
+} from '@root/base/monitor-statistic'
+import { MonitorStatisticToolbar } from '@root/base/monitor-statistic-toggle'
 import type { MonitorDetail } from '@root/services/mimicai'
 
 function formatBucketLabel(value: string, windowDays: number): string {
@@ -62,26 +65,6 @@ function formatBucketTooltip(value: string, windowDays: number): string {
 function ratioPercent(value: number | null): number | null {
   return value === null ? null : value * 100
 }
-
-const STATISTIC_OPTIONS = [
-  { value: 'average', label: '均值' },
-  { value: 'p90', label: 'P90' },
-  { value: 'p95', label: 'P95' },
-  { value: 'p99', label: 'P99' },
-] as const
-
-type MetricStatistic = (typeof STATISTIC_OPTIONS)[number]['value']
-
-const STATISTIC_LABELS: Record<MetricStatistic, string> = {
-  average: '均值',
-  p90: 'P90',
-  p95: 'P95',
-  p99: 'P99',
-}
-
-const STATISTIC_VALUES = new Set<string>(
-  STATISTIC_OPTIONS.map((option) => option.value),
-)
 
 interface DurationDistributionValues {
   readonly averageMilliseconds: number | null
@@ -121,40 +104,6 @@ function ratioValue(distribution: RatioDistributionValues, statistic: MetricStat
     case 'p99':
       return distribution.p99
   }
-}
-
-interface StatisticToggleProps {
-  readonly label: string
-  readonly value: MetricStatistic
-  readonly onChange: (value: MetricStatistic) => void
-}
-
-function StatisticToggle(props: StatisticToggleProps) {
-  return (
-    <ToggleGroup
-      type="single"
-      value={props.value}
-      spacing={0}
-      variant="outline"
-      size="sm"
-      aria-label={`${props.label}统计口径`}
-      onValueChange={(next) => {
-        if (STATISTIC_VALUES.has(next)) {
-          props.onChange(next as MetricStatistic)
-        }
-      }}
-    >
-      {STATISTIC_OPTIONS.map((option) => (
-        <ToggleGroupItem
-          key={option.value}
-          value={option.value}
-          aria-label={`${props.label}${option.label}`}
-        >
-          {option.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  )
 }
 
 interface MonitorChartsProps {
@@ -245,7 +194,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
           <span title={latencyDescription}>最近 {detail.analysisWindowDays} 天</span>
         )}
         actions={(
-          <StatisticToggle
+          <MonitorStatisticToolbar
             label="延迟损失"
             value={latencyStatistic}
             onChange={setLatencyStatistic}
@@ -369,7 +318,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
           <span title={speedDescription}>最近 {detail.analysisWindowDays} 天</span>
         )}
         actions={(
-          <StatisticToggle
+          <MonitorStatisticToolbar
             label="速度损失"
             value={speedStatistic}
             onChange={setSpeedStatistic}
