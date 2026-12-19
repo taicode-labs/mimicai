@@ -8,7 +8,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleAlertIcon,
-  CircleCheckIcon,
   KeyRoundIcon,
   ListFilterIcon,
   LoaderCircleIcon,
@@ -64,7 +63,6 @@ import {
   type GatewaySubmitPayload,
   type GatewayVerificationState,
   type VerificationCheck,
-  type VerificationStatus,
 } from '../gateway-access-model'
 import { GatewayVerificationSheet } from './gateway-verification-sheet'
 
@@ -101,8 +99,6 @@ interface ConnectionOutcome {
   readonly error?: string
 }
 
-type VerificationTone = StatusTone
-
 function protocolIcon(protocolId: string): ComponentType<{ className?: string }> {
   if (protocolId === 'openai-chat-completions') return MessageSquareTextIcon
   if (protocolId === 'openai-responses') return BracesIcon
@@ -113,52 +109,6 @@ function protocolIcon(protocolId: string): ComponentType<{ className?: string }>
 
 function gatewayUrlCheckKey(protocolId: string): string {
   return `gatewayUrl:${protocolId}`
-}
-
-function verificationMeta(status: VerificationStatus): {
-  readonly label: string
-  readonly icon: ComponentType<{ className?: string }>
-  readonly tone: VerificationTone
-  readonly buttonClassName: string
-} {
-  if (status === 'testing') {
-    return {
-      label: '验证中…',
-      icon: LoaderCircleIcon,
-      tone: 'info',
-      buttonClassName: 'border-primary/30 bg-primary/8 text-primary',
-    }
-  }
-  if (status === 'passed') {
-    return {
-      label: '已验证',
-      icon: CircleCheckIcon,
-      tone: 'success',
-      buttonClassName: 'border-(--cf-success)/35 bg-(--cf-success)/8 text-(--cf-success)',
-    }
-  }
-  if (status === 'failed') {
-    return {
-      label: '验证未通过',
-      icon: TriangleAlertIcon,
-      tone: 'danger',
-      buttonClassName: 'border-destructive/35 bg-destructive/8 text-destructive',
-    }
-  }
-  if (status === 'stale') {
-    return {
-      label: '需重新验证',
-      icon: TriangleAlertIcon,
-      tone: 'warning',
-      buttonClassName: 'border-(--cf-warning)/35 bg-(--cf-warning)/8 text-(--cf-warning)',
-    }
-  }
-  return {
-    label: '验证接入',
-    icon: ShieldCheckIcon,
-    tone: 'neutral',
-    buttonClassName: '',
-  }
 }
 
 function fieldFeedbackTone(status: FieldCheck['status']): StatusTone {
@@ -349,8 +299,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
   }, [draft, protocols])
   const isEditing = editingGateway !== null
   const isVerified = verification.status === 'passed'
-  const verificationInfo = verificationMeta(verification.status)
-  const VerifyIcon = verificationInfo.icon
   const firstSelectedProtocol = selectedProtocols[0]
 
   function invalidateFieldCheck(key: string): void {
@@ -1205,18 +1153,6 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           上一步
         </Button>
       )}
-
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className={verificationInfo.buttonClassName}
-        disabled={props.saving || verification.status === 'testing'}
-        onClick={() => setVerificationOpen(true)}
-      >
-        <VerifyIcon className={verification.status === 'testing' ? 'animate-spin' : undefined} />
-        {verificationInfo.label}
-      </Button>
 
       {step < 2 ? (
         <Button type="button" size="sm" onClick={() => selectStep((step + 1) as 1 | 2)}>
