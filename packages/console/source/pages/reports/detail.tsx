@@ -76,9 +76,7 @@ import {
   formatOptionalDateTime,
   formatSpeed,
   isRunActive,
-  runStatusLabel,
   runTriggerLabel,
-  statusTone,
 } from '@root/format'
 import {
   formatSignedMilliseconds,
@@ -269,21 +267,6 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
   }
 }
 
-function measurementValidityOf(detail: TestRunDetail): {
-  readonly label: string
-  readonly tone: Exclude<UiTone, 'info'>
-} | null {
-  if (isRunActive(detail.status)) return null
-  switch (detail.summary.attribution.validity) {
-    case 'valid':
-      return { label: '损失可用', tone: 'success' }
-    case 'degraded':
-      return { label: '测量降级', tone: 'warning' }
-    case 'invalid':
-      return { label: '测量异常', tone: 'danger' }
-  }
-}
-
 function displayMilliseconds(value: number | null): string {
   return value === null ? '—' : formatMs(value)
 }
@@ -305,12 +288,23 @@ interface ReportConclusionProps {
   readonly protocolTitle: string
 }
 
+function reportOutcomeNeedsAttention(detail: TestRunDetail): boolean {
+  const status = detail.status.toLowerCase()
+  return isRunActive(detail.status)
+    || status === 'cancelled'
+    || status === 'failed'
+    || detail.summary.failed > 0
+    || detail.summary.total === 0
+    || detail.summary.attribution.validity !== 'valid'
+    || detail.summary.attribution.validityReasons.length > 0
+}
+
 function ReportConclusion(props: ReportConclusionProps) {
   const { detail } = props
   const outcome = outcomeFor(detail)
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
-  const validity = measurementValidityOf(detail)
+  const showOutcome = reportOutcomeNeedsAttention(detail)
   const execution = detail.experimentSpecification.executionConfiguration
   const timeField = detail.finishedTime !== null
     ? { label: '完成时间', value: formatOptionalDateTime(detail.finishedTime) }
@@ -380,12 +374,12 @@ function ReportConclusion(props: ReportConclusionProps) {
 
   return (
     <SurfaceCard
-      title="测量结论"
-      description="运行结果、测量有效性与结果边界"
+      title="测试概览"
+      description="测试目标、负载与运行信息"
       bodyClassName="p-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-start gap-3">
+      {showOutcome ? (
+        <div className="mb-4 flex min-w-0 items-start gap-3">
           <span className="mt-0.5 shrink-0" style={{ color: toneColor }} aria-hidden="true">
             <OutcomeIcon className="size-4" />
           </span>
@@ -398,24 +392,13 @@ function ReportConclusion(props: ReportConclusionProps) {
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-          <StatusText tone={statusTone(detail.status)} size="xs">
-            {runStatusLabel(detail.status)}
-          </StatusText>
-          {validity === null ? null : (
-            <StatusText tone={validity.tone} size="xs">
-              {validity.label}
-            </StatusText>
-          )}
-        </div>
-      </div>
+      ) : null}
 
       <DescriptionList
         variant="label-strips"
         columns={2}
         items={items}
         itemClassName="grid-cols-[84px_minmax(0,1fr)]"
-        className="mt-4"
       />
     </SurfaceCard>
   )
