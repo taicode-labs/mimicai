@@ -118,12 +118,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "mimicai.secretName" . }}
                   key: database-url
-            - name: MIMICAI_ADMIN_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mimicai.secretName" . }}
-                  key: admin-token
-                  optional: true
             - name: MIMICAI_ENCRYPTION_KEY
               valueFrom:
                 secretKeyRef:

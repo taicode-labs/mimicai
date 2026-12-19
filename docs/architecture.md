@@ -476,7 +476,6 @@ pnpm run data:check
 - 多实例部署必须显式共享同一 32 字节密钥；
 - 管理 API 只返回 `apiKeySet`，不存在读取明文或密文的接口；
 - 只有执行期连接解析会解密 API Key，密钥不进入快照、报告、日志或导出；
-- `MIMICAI_ADMIN_TOKEN` 可保护管理 API；`/health`、`/system/health`、`/system/info`、`/system/openapi`、`/v1*` 与 `/v1beta*` 保持公开；
 - 删除网关前检查任务与监控引用，并由数据库 `Restrict` 约束兜底；
 - 上传数据只能引用已登记的代码协议。
 

@@ -168,7 +168,6 @@ Chart 默认行为：
 | --- | --- | --- |
 | `DATABASE_URL` | Compose 注入 | PostgreSQL 连接串 |
 | `LOG_LEVEL` | `info` | Fastify 日志级别 |
-| `MIMICAI_ADMIN_TOKEN` | 空 | 管理 API 可选 Bearer token；留空表示不校验 |
 | `MIMICAI_MONITOR_RETENTION_DAYS` | `90` | 实时监控样本保留天数与可查窗口上限 |
 | `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置数据仓库目录 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | 本仓库 `data/index.json` | 官方数据索引地址；留空可关闭远端刷新 |
@@ -179,13 +178,7 @@ Chart 默认行为：
 
 网关 API Key 使用 AES-256-GCM 加密后保存。管理接口只返回 `apiKeySet`，不会返回明文、密文或可逆内容。未设置 `MIMICAI_ENCRYPTION_KEY` 时，服务会在 `MIMICAI_STATE_DIR/encryption.key` 生成仅服务用户可读的密钥文件。
 
-MimicAI 不提供登录、多用户或角色体系，默认面向受信网络中的单实例部署。设置 `MIMICAI_ADMIN_TOKEN` 后，管理 API 需要：
-
-```text
-Authorization: Bearer <MIMICAI_ADMIN_TOKEN>
-```
-
-模拟上游 `/v1/*`、`/v1beta/*` 与健康检查保持公开，供目标网关访问。控制台不内置 token 输入框；启用 token 后应通过外层反向代理注入请求头，或直接使用 API 客户端。
+MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向受信网络中的单实例部署。控制台、管理 API 与模拟上游通过同一入口提供访问；需要用网络隔离限制访问时，应由部署边界的外层反向代理或网关控制访问。
 
 ## 首次使用
 

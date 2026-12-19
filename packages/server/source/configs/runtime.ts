@@ -4,7 +4,6 @@ import { z } from 'zod'
 export const DEFAULT_OFFICIAL_DATASET_URL = 'https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json'
 
 const RuntimeConfigSchema = z.object({
-  adminToken: z.string().min(1).nullable(),
   monitorRetentionDays: z.number().int().positive().default(90),
   dataDir: z.string().min(1).default('data'),
   officialDatasetUrl: z.string().url().nullable().default(DEFAULT_OFFICIAL_DATASET_URL),
@@ -15,7 +14,6 @@ const RuntimeConfigSchema = z.object({
 export type RuntimeConfig = z.infer<typeof RuntimeConfigSchema>
 
 export interface RuntimeEnv {
-  MIMICAI_ADMIN_TOKEN?: string
   MIMICAI_MONITOR_RETENTION_DAYS?: string
   MIMICAI_DATA_DIR?: string
   MIMICAI_OFFICIAL_DATASET_URL?: string
@@ -33,7 +31,6 @@ export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeE
   create(ctx) {
     const officialDatasetUrl = ctx.env.MIMICAI_OFFICIAL_DATASET_URL?.trim()
     return RuntimeConfigSchema.parse({
-      adminToken: ctx.env.MIMICAI_ADMIN_TOKEN?.trim() || null,
       monitorRetentionDays: numberOrUndefined(ctx.env.MIMICAI_MONITOR_RETENTION_DAYS),
       dataDir: ctx.env.MIMICAI_DATA_DIR?.trim() || undefined,
       officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,

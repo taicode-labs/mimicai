@@ -69,7 +69,7 @@ function writeAsync(stream: NodeJS.WritableStream, chunk: string): Promise<boole
  * OpenAI / Anthropic / Gemini 等协议数据面。
  *
  * 与 account 的协议例外一致：这些路径由外部协议固定，不进入 OpenAPI 与权限目录；
- * 使用 `NoLoginRequired` 关闭登录，管理 token 由 adminAuthPlugin 单独处理。
+ * 使用 `NoLoginRequired` 关闭登录，直接公开给目标网关访问。
  */
 export const protocolPlugin = definePlugin({
   name: 'protocol',

@@ -23,7 +23,6 @@ services:
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-mimicai}?schema=mimicai
-      MIMICAI_ADMIN_TOKEN: ${MIMICAI_ADMIN_TOKEN:-}
       MIMICAI_MONITOR_RETENTION_DAYS: ${MIMICAI_MONITOR_RETENTION_DAYS:-90}
       MIMICAI_OFFICIAL_DATASET_URL: ${MIMICAI_OFFICIAL_DATASET_URL-https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json}
       MIMICAI_ENCRYPTION_KEY: ${MIMICAI_ENCRYPTION_KEY:-}
