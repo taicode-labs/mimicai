@@ -280,9 +280,9 @@ https://raw.githubusercontent.com/taicode-labs/mimicai/main/data/index.json
 
 | 预设 | 模拟基准延迟 | 生成速度 |
 | --- | --- | --- |
-| `fast` | `50 ms` | `80 tokens/s` |
-| `balanced` | `150 ms` | `40 tokens/s` |
-| `slow` | `300 ms` | `15 tokens/s` |
+| `fast` | `3 s` | `300 tokens/s` |
+| `balanced` | `10 s` | `150 tokens/s` |
+| `slow` | `20 s` | `50 tokens/s` |
 
 支持内置安装、官方索引刷新和用户上传。所有导入内容都会形成不可变的 `DatasetRevision`；任务和监控引用确定版本，不引用“最新数据”。
 

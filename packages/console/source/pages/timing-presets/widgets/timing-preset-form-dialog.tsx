@@ -26,8 +26,8 @@ export interface TimingPresetFormValues {
 const EMPTY_TIMING_PRESET: TimingPresetFormValues = {
   name: '',
   description: '',
-  latencyMilliseconds: '150',
-  generationSpeed: '40',
+  latencyMilliseconds: '10000',
+  generationSpeed: '150',
   latencyJitter: '0',
   generationSpeedJitter: '0',
 }

@@ -44,7 +44,7 @@ export function gatewayDefaultModel(gateway: GatewayView | undefined): string | 
 export function defaultTimingPreset(
   timingPresets: readonly TimingPreset[],
 ): TimingPreset | undefined {
-  return timingPresets.find((preset) => preset.id === 'balanced')
-    ?? timingPresets.find((preset) => preset.latencyMilliseconds === 150)
+  return timingPresets.find((preset) => preset.name === 'balanced')
+    ?? timingPresets.find((preset) => preset.name === 'fast')
     ?? timingPresets[0]
 }

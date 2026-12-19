@@ -79,9 +79,9 @@ describe('built-in self-test', () => {
         }>
       }
     }>().data.list).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: 'fast', latencyMilliseconds: 50, generationSpeed: 80 }),
-      expect.objectContaining({ name: 'balanced', latencyMilliseconds: 150, generationSpeed: 40 }),
-      expect.objectContaining({ name: 'slow', latencyMilliseconds: 300, generationSpeed: 15 }),
+      expect.objectContaining({ name: 'fast', latencyMilliseconds: 3_000, generationSpeed: 300 }),
+      expect.objectContaining({ name: 'balanced', latencyMilliseconds: 10_000, generationSpeed: 150 }),
+      expect.objectContaining({ name: 'slow', latencyMilliseconds: 20_000, generationSpeed: 50 }),
     ]))
 
     const gateways = await testApp.app.inject({ method: 'POST', url: '/gateway/list', payload: {} })

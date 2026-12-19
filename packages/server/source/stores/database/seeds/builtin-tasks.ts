@@ -68,7 +68,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         where: { id: BUILTIN_SELF_TEST_TASK_ID },
         update: {
           name: 'MimicAI 内置自测',
-          description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 25 秒。',
+          description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 35 秒。',
           experimentSpecificationId: experimentSpecification.id,
           builtIn: true,
           mode: 'manual',
@@ -79,7 +79,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         create: {
           id: BUILTIN_SELF_TEST_TASK_ID,
           name: 'MimicAI 内置自测',
-          description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 25 秒。',
+          description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 35 秒。',
           experimentSpecificationId: experimentSpecification.id,
           builtIn: true,
           mode: 'manual',
