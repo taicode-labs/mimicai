@@ -10,8 +10,7 @@ import {
   DataTable,
   FilteredEmpty,
   MobileListFooter,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
@@ -208,18 +207,24 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
         />
       </div>
 
-      <MobileMetricGrid>
-        <MobileMetric
-          label="延迟损失"
-          value={latency === null ? '—' : formatSignedMilliseconds(latency.estimateMilliseconds)}
-          mono
-        />
-        <MobileMetric
-          label="速度损失"
-          value={formatSignedRatio(speedLoss?.estimate)}
-          mono
-        />
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={[
+          {
+            key: 'latency-loss',
+            label: '延迟损失',
+            value: latency === null
+              ? '—'
+              : formatSignedMilliseconds(latency.estimateMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'speed-loss',
+            label: '速度损失',
+            value: formatSignedRatio(speedLoss?.estimate),
+            mono: true,
+          },
+        ]}
+      />
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">

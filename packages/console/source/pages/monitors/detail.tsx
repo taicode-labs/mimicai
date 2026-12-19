@@ -15,10 +15,13 @@ import {
 } from '@taicode/common-web/core'
 import {
   DateRangePresetSelect,
+  DescriptionList,
   IdCell,
   LoadingState,
+  MetricBand,
   StatusText,
   SurfaceCard,
+  type DescriptionListItem,
 } from '@taicode/common-web/components'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
@@ -36,7 +39,6 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
-import { MetricBand } from '@root/base/metric-band'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
@@ -252,9 +254,108 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       ? 'warning'
       : availabilityLevel === 'danger'
         ? 'danger'
-        : 'neutral'
+        : 'default'
   const generationSpeedAverage = generationSpeedLoss?.average ?? null
   const throughputSpeedAverage = throughputSpeedLoss?.average ?? null
+  const configurationItems: readonly DescriptionListItem[] = detail === null ? [] : [
+    {
+      key: 'target',
+      label: '目标与协议',
+      value: (
+        <>
+          {detail.experimentSpecification.gatewayEndpoint.gatewayName}
+          {' · '}
+          {selectedProtocol?.title ?? detail.experimentSpecification.gatewayEndpoint.protocol}
+        </>
+      ),
+      mono: true,
+    },
+    {
+      key: 'content',
+      label: '请求内容',
+      value: (
+        <>
+          {detail.experimentSpecification.datasetRevision?.datasetName ?? '通用 Prompt'}
+          {' · '}
+          {detail.experimentSpecification.requestConfiguration.streaming
+            ? 'SSE 流式'
+            : 'JSON 非流式'}
+        </>
+      ),
+    },
+    {
+      key: 'baseline',
+      label: '模拟基准',
+      value: (
+        <>
+          {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? '自定义'}
+          {' · '}
+          模拟基准延迟{' '}
+          {formatMs(
+            detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
+          )}{' '}
+          ±{' '}
+          {formatPercent(
+            detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
+          )}
+          {' / '}
+          模拟基准生成速度{' '}
+          {formatSpeed(
+            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
+            labels.speedUnit,
+          )}{' '}
+          ±{' '}
+          {formatPercent(
+            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'cadence',
+      label: '采样节奏',
+      value: (
+        <>
+          每 {formatDuration(detail.intervalMilliseconds)}
+          {' · '}
+          超时 {formatMs(
+            detail.experimentSpecification.executionConfiguration.timeoutMilliseconds,
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'last-sample',
+      label: '最近采样',
+      value: formatOptionalDateTime(detail.lastSampleTime),
+      mono: true,
+    },
+    {
+      key: 'probes',
+      label: '批前双探测',
+      value: (
+        <>
+          每次采样前 2 条
+          {' · '}
+          参与损耗测算 经目标网关{' '}
+          {detail.summary.attribution.probes.gatewaySuccessful}/{detail.summary.attribution.probes.gatewayTotal}
+          {' · '}
+          MimicAI 自测探测{' '}
+          {detail.summary.attribution.probes.mimicaiSuccessful}/{detail.summary.attribution.probes.mimicaiTotal}
+          <span className="mt-0.5 block font-normal text-muted-foreground">
+            窗口内记录 {detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} 条物理探测；启动预检只确认链路，不计入损耗测算。
+          </span>
+        </>
+      ),
+    },
+    {
+      key: 'next-sample',
+      label: '下次采样',
+      value: formatOptionalDateTime(detail.nextSampleTime),
+      mono: true,
+      span: 'full',
+    },
+  ]
 
   return (
     <ManageContent
@@ -443,88 +544,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             description="监控目标、节奏、模拟基准与批前探测策略"
             bodyClassName="p-4"
           >
-            <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2 xl:grid-cols-3">
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">目标与协议</dt>
-                <dd className="mt-1 break-all font-mono text-ui-xs text-foreground">
-                  {detail.experimentSpecification.gatewayEndpoint.gatewayName}
-                  {' · '}
-                  {selectedProtocol?.title ?? detail.experimentSpecification.gatewayEndpoint.protocol}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">请求内容</dt>
-                <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.experimentSpecification.datasetRevision?.datasetName ?? '通用 Prompt'}
-                  {' · '}
-                  {detail.experimentSpecification.requestConfiguration.streaming
-                    ? 'SSE 流式'
-                    : 'JSON 非流式'}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">模拟基准</dt>
-                <dd className="mt-1 text-ui-xs text-foreground">
-                  {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? '自定义'}
-                  {' · '}
-                  模拟基准延迟{' '}
-                  {formatMs(
-                    detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
-                  )}{' '}
-                  ±{' '}
-                  {formatPercent(
-                    detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
-                  )}
-                  {' / '}
-                  模拟基准生成速度{' '}
-                  {formatSpeed(
-                    detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
-                    labels.speedUnit,
-                  )}{' '}
-                  ±{' '}
-                  {formatPercent(
-                    detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
-                  )}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">采样节奏</dt>
-                <dd className="mt-1 text-ui-xs text-foreground">
-                  每 {formatDuration(detail.intervalMilliseconds)}
-                  {' · '}
-                  超时 {formatMs(
-                    detail.experimentSpecification.executionConfiguration.timeoutMilliseconds,
-                  )}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">最近采样</dt>
-                <dd className="mt-1 font-mono text-ui-xs text-foreground">
-                  {formatOptionalDateTime(detail.lastSampleTime)}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">批前双探测</dt>
-                <dd className="mt-1 text-ui-xs text-foreground">
-                  每次采样前 2 条
-                  {' · '}
-                  参与损耗测算 经目标网关{' '}
-                  {detail.summary.attribution.probes.gatewaySuccessful}/{detail.summary.attribution.probes.gatewayTotal}
-                  {' · '}
-                  MimicAI 自测探测{' '}
-                  {detail.summary.attribution.probes.mimicaiSuccessful}/{detail.summary.attribution.probes.mimicaiTotal}
-                  <span className="mt-0.5 block text-muted-foreground">
-                    窗口内记录 {detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} 条物理探测；启动预检只确认链路，不计入损耗测算。
-                  </span>
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-ui-2xs text-muted-foreground">下次采样</dt>
-                <dd className="mt-1 font-mono text-ui-xs text-foreground">
-                  {formatOptionalDateTime(detail.nextSampleTime)}
-                </dd>
-              </div>
-            </dl>
+            <DescriptionList variant="board" items={configurationItems} />
           </SurfaceCard>
         </div>
       )}

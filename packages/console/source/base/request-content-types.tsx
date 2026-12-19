@@ -1,4 +1,8 @@
 import { Badge } from '@taicode/common-web/ui'
+import {
+  DescriptionList,
+  type DescriptionListItem,
+} from '@taicode/common-web/components'
 
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
@@ -18,6 +22,27 @@ export function RequestContentPreview(props: RequestContentPreviewProps) {
     props.definitions,
   )
   const Icon = resolution.icon
+  const metrics: readonly DescriptionListItem[] = resolution.metrics.map((metric) => ({
+    key: metric.label,
+    label: metric.label,
+    title: metric.detail === undefined
+      ? `${metric.label} ${metric.value}`
+      : `${metric.label} ${metric.value}，${metric.detail}`,
+    mono: metric.mono,
+    value: (
+      <>
+        <span className="block truncate" title={metric.value}>{metric.value}</span>
+        {metric.detail === undefined ? null : (
+          <span
+            className="mt-0.5 block truncate text-ui-2xs font-normal text-muted-foreground"
+            title={metric.detail}
+          >
+            {metric.detail}
+          </span>
+        )}
+      </>
+    ),
+  }))
 
   return (
     <section
@@ -48,35 +73,13 @@ export function RequestContentPreview(props: RequestContentPreviewProps) {
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-px border-t border-(--cf-line-overlay) bg-(--cf-line-overlay) sm:grid-cols-4">
-        {resolution.metrics.map((metric) => (
-          <div
-            key={metric.label}
-            className="min-w-0 bg-card px-3.5 py-3"
-          >
-            <dt className="text-ui-2xs text-muted-foreground">
-              {metric.label}
-            </dt>
-            <dd
-              className={[
-                'mt-1 truncate text-ui-xs font-medium text-foreground',
-                metric.mono ? 'font-mono tabular-nums' : '',
-              ].join(' ')}
-              title={metric.value}
-            >
-              {metric.value}
-            </dd>
-            {metric.detail === undefined ? null : (
-              <p
-                className="mt-0.5 truncate font-mono text-ui-2xs text-muted-foreground"
-                title={metric.detail}
-              >
-                {metric.detail}
-              </p>
-            )}
-          </div>
-        ))}
-      </dl>
+      <div className="border-t border-(--cf-line-overlay) p-3">
+        <DescriptionList
+          variant="label-strips"
+          columns={2}
+          items={metrics}
+        />
+      </div>
     </section>
   )
 }

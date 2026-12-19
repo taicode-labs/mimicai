@@ -3,7 +3,11 @@ import {
   DataTableSummary,
 } from '@taicode/common-web/components/data-table'
 import type { DataTableProps } from '@taicode/common-web/components/data-table'
-import { Empty } from '@taicode/common-web/components'
+import {
+  DescriptionList,
+  Empty,
+  type DescriptionListItem,
+} from '@taicode/common-web/components'
 import { SkeletonList } from '@taicode/common-web/components/loading-skeleton'
 import { SurfaceCard } from '@taicode/common-web/components/surface-card'
 import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
@@ -140,7 +144,8 @@ export function TableMetricCell(props: TableMetricCellProps) {
   )
 }
 
-interface MobileMetricProps {
+export interface MobileMetricItem {
+  readonly key: string
   readonly label: ReactNode
   readonly value: ReactNode
   readonly detail?: ReactNode
@@ -148,33 +153,59 @@ interface MobileMetricProps {
   readonly wide?: boolean
 }
 
-/** 手机摘要行中的核心指标；列名与数值形成稳定的两级层次，避免整行堆叠标签。 */
-export function MobileMetric(props: MobileMetricProps) {
-  return (
-    <div className={props.wide ? 'col-span-2 min-w-0' : 'min-w-0'}>
-      <dt className="truncate text-ui-2xs text-muted-foreground">{props.label}</dt>
-      <dd
-        className={`mt-0.5 min-w-0 font-medium text-foreground ${props.mono ? 'font-mono tabular-nums' : ''}`}
-      >
-        <span className="block truncate text-ui-sm" title={typeof props.value === 'string' ? props.value : undefined}>
-          {props.value}
-        </span>
-        {props.detail === undefined || props.detail === null ? null : (
-          <span className="mt-0.5 block truncate text-ui-2xs font-normal text-muted-foreground">
-            {props.detail}
+interface MobileMetricListProps {
+  readonly items: readonly MobileMetricItem[]
+}
+
+/** 手机摘要行中的核心指标，统一使用值优先的字段块。 */
+export function MobileMetricList(props: MobileMetricListProps) {
+  const items: readonly DescriptionListItem[] = props.items.map((item) => {
+    const title = typeof item.label === 'string' && typeof item.value === 'string'
+      ? [
+          item.label,
+          item.value,
+          typeof item.detail === 'string' ? item.detail : null,
+        ].filter((part) => part !== null).join(' ')
+      : undefined
+    return {
+      key: item.key,
+      label: item.label,
+      title,
+      mono: item.mono,
+      span: item.wide === true ? 'full' : undefined,
+      value: (
+        <>
+          <span
+            className="block truncate"
+            title={typeof item.value === 'string' ? item.value : undefined}
+          >
+            {item.value}
           </span>
-        )}
-      </dd>
-    </div>
+          {item.detail === undefined || item.detail === null ? null : (
+            <span
+              className="mt-0.5 block truncate text-ui-2xs font-normal text-muted-foreground"
+              title={typeof item.detail === 'string' ? item.detail : undefined}
+            >
+              {item.detail}
+            </span>
+          )}
+        </>
+      ),
+    }
+  })
+
+  return (
+    <DescriptionList
+      variant="value-first"
+      columns={2}
+      items={items}
+      className="[&>dl]:grid-cols-2"
+    />
   )
 }
 
 interface ChildrenProps {
   readonly children: ReactNode
-}
-
-export function MobileMetricGrid(props: ChildrenProps) {
-  return <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3">{props.children}</dl>
 }
 
 export function MobileListFooter(props: ChildrenProps) {

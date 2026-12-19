@@ -4,8 +4,7 @@ import {
   DataTable,
   FilteredEmpty,
   MobileListFooter,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
@@ -53,20 +52,24 @@ function TimingPresetMobileItem(props: TimingPresetMobileItemProps) {
         )}
       </div>
 
-      <MobileMetricGrid>
-        <MobileMetric
-          label="模拟基准延迟"
-          value={formatMs(timingPreset.latencyMilliseconds)}
-          detail={`抖动 ${formatPercent(timingPreset.latencyJitter)}`}
-          mono
-        />
-        <MobileMetric
-          label="模拟基准生成速度"
-          value={speed}
-          detail={`速度抖动 ${formatPercent(timingPreset.generationSpeedJitter)}`}
-          mono
-        />
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={[
+          {
+            key: 'latency',
+            label: '模拟基准延迟',
+            value: formatMs(timingPreset.latencyMilliseconds),
+            detail: `抖动 ${formatPercent(timingPreset.latencyJitter)}`,
+            mono: true,
+          },
+          {
+            key: 'speed',
+            label: '模拟基准生成速度',
+            value: speed,
+            detail: `速度抖动 ${formatPercent(timingPreset.generationSpeedJitter)}`,
+            mono: true,
+          },
+        ]}
+      />
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">

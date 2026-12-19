@@ -15,8 +15,10 @@ import {
 } from 'lucide-react'
 
 import {
+  DescriptionList,
   Empty,
   StatusText,
+  type DescriptionListItem,
 } from '@taicode/common-web/components'
 import { JsonView } from '@taicode/common-web/components/json-view/lazy'
 import {
@@ -42,8 +44,7 @@ import {
   DataTable,
   FilteredEmpty,
   MobileListFooter,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   TableMetricCell,
   type DataTableColumn,
   type DataTableRowRenderProps,
@@ -190,19 +191,6 @@ interface EvidenceDrawerProps {
   readonly gatewayName?: string
   readonly onOpenChange: (open: boolean) => void
   readonly onRetry: () => void
-}
-
-interface DetailValueProps {
-  readonly label: string
-  readonly children: ReactNode
-  readonly mono?: boolean
-  readonly wide?: boolean
-}
-
-interface EvidenceMetricProps {
-  readonly label: string
-  readonly value: string
-  readonly detail?: string
 }
 
 type EvidenceOpenHandler = (row: EvidenceRecord) => void
@@ -478,36 +466,40 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
         </div>
       </div>
 
-      <MobileMetricGrid>
-        {probeMode || row.phase === 'probe' ? (
-          <MobileMetric
-            label={probeMetricLabel(row)}
-            value={formatMs(probeDuration(row))}
-            detail={`${probePurposeLabel(row) ?? '空任务探测'} · ${probeEndpointLabel(row)}`}
-            mono
-          />
-        ) : (
-          <>
-            <MobileMetric
-              label={gatewayLossLabel(gatewayName)}
-              value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-              mono
-            />
-            <MobileMetric
-              label="速度损失"
-              value={formatSignedRatio(primarySpeedLoss(row))}
-              mono
-            />
-            {showConcurrency ? (
-              <MobileMetric
-                label="并发"
-                value={row.concurrency ?? '—'}
-                mono
-              />
-            ) : null}
-          </>
-        )}
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={probeMode || row.phase === 'probe'
+          ? [
+              {
+                key: 'probe-duration',
+                label: probeMetricLabel(row),
+                value: formatMs(probeDuration(row)),
+                detail: `${probePurposeLabel(row) ?? '空任务探测'} · ${probeEndpointLabel(row)}`,
+                mono: true,
+              },
+            ]
+          : [
+              {
+                key: 'latency-loss',
+                label: gatewayLossLabel(gatewayName),
+                value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
+                mono: true,
+              },
+              {
+                key: 'speed-loss',
+                label: '速度损失',
+                value: formatSignedRatio(primarySpeedLoss(row)),
+                mono: true,
+              },
+              ...(showConcurrency
+                ? [{
+                    key: 'concurrency',
+                    label: '并发',
+                    value: row.concurrency ?? '—',
+                    mono: true,
+                  }]
+                : []),
+            ]}
+      />
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
@@ -527,37 +519,6 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
   )
 }
 
-function DetailValue(props: DetailValueProps) {
-  return (
-    <div className={props.wide ? 'min-w-0 sm:col-span-2' : 'min-w-0'}>
-      <dt className="text-ui-2xs text-muted-foreground">{props.label}</dt>
-      <dd
-        className={`mt-1 break-words text-ui-xs text-foreground ${
-          props.mono ? 'font-mono tabular-nums' : ''
-        }`}
-      >
-        {props.children}
-      </dd>
-    </div>
-  )
-}
-
-function EvidenceMetric(props: EvidenceMetricProps) {
-  return (
-    <div className="min-w-0 border-t border-(--cf-line) pt-3">
-      <div className="text-ui-2xs text-muted-foreground">{props.label}</div>
-      <div className="mt-1 truncate font-mono text-[18px] leading-6 font-semibold tabular-nums text-foreground">
-        {props.value}
-      </div>
-      {props.detail === undefined ? null : (
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
-          {props.detail}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function EvidenceDrawer(props: EvidenceDrawerProps) {
   const row = props.active?.detail ?? props.active?.summary ?? null
   const labels = props.labels
@@ -573,6 +534,305 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       || row.attributionStatus === 'degraded'
     )
   const activeAttributionStatus = row === null ? null : visibleAttributionStatus(row)
+  const conclusionItems: readonly DescriptionListItem[] = row === null
+    ? []
+    : showAttributedMetrics
+      ? [
+          {
+            key: 'gateway-loss',
+            label: gatewayLossLabel(gatewayName),
+            value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'mimicai-baseline',
+            label: 'MimicAI 自测基准',
+            value: formatMs(row.mimicaiServiceLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'gateway-empty-loss',
+            label: gatewayEmptyLossLabel(gatewayName),
+            value: formatSignedMilliseconds(row.gatewayEmptyLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'gateway-payload-loss',
+            label: gatewayPayloadLossLabel(gatewayName),
+            value: formatSignedMilliseconds(row.gatewayPayloadLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'generation-speed-loss',
+            label: '生成速度损失',
+            value: formatSignedRatio(row.generationSpeedLoss),
+            mono: true,
+          },
+          {
+            key: 'throughput-speed-loss',
+            label: '吞吐速度损失',
+            value: formatSignedRatio(row.throughputSpeedLoss),
+            mono: true,
+          },
+        ]
+      : row.phase === 'probe'
+        ? [{
+            key: 'probe-duration',
+            label: probeMetricLabel(row),
+            value: formatMs(probeDuration(row)),
+            mono: true,
+          }]
+        : []
+  const requestItems: readonly DescriptionListItem[] = row === null
+    ? []
+    : [
+        {
+          key: 'protocol',
+          label: '协议',
+          value: (
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <ProtocolLogo
+                iconKey={props.protocolIconKey}
+                className="size-3.5 shrink-0"
+              />
+              <span className="min-w-0 truncate">{protocolDisplay}</span>
+            </span>
+          ),
+        },
+        { key: 'model', label: '模型', value: row.model ?? '—', mono: true },
+        {
+          key: 'response-mode',
+          label: '响应方式',
+          value: row.streaming === undefined
+            ? '—'
+            : row.streaming
+              ? 'SSE 流式'
+              : 'JSON 非流式',
+        },
+        {
+          key: 'purpose',
+          label: '请求用途',
+          value: requestPurpose(row),
+          span: 'full',
+        },
+        ...(row.phase === 'probe'
+          ? [{
+              key: 'probe-endpoint',
+              label: '探测链路',
+              value: `${probeEndpointLabel(row)}空任务`,
+            }]
+          : []),
+        ...(row.comparisonGroupId === null || row.comparisonGroupId === undefined
+          ? []
+          : [{
+              key: 'comparison-group',
+              label: comparisonGroupLabel(row),
+              value: <span className="font-mono">{row.comparisonGroupId}</span>,
+            }]),
+        { key: 'method', label: '请求方法', value: row.method ?? '—', mono: true },
+        {
+          key: 'path',
+          label: '请求路径',
+          value: row.path ?? '—',
+          mono: true,
+          span: 'full',
+        },
+        {
+          key: 'started-time',
+          label: '开始时间',
+          value: row.startedTime === undefined ? '—' : formatDateTime(row.startedTime),
+          mono: true,
+        },
+        {
+          key: 'finished-time',
+          label: '完成时间',
+          value: row.finishedTime === undefined ? '—' : formatDateTime(row.finishedTime),
+          mono: true,
+        },
+        ...(row.concurrency === null || row.concurrency === undefined
+          ? []
+          : [{
+              key: 'concurrency',
+              label: '并发',
+              value: row.concurrency,
+              mono: true,
+            }]),
+        {
+          key: 'http-status',
+          label: 'HTTP 状态',
+          value: row.statusCode ?? '—',
+          mono: true,
+        },
+        {
+          key: 'error-code',
+          label: '错误码',
+          value: row.succeeded ? '—' : resultCode(row),
+          mono: true,
+        },
+        {
+          key: 'request-size',
+          label: '请求大小',
+          value: formatBytes(row.requestBytes),
+          mono: true,
+        },
+        {
+          key: 'response-size',
+          label: '响应大小',
+          value: formatBytes(row.responseBytes),
+          mono: true,
+        },
+      ]
+  const observationItems: readonly DescriptionListItem[] = row === null
+    ? []
+    : row.phase === 'probe'
+      ? [
+          {
+            key: 'probe-total',
+            label: '探测总耗时',
+            value: formatMs(probeDuration(row)),
+            mono: true,
+          },
+          {
+            key: 'recorded-latency',
+            label: '记录延迟',
+            value: formatMs(row.latencyMilliseconds),
+            mono: true,
+          },
+        ]
+      : [
+          {
+            key: 'actual-latency',
+            label: `实际${labels.latencyLabel}`,
+            value: formatMs(row.latencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'total-duration',
+            label: '总耗时',
+            value: formatMs(row.totalDurationMilliseconds),
+            mono: true,
+          },
+          ...(rawAttribution === null
+            ? []
+            : [
+                {
+                  key: 'mimicai-baseline',
+                  label: 'MimicAI 自测基准',
+                  value: formatMs(rawAttribution.mimicaiServiceLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'gateway-empty-loss',
+                  label: gatewayEmptyLossLabel(gatewayName),
+                  value: formatSignedMilliseconds(rawAttribution.gatewayEmptyLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'gateway-payload-loss',
+                  label: gatewayPayloadLossLabel(gatewayName),
+                  value: formatSignedMilliseconds(rawAttribution.gatewayPayloadLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'gateway-loss',
+                  label: gatewayLossLabel(gatewayName),
+                  value: formatSignedMilliseconds(rawAttribution.gatewayLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'planned-latency',
+                  label: '模拟基准延迟',
+                  value: formatMs(rawAttribution.plannedLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'planned-generation-speed',
+                  label: '模拟基准生成速度',
+                  value: formatSpeed(rawAttribution.plannedGenerationSpeed, labels.speedUnit),
+                  mono: true,
+                },
+                {
+                  key: 'planned-throughput-speed',
+                  label: '模拟基准吞吐速度',
+                  value: formatSpeed(rawAttribution.plannedThroughputSpeed, labels.speedUnit),
+                  mono: true,
+                },
+              ]),
+          ...(row.phase === 'formal' || row.phase === 'monitor'
+            ? [
+                {
+                  key: 'measured-generation-speed',
+                  label: '实测生成速度',
+                  value: formatSpeed(row.generationSpeed, labels.speedUnit),
+                  mono: true,
+                },
+                {
+                  key: 'measured-throughput-speed',
+                  label: '实测吞吐速度',
+                  value: formatSpeed(row.throughputSpeed, labels.speedUnit),
+                  mono: true,
+                },
+                {
+                  key: 'input-units',
+                  label: labels.inputLabel,
+                  value: row.inputUnits ?? '—',
+                  mono: true,
+                },
+                {
+                  key: 'output-units',
+                  label: labels.outputLabel,
+                  value: row.outputUnits ?? '—',
+                  mono: true,
+                },
+              ]
+            : []),
+        ]
+  const attributionItems: readonly DescriptionListItem[] = rawAttribution === null
+    ? []
+    : [
+        {
+          key: 'experiment-unit',
+          label: '实验单元',
+          value: rawAttribution.unitKey,
+          mono: true,
+        },
+        ...(rawAttribution.comparisonGroupId === null
+          ? []
+          : [{
+              key: 'comparison-group-id',
+              label: '探测批次 ID',
+              value: rawAttribution.comparisonGroupId,
+              mono: true,
+            }]),
+        {
+          key: 'plan-association',
+          label: '计划关联',
+          value: rawAttribution.planAssociationValid ? '有效' : '无效',
+        },
+        {
+          key: 'methodology-version',
+          label: '测算方法版本',
+          value: rawAttribution.methodologyVersion,
+          mono: true,
+        },
+        {
+          key: 'validity',
+          label: '结果状态',
+          value: (
+            <StatusText tone={validityTone(rawAttribution.validity)}>
+              {validityLabel(rawAttribution.validity)}
+            </StatusText>
+          ),
+        },
+        ...(rawAttribution.validityReasons.length === 0
+          ? []
+          : [{
+              key: 'validity-reasons',
+              label: '原因说明',
+              value: <ValidityReasonList reasons={rawAttribution.validityReasons} />,
+              span: 'full' as const,
+            }]),
+      ]
 
   return (
     <Sheet open={props.active !== null} onOpenChange={props.onOpenChange}>
@@ -648,40 +908,20 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                     {row.phase === 'probe' ? '探测结果' : '损失结论'}
                   </h3>
                   {showAttributedMetrics ? (
-                    <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
-                      <EvidenceMetric
-                        label={gatewayLossLabel(gatewayName)}
-                        value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-                      />
-                      <EvidenceMetric
-                        label="MimicAI 自测基准"
-                        value={formatMs(row.mimicaiServiceLatencyMilliseconds)}
-                      />
-                      <EvidenceMetric
-                        label={gatewayEmptyLossLabel(gatewayName)}
-                        value={formatSignedMilliseconds(row.gatewayEmptyLatencyMilliseconds)}
-                      />
-                      <EvidenceMetric
-                        label={gatewayPayloadLossLabel(gatewayName)}
-                        value={formatSignedMilliseconds(row.gatewayPayloadLatencyMilliseconds)}
-                      />
-                      <EvidenceMetric
-                        label="生成速度损失"
-                        value={formatSignedRatio(row.generationSpeedLoss)}
-                      />
-                      <EvidenceMetric
-                        label="吞吐速度损失"
-                        value={formatSignedRatio(row.throughputSpeedLoss)}
-                      />
-                    </div>
+                    <DescriptionList
+                      variant="value-first"
+                      columns={2}
+                      items={conclusionItems}
+                      className="mt-3"
+                    />
                   ) : row.phase === 'probe' ? (
                     <>
-                      <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-4">
-                        <EvidenceMetric
-                          label={probeMetricLabel(row)}
-                          value={formatMs(probeDuration(row))}
-                        />
-                      </div>
+                      <DescriptionList
+                        variant="value-first"
+                        columns={2}
+                        items={conclusionItems}
+                        className="mt-3"
+                      />
                       <p className="mt-3 text-ui-xs leading-5 text-muted-foreground">
                         {isStartupProbe(row)
                           ? '启动预检用于确认启动阶段的链路与响应校验，只验证可达性，不进入损失测算。'
@@ -697,152 +937,35 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
 
                 <section>
                   <h3 className="text-ui-xs font-semibold text-foreground">请求信息</h3>
-                  <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    <DetailValue label="协议">
-                      <span className="inline-flex min-w-0 items-center gap-1.5">
-                        <ProtocolLogo
-                          iconKey={props.protocolIconKey}
-                          className="size-3.5 shrink-0"
-                        />
-                        <span className="min-w-0 truncate">{protocolDisplay}</span>
-                      </span>
-                    </DetailValue>
-                    <DetailValue label="模型" mono>{row.model ?? '—'}</DetailValue>
-                    <DetailValue label="响应方式">
-                      {row.streaming === undefined ? '—' : row.streaming ? 'SSE 流式' : 'JSON 非流式'}
-                    </DetailValue>
-                    <DetailValue label="请求用途" wide>
-                      {requestPurpose(row)}
-                    </DetailValue>
-                    {row.phase === 'probe' ? (
-                      <DetailValue label="探测链路">
-                        {probeEndpointLabel(row)}空任务
-                      </DetailValue>
-                    ) : null}
-                    {row.comparisonGroupId === null || row.comparisonGroupId === undefined ? null : (
-                      <DetailValue label={comparisonGroupLabel(row)}>
-                        <span className="font-mono">{row.comparisonGroupId}</span>
-                      </DetailValue>
-                    )}
-                    <DetailValue label="请求方法" mono>{row.method ?? '—'}</DetailValue>
-                    <DetailValue label="请求路径" mono wide>{row.path ?? '—'}</DetailValue>
-                    <DetailValue label="开始时间" mono>
-                      {row.startedTime === undefined ? '—' : formatDateTime(row.startedTime)}
-                    </DetailValue>
-                    <DetailValue label="完成时间" mono>
-                      {row.finishedTime === undefined ? '—' : formatDateTime(row.finishedTime)}
-                    </DetailValue>
-                    {row.concurrency === null || row.concurrency === undefined ? null : (
-                      <DetailValue label="并发" mono>{row.concurrency}</DetailValue>
-                    )}
-                    <DetailValue label="HTTP 状态" mono>{row.statusCode ?? '—'}</DetailValue>
-                    <DetailValue label="错误码" mono>
-                      {row.succeeded ? '—' : resultCode(row)}
-                    </DetailValue>
-                    <DetailValue label="请求大小" mono>
-                      {formatBytes(row.requestBytes)}
-                    </DetailValue>
-                    <DetailValue label="响应大小" mono>
-                      {formatBytes(row.responseBytes)}
-                    </DetailValue>
-                  </dl>
+                  <DescriptionList
+                    variant="label-strips"
+                    columns={2}
+                    items={requestItems}
+                    className="mt-3"
+                  />
                 </section>
 
                 <section>
                   <h3 className="text-ui-xs font-semibold text-foreground">
                     {row.phase === 'probe' ? '探测观测' : '观测与模拟基准'}
                   </h3>
-                  <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    {row.phase === 'probe' ? (
-                      <>
-                        <DetailValue label="探测总耗时" mono>
-                          {formatMs(probeDuration(row))}
-                        </DetailValue>
-                        <DetailValue label="记录延迟" mono>
-                          {formatMs(row.latencyMilliseconds)}
-                        </DetailValue>
-                      </>
-                    ) : (
-                      <>
-                        <DetailValue label={`实际${labels.latencyLabel}`} mono>
-                          {formatMs(row.latencyMilliseconds)}
-                        </DetailValue>
-                        <DetailValue label="总耗时" mono>
-                          {formatMs(row.totalDurationMilliseconds)}
-                        </DetailValue>
-                        {rawAttribution === null ? null : (
-                          <>
-                            <DetailValue label="MimicAI 自测基准" mono>
-                              {formatMs(rawAttribution.mimicaiServiceLatencyMilliseconds)}
-                            </DetailValue>
-                            <DetailValue label={gatewayEmptyLossLabel(gatewayName)} mono>
-                              {formatSignedMilliseconds(rawAttribution.gatewayEmptyLatencyMilliseconds)}
-                            </DetailValue>
-                            <DetailValue label={gatewayPayloadLossLabel(gatewayName)} mono>
-                              {formatSignedMilliseconds(rawAttribution.gatewayPayloadLatencyMilliseconds)}
-                            </DetailValue>
-                            <DetailValue label={gatewayLossLabel(gatewayName)} mono>
-                              {formatSignedMilliseconds(rawAttribution.gatewayLatencyMilliseconds)}
-                            </DetailValue>
-                            <DetailValue label="模拟基准延迟" mono>
-                              {formatMs(rawAttribution.plannedLatencyMilliseconds)}
-                            </DetailValue>
-                            <DetailValue label="模拟基准生成速度" mono>
-                              {formatSpeed(rawAttribution.plannedGenerationSpeed, labels.speedUnit)}
-                            </DetailValue>
-                            <DetailValue label="模拟基准吞吐速度" mono>
-                              {formatSpeed(rawAttribution.plannedThroughputSpeed, labels.speedUnit)}
-                            </DetailValue>
-                          </>
-                        )}
-                        {row.phase === 'formal' || row.phase === 'monitor' ? (
-                          <>
-                            <DetailValue label="实测生成速度" mono>
-                              {formatSpeed(row.generationSpeed, labels.speedUnit)}
-                            </DetailValue>
-                            <DetailValue label="实测吞吐速度" mono>
-                              {formatSpeed(row.throughputSpeed, labels.speedUnit)}
-                            </DetailValue>
-                            <DetailValue label={labels.inputLabel} mono>
-                              {row.inputUnits ?? '—'}
-                            </DetailValue>
-                            <DetailValue label={labels.outputLabel} mono>
-                              {row.outputUnits ?? '—'}
-                            </DetailValue>
-                          </>
-                        ) : null}
-                      </>
-                    )}
-                  </dl>
+                  <DescriptionList
+                    variant="label-strips"
+                    columns={2}
+                    items={observationItems}
+                    className="mt-3"
+                  />
                 </section>
 
                 {rawAttribution === null ? null : (
                   <section>
                     <h3 className="text-ui-xs font-semibold text-foreground">测算依据</h3>
-                    <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                      <DetailValue label="实验单元" mono>{rawAttribution.unitKey}</DetailValue>
-                      {rawAttribution.comparisonGroupId === null ? null : (
-                        <DetailValue label="探测批次 ID" mono>
-                          {rawAttribution.comparisonGroupId}
-                        </DetailValue>
-                      )}
-                      <DetailValue label="计划关联">
-                        {rawAttribution.planAssociationValid ? '有效' : '无效'}
-                      </DetailValue>
-                      <DetailValue label="测算方法版本" mono>
-                        {rawAttribution.methodologyVersion}
-                      </DetailValue>
-                      <DetailValue label="结果状态">
-                        <StatusText tone={validityTone(rawAttribution.validity)}>
-                          {validityLabel(rawAttribution.validity)}
-                        </StatusText>
-                      </DetailValue>
-                      {rawAttribution.validityReasons.length === 0 ? null : (
-                        <DetailValue label="原因说明" wide>
-                          <ValidityReasonList reasons={rawAttribution.validityReasons} />
-                        </DetailValue>
-                      )}
-                    </dl>
+                    <DescriptionList
+                      variant="label-strips"
+                      columns={2}
+                      items={attributionItems}
+                      className="mt-3"
+                    />
                   </section>
                 )}
 

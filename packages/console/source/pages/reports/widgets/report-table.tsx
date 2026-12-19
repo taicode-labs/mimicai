@@ -3,8 +3,7 @@ import { BarChart3Icon, EyeIcon, XCircleIcon } from 'lucide-react'
 import {
   DataTable,
   FilteredEmpty,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
@@ -117,23 +116,30 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         ) : null}
       </div>
 
-      <MobileMetricGrid>
-        <MobileMetric
-          label="延迟损失"
-          value={latency === null ? '—' : formatSignedMilliseconds(latency.estimateMilliseconds)}
-          mono
-        />
-        <MobileMetric
-          label="速度损失"
-          value={formatSignedRatio(speedLoss?.estimate)}
-          mono
-        />
-        <MobileMetric
-          label="失败率"
-          value={failure.failureRate === null ? '—' : formatPercent(failure.failureRate)}
-          mono
-        />
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={[
+          {
+            key: 'latency-loss',
+            label: '延迟损失',
+            value: latency === null
+              ? '—'
+              : formatSignedMilliseconds(latency.estimateMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'speed-loss',
+            label: '速度损失',
+            value: formatSignedRatio(speedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'failure-rate',
+            label: '失败率',
+            value: failure.failureRate === null ? '—' : formatPercent(failure.failureRate),
+            mono: true,
+          },
+        ]}
+      />
 
       <div className="flex min-w-0 items-center justify-end border-t border-(--cf-line-overlay) pt-2.5">
         <TableRowActions

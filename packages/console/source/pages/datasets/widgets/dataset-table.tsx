@@ -4,8 +4,7 @@ import {
   DataTable,
   FilteredEmpty,
   MobileListFooter,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   type DataTableColumn,
 } from '@root/base/data-table'
 import { DatasetReference, ProtocolReference } from '@root/base/reference'
@@ -172,33 +171,41 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
         </span>
       </div>
 
-      <MobileMetricGrid>
-        <MobileMetric
-          label="请求 / 响应"
-          value={shape === null
-            ? MISSING_VALUE
-            : `${bytesRangeLabel(shape.requestBytes)} → ${bytesRangeLabel(shape.responseBytes)}`}
-          detail="结构化大小范围"
-          mono
-        />
-        <MobileMetric
-          label="输入 / 输出"
-          value={shape === null ? MISSING_VALUE : `${numberRangeLabel(shape.inputUnits)} / ${numberRangeLabel(shape.outputUnits)}`}
-          detail={protocol?.measurement.usageLabel ?? '协议计量'}
-          mono
-        />
-        <MobileMetric
-          label="条目"
-          value={entryCount === null ? MISSING_VALUE : `${entryCount} 条`}
-          detail={responseModeSummary(dataset)}
-          mono
-        />
-        <MobileMetric
-          label="来源与版本"
-          value={sourceLabel(dataset.source)}
-          detail={datasetVersionLabel(dataset)}
-        />
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={[
+          {
+            key: 'payload-size',
+            label: '请求 / 响应',
+            value: shape === null
+              ? MISSING_VALUE
+              : `${bytesRangeLabel(shape.requestBytes)} → ${bytesRangeLabel(shape.responseBytes)}`,
+            detail: '结构化大小范围',
+            mono: true,
+          },
+          {
+            key: 'units',
+            label: '输入 / 输出',
+            value: shape === null
+              ? MISSING_VALUE
+              : `${numberRangeLabel(shape.inputUnits)} / ${numberRangeLabel(shape.outputUnits)}`,
+            detail: protocol?.measurement.usageLabel ?? '协议计量',
+            mono: true,
+          },
+          {
+            key: 'entries',
+            label: '条目',
+            value: entryCount === null ? MISSING_VALUE : `${entryCount} 条`,
+            detail: responseModeSummary(dataset),
+            mono: true,
+          },
+          {
+            key: 'source-version',
+            label: '来源与版本',
+            value: sourceLabel(dataset.source),
+            detail: datasetVersionLabel(dataset),
+          },
+        ]}
+      />
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">

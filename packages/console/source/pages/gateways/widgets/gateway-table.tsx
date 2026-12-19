@@ -4,8 +4,7 @@ import {
   DataTable,
   FilteredEmpty,
   MobileListFooter,
-  MobileMetric,
-  MobileMetricGrid,
+  MobileMetricList,
   type DataTableColumn,
 } from '@root/base/data-table'
 import {
@@ -86,30 +85,38 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
         <GatewayProtocolsReference protocols={props.protocols} endpoints={gateway.endpoints} />
       </div>
 
-      <MobileMetricGrid>
-        <MobileMetric
-          label="MimicAI 上游"
-          value={gateway.mimicaiBaseUrl ?? '未配置'}
-          mono={gateway.mimicaiBaseUrl !== null}
-        />
-        <MobileMetric
-          label="默认模型"
-          value={gateway.defaultModel ?? '未配置'}
-          detail={gatewayReadiness(gateway)}
-          mono={gateway.defaultModel !== null}
-        />
-        <MobileMetric
-          label="最近使用"
-          value={gateway.lastUsedTime === null ? '从未使用' : formatRelativeTime(gateway.lastUsedTime)}
-          detail={formatOptionalDate(gateway.lastUsedTime)}
-          mono={gateway.lastUsedTime !== null}
-        />
-        <MobileMetric
-          label="协议入口"
-          value={`${gateway.endpoints.length} 个`}
-          mono
-        />
-      </MobileMetricGrid>
+      <MobileMetricList
+        items={[
+          {
+            key: 'mimicai-upstream',
+            label: 'MimicAI 上游',
+            value: gateway.mimicaiBaseUrl ?? '未配置',
+            mono: gateway.mimicaiBaseUrl !== null,
+          },
+          {
+            key: 'default-model',
+            label: '默认模型',
+            value: gateway.defaultModel ?? '未配置',
+            detail: gatewayReadiness(gateway),
+            mono: gateway.defaultModel !== null,
+          },
+          {
+            key: 'last-used',
+            label: '最近使用',
+            value: gateway.lastUsedTime === null
+              ? '从未使用'
+              : formatRelativeTime(gateway.lastUsedTime),
+            detail: formatOptionalDate(gateway.lastUsedTime),
+            mono: gateway.lastUsedTime !== null,
+          },
+          {
+            key: 'endpoints',
+            label: '协议入口',
+            value: `${gateway.endpoints.length} 个`,
+            mono: true,
+          },
+        ]}
+      />
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">

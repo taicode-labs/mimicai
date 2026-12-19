@@ -33,10 +33,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { GatewayEndpointSelector } from '@root/base/gateway-endpoint-selector'
-import {
-  ExperimentSummaryGroup,
-  ExperimentSummaryRow,
-} from '@root/base/experiment-summary'
+import { ExperimentSummaryGroup } from '@root/base/experiment-summary'
 import {
   EXPERIMENT_STEP_CLASS_NAME,
   useExperimentSteps,
@@ -1125,74 +1122,128 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     </p>
                   </div>
                   <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-                    <ExperimentSummaryGroup title="测量对象">
-                      <ExperimentSummaryRow label="任务">{values.name.trim() || '未填写'}</ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="网关">{selectedGateway?.name ?? '未选择网关'}</ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议入口" mono>
-                        {selectedEndpoint?.baseUrl ?? '未选择入口'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="协议">
-                        {selectedProtocol?.title ?? '未选择协议'}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                    <ExperimentSummaryGroup
+                      title="测量对象"
+                      items={[
+                        { key: 'task', label: '任务', value: values.name.trim() || '未填写' },
+                        {
+                          key: 'gateway',
+                          label: '网关',
+                          value: selectedGateway?.name ?? '未选择网关',
+                        },
+                        {
+                          key: 'endpoint',
+                          label: '协议入口',
+                          value: selectedEndpoint?.baseUrl ?? '未选择入口',
+                          mono: true,
+                        },
+                        {
+                          key: 'protocol',
+                          label: '协议',
+                          value: selectedProtocol?.title ?? '未选择协议',
+                        },
+                      ]}
+                    />
 
-                    <ExperimentSummaryGroup title="模拟内容">
-                      <ExperimentSummaryRow label="请求内容">
-                        {datasetRevisionId === ''
-                          ? '通用 Prompt'
-                          : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="响应方式">
-                        {streaming ? 'SSE 流式' : 'JSON 非流式'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="时延预设">
-                        {selectedTimingPreset?.name ?? '自定义'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="基准延迟">
-                        {values.expectedLatencyMilliseconds.trim() === ''
-                          ? '-'
-                          : formatMs(Number(values.expectedLatencyMilliseconds))}
-                        {' ± '}
-                        {values.expectedLatencyJitter.trim() === ''
-                          ? '-'
-                          : formatPercent(Number(values.expectedLatencyJitter))}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="生成速度">
-                        {values.expectedGenerationSpeed.trim() === ''
-                          ? '-'
-                          : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
-                        {' ± '}
-                        {values.expectedGenerationSpeedJitter.trim() === ''
-                          ? '-'
-                          : formatPercent(Number(values.expectedGenerationSpeedJitter))}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                    <ExperimentSummaryGroup
+                      title="模拟内容"
+                      items={[
+                        {
+                          key: 'request-content',
+                          label: '请求内容',
+                          value: datasetRevisionId === ''
+                            ? '通用 Prompt'
+                            : `测试数据 · ${selectedDatasetRevision?.datasetName ?? datasetRevisionId}${selectedDatasetRevision === undefined ? '' : ` · ${protocolById.get(selectedDatasetRevision.protocol)?.title ?? selectedDatasetRevision.protocol} v${selectedDatasetRevision.version}`}`,
+                        },
+                        {
+                          key: 'response-mode',
+                          label: '响应方式',
+                          value: streaming ? 'SSE 流式' : 'JSON 非流式',
+                        },
+                        {
+                          key: 'timing-preset',
+                          label: '时延预设',
+                          value: selectedTimingPreset?.name ?? '自定义',
+                        },
+                        {
+                          key: 'baseline-latency',
+                          label: '基准延迟',
+                          value: (
+                            <>
+                              {values.expectedLatencyMilliseconds.trim() === ''
+                                ? '-'
+                                : formatMs(Number(values.expectedLatencyMilliseconds))}
+                              {' ± '}
+                              {values.expectedLatencyJitter.trim() === ''
+                                ? '-'
+                                : formatPercent(Number(values.expectedLatencyJitter))}
+                            </>
+                          ),
+                          mono: true,
+                        },
+                        {
+                          key: 'baseline-speed',
+                          label: '生成速度',
+                          value: (
+                            <>
+                              {values.expectedGenerationSpeed.trim() === ''
+                                ? '-'
+                                : formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}
+                              {' ± '}
+                              {values.expectedGenerationSpeedJitter.trim() === ''
+                                ? '-'
+                                : formatPercent(Number(values.expectedGenerationSpeedJitter))}
+                            </>
+                          ),
+                          mono: true,
+                        },
+                      ]}
+                    />
 
-                    <ExperimentSummaryGroup title="执行计划">
-                      <ExperimentSummaryRow label="负载模式">
-                        {turbo ? 'Turbo 阶梯压测' : '固定并发'}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="并发与规模">
-                        {turbo
-                          ? `${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
-                          : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`}
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="超时">
-                        {values.timeoutMilliseconds || '-'} ms
-                      </ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="批前双探测">
-                        经网关空任务 + MimicAI 自测探测
-                        {' · '}
-                        启动预检 {values.startupComparisonGroupCount || '-'} 组
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                    <ExperimentSummaryGroup
+                      title="执行计划"
+                      items={[
+                        {
+                          key: 'load-mode',
+                          label: '负载模式',
+                          value: turbo ? 'Turbo 阶梯压测' : '固定并发',
+                        },
+                        {
+                          key: 'load-size',
+                          label: '并发与规模',
+                          value: turbo
+                            ? `${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
+                            : `${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`,
+                        },
+                        {
+                          key: 'timeout',
+                          label: '超时',
+                          value: `${values.timeoutMilliseconds || '-'} ms`,
+                          mono: true,
+                        },
+                        {
+                          key: 'probes',
+                          label: '批前双探测',
+                          value: `经网关空任务 + MimicAI 自测探测 · 启动预检 ${values.startupComparisonGroupCount || '-'} 组`,
+                        },
+                      ]}
+                    />
 
-                    <ExperimentSummaryGroup title="调度">
-                      <ExperimentSummaryRow label="触发方式">{taskScheduleSummary(values)}</ExperimentSummaryRow>
-                      <ExperimentSummaryRow label="生效状态">
-                        {enabled ? '已启用' : '已停用'}
-                      </ExperimentSummaryRow>
-                    </ExperimentSummaryGroup>
+                    <ExperimentSummaryGroup
+                      title="调度"
+                      items={[
+                        {
+                          key: 'trigger',
+                          label: '触发方式',
+                          value: taskScheduleSummary(values),
+                        },
+                        {
+                          key: 'enabled',
+                          label: '生效状态',
+                          value: enabled ? '已启用' : '已停用',
+                        },
+                      ]}
+                    />
                   </div>
                 </div>
               </div>

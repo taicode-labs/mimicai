@@ -1,6 +1,5 @@
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type ComponentType,
@@ -10,7 +9,6 @@ import {
   ActivityIcon,
   ArrowLeftIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   CircleSlash2Icon,
   Clock3Icon,
   DownloadIcon,
@@ -31,15 +29,16 @@ import {
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
+  CollapsibleSurface,
+  DescriptionList,
   IdCell,
   LoadingState,
+  MetricBand,
   Stat,
   StatGroup,
   StatusText,
   SurfaceCard,
-  SurfaceCardBody,
-  SurfaceCardHeader,
-  SurfaceCardShell,
+  type DescriptionListItem,
 } from '@taicode/common-web/components'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
 import { RefreshButton, ResponsiveActionButton } from '@taicode/common-web/components/list-actions'
@@ -68,7 +67,6 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
-import { MetricBand } from '@root/base/metric-band'
 import {
   GatewayReference,
   ProtocolReference,
@@ -634,23 +632,24 @@ interface MetricGroupProps {
 }
 
 function MetricGroup(props: MetricGroupProps) {
+  const items: readonly DescriptionListItem[] = props.rows.map((row) => ({
+    key: row.label,
+    label: row.label,
+    value: row.value,
+    title: row.title,
+    mono: true,
+  }))
+
   return (
     <section className="min-w-0">
       <h3 className="text-ui-xs font-semibold text-foreground">{props.title}</h3>
-      <dl className="mt-2">
-        {props.rows.map((row) => (
-          <div
-            key={row.label}
-            className="flex items-baseline justify-between gap-3 border-b border-(--cf-line) py-1.5 last:border-0"
-            title={row.title}
-          >
-            <dt className="min-w-0 text-ui-xs text-muted-foreground">{row.label}</dt>
-            <dd className="shrink-0 font-mono text-ui-xs font-medium tabular-nums text-foreground">
-              {row.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <DescriptionList
+        variant="label-strips"
+        columns={1}
+        items={items}
+        itemClassName="grid-cols-[128px_minmax(0,1fr)]"
+        className="mt-2"
+      />
     </section>
   )
 }
@@ -778,27 +777,6 @@ function DetailedMetrics(props: DetailedMetricsProps) {
   )
 }
 
-interface ConfigItemProps {
-  readonly label: string
-  readonly children: ReactNode
-  readonly mono?: boolean
-}
-
-function ConfigItem(props: ConfigItemProps) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-ui-2xs text-muted-foreground">{props.label}</dt>
-      <dd
-        className={`mt-0.5 break-words text-ui-xs text-foreground ${
-          props.mono === true ? 'font-mono' : ''
-        }`}
-      >
-        {props.children}
-      </dd>
-    </div>
-  )
-}
-
 interface RunConfigurationProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
@@ -812,44 +790,82 @@ function RunConfiguration(props: RunConfigurationProps) {
 
   return (
     <div className="space-y-5">
-      <dl className="grid gap-x-8 gap-y-4 md:grid-cols-2 xl:grid-cols-3">
-        <ConfigItem label="被测网关">{environment.gatewayName}</ConfigItem>
-        <ConfigItem label="网关地址" mono>{environment.gatewayBaseUrl}</ConfigItem>
-        <ConfigItem label="协议">{props.protocolTitle}</ConfigItem>
-        <ConfigItem label="请求路径" mono>{specification.resolvedPath}</ConfigItem>
-        <ConfigItem label="响应方式">
-          {request.streaming ? 'SSE 流式' : 'JSON 非流式'}
-        </ConfigItem>
-        <ConfigItem label="超时时间">
-          {formatMs(execution.timeoutMilliseconds)}
-        </ConfigItem>
-        <ConfigItem label="数据集" mono>
-          {specification.datasetRevision?.datasetName ?? environment.datasetName ?? '使用默认数据'}
-        </ConfigItem>
-        <ConfigItem label="时延预设" mono>
-          {measurement.timingPresetName ?? '无'}
-        </ConfigItem>
-        <ConfigItem label="并发策略">
-          {execution.turbo
-            ? `Turbo 阶梯，起始 ${execution.concurrency}`
-            : `${execution.concurrency} 并发`}
-        </ConfigItem>
-        <ConfigItem label={execution.turbo ? '每级请求数' : '请求总数'}>
-          {execution.requestsPerStage}
-        </ConfigItem>
-        <ConfigItem label="启动预检组">{measurement.startupComparisonGroupCount}</ConfigItem>
-        <ConfigItem label="批前双探测">经目标网关空任务 + MimicAI 自测探测</ConfigItem>
-        <ConfigItem label="模拟基准延迟">
-          {formatMs(measurement.expectedLatencyMilliseconds)}
-          {' ± '}
-          {formatMs(measurement.expectedLatencyJitter)}
-        </ConfigItem>
-        <ConfigItem label="模拟基准生成速度">
-          {formatSpeed(measurement.expectedGenerationSpeed, props.labels.speedUnit)}
-          {' '}±{' '}
-          {formatSpeed(measurement.expectedGenerationSpeedJitter, props.labels.speedUnit)}
-        </ConfigItem>
-      </dl>
+      <DescriptionList
+        variant="label-strips"
+        columns={2}
+        items={[
+          { key: 'gateway', label: '被测网关', value: environment.gatewayName },
+          { key: 'gateway-url', label: '网关地址', value: environment.gatewayBaseUrl, mono: true },
+          { key: 'protocol', label: '协议', value: props.protocolTitle },
+          { key: 'path', label: '请求路径', value: specification.resolvedPath, mono: true },
+          {
+            key: 'response-mode',
+            label: '响应方式',
+            value: request.streaming ? 'SSE 流式' : 'JSON 非流式',
+          },
+          {
+            key: 'timeout',
+            label: '超时时间',
+            value: formatMs(execution.timeoutMilliseconds),
+          },
+          {
+            key: 'dataset',
+            label: '数据集',
+            value: specification.datasetRevision?.datasetName ?? environment.datasetName ?? '使用默认数据',
+            mono: true,
+          },
+          {
+            key: 'timing-preset',
+            label: '时延预设',
+            value: measurement.timingPresetName ?? '无',
+            mono: true,
+          },
+          {
+            key: 'concurrency',
+            label: '并发策略',
+            value: execution.turbo
+              ? `Turbo 阶梯，起始 ${execution.concurrency}`
+              : `${execution.concurrency} 并发`,
+          },
+          {
+            key: 'request-count',
+            label: execution.turbo ? '每级请求数' : '请求总数',
+            value: execution.requestsPerStage,
+          },
+          {
+            key: 'startup-groups',
+            label: '启动预检组',
+            value: measurement.startupComparisonGroupCount,
+          },
+          {
+            key: 'probes',
+            label: '批前双探测',
+            value: '经目标网关空任务 + MimicAI 自测探测',
+          },
+          {
+            key: 'baseline-latency',
+            label: '模拟基准延迟',
+            value: (
+              <>
+                {formatMs(measurement.expectedLatencyMilliseconds)}
+                {' ± '}
+                {formatMs(measurement.expectedLatencyJitter)}
+              </>
+            ),
+          },
+          {
+            key: 'baseline-speed',
+            label: '模拟基准生成速度',
+            value: (
+              <>
+                {formatSpeed(measurement.expectedGenerationSpeed, props.labels.speedUnit)}
+                {' '}±{' '}
+                {formatSpeed(measurement.expectedGenerationSpeedJitter, props.labels.speedUnit)}
+              </>
+            ),
+          },
+        ]}
+      />
       {request.prompt === null ? null : (
         <div className="min-w-0">
           <p className="text-ui-2xs text-muted-foreground">提示词覆盖</p>
@@ -859,47 +875,6 @@ function RunConfiguration(props: RunConfigurationProps) {
         </div>
       )}
     </div>
-  )
-}
-
-interface CollapsibleSurfaceProps {
-  readonly title: string
-  readonly description: string
-  readonly children: ReactNode
-}
-
-function CollapsibleSurface(props: CollapsibleSurfaceProps) {
-  const [open, setOpen] = useState(false)
-  const contentId = useId()
-
-  return (
-    <SurfaceCardShell>
-      <SurfaceCardHeader contentInset={open}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={contentId}
-          onClick={() => setOpen((current) => !current)}
-          className="flex h-full w-full min-w-0 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        >
-          <span className="shrink-0 text-ui-sm font-medium text-muted-foreground">
-            {props.title}
-          </span>
-          <span className="hidden min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground sm:block">
-            {props.description}
-          </span>
-          <ChevronRightIcon
-            className={`ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${
-              open ? 'rotate-90' : ''
-            }`}
-            aria-hidden="true"
-          />
-        </button>
-      </SurfaceCardHeader>
-      <SurfaceCardBody id={contentId} contentInset hidden={!open}>
-        {props.children}
-      </SurfaceCardBody>
-    </SurfaceCardShell>
   )
 }
 

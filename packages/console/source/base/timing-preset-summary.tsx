@@ -1,5 +1,9 @@
 import { SlidersHorizontalIcon } from 'lucide-react'
 
+import {
+  DescriptionList,
+  type DescriptionListItem,
+} from '@taicode/common-web/components'
 import { Badge } from '@taicode/common-web/ui'
 import {
   formatMs,
@@ -17,6 +21,34 @@ interface TimingPresetSummaryProps {
 export function TimingPresetSummary(props: TimingPresetSummaryProps) {
   const { preset } = props
   if (preset === undefined) return null
+  const items: readonly DescriptionListItem[] = [
+    {
+      key: 'latency',
+      label: '模拟基准延迟',
+      mono: true,
+      value: (
+        <>
+          {formatMs(preset.latencyMilliseconds)}
+          <span className="ml-1 text-ui-2xs font-normal text-muted-foreground">
+            ± {formatPercent(preset.latencyJitter)}
+          </span>
+        </>
+      ),
+    },
+    {
+      key: 'speed',
+      label: '模拟基准生成速度',
+      mono: true,
+      value: (
+        <>
+          {formatSpeed(preset.generationSpeed, props.speedUnit)}
+          <span className="ml-1 text-ui-2xs font-normal text-muted-foreground">
+            ± {formatPercent(preset.generationSpeedJitter)}
+          </span>
+        </>
+      ),
+    },
+  ]
 
   return (
     <div
@@ -29,26 +61,12 @@ export function TimingPresetSummary(props: TimingPresetSummaryProps) {
         <span className="text-ui-2xs text-muted-foreground">已应用到模拟基准</span>
       </div>
 
-      <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 sm:justify-end">
-        <div className="flex items-baseline gap-1.5">
-          <dt className="text-ui-2xs text-muted-foreground">延迟</dt>
-          <dd className="font-mono text-ui-xs font-medium text-foreground">
-            {formatMs(preset.latencyMilliseconds)}
-            <span className="text-muted-foreground">
-              {' ± '}{formatPercent(preset.latencyJitter)}
-            </span>
-          </dd>
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <dt className="text-ui-2xs text-muted-foreground">速度</dt>
-          <dd className="font-mono text-ui-xs font-medium text-foreground">
-            {formatSpeed(preset.generationSpeed, props.speedUnit)}
-            <span className="text-muted-foreground">
-              {' ± '}{formatPercent(preset.generationSpeedJitter)}
-            </span>
-          </dd>
-        </div>
-      </dl>
+      <DescriptionList
+        variant="value-first"
+        columns={2}
+        items={items}
+        className="min-w-0 sm:max-w-md"
+      />
     </div>
   )
 }

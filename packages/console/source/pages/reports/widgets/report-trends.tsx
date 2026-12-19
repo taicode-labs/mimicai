@@ -1,5 +1,3 @@
-import { useId, useState } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
 import {
   Line,
   LineChart,
@@ -9,9 +7,7 @@ import {
 
 import {
   ChartCard,
-  SurfaceCardBody,
-  SurfaceCardHeader,
-  SurfaceCardShell,
+  CollapsibleSurface,
 } from '@taicode/common-web/components'
 import {
   ChartContainer,
@@ -28,6 +24,7 @@ import {
 import { AvailabilityBarChart } from '@root/base/availability-bar-chart'
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
+import { DiagnosticSummaryList } from '@root/base/diagnostic-summary'
 import {
   LATENCY_LOSS_SERIES,
   SPEED_LOSS_CHART_CONFIG,
@@ -37,7 +34,6 @@ import {
 } from '@root/base/measurement-chart-config'
 import {
   MIMICAI_SELF_BENCHMARK_LABEL,
-  formatSignedMilliseconds,
   gatewayEmptyLossLabel,
   gatewayLatencyLossExplanation,
   gatewayPayloadLossLabel,
@@ -97,52 +93,7 @@ function formatBucketTooltip(value: string): string {
   })
 }
 
-interface DiagnosticSummaryItemProps {
-  readonly label: string
-  readonly description: string
-  readonly color: string
-  readonly p50: number | null
-  readonly average: number | null
-  readonly p95: number | null
-}
-
-function DiagnosticSummaryItem(props: DiagnosticSummaryItemProps) {
-  return (
-    <div className="min-w-0">
-      <dt className="flex min-w-0 items-center gap-2 text-ui-2xs font-medium text-muted-foreground">
-        <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: props.color }}
-          aria-hidden="true"
-        />
-        <span className="truncate" title={`${props.label}：${props.description}`}>
-          {props.label}
-        </span>
-      </dt>
-      <dd className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-mono text-ui-sm font-semibold text-foreground tabular-nums">
-          {formatSignedMilliseconds(props.p50)}
-        </span>
-        <span className="inline-flex items-baseline gap-1 text-ui-2xs text-muted-foreground">
-          均值
-          <span className="font-mono font-medium text-foreground tabular-nums">
-            {formatSignedMilliseconds(props.average)}
-          </span>
-        </span>
-        <span className="inline-flex items-baseline gap-1 text-ui-2xs text-muted-foreground">
-          P95
-          <span className="font-mono font-medium text-foreground tabular-nums">
-            {formatSignedMilliseconds(props.p95)}
-          </span>
-        </span>
-      </dd>
-    </div>
-  )
-}
-
 export function ReportTrends(props: ReportTrendsProps) {
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
-  const diagnosticsContentId = useId()
   const latencyChartConfig = latencyLossChartConfig(props.gatewayName)
   const diagnosticVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
@@ -363,60 +314,46 @@ export function ReportTrends(props: ReportTrendsProps) {
         </ChartCard>
       </div>
 
-      <SurfaceCardShell>
-        <SurfaceCardHeader contentInset={diagnosticsOpen}>
-          <button
-            type="button"
-            aria-expanded={diagnosticsOpen}
-            aria-controls={diagnosticsContentId}
-            onClick={() => setDiagnosticsOpen((current) => !current)}
-            className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          >
-            <span className="shrink-0 text-ui-sm font-medium text-muted-foreground">
-              延迟拆分诊断
-            </span>
-            <span
-              className="hidden min-w-0 flex-1 truncate text-ui-2xs text-muted-foreground sm:block"
-              title="本次运行的拆分口径、统计值与逐请求趋势"
-            >
-              本次运行的拆分口径与逐请求趋势
-            </span>
-            <ChevronRightIcon
-              className={`ml-auto size-4 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none ${
-                diagnosticsOpen ? 'rotate-90' : ''
-              }`}
-              aria-hidden="true"
-            />
-          </button>
-        </SurfaceCardHeader>
-        <SurfaceCardBody id={diagnosticsContentId} contentInset hidden={!diagnosticsOpen}>
+      <CollapsibleSurface
+        title="延迟拆分诊断"
+        description={(
+          <span title="本次运行的拆分口径、统计值与逐请求趋势">
+            本次运行的拆分口径与逐请求趋势
+          </span>
+        )}
+      >
           <div className="space-y-3">
-            <dl className="grid gap-4 border-b border-(--cf-line) pb-4 sm:grid-cols-3 sm:divide-x sm:divide-(--cf-line) sm:[&>div]:px-4 sm:[&>div:first-child]:pl-0 sm:[&>div:last-child]:pr-0">
-              <DiagnosticSummaryItem
-                label={gatewayEmptyLossLabel(props.gatewayName)}
-                description="经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时"
-                color="var(--chart-cat-2)"
-                p50={attribution.gatewayEmptyLatency.p50Milliseconds}
-                average={attribution.gatewayEmptyLatency.averageMilliseconds}
-                p95={attribution.gatewayEmptyLatency.p95Milliseconds}
-              />
-              <DiagnosticSummaryItem
-                label={gatewayPayloadLossLabel(props.gatewayName)}
-                description="正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快"
-                color="var(--chart-cat-3)"
-                p50={attribution.gatewayPayloadLatency.p50Milliseconds}
-                average={attribution.gatewayPayloadLatency.averageMilliseconds}
-                p95={attribution.gatewayPayloadLatency.p95Milliseconds}
-              />
-              <DiagnosticSummaryItem
-                label={MIMICAI_SELF_BENCHMARK_LABEL}
-                description="MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"
-                color="var(--chart-cat-4)"
-                p50={attribution.mimicaiServiceLatency.p50Milliseconds}
-                average={attribution.mimicaiServiceLatency.averageMilliseconds}
-                p95={attribution.mimicaiServiceLatency.p95Milliseconds}
-              />
-            </dl>
+            <DiagnosticSummaryList
+              items={[
+                {
+                  key: 'gateway-empty',
+                  label: gatewayEmptyLossLabel(props.gatewayName),
+                  description: '经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时',
+                  color: 'var(--chart-cat-2)',
+                  p50: attribution.gatewayEmptyLatency.p50Milliseconds,
+                  average: attribution.gatewayEmptyLatency.averageMilliseconds,
+                  p95: attribution.gatewayEmptyLatency.p95Milliseconds,
+                },
+                {
+                  key: 'gateway-payload',
+                  label: gatewayPayloadLossLabel(props.gatewayName),
+                  description: '正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快',
+                  color: 'var(--chart-cat-3)',
+                  p50: attribution.gatewayPayloadLatency.p50Milliseconds,
+                  average: attribution.gatewayPayloadLatency.averageMilliseconds,
+                  p95: attribution.gatewayPayloadLatency.p95Milliseconds,
+                },
+                {
+                  key: 'mimicai-baseline',
+                  label: MIMICAI_SELF_BENCHMARK_LABEL,
+                  description: 'MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线',
+                  color: 'var(--chart-cat-4)',
+                  p50: attribution.mimicaiServiceLatency.p50Milliseconds,
+                  average: attribution.mimicaiServiceLatency.averageMilliseconds,
+                  p95: attribution.mimicaiServiceLatency.p95Milliseconds,
+                },
+              ]}
+            />
 
             {hasDiagnostics ? (
               <ChartProvider config={latencyChartConfig}>
@@ -509,8 +446,7 @@ export function ReportTrends(props: ReportTrendsProps) {
               </ChartProvider>
             ) : <ChartEmpty label="暂无可用的延迟拆分趋势" />}
           </div>
-        </SurfaceCardBody>
-      </SurfaceCardShell>
+      </CollapsibleSurface>
     </div>
   )
 }
