@@ -578,7 +578,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('测量异常或降级原因', summaryReasonsText(attribution)),
     markdownRow('MimicAI 探测服务损失', durationDistributionText(attribution.mimicaiServiceLatency)),
     markdownRow(`${gatewayName}空任务损失`, durationDistributionText(attribution.gatewayEmptyLatency)),
-    markdownRow(`${gatewayName}额外载荷损失`, durationDistributionText(attribution.gatewayPayloadLatency)),
+    markdownRow(`${gatewayName}正式请求增量损失`, durationDistributionText(attribution.gatewayPayloadLatency)),
     markdownRow(`${gatewayName}损失`, durationDistributionText(attribution.gatewayLatency)),
     markdownRow('生成速度损失', ratioDistributionText(attribution.generationSpeedLoss)),
     markdownRow('吞吐速度损失', ratioDistributionText(attribution.throughputSpeedLoss)),
@@ -615,7 +615,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     lines.push(
       '### 实验单元',
       '',
-      `| 实验单元 | 阶段与语义请求 | 测量状态 | MimicAI 探测服务损失 | ${gatewayName}空任务损失 | ${gatewayName}额外载荷损失 | ${gatewayName}损失 | 完整批前对照（正式请求） | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
+      `| 实验单元 | 阶段与语义请求 | 测量状态 | MimicAI 探测服务损失 | ${gatewayName}空任务损失 | ${gatewayName}正式请求增量损失 | ${gatewayName}损失 | 完整批前对照（正式请求） | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [
         '|',
@@ -760,7 +760,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
     '- 每批正式请求发送前先并发执行经目标网关空任务探测与 MimicAI 自测探测，本批共享这组当下基线，避免探测请求与被测负载争抢网关并发。',
     '- MimicAI 探测服务损失包含执行器直连 MimicAI 的网络与处理成本；经网关空任务探测与 MimicAI 自测探测的差值表示网关空任务链路损失。',
-    `- ${gatewayName}损失 = 空任务损失 + 额外载荷损失；额外载荷损失表示正式请求相对同一时刻经网关空任务探测多出的耗时，并已扣除模拟计划延迟。`,
+    `- ${gatewayName}损失 = 空任务损失 + 正式请求增量损失；正式请求增量损失表示正式请求相对同一时刻经网关空任务探测多出的耗时，并已扣除模拟计划延迟。`,
     '- 所有损失保留正负号。正延迟表示增加耗时，负延迟表示实测快于对应参照；正速度损失表示变慢，负速度损失表示变快。',
     '- 损失与速度损失均给出 95% 置信区间。至少需要 3 条具备完整批前对照的正式请求；缺任一侧探测时不会回填全局均值，只会减少参与计算的完整样本数。',
     '- 启动预检用于确认启动阶段的链路与网络状态，不替代每批正式请求前的批前双探测基线。',

@@ -123,9 +123,9 @@ const DIAGNOSTIC_SERIES: readonly DiagnosticSeries[] = [
   },
   {
     key: 'payload',
-    label: 'OSW 本地代理额外载荷损失',
-    shortLabel: '额外载荷损失',
-    description: '正式请求载荷相对空任务的增量',
+    label: 'OSW 本地代理正式请求增量损失',
+    shortLabel: '正式请求增量',
+    description: '正式请求相对空任务基线新增的网关耗时',
     color: 'var(--chart-cat-3)',
     icon: ServerIcon,
     p50: '-3.79ms',
@@ -392,7 +392,9 @@ function VariantA() {
                 style={{ backgroundColor: item.color }}
                 aria-hidden="true"
               />
-              <span className="truncate" title={item.label}>{item.label}</span>
+              <span className="truncate" title={`${item.label}：${item.description}`}>
+                {item.label}
+              </span>
             </dt>
             <dd><MetricSummary series={item} compact /></dd>
           </div>

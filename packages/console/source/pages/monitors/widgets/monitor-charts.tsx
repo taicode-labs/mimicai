@@ -134,6 +134,7 @@ function ratioValue(distribution: RatioDistributionValues, statistic: MetricStat
 
 interface DiagnosticSummaryItemProps {
   readonly label: string
+  readonly description?: string
   readonly color: string
   readonly p50: number | null
   readonly average: number | null
@@ -149,7 +150,12 @@ function DiagnosticSummaryItem(props: DiagnosticSummaryItemProps) {
           style={{ backgroundColor: props.color }}
           aria-hidden="true"
         />
-        <span className="truncate" title={props.label}>{props.label}</span>
+        <span
+          className="truncate"
+          title={props.description === undefined ? props.label : `${props.label}：${props.description}`}
+        >
+          {props.label}
+        </span>
       </dt>
       <dd className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-mono text-ui-sm font-semibold text-foreground tabular-nums">
@@ -201,6 +207,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
       <dl className="grid gap-4 border-b border-(--cf-line) pb-4 sm:grid-cols-3 sm:divide-x sm:divide-(--cf-line) sm:[&>div]:px-4 sm:[&>div:first-child]:pl-0 sm:[&>div:last-child]:pr-0">
         <DiagnosticSummaryItem
           label={gatewayEmptyLossLabel(gatewayName)}
+          description="经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时"
           color="var(--chart-cat-2)"
           p50={attribution.gatewayEmptyLatency.p50Milliseconds}
           average={attribution.gatewayEmptyLatency.averageMilliseconds}
@@ -208,6 +215,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
         />
         <DiagnosticSummaryItem
           label={gatewayPayloadLossLabel(gatewayName)}
+          description="正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快"
           color="var(--chart-cat-3)"
           p50={attribution.gatewayPayloadLatency.p50Milliseconds}
           average={attribution.gatewayPayloadLatency.averageMilliseconds}
@@ -215,6 +223,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
         />
         <DiagnosticSummaryItem
           label="MimicAI 探测服务损失"
+          description="MimicAI 直接访问模拟上游的探测耗时，用于扣除自身网络与处理成本"
           color="var(--chart-cat-4)"
           p50={attribution.mimicaiServiceLatency.p50Milliseconds}
           average={attribution.mimicaiServiceLatency.averageMilliseconds}
