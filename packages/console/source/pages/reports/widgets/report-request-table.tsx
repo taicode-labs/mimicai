@@ -33,7 +33,7 @@ import type {
 } from '@root/services/mimicai'
 
 const PAGE_SIZE = 20
-const DEFAULT_SORT: DataTableSort = { key: 'startedTime', order: 'asc' }
+const DEFAULT_SORT: DataTableSort = { key: 'startedTime', order: 'desc' }
 const SERVER_SORT_KEYS = new Set<string>([
   'startedTime',
   'sequence',
@@ -312,7 +312,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <div className="min-w-0">
           <h3 className="text-ui-sm font-semibold text-foreground">请求证据</h3>
           <p className="mt-0.5 text-ui-xs text-muted-foreground">
-            启动预检只确认链路；每批正式请求前先并发完成一组批前双探测，再发送正式请求。点击任意一行查看完整证据。
+            本次运行的全部正式请求、批前探测与启动预检。点击任意一行查看完整证据。
           </p>
         </div>
         <div className="flex min-w-0 justify-end xl:flex-1">
@@ -356,7 +356,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <EvidenceTable
           rows={rows}
           totalCount={total}
-          storageKey="report-requests-v10"
+          storageKey="report-requests-v11"
           loading={loading}
           probeMode={false}
           labels={props.labels}

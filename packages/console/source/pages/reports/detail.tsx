@@ -58,6 +58,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Progress,
   Table,
   TableBody,
   TableCell,
@@ -67,6 +68,12 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { MetricBand } from '@root/base/metric-band'
+import {
+  availabilityColorOf,
+  availabilityLevelOf,
+  availabilityRateOf,
+} from '@root/base/monitor-availability'
 import {
   GatewayReference,
   ProtocolReference,
@@ -84,7 +91,6 @@ import {
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayEmptyLossLabel,
-  gatewayLatencyLossExplanation,
   gatewayLossLabel,
   gatewayPayloadLossLabel,
   measurementLabels,
@@ -152,16 +158,9 @@ function formalFailureGroups(requests: readonly ReportFormalRequest[]): FailureG
     .sort((left, right) => right.count - left.count)
 }
 
-function failureSummary(groups: readonly FailureGroup[]): string {
-  const parts = groups.slice(0, 2).map((item) => `${item.code} 出现 ${item.count} 次`)
-  if (groups.length > 2) parts.push(`另有 ${groups.length - 2} 类错误`)
-  return parts.join('，')
-}
-
-function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): ReportOutcome {
+function outcomeFor(detail: TestRunDetail): ReportOutcome {
   const { summary } = detail
   const status = detail.status.toLowerCase()
-  const failureText = failureSummary(failures)
 
   if (isRunActive(detail.status)) {
     let copy = '正在准备测量，启动预检或首批请求结果写入后会自动更新。'
@@ -184,7 +183,7 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
     const copy = summary.total === 0
       ? '任务在产生正式请求前被取消，未形成可用的延迟与速度结论。'
       : `任务已取消，取消前记录到 ${summary.total} 条正式请求，${summary.success} 条成功${
-        summary.failed > 0 ? `，${summary.failed} 条失败${failureText === '' ? '' : `（${failureText}）`}` : ''
+        summary.failed > 0 ? `，${summary.failed} 条失败` : ''
       }。`
     return {
       title: '测量已取消',
@@ -196,11 +195,11 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
 
   if (summary.failed > 0) {
     const copy = summary.success === 0
-      ? `已记录 ${summary.total} 条正式请求，均未成功：${failureText}。`
-      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。${failureText}。`
+      ? `已记录 ${summary.total} 条正式请求，均未成功。`
+      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。`
     return {
       title: summary.success === 0 ? '未获得有效样本' : '发现失败请求',
-      summary: copy,
+      summary: `${copy}错误类型见下方错误分布，失败请求不参与延迟与速度损失测算。`,
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
@@ -262,32 +261,33 @@ function outcomeFor(detail: TestRunDetail, failures: readonly FailureGroup[]): R
     return {
       title: '测量已完成，结果精度下降',
       summary: attributionReasons.length === 0
-        ? '部分样本未形成完整测算，已写入的样本仍会保留，展开详细指标可查看测量范围。'
-        : `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开详细指标可查看测量范围。`,
+        ? '部分样本未形成完整测算，已写入的样本仍会保留，展开完整测量数据可查看测量范围。'
+        : `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开完整测量数据可查看测量范围。`,
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
   }
 
-  const evidence = [
-    summary.attribution.gatewayLatency.p50Milliseconds === null
-      ? null
-      : `${gatewayLossLabel(detail.environment.gatewayName)} P50 ${formatSignedMilliseconds(summary.attribution.gatewayLatency.p50Milliseconds)}`,
-    summary.attribution.generationSpeedLoss.p50 === null
-      ? null
-      : `生成速度损失 P50 ${formatSignedRatio(summary.attribution.generationSpeedLoss.p50)}`,
-    summary.attribution.throughputSpeedLoss.p50 === null
-      ? null
-      : `吞吐速度损失 P50 ${formatSignedRatio(summary.attribution.throughputSpeedLoss.p50)}`,
-  ].filter((item): item is string => item !== null)
-
   return {
-    title: '测量已完成',
-    summary: `已完成 ${summary.total} 条正式请求采样${
-      evidence.length === 0 ? '' : `，${evidence.join('，')}`
-    }。`,
+    title: '测量有效',
+    summary: `已完成 ${summary.total} 条正式请求采样，同批批前对照完整，核心损失结果可用。`,
     tone: 'neutral',
-    icon: GaugeIcon,
+    icon: ActivityIcon,
+  }
+}
+
+function measurementValidityOf(detail: TestRunDetail): {
+  readonly label: string
+  readonly tone: Exclude<UiTone, 'info'>
+} | null {
+  if (isRunActive(detail.status)) return null
+  switch (detail.summary.attribution.validity) {
+    case 'valid':
+      return { label: '损失可用', tone: 'success' }
+    case 'degraded':
+      return { label: '测量降级', tone: 'warning' }
+    case 'invalid':
+      return { label: '测量异常', tone: 'danger' }
   }
 }
 
@@ -311,54 +311,17 @@ function displayPercent(value: number | null): string {
   return value === null ? '—' : formatPercent(value)
 }
 
-interface FailureCodeListProps {
-  readonly groups: readonly FailureGroup[]
-}
-
-function FailureCodeList(props: FailureCodeListProps) {
-  if (props.groups.length === 0) return null
-
-  return (
-    <ul
-      aria-label="失败错误分组"
-      className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1"
-    >
-      {props.groups.slice(0, 4).map((group) => (
-        <li
-          key={group.code}
-          className="inline-flex min-w-0 max-w-64 items-baseline gap-1.5 text-ui-xs"
-          title={`${group.code} · ${group.count} 次`}
-        >
-          <code className="min-w-0 truncate font-mono text-foreground">
-            {group.code}
-          </code>
-          <span className="shrink-0 font-mono text-ui-2xs font-semibold text-destructive tabular-nums">
-            {group.count}
-          </span>
-        </li>
-      ))}
-      {props.groups.length > 4 ? (
-        <li className="text-ui-2xs text-muted-foreground">
-          另有 {props.groups.length - 4} 类
-        </li>
-      ) : null}
-    </ul>
-  )
-}
-
-interface ReportHeroProps {
+interface ReportConclusionProps {
   readonly detail: TestRunDetail
-  readonly failures: readonly FailureGroup[]
   readonly protocolTitle: string
 }
 
-function ReportHero(props: ReportHeroProps) {
+function ReportConclusion(props: ReportConclusionProps) {
   const { detail } = props
-  const { environment, experimentSpecification: specification } = detail
-  const { executionConfiguration: execution, requestConfiguration: request } = specification
-  const outcome = outcomeFor(detail, props.failures)
+  const outcome = outcomeFor(detail)
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
+  const validity = measurementValidityOf(detail)
   const timeLabel = detail.finishedTime !== null
     ? `完成于 ${formatOptionalDateTime(detail.finishedTime)}`
     : detail.startedTime !== null
@@ -367,13 +330,8 @@ function ReportHero(props: ReportHeroProps) {
 
   return (
     <SurfaceCard
-      title="测试概览"
-      description={`触发模式：${runTriggerLabel(detail.trigger)} · 网关性能测量`}
-      actions={(
-        <StatusText tone={statusTone(detail.status)}>
-          {runStatusLabel(detail.status)}
-        </StatusText>
-      )}
+      title="测量结论"
+      description="运行结果、测量有效性与结果边界"
       bodyClassName="p-4"
     >
       <div className="flex items-start gap-3">
@@ -387,36 +345,48 @@ function ReportHero(props: ReportHeroProps) {
           <p className="mt-1 max-w-4xl text-ui-xs leading-5 text-muted-foreground">
             {outcome.summary}
           </p>
-          <FailureCodeList groups={props.failures} />
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-(--cf-line) pt-3 text-ui-xs">
-        <IdCell value={detail.id} />
-        <ProtocolReference
-          protocol={environment.protocol}
-          label={props.protocolTitle}
+        <StatusText tone={statusTone(detail.status)}>
+          {runStatusLabel(detail.status)}
+        </StatusText>
+        {validity === null ? null : (
+          <StatusText tone={validity.tone}>{validity.label}</StatusText>
+        )}
+        <GatewayReference
+          name={detail.environment.gatewayName}
           fields={[
-            { label: '请求路径', value: specification.resolvedPath, mono: true },
-            {
-              label: '响应方式',
-              value: request.streaming ? 'SSE 流式' : 'JSON 非流式',
-            },
+            { label: '网关标识', value: detail.environment.gatewayId, mono: true },
+            { label: '网关地址', value: detail.environment.gatewayBaseUrl, mono: true },
           ]}
         />
-        <GatewayReference
-          name={environment.gatewayName}
+        <ProtocolReference
+          protocol={detail.environment.protocol}
+          label={props.protocolTitle}
           fields={[
-            { label: '网关标识', value: environment.gatewayId, mono: true },
-            { label: '请求地址', value: environment.gatewayBaseUrl, mono: true },
+            {
+              label: '请求路径',
+              value: detail.experimentSpecification.resolvedPath,
+              mono: true,
+            },
+            {
+              label: '响应方式',
+              value: detail.experimentSpecification.requestConfiguration.streaming
+                ? 'SSE 流式'
+                : 'JSON 非流式',
+            },
           ]}
         />
         <span className="inline-flex items-center gap-1.5 text-muted-foreground">
           <GaugeIcon className="size-3.5 shrink-0" aria-hidden="true" />
           <span>
-            {execution.turbo
-              ? `Turbo 阶梯，起始 ${execution.concurrency} 并发`
-              : `${execution.concurrency} 并发 · ${execution.requestsPerStage} 次请求`}
+            {runTriggerLabel(detail.trigger)}
+            {' · '}
+            {detail.experimentSpecification.executionConfiguration.turbo
+              ? `Turbo 阶梯，起始 ${detail.experimentSpecification.executionConfiguration.concurrency} 并发`
+              : `${detail.experimentSpecification.executionConfiguration.concurrency} 并发 · ${detail.experimentSpecification.executionConfiguration.requestsPerStage} 次请求`}
           </span>
         </span>
         {timeLabel === null ? null : (
@@ -425,56 +395,132 @@ function ReportHero(props: ReportHeroProps) {
             <span>{timeLabel}</span>
           </span>
         )}
+        <IdCell value={detail.id} />
       </div>
     </SurfaceCard>
   )
 }
 
-interface KeyReadingsProps {
+interface ReportMetricBandProps {
   readonly detail: TestRunDetail
 }
 
-function KeyReadings(props: KeyReadingsProps) {
+function ReportMetricBand(props: ReportMetricBandProps) {
   const { summary } = props.detail
   const gatewayName = props.detail.environment.gatewayName
-  const gatewayLatency = summary.attribution.gatewayLatency
-  const generationSpeedLoss = summary.attribution.generationSpeedLoss
-  const throughputSpeedLoss = summary.attribution.throughputSpeedLoss
-  const generationSpeedP50 = generationSpeedLoss.p50
-  const throughputSpeedP50 = throughputSpeedLoss.p50
-  const speedLossP50 = generationSpeedP50 ?? throughputSpeedP50
-  const gatewayLatencyHint = [
-    gatewayLatency.averageMilliseconds === null
-      ? null
-      : `平均 ${formatSignedMilliseconds(gatewayLatency.averageMilliseconds)}`,
-    gatewayLatency.p95Milliseconds === null
-      ? null
-      : `P95 ${formatSignedMilliseconds(gatewayLatency.p95Milliseconds)}`,
-  ].filter((item): item is string => item !== null).join(' · ')
-  const speedLossHint = generationSpeedP50 === null && throughputSpeedP50 === null
-    ? '当前没有可用的速度损失样本'
-    : [
-        ...(generationSpeedP50 === null ? [] : [`生成 ${formatSignedRatio(generationSpeedP50)}`]),
-        ...(throughputSpeedP50 === null ? [] : [`吞吐 ${formatSignedRatio(throughputSpeedP50)}`]),
-      ].join(' · ')
+  const availability = summary.availability
+  const availabilityRate = availabilityRateOf(availability)
+  const availabilityLevel = availabilityLevelOf(availability)
+  const availabilityTone = availabilityLevel === 'success'
+    ? 'success'
+    : availabilityLevel === 'warning'
+      ? 'warning'
+      : availabilityLevel === 'danger'
+        ? 'danger'
+        : 'neutral'
+  const latency = summary.attribution.gatewayLatency
+  const generation = summary.attribution.generationSpeedLoss
+  const throughput = summary.attribution.throughputSpeedLoss
 
   return (
-    <section aria-label="网关测量结论" className="min-w-0">
-      <StatGroup columns={2}>
-        <Stat
-          icon={TimerIcon}
-          label={`${gatewayLossLabel(gatewayName)} P50`}
-          value={displaySignedMilliseconds(gatewayLatency.p50Milliseconds)}
-          hint={gatewayLatencyHint || gatewayLatencyLossExplanation(gatewayName)}
-        />
-        <Stat
-          icon={ZapIcon}
-          label="速度损失 P50"
-          value={formatSignedRatio(speedLossP50)}
-          hint={speedLossHint}
-        />
-      </StatGroup>
+    <section aria-label="报告核心概览" className="min-w-0">
+      <MetricBand
+        items={[
+          {
+            key: 'availability',
+            label: '目标网关可用性',
+            value: availabilityRate === null ? '无数据' : formatPercent(availabilityRate),
+            accent: availabilityColorOf(availabilityLevel),
+            tone: availabilityTone,
+            icon: ActivityIcon,
+            details: [
+              { label: '成功', value: formatNumber(availability.success, 0) },
+              { label: '失败', value: formatNumber(availability.failed, 0) },
+              { label: '目标网关请求', value: formatNumber(availability.total, 0) },
+            ],
+          },
+          {
+            key: 'latency',
+            label: `${gatewayLossLabel(gatewayName)} · 均值`,
+            value: displaySignedMilliseconds(latency.averageMilliseconds),
+            accent: 'var(--chart-cat-2)',
+            icon: TimerIcon,
+            details: [
+              { label: 'P50', value: displaySignedMilliseconds(latency.p50Milliseconds) },
+              { label: 'P95', value: displaySignedMilliseconds(latency.p95Milliseconds) },
+              { label: 'P99', value: displaySignedMilliseconds(latency.p99Milliseconds) },
+            ],
+          },
+          {
+            key: 'generation',
+            label: '生成速度损失 · 均值',
+            value: formatSignedRatio(generation.average),
+            accent: 'var(--chart-cat-1)',
+            icon: ZapIcon,
+            details: [
+              { label: 'P50', value: formatSignedRatio(generation.p50) },
+              { label: 'P95', value: formatSignedRatio(generation.p95) },
+              { label: 'P99', value: formatSignedRatio(generation.p99) },
+            ],
+          },
+          {
+            key: 'throughput',
+            label: '吞吐速度损失 · 均值',
+            value: formatSignedRatio(throughput.average),
+            accent: 'var(--chart-cat-5)',
+            icon: GaugeIcon,
+            details: [
+              { label: 'P50', value: formatSignedRatio(throughput.p50) },
+              { label: 'P95', value: formatSignedRatio(throughput.p95) },
+              { label: 'P99', value: formatSignedRatio(throughput.p99) },
+            ],
+          },
+        ]}
+      />
     </section>
+  )
+}
+
+interface ErrorDistributionPanelProps {
+  readonly detail: TestRunDetail
+  readonly failures: readonly FailureGroup[]
+}
+
+function ErrorDistributionPanel(props: ErrorDistributionPanelProps) {
+  const maximum = Math.max(1, ...props.failures.map((item) => item.count))
+  return (
+    <SurfaceCard
+      title="错误分布"
+      description={`本次运行正式请求 ${props.detail.summary.total} 条：成功 ${props.detail.summary.success}，失败 ${props.detail.summary.failed}`}
+      bodyClassName="px-4 py-2"
+    >
+      {props.failures.length === 0 ? (
+        <div className="flex min-h-9 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-xs text-muted-foreground">
+          本次运行没有失败请求
+        </div>
+      ) : (
+        <ul className="divide-y divide-border">
+          {props.failures.map((item) => (
+            <li
+              key={item.code}
+              className="grid gap-2 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_minmax(120px,0.8fr)_56px] sm:items-center sm:gap-4"
+            >
+              <code className="min-w-0 break-all font-mono text-ui-xs text-destructive">
+                {item.code}
+              </code>
+              <Progress
+                value={(item.count / maximum) * 100}
+                className="h-1.5"
+                aria-label={`${item.code} 占最高错误数的比例`}
+              />
+              <span className="text-right font-mono text-ui-xs text-muted-foreground">
+                {item.count} 次
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SurfaceCard>
   )
 }
 
@@ -583,15 +629,13 @@ function ReportAnalysis(props: ReportAnalysisProps) {
 
   return (
     <>
-      <ReportHero
-        detail={detail}
-        failures={props.failures}
-        protocolTitle={props.protocolTitle}
-      />
+      <ReportConclusion detail={detail} protocolTitle={props.protocolTitle} />
 
-      <KeyReadings detail={detail} />
+      <ReportMetricBand detail={detail} />
 
       <ReportTrends
+        availabilityBuckets={detail.availabilityBuckets}
+        attribution={detail.summary.attribution}
         requests={props.requests}
         active={isRunActive(detail.status)}
         gatewayName={detail.environment.gatewayName}
@@ -600,6 +644,8 @@ function ReportAnalysis(props: ReportAnalysisProps) {
       {detail.summary.turbo === null ? null : (
         <TurboSection turbo={detail.summary.turbo} labels={labels} />
       )}
+
+      <ErrorDistributionPanel detail={detail} failures={props.failures} />
     </>
   )
 }
@@ -648,42 +694,19 @@ function DetailedMetrics(props: DetailedMetricsProps) {
   const { attribution } = summary
 
   return (
-    <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
       <MetricGroup
-        title="延迟损失"
+        title="核心损失分布"
         rows={[
           {
             label: `${gatewayLossLabel(gatewayName)}平均`,
             value: displaySignedMilliseconds(attribution.gatewayLatency.averageMilliseconds),
-            title: `${gatewayEmptyLossLabel(gatewayName)} + ${gatewayPayloadLossLabel(gatewayName)}，等价于正式请求延迟相对模拟基准与同批 MimicAI 自测探测的差额`,
+            title: `${gatewayEmptyLossLabel(gatewayName)} + ${gatewayPayloadLossLabel(gatewayName)}`,
           },
           { label: `${gatewayLossLabel(gatewayName)} P50`, value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
+          { label: `${gatewayLossLabel(gatewayName)} P90`, value: displaySignedMilliseconds(attribution.gatewayLatency.p90Milliseconds) },
           { label: `${gatewayLossLabel(gatewayName)} P95`, value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
-          {
-            label: 'MimicAI 自测基准平均',
-            value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
-            title: 'MimicAI 自测探测的总耗时，表示 MimicAI 自身直连网络与处理成本',
-          },
-          {
-            label: `${gatewayEmptyLossLabel(gatewayName)}平均`,
-            value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
-            title: '经目标网关空任务探测耗时 - MimicAI 自测探测耗时',
-          },
-          {
-            label: `${gatewayPayloadLossLabel(gatewayName)}平均`,
-            value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
-            title: '正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时',
-          },
-          { label: '失败请求', value: summary.failed },
-          {
-            label: '失败率',
-            value: displayPercent(summary.total === 0 ? null : summary.errorRate),
-          },
-        ]}
-      />
-      <MetricGroup
-        title="速度损失"
-        rows={[
+          { label: `${gatewayLossLabel(gatewayName)} P99`, value: displaySignedMilliseconds(attribution.gatewayLatency.p99Milliseconds) },
           {
             label: '生成速度损失平均',
             value: formatSignedRatio(attribution.generationSpeedLoss.average),
@@ -711,22 +734,51 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         ]}
       />
       <MetricGroup
-        title="实测延迟与端到端耗时"
+        title="原始测量与吞吐"
         rows={[
           { label: `${labels.latencyLabel}平均`, value: displayMilliseconds(summary.latencyAverageMilliseconds) },
           { label: `${labels.latencyLabel} P50`, value: displayMilliseconds(summary.latencyP50Milliseconds) },
-          { label: 'P90', value: displayMilliseconds(summary.latencyP90Milliseconds) },
-          { label: 'P95', value: displayMilliseconds(summary.latencyP95Milliseconds) },
-          { label: 'P99', value: displayMilliseconds(summary.latencyP99Milliseconds) },
+          { label: `${labels.latencyLabel} P90`, value: displayMilliseconds(summary.latencyP90Milliseconds) },
+          { label: `${labels.latencyLabel} P95`, value: displayMilliseconds(summary.latencyP95Milliseconds) },
+          { label: `${labels.latencyLabel} P99`, value: displayMilliseconds(summary.latencyP99Milliseconds) },
           { label: '最大值', value: displayMilliseconds(summary.latencyMaxMilliseconds) },
           { label: '端到端 P50', value: displayMilliseconds(summary.totalDurationP50Milliseconds) },
           { label: '端到端 P95', value: displayMilliseconds(summary.totalDurationP95Milliseconds) },
           { label: '端到端 P99', value: displayMilliseconds(summary.totalDurationP99Milliseconds) },
+          { label: '生成速度平均', value: displaySpeed(summary.generationSpeedAverage, labels.speedUnit) },
+          { label: '生成速度 P50', value: displaySpeed(summary.generationSpeedP50, labels.speedUnit) },
+          { label: '吞吐速度平均', value: displaySpeed(summary.throughputSpeedAverage, labels.speedUnit) },
+          { label: '吞吐速度 P50', value: displaySpeed(summary.throughputSpeedP50, labels.speedUnit) },
+          { label: '请求吞吐', value: `${formatNumber(summary.requestsPerSecond, 2)} req/s` },
         ]}
       />
       <MetricGroup
-        title="批前对照与执行"
+        title="模拟计划与测量依据"
         rows={[
+          { label: '模拟基准延迟', value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
+          {
+            label: '模拟基准生成速度',
+            value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
+          },
+          {
+            label: '模拟基准吞吐速度',
+            value: displaySpeed(attribution.plan.throughputSpeedAverage, labels.speedUnit),
+          },
+          {
+            label: 'MimicAI 自测基准均值',
+            value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
+            title: 'MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线',
+          },
+          {
+            label: `${gatewayEmptyLossLabel(gatewayName)}均值`,
+            value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
+            title: '经目标网关空任务探测耗时 - MimicAI 自测基准耗时',
+          },
+          {
+            label: `${gatewayPayloadLossLabel(gatewayName)}均值`,
+            value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
+            title: '正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时',
+          },
           {
             label: '完整批前对照（正式请求）',
             value: `${attribution.comparisons.complete} / ${attribution.comparisons.total}`,
@@ -743,18 +795,11 @@ function DetailedMetrics(props: DetailedMetricsProps) {
             title: '参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
           },
           { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
-          {
-            label: '请求吞吐',
-            value: `${formatNumber(summary.requestsPerSecond, 2)} req/s`,
-          },
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
-          { label: '模拟基准延迟', value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
-          {
-            label: '模拟基准生成速度',
-            value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
-          },
+          { label: '失败请求', value: `${summary.failed} / ${summary.total}` },
+          { label: '失败率', value: displayPercent(summary.total === 0 ? null : summary.errorRate) },
         ]}
       />
     </div>
@@ -1013,8 +1058,8 @@ function SupplementalData(props: SupplementalDataProps) {
   return (
     <>
       <CollapsibleSurface
-        title="详细指标"
-        description="测量状态、延迟损失、速度损失、批前对照与执行信息"
+        title="完整测量数据"
+        description="核心损失分布、原始测量、模拟计划与批前对照"
       >
         <DetailedMetrics
           summary={props.detail.summary}
@@ -1185,6 +1230,9 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   return (
     <ManageContent
       title={detail?.taskName ?? '测试报告'}
+      description={detail === null
+        ? '读取运行状态、测量结果、请求记录与实时聚合指标。'
+        : `${runTriggerLabel(detail.trigger)} · ${detail.requestCount} 条请求记录 · ${detail.formalRequestCount} 条正式请求`}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <ResponsiveActionButton
@@ -1264,12 +1312,6 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
               <AlertDescription>
                 状态刷新失败：{getErrorMessage(error)}。页面会继续自动重试。
               </AlertDescription>
-            </Alert>
-          )}
-
-          {detail.errorMessage === null ? null : (
-            <Alert variant="destructive">
-              <AlertDescription>{detail.errorMessage}</AlertDescription>
             </Alert>
           )}
 

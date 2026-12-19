@@ -36,6 +36,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { MetricBand } from '@root/base/metric-band'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
@@ -56,7 +57,6 @@ import {
 import { useServices } from '@root/services/core'
 
 import { MonitorCharts } from './widgets/monitor-charts'
-import { MonitorMetricBand } from './widgets/monitor-metric-band'
 import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
@@ -360,7 +360,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           )}
 
           <section aria-label="监控核心概览">
-            <MonitorMetricBand
+            <MetricBand
               items={[
                 {
                   key: 'availability',

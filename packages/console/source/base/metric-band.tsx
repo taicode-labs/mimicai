@@ -1,29 +1,27 @@
 import type { ComponentType } from 'react'
 
-import {
-  SurfaceCard,
-} from '@taicode/common-web/components'
+import { SurfaceCard } from '@taicode/common-web/components'
 
-export interface MonitorMetricBandDetail {
+export interface MetricBandDetail {
   readonly label: string
   readonly value: string
 }
 
-export interface MonitorMetricBandItem {
+export interface MetricBandItem {
   readonly key: string
   readonly label: string
   readonly value: string
   readonly accent: string
   readonly tone?: 'neutral' | 'success' | 'warning' | 'danger'
   readonly icon: ComponentType<{ className?: string }>
-  readonly details: readonly MonitorMetricBandDetail[]
+  readonly details: readonly MetricBandDetail[]
 }
 
-export interface MonitorMetricBandProps {
-  readonly items: readonly MonitorMetricBandItem[]
+export interface MetricBandProps {
+  readonly items: readonly MetricBandItem[]
 }
 
-function iconStyle(item: MonitorMetricBandItem) {
+function iconStyle(item: MetricBandItem) {
   return {
     color: item.accent,
     backgroundColor: `color-mix(in srgb, ${item.accent} 12%, transparent)`,
@@ -38,7 +36,7 @@ function detailColumns(count: number): string {
   return 'grid-cols-1'
 }
 
-function valueToneClass(item: MonitorMetricBandItem): string {
+function valueToneClass(item: MetricBandItem): string {
   switch (item.tone) {
     case 'success':
       return 'text-success'
@@ -58,7 +56,7 @@ function bandColumns(count: number): string {
   return ''
 }
 
-export function MonitorMetricBand(props: MonitorMetricBandProps) {
+export function MetricBand(props: MetricBandProps) {
   return (
     <div className="@container">
       <div className={`grid gap-3 ${bandColumns(props.items.length)}`}>
