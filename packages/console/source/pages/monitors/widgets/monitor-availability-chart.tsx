@@ -145,7 +145,7 @@ export function MonitorAvailabilityChart(props: MonitorAvailabilityChartProps) {
       <ChartProvider config={AVAILABILITY_CHART_CONFIG}>
         <ChartContainer
           config={AVAILABILITY_CHART_CONFIG}
-          className="aspect-auto h-[224px] w-full overflow-visible"
+          className="aspect-auto h-[156px] w-full overflow-visible"
           role="img"
           aria-label={chartLabel}
         >
@@ -220,7 +220,7 @@ export function MonitorAvailabilityChart(props: MonitorAvailabilityChartProps) {
               dataKey="availabilityPercent"
               name="目标网关可用性"
               radius={[3, 3, 0, 0]}
-              maxBarSize={22}
+              maxBarSize={40}
               isAnimationActive={false}
             >
               {data.map((point) => (

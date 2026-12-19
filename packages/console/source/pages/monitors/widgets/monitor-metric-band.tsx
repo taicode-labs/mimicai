@@ -13,7 +13,6 @@ export interface MonitorMetricBandItem {
   readonly key: string
   readonly label: string
   readonly value: string
-  readonly badge?: string
   readonly accent: string
   readonly tone?: 'neutral' | 'success' | 'warning' | 'danger'
   readonly icon: ComponentType<{ className?: string }>
@@ -78,11 +77,6 @@ export function MonitorMetricBand(props: MonitorMetricBandProps) {
                   <span className="min-w-0 truncate text-ui-xs font-medium text-foreground">
                     {item.label}
                   </span>
-                  {item.badge === undefined ? null : (
-                    <span className="shrink-0 rounded-(--radius-ui-2xs) border border-(--cf-line-overlay) px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
-                      {item.badge}
-                    </span>
-                  )}
                 </span>
                 <span
                   className={`shrink-0 font-mono text-ui-xl font-semibold tabular-nums ${valueToneClass(item)}`}

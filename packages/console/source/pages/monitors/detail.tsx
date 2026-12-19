@@ -47,8 +47,6 @@ import {
 import {
   formatSignedRatio,
   measurementLabels,
-  validityLabel,
-  validityTone,
 } from '@root/measurement'
 import {
   availabilityColorOf,
@@ -255,7 +253,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       : availabilityLevel === 'danger'
         ? 'danger'
         : 'neutral'
-  const attributionValidity = detail?.summary.attribution.validity
   const generationSpeedAverage = generationSpeedLoss?.average ?? null
   const throughputSpeedAverage = throughputSpeedLoss?.average ?? null
 
@@ -362,32 +359,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             </Alert>
           )}
 
-          <section aria-label="监控核心概览" className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-ui-2xs text-muted-foreground">
-              <span className="font-medium text-foreground">
-                最近 {detail.analysisWindowDays} 天概览
-              </span>
-              <span aria-hidden="true">·</span>
-              <span title="窗口内正式实时监控请求数，不包含批前探测">
-                正式样本 <span className="font-mono text-foreground">{formatCount(detail.summary.total)}</span>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span title="所有真正经过目标网关的正式请求与批前探测">
-                目标网关请求{' '}
-                <span className="font-mono text-foreground">
-                  {formatCount(detail.summary.availability.total)}
-                </span>
-              </span>
-              <StatusText tone={detail.summary.total === 0 ? 'neutral' : validityTone(attributionValidity ?? 'invalid')}>
-                {detail.summary.total === 0 ? '暂无正式样本' : validityLabel(attributionValidity ?? 'invalid')}
-              </StatusText>
-              <span
-                className="min-w-0 truncate sm:ml-auto"
-                title={`最近采样 ${formatOptionalDateTime(detail.lastSampleTime)}`}
-              >
-                最近采样 {formatOptionalDateTime(detail.lastSampleTime)}
-              </span>
-            </div>
+          <section aria-label="监控核心概览">
             <MonitorMetricBand
               items={[
                 {
@@ -414,9 +386,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'generation',
-                  label: '生成速度损失',
+                  label: '生成速度损失 · 均值',
                   value: formatSignedRatio(generationSpeedAverage),
-                  badge: '均值',
                   accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
                   details: [
@@ -432,9 +403,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'throughput',
-                  label: '吞吐速度损失',
+                  label: '吞吐速度损失 · 均值',
                   value: formatSignedRatio(throughputSpeedAverage),
-                  badge: '均值',
                   accent: 'var(--chart-cat-5)',
                   icon: GaugeIcon,
                   details: [
