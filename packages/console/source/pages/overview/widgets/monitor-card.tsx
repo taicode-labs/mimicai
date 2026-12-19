@@ -3,13 +3,13 @@ import { RadioTowerIcon } from 'lucide-react'
 import {
   Bar,
   BarChart,
+  Cell,
   ReferenceLine,
   XAxis,
   YAxis,
 } from 'recharts'
 
 import {
-  StatusText,
   SurfaceCard,
 } from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
@@ -19,7 +19,10 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from '@taicode/common-web/ui'
-import { formatDuration } from '@taicode/common-base/format'
+import {
+  formatDuration,
+  formatPercent,
+} from '@taicode/common-base/format'
 
 import { hasSeriesValues } from '@root/base/chart-series'
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
@@ -28,11 +31,13 @@ import {
   formatSignedMilliseconds,
   formatSignedRatio,
 } from '@root/measurement'
-import { monitorState } from '@root/monitor-status'
 
 import {
+  availabilityLevelOf,
+  availabilityRateOf,
   formatRelativeTime,
   formatTrendTime,
+  type AvailabilityLevel,
   type OverviewMonitorTrend,
 } from './monitor-overview-data'
 
@@ -82,6 +87,22 @@ const LATENCY_MINI_CONFIG = {
   },
 } as const satisfies ChartConfig
 
+const AVAILABILITY_MINI_CONFIG = {
+  availabilityPercent: {
+    label: '目标网关可用性',
+    color: 'var(--success)',
+    unit: '%',
+    fractionDigits: 1,
+  },
+} as const satisfies ChartConfig
+
+const AVAILABILITY_COLORS: Record<AvailabilityLevel, string> = {
+  success: 'var(--success)',
+  warning: 'var(--warning)',
+  danger: 'var(--danger)',
+  empty: 'var(--cf-line-overlay-strong)',
+}
+
 const ZERO_INCLUSIVE_DOMAIN: [((minimum: number) => number), ((maximum: number) => number)] = [
   (minimum: number) => Math.min(0, minimum),
   (maximum: number) => Math.max(0, maximum),
@@ -96,6 +117,28 @@ function speedValue(trend: OverviewMonitorTrend | null): string {
     ?? trend?.throughputSpeedLossAverage
     ?? null
   return formatSignedRatio(value)
+}
+
+function availabilityValue(trend: OverviewMonitorTrend | null): string {
+  if (trend === null) return '—'
+  const rate = availabilityRateOf({
+    total: trend.availabilityTotal,
+    success: trend.availabilitySuccess,
+    failed: trend.availabilityTotal - trend.availabilitySuccess,
+    successRate: trend.availabilityRate,
+  })
+  return rate === null ? '无数据' : formatPercent(rate)
+}
+
+function availabilityDomain(points: readonly TrendBucket[]): [number, number] {
+  const values = points
+    .map((point) => point.availabilityRate)
+    .filter((rate): rate is number => rate !== null)
+    .map((rate) => rate * 100)
+  if (values.length === 0) return [0, 100]
+  const minimum = Math.min(...values)
+  const lower = Math.max(0, Math.min(80, Math.floor((minimum - 5) / 10) * 10))
+  return [lower, 100]
 }
 
 function MiniPlaceholder(props: MiniPlaceholderProps) {
@@ -115,6 +158,74 @@ function tooltipContent() {
       indicator="line"
       labelFormatter={(value) => formatTrendTime(String(value))}
     />
+  )
+}
+
+function AvailabilitySpark(props: SparkProps) {
+  const data = props.points.map((point) => {
+    const availability = {
+      total: point.availabilityTotal,
+      success: point.availabilitySuccess,
+      failed: point.availabilityTotal - point.availabilitySuccess,
+      successRate: point.availabilityRate,
+    }
+    const rate = availabilityRateOf(availability)
+    return {
+      startTime: point.startTime,
+      availabilityPercent: rate === null ? null : Math.round(rate * 1_000) / 10,
+      level: availabilityLevelOf(availability),
+    }
+  })
+  if (!data.some((point) => point.availabilityPercent !== null)) {
+    return <MiniPlaceholder height={props.height} label="暂无可用性曲线" />
+  }
+
+  return (
+    <ChartContainer
+      config={AVAILABILITY_MINI_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label="近 7 天目标网关可用性柱状趋势，绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下"
+    >
+      <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={availabilityDomain(props.points)} />
+        <ReferenceLine
+          y={90}
+          stroke="var(--warning)"
+          strokeDasharray="2 3"
+          strokeOpacity={0.7}
+        />
+        <ReferenceLine
+          y={99}
+          stroke="var(--success)"
+          strokeDasharray="2 3"
+          strokeOpacity={0.75}
+        />
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={14}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ fill: 'var(--cf-surface-hover)' }}
+          content={tooltipContent()}
+        />
+        <Bar
+          dataKey="availabilityPercent"
+          radius={[2, 2, 0, 0]}
+          maxBarSize={12}
+          isAnimationActive={false}
+        >
+          {data.map((point) => (
+            <Cell
+              key={point.startTime}
+              fill={AVAILABILITY_COLORS[point.level]}
+              fillOpacity={0.9}
+            />
+          ))}
+        </Bar>
+      </BarChart>
+    </ChartContainer>
   )
 }
 
@@ -215,7 +326,6 @@ const SPEED_ARIA_LABEL = '近 7 天目标网关速度损失：生成速度损失
 export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
   const { monitor, protocol, trend } = props
   const endpoint = monitor.experimentSpecification.gatewayEndpoint
-  const state = monitorState(monitor)
   const points = trend?.buckets ?? []
   return (
     <SurfaceCard
@@ -236,34 +346,51 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
         <h3 className="min-w-0 flex-1 truncate text-ui-sm font-semibold text-foreground" title={monitor.name}>
           {monitor.name}
         </h3>
-        <StatusText tone={state.tone} size="xs">
-          {state.label}
-        </StatusText>
+        <span className="shrink-0 text-ui-2xs text-muted-foreground">近 7 天</span>
       </RouterNavigationLink>
 
-      <div className="grid min-w-0 grid-cols-2 gap-3 border-t border-(--cf-line) px-3 pb-2 pt-2">
-        <div className="min-w-0">
-          <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
-          <div className="mt-0.5 truncate font-mono text-ui-md font-semibold text-foreground tabular-nums">
-            {latencyValue(trend)}
-          </div>
-          <LoadingOr loading={props.loading} failed={props.failed} height={44}>
-            <LatencyLossSpark points={points} height={44} className="mt-1" />
-          </LoadingOr>
+      <div className="border-t border-(--cf-line) px-3 pb-2 pt-2">
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <span className="text-ui-2xs text-muted-foreground">可用性</span>
+          <span className="truncate font-mono text-ui-md font-semibold text-foreground tabular-nums">
+            {availabilityValue(trend)}
+          </span>
         </div>
-        <div className="min-w-0 border-l border-(--cf-line) pl-3">
-          <div className="text-ui-2xs text-muted-foreground">速度损失</div>
-          <div className="mt-0.5 truncate font-mono text-ui-md font-semibold text-foreground tabular-nums">
-            {speedValue(trend)}
+        <LoadingOr loading={props.loading} failed={props.failed} height={50}>
+          <AvailabilitySpark points={points} height={50} className="mt-1" />
+        </LoadingOr>
+      </div>
+
+      <div className="border-t border-(--cf-line)">
+        <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
+          <div className="min-w-0">
+            <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
+            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+              {latencyValue(trend)}
+            </div>
           </div>
-          <LoadingOr loading={props.loading} failed={props.failed} height={44}>
-            <SpeedLossSpark
-              points={points}
-              height={44}
-              className="mt-1"
-              ariaLabel={SPEED_ARIA_LABEL}
-            />
-          </LoadingOr>
+          <div className="min-w-0">
+            <LoadingOr loading={props.loading} failed={props.failed} height={30}>
+              <LatencyLossSpark points={points} height={30} />
+            </LoadingOr>
+          </div>
+        </div>
+        <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
+          <div className="min-w-0">
+            <div className="text-ui-2xs text-muted-foreground">速度损失</div>
+            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+              {speedValue(trend)}
+            </div>
+          </div>
+          <div className="min-w-0">
+            <LoadingOr loading={props.loading} failed={props.failed} height={30}>
+              <SpeedLossSpark
+                points={points}
+                height={30}
+                ariaLabel={SPEED_ARIA_LABEL}
+              />
+            </LoadingOr>
+          </div>
         </div>
       </div>
 

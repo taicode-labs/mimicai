@@ -26,6 +26,9 @@ export interface OverviewTrendBucket {
 export interface OverviewMonitorTrend {
   readonly buckets: readonly OverviewTrendBucket[]
   readonly sampleCount: number
+  readonly availabilityTotal: number
+  readonly availabilitySuccess: number
+  readonly availabilityRate: number | null
   readonly latencyAverageMilliseconds: number | null
   readonly generationSpeedLossAverage: number | null
   readonly throughputSpeedLossAverage: number | null
@@ -81,6 +84,9 @@ export function trendFromMonitor(monitor: MonitorView): OverviewMonitorTrend {
       throughputSpeedLossPercent: ratioPercent(bucket.throughputSpeedLoss),
     })),
     sampleCount: monitor.conclusion.formal.total,
+    availabilityTotal: monitor.summary.availability.total,
+    availabilitySuccess: monitor.summary.availability.success,
+    availabilityRate: monitor.summary.availability.successRate,
     latencyAverageMilliseconds: unit?.gatewayLatency?.estimateMilliseconds ?? null,
     generationSpeedLossAverage: unit?.generationSpeedLoss?.estimate ?? null,
     throughputSpeedLossAverage: unit?.throughputSpeedLoss?.estimate ?? null,
@@ -112,6 +118,9 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
       }
     }),
     sampleCount: detail.summary.total,
+    availabilityTotal: detail.summary.availability.total,
+    availabilitySuccess: detail.summary.availability.success,
+    availabilityRate: detail.summary.availability.successRate,
     latencyAverageMilliseconds: trusted
       ? attribution.gatewayLatency.averageMilliseconds
       : null,

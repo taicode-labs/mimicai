@@ -1398,6 +1398,9 @@ function previewSample(source: MonitorView, id: string, name: string, pattern: r
       trend: {
         buckets: points,
         sampleCount: 0,
+        availabilityTotal: 0,
+        availabilitySuccess: 0,
+        availabilityRate: null,
         latencyAverageMilliseconds: null,
         generationSpeedLossAverage: null,
         throughputSpeedLossAverage: null,
