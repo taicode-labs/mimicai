@@ -35,6 +35,7 @@ import {
 } from '@root/base/monitor-statistic'
 import { MonitorStatisticToolbar } from '@root/base/monitor-statistic-toggle'
 import {
+  MIMICAI_SELF_BENCHMARK_LABEL,
   formatSignedMilliseconds,
   gatewayEmptyLossLabel,
   gatewayPayloadLossLabel,
@@ -222,8 +223,8 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           p95={attribution.gatewayPayloadLatency.p95Milliseconds}
         />
         <DiagnosticSummaryItem
-          label="MimicAI 探测服务损失"
-          description="MimicAI 直接访问模拟上游的探测耗时，用于扣除自身网络与处理成本"
+          label={MIMICAI_SELF_BENCHMARK_LABEL}
+          description="MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"
           color="var(--chart-cat-4)"
           p50={attribution.mimicaiServiceLatency.p50Milliseconds}
           average={attribution.mimicaiServiceLatency.averageMilliseconds}

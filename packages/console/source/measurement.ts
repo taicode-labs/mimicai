@@ -23,6 +23,7 @@ export type TurboOutcome = NonNullable<TestRunView['turbo']>
 type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
 export const NEUTRAL_SPEED_UNIT = '协议单位/s'
+export const MIMICAI_SELF_BENCHMARK_LABEL = 'MimicAI 自测基准'
 
 const FALLBACK_MEASUREMENT: MeasurementLabels = {
   usageUnit: 'unit',
@@ -78,7 +79,7 @@ export function gatewayEmptyLossLabel(gatewayName: string | null | undefined): s
 }
 
 export function gatewayPayloadLossLabel(gatewayName: string | null | undefined): string {
-  return `${gatewayNameText(gatewayName)}正式请求附加损失`
+  return `${gatewayNameText(gatewayName)}实际任务损失`
 }
 
 /**
@@ -90,7 +91,7 @@ export function gatewayLatencyLossExplanation(
   const gatewayLoss = gatewayLossLabel(gatewayName)
   const emptyLoss = gatewayEmptyLossLabel(gatewayName)
   const payloadLoss = gatewayPayloadLossLabel(gatewayName)
-  return `${gatewayLoss} = 正式请求延迟 - 模拟耗时 - 同批 MimicAI 自测探测耗时；其中${emptyLoss} = 经目标网关空任务探测耗时 - MimicAI 自测探测耗时，${payloadLoss} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照`
+  return `${gatewayLoss} = 正式请求延迟 - 模拟耗时 - 同批 ${MIMICAI_SELF_BENCHMARK_LABEL}耗时；其中${emptyLoss} = 经目标网关空任务探测耗时 - ${MIMICAI_SELF_BENCHMARK_LABEL}耗时，${payloadLoss} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照`
 }
 
 /**

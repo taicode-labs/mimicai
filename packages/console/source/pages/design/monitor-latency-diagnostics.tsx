@@ -35,6 +35,9 @@ import {
   type MetricStatistic,
 } from '@root/base/monitor-statistic'
 import { MonitorStatisticToolbar } from '@root/base/monitor-statistic-toggle'
+import {
+  MIMICAI_SELF_BENCHMARK_LABEL,
+} from '@root/measurement'
 
 import type { ComponentType, ReactNode } from 'react'
 
@@ -123,8 +126,8 @@ const DIAGNOSTIC_SERIES: readonly DiagnosticSeries[] = [
   },
   {
     key: 'payload',
-    label: 'OSW 本地代理正式请求附加损失',
-    shortLabel: '正式请求附加',
+    label: 'OSW 本地代理实际任务损失',
+    shortLabel: '实际任务损失',
     description: '正式请求相对空任务基线新增的网关耗时',
     color: 'var(--chart-cat-3)',
     icon: ServerIcon,
@@ -135,8 +138,8 @@ const DIAGNOSTIC_SERIES: readonly DiagnosticSeries[] = [
   },
   {
     key: 'service',
-    label: 'MimicAI 探测服务损失',
-    shortLabel: '探测服务损失',
+    label: MIMICAI_SELF_BENCHMARK_LABEL,
+    shortLabel: '自测基准',
     description: 'MimicAI 自身的直连探测成本',
     color: 'var(--chart-cat-4)',
     icon: Clock3Icon,

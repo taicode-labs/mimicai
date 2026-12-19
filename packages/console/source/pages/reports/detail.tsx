@@ -660,7 +660,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           { label: `${gatewayLossLabel(gatewayName)} P50`, value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
           { label: `${gatewayLossLabel(gatewayName)} P95`, value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
           {
-            label: 'MimicAI 探测服务损失平均',
+            label: 'MimicAI 自测基准平均',
             value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
             title: 'MimicAI 自测探测的总耗时，表示 MimicAI 自身直连网络与处理成本',
           },

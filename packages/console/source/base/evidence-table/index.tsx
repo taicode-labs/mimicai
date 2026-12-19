@@ -596,7 +596,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                         value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
                       />
                       <EvidenceMetric
-                        label="MimicAI 探测服务损失"
+                        label="MimicAI 自测基准"
                         value={formatMs(row.mimicaiServiceLatencyMilliseconds)}
                       />
                       <EvidenceMetric
@@ -714,7 +714,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                         </DetailValue>
                         {rawAttribution === null ? null : (
                           <>
-                            <DetailValue label="MimicAI 探测服务损失" mono>
+                            <DetailValue label="MimicAI 自测基准" mono>
                               {formatMs(rawAttribution.mimicaiServiceLatencyMilliseconds)}
                             </DetailValue>
                             <DetailValue label={gatewayEmptyLossLabel(gatewayName)} mono>

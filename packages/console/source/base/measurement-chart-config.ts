@@ -4,6 +4,7 @@ import type {
 } from '@taicode/common-web/ui'
 
 import {
+  MIMICAI_SELF_BENCHMARK_LABEL,
   gatewayEmptyLossLabel,
   gatewayLossLabel,
   gatewayPayloadLossLabel,
@@ -30,7 +31,7 @@ export function latencyLossChartConfig(gatewayName: string): ChartConfig {
       fractionDigits: 1,
     },
     mimicaiServiceLatencyMilliseconds: {
-      label: 'MimicAI 探测服务损失',
+      label: MIMICAI_SELF_BENCHMARK_LABEL,
       color: 'var(--chart-cat-4)',
       unit: 'ms',
       fractionDigits: 1,
