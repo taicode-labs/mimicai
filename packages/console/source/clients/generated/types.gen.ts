@@ -1387,6 +1387,12 @@ export type ListMonitorResponses = {
                     success: number;
                     failed: number;
                     successRate: number;
+                    availability: {
+                        total: number;
+                        success: number;
+                        failed: number;
+                        successRate: number | null;
+                    };
                     gatewayProbeCount: number;
                     gatewayProbeSuccess: number;
                     mimicaiProbeCount: number;
@@ -1835,6 +1841,12 @@ export type ListMonitorResponses = {
                     total: number;
                     success: number;
                     failed: number;
+                    availability: {
+                        total: number;
+                        success: number;
+                        failed: number;
+                        successRate: number | null;
+                    };
                     validity: 'valid' | 'degraded' | 'invalid';
                     mimicaiServiceLatencyMilliseconds: number | null;
                     gatewayEmptyLatencyMilliseconds: number | null;
@@ -1953,6 +1965,12 @@ export type GetMonitorResponses = {
                 success: number;
                 failed: number;
                 successRate: number;
+                availability: {
+                    total: number;
+                    success: number;
+                    failed: number;
+                    successRate: number | null;
+                };
                 gatewayProbeCount: number;
                 gatewayProbeSuccess: number;
                 mimicaiProbeCount: number;
@@ -2281,6 +2299,12 @@ export type GetMonitorResponses = {
                 success: number;
                 failed: number;
                 successRate: number;
+                availability: {
+                    total: number;
+                    success: number;
+                    failed: number;
+                    successRate: number | null;
+                };
                 gatewayProbeCount: number;
                 gatewayProbeSuccess: number;
                 mimicaiProbeCount: number;

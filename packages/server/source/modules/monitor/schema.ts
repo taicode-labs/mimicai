@@ -56,11 +56,19 @@ export const MonitorViewSchema = z.object({
 })
 export type MonitorView = z.infer<typeof MonitorViewSchema>
 
+export const MonitorAvailabilitySchema = z.object({
+  total: z.number().int(),
+  success: z.number().int(),
+  failed: z.number().int(),
+  successRate: z.number().nullable(),
+})
+
 export const MonitorWindowSummarySchema = z.object({
   total: z.number().int(),
   success: z.number().int(),
   failed: z.number().int(),
   successRate: z.number(),
+  availability: MonitorAvailabilitySchema,
   gatewayProbeCount: z.number().int(),
   gatewayProbeSuccess: z.number().int(),
   mimicaiProbeCount: z.number().int(),
@@ -106,6 +114,7 @@ export const MonitorTrendBucketSchema = z.object({
   total: z.number().int(),
   success: z.number().int(),
   failed: z.number().int(),
+  availability: MonitorAvailabilitySchema,
   validity: z.enum(['valid', 'degraded', 'invalid']),
   mimicaiServiceLatencyMilliseconds: z.number().nullable(),
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
@@ -130,6 +139,7 @@ export const MonitorBucketSchema = z.object({
   success: z.number().int(),
   failed: z.number().int(),
   successRate: z.number(),
+  availability: MonitorAvailabilitySchema,
   gatewayProbeCount: z.number().int(),
   gatewayProbeSuccess: z.number().int(),
   mimicaiProbeCount: z.number().int(),

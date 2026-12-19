@@ -4842,6 +4842,37 @@
                                   "successRate": {
                                     "type": "number"
                                   },
+                                  "availability": {
+                                    "type": "object",
+                                    "properties": {
+                                      "total": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "success": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "failed": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "successRate": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "total",
+                                      "success",
+                                      "failed",
+                                      "successRate"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "gatewayProbeCount": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
@@ -6548,6 +6579,7 @@
                                   "success",
                                   "failed",
                                   "successRate",
+                                  "availability",
                                   "gatewayProbeCount",
                                   "gatewayProbeSuccess",
                                   "mimicaiProbeCount",
@@ -7269,6 +7301,37 @@
                                       "minimum": -9007199254740991,
                                       "maximum": 9007199254740991
                                     },
+                                    "availability": {
+                                      "type": "object",
+                                      "properties": {
+                                        "total": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "success": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "failed": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "successRate": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "total",
+                                        "success",
+                                        "failed",
+                                        "successRate"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "validity": {
                                       "type": "string",
                                       "enum": [
@@ -7304,6 +7367,7 @@
                                     "total",
                                     "success",
                                     "failed",
+                                    "availability",
                                     "validity",
                                     "mimicaiServiceLatencyMilliseconds",
                                     "gatewayEmptyLatencyMilliseconds",
@@ -7770,6 +7834,37 @@
                             },
                             "successRate": {
                               "type": "number"
+                            },
+                            "availability": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "success": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "failed": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "successRate": {
+                                  "nullable": true,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "total",
+                                "success",
+                                "failed",
+                                "successRate"
+                              ],
+                              "additionalProperties": false
                             },
                             "gatewayProbeCount": {
                               "type": "integer",
@@ -9477,6 +9572,7 @@
                             "success",
                             "failed",
                             "successRate",
+                            "availability",
                             "gatewayProbeCount",
                             "gatewayProbeSuccess",
                             "mimicaiProbeCount",
@@ -9532,6 +9628,37 @@
                               },
                               "successRate": {
                                 "type": "number"
+                              },
+                              "availability": {
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "success": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "failed": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "successRate": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "success",
+                                  "failed",
+                                  "successRate"
+                                ],
+                                "additionalProperties": false
                               },
                               "gatewayProbeCount": {
                                 "type": "integer",
@@ -11188,6 +11315,7 @@
                               "success",
                               "failed",
                               "successRate",
+                              "availability",
                               "gatewayProbeCount",
                               "gatewayProbeSuccess",
                               "mimicaiProbeCount",

@@ -15,6 +15,9 @@ export const OVERVIEW_WINDOW_DAYS = 7
 export interface OverviewTrendBucket {
   readonly startTime: string
   readonly sampleCount: number
+  readonly availabilityTotal: number
+  readonly availabilitySuccess: number
+  readonly availabilityRate: number | null
   readonly gatewayLatencyMilliseconds: number | null
   readonly generationSpeedLossPercent: number | null
   readonly throughputSpeedLossPercent: number | null
@@ -34,6 +37,32 @@ export interface OverviewTrendState {
   readonly failed: boolean
 }
 
+export type AvailabilityLevel = 'success' | 'warning' | 'danger' | 'empty'
+
+export function availabilityRateOf(
+  availability: MonitorView['summary']['availability'],
+): number | null {
+  const rate = availability.successRate
+  if (
+    availability.total <= 0
+    || rate === null
+    || !Number.isFinite(rate)
+  ) {
+    return null
+  }
+  return Math.round(rate * 1_000) / 1_000
+}
+
+export function availabilityLevelOf(
+  availability: MonitorView['summary']['availability'],
+): AvailabilityLevel {
+  const rate = availabilityRateOf(availability)
+  if (rate === null) return 'empty'
+  if (rate >= 0.99) return 'success'
+  if (rate >= 0.9) return 'warning'
+  return 'danger'
+}
+
 function ratioPercent(value: number | null): number | null {
   return value === null || !Number.isFinite(value) ? null : value * 100
 }
@@ -44,6 +73,9 @@ export function trendFromMonitor(monitor: MonitorView): OverviewMonitorTrend {
     buckets: monitor.trend.map((bucket) => ({
       startTime: bucket.startTime,
       sampleCount: bucket.total,
+      availabilityTotal: bucket.availability.total,
+      availabilitySuccess: bucket.availability.success,
+      availabilityRate: bucket.availability.successRate,
       gatewayLatencyMilliseconds: bucket.gatewayLatencyMilliseconds,
       generationSpeedLossPercent: ratioPercent(bucket.generationSpeedLoss),
       throughputSpeedLossPercent: ratioPercent(bucket.throughputSpeedLoss),
@@ -67,6 +99,9 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
       return {
         startTime: bucket.startTime,
         sampleCount: bucket.total,
+        availabilityTotal: bucket.availability.total,
+        availabilitySuccess: bucket.availability.success,
+        availabilityRate: bucket.availability.successRate,
         gatewayLatencyMilliseconds: primary?.gatewayLatency?.estimateMilliseconds ?? null,
         generationSpeedLossPercent: ratioPercent(
           primary?.generationSpeedLoss?.estimate ?? null,

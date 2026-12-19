@@ -26,6 +26,12 @@ interface MonitorDetailResponse {
       success: number
       failed: number
       successRate: number
+      availability: {
+        total: number
+        success: number
+        failed: number
+        successRate: number | null
+      }
       gatewayProbeCount: number
       gatewayProbeSuccess: number
       mimicaiProbeCount: number
@@ -729,6 +735,12 @@ describe('realtime gateway monitors', () => {
       success: 3,
       failed: 1,
       successRate: 0.75,
+      availability: {
+        total: 8,
+        success: 7,
+        failed: 1,
+        successRate: 0.875,
+      },
       gatewayProbeCount: 4,
       gatewayProbeSuccess: 4,
       mimicaiProbeCount: 4,
@@ -943,7 +955,16 @@ describe('realtime gateway monitors', () => {
       data: {
         list: Array<{
           id: string
-          summary: { total: number; success: number }
+          summary: {
+            total: number
+            success: number
+            availability: {
+              total: number
+              success: number
+              failed: number
+              successRate: number | null
+            }
+          }
           conclusion: {
             validity: string
             formal: { total: number }
@@ -958,6 +979,12 @@ describe('realtime gateway monitors', () => {
           }
           trend: Array<{
             total: number
+            availability: {
+              total: number
+              success: number
+              failed: number
+              successRate: number | null
+            }
             validity: string
             gatewayLatencyMilliseconds: number | null
             generationSpeedLoss: number | null
@@ -971,6 +998,12 @@ describe('realtime gateway monitors', () => {
       summary: {
         total: 9,
         success: 9,
+        availability: {
+          total: 18,
+          success: 18,
+          failed: 0,
+          successRate: 1,
+        },
       },
       conclusion: {
         validity: 'valid',
@@ -996,6 +1029,9 @@ describe('realtime gateway monitors', () => {
     expect(firstItem?.coverage.rate).toBeGreaterThan(0)
     expect(firstItem?.trend.length).toBeGreaterThan(0)
     expect(firstItem?.trend.some((bucket) => bucket.total > 0)).toBe(true)
+    expect(firstItem?.trend.some((bucket) => (
+      bucket.availability.total > bucket.total
+    ))).toBe(true)
 
     const projection = await testApp.stores.database.monitorListProjection.findUniqueOrThrow({
       where: { monitorId },
@@ -1040,6 +1076,17 @@ describe('realtime gateway monitors', () => {
     expect(created.statusCode).toBe(200)
     const monitorId = created.json<{ data: { id: string } }>().data.id
 
+    const empty = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    expect(empty.json<MonitorDetailResponse>().data.summary.availability).toEqual({
+      total: 0,
+      success: 0,
+      failed: 0,
+      successRate: null,
+    })
+
     for (let run = 0; run < 3; run += 1) {
       const sampled = await testApp.app.inject({
         method: 'POST',
@@ -1056,6 +1103,12 @@ describe('realtime gateway monitors', () => {
     const detail = response.json<MonitorDetailResponse>().data
     expect(detail.summary.total).toBe(3)
     expect(detail.summary.success).toBe(3)
+    expect(detail.summary.availability).toEqual({
+      total: 8,
+      success: 8,
+      failed: 0,
+      successRate: 1,
+    })
     expect(detail.summary.gatewayProbeCount).toBe(5)
     expect(detail.summary.gatewayProbeSuccess).toBe(5)
     expect(detail.summary.mimicaiProbeCount).toBe(5)

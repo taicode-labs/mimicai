@@ -454,6 +454,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         total: bucket.total,
         success: bucket.success,
         failed: bucket.failed,
+        availability: bucket.availability,
         validity: conclusion.validity,
         mimicaiServiceLatencyMilliseconds: trusted
           ? primary?.mimicaiServiceLatency?.estimateMilliseconds ?? null

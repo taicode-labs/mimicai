@@ -45,6 +45,7 @@ export interface MonitorSummaryMetrics {
   success: number
   failed: number
   successRate: number
+  availability: MonitorAvailabilityMetrics
   gatewayProbeCount: number
   gatewayProbeSuccess: number
   mimicaiProbeCount: number
@@ -67,6 +68,13 @@ export interface MonitorSummaryMetrics {
   attribution: AttributionSummary
 }
 
+export interface MonitorAvailabilityMetrics {
+  total: number
+  success: number
+  failed: number
+  successRate: number | null
+}
+
 export interface MonitorBucketMetrics {
   startTime: string
   endTime: string
@@ -74,6 +82,7 @@ export interface MonitorBucketMetrics {
   success: number
   failed: number
   successRate: number
+  availability: MonitorAvailabilityMetrics
   gatewayProbeCount: number
   gatewayProbeSuccess: number
   mimicaiProbeCount: number
@@ -139,6 +148,11 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
   const failed = formal.length - successful.length
+  const gatewayRequests = rows.filter((row) => (
+    row.phase === 'monitor'
+    || (row.phase === 'probe' && row.probeEndpoint === 'gateway')
+  ))
+  const successfulGatewayRequests = gatewayRequests.filter((row) => row.succeeded)
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
   const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
   const resolvedAnalysis = analysis ?? analysisOf(rows)
@@ -148,6 +162,14 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     success: successful.length,
     failed,
     successRate: formal.length === 0 ? 0 : successful.length / formal.length,
+    availability: {
+      total: gatewayRequests.length,
+      success: successfulGatewayRequests.length,
+      failed: gatewayRequests.length - successfulGatewayRequests.length,
+      successRate: gatewayRequests.length === 0
+        ? null
+        : successfulGatewayRequests.length / gatewayRequests.length,
+    },
     gatewayProbeCount: gatewayProbes.length,
     gatewayProbeSuccess: successfulGatewayProbes.length,
     mimicaiProbeCount: mimicaiProbes.length,
@@ -197,6 +219,7 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
       success: summary.success,
       failed: summary.failed,
       successRate: summary.successRate,
+      availability: summary.availability,
       gatewayProbeCount: summary.gatewayProbeCount,
       gatewayProbeSuccess: summary.gatewayProbeSuccess,
       mimicaiProbeCount: summary.mimicaiProbeCount,
