@@ -187,9 +187,8 @@ describe('dataset management', () => {
       const address = server.address()
       if (address === null || typeof address === 'string') throw new Error('preview server has no TCP address')
       const service = createDatasetService(
-        'data',
-        `http://127.0.0.1:${address.port}/index.json`,
         testApp.services.datasetRevision,
+        `http://127.0.0.1:${address.port}/index.json`,
       )
       const datasets = await service.list()
       expect(datasets).toHaveLength(32)
@@ -219,9 +218,8 @@ describe('dataset management', () => {
     )
     try {
       const service = createDatasetService(
-        'data',
-        'https://example.com/index.json',
         testApp.services.datasetRevision,
+        'https://example.com/index.json',
       )
       await expect(service.refresh()).resolves.toMatchObject({
         officialConfigured: true,

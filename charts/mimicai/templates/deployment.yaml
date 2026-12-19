@@ -109,28 +109,15 @@ spec:
               containerPort: 8080
               protocol: TCP
           env:
-            - name: ENV
-              value: production
-            - name: LOG_LEVEL
-              value: {{ .Values.mimicai.logLevel | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: {{ include "mimicai.secretName" . }}
                   key: database-url
-            - name: MIMICAI_ENCRYPTION_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mimicai.secretName" . }}
-                  key: encryption-key
-            - name: MIMICAI_MONITOR_RETENTION_DAYS
-              value: {{ .Values.mimicai.monitorRetentionDays | quote }}
             - name: MIMICAI_OFFICIAL_DATASET_URL
               value: {{ .Values.mimicai.officialDatasetUrl | quote }}
             - name: MIMICAI_PUBLIC_BASE_URL
               value: {{ .Values.mimicai.publicBaseUrl | quote }}
-            - name: RUN_MIGRATIONS
-              value: {{ ternary "true" "false" .Values.mimicai.runMigrations | quote }}
             {{- with .Values.mimicai.additionalEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

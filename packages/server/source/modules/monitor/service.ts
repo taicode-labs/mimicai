@@ -52,7 +52,6 @@ import {
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
-import { runtimeConfig } from '@root/configs'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -77,6 +76,7 @@ import {
 export type MonitorService = ReturnType<typeof createMonitorService>
 
 const DAY_MILLISECONDS = 86_400_000
+const MONITOR_RETENTION_DAYS = 90
 const SAMPLE_PREVIEW_LIMIT = 20
 
 const GAP_REASON = {
@@ -120,10 +120,6 @@ interface NextSchedule {
   readonly currentCursor: Date
   readonly intervalMilliseconds: number
   readonly nextSampleTime: Date | null
-}
-
-interface MonitorServiceRuntime {
-  readonly monitorRetentionDays: number
 }
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
@@ -323,7 +319,7 @@ function metricRowOf(row: ObservationDetailsRow): MetricRow {
   }
 }
 
-export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, runtime: MonitorServiceRuntime, planCoordinator: ExecutionPlanCoordinator) {
+export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const dispatcher = new Agent({
     keepAliveTimeout: 60_000,
     keepAliveMaxTimeout: 60_000,
@@ -486,7 +482,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     coverage: MonitorCoverage
     trend: MonitorTrendBucket[]
   }> {
-    const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
+    const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
     const { start, end, rows, summary } = await summaryFor(
       monitor.id,
       windowDays,
@@ -533,7 +529,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   } | null {
     const projection = monitor.listProjection
     if (projection === null) return null
-    const windowDays = Math.min(monitor.windowDays, runtime.monitorRetentionDays)
+    const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
     if (
       projection.windowDays !== windowDays
       || projection.computedTime.getTime() < monitor.updatedTime.getTime()
@@ -582,7 +578,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const monitor = await requireMonitor(monitorId)
     const analysisWindowDays = Math.min(
       Math.max(1, requestedWindowDays ?? monitor.windowDays),
-      runtime.monitorRetentionDays,
+      MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
     const { start, end, rows, analysis, summary } = await summaryFor(
@@ -628,7 +624,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     return {
       ...toView(monitor),
       analysisWindowDays,
-      retentionDays: runtime.monitorRetentionDays,
+      retentionDays: MONITOR_RETENTION_DAYS,
       summary,
       buckets: buildMonitorBuckets(rows, start, end),
       errors: [...errorCounts.entries()]
@@ -659,7 +655,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           description: body.description?.trim() || null,
           experimentSpecificationId: experimentSpecification.id,
           intervalMilliseconds: intervalMilliseconds,
-          windowDays: Math.min(body.windowDays ?? 7, runtime.monitorRetentionDays),
+          windowDays: Math.min(body.windowDays ?? 7, MONITOR_RETENTION_DAYS),
           enabled,
           nextSampleTime: enabled ? now : null,
         },
@@ -735,7 +731,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           intervalMilliseconds: intervalMilliseconds,
           ...(body.windowDays === undefined
             ? {}
-            : { windowDays: Math.min(body.windowDays, runtime.monitorRetentionDays) }),
+            : { windowDays: Math.min(body.windowDays, MONITOR_RETENTION_DAYS) }),
           enabled,
           nextSampleTime,
         },
@@ -1511,7 +1507,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   async function cleanupExpired(now = new Date()): Promise<number> {
-    const cutoff = new Date(now.getTime() - runtime.monitorRetentionDays * DAY_MILLISECONDS)
+    const cutoff = new Date(now.getTime() - MONITOR_RETENTION_DAYS * DAY_MILLISECONDS)
     const expired = await db.observation.findMany({
       where: {
         source: 'Monitor',
@@ -1598,7 +1594,6 @@ export const monitorService = defineService({
     replayService,
     observationPipelineService,
     instrumentationService,
-    runtimeConfig,
   ] as const,
   create: (ctx) => createMonitorService(
     ctx.stores.database,
@@ -1607,7 +1602,6 @@ export const monitorService = defineService({
     ctx.services.gateway,
     ctx.services.observationPipeline,
     ctx.services.instrumentation,
-    ctx.configs.runtime,
     {
       prepare: (input) => ctx.services.replay.prepare(input),
       planStatus: (planId) => ctx.services.replay.planStatus(planId),

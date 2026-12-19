@@ -32,7 +32,7 @@ helm template mimicai ./charts/mimicai --namespace mimicai >/dev/null
 | `postgresql.enabled` | `true` | 是否部署内置 PostgreSQL |
 | `postgresql.persistence.size` | `10Gi` | PostgreSQL 数据卷 |
 | `postgresql.external.databaseUrl` | 空 | 关闭内置 PostgreSQL 时使用的外部连接串 |
-| `mimicai.encryptionKey` | 空 | 可选 32 字节密钥；留空时自动生成并持久化到 Secret |
+| `mimicai.officialDatasetUrl` | 官方仓库 `index.json` | 官方测试数据索引地址；留空可关闭远端刷新 |
 | `mimicai.publicBaseUrl` | 空 | 目标网关访问 MimicAI 的公开根地址；留空时控制台按当前域名自动填充 |
 
 ## Secret
@@ -41,6 +41,5 @@ helm template mimicai ./charts/mimicai --namespace mimicai >/dev/null
 
 - `postgres-password`
 - `database-url`
-- `encryption-key`
 
-使用外部 Secret 时，设置 `secrets.existingSecret` 并提供上述键。自动生成的 Secret 与应用状态 PVC 默认带 `helm.sh/resource-policy: keep`，卸载 release 不会删除；需要彻底清空时再手动删除。
+网关 API Key 的加密密钥在首次保存凭据时生成到状态卷 `/var/lib/mimicai/encryption.key`，不通过环境变量注入。使用外部 Secret 时，设置 `secrets.existingSecret` 并提供上述键。自动生成的 Secret 与应用状态 PVC 默认带 `helm.sh/resource-policy: keep`，卸载 release 不会删除；需要彻底清空时再手动删除。

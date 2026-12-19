@@ -320,7 +320,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 - 超时、停机和落后网格不补发积压请求，直接对齐未来时间点；
 - 立即采样不移动已启用的自动网格；
 - 服务重启、重新启用或采样间隔变化时重新执行启动预检；
-- 调度器每小时清理超过 `MIMICAI_MONITOR_RETENTION_DAYS` 的样本和分析结果。
+- 调度器每小时清理超过 90 天的样本和分析结果。
 
 目标解析失败与已发出的失败请求语义不同：
 
@@ -396,7 +396,7 @@ data/
 
 数据来源：
 
-1. **内置**：读取镜像内 `MIMICAI_DATA_DIR`；
+1. **内置**：读取镜像内置的 `data/` 目录；
 2. **官方**：刷新 `MIMICAI_OFFICIAL_DATASET_URL` 并校验 SHA-256 与元数据；
 3. **上传**：导入到数据库并创建不可变 `DatasetRevision`。
 
@@ -474,8 +474,8 @@ pnpm run data:check
 ## 10. 安全与访问边界
 
 - 网关 API Key 使用 AES-256-GCM 加密保存；
-- 未配置 `MIMICAI_ENCRYPTION_KEY` 时，在 `MIMICAI_STATE_DIR/encryption.key` 生成权限受限的随机密钥；
-- 多实例部署必须显式共享同一 32 字节密钥；
+- 首次保存网关凭据时在状态卷生成权限受限的随机密钥；本地开发使用 `.mimicai/encryption.key`，生产镜像使用 `/var/lib/mimicai/encryption.key`；
+- 当前只支持单实例部署；启用多实例前必须先设计共享密钥与调度租约；
 - 管理 API 只返回 `apiKeySet`，不存在读取明文或密文的接口；
 - 只有执行期连接解析会解密 API Key，密钥不进入快照、报告、日志或导出；
 - 删除网关前检查任务与监控引用，并由数据库 `Restrict` 约束兜底；

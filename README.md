@@ -100,7 +100,7 @@ docker compose pull mimicai
 docker compose up -d --no-build
 ```
 
-`RUN_MIGRATIONS=true` 时，新容器启动会自动执行 Prisma migration。
+新容器启动时会自动执行 Prisma migration。
 
 ```bash
 docker compose down
@@ -131,7 +131,7 @@ Chart 默认行为：
 
 - MimicAI 固定单实例，避免实时监控调度器重复执行；
 - PostgreSQL 与应用状态目录均使用持久卷；
-- 数据库密码和网关凭据加密密钥在首次安装时自动生成，升级时复用；
+- 数据库密码在首次安装时自动生成，升级时复用；网关凭据加密密钥在首次运行时写入状态卷；
 - PVC 与自动生成的 Secret 带有保留策略，`helm uninstall` 不会删除数据；
 - 不使用内置 PostgreSQL 时，可关闭 `postgresql.enabled` 并配置 `postgresql.external.databaseUrl`。
 
@@ -160,24 +160,18 @@ Chart 默认行为：
 | `POSTGRES_IMAGE` | `postgres:17-alpine` | PostgreSQL 镜像 |
 | `NODE_IMAGE` | `node:22-alpine` | 镜像构建基础镜像 |
 | `NPM_REGISTRY` | `https://registry.npmjs.org` | 构建时 npm registry |
-| `RUN_MIGRATIONS` | `true` | 启动时是否执行 Prisma migration |
 
 ### MimicAI 运行时
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DATABASE_URL` | Compose 注入 | PostgreSQL 连接串 |
-| `LOG_LEVEL` | `info` | Fastify 日志级别 |
-| `MIMICAI_MONITOR_RETENTION_DAYS` | `90` | 实时监控样本保留天数与可查窗口上限 |
-| `MIMICAI_DATA_DIR` | 镜像内 `/app/data` | 内置数据仓库目录 |
+| `DATABASE_URL` | Compose / Helm 注入 | PostgreSQL 连接串；仅在连接外部数据库时手动配置 |
 | `MIMICAI_OFFICIAL_DATASET_URL` | 本仓库 `data/index.json` | 官方数据索引地址；留空可关闭远端刷新 |
 | `MIMICAI_PUBLIC_BASE_URL` | 空 | 目标网关访问 MimicAI 的公开根地址；留空时控制台按当前域名自动填充 |
-| `MIMICAI_STATE_DIR` | 本地 `.mimicai`，镜像内 `/var/lib/mimicai` | 自动生成加密密钥的持久化目录 |
-| `MIMICAI_ENCRYPTION_KEY` | 空 | 可选 32 字节密钥，支持 64 位十六进制或 base64url |
 
 ### 网关凭据与访问边界
 
-网关 API Key 使用 AES-256-GCM 加密后保存。管理接口只返回 `apiKeySet`，不会返回明文、密文或可逆内容。未设置 `MIMICAI_ENCRYPTION_KEY` 时，服务会在 `MIMICAI_STATE_DIR/encryption.key` 生成仅服务用户可读的密钥文件。
+网关 API Key 使用 AES-256-GCM 加密后保存。管理接口只返回 `apiKeySet`，不会返回明文、密文或可逆内容。服务首次保存凭据时会在状态卷生成仅服务用户可读的 `/var/lib/mimicai/encryption.key`；本地开发使用 `.mimicai/encryption.key`。
 
 MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向受信网络中的单实例部署。控制台、管理 API 与模拟上游通过同一入口提供访问；需要用网络隔离限制访问时，应由部署边界的外层反向代理或网关控制访问。
 
@@ -263,7 +257,7 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 
 Turbo 模式从起始并发开始逐级翻倍，最大并发 `200`，且不超过每级请求数。每级以吞吐速度 P50 为主判据，缺少吞吐速度时回退到请求吞吐；出现请求失败、连续两级指标下降或达到并发上限时停止。每个 Turbo 批次都有独立批前双探测。
 
-实时监控详情支持当天、7 天、30 天和 90 天窗口，可查询上限受 `MIMICAI_MONITOR_RETENTION_DAYS` 限制。最近样本区只展示最近 20 条正式样本，避免把长期历史一次性铺开。
+实时监控详情支持当天、7 天、30 天和 90 天窗口，样本固定保留 90 天。最近样本区只展示最近 20 条正式样本，避免把长期历史一次性铺开。
 
 目标网关可用性只统计模拟环境健康且请求已经发出的样本。MimicAI 临时不可用、热重启、测量无效、未发出、中断或无法判定的请求会保留证据并标记为「已排除」，不会计入目标网关成功率；每个样本的具体归属可在请求证据中查看。
 

@@ -4,8 +4,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 /**
  * 解析随仓库或镜像发布的数据目录。
  *
- * `MIMICAI_DATA_DIR` 可以是绝对路径，也可以在开发、测试和构建产物中写相对路径。
- * 相对路径会从当前工作目录逐级向上查找带 `index.json` 的目录。
+ * 固定数据目录为 `data`；从当前工作目录逐级向上查找带 `index.json` 的目录，
+ * 以同时兼容本地开发、测试与容器生产布局。
  */
 export async function resolveDataDirectory(configured: string): Promise<string> {
   if (isAbsolute(configured)) return configured

@@ -7,7 +7,6 @@ import { requestDigest } from '@helpers/request-identity'
 import type { ExecutionPlanCoordinator } from '@modules/execution'
 import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
-import { runtimeConfig } from '@root/configs'
 import {
   applyMimicaiRequestControl,
   buildProtocolHeaders,
@@ -73,11 +72,6 @@ export interface GatewayEndpointIdentity {
   readonly gatewayName: string
   readonly protocol: string
   readonly baseUrl: string
-}
-
-interface GatewayServiceRuntime {
-  readonly encryptionKey: string | null
-  readonly stateDir: string
 }
 
 type UpdateGatewayInput = UpdateGatewayBody & { readonly gatewayId: string }
@@ -190,8 +184,8 @@ function toView(row: GatewayRow): GatewayView {
   }
 }
 
-export function createGatewayService(db: Database, runtime: GatewayServiceRuntime, planCoordinator: ExecutionPlanCoordinator) {
-  const secrets = createSecretBox(runtime.encryptionKey, runtime.stateDir)
+export function createGatewayService(db: Database, planCoordinator: ExecutionPlanCoordinator) {
+  const secrets = createSecretBox()
 
   async function ensureNameAvailable(name: string, exceptId?: string): Promise<void> {
     const duplicate = await db.gateway.findFirst({
@@ -672,10 +666,9 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
 
 export const gatewayService = defineService({
   name: 'gateway',
-  uses: [databaseStore, runtimeConfig, replayService] as const,
+  uses: [databaseStore, replayService] as const,
   create: (ctx) => createGatewayService(
     ctx.stores.database,
-    ctx.configs.runtime,
     {
       prepare: (input) => ctx.services.replay.prepare(input),
       planStatus: (planId) => ctx.services.replay.planStatus(planId),

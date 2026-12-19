@@ -9,7 +9,6 @@ import { summarizeDatasetLoadShape } from '@helpers/load-shape'
 import { formatSseEvents } from '@helpers/sse'
 import { parseImportEntries } from '@modules/dataset-revision/schema'
 import type { Prisma } from '@prisma/generated/client'
-import type { RuntimeEnv } from '@root/configs/runtime'
 import { requireProtocolAdapter } from '@root/protocols'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
@@ -23,11 +22,11 @@ export const BUILTIN_SELF_TEST_DATASET_NAME = 'openai-chat-completions-agent-cac
  * 使用真实 Agent 会话数据，避免把请求与响应内容复制进服务源码，同时给内置任务提供
  * 足够长的响应生成阶段。
  */
-export const builtInDatasetRevisionsSeed = defineStoreSeed<Database, RuntimeEnv>({
+export const builtInDatasetRevisionsSeed = defineStoreSeed<Database>({
   name: 'builtin-dataset-revisions',
   environments: ALL_SEED_ENVIRONMENTS,
-  async load(db, ctx) {
-    const dataDir = await resolveDataDirectory(ctx.env.MIMICAI_DATA_DIR?.trim() || 'data')
+  async load(db) {
+    const dataDir = await resolveDataDirectory('data')
     const indexText = await readFile(join(dataDir, 'index.json'), 'utf8')
     const index = JSON.parse(indexText) as {
       datasets?: Array<{

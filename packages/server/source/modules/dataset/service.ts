@@ -192,13 +192,13 @@ async function fetchJson(url: URL): Promise<unknown> {
   return JSON.parse(buffer.toString('utf8')) as unknown
 }
 
-export function createDatasetService(dataDir: string, officialDatasetUrl: string | null, revisions: DatasetRevisionService) {
+export function createDatasetService(revisions: DatasetRevisionService, officialDatasetUrl: string | null) {
   let resolvedDir: Promise<string> | null = null
   let remote: RemoteState = { entries: [], fetchedTime: null, error: null }
   let refreshInFlight: Promise<RemoteState> | null = null
 
   function directory(): Promise<string> {
-    if (resolvedDir === null) resolvedDir = resolveDataDirectory(dataDir)
+    if (resolvedDir === null) resolvedDir = resolveDataDirectory('data')
     return resolvedDir
   }
 
@@ -489,8 +489,7 @@ export const datasetService = defineService({
   name: 'dataset',
   uses: [runtimeConfig, datasetRevisionService] as const,
   create: (ctx) => createDatasetService(
-    ctx.configs.runtime.dataDir,
-    ctx.configs.runtime.officialDatasetUrl,
     ctx.services.datasetRevision,
+    ctx.configs.runtime.officialDatasetUrl,
   ),
 })

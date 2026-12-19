@@ -79,7 +79,6 @@ jobs:
       ENV: test
       DATABASE_URL: postgresql://postgres:password@127.0.0.1:5432/mimicai?schema=mimicai_test
       LOG_LEVEL: error
-      MIMICAI_DATA_DIR: data
 
     steps:
       - name: Checkout repository

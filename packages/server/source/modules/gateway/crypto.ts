@@ -18,8 +18,8 @@ function decodeKey(value: string): Buffer {
   if (key.byteLength !== 32) {
     throw new SystemError(
       'CONFIGURATION_ERROR',
-      { configKey: 'MIMICAI_ENCRYPTION_KEY', reason: '密钥长度不是 32 字节' },
-      'MIMICAI_ENCRYPTION_KEY 必须是 32 字节密钥（64 位十六进制或 base64url）',
+      { configKey: 'encryption.key', reason: '密钥长度不是 32 字节' },
+      '网关凭据加密密钥必须是 32 字节（64 位十六进制或 base64url）',
     )
   }
   return key
@@ -48,12 +48,16 @@ async function loadOrCreateKey(stateDir: string): Promise<Buffer> {
   }
 }
 
-export function createSecretBox(configuredKey: string | null, stateDir: string) {
+export const STATE_DIRECTORY = process.env.NODE_ENV === 'production'
+  ? '/var/lib/mimicai'
+  : '.mimicai'
+
+export function createSecretBox(stateDir = STATE_DIRECTORY) {
   let keyPromise: Promise<Buffer> | null = null
 
   function key(): Promise<Buffer> {
     if (keyPromise === null) {
-      keyPromise = configuredKey === null ? loadOrCreateKey(stateDir) : Promise.resolve(decodeKey(configuredKey))
+      keyPromise = loadOrCreateKey(stateDir)
     }
     return keyPromise
   }

@@ -42,10 +42,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production \
     ENV=production \
-    API_PORT=8451 \
-    MIMICAI_DATA_DIR=/app/data \
-    MIMICAI_STATE_DIR=/var/lib/mimicai \
-    RUN_MIGRATIONS=true
+    API_PORT=8451
 
 COPY --from=build --chown=nodejs:nodejs /prod/server/node_modules ./packages/server/node_modules
 COPY --from=build --chown=nodejs:nodejs /app/packages/server/package.json ./packages/server/package.json
