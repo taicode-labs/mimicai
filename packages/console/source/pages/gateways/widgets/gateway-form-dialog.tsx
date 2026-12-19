@@ -1078,8 +1078,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           </button>
 
           {advancedOpen ? (
-            <div className="grid gap-4 pt-1 md:grid-cols-2">
-              <div className="grid gap-1.5">
+            <div className="grid items-start gap-4 pt-1 md:grid-cols-2">
+              <div className="grid content-start gap-1.5">
                 <Label htmlFor="gateway-default-model">默认测试模型</Label>
                 <InputGroup>
                   <InputGroupInput
@@ -1103,7 +1103,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 </InputGroup>
                 <FieldFeedback check={modelCheck} />
               </div>
-              <div className="grid gap-1.5">
+              <div className="grid content-start gap-1.5">
                 <Label htmlFor="gateway-description">网关说明</Label>
                 <InputGroup>
                   <InputGroupTextarea
