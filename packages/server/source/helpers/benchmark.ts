@@ -11,6 +11,7 @@ export type RunRequestPhase = (typeof RUN_REQUEST_PHASES)[number]
 export interface RunRequestMetricRow {
   readonly id: string
   readonly phase: RunRequestPhase
+  readonly targetGateway: boolean
   readonly protocol: string | null
   readonly streaming: boolean
   readonly succeeded: boolean
@@ -68,6 +69,13 @@ export interface TurboSummaryMetrics {
   stages: TurboStageMetrics[]
 }
 
+export interface RunAvailabilityMetrics {
+  total: number
+  success: number
+  failed: number
+  successRate: number | null
+}
+
 export interface RunSummaryMetrics {
   total: number
   success: number
@@ -91,6 +99,7 @@ export interface RunSummaryMetrics {
   generationSpeedP50: number | null
   throughputSpeedAverage: number | null
   throughputSpeedP50: number | null
+  availability: RunAvailabilityMetrics
   attribution: AttributionSummary
   turbo: TurboSummaryMetrics | null
 }
@@ -234,6 +243,8 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
 export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expected: SummarizeRunRequestsExpectations): RunSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'formal')
   const successful = formal.filter((row) => row.succeeded)
+  const targetGateway = rows.filter((row) => row.targetGateway)
+  const availabilitySuccess = targetGateway.filter((row) => row.succeeded).length
   const latencies = numericValues(successful, (row) => row.latencyMilliseconds)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
@@ -274,6 +285,14 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     generationSpeedP50: percentile(generationSpeeds, 0.5),
     throughputSpeedAverage: average(throughputSpeeds),
     throughputSpeedP50: percentile(throughputSpeeds, 0.5),
+    availability: {
+      total: targetGateway.length,
+      success: availabilitySuccess,
+      failed: targetGateway.length - availabilitySuccess,
+      successRate: targetGateway.length === 0
+        ? null
+        : availabilitySuccess / targetGateway.length,
+    },
     attribution: expected.attribution,
     turbo: summarizeTurboStages(rows, {
       enabled: expected.turbo,

@@ -13,7 +13,10 @@ import type {
   RatioDistribution,
 } from '@modules/measurement'
 import { AttributionConclusionSchema } from '@modules/measurement'
-import type { ObservationDetailsRow } from '@modules/observation'
+import type {
+  ObservationDetailsRow,
+  ObservationFactRow,
+} from '@modules/observation'
 import {
   loadRunObservationFacts,
   observationApiDetails,
@@ -56,6 +59,24 @@ export type ReportService = ReturnType<typeof createReportService>
 
 const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
+const AVAILABILITY_BUCKET_LIMIT = 32
+const AVAILABILITY_BUCKET_WIDTHS_MILLISECONDS = [
+  1,
+  10,
+  100,
+  1_000,
+  5_000,
+  15_000,
+  30_000,
+  60_000,
+  300_000,
+  900_000,
+  1_800_000,
+  3_600_000,
+  21_600_000,
+  86_400_000,
+  604_800_000,
+] as const
 const PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
   probe: 0,
   formal: 1,
@@ -69,6 +90,68 @@ interface PhaseCounts {
   requestCount: number
   formalRequestCount: number
   probeRequestCount: number
+}
+
+function isTargetGatewayObservation(
+  row: Pick<ObservationFactRow, 'phase' | 'probeEndpoint'>,
+): boolean {
+  return row.phase === 'Formal'
+    || (row.phase === 'Probe' && row.probeEndpoint === 'TargetGateway')
+}
+
+function availabilityBucketWidth(spanMilliseconds: number): number {
+  const matching = AVAILABILITY_BUCKET_WIDTHS_MILLISECONDS.find((width) => (
+    Math.floor(spanMilliseconds / width) + 1 <= AVAILABILITY_BUCKET_LIMIT
+  ))
+  return matching ?? Math.ceil(spanMilliseconds / AVAILABILITY_BUCKET_LIMIT)
+}
+
+function availabilityBucketsOf(
+  rows: readonly ObservationFactRow[],
+): TestRunDetail['availabilityBuckets'] {
+  const targetRows = rows.filter(isTargetGatewayObservation)
+  if (targetRows.length === 0) return []
+
+  let firstTimeMilliseconds = Number.POSITIVE_INFINITY
+  let lastTimeMilliseconds = Number.NEGATIVE_INFINITY
+  for (const row of targetRows) {
+    firstTimeMilliseconds = Math.min(
+      firstTimeMilliseconds,
+      row.startedTime.getTime(),
+    )
+    lastTimeMilliseconds = Math.max(
+      lastTimeMilliseconds,
+      row.startedTime.getTime(),
+      row.finishedTime.getTime(),
+    )
+  }
+  const width = availabilityBucketWidth(
+    Math.max(0, lastTimeMilliseconds - firstTimeMilliseconds),
+  )
+  const bucketRows = new Map<number, ObservationFactRow[]>()
+  for (const row of targetRows) {
+    const index = Math.floor(
+      (row.startedTime.getTime() - firstTimeMilliseconds) / width,
+    )
+    const list = bucketRows.get(index) ?? []
+    list.push(row)
+    bucketRows.set(index, list)
+  }
+
+  const bucketCount = Math.floor(
+    (lastTimeMilliseconds - firstTimeMilliseconds) / width,
+  ) + 1
+  return Array.from({ length: bucketCount }, (_, index) => {
+    const rowsInBucket = bucketRows.get(index) ?? []
+    const success = rowsInBucket.filter((row) => row.succeeded).length
+    return {
+      startTime: new Date(firstTimeMilliseconds + index * width).toISOString(),
+      total: rowsInBucket.length,
+      success,
+      failed: rowsInBucket.length - success,
+      successRate: rowsInBucket.length === 0 ? null : success / rowsInBucket.length,
+    }
+  })
 }
 
 const runViewInclude = {
@@ -548,6 +631,12 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     markdownRow('请求总数', run.requestCount),
     markdownRow('空任务探测（含启动预检）', run.probeRequestCount),
     markdownRow('正式请求', run.formalRequestCount),
+    markdownRow(
+      '目标网关可用性',
+      summary.availability.total === 0
+        ? '-'
+        : `${percentMetric(summary.availability.successRate)}（${summary.availability.success} 成功 / ${summary.availability.failed} 失败 / ${summary.availability.total} 目标网关请求）`,
+    ),
     '',
     '## 任务配置',
     '',
@@ -1207,6 +1296,7 @@ export function createReportService(db: Database) {
         counts,
       ),
       requests: previewRows,
+      availabilityBuckets: availabilityBucketsOf(facts),
     }
   }
 

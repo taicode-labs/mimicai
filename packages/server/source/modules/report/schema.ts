@@ -104,6 +104,17 @@ export const TurboSummarySchema = z.object({
   stages: z.array(TurboStageSchema),
 })
 
+export const RunAvailabilitySchema = z.object({
+  total: z.number().int(),
+  success: z.number().int(),
+  failed: z.number().int(),
+  successRate: z.number().nullable(),
+})
+
+export const RunAvailabilityBucketSchema = RunAvailabilitySchema.extend({
+  startTime: z.iso.datetime(),
+})
+
 export const RunSummarySchema = z.object({
   total: z.number().int(),
   success: z.number().int(),
@@ -127,6 +138,7 @@ export const RunSummarySchema = z.object({
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAverage: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
+  availability: RunAvailabilitySchema,
   attribution: AttributionSummarySchema,
   turbo: TurboSummarySchema.nullable(),
 })
@@ -155,6 +167,7 @@ export type TestRunBase = z.infer<typeof TestRunBaseSchema>
 
 export const TestRunDetailSchema = TestRunBaseSchema.extend({
   requests: z.array(TestRunRequestViewSchema),
+  availabilityBuckets: z.array(RunAvailabilityBucketSchema),
 })
 
 export type TestRunDetail = z.infer<typeof TestRunDetailSchema>

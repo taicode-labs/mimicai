@@ -26,6 +26,12 @@ interface ReportResponse {
       totalUnits: number
       generationSpeedAverage: number | null
       throughputSpeedAverage: number | null
+      availability: {
+        total: number
+        success: number
+        failed: number
+        successRate: number | null
+      }
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         validityReasons: Array<{ code: string }>
@@ -135,6 +141,13 @@ interface ReportResponse {
         }>
       }
     }
+    availabilityBuckets: Array<{
+      startTime: string
+      total: number
+      success: number
+      failed: number
+      successRate: number | null
+    }>
     requests: Array<{
       phase: string
       sequence: number
@@ -474,6 +487,12 @@ describe('realtime report and export', () => {
       total: 4,
       success: 3,
       failed: 1,
+      availability: {
+        total: 8,
+        success: 7,
+        failed: 1,
+        successRate: 7 / 8,
+      },
       latencyP50Milliseconds: 90,
       totalDurationP50Milliseconds: 1_025,
       inputUnits: 30,
@@ -482,6 +501,15 @@ describe('realtime report and export', () => {
       generationSpeedAverage: 115,
       throughputSpeedAverage: 120,
     })
+    expect(report.availabilityBuckets.length).toBeGreaterThan(1)
+    expect(report.availabilityBuckets.reduce(
+      (total, bucket) => total + bucket.total,
+      0,
+    )).toBe(8)
+    expect(report.availabilityBuckets.reduce(
+      (total, bucket) => total + bucket.success,
+      0,
+    )).toBe(7)
     expect(report.summary.attribution.units).toHaveLength(1)
     expect(report.summary.attribution.units[0]?.instrumentHealth).toMatchObject({
       policyVersion: 'mimicai-instrument-health-v2',
@@ -1087,6 +1115,9 @@ describe('realtime report and export', () => {
     expect(markdownData.content).not.toContain('max(0')
     expect(markdownData.content).toContain('空任务探测（含启动预检） | 8')
     expect(markdownData.content).toContain('正式请求 | 4')
+    expect(markdownData.content).toContain(
+      '目标网关可用性 | 87.50%（7 成功 / 1 失败 / 8 目标网关请求）',
+    )
     expect(markdownData.content).toContain('### 首内容延迟')
     expect(markdownData.content).not.toContain('TTFT')
     expect(markdownData.content).toContain('Token/s')

@@ -40,6 +40,7 @@ export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase):
   return {
     id: row.id,
     phase,
+    targetGateway: phase === 'formal' || row.probeEndpoint === 'TargetGateway',
     protocol: row.protocol,
     streaming: row.streaming,
     succeeded: row.succeeded,

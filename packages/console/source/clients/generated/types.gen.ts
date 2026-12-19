@@ -3643,6 +3643,12 @@ export type GetTestRunResponses = {
                 generationSpeedP50: number | null;
                 throughputSpeedAverage: number | null;
                 throughputSpeedP50: number | null;
+                availability: {
+                    total: number;
+                    success: number;
+                    failed: number;
+                    successRate: number | null;
+                };
                 attribution: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{
@@ -4028,6 +4034,13 @@ export type GetTestRunResponses = {
                 details: {
                     [key: string]: unknown;
                 } | null;
+            }>;
+            availabilityBuckets: Array<{
+                total: number;
+                success: number;
+                failed: number;
+                successRate: number | null;
+                startTime: string;
             }>;
         };
     };

@@ -14,6 +14,7 @@ function metricRow(
 ): RunRequestMetricRow {
   return {
     protocol: 'openai-chat-completions',
+    targetGateway: true,
     streaming: true,
     succeeded: true,
     latencyMilliseconds: 20,
@@ -30,6 +31,48 @@ function metricRow(
 }
 
 describe('Turbo stage benchmark semantics', () => {
+  it('derives availability from every target-gateway request only', () => {
+    const attribution = summarizeObservationAnalysis(analyzeObservations([]))
+    const summary = summarizeRunRequests(
+      [
+        metricRow({
+          id: 'formal-success',
+          phase: 'formal',
+          targetGateway: true,
+        }),
+        metricRow({
+          id: 'formal-failure',
+          phase: 'formal',
+          targetGateway: true,
+          succeeded: false,
+        }),
+        metricRow({
+          id: 'gateway-probe-success',
+          phase: 'probe',
+          targetGateway: true,
+        }),
+        metricRow({
+          id: 'mimicai-probe-failure',
+          phase: 'probe',
+          targetGateway: false,
+          succeeded: false,
+        }),
+      ],
+      {
+        turbo: false,
+        turboRequestsPerStage: 1,
+        attribution,
+      },
+    )
+
+    expect(summary.availability).toEqual({
+      total: 3,
+      success: 2,
+      failed: 1,
+      successRate: 2 / 3,
+    })
+  })
+
   it('uses median throughput as the primary stage score', () => {
     const assessment = assessTurboStage([
       {
