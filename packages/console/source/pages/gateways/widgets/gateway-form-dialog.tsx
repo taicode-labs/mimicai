@@ -697,7 +697,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   validate: (value) => value.trim() !== '' || '默认模型不能为空',
                 })}
               />
-              <p className="text-ui-xs text-muted-foreground">新建测试任务和实时监控时会自动带入，仍可按任务覆盖。</p>
+              <p className="text-ui-xs text-muted-foreground">新建测试任务和实时监控时会自动使用此模型。</p>
               <FieldError errors={[errors.defaultModel]} />
             </Field>
           </div>
