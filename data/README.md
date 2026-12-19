@@ -14,7 +14,7 @@ data/
 
 ## 约束
 
-- `index.json` 的 `schemaVersion` 固定为 `1`，顶层 `version` 和每个数据集的 `version` 使用 SemVer。
+- `index.json` 的 `schemaVersion` 固定为 `1`，顶层 `version` 使用索引修订日期 `YYYY.MM.DD`，每个数据集条目的 `version` 使用 SemVer。
 - 协议只支持代码扩展：必须先实现并登记 `ProtocolAdapter`，不能通过 `index.json` 或上传配置新增协议。
 - 协议 ID 只能包含小写字母、数字和连字符，并且必须已在代码注册表中登记；`index.json` 不允许包含顶层 `protocols` 字段。
 - 目录名、`dataset.name` 和 `dataset.protocol` 必须与索引一致。

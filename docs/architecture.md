@@ -55,7 +55,8 @@ packages/server/source/
     dataset/          官方数据索引、内置安装、刷新与上传
     dataset-revision/ 不可变数据版本、条目与响应事实
     timing-preset/    延迟、生成速度和抖动预设
-    replay/           请求匹配、数据集回放、合成响应与空任务响应
+    protocol/         代码协议注册表与协议元信息
+    replay/           计划认领、请求匹配、数据集回放与协议默认响应
     execution/        ExecutionTarget、HTTP 执行、探测和原始指标采集
     measurement/      单调时钟、样本统计、置信区间与损耗测算
     simulation/       不可变 SimulationPlan、校验与一次性计划注册表
@@ -68,7 +69,7 @@ packages/server/source/
     report/           报告查询、请求证据、Markdown 与 CSV 导出
   protocols/          ProtocolAdapter、内置协议与 BUILTIN_ADAPTERS
   helpers/            匹配、SSE、usage、统计和目录纯函数
-  plugins/            管理鉴权与数据面协议路由
+  plugins/            管理鉴权、数据面协议路由与种子同步
   stores/             Prisma 客户端、种子与数据库访问边界
 ```
 
@@ -189,7 +190,7 @@ MimicAI 自测探测由执行器直连 MimicAI 同协议路径，用于测量 Mi
   Available / (Available + GatewayFailed)
 ```
 
-原始目标网关请求总数、有效评估数、成功数、失败数和各类已排除数分别保存。没有有效评估样本的时间桶保持无数据样式，不因为存在被排除请求而显示 0% 或 100% 的网关结论。
+原始目标网关请求总数、有效评估数、成功数、失败数和各类已排除数分别保存。没有有效评估样本的等量分段或实时监控时间桶保持无数据样式，不因为存在被排除请求而显示 0% 或 100% 的网关结论。
 
 ### 4.4 损耗公式
 
@@ -389,7 +390,7 @@ data/
           dataset.json
 ```
 
-当前索引版本为 `2026.12.15`，`schemaVersion` 为 `1`，共 32 个数据集：4 个基础样例，以及 4 种协议各自的 7 个负载场景。
+当前索引版本为 `2026.12.19`，`schemaVersion` 为 `1`，共 32 个数据集：4 种协议各 1 个基础样例，以及各 7 个标准负载场景。
 
 数据来源：
 
@@ -466,7 +467,7 @@ pnpm run data:check
 5. **协议差异 JSON 化**：只有需要外键、唯一约束、索引或稳定查询的字段作为强类型列。
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
-8. **干净基线**：当前数据库只有一个由 Prisma 生成的初始化 migration。首次正式发布后，结构演进只追加新 migration，不保留旧字段或兼容层。
+8. **干净基线**：数据库迁移按时间顺序追加，不重写已发布的 migration；结构演进不保留旧字段、静默别名或兼容层。
 
 ## 10. 安全与访问边界
 
@@ -541,7 +542,7 @@ pnpm run data:check
 
 ```text
 Dockerfile             多阶段统一镜像，只暴露 Nginx 8080
-docker/entrypoint.sh   等待 PostgreSQL、可选 migration、启动角色
+docker/api-entrypoint.sh 等待 PostgreSQL、可选 migration、启动 API 与 Nginx
 docker/nginx.conf      单入口分流
 docker/supervisord.conf 同时管理 API 与 Nginx
 docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查

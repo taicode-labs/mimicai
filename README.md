@@ -169,8 +169,6 @@ Chart 默认行为：
 | `DATABASE_URL` | Compose 注入 | PostgreSQL 连接串 |
 | `LOG_LEVEL` | `info` | Fastify 日志级别 |
 | `MIMICAI_ADMIN_TOKEN` | 空 | 管理 API 可选 Bearer token；留空表示不校验 |
-| `MIMICAI_DEFAULT_LATENCY_MILLISECONDS` | `150` | 未指定时延预设时的默认延迟 |
-| `MIMICAI_DEFAULT_GENERATION_SPEED` | `40` | 未指定时延预设时的默认生成速度 |
 | `MIMICAI_ON_MISS` | `error` | 数据集未命中时返回 `404` 或最近条目 `nearest` |
 | `MIMICAI_MATCH_THRESHOLD` | `0.35` | 数据集内容匹配最低相似度 |
 | `MIMICAI_MONITOR_RETENTION_DAYS` | `90` | 实时监控样本保留天数与可查窗口上限 |
