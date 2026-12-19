@@ -278,12 +278,12 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'dataset',
       header: '数据集',
-      minWidth: 280,
+      minWidth: 230,
       sortValue: (row) => row.title,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
-          <div className="flex min-w-0 max-w-[330px] flex-col items-start gap-0.5" title={row.title}>
+          <div className="flex min-w-0 max-w-[250px] flex-col items-start gap-0.5" title={row.title}>
             <DatasetReference
               name={row.name}
               label={row.title}
@@ -304,7 +304,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'protocol',
       header: '协议',
       minWidth: 168,
-      sortValue: (row) => row.protocol,
+      sortValue: (row) => protocolById.get(row.protocol)?.title ?? row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
         return (
@@ -329,22 +329,33 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'loadShape',
       header: '负载特征',
-      minWidth: 250,
-      sortValue: (row) => row.loadShape?.entryCount ?? 0,
+      minWidth: 190,
       cell: (row) => {
         const shape = row.loadShape
         const protocol = protocolById.get(row.protocol)
+        const requestBytes = shape === null ? MISSING_VALUE : bytesRangeLabel(shape.requestBytes)
+        const responseBytes = shape === null ? MISSING_VALUE : bytesRangeLabel(shape.responseBytes)
+        const payloadTitle = `${requestBytes} → ${responseBytes}`
         return (
-          <div className="flex min-w-0 max-w-[300px] flex-col gap-0.5 whitespace-nowrap">
-            <span className="inline-flex items-center gap-1.5 font-mono text-ui-xs tabular-nums">
-              <span>{shape === null ? MISSING_VALUE : bytesRangeLabel(shape.requestBytes)}</span>
+          <div className="flex min-w-0 max-w-[210px] flex-col gap-0.5 whitespace-nowrap">
+            <span
+              className="inline-flex items-center gap-1.5 font-mono text-ui-xs tabular-nums"
+              title={payloadTitle}
+            >
+              <span>{requestBytes}</span>
               <ArrowRightIcon className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span>{shape === null ? MISSING_VALUE : bytesRangeLabel(shape.responseBytes)}</span>
+              <span>{responseBytes}</span>
             </span>
-            <span className="truncate text-ui-2xs text-muted-foreground">
+            <span
+              className="truncate text-ui-2xs text-muted-foreground"
+              title={loadShapeSummary(row, protocol)}
+            >
               {loadShapeSummary(row, protocol)}
             </span>
-            <span className="truncate text-ui-2xs text-muted-foreground">
+            <span
+              className="truncate text-ui-2xs text-muted-foreground"
+              title={responseModeSummary(row)}
+            >
               {responseModeSummary(row)}
             </span>
           </div>
@@ -378,7 +389,7 @@ export function DatasetTable(props: DatasetTableProps) {
     {
       key: 'source',
       header: '来源与版本',
-      minWidth: 108,
+      minWidth: 96,
       sortValue: (row) => `${row.source}:${datasetVersionLabel(row)}`,
       cell: (row) => (
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -482,7 +493,7 @@ export function DatasetTable(props: DatasetTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 110,
+      minWidth: 100,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -498,7 +509,7 @@ export function DatasetTable(props: DatasetTableProps) {
 
   return (
     <DataTable
-      storageKey="datasets-v4"
+      storageKey="datasets-v5"
       filterMode="external"
       columns={columns}
       rows={datasets}
