@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   ActivityIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   RadioTowerIcon,
   TimerIcon,
   ZapIcon,
@@ -9,6 +11,9 @@ import {
   Bar,
   BarChart,
   Cell,
+  Line,
+  LineChart,
+  ReferenceArea,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -19,6 +24,7 @@ import {
 } from '@taicode/common-web/components'
 import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import {
+  Button,
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
@@ -65,6 +71,7 @@ interface SparkProps {
   readonly points: readonly OverviewTrendBucket[]
   readonly height: number
   readonly showThresholds?: boolean
+  readonly showZones?: boolean
   readonly className?: string
 }
 
@@ -192,8 +199,8 @@ function ChartEmptyBlock(props: ChartEmptyBlockProps) {
   )
 }
 
-function AvailabilityChart(props: SparkProps) {
-  const data = props.points.map((point) => {
+function availabilityChartData(points: readonly OverviewTrendBucket[]) {
+  return points.map((point) => {
     const availability = {
       total: point.availabilityTotal,
       success: point.availabilitySuccess,
@@ -207,6 +214,10 @@ function AvailabilityChart(props: SparkProps) {
       level: availabilityLevelOf(availability),
     }
   })
+}
+
+function AvailabilityChart(props: SparkProps) {
+  const data = availabilityChartData(props.points)
   const hasValues = data.some((point) => point.availabilityPercent !== null)
   if (!hasValues) {
     return (
@@ -228,6 +239,28 @@ function AvailabilityChart(props: SparkProps) {
       <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
         <XAxis dataKey="startTime" hide />
         <YAxis hide domain={availabilityDomain(props.points)} />
+        {props.showZones === true ? (
+          <>
+            <ReferenceArea
+              y1={0}
+              y2={90}
+              fill="var(--danger)"
+              fillOpacity={0.06}
+            />
+            <ReferenceArea
+              y1={90}
+              y2={99}
+              fill="var(--warning)"
+              fillOpacity={0.08}
+            />
+            <ReferenceArea
+              y1={99}
+              y2={100}
+              fill="var(--success)"
+              fillOpacity={0.08}
+            />
+          </>
+        ) : null}
         {props.showThresholds === true ? (
           <>
             <ReferenceLine
@@ -366,6 +399,245 @@ function SpeedChart(props: SparkProps) {
         />
       </BarChart>
     </ChartContainer>
+  )
+}
+
+function latestAvailabilityLevel(
+  points: readonly OverviewTrendBucket[],
+): AvailabilityLevel {
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const point = points[index]
+    if (point === undefined || point.availabilityRate === null) continue
+    return availabilityLevelOf({
+      total: point.availabilityTotal,
+      success: point.availabilitySuccess,
+      failed: point.availabilityTotal - point.availabilitySuccess,
+      successRate: point.availabilityRate,
+    })
+  }
+  return 'empty'
+}
+
+function AvailabilityLineChart(props: SparkProps) {
+  const data = availabilityChartData(props.points)
+  const hasValues = data.some((point) => point.availabilityPercent !== null)
+  if (!hasValues) {
+    return (
+      <ChartEmptyBlock
+        height={props.height}
+        label={props.height <= 36 ? '暂无趋势' : '暂无可用性趋势'}
+      />
+    )
+  }
+  const stroke = AVAILABILITY_COLORS[latestAvailabilityLevel(props.points)]
+
+  return (
+    <ChartContainer
+      config={AVAILABILITY_CHART_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label="近 7 天目标网关可用性折线趋势"
+    >
+      <LineChart data={data} margin={{ top: 3, right: 3, left: 3, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={availabilityDomain(props.points)} />
+        {props.showZones === true ? (
+          <>
+            <ReferenceArea
+              y1={0}
+              y2={90}
+              fill="var(--danger)"
+              fillOpacity={0.06}
+            />
+            <ReferenceArea
+              y1={90}
+              y2={99}
+              fill="var(--warning)"
+              fillOpacity={0.08}
+            />
+            <ReferenceArea
+              y1={99}
+              y2={100}
+              fill="var(--success)"
+              fillOpacity={0.08}
+            />
+          </>
+        ) : null}
+        {props.showThresholds === true ? (
+          <>
+            <ReferenceLine
+              y={90}
+              stroke="var(--warning)"
+              strokeDasharray="2 3"
+              strokeOpacity={0.7}
+            />
+            <ReferenceLine
+              y={99}
+              stroke="var(--success)"
+              strokeDasharray="2 3"
+              strokeOpacity={0.75}
+            />
+          </>
+        ) : null}
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={12}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
+          content={chartTooltip()}
+        />
+        <Line
+          type="monotone"
+          dataKey="availabilityPercent"
+          stroke={stroke}
+          strokeWidth={1.8}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
+  )
+}
+
+function LatencyLineChart(props: SparkProps) {
+  const hasValues = props.points.some((point) => (
+    point.gatewayLatencyMilliseconds !== null
+  ))
+  if (!hasValues) {
+    return (
+      <ChartEmptyBlock
+        height={props.height}
+        label={props.height <= 36 ? '暂无趋势' : '暂无延迟趋势'}
+      />
+    )
+  }
+
+  return (
+    <ChartContainer
+      config={LATENCY_CHART_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label="近 7 天目标网关延迟损失折线趋势"
+    >
+      <LineChart data={[...props.points]} margin={{ top: 3, right: 3, left: 3, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={12}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
+          content={chartTooltip()}
+        />
+        <Line
+          type="monotone"
+          dataKey="gatewayLatencyMilliseconds"
+          stroke="var(--chart-cat-1)"
+          strokeWidth={1.8}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
+  )
+}
+
+function SpeedLineChart(props: SparkProps) {
+  const hasValues = props.points.some((point) => (
+    point.generationSpeedLossPercent !== null
+    || point.throughputSpeedLossPercent !== null
+  ))
+  if (!hasValues) {
+    return (
+      <ChartEmptyBlock
+        height={props.height}
+        label={props.height <= 36 ? '暂无趋势' : '暂无速度趋势'}
+      />
+    )
+  }
+
+  return (
+    <ChartContainer
+      config={SPEED_LOSS_CHART_CONFIG}
+      className={`aspect-auto w-full ${props.className ?? ''}`}
+      style={{ height: props.height }}
+      role="img"
+      aria-label="近 7 天目标网关速度损失折线趋势"
+    >
+      <LineChart data={[...props.points]} margin={{ top: 3, right: 3, left: 3, bottom: 2 }}>
+        <XAxis dataKey="startTime" hide />
+        <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
+        <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
+        <ChartTooltip
+          allowEscapeViewBox={{ x: true, y: true }}
+          offset={12}
+          wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
+          cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
+          content={chartTooltip()}
+        />
+        <Line
+          type="monotone"
+          dataKey="generationSpeedLossPercent"
+          stroke="var(--chart-cat-2)"
+          strokeWidth={1.8}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+        <Line
+          type="monotone"
+          dataKey="throughputSpeedLossPercent"
+          stroke="var(--chart-cat-3)"
+          strokeWidth={1.5}
+          strokeDasharray="4 3"
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
+  )
+}
+
+function AvailabilityHeatStrip(props: SharedAxisProps) {
+  const data = availabilityChartData(props.points)
+  const hasValues = data.some((point) => point.availabilityPercent !== null)
+  if (!hasValues) {
+    return <ChartEmptyBlock height={28} label="暂无可用性趋势" />
+  }
+
+  return (
+    <div
+      role="img"
+      aria-label="近 7 天目标网关可用性热力趋势"
+      className="grid h-7 items-stretch gap-px overflow-hidden rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-px"
+      style={{ gridTemplateColumns: `repeat(${Math.max(1, data.length)}, minmax(0, 1fr))` }}
+    >
+      {data.map((point) => (
+        <span
+          key={point.startTime}
+          className="min-h-0 rounded-[1px]"
+          style={{
+            backgroundColor: point.availabilityPercent === null
+              ? 'var(--cf-line)'
+              : AVAILABILITY_COLORS[point.level],
+            opacity: point.availabilityPercent === null ? 0.65 : 0.88,
+          }}
+          title={point.availabilityPercent === null
+            ? `${formatTrendTime(point.startTime)} · 无数据`
+            : `${formatTrendTime(point.startTime)} · ${point.availabilityPercent.toFixed(1)}%`}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -692,6 +964,395 @@ function FocusCard(props: PreviewCardBodyProps) {
   )
 }
 
+function StackedPrimaryCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="border-t border-(--cf-line) px-3 pb-2 pt-2">
+        <MetricReadout label="可用性" value={availabilityValue(props.monitor)} />
+        <AvailabilityChart points={points} height={50} showThresholds className="mt-1" />
+      </div>
+      <div className="border-t border-(--cf-line)">
+        <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
+          <MetricReadout label="延迟损失" value={latencyValue(props.trend)} />
+          <LatencyChart points={points} height={30} />
+        </div>
+        <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
+          <MetricReadout label="速度损失" value={speedValue(props.trend)} />
+          <SpeedChart points={points} height={30} />
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function SplitLayoutCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] border-t border-(--cf-line)">
+        <div className="min-w-0 px-3 py-2">
+          <MetricReadout label="可用性" value={availabilityValue(props.monitor)} />
+          <AvailabilityChart
+            points={points}
+            height={92}
+            showThresholds
+            className="mt-1"
+          />
+        </div>
+        <div className="min-w-0 border-l border-(--cf-line)">
+          <div className="px-3 py-2">
+            <MetricReadout label="延迟损失" value={latencyValue(props.trend)} />
+            <LatencyChart points={points} height={36} className="mt-1" />
+          </div>
+          <div className="border-t border-(--cf-line) px-3 py-2">
+            <MetricReadout label="速度损失" value={speedValue(props.trend)} />
+            <SpeedChart points={points} height={36} className="mt-1" />
+          </div>
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function LineTriptychCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-3 divide-x divide-(--cf-line) border-t border-(--cf-line)">
+        <div className="min-w-0 px-2 py-2">
+          <div className="text-ui-2xs text-muted-foreground">可用性</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {availabilityValue(props.monitor)}
+          </div>
+          <AvailabilityLineChart points={points} height={60} className="mt-1" />
+        </div>
+        <div className="min-w-0 px-2 py-2">
+          <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {latencyValue(props.trend)}
+          </div>
+          <LatencyLineChart points={points} height={60} className="mt-1" />
+        </div>
+        <div className="min-w-0 px-2 py-2">
+          <div className="text-ui-2xs text-muted-foreground">速度损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {speedValue(props.trend)}
+          </div>
+          <SpeedLineChart points={points} height={60} className="mt-1" />
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function FullWidthRibbonsCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  const rows = [
+    {
+      label: '可用性',
+      value: availabilityValue(props.monitor),
+      chart: <AvailabilityLineChart points={points} height={34} />,
+    },
+    {
+      label: '延迟损失',
+      value: latencyValue(props.trend),
+      chart: <LatencyLineChart points={points} height={34} />,
+    },
+    {
+      label: '速度损失',
+      value: speedValue(props.trend),
+      chart: <SpeedLineChart points={points} height={34} />,
+    },
+  ]
+
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="border-t border-(--cf-line)">
+        {rows.map((row, index) => (
+          <div
+            key={row.label}
+            className={index === 0
+              ? 'relative px-1 pt-1'
+              : 'relative border-t border-(--cf-line) px-1 pt-1'}
+          >
+            <div className="pointer-events-none absolute inset-x-2 top-1 z-10 flex items-center justify-between gap-2">
+              <span className="text-ui-2xs text-muted-foreground">{row.label}</span>
+              <span className="font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+                {row.value}
+              </span>
+            </div>
+            <div className="pt-4">{row.chart}</div>
+          </div>
+        ))}
+        <SharedAxis points={points} />
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function HeatBandCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="border-t border-(--cf-line) px-3 py-2">
+        <div className="flex items-center justify-between gap-3">
+          <MetricReadout label="可用性" value={availabilityValue(props.monitor)} />
+          <span className="text-[9px] text-muted-foreground">每个时间桶按阈值着色</span>
+        </div>
+        <div className="mt-1.5">
+          <AvailabilityHeatStrip points={points} />
+        </div>
+      </div>
+      <div className="grid grid-cols-2 border-t border-(--cf-line)">
+        <div className="min-w-0 px-3 py-2">
+          <MetricReadout label="延迟损失" value={latencyValue(props.trend)} />
+          <LatencyLineChart points={points} height={44} className="mt-1" />
+        </div>
+        <div className="min-w-0 border-l border-(--cf-line) px-3 py-2">
+          <MetricReadout label="速度损失" value={speedValue(props.trend)} />
+          <SpeedLineChart points={points} height={44} className="mt-1" />
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function ValueRailCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  const metrics = [
+    {
+      label: '可用性',
+      value: availabilityValue(props.monitor),
+      icon: <ActivityIcon className="size-3" aria-hidden="true" />,
+      chart: <AvailabilityLineChart points={points} height={42} />,
+    },
+    {
+      label: '延迟',
+      value: latencyValue(props.trend),
+      icon: <TimerIcon className="size-3" aria-hidden="true" />,
+      chart: <LatencyLineChart points={points} height={42} />,
+    },
+    {
+      label: '速度',
+      value: speedValue(props.trend),
+      icon: <ZapIcon className="size-3" aria-hidden="true" />,
+      chart: <SpeedLineChart points={points} height={42} />,
+    },
+  ]
+
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-[88px_minmax(0,1fr)] border-t border-(--cf-line)">
+        <div className="divide-y divide-(--cf-line)">
+          {metrics.map((metric) => (
+            <div key={metric.label} className="flex min-h-[52px] flex-col justify-center px-2.5 py-1.5">
+              <div className="flex items-center gap-1 text-ui-2xs text-muted-foreground">
+                {metric.icon}
+                <span>{metric.label}</span>
+              </div>
+              <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+                {metric.value}
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="min-w-0 divide-y divide-(--cf-line) border-l border-(--cf-line)">
+          {metrics.map((metric) => (
+            <div key={metric.label} className="flex min-h-[52px] min-w-0 items-center px-1.5">
+              <div className="w-full min-w-0">{metric.chart}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function SummaryMatrixCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-3 divide-x divide-(--cf-line) border-t border-(--cf-line)">
+        <div className="min-w-0 px-2.5 py-2">
+          <div className="text-ui-2xs text-muted-foreground">可用性</div>
+          <div className="mt-0.5 truncate font-mono text-ui-sm font-semibold text-foreground tabular-nums">
+            {availabilityValue(props.monitor)}
+          </div>
+        </div>
+        <div className="min-w-0 px-2.5 py-2">
+          <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-sm font-semibold text-foreground tabular-nums">
+            {latencyValue(props.trend)}
+          </div>
+        </div>
+        <div className="min-w-0 px-2.5 py-2">
+          <div className="text-ui-2xs text-muted-foreground">速度损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-sm font-semibold text-foreground tabular-nums">
+            {speedValue(props.trend)}
+          </div>
+        </div>
+      </div>
+      <div className="divide-y divide-(--cf-line) border-t border-(--cf-line) px-1.5 py-1">
+        <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-1 px-1 py-1">
+          <span className="text-[9px] text-muted-foreground">可用性</span>
+          <AvailabilityLineChart points={points} height={30} />
+        </div>
+        <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-1 px-1 py-1">
+          <span className="text-[9px] text-muted-foreground">延迟</span>
+          <LatencyLineChart points={points} height={30} />
+        </div>
+        <div className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-1 px-1 py-1">
+          <span className="text-[9px] text-muted-foreground">速度</span>
+          <SpeedLineChart points={points} height={30} />
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function ExpandableCard(props: PreviewCardBodyProps) {
+  const [expanded, setExpanded] = useState(false)
+  const points = props.trend.buckets
+  const metrics = [
+    {
+      label: '可用性',
+      value: availabilityValue(props.monitor),
+      small: <AvailabilityLineChart points={points} height={34} />,
+      large: <AvailabilityLineChart points={points} height={52} showThresholds />,
+    },
+    {
+      label: '延迟',
+      value: latencyValue(props.trend),
+      small: <LatencyLineChart points={points} height={34} />,
+      large: <LatencyLineChart points={points} height={52} />,
+    },
+    {
+      label: '速度',
+      value: speedValue(props.trend),
+      small: <SpeedLineChart points={points} height={34} />,
+      large: <SpeedLineChart points={points} height={52} />,
+    },
+  ]
+
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-3 divide-x divide-(--cf-line) border-t border-(--cf-line)">
+        {metrics.map((metric) => (
+          <div key={metric.label} className="min-w-0 px-2 py-2">
+            <div className="text-ui-2xs text-muted-foreground">{metric.label}</div>
+            <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+              {metric.value}
+            </div>
+            <div className="mt-1">{metric.small}</div>
+          </div>
+        ))}
+      </div>
+      {expanded ? (
+        <div className="divide-y divide-(--cf-line) border-t border-(--cf-line)">
+          {metrics.map((metric) => (
+            <div
+              key={metric.label}
+              className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5"
+            >
+              <div className="text-ui-2xs text-muted-foreground">{metric.label}</div>
+              <div className="min-w-0">{metric.large}</div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="flex justify-end border-t border-(--cf-line) px-2 py-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          {expanded ? '收起趋势' : '展开趋势'}
+          {expanded
+            ? <ChevronUpIcon aria-hidden="true" />
+            : <ChevronDownIcon aria-hidden="true" />}
+        </Button>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function ThresholdZoneCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="border-t border-(--cf-line) px-3 pb-2 pt-2">
+        <div className="flex items-center justify-between gap-3">
+          <MetricReadout label="可用性" value={availabilityValue(props.monitor)} />
+          <div className="flex items-center gap-2 text-[9px] text-muted-foreground">
+            <span><i className="mr-1 inline-block size-1.5 rounded-full bg-(--danger)" />红</span>
+            <span><i className="mr-1 inline-block size-1.5 rounded-full bg-(--warning)" />黄</span>
+            <span><i className="mr-1 inline-block size-1.5 rounded-full bg-(--success)" />绿</span>
+          </div>
+        </div>
+        <AvailabilityLineChart
+          points={points}
+          height={68}
+          showThresholds
+          showZones
+          className="mt-1"
+        />
+      </div>
+      <div className="border-t border-(--cf-line)">
+        <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
+          <MetricReadout label="延迟损失" value={latencyValue(props.trend)} />
+          <LatencyLineChart points={points} height={32} />
+        </div>
+        <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
+          <MetricReadout label="速度损失" value={speedValue(props.trend)} />
+          <SpeedLineChart points={points} height={32} />
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
+function TrendFirstCard(props: PreviewCardBodyProps) {
+  const points = props.trend.buckets
+  return (
+    <PreviewCardShell monitor={props.monitor}>
+      <div className="grid grid-cols-3 divide-x divide-(--cf-line) border-t border-(--cf-line) px-1 py-1.5">
+        <div className="min-w-0 px-1">
+          <AvailabilityLineChart points={points} height={54} />
+        </div>
+        <div className="min-w-0 px-1">
+          <LatencyLineChart points={points} height={54} />
+        </div>
+        <div className="min-w-0 px-1">
+          <SpeedLineChart points={points} height={54} />
+        </div>
+      </div>
+      <div className="grid grid-cols-3 divide-x divide-(--cf-line) border-t border-(--cf-line) bg-(--cf-surface-recessed)/30">
+        <div className="min-w-0 px-2.5 py-1.5">
+          <div className="text-ui-2xs text-muted-foreground">可用性</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {availabilityValue(props.monitor)}
+          </div>
+        </div>
+        <div className="min-w-0 px-2.5 py-1.5">
+          <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {latencyValue(props.trend)}
+          </div>
+        </div>
+        <div className="min-w-0 px-2.5 py-1.5">
+          <div className="text-ui-2xs text-muted-foreground">速度损失</div>
+          <div className="mt-0.5 truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+            {speedValue(props.trend)}
+          </div>
+        </div>
+      </div>
+    </PreviewCardShell>
+  )
+}
+
 function previewSample(source: MonitorView, id: string, name: string, pattern: readonly (number | null)[] | null): PreviewSample {
   const sourceTrend = trendFromMonitor(source)
   const points = sourceTrend.buckets.map((point, index) => {
@@ -829,7 +1490,7 @@ export function MonitorOverviewCardsPage() {
   return (
     <ManageContent
       title="监控卡片方案候选"
-      description="5 套三趋势卡片布局。红、黄、绿与无数据状态使用当前监控的真实时间桶结构作示意。"
+      description="15 套三趋势卡片布局。红、黄、绿与无数据状态使用当前监控的真实时间桶结构作示意。"
     >
       <div className="space-y-7">
         <PreviewRow
@@ -866,6 +1527,76 @@ export function MonitorOverviewCardsPage() {
           samples={samples}
         >
           {(sample) => <FocusCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="F · 主图加纵排小图"
+          description="可用性占整行，延迟与速度继续上下铺满全宽，比双列小图更容易看清波动。"
+          samples={samples}
+        >
+          {(sample) => <StackedPrimaryCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="G · 左右分屏"
+          description="左侧用大图强调可用性，右侧把延迟和速度上下叠放，形成不均衡但清晰的主次关系。"
+          samples={samples}
+        >
+          {(sample) => <SplitLayoutCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="H · 三列折线"
+          description="三个指标等宽并排并改用折线，减少柱状图带来的视觉重量。"
+          samples={samples}
+        >
+          {(sample) => <LineTriptychCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="I · 全宽时间带"
+          description="三个指标各占一条通栏时间带，标签和值直接叠在图内，最节省横向空间。"
+          samples={samples}
+        >
+          {(sample) => <FullWidthRibbonsCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="J · 阈值热力带"
+          description="可用性改用逐时间桶着色的热力带，延迟和速度使用折线，强调状态变化而非连续数值。"
+          samples={samples}
+        >
+          {(sample) => <HeatBandCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="K · 读数侧栏"
+          description="左侧固定成三行读数轨，右侧三条趋势严格对齐，像一块紧凑的监控仪表面板。"
+          samples={samples}
+        >
+          {(sample) => <ValueRailCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="L · 数值矩阵加趋势底座"
+          description="上方先给出三个醒目读数，下方用一个连续区域容纳三条趋势，适合先看结果再看波动。"
+          samples={samples}
+        >
+          {(sample) => <SummaryMatrixCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="M · 可展开卡片"
+          description="默认只显示三张迷你趋势图，按需展开详细图，兼顾概览密度与深入查看。"
+          samples={samples}
+        >
+          {(sample) => <ExpandableCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="N · 阈值分区"
+          description="可用性背景按红黄绿区间分区并叠加阈值线，直接展示每次波动跨过了哪条线。"
+          samples={samples}
+        >
+          {(sample) => <ThresholdZoneCard monitor={sample.monitor} trend={sample.trend} />}
+        </PreviewRow>
+        <PreviewRow
+          title="O · 趋势优先"
+          description="三条趋势先占主视觉，当前读数放到下方汇总条，强调变化过程而不是静态数字。"
+          samples={samples}
+        >
+          {(sample) => <TrendFirstCard monitor={sample.monitor} trend={sample.trend} />}
         </PreviewRow>
       </div>
     </ManageContent>
