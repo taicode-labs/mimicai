@@ -28,6 +28,7 @@ import {
   runTestTask,
   sampleMonitor,
   testGateway,
+  testMimicaiGateway,
   exportTestRun,
   uploadDataset,
   updateGateway,
@@ -66,6 +67,8 @@ import type {
   UpdateMonitorData,
   TestGatewayData,
   TestGatewayResponse,
+  TestMimicaiGatewayData,
+  TestMimicaiGatewayResponse,
   UpsertTimingPresetData,
 } from '@root/clients/generated'
 import type { ConsoleEnv } from '@root/env'
@@ -105,6 +108,8 @@ export type UpdateGatewayInput = Omit<UpdateGatewayData['body'], 'gatewayId'>
 export type DeleteGatewayInput = DeleteGatewayData['body']
 export type GatewayConnectionTestInput = TestGatewayData['body']
 export type GatewayConnectionTestResult = ApiData<TestGatewayResponse>
+export type GatewayMimicaiTestInput = TestMimicaiGatewayData['body']
+export type GatewayMimicaiTestResult = ApiData<TestMimicaiGatewayResponse>
 export type CreateMonitorInput = CreateMonitorData['body']
 export type UpdateMonitorInput = Omit<UpdateMonitorData['body'], 'monitorId'>
 export type UploadDatasetInput = UploadDatasetData['body']
@@ -469,6 +474,15 @@ export class MimicaiService extends StatefulService<MimicaiState> {
 
   async testGatewayConnection(body: GatewayConnectionTestInput): Promise<GatewayConnectionTestResult> {
     const response = await testGateway({
+      client: this.mimicai,
+      body,
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async testGatewayMimicai(body: GatewayMimicaiTestInput): Promise<GatewayMimicaiTestResult> {
+    const response = await testMimicaiGateway({
       client: this.mimicai,
       body,
       throwOnError: true,

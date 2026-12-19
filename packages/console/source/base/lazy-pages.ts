@@ -2,6 +2,8 @@ import { lazy } from 'react'
 
 export const OverviewPage = lazy(() => import('@root/pages/overview').then((module) => ({ default: module.OverviewPage })))
 export const GatewaysPage = lazy(() => import('@root/pages/gateways').then((module) => ({ default: module.GatewaysPage })))
+export const GatewayOnboardingPage = lazy(() => import('@root/pages/gateways/editor').then((module) => ({ default: module.GatewayOnboardingPage })))
+export const GatewayEditPage = lazy(() => import('@root/pages/gateways/editor').then((module) => ({ default: module.GatewayEditPage })))
 export const TasksPage = lazy(() => import('@root/pages/tasks').then((module) => ({ default: module.TasksPage })))
 export const MonitorsPage = lazy(() => import('@root/pages/monitors').then((module) => ({ default: module.MonitorsPage })))
 export const MonitorDetailPage = lazy(() => import('@root/pages/monitors/detail').then((module) => ({ default: module.MonitorDetailPage })))
