@@ -4,6 +4,8 @@ import {
   Bar,
   BarChart,
   Cell,
+  Line,
+  LineChart,
   ReferenceLine,
   XAxis,
   YAxis,
@@ -302,9 +304,9 @@ function LatencyLossSpark(props: SparkProps) {
         config={LATENCY_MINI_CONFIG}
         className="aspect-auto h-full w-full"
         role="img"
-        aria-label="近 7 天目标网关延迟损失柱状趋势，正值表示增加延迟"
+        aria-label="近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟"
       >
-        <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+        <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
           <XAxis dataKey="startTime" hide />
           <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
           <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
@@ -312,18 +314,20 @@ function LatencyLossSpark(props: SparkProps) {
             allowEscapeViewBox={{ x: true, y: true }}
             offset={14}
             wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-            cursor={{ fill: 'var(--cf-surface-hover)' }}
+            cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
             content={tooltipContent()}
           />
-          <Bar
+          <Line
             dataKey="gatewayLatencyMilliseconds"
-            fill="var(--color-gatewayLatencyMilliseconds)"
-            fillOpacity={0.85}
-            radius={[2, 2, 0, 0]}
-            maxBarSize={14}
+            type="monotone"
+            stroke="var(--color-gatewayLatencyMilliseconds)"
+            strokeWidth={1.75}
+            dot={false}
+            activeDot={{ r: 2.5, strokeWidth: 0 }}
+            connectNulls={false}
             isAnimationActive={false}
           />
-        </BarChart>
+        </LineChart>
       </ChartContainer>
     </MiniChartFrame>
   )
@@ -354,7 +358,7 @@ function SpeedLossSpark(props: SpeedSparkProps) {
         role="img"
         aria-label={props.ariaLabel}
       >
-        <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
+        <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
           <XAxis dataKey="startTime" hide />
           <YAxis hide domain={ZERO_INCLUSIVE_DOMAIN} />
           <ReferenceLine y={0} stroke="var(--cf-line-strong)" strokeOpacity={0.6} />
@@ -362,26 +366,31 @@ function SpeedLossSpark(props: SpeedSparkProps) {
             allowEscapeViewBox={{ x: true, y: true }}
             offset={14}
             wrapperStyle={{ zIndex: 60, pointerEvents: 'none' }}
-            cursor={{ fill: 'var(--cf-surface-hover)' }}
+            cursor={{ stroke: 'var(--cf-line-overlay-strong)', strokeDasharray: '2 3' }}
             content={tooltipContent()}
           />
-          <Bar
+          <Line
             dataKey="generationSpeedLossPercent"
-            fill="var(--color-generationSpeedLossPercent)"
-            fillOpacity={0.85}
-            radius={[2, 2, 0, 0]}
-            maxBarSize={12}
+            type="monotone"
+            stroke="var(--color-generationSpeedLossPercent)"
+            strokeWidth={1.75}
+            dot={false}
+            activeDot={{ r: 2.5, strokeWidth: 0 }}
+            connectNulls={false}
             isAnimationActive={false}
           />
-          <Bar
+          <Line
             dataKey="throughputSpeedLossPercent"
-            fill="var(--color-throughputSpeedLossPercent)"
-            fillOpacity={0.55}
-            radius={[2, 2, 0, 0]}
-            maxBarSize={12}
+            type="monotone"
+            stroke="var(--color-throughputSpeedLossPercent)"
+            strokeOpacity={0.65}
+            strokeWidth={1.5}
+            dot={false}
+            activeDot={{ r: 2.5, strokeWidth: 0 }}
+            connectNulls={false}
             isAnimationActive={false}
           />
-        </BarChart>
+        </LineChart>
       </ChartContainer>
     </MiniChartFrame>
   )
