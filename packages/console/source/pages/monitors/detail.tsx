@@ -256,8 +256,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         ? 'danger'
         : 'neutral'
   const attributionValidity = detail?.summary.attribution.validity
-  const generationSpeedP50 = generationSpeedLoss?.p50 ?? null
-  const throughputSpeedP50 = throughputSpeedLoss?.p50 ?? null
+  const generationSpeedAverage = generationSpeedLoss?.average ?? null
+  const throughputSpeedAverage = throughputSpeedLoss?.average ?? null
 
   return (
     <ManageContent
@@ -415,14 +415,14 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 {
                   key: 'generation',
                   label: '生成速度损失',
-                  value: formatSignedRatio(generationSpeedP50),
-                  badge: 'P50',
+                  value: formatSignedRatio(generationSpeedAverage),
+                  badge: '均值',
                   accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
                   details: [
                     {
-                      label: '平均',
-                      value: formatSignedRatio(generationSpeedLoss?.average ?? null),
+                      label: 'P50',
+                      value: formatSignedRatio(generationSpeedLoss?.p50 ?? null),
                     },
                     {
                       label: 'P95',
@@ -433,14 +433,14 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 {
                   key: 'throughput',
                   label: '吞吐速度损失',
-                  value: formatSignedRatio(throughputSpeedP50),
-                  badge: 'P50',
+                  value: formatSignedRatio(throughputSpeedAverage),
+                  badge: '均值',
                   accent: 'var(--chart-cat-5)',
                   icon: GaugeIcon,
                   details: [
                     {
-                      label: '平均',
-                      value: formatSignedRatio(throughputSpeedLoss?.average ?? null),
+                      label: 'P50',
+                      value: formatSignedRatio(throughputSpeedLoss?.p50 ?? null),
                     },
                     {
                       label: 'P95',
