@@ -300,10 +300,6 @@ function displayCompactSpeed(value: number | null, unit: string): string {
   return value === null ? '—' : formatCompactSpeed(value, unit)
 }
 
-function displayPercent(value: number | null): string {
-  return value === null ? '—' : formatPercent(value)
-}
-
 interface ReportConclusionProps {
   readonly detail: TestRunDetail
   readonly protocolTitle: string
@@ -615,7 +611,9 @@ function ReportAnalysis(props: ReportAnalysisProps) {
         <TurboSection turbo={detail.summary.turbo} labels={labels} />
       )}
 
-      <ErrorDistributionPanel detail={detail} failures={props.failures} />
+      {props.failures.length === 0 ? null : (
+        <ErrorDistributionPanel detail={detail} failures={props.failures} />
+      )}
     </>
   )
 }
@@ -667,45 +665,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
   return (
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
       <MetricGroup
-        title="核心损失分布"
-        rows={[
-          {
-            label: `${gatewayLossLabel(gatewayName)}平均`,
-            value: displaySignedMilliseconds(attribution.gatewayLatency.averageMilliseconds),
-            title: `${gatewayEmptyLossLabel(gatewayName)} + ${gatewayPayloadLossLabel(gatewayName)}`,
-          },
-          { label: `${gatewayLossLabel(gatewayName)} P50`, value: displaySignedMilliseconds(attribution.gatewayLatency.p50Milliseconds) },
-          { label: `${gatewayLossLabel(gatewayName)} P90`, value: displaySignedMilliseconds(attribution.gatewayLatency.p90Milliseconds) },
-          { label: `${gatewayLossLabel(gatewayName)} P95`, value: displaySignedMilliseconds(attribution.gatewayLatency.p95Milliseconds) },
-          { label: `${gatewayLossLabel(gatewayName)} P99`, value: displaySignedMilliseconds(attribution.gatewayLatency.p99Milliseconds) },
-          {
-            label: '生成速度损失平均',
-            value: formatSignedRatio(attribution.generationSpeedLoss.average),
-          },
-          {
-            label: '生成速度损失 P50',
-            value: formatSignedRatio(attribution.generationSpeedLoss.p50),
-          },
-          {
-            label: '生成速度损失 P95',
-            value: formatSignedRatio(attribution.generationSpeedLoss.p95),
-          },
-          {
-            label: '吞吐速度损失平均',
-            value: formatSignedRatio(attribution.throughputSpeedLoss.average),
-          },
-          {
-            label: '吞吐速度损失 P50',
-            value: formatSignedRatio(attribution.throughputSpeedLoss.p50),
-          },
-          {
-            label: '吞吐速度损失 P95',
-            value: formatSignedRatio(attribution.throughputSpeedLoss.p95),
-          },
-        ]}
-      />
-      <MetricGroup
-        title="原始测量与吞吐"
+        title="原始测量"
         rows={[
           { label: `${labels.latencyLabel}平均`, value: displayMilliseconds(summary.latencyAverageMilliseconds) },
           { label: `${labels.latencyLabel} P50`, value: displayMilliseconds(summary.latencyP50Milliseconds) },
@@ -724,7 +684,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
         ]}
       />
       <MetricGroup
-        title="模拟计划与测量依据"
+        title="模拟基准与探测"
         rows={[
           { label: '模拟基准延迟', value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
           {
@@ -765,115 +725,17 @@ function DetailedMetrics(props: DetailedMetricsProps) {
             value: `${attribution.probes.mimicaiSuccessful} / ${attribution.probes.mimicaiTotal}`,
             title: '参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
           },
+        ]}
+      />
+      <MetricGroup
+        title="运行统计"
+        rows={[
           { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
-          { label: '失败请求', value: `${summary.failed} / ${summary.total}` },
-          { label: '失败率', value: displayPercent(summary.total === 0 ? null : summary.errorRate) },
         ]}
       />
-    </div>
-  )
-}
-
-interface RunConfigurationProps {
-  readonly detail: TestRunDetail
-  readonly labels: MeasurementLabels
-  readonly protocolTitle: string
-}
-
-function RunConfiguration(props: RunConfigurationProps) {
-  const { environment, experimentSpecification: specification } = props.detail
-  const { executionConfiguration: execution, measurementConfiguration: measurement } = specification
-  const { requestConfiguration: request } = specification
-
-  return (
-    <div className="space-y-5">
-      <DescriptionList
-        variant="label-strips"
-        columns={2}
-        items={[
-          { key: 'gateway', label: '被测网关', value: environment.gatewayName },
-          { key: 'gateway-url', label: '网关地址', value: environment.gatewayBaseUrl, mono: true },
-          { key: 'protocol', label: '协议', value: props.protocolTitle },
-          { key: 'path', label: '请求路径', value: specification.resolvedPath, mono: true },
-          {
-            key: 'response-mode',
-            label: '响应方式',
-            value: request.streaming ? 'SSE 流式' : 'JSON 非流式',
-          },
-          {
-            key: 'timeout',
-            label: '超时时间',
-            value: formatMs(execution.timeoutMilliseconds),
-          },
-          {
-            key: 'dataset',
-            label: '数据集',
-            value: specification.datasetRevision?.datasetName ?? environment.datasetName ?? '使用默认数据',
-            mono: true,
-          },
-          {
-            key: 'timing-preset',
-            label: '时延预设',
-            value: measurement.timingPresetName ?? '无',
-            mono: true,
-          },
-          {
-            key: 'concurrency',
-            label: '并发策略',
-            value: execution.turbo
-              ? `Turbo 阶梯，起始 ${execution.concurrency}`
-              : `${execution.concurrency} 并发`,
-          },
-          {
-            key: 'request-count',
-            label: execution.turbo ? '每级请求数' : '请求总数',
-            value: execution.requestsPerStage,
-          },
-          {
-            key: 'startup-groups',
-            label: '启动预检组',
-            value: measurement.startupComparisonGroupCount,
-          },
-          {
-            key: 'probes',
-            label: '批前双探测',
-            value: '经目标网关空任务 + MimicAI 自测探测',
-          },
-          {
-            key: 'baseline-latency',
-            label: '模拟基准延迟',
-            value: (
-              <>
-                {formatMs(measurement.expectedLatencyMilliseconds)}
-                {' ± '}
-                {formatMs(measurement.expectedLatencyJitter)}
-              </>
-            ),
-          },
-          {
-            key: 'baseline-speed',
-            label: '模拟基准生成速度',
-            value: (
-              <>
-                {formatSpeed(measurement.expectedGenerationSpeed, props.labels.speedUnit)}
-                {' '}±{' '}
-                {formatSpeed(measurement.expectedGenerationSpeedJitter, props.labels.speedUnit)}
-              </>
-            ),
-          },
-        ]}
-      />
-      {request.prompt === null ? null : (
-        <div className="min-w-0">
-          <p className="text-ui-2xs text-muted-foreground">提示词覆盖</p>
-          <pre className="mt-1 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-ui-sm) bg-muted p-3 font-mono text-ui-xs leading-5 text-foreground">
-            {request.prompt}
-          </pre>
-        </div>
-      )}
     </div>
   )
 }
@@ -881,169 +743,20 @@ function RunConfiguration(props: RunConfigurationProps) {
 interface SupplementalDataProps {
   readonly detail: TestRunDetail
   readonly labels: MeasurementLabels
-  readonly protocolTitle: string
-}
-
-interface InstrumentHealthDisplay {
-  readonly sampleCount: number
-  readonly validity: 'valid' | 'degraded' | 'invalid'
-}
-
-interface InstrumentHealthPanelProps {
-  readonly units: TestRunDetail['summary']['attribution']['units']
-}
-
-function instrumentHealthLabel(input: InstrumentHealthDisplay): string {
-  if (input.sampleCount === 0) return '未采样'
-  if (input.validity === 'valid') return '正常'
-  if (input.validity === 'degraded') return '降级'
-  return '失效'
-}
-
-function instrumentHealthTone(input: InstrumentHealthDisplay): 'success' | 'neutral' | 'danger' | 'warning' {
-  if (input.sampleCount === 0) return 'neutral'
-  if (input.validity === 'invalid') return 'danger'
-  if (input.validity === 'degraded') return 'warning'
-  return 'success'
-}
-
-function InstrumentHealthPanel(props: InstrumentHealthPanelProps) {
-  if (props.units.length === 0) {
-    return (
-      <p className="text-ui-xs text-muted-foreground">
-        当前运行没有可匹配到实验单元的仪器健康样本。
-      </p>
-    )
-  }
-
-  return (
-    <div className="@container min-w-0 space-y-4">
-      {props.units.map((unit, index) => {
-        const health = unit.instrumentHealth
-        const metrics = health.metrics
-        const unitLabel = unit.context === null
-          ? unit.key
-          : `${unit.context.stage}${unit.context.concurrency === null ? '' : ` · ${unit.context.concurrency} 并发`}`
-        const queueValue = metrics.queueDepth === null
-          ? '—'
-          : metrics.queueCapacity === null
-            ? String(metrics.queueDepth)
-            : `${metrics.queueDepth} / ${metrics.queueCapacity}`
-        const cpuValue = metrics.cpuPercent === null
-          ? '—'
-          : `${formatNumber(metrics.cpuPercent, 0)}%`
-        const memoryValue = metrics.memoryUsedRatio === null
-          ? '—'
-          : formatPercent(metrics.memoryUsedRatio)
-        const items: readonly DescriptionListItem[] = [
-          { key: 'samples', label: '仪器样本', value: health.sampleCount, mono: true },
-          {
-            key: 'event-loop',
-            label: '事件循环 P95',
-            value: displayMilliseconds(metrics.eventLoopDelayMilliseconds),
-            mono: true,
-          },
-          {
-            key: 'timer-drift',
-            label: '定时漂移',
-            value: displayMilliseconds(metrics.timerDriftMilliseconds),
-            mono: true,
-          },
-          { key: 'queue', label: '观测队列', value: queueValue, mono: true },
-          {
-            key: 'write-latency',
-            label: '写入耗时',
-            value: displayMilliseconds(metrics.writeLatencyMilliseconds),
-            mono: true,
-          },
-          {
-            key: 'resources',
-            label: 'CPU / 内存',
-            value: `${cpuValue} / ${memoryValue}`,
-            mono: true,
-          },
-        ]
-
-        return (
-          <section
-            key={unit.key}
-            className={index === 0 ? 'min-w-0' : 'min-w-0 border-t border-(--cf-line) pt-4'}
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <h3 className="min-w-0 truncate text-ui-sm font-medium text-foreground" title={unitLabel}>
-                {unitLabel}
-              </h3>
-              <StatusText tone={instrumentHealthTone(health)} size="xs" className="shrink-0">
-                {instrumentHealthLabel(health)}
-              </StatusText>
-            </div>
-            <DescriptionList
-              variant="value-first"
-              columns={3}
-              items={items}
-              className="mt-2.5"
-            />
-            {health.issues.length === 0 ? null : (
-              <ul className="mt-2 space-y-1.5">
-                {health.issues.map((issue, issueIndex) => (
-                  <li
-                    key={`${issue.code}-${issueIndex}`}
-                    className="flex items-start gap-1.5 text-ui-xs leading-5"
-                  >
-                    <TriangleAlertIcon
-                      className={`mt-0.5 size-3.5 shrink-0 ${
-                        issue.severity === 'error' ? 'text-destructive' : 'text-warning'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span className={issue.severity === 'error' ? 'text-destructive' : 'text-warning'}>
-                      {issue.message ?? issue.code}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        )
-      })}
-      <p className="text-ui-2xs leading-5 text-muted-foreground">
-        健康策略 {props.units[0]?.instrumentHealth.policyVersion ?? '—'}。仪器样本按实验上下文或时间窗口匹配；队列溢出、事件循环阻塞或调度漂移会使结果降级或失效。
-      </p>
-    </div>
-  )
 }
 
 function SupplementalData(props: SupplementalDataProps) {
-  const instrumentUnits = props.detail.summary.attribution.units
   return (
-    <>
-      <CollapsibleSurface
-        title="完整测量数据"
-        description="核心损失分布、原始测量、模拟计划与批前对照"
-      >
-        <DetailedMetrics
-          summary={props.detail.summary}
-          labels={props.labels}
-          gatewayName={props.detail.environment.gatewayName}
-        />
-      </CollapsibleSurface>
-      <CollapsibleSurface
-        title="任务配置"
-        description="本次运行使用的网关、协议、请求参数与负载目标"
-      >
-        <RunConfiguration
-          detail={props.detail}
-          labels={props.labels}
-          protocolTitle={props.protocolTitle}
-        />
-      </CollapsibleSurface>
-      <CollapsibleSurface
-        title="测量仪器健康"
-        description="事件循环、调度漂移、观测队列、落库耗时与资源压力证据"
-      >
-        <InstrumentHealthPanel units={instrumentUnits} />
-      </CollapsibleSurface>
-    </>
+    <CollapsibleSurface
+      title="测量明细"
+      description="原始读数、模拟基准与探测数量"
+    >
+      <DetailedMetrics
+        summary={props.detail.summary}
+        labels={props.labels}
+        gatewayName={props.detail.environment.gatewayName}
+      />
+    </CollapsibleSurface>
   )
 }
 
@@ -1300,7 +1013,6 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           <SupplementalData
             detail={detail}
             labels={labels}
-            protocolTitle={protocolTitle}
           />
         </>
       )}
