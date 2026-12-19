@@ -411,9 +411,10 @@ function ReportConclusion(props: ReportConclusionProps) {
       </div>
 
       <DescriptionList
-        variant="board"
+        variant="label-strips"
         columns={2}
         items={items}
+        itemClassName="grid-cols-[84px_minmax(0,1fr)]"
         className="mt-4"
       />
     </SurfaceCard>
