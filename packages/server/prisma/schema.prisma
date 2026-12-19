@@ -742,7 +742,7 @@ model GatewayEmptyLatencyAnalysis {
   analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
-/// 正式请求相对模拟计划和经网关空任务探测的配对增量损失估计
+/// 正式请求相对模拟计划和经网关空任务探测的配对附加损失估计
 model GatewayPayloadLatencyAnalysis {
   id               String @id @default(uuid())
   analysisResultId String @unique

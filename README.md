@@ -14,7 +14,7 @@ MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳�
 - 生成速度损失；
 - 吞吐速度损失。
 
-MimicAI 探测服务损失、网关空任务损失和网关正式请求增量损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
+MimicAI 探测服务损失、网关空任务损失和网关正式请求附加损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 快速开始
 

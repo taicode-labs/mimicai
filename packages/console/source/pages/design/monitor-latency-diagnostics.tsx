@@ -123,8 +123,8 @@ const DIAGNOSTIC_SERIES: readonly DiagnosticSeries[] = [
   },
   {
     key: 'payload',
-    label: 'OSW 本地代理正式请求增量损失',
-    shortLabel: '正式请求增量',
+    label: 'OSW 本地代理正式请求附加损失',
+    shortLabel: '正式请求附加',
     description: '正式请求相对空任务基线新增的网关耗时',
     color: 'var(--chart-cat-3)',
     icon: ServerIcon,

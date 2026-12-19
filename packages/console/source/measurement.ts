@@ -78,7 +78,7 @@ export function gatewayEmptyLossLabel(gatewayName: string | null | undefined): s
 }
 
 export function gatewayPayloadLossLabel(gatewayName: string | null | undefined): string {
-  return `${gatewayNameText(gatewayName)}正式请求增量损失`
+  return `${gatewayNameText(gatewayName)}正式请求附加损失`
 }
 
 /**

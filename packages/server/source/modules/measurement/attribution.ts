@@ -232,7 +232,7 @@ function completeComparisonGroup(group: ComparisonGroupObservation, reasons: Rea
  * 每批正式请求发送前先并发完成两条探测，并共享这组当下基线：
  * - MimicAI 自身基础损耗 = MimicAI 自测探测耗时
  * - 网关空任务损耗 = 经目标网关空任务探测耗时 - MimicAI 自测探测耗时
- * - 网关正式请求增量损失 = 正式请求耗时 - 模拟计划耗时 - 经网关探测耗时
+ * - 网关正式请求附加损失 = 正式请求耗时 - 模拟计划耗时 - 经网关探测耗时
  * - 网关损耗 = 正式请求延迟 - 模拟计划延迟 - MimicAI 自测探测耗时
  */
 export function attributeMeasurement(input: AttributionInput): AttributionResult {
