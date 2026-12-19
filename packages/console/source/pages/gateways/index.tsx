@@ -3,7 +3,6 @@ import { PlusIcon, XIcon } from 'lucide-react'
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
@@ -21,6 +20,7 @@ import { ManageContent } from '@root/base/layout/manage/layout'
 import type { GatewaysListSearch } from '@root/base/route-search'
 import { useServices } from '@root/services/core'
 
+import { GatewayFormDialog, type GatewaySubmitPayload } from './widgets/gateway-form-dialog'
 import { GatewayTable } from './widgets/gateway-table'
 
 import type { GatewayView } from '@root/services/mimicai'
@@ -28,10 +28,12 @@ import type { GatewayView } from '@root/services/mimicai'
 export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
-  const navigate = useNavigate()
   const mimicaiService = useServices().mimicai
   const { gateways } = useServiceState(mimicaiService)
   const keyword = search.keyword
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState<GatewayView | null>(null)
+  const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState<GatewayView | null>(null)
   const [deleteLoading, setDeleteLoading] = useState(false)
 
@@ -60,11 +62,37 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
   const clearFilters = () => updateSearch({ keyword: '' }, { replace: true })
 
   function openCreate() {
-    navigate({ to: '/gateways/new' })
+    setEditing(null)
+    setFormOpen(true)
   }
 
   function openEdit(gateway: GatewayView) {
-    navigate({ to: `/gateways/${gateway.id}/edit` })
+    if (gateway.builtIn) {
+      toaster.error('内置网关不可编辑')
+      return
+    }
+    setEditing(gateway)
+    setFormOpen(true)
+  }
+
+  async function save(payload: GatewaySubmitPayload) {
+    setSaving(true)
+    try {
+      if (editing === null) {
+        await mimicaiService.createGateway(payload.create)
+        toaster.success('目标网关已接入')
+      } else {
+        await mimicaiService.updateGateway(editing.id, payload.update)
+        toaster.success('目标网关接入已更新')
+      }
+      setFormOpen(false)
+      setEditing(null)
+    } catch (cause) {
+      toaster.error(getErrorMessage(cause))
+      throw cause
+    } finally {
+      setSaving(false)
+    }
   }
 
   async function remove() {
@@ -155,6 +183,20 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
         onEdit={openEdit}
         onDelete={setDeleting}
         onCreate={openCreate}
+      />
+
+      <GatewayFormDialog
+        open={formOpen}
+        gateway={editing}
+        protocols={gateways.protocols}
+        saving={saving}
+        onOpenChange={(open) => {
+          setFormOpen(open)
+          if (!open) setEditing(null)
+        }}
+        onSubmit={save}
+        onTestConnection={(input) => mimicaiService.testGatewayConnection(input)}
+        onTestMimicai={(input) => mimicaiService.testGatewayMimicai(input)}
       />
 
       <ConfirmDialog

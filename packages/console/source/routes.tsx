@@ -4,8 +4,6 @@ import { defineRoute, useNavigate } from '@taicode/common-web/core'
 
 import {
   DatasetsPage,
-  GatewayEditPage,
-  GatewayOnboardingPage,
   GatewaysPage,
   MonitorDetailPage,
   MonitorsPage,
@@ -68,16 +66,6 @@ export const routes = [
         title: '网关管理',
         search: gatewaysListSearch,
         component: GatewaysPage,
-      }),
-      defineRoute({
-        path: 'gateways/new',
-        title: '接入目标网关',
-        component: GatewayOnboardingPage,
-      }),
-      defineRoute({
-        path: 'gateways/:gatewayId/edit',
-        title: '编辑网关接入',
-        component: GatewayEditPage,
       }),
       defineRoute({
         path: 'tasks',

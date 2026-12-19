@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import {
-  ActivityIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   BoxesIcon,
@@ -10,18 +9,13 @@ import {
   ChevronUpIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  CircleIcon,
   DatabaseZapIcon,
   ExternalLinkIcon,
-  Globe2Icon,
-  InfoIcon,
   KeyRoundIcon,
-  LaptopIcon,
   ListFilterIcon,
   LoaderCircleIcon,
   MessageSquareTextIcon,
   OrbitIcon,
-  RouteIcon,
   ServerIcon,
   SettingsIcon,
   ShieldCheckIcon,
@@ -32,19 +26,13 @@ import {
 
 import {
   useCore,
-  useNavigate,
-  useServiceState,
-  type DefaultSearch,
-  type WebRouteComponentProps,
 } from '@taicode/common-web/core'
 import {
   CopyButton,
-  LoadingState,
   StatusText,
-  SurfaceCard,
   type StatusTone,
 } from '@taicode/common-web/components'
-import { ErrorDetails } from '@taicode/common-web/components/error-details'
+import { FormDialog } from '@taicode/common-web/components/form-dialog'
 import { getErrorMessage } from '@taicode/common-base/error'
 import {
   Alert,
@@ -63,39 +51,36 @@ import {
   Toggle,
 } from '@taicode/common-web/ui'
 
-import { ManageContent } from '@root/base/layout/manage/layout'
-import { useServices } from '@root/services/core'
-
 import {
+  DEFAULT_GATEWAY_BASE_URL,
   EMPTY_GATEWAY_VERIFICATION,
-  GATEWAY_SETUP_TEMPLATES,
-  applyGatewayTemplate,
   buildGatewaySubmitPayload,
   createGatewayDraft,
   createNewGatewayDraft,
   fullEndpointPreview,
-  gatewayTemplateById,
   hasProtocolPath,
   isHttpUrl,
   normalizeBaseUrl,
   type FieldCheck,
   type GatewayDraft,
-  type GatewaySetupTemplate,
+  type GatewaySubmitPayload,
   type GatewayVerificationState,
   type VerificationCheck,
   type VerificationStatus,
-} from './gateway-access-model'
-import { GatewayVerificationSheet } from './widgets/gateway-verification-sheet'
+} from '../gateway-access-model'
+import { GatewayVerificationSheet } from './gateway-verification-sheet'
 
 import type {
   DatasetProtocol,
   GatewayConnectionTestInput,
   GatewayConnectionTestResult,
+  GatewayMimicaiTestInput,
+  GatewayMimicaiTestResult,
   GatewayView,
 } from '@root/services/mimicai'
 
 const STEPS = [
-  { key: 'setup', label: '接入方式', title: '网络位置与协议' },
+  { key: 'protocols', label: '接入协议', title: '选择协议入口' },
   { key: 'target-gateway', label: '配置目标网关', title: '目标网关 → MimicAI' },
   { key: 'register-gateway', label: '登记目标网关', title: 'MimicAI → 目标网关' },
 ] as const
@@ -119,12 +104,6 @@ interface ConnectionOutcome {
 }
 
 type VerificationTone = StatusTone
-
-function templateIcon(icon: GatewaySetupTemplate['icon']): ComponentType<{ className?: string }> {
-  if (icon === 'boxes') return BoxesIcon
-  if (icon === 'laptop') return LaptopIcon
-  return Globe2Icon
-}
 
 function protocolIcon(protocolId: string): ComponentType<{ className?: string }> {
   if (protocolId === 'openai-chat-completions') return MessageSquareTextIcon
@@ -206,7 +185,7 @@ function createVerificationChecks(): readonly VerificationCheck[] {
     {
       key: 'configuration',
       title: '配置完整性',
-      description: '检查网关名称、协议、MimicAI 地址、目标网关根地址和默认模型。',
+      description: '检查协议、MimicAI 地址、目标网关根地址和默认模型。',
       status: 'pending',
     },
     {
@@ -335,16 +314,26 @@ function PageSectionHeader(props: PageSectionHeaderProps) {
   )
 }
 
-interface GatewayEditorProps {
-  readonly gatewayId?: string
+interface GatewayFormDialogProps {
+  readonly open: boolean
+  readonly gateway: GatewayView | null
+  readonly protocols: readonly DatasetProtocol[]
+  readonly saving: boolean
+  readonly onOpenChange: (open: boolean) => void
+  readonly onSubmit: (payload: GatewaySubmitPayload) => Promise<void>
+  readonly onTestConnection: (input: GatewayConnectionTestInput) => Promise<GatewayConnectionTestResult>
+  readonly onTestMimicai: (input: GatewayMimicaiTestInput) => Promise<GatewayMimicaiTestResult>
 }
 
-function GatewayEditor(props: GatewayEditorProps) {
+export function GatewayFormDialog(props: GatewayFormDialogProps) {
   const { toaster } = useCore()
-  const navigate = useNavigate()
-  const mimicaiService = useServices().mimicai
-  const { gateways } = useServiceState(mimicaiService)
-  const [draft, setDraft] = useState<GatewayDraft | null>(null)
+  const editingGateway = props.gateway
+  const protocols = props.protocols
+  const [draft, setDraft] = useState<GatewayDraft | null>(() => (
+    editingGateway === null
+      ? createNewGatewayDraft(protocols)
+      : createGatewayDraft(editingGateway, protocols)
+  ))
   const [step, setStep] = useState<0 | 1 | 2>(0)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [verificationOpen, setVerificationOpen] = useState(false)
@@ -352,52 +341,40 @@ function GatewayEditor(props: GatewayEditorProps) {
     EMPTY_GATEWAY_VERIFICATION,
   )
   const [fieldChecks, setFieldChecks] = useState<Readonly<Record<string, FieldCheck>>>({})
-  const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const fieldRevisions = useRef<Record<string, number>>({})
   const verificationRevision = useRef(0)
-
-  const editingGateway = useMemo<GatewayView | null>(() => {
-    if (props.gatewayId === undefined) return null
-    return gateways.gateways.find((gateway) => gateway.id === props.gatewayId) ?? null
-  }, [gateways.gateways, props.gatewayId])
+  const bodyRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    void mimicaiService.loadGateways().catch(() => {})
-  }, [mimicaiService])
+    if (!props.open) return
+    setDraft(editingGateway === null
+      ? createNewGatewayDraft(protocols)
+      : createGatewayDraft(editingGateway, protocols))
+    setStep(0)
+    setAdvancedOpen(false)
+    setVerificationOpen(false)
+    setVerification(EMPTY_GATEWAY_VERIFICATION)
+    setFieldChecks({})
+    fieldRevisions.current = {}
+    verificationRevision.current += 1
+    setSaveError(null)
+  }, [editingGateway, protocols, props.open])
 
   useEffect(() => {
-    if (draft !== null || !gateways.loaded || gateways.protocols.length === 0) return
-    if (props.gatewayId === undefined) {
-      setDraft(createNewGatewayDraft(gateways.protocols))
-      return
-    }
-    if (editingGateway !== null) {
-      setDraft(createGatewayDraft(editingGateway, gateways.protocols))
-    }
-  }, [
-    draft,
-    editingGateway,
-    gateways.loaded,
-    gateways.protocols,
-    props.gatewayId,
-  ])
+    const scroller = bodyRef.current?.closest('[data-slot="dialog-body"]')
+    if (scroller instanceof HTMLElement) scroller.scrollTop = 0
+  }, [props.open, step])
 
-  const protocols = gateways.protocols
   const selectedProtocols = useMemo(() => {
     if (draft === null) return []
     return protocols.filter((protocol) => draft.protocolIds.includes(protocol.id))
   }, [draft, protocols])
-  const template = gatewayTemplateById(draft?.templateId ?? 'compose')
-  const isEditing = props.gatewayId !== undefined
+  const isEditing = editingGateway !== null
   const isVerified = verification.status === 'passed'
   const verificationInfo = verificationMeta(verification.status)
   const VerifyIcon = verificationInfo.icon
   const firstSelectedProtocol = selectedProtocols[0]
-  const firstGatewayUrl = draft === null || firstSelectedProtocol === undefined
-    ? ''
-    : draft.gatewayUrls[firstSelectedProtocol.id] ?? ''
-  const loadError = gateways.error === null ? null : getErrorMessage(gateways.error)
 
   function invalidateFieldCheck(key: string): void {
     fieldRevisions.current[key] = (fieldRevisions.current[key] ?? 0) + 1
@@ -407,13 +384,6 @@ function GatewayEditor(props: GatewayEditorProps) {
       delete next[key]
       return next
     })
-  }
-
-  function invalidateAllFieldChecks(): void {
-    for (const key of Object.keys(fieldRevisions.current)) {
-      fieldRevisions.current[key] = (fieldRevisions.current[key] ?? 0) + 1
-    }
-    setFieldChecks({})
   }
 
   function invalidateVerification(): void {
@@ -519,7 +489,7 @@ function GatewayEditor(props: GatewayEditorProps) {
       return
     }
     try {
-      const result = await mimicaiService.testGatewayMimicai({
+      const result = await props.onTestMimicai({
         mimicaiBaseUrl: value,
         protocol: protocol.id,
       })
@@ -570,7 +540,7 @@ function GatewayEditor(props: GatewayEditorProps) {
       return
     }
     try {
-      const result = await mimicaiService.testGatewayConnection(input)
+      const result = await props.onTestConnection(input)
       const probe = result.gateway
       if (probe.statusCode === null) {
         finishFieldCheck(key, revision, {
@@ -638,7 +608,7 @@ function GatewayEditor(props: GatewayEditorProps) {
       return
     }
     try {
-      const result = await mimicaiService.testGatewayConnection(input)
+      const result = await props.onTestConnection(input)
       const probe = result.gateway
       if (probe.statusCode === null) {
         finishFieldCheck('apiKey', revision, {
@@ -675,9 +645,6 @@ function GatewayEditor(props: GatewayEditorProps) {
   }
 
   function findVerificationIssue(current: GatewayDraft): GatewayDraftIssue | null {
-    if (current.name.trim() === '') {
-      return { step: 0, message: '请先填写网关名称' }
-    }
     if (current.protocolIds.length === 0) {
       return { step: 0, message: '至少选择一个协议入口' }
     }
@@ -705,6 +672,9 @@ function GatewayEditor(props: GatewayEditorProps) {
   function findSaveIssue(current: GatewayDraft): GatewayDraftIssue | null {
     const verificationIssue = findVerificationIssue(current)
     if (verificationIssue !== null) return verificationIssue
+    if (current.name.trim() === '') {
+      return { step: 2, message: '请先填写网关名称' }
+    }
     if (!current.acknowledged) {
       return { step: 1, message: '请确认已经完成目标网关上游配置' }
     }
@@ -746,7 +716,7 @@ function GatewayEditor(props: GatewayEditorProps) {
       try {
         return {
           protocol,
-          result: await mimicaiService.testGatewayConnection(input),
+          result: await props.onTestConnection(input),
         }
       } catch (cause) {
         return { protocol, error: getErrorMessage(cause) }
@@ -859,7 +829,7 @@ function GatewayEditor(props: GatewayEditorProps) {
   }
 
   async function saveGateway(): Promise<void> {
-    if (draft === null || saving) return
+    if (draft === null || props.saving) return
     const issue = findSaveIssue(draft)
     if (issue !== null) {
       setStep(issue.step)
@@ -873,24 +843,14 @@ function GatewayEditor(props: GatewayEditorProps) {
       return
     }
 
-    setSaving(true)
     setSaveError(null)
     try {
       const payload = buildGatewaySubmitPayload(draft, editingGateway, protocols)
-      if (editingGateway === null) {
-        await mimicaiService.createGateway(payload.create)
-        toaster.success('目标网关已接入')
-      } else {
-        await mimicaiService.updateGateway(editingGateway.id, payload.update)
-        toaster.success('目标网关接入已更新')
-      }
-      navigate({ to: '/gateways' })
+      await props.onSubmit(payload)
+      setVerificationOpen(false)
     } catch (cause) {
       const message = getErrorMessage(cause)
       setSaveError(message)
-      toaster.error(message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -921,71 +881,12 @@ function GatewayEditor(props: GatewayEditorProps) {
       return (
         <>
           <PageSectionHeader
-            icon={RouteIcon}
+            icon={BoxesIcon}
             eyebrow="准备接入"
-            title="先确认两端怎么互相访问"
-            description="选择部署方式后，页面会自动生成两段建议地址。再勾选目标网关需要承载的协议即可。"
+            title="选择目标网关需要接入的协议"
+            description="只选择目标网关已经开放的协议；后续两步分别填写两端的访问地址。"
           />
-          <div className="space-y-6 px-5 py-5">
-            <section>
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-ui-sm font-semibold text-foreground">
-                    MimicAI 和目标网关运行在哪里？
-                  </h3>
-                  <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                    这决定两边分别使用服务名、宿主机地址还是远程域名。
-                  </p>
-                </div>
-                <span className="text-ui-xs text-muted-foreground">自动生成双向地址</span>
-              </div>
-              <div className="grid gap-2.5 md:grid-cols-3">
-                {GATEWAY_SETUP_TEMPLATES.map((item) => {
-                  const Icon = templateIcon(item.icon)
-                  const selected = draft.templateId === item.id
-                  return (
-                    <Toggle
-                      key={item.id}
-                      type="button"
-                      variant="outline"
-                      pressed={selected}
-                      onPressedChange={() => {
-                        mutateDraft(
-                          (current) => applyGatewayTemplate(current, item.id, protocols),
-                        )
-                        invalidateAllFieldChecks()
-                      }}
-                      className={[
-                        'h-auto min-h-36 w-full flex-col items-stretch justify-start gap-0 rounded-(--radius-ui-md) px-3.5 py-3 text-left whitespace-normal',
-                        selected
-                          ? 'border-primary/35 bg-primary/5'
-                          : 'bg-background',
-                      ].join(' ')}
-                    >
-                      <span className="flex w-full items-center justify-between gap-2">
-                        <span className="grid size-8 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-background text-foreground">
-                          <Icon className="size-4" />
-                        </span>
-                        {item.recommended ? (
-                          <StatusText tone="info" size="xs">推荐</StatusText>
-                        ) : selected ? (
-                          <StatusText tone="info" size="xs">已选择</StatusText>
-                        ) : null}
-                      </span>
-                      <strong className="mt-3 text-ui-sm text-foreground">{item.title}</strong>
-                      <span className="mt-1.5 text-ui-xs leading-5 text-muted-foreground">
-                        {item.description}
-                      </span>
-                      <span className="mt-3 grid gap-1 font-mono text-ui-xs text-muted-foreground">
-                        <span className="truncate">→ {item.mimicaiBaseUrl}</span>
-                        <span className="truncate">← {item.gatewayBaseUrl}</span>
-                      </span>
-                    </Toggle>
-                  )
-                })}
-              </div>
-            </section>
-
+          <div className="px-5 py-5">
             <section>
               <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
                 <div>
@@ -1020,7 +921,7 @@ function GatewayEditor(props: GatewayEditorProps) {
                               gatewayUrls: {
                                 ...current.gatewayUrls,
                                 [protocol.id]: current.gatewayUrls[protocol.id]
-                                  ?? gatewayTemplateById(current.templateId).gatewayBaseUrl,
+                                  ?? DEFAULT_GATEWAY_BASE_URL,
                               },
                             }
                           }
@@ -1090,7 +991,7 @@ function GatewayEditor(props: GatewayEditorProps) {
               <ExternalLinkIcon />
               <AlertTitle>在目标网关完成</AlertTitle>
               <AlertDescription>
-                当前只操作目标网关，不需要在 MimicAI 中填写表单。接入方式：{template.title}。
+                当前只操作目标网关，不需要在 MimicAI 中填写表单。
               </AlertDescription>
             </Alert>
 
@@ -1104,14 +1005,13 @@ function GatewayEditor(props: GatewayEditorProps) {
                     所有已选协议都会基于这个根地址生成完整上游入口。
                   </p>
                 </div>
-                <StatusText tone="info" size="xs">{template.title}</StatusText>
               </div>
               <InputGroup>
                 <InputGroupInput
                   id="gateway-mimicai-base-url"
                   className="font-mono text-ui-xs"
                   value={draft.mimicaiBaseUrl}
-                  placeholder="例如：http://mimicai:8080"
+                  placeholder="例如：https://mimicai.example.com"
                   onChange={(event) => {
                     const value = event.target.value
                     mutateDraft((current) => ({ ...current, mimicaiBaseUrl: value }), [
@@ -1359,7 +1259,7 @@ function GatewayEditor(props: GatewayEditorProps) {
                 const check = fieldChecks[key]
                 const value = draft.gatewayUrls[protocol.id] ?? ''
                 const preview = fullEndpointPreview(
-                  value || gatewayTemplateById(draft.templateId).gatewayBaseUrl,
+                  value || DEFAULT_GATEWAY_BASE_URL,
                   protocol,
                   draft.defaultModel,
                 )
@@ -1504,327 +1404,97 @@ function GatewayEditor(props: GatewayEditorProps) {
     )
   }
 
-  function renderTopologyPanel() {
-    if (draft === null) return null
-    const wireToMimicaiDone = draft.acknowledged || step >= 2 || isVerified
-    const wireToMimicaiActive = step === 1 && !wireToMimicaiDone
-    const wireToGatewayDone = isVerified
-    const wireToGatewayActive = step === 2 && !isVerified
-    const gatewayDone = draft.acknowledged || step >= 2 || isVerified
-    const gatewayActive = step === 1 && !gatewayDone
-    const mimicaiActive = step === 2 && !isVerified
+  const completedSteps = Array.from({ length: step }, (_, index) => index)
+  if (isVerified && !completedSteps.includes(2)) completedSteps.push(2)
 
-    return (
-      <SurfaceCard
-        title="双向链路"
-        description="两段配置都完成后，才能形成测试闭环。"
-        actions={isVerified
-          ? <StatusText tone="success" size="xs">已验证</StatusText>
-          : <StatusText tone="neutral" size="xs">{template.title}</StatusText>}
-        bodyClassName="px-4 py-4"
-      >
-        <div className="grid grid-cols-[86px_minmax(0,1fr)_86px] items-center gap-2">
-          <div
-            className={[
-              'grid min-h-24 place-items-center rounded-(--radius-ui-md) border px-2 py-3 text-center',
-              gatewayDone
-                ? 'border-(--cf-success)/30 bg-(--cf-success)/8'
-                : gatewayActive
-                  ? 'border-primary/30 bg-primary/8'
-                  : 'border-border bg-(--cf-surface-recessed)/35',
-            ].join(' ')}
-          >
-            <ServerIcon className={gatewayDone
-              ? 'size-5 text-(--cf-success)'
-              : gatewayActive
-                ? 'size-5 text-primary'
-                : 'size-5 text-muted-foreground'}
-            />
-            <strong className="mt-1.5 text-ui-xs text-foreground">目标网关</strong>
-            <span className="text-ui-xs text-muted-foreground">
-              {gatewayDone ? '上游已配置' : gatewayActive ? '正在配置' : '等待配置'}
-            </span>
-          </div>
+  const footer = (
+    <>
+      {step === 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="sm:mr-auto"
+          onClick={() => props.onOpenChange(false)}
+        >
+          取消
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="sm:mr-auto"
+          onClick={() => setStep((step - 1) as 0 | 1)}
+        >
+          <ArrowLeftIcon />
+          上一步
+        </Button>
+      )}
 
-          <div className="grid gap-4 text-center text-ui-xs">
-            <div className={wireToMimicaiDone
-              ? 'text-(--cf-success)'
-              : wireToMimicaiActive ? 'font-medium text-primary' : 'text-muted-foreground'}
-            >
-              <span className="block">① 转发模型请求</span>
-              <span className="mt-1 flex items-center">
-                <span className={[
-                  'h-px flex-1',
-                  wireToMimicaiDone
-                    ? 'bg-(--cf-success)'
-                    : wireToMimicaiActive
-                      ? 'bg-primary'
-                      : 'bg-(--cf-line-strong)',
-                ].join(' ')} />
-                <ArrowRightIcon className="size-3.5 shrink-0" />
-              </span>
-            </div>
-            <div className={wireToGatewayDone
-              ? 'text-(--cf-success)'
-              : wireToGatewayActive ? 'font-medium text-primary' : 'text-muted-foreground'}
-            >
-              <span className="flex items-center">
-                <ArrowLeftIcon className="size-3.5 shrink-0" />
-                <span className={[
-                  'h-px flex-1',
-                  wireToGatewayDone
-                    ? 'bg-(--cf-success)'
-                    : wireToGatewayActive
-                      ? 'bg-primary'
-                      : 'bg-(--cf-line-strong)',
-                ].join(' ')} />
-              </span>
-              <span className="mt-1 block">② 发起测试请求</span>
-            </div>
-          </div>
-
-          <div
-            className={[
-              'grid min-h-24 place-items-center rounded-(--radius-ui-md) border px-2 py-3 text-center',
-              isVerified
-                ? 'border-(--cf-success)/30 bg-(--cf-success)/8'
-                : mimicaiActive
-                  ? 'border-primary/30 bg-primary/8'
-                  : 'border-border bg-(--cf-surface-recessed)/35',
-            ].join(' ')}
-          >
-            <ActivityIcon className={isVerified
-              ? 'size-5 text-(--cf-success)'
-              : mimicaiActive
-                ? 'size-5 text-primary'
-                : 'size-5 text-muted-foreground'}
-            />
-            <strong className="mt-1.5 text-ui-xs text-foreground">MimicAI</strong>
-            <span className="text-ui-xs text-muted-foreground">
-              {isVerified ? '闭环已通过' : step >= 2 ? '已登记入口' : '模拟上游'}
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-3 grid gap-2 border-t border-border pt-3">
-          <div className="rounded-(--radius-ui-sm) border border-border bg-(--cf-surface-recessed)/35 px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground">
-              <ArrowRightIcon className="size-3" />
-              目标网关 → MimicAI
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <code className="min-w-0 truncate font-mono text-ui-xs text-foreground">
-                {draft.mimicaiBaseUrl || '等待填写'}
-              </code>
-              <CopyButton
-                value={draft.mimicaiBaseUrl}
-                iconOnly
-                size="icon-xs"
-                variant="ghost"
-                className="shrink-0"
-              />
-            </div>
-          </div>
-          <div className="rounded-(--radius-ui-sm) border border-border bg-(--cf-surface-recessed)/35 px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-ui-xs font-medium text-muted-foreground">
-              <ArrowLeftIcon className="size-3" />
-              MimicAI → 目标网关
-            </div>
-            <div className="mt-1 flex items-center justify-between gap-2">
-              <code className="min-w-0 truncate font-mono text-ui-xs text-foreground">
-                {firstGatewayUrl || '等待填写'}
-              </code>
-              <CopyButton
-                value={firstGatewayUrl}
-                iconOnly
-                size="icon-xs"
-                variant="ghost"
-                className="shrink-0"
-              />
-            </div>
-          </div>
-        </div>
-      </SurfaceCard>
-    )
-  }
-
-  function renderChecklistPanel() {
-    if (draft === null) return null
-    const checks = [
-      {
-        label: '已在目标网关填入 MimicAI 上游地址',
-        done: draft.acknowledged || step >= 2 || isVerified,
-      },
-      {
-        label: '已在 MimicAI 登记网关入口与 API Key',
-        done: step >= 2,
-      },
-      {
-        label: '完整闭环测试通过',
-        done: isVerified,
-      },
-    ]
-
-    let statusText = '尚未验证，可随时测试当前配置。'
-    if (verification.status === 'testing') statusText = '正在检查当前两段接线。'
-    if (verification.status === 'passed') statusText = '当前配置已通过完整闭环验证。'
-    if (verification.status === 'failed') statusText = '最近一次验证未通过，可查看具体原因。'
-    if (verification.status === 'stale') statusText = '配置已变化，上一次验证结果已失效。'
-
-    return (
-      <SurfaceCard title="接入完成条件" bodyClassName="px-4 py-4">
-        <div className="grid gap-2.5">
-          {checks.map((item) => (
-            <div key={item.label} className="flex items-start gap-2 text-ui-xs leading-5">
-              {item.done
-                ? <CircleCheckIcon className="mt-0.5 size-3.5 shrink-0 text-(--cf-success)" />
-                : <CircleIcon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
-              <span className={item.done ? 'text-foreground' : 'text-muted-foreground'}>
-                {item.label}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="mt-4 grid gap-2.5 border-t border-border pt-3.5">
-          <div className="flex items-start gap-2.5">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full border border-border bg-(--cf-surface-recessed)">
-              <VerifyIcon className={`size-3.5 ${verification.status === 'testing' ? 'animate-spin' : ''}`} />
-            </span>
-            <span className="min-w-0">
-              <strong className="block text-ui-xs font-medium text-foreground">
-                {verificationInfo.label}
-              </strong>
-              <span className="mt-0.5 block text-ui-xs leading-5 text-muted-foreground">
-                {statusText}
-              </span>
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="w-full"
-            onClick={() => setVerificationOpen(true)}
-          >
-            <ShieldCheckIcon />
-            {isVerified ? '查看验证结果' : '验证当前配置'}
-          </Button>
-        </div>
-      </SurfaceCard>
-    )
-  }
-
-  const toolbar = (
-    <div className="flex shrink-0 items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => navigate({ to: '/gateways' })}
-      >
-        <ArrowLeftIcon />
-        返回列表
-      </Button>
       <Button
         type="button"
         variant="outline"
         size="sm"
         className={verificationInfo.buttonClassName}
-        disabled={saving}
+        disabled={props.saving || verification.status === 'testing'}
         onClick={() => setVerificationOpen(true)}
       >
         <VerifyIcon className={verification.status === 'testing' ? 'animate-spin' : undefined} />
         {verificationInfo.label}
       </Button>
-    </div>
+
+      {step < 2 ? (
+        <Button type="button" size="sm" onClick={() => selectStep((step + 1) as 1 | 2)}>
+          {step === 0 ? '下一步：配置目标网关' : '下一步：登记目标网关'}
+          <ArrowRightIcon />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          size="sm"
+          disabled={props.saving}
+          onClick={() => { void saveGateway() }}
+        >
+          {props.saving ? (
+            <>
+              <LoaderCircleIcon className="animate-spin" />
+              正在保存…
+            </>
+          ) : (
+            <>
+              {isVerified ? (isEditing ? '保存修改' : '完成接入') : '验证并完成'}
+              {isVerified ? <CheckIcon /> : <ArrowRightIcon />}
+            </>
+          )}
+        </Button>
+      )}
+    </>
   )
 
-  if (loadError !== null) {
-    return (
-      <ManageContent
-        title={isEditing ? '编辑网关接入' : '接入目标网关'}
-        description="完成目标网关与 MimicAI 的双向接线，并随时验证完整闭环。"
-        toolbar={toolbar}
-        antiAutoFill
-      >
-        <ErrorDetails
-          error={gateways.error}
-          title="目标网关加载失败"
-          action={(
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => { void mimicaiService.loadGateways().catch(() => {}) }}
-            >
-              重试
-            </Button>
-          )}
-        />
-      </ManageContent>
-    )
-  }
-
-  if (isEditing && editingGateway?.builtIn === true) {
-    return (
-      <ManageContent
-        title="编辑网关接入"
-        description="完成目标网关与 MimicAI 的双向接线，并随时验证完整闭环。"
-        toolbar={toolbar}
-      >
-        <Alert variant="muted">
-          <CircleAlertIcon />
-          <AlertTitle>内置网关不可编辑</AlertTitle>
-          <AlertDescription>
-            MimicAI 内置自测网关由系统维护，不能修改地址、协议或 API Key。
-          </AlertDescription>
-        </Alert>
-      </ManageContent>
-    )
-  }
-
-  if (gateways.loaded && props.gatewayId !== undefined && editingGateway === null) {
-    return (
-      <ManageContent
-        title="编辑网关接入"
-        description="完成目标网关与 MimicAI 的双向接线，并随时验证完整闭环。"
-        toolbar={toolbar}
-      >
-        <Alert variant="destructive">
-          <CircleAlertIcon />
-          <AlertTitle>目标网关不存在</AlertTitle>
-          <AlertDescription>该网关可能已经被删除，请返回列表重新选择。</AlertDescription>
-        </Alert>
-      </ManageContent>
-    )
-  }
-
-  if (draft === null) {
-    return (
-      <ManageContent
-        title={isEditing ? '编辑网关接入' : '接入目标网关'}
-        description="完成目标网关与 MimicAI 的双向接线，并随时验证完整闭环。"
-        toolbar={toolbar}
-      >
-        <LoadingState
-          title="正在加载网关接入配置"
-          description="读取协议入口、网关配置与已保存的连接信息。"
-        />
-      </ManageContent>
-    )
-  }
-
-  const completedSteps = Array.from({ length: step }, (_, index) => index)
-  if (isVerified && !completedSteps.includes(2)) completedSteps.push(2)
-
   return (
-    <ManageContent
-      title={isEditing ? '编辑网关接入' : '接入目标网关'}
-      description="MimicAI 会作为目标网关的模拟 AI 上游。只需把两端的地址互相填对，再验证一次完整闭环。"
-      toolbar={toolbar}
-      antiAutoFill
-    >
-      <div className="space-y-3.5">
-        <SurfaceCard bare padding="compact">
+    <>
+      <FormDialog
+        open={props.open}
+        onOpenChange={(next) => {
+          if (!next) setVerificationOpen(false)
+          props.onOpenChange(next)
+        }}
+        title={isEditing ? '编辑网关接入' : '接入目标网关'}
+        description="分别填写目标网关访问 MimicAI 的地址，以及 MimicAI 访问目标网关的地址。"
+        size="2xl"
+        className="max-h-[min(92dvh,56rem)]"
+        bodyClassName="p-0"
+        footer={footer}
+        onSubmit={() => {
+          if (step < 2) {
+            selectStep((step + 1) as 1 | 2)
+          } else {
+            void saveGateway()
+          }
+        }}
+      >
+        <div className="contents">
           <Step
             aria-label="网关接入步骤"
             className={STEP_CLASS_NAME}
@@ -1833,10 +1503,7 @@ function GatewayEditor(props: GatewayEditorProps) {
             completed={completedSteps}
             onSelect={(index) => selectStep(index as 0 | 1 | 2)}
           />
-        </SurfaceCard>
-
-        <div className="grid items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <SurfaceCard bare padding="none" className="overflow-hidden">
+          <div ref={bodyRef}>
             {saveError === null ? null : (
               <div className="px-5 pt-4">
                 <Alert variant="destructive">
@@ -1848,115 +1515,30 @@ function GatewayEditor(props: GatewayEditorProps) {
             )}
 
             {renderStepContent()}
-
-            <footer className="flex flex-col gap-3 border-t border-(--cf-line-overlay) bg-(--cf-surface-recessed)/35 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-              <span className="flex items-center gap-1.5 text-ui-xs text-muted-foreground">
-                {step === 0 ? (
-                  <>
-                    <InfoIcon className="size-3.5" />
-                    两段地址会自动带入后续步骤，也可以再单独修改。
-                  </>
-                ) : step === 1 ? (
-                  <>
-                    <InfoIcon className="size-3.5" />
-                    操作位置：目标网关管理后台
-                  </>
-                ) : (
-                  <>
-                    <KeyRoundIcon className="size-3.5" />
-                    API Key 只写不读，后续请求由服务端加密调用。
-                  </>
-                )}
-              </span>
-
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                {step === 0 ? (
-                  <Button type="button" onClick={() => selectStep(1)}>
-                    下一步：配置目标网关
-                    <ArrowRightIcon />
-                  </Button>
-                ) : step === 1 ? (
-                  <>
-                    <Button type="button" variant="ghost" onClick={() => setStep(0)}>
-                      <ArrowLeftIcon />
-                      上一步
-                    </Button>
-                    <Button type="button" onClick={() => selectStep(2)}>
-                      下一步：登记目标网关
-                      <ArrowRightIcon />
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <Button type="button" variant="ghost" onClick={() => setStep(1)}>
-                      <ArrowLeftIcon />
-                      上一步
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setVerificationOpen(true)}
-                    >
-                      <ShieldCheckIcon />
-                      验证当前配置
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={saving}
-                      onClick={() => { void saveGateway() }}
-                    >
-                      {saving ? (
-                        <>
-                          <LoaderCircleIcon className="animate-spin" />
-                          正在保存…
-                        </>
-                      ) : (
-                        <>
-                          {isVerified ? (isEditing ? '保存修改' : '完成接入') : '验证并完成'}
-                          {isVerified ? <CheckIcon /> : <ArrowRightIcon />}
-                        </>
-                      )}
-                    </Button>
-                  </>
-                )}
-              </div>
-            </footer>
-          </SurfaceCard>
-
-          <aside className="grid gap-3.5 xl:sticky xl:top-4">
-            {renderTopologyPanel()}
-            {renderChecklistPanel()}
-          </aside>
+          </div>
         </div>
-      </div>
+      </FormDialog>
 
-      <GatewayVerificationSheet
-        open={verificationOpen}
-        onOpenChange={setVerificationOpen}
-        verification={verification}
-        gatewayName={draft.name}
-        templateTitle={template.title}
-        protocolTitles={selectedProtocols.map((protocol) => protocol.title)}
-        acknowledged={draft.acknowledged}
-        canFinish={step === 2}
-        onRun={() => { void runVerification() }}
-        onFinish={() => { void saveGateway() }}
-        onContinueRegister={() => {
-          setDraft((current) => current === null ? current : { ...current, acknowledged: true })
-          setVerificationOpen(false)
-          setStep(2)
-        }}
-      />
-    </ManageContent>
+      {draft === null ? null : (
+        <GatewayVerificationSheet
+          open={verificationOpen}
+          onOpenChange={setVerificationOpen}
+          verification={verification}
+          gatewayName={draft.name}
+          protocolTitles={selectedProtocols.map((protocol) => protocol.title)}
+          acknowledged={draft.acknowledged}
+          canFinish={step === 2}
+          onRun={() => { void runVerification() }}
+          onFinish={() => { void saveGateway() }}
+          onContinueRegister={() => {
+            setDraft((current) => current === null ? current : { ...current, acknowledged: true })
+            setVerificationOpen(false)
+            setStep(2)
+          }}
+        />
+      )}
+    </>
   )
 }
 
-export function GatewayOnboardingPage() {
-  return <GatewayEditor />
-}
-
-export function GatewayEditPage(
-  props: WebRouteComponentProps<'gateways/:gatewayId/edit', DefaultSearch>,
-) {
-  return <GatewayEditor gatewayId={props.params.gatewayId} />
-}
+export type { GatewaySubmitPayload } from '../gateway-access-model'

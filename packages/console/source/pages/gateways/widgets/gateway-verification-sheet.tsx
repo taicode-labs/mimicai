@@ -40,7 +40,6 @@ interface GatewayVerificationSheetProps {
   readonly onOpenChange: (open: boolean) => void
   readonly verification: GatewayVerificationState
   readonly gatewayName: string
-  readonly templateTitle: string
   readonly protocolTitles: readonly string[]
   readonly acknowledged: boolean
   readonly canFinish: boolean
@@ -96,14 +95,10 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
       span: 'full',
     },
     {
-      key: 'template',
-      label: '接入方式',
-      value: props.templateTitle,
-    },
-    {
       key: 'acknowledged',
       label: '目标网关上游',
       value: props.acknowledged ? '已确认配置' : '尚未确认',
+      span: 'full',
     },
   ]
 
