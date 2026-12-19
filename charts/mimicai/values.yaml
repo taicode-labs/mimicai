@@ -66,7 +66,7 @@ mimicai:
   logLevel: info
   adminToken: ""
   encryptionKey: ""
-  defaultLatencyMilliseconds: 800
+  defaultLatencyMilliseconds: 150
   defaultGenerationSpeed: 40
   onMiss: error
   matchThreshold: "0.35"

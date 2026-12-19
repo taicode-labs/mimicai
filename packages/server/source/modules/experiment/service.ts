@@ -39,7 +39,7 @@ const DEFAULT_EXECUTION_CONFIGURATION: ExperimentExecutionConfiguration = {
 const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {
   timingPresetId: null,
   timingPresetName: null,
-  expectedLatencyMilliseconds: 800,
+  expectedLatencyMilliseconds: 150,
   expectedLatencyJitter: 0,
   expectedGenerationSpeed: 40,
   expectedGenerationSpeedJitter: 0,

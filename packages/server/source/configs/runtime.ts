@@ -5,7 +5,7 @@ export const DEFAULT_OFFICIAL_DATASET_URL = 'https://raw.githubusercontent.com/t
 
 const RuntimeConfigSchema = z.object({
   adminToken: z.string().min(1).nullable(),
-  defaultLatencyMilliseconds: z.number().int().min(0).default(800),
+  defaultLatencyMilliseconds: z.number().int().min(0).default(150),
   defaultGenerationSpeed: z.number().positive().default(40),
   onMiss: z.enum(['error', 'nearest']).default('error'),
   matchThreshold: z.number().min(0).max(1).default(0.35),

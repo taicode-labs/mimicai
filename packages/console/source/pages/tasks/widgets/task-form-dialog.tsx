@@ -119,7 +119,7 @@ const EMPTY_TASK: TaskFormValues = {
   prompt: '',
   datasetRevisionId: '',
   timingPresetId: '',
-  expectedLatencyMilliseconds: '800',
+  expectedLatencyMilliseconds: '150',
   expectedLatencyJitter: '0',
   expectedGenerationSpeed: '40',
   expectedGenerationSpeedJitter: '0',

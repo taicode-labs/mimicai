@@ -65,6 +65,25 @@ describe('built-in self-test', () => {
   })
 
   it('seeds an immutable gateway, dataset revision, and self-test task', async () => {
+    const timingPresets = await testApp.app.inject({
+      method: 'POST',
+      url: '/timing/preset/list',
+      payload: {},
+    })
+    expect(timingPresets.json<{
+      data: {
+        list: Array<{
+          name: string
+          latencyMilliseconds: number
+          generationSpeed: number
+        }>
+      }
+    }>().data.list).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'fast', latencyMilliseconds: 50, generationSpeed: 80 }),
+      expect.objectContaining({ name: 'balanced', latencyMilliseconds: 150, generationSpeed: 40 }),
+      expect.objectContaining({ name: 'slow', latencyMilliseconds: 300, generationSpeed: 15 }),
+    ]))
+
     const gateways = await testApp.app.inject({ method: 'POST', url: '/gateway/list', payload: {} })
     const builtInGateway = gateways.json<{
       data: {
