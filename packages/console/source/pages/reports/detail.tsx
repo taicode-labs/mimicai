@@ -920,7 +920,6 @@ function InstrumentHealthPanel(props: InstrumentHealthPanelProps) {
     <div className="space-y-3">
       <Table
         className="min-w-[820px] [&_td]:h-10 [&_td]:px-4 [&_td]:py-2 [&_td]:text-ui-xs [&_th]:h-9 [&_th]:bg-(--cf-surface-recessed) [&_th]:px-4 [&_th]:py-2 [&_th]:text-ui-2xs"
-        containerClassName="overflow-x-auto rounded-(--radius-ui-sm) border border-(--cf-line)"
       >
         <TableHeader>
           <TableRow>
