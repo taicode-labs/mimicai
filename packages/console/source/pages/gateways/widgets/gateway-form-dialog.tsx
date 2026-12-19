@@ -9,15 +9,11 @@ import {
   ChevronUpIcon,
   CircleAlertIcon,
   CircleCheckIcon,
-  DatabaseZapIcon,
-  ExternalLinkIcon,
   KeyRoundIcon,
   ListFilterIcon,
   LoaderCircleIcon,
   MessageSquareTextIcon,
   OrbitIcon,
-  ServerIcon,
-  SettingsIcon,
   ShieldCheckIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
@@ -133,7 +129,7 @@ function verificationMeta(status: VerificationStatus): {
   }
   if (status === 'passed') {
     return {
-      label: '验证通过 · 可重新验证',
+      label: '已验证',
       icon: CircleCheckIcon,
       tone: 'success',
       buttonClassName: 'border-(--cf-success)/35 bg-(--cf-success)/8 text-(--cf-success)',
@@ -141,7 +137,7 @@ function verificationMeta(status: VerificationStatus): {
   }
   if (status === 'failed') {
     return {
-      label: '验证未通过 · 查看结果',
+      label: '验证未通过',
       icon: TriangleAlertIcon,
       tone: 'danger',
       buttonClassName: 'border-destructive/35 bg-destructive/8 text-destructive',
@@ -149,7 +145,7 @@ function verificationMeta(status: VerificationStatus): {
   }
   if (status === 'stale') {
     return {
-      label: '配置已变化 · 重新验证',
+      label: '需重新验证',
       icon: TriangleAlertIcon,
       tone: 'warning',
       buttonClassName: 'border-(--cf-warning)/35 bg-(--cf-warning)/8 text-(--cf-warning)',
@@ -288,29 +284,6 @@ function FieldVerifyButton(props: FieldVerifyButtonProps) {
       {fieldButtonIcon(status, testing ? 'animate-spin' : undefined)}
       {testing ? '验证中' : props.label}
     </InputGroupButton>
-  )
-}
-
-interface PageSectionHeaderProps {
-  readonly icon: ComponentType<{ className?: string }>
-  readonly eyebrow: string
-  readonly title: string
-  readonly description: string
-}
-
-function PageSectionHeader(props: PageSectionHeaderProps) {
-  const Icon = props.icon
-  return (
-    <div className="border-b border-(--cf-line-overlay) px-5 py-5">
-      <div className="mb-1.5 flex items-center gap-1.5 text-ui-xs font-semibold text-primary">
-        <Icon className="size-3.5" />
-        {props.eyebrow}
-      </div>
-      <h2 className="text-lg font-semibold text-foreground">{props.title}</h2>
-      <p className="mt-1.5 max-w-3xl text-ui-sm leading-6 text-muted-foreground">
-        {props.description}
-      </p>
-    </div>
   )
 }
 
@@ -879,29 +852,14 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
 
     if (step === 0) {
       return (
-        <>
-          <PageSectionHeader
-            icon={BoxesIcon}
-            eyebrow="准备接入"
-            title="选择目标网关需要接入的协议"
-            description="只选择目标网关已经开放的协议；后续两步分别填写两端的访问地址。"
-          />
-          <div className="px-5 py-5">
-            <section>
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-ui-sm font-semibold text-foreground">
-                    需要接入哪些协议？
-                  </h3>
-                  <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                    只选择目标网关已经开放的协议，后续配置和验证都会围绕这些入口展开。
-                  </p>
-                </div>
-                <span className="text-ui-xs text-muted-foreground">
-                  已选 {draft.protocolIds.length} 个
-                </span>
-              </div>
-              <div className="grid gap-2 md:grid-cols-2">
+        <div className="px-5 py-4">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <h3 className="text-ui-sm font-medium text-foreground">接入协议</h3>
+            <span className="text-ui-xs text-muted-foreground">
+              已选 {draft.protocolIds.length} 个
+            </span>
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
                 {protocols.map((protocol) => {
                   const Icon = protocolIcon(protocol.id)
                   const selected = draft.protocolIds.includes(protocol.id)
@@ -969,43 +927,19 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     </Toggle>
                   )
                 })}
-              </div>
-            </section>
           </div>
-        </>
+        </div>
       )
     }
 
     if (step === 1) {
       const mimicaiCheck = fieldChecks.mimicaiBaseUrl
       return (
-        <>
-          <PageSectionHeader
-            icon={ServerIcon}
-            eyebrow="第 1 段接线 · 目标网关 → MimicAI"
-            title="在目标网关中，把 MimicAI 配置为上游"
-            description="打开目标网关的上游、供应商或模型渠道配置，按协议粘贴 MimicAI 地址。"
-          />
-          <div className="space-y-5 px-5 py-5">
-            <Alert variant="muted">
-              <ExternalLinkIcon />
-              <AlertTitle>在目标网关完成</AlertTitle>
-              <AlertDescription>
-                当前只操作目标网关，不需要在 MimicAI 中填写表单。
-              </AlertDescription>
-            </Alert>
-
-            <div className="rounded-(--radius-ui-md) border border-border bg-background px-4 py-4">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <Label htmlFor="gateway-mimicai-base-url">
-                    目标网关访问 MimicAI 的根地址
-                  </Label>
-                  <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                    所有已选协议都会基于这个根地址生成完整上游入口。
-                  </p>
-                </div>
-              </div>
+        <div className="space-y-4 px-4 py-4 sm:px-5">
+            <div className="rounded-(--radius-ui-md) border border-border bg-background px-4 py-3.5">
+              <Label htmlFor="gateway-mimicai-base-url">
+                目标网关访问 MimicAI 的根地址
+              </Label>
               <InputGroup>
                 <InputGroupInput
                   id="gateway-mimicai-base-url"
@@ -1034,15 +968,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
             </div>
 
             <section>
-              <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h3 className="text-ui-sm font-semibold text-foreground">
-                    按协议复制到目标网关上游
-                  </h3>
-                  <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                    请把对应协议的完整地址填入目标网关的自定义上游入口。
-                  </p>
-                </div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-ui-sm font-medium text-foreground">目标网关上游地址</h3>
                 <span className="text-ui-xs text-muted-foreground">
                   {selectedProtocols.length} 个协议
                 </span>
@@ -1074,10 +1001,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                         </span>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-ui-xs text-muted-foreground">
-                          目标网关访问 MimicAI 的完整上游地址
-                        </p>
-                        <code className="mt-1 block break-all font-mono text-ui-xs text-foreground">
+                        <code className="block break-all font-mono text-ui-xs text-foreground">
                           {endpoint}
                         </code>
                       </div>
@@ -1094,17 +1018,16 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               </div>
             </section>
 
-            <Alert variant="muted">
-              <ListFilterIcon />
-              <AlertTitle>确认请求头可以透传</AlertTitle>
-              <AlertDescription>
-                请确保目标网关原样转发{' '}
-                <code className="rounded bg-background px-1 font-mono text-ui-xs">mimicai_task_id</code>
+            <div className="flex items-start gap-2 rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/40 px-3 py-2.5 text-ui-xs leading-5 text-muted-foreground">
+              <ListFilterIcon className="mt-0.5 size-3.5 shrink-0" />
+              <span>
+                目标网关需透传{' '}
+                <code className="rounded bg-background px-1 font-mono">mimicai_task_id</code>
                 {' '}和{' '}
-                <code className="rounded bg-background px-1 font-mono text-ui-xs">mimicai_plan_id</code>
-                ，MimicAI 才能把请求关联到具体任务和计划。
-              </AlertDescription>
-            </Alert>
+                <code className="rounded bg-background px-1 font-mono">mimicai_plan_id</code>
+                {' '}请求头。
+              </span>
+            </div>
 
             <label className="flex cursor-pointer items-start gap-3 rounded-(--radius-ui-md) border border-border bg-background px-4 py-3">
               <Checkbox
@@ -1117,17 +1040,11 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 }}
                 aria-label="确认已完成目标网关上游配置"
               />
-              <span className="min-w-0">
-                <strong className="block text-ui-sm font-medium text-foreground">
-                  我已经在目标网关保存了这些上游配置
-                </strong>
-                <span className="mt-0.5 block text-ui-xs leading-5 text-muted-foreground">
-                  勾选后继续登记 MimicAI 访问目标网关所需的地址和 API Key。
-                </span>
+              <span className="text-ui-sm font-medium text-foreground">
+                已在目标网关保存以上上游配置
               </span>
             </label>
           </div>
-        </>
       )
     }
 
@@ -1135,22 +1052,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     const apiKeyCheck = fieldChecks.apiKey
     const modelCheck = fieldChecks.defaultModel
     return (
-      <>
-        <PageSectionHeader
-          icon={DatabaseZapIcon}
-          eyebrow="第 2 段接线 · MimicAI → 目标网关"
-          title="在 MimicAI 中，登记目标网关入口"
-          description="告诉 MimicAI 从哪个地址访问目标网关，以及访问目标网关时需要携带的 API Key。"
-        />
-        <div className="space-y-5 px-5 py-5">
-          <Alert variant="muted">
-            <SettingsIcon />
-            <AlertTitle>在这里完成</AlertTitle>
-            <AlertDescription>
-              这些信息只由 MimicAI 使用，不会修改目标网关配置。地址方向：MimicAI 主动访问目标网关。
-            </AlertDescription>
-          </Alert>
-
+        <div className="space-y-4 px-4 py-4 sm:px-5">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="gateway-name">网关名称</Label>
@@ -1174,7 +1076,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   />
                 </InputGroupAddon>
               </InputGroup>
-              <FieldFeedback check={nameCheck} idleText="用于任务、监控和报告中的统一识别。" />
+              <FieldFeedback check={nameCheck} />
             </div>
 
             <div className="grid gap-1.5">
@@ -1187,7 +1089,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   maxLength={500}
                   disabled={draft.clearApiKey}
                   value={draft.apiKey}
-                  placeholder={editingGateway?.apiKeySet ? '留空保持原值' : '可选，保存后只写不读'}
+                  placeholder={editingGateway?.apiKeySet ? '留空保持原值' : '可选，只写不读'}
                   onChange={(event) => {
                     const value = event.target.value
                     mutateDraft((current) => ({ ...current, apiKey: value }), ['apiKey'])
@@ -1202,25 +1104,15 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   />
                 </InputGroupAddon>
               </InputGroup>
-              <FieldFeedback
-                check={apiKeyCheck}
-                idleText={editingGateway?.apiKeySet
-                  ? '当前已加密保存。留空保持不变，输入新值会覆盖。'
-                  : '可选。保存后不会在任何查询接口中回显。'}
-              />
+              <FieldFeedback check={apiKeyCheck} />
             </div>
 
             {editingGateway?.apiKeySet === true ? (
               <div className="flex items-center justify-between gap-3 rounded-(--radius-ui-md) border border-border bg-background px-3.5 py-3 md:col-span-2">
                 <div className="flex min-w-0 items-start gap-2.5">
                   <KeyRoundIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0">
-                    <div className="text-ui-sm font-medium text-foreground">
-                      清除已保存的 API Key
-                    </div>
-                    <div className="mt-0.5 text-ui-xs leading-5 text-muted-foreground">
-                      清除后，后续请求不再携带鉴权。
-                    </div>
+                  <div className="min-w-0 text-ui-sm font-medium text-foreground">
+                    清除已保存的 API Key
                   </div>
                 </div>
                 <Switch
@@ -1239,15 +1131,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           </div>
 
           <section>
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <h3 className="text-ui-sm font-semibold text-foreground">
-                  MimicAI 如何访问目标网关？
-                </h3>
-                <p className="mt-1 text-ui-xs leading-5 text-muted-foreground">
-                  每个协议可以填写不同根地址；如果入口相同，保持默认值即可。
-                </p>
-              </div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-ui-sm font-medium text-foreground">目标网关入口</h3>
               <span className="text-ui-xs text-muted-foreground">
                 {selectedProtocols.length} 个协议
               </span>
@@ -1332,15 +1217,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           >
             <span className="flex items-start gap-2.5">
               <SlidersHorizontalIcon className="mt-0.5 size-4 text-muted-foreground" />
-              <span>
-                <strong className="block text-ui-sm font-medium text-foreground">高级设置</strong>
-                <span className="mt-0.5 block text-ui-xs text-muted-foreground">
-                  默认测试模型与网关说明
-                </span>
-              </span>
+              <strong className="text-ui-sm font-medium text-foreground">高级设置</strong>
             </span>
-            <span className="flex items-center gap-2 text-ui-xs text-muted-foreground">
-              {advancedOpen ? '收起' : '可选'}
+            <span className="flex items-center gap-1 text-ui-xs text-muted-foreground">
+              {advancedOpen ? '收起' : ''}
               {advancedOpen
                 ? <ChevronUpIcon className="size-4" />
                 : <ChevronDownIcon className="size-4" />}
@@ -1372,10 +1252,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     />
                   </InputGroupAddon>
                 </InputGroup>
-                <FieldFeedback
-                  check={modelCheck}
-                  idleText="用于生成 Gemini 等包含模型名的协议路径。"
-                />
+                <FieldFeedback check={modelCheck} />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="gateway-description">网关说明</Label>
@@ -1393,14 +1270,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     }}
                   />
                 </InputGroup>
-                <p className="text-ui-xs leading-5 text-muted-foreground">
-                  最多 500 字，仅用于控制台识别。
-                </p>
               </div>
             </div>
           ) : null}
         </div>
-      </>
     )
   }
 
@@ -1481,7 +1354,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           props.onOpenChange(next)
         }}
         title={isEditing ? '编辑网关接入' : '接入目标网关'}
-        description="分别填写目标网关访问 MimicAI 的地址，以及 MimicAI 访问目标网关的地址。"
+        description="配置两端的访问地址并验证闭环。"
         size="2xl"
         className="max-h-[min(92dvh,56rem)]"
         bodyClassName="p-0"
