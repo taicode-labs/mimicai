@@ -105,6 +105,15 @@ export interface EvidenceRecord {
   readonly sampleSequence?: number | null
   readonly statusCode: number | null
   readonly succeeded: boolean
+  readonly gatewayAvailability?:
+    | 'available'
+    | 'gateway_failed'
+    | 'simulator_unavailable'
+    | 'measurement_invalid'
+    | 'not_sent'
+    | 'interrupted'
+    | 'inconclusive'
+    | 'not_applicable'
   readonly latencyMilliseconds: number | null
   readonly concurrency?: number | null
   readonly errorCode: string | null
@@ -252,6 +261,55 @@ function requestPurpose(
 function resultCode(row: EvidenceRecord): string {
   if (row.succeeded) return `HTTP ${row.statusCode ?? '—'}`
   return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
+}
+
+function gatewayAvailabilityBadge(row: EvidenceRecord): {
+  readonly label: string
+  readonly title: string
+  readonly tone: 'danger' | 'neutral'
+} | null {
+  switch (row.gatewayAvailability) {
+    case undefined:
+    case 'available':
+    case 'not_applicable':
+      return null
+    case 'gateway_failed':
+      return {
+        label: '网关故障',
+        title: 'MimicAI 在请求前后均健康，失败归属于目标网关',
+        tone: 'danger',
+      }
+    case 'simulator_unavailable':
+      return {
+        label: '环境异常·已排除',
+        title: 'MimicAI 不可用或进程已切换，该样本不计入目标网关成功率',
+        tone: 'neutral',
+      }
+    case 'measurement_invalid':
+      return {
+        label: '测量无效·已排除',
+        title: '请求未正确关联到不可变模拟基准，该样本不计入目标网关成功率',
+        tone: 'neutral',
+      }
+    case 'not_sent':
+      return {
+        label: '未发送·已排除',
+        title: '请求在发出前失败，该样本不计入目标网关成功率',
+        tone: 'neutral',
+      }
+    case 'interrupted':
+      return {
+        label: '中断·已排除',
+        title: '请求被取消或服务停止，该样本不计入目标网关成功率',
+        tone: 'neutral',
+      }
+    case 'inconclusive':
+      return {
+        label: '无法判定·已排除',
+        title: '缺少可信的模拟环境健康见证，该样本保守排除',
+        tone: 'neutral',
+      }
+  }
 }
 
 function attributionStatusLabel(status: EvidenceAttributionStatus): string {
@@ -866,17 +924,27 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
       sortValue: (row) => row.succeeded ? `1:${row.statusCode ?? ''}` : `0:${row.errorCode ?? ''}`,
       filterValue: (row) => [
         row.succeeded ? '成功' : '失败',
+        row.gatewayAvailability ?? '',
+        gatewayAvailabilityBadge(row)?.label ?? '',
         row.statusCode ?? '',
         row.errorCode ?? '',
       ].join(' '),
       cell: (row) => {
         const attributionStatus = visibleAttributionStatus(row)
+        const availabilityBadge = gatewayAvailabilityBadge(row)
         return (
           <div className="flex min-w-0 max-w-[196px] flex-col items-start gap-0.5 whitespace-nowrap">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
                 {row.succeeded ? '成功' : '失败'}
               </StatusText>
+              {availabilityBadge === null ? null : (
+                <span title={availabilityBadge.title}>
+                  <StatusText tone={availabilityBadge.tone} size="xs">
+                    {availabilityBadge.label}
+                  </StatusText>
+                </span>
+              )}
               {attributionStatus === null ? null : (
                 <StatusText
                   tone={attributionStatusTone(attributionStatus)}

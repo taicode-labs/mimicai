@@ -1,4 +1,9 @@
 export {
+  annotatedGatewayAvailability,
+  availabilityEvidenceOf,
+  withGatewayAvailability,
+} from './availability'
+export {
   endpointRequestUrl,
   resolveExecutionPath,
 } from './configuration'

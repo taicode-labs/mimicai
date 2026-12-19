@@ -17,6 +17,8 @@ import type {
   ObservationContext,
 } from '@modules/execution'
 import {
+  annotatedGatewayAvailability,
+  availabilityEvidenceOf,
   executeFormalRequest,
   executeProbeRequest,
   resolveExecutionPath,
@@ -181,6 +183,48 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       return elapsedMonotonic(started, clock.now()).durationMilliseconds
     }
 
+    async function capturePostWitness(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, requestIndex: number, postSampleIndex: number, context: ObservationContext): Promise<ExecutedRequest | null> {
+      if (
+        controller.signal.aborted
+        || mimicaiProbe.probeEndpoint !== 'mimicai'
+        || !mimicaiProbe.succeeded
+      ) {
+        return null
+      }
+      const needsWitness = targetResults.some((result) => (
+        !result.succeeded
+        && result.errorCode !== 'ABORTED'
+        && result.errorCode !== 'PLAN_PREPARE_FAILED'
+        && result.errorCode !== 'PLAN_INTEGRITY_INVALID'
+      ))
+      if (!needsWitness) return null
+      try {
+        return await executeProbeRequest({
+          target,
+          entries,
+          executionId: runId,
+          requestIndex,
+          sampleIndex: postSampleIndex,
+          sampleCount: 1,
+          context,
+          probeEndpoint: 'mimicai',
+          signal: controller.signal,
+          dispatcher,
+          planCoordinator,
+          clock,
+        })
+      } catch {
+        return null
+      }
+    }
+
+    function annotateTargetResults(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postWitness: ExecutedRequest | null): ExecutedRequest[] {
+      const evidence = availabilityEvidenceOf(mimicaiProbe, postWitness)
+      return targetResults.map((result) => (
+        annotatedGatewayAvailability(result, evidence).result
+      ))
+    }
+
     async function probeStartupGroups(context: ObservationContext, requestIndex: number, groupCount: number): Promise<void> {
       if (groupCount <= 0 || controller.signal.aborted) return
       instrumentRun.setContext({
@@ -239,6 +283,18 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               clock,
             }),
           ])
+          const postWitness = await capturePostWitness(
+            [gatewayResult],
+            mimicaiResult,
+            requestIndex,
+            groupCount + sampleIndex,
+            context,
+          )
+          const annotatedGatewayResult = annotateTargetResults(
+            [gatewayResult],
+            mimicaiResult,
+            postWitness,
+          )[0] ?? gatewayResult
           pipeline.enqueue({
             source: 'Experiment',
             phase: 'Probe',
@@ -246,7 +302,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             runId,
             sequence: gatewaySequence,
             offsetMilliseconds,
-            result: gatewayResult,
+            result: annotatedGatewayResult,
             comparisonGroup,
           })
           pipeline.enqueue({
@@ -327,6 +383,73 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               clock,
             }),
           ])
+          if (controller.signal.aborted) {
+            const annotatedGatewayProbe = annotateTargetResults(
+              [gatewayProbeResult],
+              mimicaiProbeResult,
+              null,
+            )[0] ?? gatewayProbeResult
+            pipeline.enqueue({
+              source: 'Experiment',
+              phase: 'Probe',
+              trigger,
+              runId,
+              sequence: gatewayProbeSequence,
+              offsetMilliseconds: probeOffsetMilliseconds,
+              result: annotatedGatewayProbe,
+              comparisonGroup,
+            })
+            pipeline.enqueue({
+              source: 'Experiment',
+              phase: 'Probe',
+              trigger,
+              runId,
+              sequence: mimicaiProbeSequence,
+              offsetMilliseconds: probeOffsetMilliseconds,
+              result: mimicaiProbeResult,
+              comparisonGroup,
+            })
+            break
+          }
+
+          const batchSequenceStart = nextFormalSequence
+          nextFormalSequence += batchSize
+          const batchResults = (await Promise.all(
+            Array.from({ length: batchSize }, async (_, batchIndex) => {
+              if (controller.signal.aborted) return null
+              const sequence = batchSequenceStart + batchIndex
+              const offsetMilliseconds = offsetFrom(formalStarted)
+              const formalResult = await executeFormalRequest({
+                target,
+                entries,
+                executionId: runId,
+                index: sequence,
+                requestKey: `formal:${sequence}`,
+                context,
+                signal: controller.signal,
+                dispatcher,
+                planCoordinator,
+                clock,
+              })
+              return {
+                sequence,
+                offsetMilliseconds,
+                result: formalResult,
+              }
+            }),
+          )).filter((item): item is NonNullable<typeof item> => item !== null)
+          const postWitness = await capturePostWitness(
+            [gatewayProbeResult, ...batchResults.map((item) => item.result)],
+            mimicaiProbeResult,
+            batchStart,
+            batchSize + 1,
+            context,
+          )
+          const [annotatedGatewayProbe, ...annotatedFormalResults] = annotateTargetResults(
+            [gatewayProbeResult, ...batchResults.map((item) => item.result)],
+            mimicaiProbeResult,
+            postWitness,
+          )
           pipeline.enqueue({
             source: 'Experiment',
             phase: 'Probe',
@@ -334,7 +457,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             runId,
             sequence: gatewayProbeSequence,
             offsetMilliseconds: probeOffsetMilliseconds,
-            result: gatewayProbeResult,
+            result: annotatedGatewayProbe ?? gatewayProbeResult,
             comparisonGroup,
           })
           pipeline.enqueue({
@@ -347,38 +470,21 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             result: mimicaiProbeResult,
             comparisonGroup,
           })
-          if (controller.signal.aborted) break
-
-          const batchSequenceStart = nextFormalSequence
-          nextFormalSequence += batchSize
-          await Promise.all(Array.from({ length: batchSize }, async (_, batchIndex) => {
-            if (controller.signal.aborted) return
-            const sequence = batchSequenceStart + batchIndex
-            const offsetMilliseconds = offsetFrom(formalStarted)
-            const formalResult = await executeFormalRequest({
-              target,
-              entries,
-              executionId: runId,
-              index: sequence,
-              requestKey: `formal:${sequence}`,
-              context,
-              signal: controller.signal,
-              dispatcher,
-              planCoordinator,
-              clock,
-            })
+          for (const [batchIndex, item] of batchResults.entries()) {
+            const formalResult = annotatedFormalResults[batchIndex] ?? item.result
             results.push(formalResult)
             pipeline.enqueue({
               source: 'Experiment',
               phase: 'Formal',
               trigger,
               runId,
-              sequence,
-              offsetMilliseconds,
+              sequence: item.sequence,
+              offsetMilliseconds: item.offsetMilliseconds,
               result: formalResult,
               comparisonGroup,
             })
-          }))
+          }
+          if (controller.signal.aborted) break
         }
         return results
       }
@@ -459,9 +565,27 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       endInstrumentRun()
       await pipeline.flush()
       await instrumentation.flush()
-      const formalSuccess = await db.observation.count({
-        where: { runId, phase: 'Formal', succeeded: true },
-      })
+      const [formalSuccess, formalGatewayFailed, formalExcluded] = await Promise.all([
+        db.observation.count({
+          where: { runId, phase: 'Formal', succeeded: true },
+        }),
+        db.observation.count({
+          where: {
+            runId,
+            phase: 'Formal',
+            gatewayAvailability: 'GatewayFailed',
+          },
+        }),
+        db.observation.count({
+          where: {
+            runId,
+            phase: 'Formal',
+            gatewayAvailability: {
+              in: ['SimulatorUnavailable', 'MeasurementInvalid', 'NotSent', 'Interrupted', 'Inconclusive'],
+            },
+          },
+        }),
+      ])
       const status = controller.signal.aborted
         ? 'Cancelled'
         : formalSuccess > 0
@@ -473,7 +597,11 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         data: {
           status,
           finishedTime: new Date(),
-          errorMessage: status === 'Failed' ? '正式请求均未成功' : null,
+          errorMessage: status === 'Failed'
+            ? formalGatewayFailed === 0 && formalExcluded > 0
+              ? '模拟环境不可用或测量无效，正式请求未获得有效结果'
+              : '目标网关未成功处理正式请求'
+            : null,
         },
       })
     } catch (error) {

@@ -12,6 +12,10 @@ import {
   type MeasurementIssue,
   type MonotonicClock,
 } from '@modules/measurement'
+import {
+  MIMICAI_INSTANCE_HEADER,
+  MIMICAI_INSTANCE_ID,
+} from '@modules/replay/instance'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
   applyMimicaiRequestControl,
@@ -991,6 +995,12 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     const responseBytes = raw.byteLength
     const text = raw.toString('utf8')
     const statusOk = response.statusCode >= 200 && response.statusCode < 300
+    const mimicaiInstanceId = probeEndpoint === 'mimicai'
+      ? responseHeader(response.headers, MIMICAI_INSTANCE_HEADER)
+      : ''
+    const mimicaiInstanceMatchesCurrent = probeEndpoint === 'mimicai' && mimicaiInstanceId !== ''
+      ? mimicaiInstanceId === MIMICAI_INSTANCE_ID
+      : null
     const validation = statusOk
       ? validateEmptyTaskResponse({
           protocol: target.protocol,
@@ -1003,10 +1013,18 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     const associationIssue = statusOk && !planAssociation.valid
       ? planAssociationIssue(planId, planAssociation)
       : null
+    if (mimicaiInstanceMatchesCurrent === false) {
+      issues.push({
+        code: 'MIMICAI_INSTANCE_CHANGED',
+        severity: 'error',
+        message: '直连探测命中了另一个 MimicAI 进程实例，无法证明当前测量进程健康',
+      })
+    }
     const clockFailure = issues.find((issue) => issue.severity === 'error')
     const succeeded = statusOk
       && validation.errorCode === null
       && clockFailure === undefined
+      && mimicaiInstanceMatchesCurrent !== false
       && associationIssue === null
     const resultErrorCode = statusOk
       ? validation.errorCode ?? clockFailure?.code ?? associationIssue?.code ?? null
@@ -1076,6 +1094,8 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
         responseContentType: String(response.headers['content-type'] ?? ''),
         probeValidationIssues: validation.issues,
         probeResponsePreview: text.slice(0, 200),
+        mimicaiInstanceId: mimicaiInstanceId || null,
+        mimicaiInstanceMatchesCurrent,
         firstByteMilliseconds,
         lastChunkMilliseconds,
       },

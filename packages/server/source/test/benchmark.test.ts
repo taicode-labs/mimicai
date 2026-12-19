@@ -17,6 +17,11 @@ function metricRow(
     targetGateway: true,
     streaming: true,
     succeeded: true,
+    gatewayAvailability: input.targetGateway === false
+      ? 'not_applicable'
+      : input.succeeded === false
+        ? 'gateway_failed'
+        : 'available',
     latencyMilliseconds: 20,
     totalDurationMilliseconds: 100,
     inputUnits: 2,
@@ -67,9 +72,18 @@ describe('Turbo stage benchmark semantics', () => {
 
     expect(summary.availability).toEqual({
       total: 3,
+      evaluated: 3,
       success: 2,
       failed: 1,
+      excluded: 0,
       successRate: 2 / 3,
+      excludedByOutcome: {
+        simulatorUnavailable: 0,
+        measurementInvalid: 0,
+        notSent: 0,
+        interrupted: 0,
+        inconclusive: 0,
+      },
     })
   })
 

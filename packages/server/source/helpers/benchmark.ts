@@ -1,7 +1,10 @@
 import {
   type AttributionSummary,
   average,
+  type GatewayAvailabilityCounts,
   percentile,
+  type StoredGatewayAvailabilityOutcome,
+  summarizeGatewayAvailability,
 } from '@modules/measurement'
 
 export const RUN_REQUEST_PHASES = ['probe', 'formal'] as const
@@ -15,6 +18,7 @@ export interface RunRequestMetricRow {
   readonly protocol: string | null
   readonly streaming: boolean
   readonly succeeded: boolean
+  readonly gatewayAvailability: StoredGatewayAvailabilityOutcome
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
@@ -69,12 +73,7 @@ export interface TurboSummaryMetrics {
   stages: TurboStageMetrics[]
 }
 
-export interface RunAvailabilityMetrics {
-  total: number
-  success: number
-  failed: number
-  successRate: number | null
-}
+export type RunAvailabilityMetrics = GatewayAvailabilityCounts
 
 export interface RunSummaryMetrics {
   total: number
@@ -244,7 +243,6 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
   const formal = rows.filter((row) => row.phase === 'formal')
   const successful = formal.filter((row) => row.succeeded)
   const targetGateway = rows.filter((row) => row.targetGateway)
-  const availabilitySuccess = targetGateway.filter((row) => row.succeeded).length
   const latencies = numericValues(successful, (row) => row.latencyMilliseconds)
   const generationSpeeds = numericValues(successful, (row) => row.generationSpeed)
   const throughputSpeeds = numericValues(successful, (row) => row.throughputSpeed)
@@ -285,14 +283,9 @@ export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expec
     generationSpeedP50: percentile(generationSpeeds, 0.5),
     throughputSpeedAverage: average(throughputSpeeds),
     throughputSpeedP50: percentile(throughputSpeeds, 0.5),
-    availability: {
-      total: targetGateway.length,
-      success: availabilitySuccess,
-      failed: targetGateway.length - availabilitySuccess,
-      successRate: targetGateway.length === 0
-        ? null
-        : availabilitySuccess / targetGateway.length,
-    },
+    availability: summarizeGatewayAvailability(
+      targetGateway.map((row) => row.gatewayAvailability),
+    ),
     attribution: expected.attribution,
     turbo: summarizeTurboStages(rows, {
       enabled: expected.turbo,

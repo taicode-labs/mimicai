@@ -196,20 +196,20 @@ export function ReportTrends(props: ReportTrendsProps) {
   const tooltipLabel = (value: unknown): string => `正式请求 ${String(value)}`
   const latencyDescription = gatewayLatencyLossExplanation(props.gatewayName)
   const speedDescription = '相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准'
-  const availabilityDescription = '覆盖所有真正到达目标网关的正式请求、批前探测与启动预检，不包含直连 MimicAI 的自测探测'
+  const availabilityDescription = '覆盖所有真正到达目标网关的正式请求、批前探测与启动预检；模拟器不可用、测量无效、未发送、中断和无法判定的样本会保留并计入已排除，不进入成功率分母。不包含直连 MimicAI 的自测探测。'
 
   return (
     <div className="space-y-4">
       <AvailabilityBarChart
         title="目标网关可用性"
-        description="本次运行 · 全部目标网关请求"
+        description="本次运行 · 按目标网关请求等量分段"
         footerLabel="全部目标网关请求的成功率"
         footerTitle={availabilityDescription}
         buckets={props.availabilityBuckets}
         formatBucketLabel={formatBucketLabel}
         formatBucketTooltip={formatBucketTooltip}
         emptyLabel={props.active ? '等待目标网关请求' : '暂无目标网关请求'}
-        ariaLabel={`本次运行目标网关可用性柱状趋势，共 ${props.availabilityBuckets.length} 个时间桶；绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下，灰色为无数据`}
+        ariaLabel={`本次运行目标网关可用性柱状趋势，共 ${props.availabilityBuckets.length} 个分段；绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下，灰色为无数据`}
       />
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">

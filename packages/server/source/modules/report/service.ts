@@ -12,7 +12,11 @@ import type {
   ObservationAttributionUnit,
   RatioDistribution,
 } from '@modules/measurement'
-import { AttributionConclusionSchema } from '@modules/measurement'
+import {
+  AttributionConclusionSchema,
+  storedGatewayAvailabilityOf,
+  summarizeGatewayAvailability,
+} from '@modules/measurement'
 import type {
   ObservationDetailsRow,
   ObservationFactRow,
@@ -59,24 +63,7 @@ export type ReportService = ReturnType<typeof createReportService>
 
 const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
-const AVAILABILITY_BUCKET_LIMIT = 32
-const AVAILABILITY_BUCKET_WIDTHS_MILLISECONDS = [
-  1,
-  10,
-  100,
-  1_000,
-  5_000,
-  15_000,
-  30_000,
-  60_000,
-  300_000,
-  900_000,
-  1_800_000,
-  3_600_000,
-  21_600_000,
-  86_400_000,
-  604_800_000,
-] as const
+const AVAILABILITY_BUCKET_TARGET_COUNT = 40
 const PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
   probe: 0,
   formal: 1,
@@ -99,59 +86,40 @@ function isTargetGatewayObservation(
     || (row.phase === 'Probe' && row.probeEndpoint === 'TargetGateway')
 }
 
-function availabilityBucketWidth(spanMilliseconds: number): number {
-  const matching = AVAILABILITY_BUCKET_WIDTHS_MILLISECONDS.find((width) => (
-    Math.floor(spanMilliseconds / width) + 1 <= AVAILABILITY_BUCKET_LIMIT
-  ))
-  return matching ?? Math.ceil(spanMilliseconds / AVAILABILITY_BUCKET_LIMIT)
-}
-
 function availabilityBucketsOf(
   rows: readonly ObservationFactRow[],
 ): TestRunDetail['availabilityBuckets'] {
-  const targetRows = rows.filter(isTargetGatewayObservation)
+  const targetRows = rows
+    .filter(isTargetGatewayObservation)
+    .sort((left, right) => (
+      left.startedTime.getTime() - right.startedTime.getTime()
+      || left.sequence - right.sequence
+    ))
   if (targetRows.length === 0) return []
 
-  let firstTimeMilliseconds = Number.POSITIVE_INFINITY
-  let lastTimeMilliseconds = Number.NEGATIVE_INFINITY
-  for (const row of targetRows) {
-    firstTimeMilliseconds = Math.min(
-      firstTimeMilliseconds,
-      row.startedTime.getTime(),
-    )
-    lastTimeMilliseconds = Math.max(
-      lastTimeMilliseconds,
-      row.startedTime.getTime(),
-      row.finishedTime.getTime(),
-    )
-  }
-  const width = availabilityBucketWidth(
-    Math.max(0, lastTimeMilliseconds - firstTimeMilliseconds),
+  const bucketSize = Math.max(
+    1,
+    Math.ceil(targetRows.length / AVAILABILITY_BUCKET_TARGET_COUNT),
   )
-  const bucketRows = new Map<number, ObservationFactRow[]>()
-  for (const row of targetRows) {
-    const index = Math.floor(
-      (row.startedTime.getTime() - firstTimeMilliseconds) / width,
+  const buckets: TestRunDetail['availabilityBuckets'] = []
+  for (let offset = 0; offset < targetRows.length; offset += bucketSize) {
+    const rowsInBucket = targetRows.slice(offset, offset + bucketSize)
+    const firstRow = rowsInBucket[0]
+    if (firstRow === undefined) continue
+    const availability = summarizeGatewayAvailability(
+      rowsInBucket.map((row) => storedGatewayAvailabilityOf(row.gatewayAvailability)),
     )
-    const list = bucketRows.get(index) ?? []
-    list.push(row)
-    bucketRows.set(index, list)
+    const firstRequest = offset + 1
+    const lastRequest = offset + rowsInBucket.length
+    buckets.push({
+      startTime: firstRow.startedTime.toISOString(),
+      label: firstRequest === lastRequest
+        ? `#${firstRequest}`
+        : `#${firstRequest}–#${lastRequest}`,
+      ...availability,
+    })
   }
-
-  const bucketCount = Math.floor(
-    (lastTimeMilliseconds - firstTimeMilliseconds) / width,
-  ) + 1
-  return Array.from({ length: bucketCount }, (_, index) => {
-    const rowsInBucket = bucketRows.get(index) ?? []
-    const success = rowsInBucket.filter((row) => row.succeeded).length
-    return {
-      startTime: new Date(firstTimeMilliseconds + index * width).toISOString(),
-      total: rowsInBucket.length,
-      success,
-      failed: rowsInBucket.length - success,
-      successRate: rowsInBucket.length === 0 ? null : success / rowsInBucket.length,
-    }
-  })
+  return buckets
 }
 
 const runViewInclude = {
@@ -176,6 +144,7 @@ interface RequestFactRow {
   } | null
   readonly probeEndpoint: 'TargetGateway' | 'MimicaiService' | null
   readonly succeeded: boolean
+  readonly gatewayAvailability: 'Available' | 'GatewayFailed' | 'SimulatorUnavailable' | 'MeasurementInvalid' | 'NotSent' | 'Interrupted' | 'Inconclusive' | 'NotApplicable'
   readonly statusCode: number | null
   readonly errorCode: string | null
   readonly method: string
@@ -216,6 +185,29 @@ function requestAttributionStatusLabel(status: RunRequestAttributionStatus | nul
   if (status === 'unavailable') return '暂无可比损耗'
   if (status === 'not_applicable') return '不适用'
   return ''
+}
+
+function requestAvailabilityLabel(
+  availability: ReturnType<typeof storedGatewayAvailabilityOf>,
+): string {
+  switch (availability) {
+    case 'available':
+      return '网关可用'
+    case 'gateway_failed':
+      return '网关故障'
+    case 'simulator_unavailable':
+      return '模拟环境不可用 已排除'
+    case 'measurement_invalid':
+      return '测量无效 已排除'
+    case 'not_sent':
+      return '请求未发出 已排除'
+    case 'interrupted':
+      return '请求中断 已排除'
+    case 'inconclusive':
+      return '无法判定 已排除'
+    case 'not_applicable':
+      return '不适用'
+  }
 }
 
 function requestStageLabel(stage: string): string {
@@ -275,6 +267,7 @@ function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attributi
     sequence: row.sequence,
     concurrency: row.concurrency,
     succeeded: row.succeeded,
+    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
     statusCode: row.statusCode,
     errorCode: row.errorCode,
     attributionStatus,
@@ -327,6 +320,8 @@ function requestSearchTextOf(row: RequestFactRow, phase: RunRequestPhase, summar
     row.probeEndpoint === 'TargetGateway' ? '网关空任务' : '',
     row.probeEndpoint === 'MimicaiService' ? 'MimicAI 自测探测 直连 MimicAI 空任务' : '',
     row.succeeded ? '成功 succeeded success' : '失败 failed failure',
+    row.gatewayAvailability,
+    requestAvailabilityLabel(storedGatewayAvailabilityOf(row.gatewayAvailability)),
     summary.attributionStatus ?? '',
     requestAttributionStatusLabel(summary.attributionStatus),
     ...reasons.flatMap((reason) => [reason.code, reason.message]),
@@ -635,7 +630,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
       '目标网关可用性',
       summary.availability.total === 0
         ? '-'
-        : `${percentMetric(summary.availability.successRate)}（${summary.availability.success} 成功 / ${summary.availability.failed} 失败 / ${summary.availability.total} 目标网关请求）`,
+        : `${percentMetric(summary.availability.successRate)}（${summary.availability.success} 成功 / ${summary.availability.failed} 失败 / ${summary.availability.excluded} 已排除 / ${summary.availability.total} 目标网关请求）`,
     ),
     '',
     '## 任务配置',
@@ -842,6 +837,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     `${gatewayName}PayloadLatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - gatewayProbeDurationMilliseconds`,
     `${gatewayName}LatencyMilliseconds = ${gatewayName}EmptyLatencyMilliseconds + ${gatewayName}PayloadLatencyMilliseconds`,
     `${gatewayName}LatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - mimicaiServiceLatencyMilliseconds`,
+    '目标网关可用性 = Available / (Available + GatewayFailed)',
     'generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed',
     'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
     '```',
@@ -853,6 +849,7 @@ function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
     '- 所有损失保留正负号。正延迟表示增加耗时，负延迟表示实测快于对应参照；正速度损失表示变慢，负速度损失表示变快。',
     '- 损失与速度损失均给出 95% 置信区间。至少需要 3 条具备完整批前对照的正式请求；缺任一侧探测时不会回填全局均值，只会减少参与计算的完整样本数。',
     '- 启动预检用于确认启动阶段的链路与网络状态，不替代每批正式请求前的批前双探测基线。',
+    '- 目标网关可用性只统计模拟环境健康且请求已发出的样本；模拟器不可用、测量无效、未发出、中断和无法判定的样本保留为已排除，不进入成功率分母。',
     '',
   )
   return lines.join('\n')
@@ -951,6 +948,7 @@ function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healt
     'responseBytes',
     'statusCode',
     'succeeded',
+    'gatewayAvailability',
     'latencyMilliseconds',
     'totalDurationMilliseconds',
     'inputUnits',

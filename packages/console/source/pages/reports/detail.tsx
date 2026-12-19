@@ -70,11 +70,6 @@ import {
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { MetricBand } from '@root/base/metric-band'
 import {
-  availabilityColorOf,
-  availabilityLevelOf,
-  availabilityRateOf,
-} from '@root/base/monitor-availability'
-import {
   GatewayReference,
   ProtocolReference,
 } from '@root/base/reference'
@@ -408,16 +403,6 @@ interface ReportMetricBandProps {
 function ReportMetricBand(props: ReportMetricBandProps) {
   const { summary } = props.detail
   const gatewayName = props.detail.environment.gatewayName
-  const availability = summary.availability
-  const availabilityRate = availabilityRateOf(availability)
-  const availabilityLevel = availabilityLevelOf(availability)
-  const availabilityTone = availabilityLevel === 'success'
-    ? 'success'
-    : availabilityLevel === 'warning'
-      ? 'warning'
-      : availabilityLevel === 'danger'
-        ? 'danger'
-        : 'neutral'
   const latency = summary.attribution.gatewayLatency
   const generation = summary.attribution.generationSpeedLoss
   const throughput = summary.attribution.throughputSpeedLoss
@@ -426,19 +411,6 @@ function ReportMetricBand(props: ReportMetricBandProps) {
     <section aria-label="报告核心概览" className="min-w-0">
       <MetricBand
         items={[
-          {
-            key: 'availability',
-            label: '目标网关可用性',
-            value: availabilityRate === null ? '无数据' : formatPercent(availabilityRate),
-            accent: availabilityColorOf(availabilityLevel),
-            tone: availabilityTone,
-            icon: ActivityIcon,
-            details: [
-              { label: '成功', value: formatNumber(availability.success, 0) },
-              { label: '失败', value: formatNumber(availability.failed, 0) },
-              { label: '目标网关请求', value: formatNumber(availability.total, 0) },
-            ],
-          },
           {
             key: 'latency',
             label: `${gatewayLossLabel(gatewayName)} · 均值`,

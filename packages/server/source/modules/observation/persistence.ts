@@ -6,6 +6,7 @@ import type {
 } from '@modules/execution'
 import { experimentUnitKey } from '@modules/measurement'
 import type {
+  GatewayAvailability as PrismaGatewayAvailability,
   ObservationPhase as PrismaObservationPhase,
   ObservationSource as PrismaObservationSource,
   Prisma as PrismaTypes,
@@ -112,6 +113,7 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         succeeded: result.succeeded,
+        gatewayAvailability: gatewayAvailabilityOfResult(input, result),
         probeEndpoint: result.probeEndpoint === 'gateway'
           ? 'TargetGateway'
           : result.probeEndpoint === 'mimicai'
@@ -119,6 +121,31 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
             : null,
         errorCode: result.errorCode,
         metadata: metadata as PrismaTypes.InputJsonValue | undefined,
+  }
+}
+
+function gatewayAvailabilityOfResult(input: PersistObservationInput, result: ExecutedRequest): PrismaGatewayAvailability {
+  switch (result.gatewayAvailability) {
+    case 'available':
+      return 'Available'
+    case 'gateway_failed':
+      return 'GatewayFailed'
+    case 'simulator_unavailable':
+      return 'SimulatorUnavailable'
+    case 'measurement_invalid':
+      return 'MeasurementInvalid'
+    case 'not_sent':
+      return 'NotSent'
+    case 'interrupted':
+      return 'Interrupted'
+    case 'inconclusive':
+      return 'Inconclusive'
+    case 'not_applicable':
+      return 'NotApplicable'
+    case undefined:
+      return input.phase === 'Probe' && result.probeEndpoint === 'mimicai'
+        ? 'NotApplicable'
+        : 'Inconclusive'
   }
 }
 

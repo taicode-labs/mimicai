@@ -5,6 +5,8 @@ import {
   AttributedObservationSchema,
   AttributionConclusionSchema,
   AttributionSummarySchema,
+  GatewayAvailabilityCountsSchema,
+  GatewayAvailabilityOutcomeSchema,
 } from '@modules/measurement'
 import { ProbePurposeSchema } from '@modules/observation'
 import {
@@ -42,6 +44,7 @@ export const TestRunRequestSummarySchema = z.object({
   sequence: z.number().int(),
   concurrency: z.number().int().nullable(),
   succeeded: z.boolean(),
+  gatewayAvailability: GatewayAvailabilityOutcomeSchema,
   statusCode: z.number().int().nullable(),
   errorCode: z.string().nullable(),
   attributionStatus: RunRequestAttributionStatusSchema,
@@ -104,15 +107,11 @@ export const TurboSummarySchema = z.object({
   stages: z.array(TurboStageSchema),
 })
 
-export const RunAvailabilitySchema = z.object({
-  total: z.number().int(),
-  success: z.number().int(),
-  failed: z.number().int(),
-  successRate: z.number().nullable(),
-})
+export const RunAvailabilitySchema = GatewayAvailabilityCountsSchema
 
 export const RunAvailabilityBucketSchema = RunAvailabilitySchema.extend({
   startTime: z.iso.datetime(),
+  label: z.string(),
 })
 
 export const RunSummarySchema = z.object({

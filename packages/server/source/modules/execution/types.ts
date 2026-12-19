@@ -1,5 +1,8 @@
 import type { SimulationTiming } from '@helpers/types'
-import type { MeasurementIssue } from '@modules/measurement'
+import type {
+  MeasurementIssue,
+  StoredGatewayAvailabilityOutcome,
+} from '@modules/measurement'
 import type {
   SimulationPlan,
   SimulationPlanStatus,
@@ -133,5 +136,6 @@ export interface ExecutedRequest {
   readonly plan: ExecutedSimulationPlan | null
   readonly issues: readonly MeasurementIssue[]
   readonly errorCode: string | null
+  readonly gatewayAvailability?: StoredGatewayAvailabilityOutcome
   readonly details: Record<string, unknown>
 }

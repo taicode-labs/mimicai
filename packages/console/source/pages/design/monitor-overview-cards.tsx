@@ -1380,9 +1380,18 @@ function previewSample(source: MonitorView, id: string, name: string, pattern: r
   if (pattern === null) {
     const availability = {
       total: 0,
+      evaluated: 0,
       success: 0,
       failed: 0,
+      excluded: 0,
       successRate: null,
+      excludedByOutcome: {
+        simulatorUnavailable: 0,
+        measurementInvalid: 0,
+        notSent: 0,
+        interrupted: 0,
+        inconclusive: 0,
+      },
     }
     return {
       id,
@@ -1414,9 +1423,18 @@ function previewSample(source: MonitorView, id: string, name: string, pattern: r
   const success = Math.round(successRate * total)
   const availability = {
     total,
+    evaluated: total,
     success,
     failed: total - success,
+    excluded: 0,
     successRate,
+    excludedByOutcome: {
+      simulatorUnavailable: 0,
+      measurementInvalid: 0,
+      notSent: 0,
+      interrupted: 0,
+      inconclusive: 0,
+    },
   }
   return {
     id,

@@ -8,6 +8,7 @@ import type {
   ExperimentUnitContext,
   MeasurementIssue,
   ObservationPlanFact,
+  StoredGatewayAvailabilityOutcome,
 } from '@modules/measurement'
 import { experimentUnitKey } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
@@ -35,6 +36,7 @@ export interface ObservationFixtureInput {
   readonly responseBytes?: number
   readonly statusCode?: number | null
   readonly succeeded: boolean
+  readonly gatewayAvailability?: StoredGatewayAvailabilityOutcome
   readonly latencyMilliseconds?: number | null
   readonly latencySource?: string | null
   readonly totalDurationMilliseconds: number
@@ -67,6 +69,16 @@ export function experimentUnitFixture(runId: string, context: ExperimentUnitCont
 export function observationFixture(input: ObservationFixtureInput): Prisma.ObservationCreateInput {
   const plan = input.plan ?? null
   const context = input.context
+  const targetGateway = input.phase === 'Formal'
+    || input.phase === 'Monitor'
+    || (input.phase === 'Probe' && input.probeEndpoint === 'TargetGateway')
+  const gatewayAvailability = input.gatewayAvailability ?? (
+    !targetGateway
+      ? 'not_applicable'
+      : input.succeeded
+        ? 'available'
+        : 'gateway_failed'
+  )
   const inputUnits = input.inputUnits ?? null
   const outputUnits = input.outputUnits ?? null
   const generationSpeed = input.generationSpeed ?? null
@@ -122,6 +134,21 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     responseBytes: input.responseBytes ?? 0,
     statusCode: input.statusCode ?? (input.succeeded ? 200 : 500),
     succeeded: input.succeeded,
+    gatewayAvailability: gatewayAvailability === 'available'
+      ? 'Available'
+      : gatewayAvailability === 'gateway_failed'
+        ? 'GatewayFailed'
+        : gatewayAvailability === 'simulator_unavailable'
+          ? 'SimulatorUnavailable'
+          : gatewayAvailability === 'measurement_invalid'
+            ? 'MeasurementInvalid'
+            : gatewayAvailability === 'not_sent'
+              ? 'NotSent'
+              : gatewayAvailability === 'interrupted'
+                ? 'Interrupted'
+                : gatewayAvailability === 'not_applicable'
+                  ? 'NotApplicable'
+                  : 'Inconclusive',
     probeEndpoint: input.probeEndpoint ?? null,
     timing: {
       create: {

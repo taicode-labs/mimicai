@@ -1,5 +1,34 @@
 import { z } from 'zod'
 
+export const GatewayAvailabilityOutcomeSchema = z.enum([
+  'available',
+  'gateway_failed',
+  'simulator_unavailable',
+  'measurement_invalid',
+  'not_sent',
+  'interrupted',
+  'inconclusive',
+  'not_applicable',
+])
+
+export const GatewayAvailabilityExcludedByOutcomeSchema = z.object({
+  simulatorUnavailable: z.number().int(),
+  measurementInvalid: z.number().int(),
+  notSent: z.number().int(),
+  interrupted: z.number().int(),
+  inconclusive: z.number().int(),
+})
+
+export const GatewayAvailabilityCountsSchema = z.object({
+  total: z.number().int(),
+  evaluated: z.number().int(),
+  success: z.number().int(),
+  failed: z.number().int(),
+  excluded: z.number().int(),
+  successRate: z.number().nullable(),
+  excludedByOutcome: GatewayAvailabilityExcludedByOutcomeSchema,
+})
+
 export const MeasurementIssueSchema = z.object({
   code: z.string(),
   severity: z.enum(['warning', 'error']),

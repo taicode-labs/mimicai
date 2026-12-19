@@ -379,6 +379,10 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                       value: formatCount(detail.summary.availability.failed),
                     },
                     {
+                      label: '已排除',
+                      value: formatCount(detail.summary.availability.excluded),
+                    },
+                    {
                       label: '目标网关请求',
                       value: formatCount(detail.summary.availability.total),
                     },

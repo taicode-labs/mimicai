@@ -1082,9 +1082,18 @@ describe('realtime gateway monitors', () => {
     })
     expect(empty.json<MonitorDetailResponse>().data.summary.availability).toEqual({
       total: 0,
+      evaluated: 0,
       success: 0,
       failed: 0,
+      excluded: 0,
       successRate: null,
+      excludedByOutcome: {
+        simulatorUnavailable: 0,
+        measurementInvalid: 0,
+        notSent: 0,
+        interrupted: 0,
+        inconclusive: 0,
+      },
     })
 
     for (let run = 0; run < 3; run += 1) {
@@ -1105,9 +1114,18 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.success).toBe(3)
     expect(detail.summary.availability).toEqual({
       total: 8,
+      evaluated: 8,
       success: 8,
       failed: 0,
+      excluded: 0,
       successRate: 1,
+      excludedByOutcome: {
+        simulatorUnavailable: 0,
+        measurementInvalid: 0,
+        notSent: 0,
+        interrupted: 0,
+        inconclusive: 0,
+      },
     })
     expect(detail.summary.gatewayProbeCount).toBe(5)
     expect(detail.summary.gatewayProbeSuccess).toBe(5)

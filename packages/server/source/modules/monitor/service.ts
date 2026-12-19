@@ -16,6 +16,8 @@ import type {
   ObservationContext,
 } from '@modules/execution'
 import {
+  annotatedGatewayAvailability,
+  availabilityEvidenceOf,
   executeFormalRequest,
   executeProbeRequest,
   executionRequestIdentity,
@@ -36,6 +38,7 @@ import {
   createSystemMonotonicClock,
   type ObservationAnalysis,
   STARTUP_COMPARISON_GROUP_CONCURRENCY,
+  storedGatewayAvailabilityOf,
 } from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
 import type { ObservationDetailsRow } from '@modules/observation'
@@ -265,6 +268,7 @@ function toSampleView(row: ObservationDetailsRow, attribution: AttributedObserva
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
     succeeded: row.succeeded,
+    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
@@ -300,6 +304,7 @@ function metricRowOf(row: ObservationDetailsRow): MetricRow {
     model: row.model,
     streaming: row.streaming,
     succeeded: row.succeeded,
+    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
@@ -1044,6 +1049,48 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       startupProbeRetainedGroupCount: retainedStartupGroupCount,
       startupProbeRemainingGroupCount: startupRemainingCount,
     }
+    async function capturePostWitness(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postSampleIndex: number): Promise<ExecutedRequest | null> {
+      if (
+        signal.aborted
+        || mimicaiProbe.probeEndpoint !== 'mimicai'
+        || !mimicaiProbe.succeeded
+      ) {
+        return null
+      }
+      const needsWitness = targetResults.some((item) => (
+        !item.succeeded
+        && item.errorCode !== 'ABORTED'
+        && item.errorCode !== 'PLAN_PREPARE_FAILED'
+        && item.errorCode !== 'PLAN_INTEGRITY_INVALID'
+      ))
+      if (!needsWitness) return null
+      try {
+        return await executeProbeRequest({
+          target,
+          entries,
+          executionId,
+          requestIndex: monitorSequence,
+          sampleIndex: postSampleIndex,
+          sampleCount: 1,
+          context,
+          probeEndpoint: 'mimicai',
+          signal,
+          dispatcher,
+          planCoordinator,
+          clock,
+        })
+      } catch {
+        return null
+      }
+    }
+
+    function annotateTargetResults(targetResults: readonly ExecutedRequest[], mimicaiProbe: ExecutedRequest, postWitness: ExecutedRequest | null): ExecutedRequest[] {
+      const evidence = availabilityEvidenceOf(mimicaiProbe, postWitness)
+      return targetResults.map((item) => (
+        annotatedGatewayAvailability(item, evidence).result
+      ))
+    }
+
     const instrumentMonitor = instrumentation.beginMonitor(monitor.id, {
       stage: context.stage,
       concurrency: context.concurrency,
@@ -1103,6 +1150,17 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               clock,
             }),
           ])
+          const postWitness = await capturePostWitness(
+            [gatewayProbe],
+            mimicaiProbe,
+            startupRemainingCount + groupIndex,
+          )
+          const affectedResults = annotateTargetResults(
+            [gatewayProbe],
+            mimicaiProbe,
+            postWitness,
+          )
+          const annotatedGatewayProbe = affectedResults[0] ?? gatewayProbe
           for (const probeResult of [gatewayProbe, mimicaiProbe]) {
             pipeline.enqueue({
               source: 'Monitor',
@@ -1111,7 +1169,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               monitorId: monitor.id,
               sequence: probeSequence,
               scheduledTime,
-              result: probeResult,
+              result: probeResult === gatewayProbe
+                ? annotatedGatewayProbe
+                : probeResult,
               metadata: {
                 startupProbePhase: 'sample',
                 ...startupMetadata,
@@ -1189,7 +1249,17 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         planCoordinator,
         clock,
       })
-      result = formalResult
+      const postWitness = await capturePostWitness(
+        [gatewayProbeResult, formalResult],
+        mimicaiProbeResult,
+        1,
+      )
+      const [annotatedGatewayProbe, annotatedFormalResult] = annotateTargetResults(
+        [gatewayProbeResult, formalResult],
+        mimicaiProbeResult,
+        postWitness,
+      )
+      result = annotatedFormalResult ?? formalResult
       pipeline.enqueue({
         source: 'Monitor',
         phase: 'Monitor',
@@ -1213,7 +1283,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         monitorId: monitor.id,
         sequence: gatewayProbeSequence,
         scheduledTime,
-        result: gatewayProbeResult,
+        result: annotatedGatewayProbe ?? gatewayProbeResult,
         comparisonGroup,
       })
       pipeline.enqueue({
@@ -1260,7 +1330,11 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       where: { id: monitor.id },
       data: {
         lastSampleTime: result.startedTime,
-        lastStatus: result.succeeded ? 'Success' : 'Failed',
+        lastStatus: result.gatewayAvailability === 'available'
+          ? 'Success'
+          : result.gatewayAvailability === 'gateway_failed'
+            ? 'Failed'
+            : 'Error',
         lastErrorCode: result.errorCode,
         nextSampleTime,
       },

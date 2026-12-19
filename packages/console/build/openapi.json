@@ -4850,6 +4850,11 @@
                                         "minimum": -9007199254740991,
                                         "maximum": 9007199254740991
                                       },
+                                      "evaluated": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
                                       "success": {
                                         "type": "integer",
                                         "minimum": -9007199254740991,
@@ -4860,16 +4865,62 @@
                                         "minimum": -9007199254740991,
                                         "maximum": 9007199254740991
                                       },
+                                      "excluded": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
                                       "successRate": {
                                         "nullable": true,
                                         "type": "number"
+                                      },
+                                      "excludedByOutcome": {
+                                        "type": "object",
+                                        "properties": {
+                                          "simulatorUnavailable": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "measurementInvalid": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "notSent": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "interrupted": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "inconclusive": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "simulatorUnavailable",
+                                          "measurementInvalid",
+                                          "notSent",
+                                          "interrupted",
+                                          "inconclusive"
+                                        ],
+                                        "additionalProperties": false
                                       }
                                     },
                                     "required": [
                                       "total",
+                                      "evaluated",
                                       "success",
                                       "failed",
-                                      "successRate"
+                                      "excluded",
+                                      "successRate",
+                                      "excludedByOutcome"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -7309,6 +7360,11 @@
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
                                         },
+                                        "evaluated": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
                                         "success": {
                                           "type": "integer",
                                           "minimum": -9007199254740991,
@@ -7319,16 +7375,62 @@
                                           "minimum": -9007199254740991,
                                           "maximum": 9007199254740991
                                         },
+                                        "excluded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
                                         "successRate": {
                                           "nullable": true,
                                           "type": "number"
+                                        },
+                                        "excludedByOutcome": {
+                                          "type": "object",
+                                          "properties": {
+                                            "simulatorUnavailable": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "measurementInvalid": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "notSent": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "interrupted": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "inconclusive": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            }
+                                          },
+                                          "required": [
+                                            "simulatorUnavailable",
+                                            "measurementInvalid",
+                                            "notSent",
+                                            "interrupted",
+                                            "inconclusive"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       },
                                       "required": [
                                         "total",
+                                        "evaluated",
                                         "success",
                                         "failed",
-                                        "successRate"
+                                        "excluded",
+                                        "successRate",
+                                        "excludedByOutcome"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -7843,6 +7945,11 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "evaluated": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "success": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -7853,16 +7960,62 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "excluded": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "successRate": {
                                   "nullable": true,
                                   "type": "number"
+                                },
+                                "excludedByOutcome": {
+                                  "type": "object",
+                                  "properties": {
+                                    "simulatorUnavailable": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "measurementInvalid": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "notSent": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "interrupted": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "inconclusive": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "simulatorUnavailable",
+                                    "measurementInvalid",
+                                    "notSent",
+                                    "interrupted",
+                                    "inconclusive"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "total",
+                                "evaluated",
                                 "success",
                                 "failed",
-                                "successRate"
+                                "excluded",
+                                "successRate",
+                                "excludedByOutcome"
                               ],
                               "additionalProperties": false
                             },
@@ -9637,6 +9790,11 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
+                                  "evaluated": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
                                   "success": {
                                     "type": "integer",
                                     "minimum": -9007199254740991,
@@ -9647,16 +9805,62 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
+                                  "excluded": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
                                   "successRate": {
                                     "nullable": true,
                                     "type": "number"
+                                  },
+                                  "excludedByOutcome": {
+                                    "type": "object",
+                                    "properties": {
+                                      "simulatorUnavailable": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "measurementInvalid": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "notSent": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "interrupted": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "inconclusive": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "simulatorUnavailable",
+                                      "measurementInvalid",
+                                      "notSent",
+                                      "interrupted",
+                                      "inconclusive"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
                                   "total",
+                                  "evaluated",
                                   "success",
                                   "failed",
-                                  "successRate"
+                                  "excluded",
+                                  "successRate",
+                                  "excludedByOutcome"
                                 ],
                                 "additionalProperties": false
                               },
@@ -11454,6 +11658,19 @@
                               "succeeded": {
                                 "type": "boolean"
                               },
+                              "gatewayAvailability": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "gateway_failed",
+                                  "simulator_unavailable",
+                                  "measurement_invalid",
+                                  "not_sent",
+                                  "interrupted",
+                                  "inconclusive",
+                                  "not_applicable"
+                                ]
+                              },
                               "latencyMilliseconds": {
                                 "nullable": true,
                                 "type": "number"
@@ -11622,6 +11839,7 @@
                               "responseBytes",
                               "statusCode",
                               "succeeded",
+                              "gatewayAvailability",
                               "latencyMilliseconds",
                               "totalDurationMilliseconds",
                               "inputUnits",
@@ -11740,6 +11958,19 @@
                               "succeeded": {
                                 "type": "boolean"
                               },
+                              "gatewayAvailability": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "gateway_failed",
+                                  "simulator_unavailable",
+                                  "measurement_invalid",
+                                  "not_sent",
+                                  "interrupted",
+                                  "inconclusive",
+                                  "not_applicable"
+                                ]
+                              },
                               "latencyMilliseconds": {
                                 "nullable": true,
                                 "type": "number"
@@ -11908,6 +12139,7 @@
                               "responseBytes",
                               "statusCode",
                               "succeeded",
+                              "gatewayAvailability",
                               "latencyMilliseconds",
                               "totalDurationMilliseconds",
                               "inputUnits",
@@ -15381,6 +15613,11 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "evaluated": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "success": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -15391,16 +15628,62 @@
                                   "minimum": -9007199254740991,
                                   "maximum": 9007199254740991
                                 },
+                                "excluded": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "successRate": {
                                   "nullable": true,
                                   "type": "number"
+                                },
+                                "excludedByOutcome": {
+                                  "type": "object",
+                                  "properties": {
+                                    "simulatorUnavailable": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "measurementInvalid": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "notSent": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "interrupted": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "inconclusive": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "simulatorUnavailable",
+                                    "measurementInvalid",
+                                    "notSent",
+                                    "interrupted",
+                                    "inconclusive"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "total",
+                                "evaluated",
                                 "success",
                                 "failed",
-                                "successRate"
+                                "excluded",
+                                "successRate",
+                                "excludedByOutcome"
                               ],
                               "additionalProperties": false
                             },
@@ -17203,6 +17486,19 @@
                               "succeeded": {
                                 "type": "boolean"
                               },
+                              "gatewayAvailability": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "gateway_failed",
+                                  "simulator_unavailable",
+                                  "measurement_invalid",
+                                  "not_sent",
+                                  "interrupted",
+                                  "inconclusive",
+                                  "not_applicable"
+                                ]
+                              },
                               "statusCode": {
                                 "nullable": true,
                                 "type": "integer",
@@ -17462,6 +17758,7 @@
                               "sequence",
                               "concurrency",
                               "succeeded",
+                              "gatewayAvailability",
                               "statusCode",
                               "errorCode",
                               "attributionStatus",
@@ -17507,6 +17804,11 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "evaluated": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
                               "success": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
@@ -17517,22 +17819,72 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "excluded": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
                               "successRate": {
                                 "nullable": true,
                                 "type": "number"
+                              },
+                              "excludedByOutcome": {
+                                "type": "object",
+                                "properties": {
+                                  "simulatorUnavailable": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "measurementInvalid": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "notSent": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "interrupted": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "inconclusive": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "simulatorUnavailable",
+                                  "measurementInvalid",
+                                  "notSent",
+                                  "interrupted",
+                                  "inconclusive"
+                                ],
+                                "additionalProperties": false
                               },
                               "startTime": {
                                 "type": "string",
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "label": {
+                                "type": "string"
                               }
                             },
                             "required": [
                               "total",
+                              "evaluated",
                               "success",
                               "failed",
+                              "excluded",
                               "successRate",
-                              "startTime"
+                              "excludedByOutcome",
+                              "startTime",
+                              "label"
                             ],
                             "additionalProperties": false
                           }
@@ -17838,6 +18190,19 @@
                               "succeeded": {
                                 "type": "boolean"
                               },
+                              "gatewayAvailability": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "gateway_failed",
+                                  "simulator_unavailable",
+                                  "measurement_invalid",
+                                  "not_sent",
+                                  "interrupted",
+                                  "inconclusive",
+                                  "not_applicable"
+                                ]
+                              },
                               "statusCode": {
                                 "nullable": true,
                                 "type": "integer",
@@ -17918,6 +18283,7 @@
                               "sequence",
                               "concurrency",
                               "succeeded",
+                              "gatewayAvailability",
                               "statusCode",
                               "errorCode",
                               "attributionStatus",
@@ -18079,6 +18445,19 @@
                         },
                         "succeeded": {
                           "type": "boolean"
+                        },
+                        "gatewayAvailability": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "gateway_failed",
+                            "simulator_unavailable",
+                            "measurement_invalid",
+                            "not_sent",
+                            "interrupted",
+                            "inconclusive",
+                            "not_applicable"
+                          ]
                         },
                         "statusCode": {
                           "nullable": true,
@@ -18339,6 +18718,7 @@
                         "sequence",
                         "concurrency",
                         "succeeded",
+                        "gatewayAvailability",
                         "statusCode",
                         "errorCode",
                         "attributionStatus",

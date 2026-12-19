@@ -1389,9 +1389,18 @@ export type ListMonitorResponses = {
                     successRate: number;
                     availability: {
                         total: number;
+                        evaluated: number;
                         success: number;
                         failed: number;
+                        excluded: number;
                         successRate: number | null;
+                        excludedByOutcome: {
+                            simulatorUnavailable: number;
+                            measurementInvalid: number;
+                            notSent: number;
+                            interrupted: number;
+                            inconclusive: number;
+                        };
                     };
                     gatewayProbeCount: number;
                     gatewayProbeSuccess: number;
@@ -1843,9 +1852,18 @@ export type ListMonitorResponses = {
                     failed: number;
                     availability: {
                         total: number;
+                        evaluated: number;
                         success: number;
                         failed: number;
+                        excluded: number;
                         successRate: number | null;
+                        excludedByOutcome: {
+                            simulatorUnavailable: number;
+                            measurementInvalid: number;
+                            notSent: number;
+                            interrupted: number;
+                            inconclusive: number;
+                        };
                     };
                     validity: 'valid' | 'degraded' | 'invalid';
                     mimicaiServiceLatencyMilliseconds: number | null;
@@ -1967,9 +1985,18 @@ export type GetMonitorResponses = {
                 successRate: number;
                 availability: {
                     total: number;
+                    evaluated: number;
                     success: number;
                     failed: number;
+                    excluded: number;
                     successRate: number | null;
+                    excludedByOutcome: {
+                        simulatorUnavailable: number;
+                        measurementInvalid: number;
+                        notSent: number;
+                        interrupted: number;
+                        inconclusive: number;
+                    };
                 };
                 gatewayProbeCount: number;
                 gatewayProbeSuccess: number;
@@ -2301,9 +2328,18 @@ export type GetMonitorResponses = {
                 successRate: number;
                 availability: {
                     total: number;
+                    evaluated: number;
                     success: number;
                     failed: number;
+                    excluded: number;
                     successRate: number | null;
+                    excludedByOutcome: {
+                        simulatorUnavailable: number;
+                        measurementInvalid: number;
+                        notSent: number;
+                        interrupted: number;
+                        inconclusive: number;
+                    };
                 };
                 gatewayProbeCount: number;
                 gatewayProbeSuccess: number;
@@ -2640,6 +2676,7 @@ export type GetMonitorResponses = {
                 responseBytes: number;
                 statusCode: number | null;
                 succeeded: boolean;
+                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
                 latencyMilliseconds: number | null;
                 totalDurationMilliseconds: number;
                 inputUnits: number | null;
@@ -2694,6 +2731,7 @@ export type GetMonitorResponses = {
                 responseBytes: number;
                 statusCode: number | null;
                 succeeded: boolean;
+                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
                 latencyMilliseconds: number | null;
                 totalDurationMilliseconds: number;
                 inputUnits: number | null;
@@ -3645,9 +3683,18 @@ export type GetTestRunResponses = {
                 throughputSpeedP50: number | null;
                 availability: {
                     total: number;
+                    evaluated: number;
                     success: number;
                     failed: number;
+                    excluded: number;
                     successRate: number | null;
+                    excludedByOutcome: {
+                        simulatorUnavailable: number;
+                        measurementInvalid: number;
+                        notSent: number;
+                        interrupted: number;
+                        inconclusive: number;
+                    };
                 };
                 attribution: {
                     validity: 'valid' | 'degraded' | 'invalid';
@@ -3981,6 +4028,7 @@ export type GetTestRunResponses = {
                 sequence: number;
                 concurrency: number | null;
                 succeeded: boolean;
+                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
                 statusCode: number | null;
                 errorCode: string | null;
                 attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
@@ -4037,10 +4085,20 @@ export type GetTestRunResponses = {
             }>;
             availabilityBuckets: Array<{
                 total: number;
+                evaluated: number;
                 success: number;
                 failed: number;
+                excluded: number;
                 successRate: number | null;
+                excludedByOutcome: {
+                    simulatorUnavailable: number;
+                    measurementInvalid: number;
+                    notSent: number;
+                    interrupted: number;
+                    inconclusive: number;
+                };
                 startTime: string;
+                label: string;
             }>;
         };
     };
@@ -4139,6 +4197,7 @@ export type QueryTestRunRequestResponses = {
                 sequence: number;
                 concurrency: number | null;
                 succeeded: boolean;
+                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
                 statusCode: number | null;
                 errorCode: string | null;
                 attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
@@ -4204,6 +4263,7 @@ export type GetTestRunRequestResponses = {
             sequence: number;
             concurrency: number | null;
             succeeded: boolean;
+            gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
             statusCode: number | null;
             errorCode: string | null;
             attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';

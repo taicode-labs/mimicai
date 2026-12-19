@@ -2,6 +2,10 @@ import {
   createSystemMonotonicClock,
   type MonotonicClock,
 } from '@modules/measurement'
+import {
+  MIMICAI_INSTANCE_HEADER,
+  MIMICAI_INSTANCE_ID,
+} from '@modules/replay/instance'
 import { replayService } from '@modules/replay/service'
 import {
   listBuiltinProtocols,
@@ -119,7 +123,10 @@ export const protocolPlugin = definePlugin({
           try {
             const wait = plan.events[0]?.elapsedMilliseconds ?? 0
             if (wait > 0) await waitUntil(startedMilliseconds + wait, clock)
-            reply.status(plan.status).headers(plan.headers).send(plan.body)
+            reply.status(plan.status).headers({
+              ...plan.headers,
+              [MIMICAI_INSTANCE_HEADER]: MIMICAI_INSTANCE_ID,
+            }).send(plan.body)
             completed = true
           } finally {
             if (planId !== null) {
@@ -135,7 +142,10 @@ export const protocolPlugin = definePlugin({
 
         reply.hijack()
         const raw = reply.raw
-        raw.writeHead(plan.status, plan.headers)
+        raw.writeHead(plan.status, {
+          ...plan.headers,
+          [MIMICAI_INSTANCE_HEADER]: MIMICAI_INSTANCE_ID,
+        })
         raw.flushHeaders()
 
         let aborted = false

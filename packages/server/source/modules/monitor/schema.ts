@@ -11,6 +11,8 @@ import {
   AttributedObservationSchema,
   AttributionConclusionSchema,
   AttributionSummarySchema,
+  GatewayAvailabilityCountsSchema,
+  GatewayAvailabilityOutcomeSchema,
 } from '@modules/measurement'
 import { ProbePurposeSchema } from '@modules/observation'
 import { ProtocolIdSchema } from '@root/protocols'
@@ -56,12 +58,7 @@ export const MonitorViewSchema = z.object({
 })
 export type MonitorView = z.infer<typeof MonitorViewSchema>
 
-export const MonitorAvailabilitySchema = z.object({
-  total: z.number().int(),
-  success: z.number().int(),
-  failed: z.number().int(),
-  successRate: z.number().nullable(),
-})
+export const MonitorAvailabilitySchema = GatewayAvailabilityCountsSchema
 
 export const MonitorWindowSummarySchema = z.object({
   total: z.number().int(),
@@ -177,6 +174,7 @@ export const MonitorSampleViewSchema = z.object({
   responseBytes: z.number().int(),
   statusCode: z.number().int().nullable(),
   succeeded: z.boolean(),
+  gatewayAvailability: GatewayAvailabilityOutcomeSchema,
   latencyMilliseconds: z.number().nullable(),
   totalDurationMilliseconds: z.number(),
   inputUnits: z.number().int().nullable(),

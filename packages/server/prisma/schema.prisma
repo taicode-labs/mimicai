@@ -63,6 +63,17 @@ enum ProbeEndpoint {
   MimicaiService
 }
 
+enum GatewayAvailability {
+  Available
+  GatewayFailed
+  SimulatorUnavailable
+  MeasurementInvalid
+  NotSent
+  Interrupted
+  Inconclusive
+  NotApplicable
+}
+
 enum ComparisonGroupPurpose {
   Startup
   Measurement
@@ -493,6 +504,7 @@ model Observation {
   errorCode     String?
   succeeded     Boolean
   statusCode    Int?
+  gatewayAvailability GatewayAvailability @default(Inconclusive)
   requestBytes  Int     @default(0)
   responseBytes Int     @default(0)
 
@@ -521,6 +533,7 @@ model Observation {
   @@index([monitorId, startedTime], name: "observationMonitorStartedIndex")
   @@index([runId, startedTime], name: "observationRunStartedIndex")
   @@index([source, phase], name: "observationSourcePhaseIndex")
+  @@index([gatewayAvailability, startedTime], name: "observationGatewayAvailabilityStartedIndex")
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")
 }
 

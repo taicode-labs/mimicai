@@ -2,12 +2,15 @@ import {
   analyzeObservations,
   type AttributionSummary,
   average,
+  type GatewayAvailabilityCounts,
   type MeasurementIssue,
   type ObservationAnalysis,
   type ObservationAnalysisRow,
   type ObservationContextFact,
   type ObservationPlanFact,
   percentile,
+  type StoredGatewayAvailabilityOutcome,
+  summarizeGatewayAvailability,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 
@@ -24,6 +27,7 @@ export interface MonitorSampleMetricRow {
   readonly model: string
   readonly streaming: boolean
   readonly succeeded: boolean
+  readonly gatewayAvailability: StoredGatewayAvailabilityOutcome
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
@@ -68,12 +72,7 @@ export interface MonitorSummaryMetrics {
   attribution: AttributionSummary
 }
 
-export interface MonitorAvailabilityMetrics {
-  total: number
-  success: number
-  failed: number
-  successRate: number | null
-}
+export type MonitorAvailabilityMetrics = GatewayAvailabilityCounts
 
 export interface MonitorBucketMetrics {
   startTime: string
@@ -159,7 +158,6 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     row.phase === 'monitor'
     || (row.phase === 'probe' && row.probeEndpoint === 'gateway')
   ))
-  const successfulGatewayRequests = gatewayRequests.filter((row) => row.succeeded)
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
   const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
   const resolvedAnalysis = analysis ?? analysisOf(rows)
@@ -169,14 +167,9 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     success: successful.length,
     failed,
     successRate: formal.length === 0 ? 0 : successful.length / formal.length,
-    availability: {
-      total: gatewayRequests.length,
-      success: successfulGatewayRequests.length,
-      failed: gatewayRequests.length - successfulGatewayRequests.length,
-      successRate: gatewayRequests.length === 0
-        ? null
-        : successfulGatewayRequests.length / gatewayRequests.length,
-    },
+    availability: summarizeGatewayAvailability(
+      gatewayRequests.map((row) => row.gatewayAvailability),
+    ),
     gatewayProbeCount: gatewayProbes.length,
     gatewayProbeSuccess: successfulGatewayProbes.length,
     mimicaiProbeCount: mimicaiProbes.length,

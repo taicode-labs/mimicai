@@ -143,6 +143,7 @@ interface ReportResponse {
     }
     availabilityBuckets: Array<{
       startTime: string
+      label: string
       total: number
       success: number
       failed: number
@@ -502,6 +503,9 @@ describe('realtime report and export', () => {
       throughputSpeedAverage: 120,
     })
     expect(report.availabilityBuckets.length).toBeGreaterThan(1)
+    expect(report.availabilityBuckets).toHaveLength(8)
+    expect(report.availabilityBuckets[0]?.label).toBe('#1')
+    expect(report.availabilityBuckets.at(-1)?.label).toBe('#8')
     expect(report.availabilityBuckets.reduce(
       (total, bucket) => total + bucket.total,
       0,
@@ -1116,7 +1120,7 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('空任务探测（含启动预检） | 8')
     expect(markdownData.content).toContain('正式请求 | 4')
     expect(markdownData.content).toContain(
-      '目标网关可用性 | 87.50%（7 成功 / 1 失败 / 8 目标网关请求）',
+      '目标网关可用性 | 87.50%（7 成功 / 1 失败 / 0 已排除 / 8 目标网关请求）',
     )
     expect(markdownData.content).toContain('### 首内容延迟')
     expect(markdownData.content).not.toContain('TTFT')

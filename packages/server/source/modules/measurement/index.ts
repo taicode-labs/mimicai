@@ -29,6 +29,19 @@ export {
   epochMillisecondsToDate,
 } from './clock'
 export type {
+  GatewayAvailabilityCounts,
+  GatewayAvailabilityEvidence,
+  GatewayAvailabilityFact,
+  GatewayAvailabilityOutcome,
+  StoredGatewayAvailabilityOutcome,
+} from './gateway-availability'
+export {
+  GATEWAY_AVAILABILITY_OUTCOMES,
+  gatewayAvailabilityOf,
+  storedGatewayAvailabilityOf,
+  summarizeGatewayAvailability,
+} from './gateway-availability'
+export type {
   InstrumentHealthMetrics,
   InstrumentHealthPolicy,
   InstrumentHealthResult,
@@ -55,6 +68,9 @@ export {
   DurationDistributionSchema,
   DurationEstimateSchema,
   ExperimentUnitContextSchema,
+  GatewayAvailabilityCountsSchema,
+  GatewayAvailabilityExcludedByOutcomeSchema,
+  GatewayAvailabilityOutcomeSchema,
   InstrumentHealthMetricsSchema,
   InstrumentHealthResultSchema,
   MeasurementIssueSchema,

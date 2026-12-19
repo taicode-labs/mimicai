@@ -9,8 +9,10 @@ export interface AvailabilityChartColors {
 
 export interface MonitorAvailabilityValue {
   readonly total: number
+  readonly evaluated?: number
   readonly success: number
   readonly failed: number
+  readonly excluded?: number
   readonly successRate: number | null
 }
 

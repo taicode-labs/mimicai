@@ -12,7 +12,10 @@ import type {
   AttributionConclusion,
   ObservationAnalysis,
 } from '@modules/measurement'
-import { summarizeObservationAnalysis } from '@modules/measurement'
+import {
+  storedGatewayAvailabilityOf,
+  summarizeObservationAnalysis,
+} from '@modules/measurement'
 import type { ObservationFactRow } from '@modules/observation'
 import {
   loadRunObservationFacts,
@@ -44,6 +47,7 @@ export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase):
     protocol: row.protocol,
     streaming: row.streaming,
     succeeded: row.succeeded,
+    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,

@@ -23,6 +23,7 @@ import {
 
 export interface AvailabilityBucket extends MonitorAvailabilityValue {
   readonly startTime: string
+  readonly label?: string
 }
 
 export interface AvailabilityBarChartProps {
@@ -38,11 +39,16 @@ export interface AvailabilityBarChartProps {
 }
 
 interface AvailabilityChartDatum {
+  readonly bucketKey: string
+  readonly axisLabel: string
+  readonly tooltipLabel: string
   readonly startTime: string
   readonly availabilityPercent: number
   readonly availabilityRate: number | null
   readonly success: number
   readonly failed: number
+  readonly evaluated: number
+  readonly excluded: number
   readonly total: number
   readonly level: AvailabilityLevel
 }
@@ -94,12 +100,20 @@ function TooltipValue(props: TooltipValueProps) {
 export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
   const data: AvailabilityChartDatum[] = props.buckets.map((bucket) => {
     const rate = availabilityRateOf(bucket)
+    const timeLabel = props.formatBucketTooltip(bucket.startTime)
     return {
+      bucketKey: bucket.label ?? bucket.startTime,
+      axisLabel: bucket.label ?? props.formatBucketLabel(bucket.startTime),
+      tooltipLabel: bucket.label === undefined
+        ? timeLabel
+        : `${bucket.label} · ${timeLabel}`,
       startTime: bucket.startTime,
       availabilityPercent: rate === null ? 100 : Math.round(rate * 1_000) / 10,
       availabilityRate: rate,
       success: bucket.success,
       failed: bucket.failed,
+      evaluated: bucket.evaluated ?? bucket.success + bucket.failed,
+      excluded: bucket.excluded ?? 0,
       total: bucket.total,
       level: availabilityLevelOf(bucket),
     }
@@ -129,9 +143,11 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
               <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <ChartGrid vertical={false} />
                 <XAxis
-                  dataKey="startTime"
+                  dataKey="bucketKey"
                   tick={chartAxisTick}
-                  tickFormatter={(value: string) => props.formatBucketLabel(value)}
+                  tickFormatter={(value: string) => (
+                    data.find((point) => point.bucketKey === value)?.axisLabel ?? value
+                  )}
                   tickLine={false}
                   axisLine={false}
                   tickMargin={9}
@@ -155,14 +171,17 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
                   content={(
                     <ChartTooltipContent
                       indicator="line"
-                      labelFormatter={(value) => props.formatBucketTooltip(String(value))}
+                      labelFormatter={(value) => (
+                        data.find((point) => point.bucketKey === String(value))?.tooltipLabel
+                        ?? props.formatBucketTooltip(String(value))
+                      )}
                       formatter={(_value, _name, item) => {
                         const point = (item as { payload?: AvailabilityChartDatum }).payload
                         if (point === undefined) return null
                         return (
                           <div className="grid min-w-40 gap-1.5">
                             <div className="font-medium text-foreground">
-                              {props.formatBucketTooltip(point.startTime)}
+                              {point.tooltipLabel}
                             </div>
                             <dl className="grid gap-1">
                               <TooltipValue
@@ -173,6 +192,8 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
                               />
                               <TooltipValue label="成功" value={formatCount(point.success)} />
                               <TooltipValue label="失败" value={formatCount(point.failed)} />
+                              <TooltipValue label="有效评估" value={formatCount(point.evaluated)} />
+                              <TooltipValue label="已排除" value={formatCount(point.excluded)} />
                               <TooltipValue label="目标网关请求" value={formatCount(point.total)} />
                             </dl>
                           </div>
@@ -190,7 +211,7 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
                 >
                   {data.map((point) => (
                     <Cell
-                      key={point.startTime}
+                      key={point.bucketKey}
                       fill={AVAILABILITY_CHART_COLORS[point.level]}
                       fillOpacity={point.level === 'empty' ? 0.72 : 0.9}
                     />
