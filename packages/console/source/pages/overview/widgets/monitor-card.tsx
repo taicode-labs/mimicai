@@ -431,8 +431,8 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
             {availabilityValue(trend)}
           </span>
         </div>
-        <LoadingOr loading={props.loading} failed={props.failed} height={50}>
-          <AvailabilitySpark points={points} height={50} className="mt-1" />
+        <LoadingOr loading={props.loading} failed={props.failed} height={40}>
+          <AvailabilitySpark points={points} height={40} className="mt-1" />
         </LoadingOr>
       </div>
 
