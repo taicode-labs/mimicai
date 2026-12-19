@@ -53,6 +53,7 @@ export interface ReplayPrepareInput {
   readonly source: SimulationSource
   readonly datasetName: string | null
   readonly datasetRevisionId: string | null
+  readonly datasetEntryId?: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }
@@ -153,6 +154,7 @@ interface ResolveReplayOptions {
   readonly source: SimulationSource
   readonly datasetName: string | null
   readonly datasetRevisionId: string | null
+  readonly datasetEntryId?: string | null
   readonly timing: SimulationTiming
 }
 
@@ -273,7 +275,6 @@ function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<Repla
 }
 
 export function createReplayService(runtime: ReplayServiceRuntime, datasets: DatasetRevisionService) {
-  const cursors = new Map<string, number>()
   const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
 
   async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
@@ -375,9 +376,6 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       }
     }
 
-    const sessionId = observation.sessionId
-    const sessionKey = `${options.datasetRevisionId ?? options.datasetName ?? '*'}:${sessionId ?? ''}`
-    const cursor = cursors.get(sessionKey)
     const match = datasets.match(
       {
         method: input.method,
@@ -390,9 +388,11 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         onMiss: runtime.onMiss,
         ...(options.datasetName === null ? {} : { datasetName: options.datasetName }),
         ...(options.datasetRevisionId === null ? {} : { datasetRevisionId: options.datasetRevisionId }),
+        ...(options.datasetEntryId === undefined || options.datasetEntryId === null
+          ? {}
+          : { entryId: options.datasetEntryId }),
         protocol: options.protocol,
-        ...(sessionId === null ? {} : { sessionId }),
-        ...(cursor === undefined ? {} : { sessionCursor: cursor }),
+        ...(observation.sessionId === null ? {} : { sessionId: observation.sessionId }),
       },
     )
 
@@ -408,8 +408,6 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         streaming,
       })
     }
-    if (sessionId !== null) cursors.set(sessionKey, match.entry.sequence)
-
     const timing = resolveTiming({
       recorded: match.entry.timing,
       defaults: options.timing,
@@ -468,6 +466,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       source: input.source,
       datasetName: input.datasetName,
       datasetRevisionId: input.datasetRevisionId,
+      datasetEntryId: input.datasetEntryId ?? null,
       timing: input.timing,
     })
     if (!resolved.succeeded) {

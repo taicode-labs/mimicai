@@ -71,7 +71,6 @@ export interface MatchOptions {
   readonly entryId?: string
   readonly protocol?: string
   readonly sessionId?: string
-  readonly sessionCursor?: number
 }
 
 export interface MatchResult {
@@ -83,7 +82,7 @@ export interface MatchResult {
 /**
  * 选择回放条目。
  *
- * 优先级：显式 entryId > 指定数据集的 session 游标 > 内容相似度。
+ * 优先级：显式 entryId > 指定数据集的 session 首条记录 > 内容相似度。
  * 请求的模型、流式语义、文本、会话与路径变体全部由协议适配器解释；
  * 公共匹配器只负责排序和筛选。
  */
@@ -132,9 +131,9 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
 
   if (options.entryId !== undefined) {
     const pinned = candidates.find((candidate) => candidate.entry.id === options.entryId)
-    if (pinned !== undefined) {
-      return { entry: pinned.entry, score: 1, mode: 'pinned-entry' }
-    }
+    return pinned === undefined
+      ? null
+      : { entry: pinned.entry, score: 1, mode: 'pinned-entry' }
   }
 
   const requestedSessionId = options.sessionId ?? observation.sessionId ?? undefined
@@ -143,11 +142,7 @@ export function findMatch(entries: readonly IndexedEntry[], request: MatchReques
       .filter((candidate) => candidate.sessionId === requestedSessionId)
       .sort((left, right) => left.entry.sequence - right.entry.sequence)
     if (sessionEntries.length > 0) {
-      const next = (options.sessionCursor ?? -1) + 1
-      const exact = sessionEntries.find((candidate) => candidate.entry.sequence === next)
-        ?? sessionEntries.find((candidate) => candidate.entry.sequence > (options.sessionCursor ?? -1))
-        ?? sessionEntries[0]
-      return { entry: exact.entry, score: 1, mode: 'session' }
+      return { entry: sessionEntries[0]!.entry, score: 1, mode: 'session' }
     }
   }
 

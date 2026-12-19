@@ -339,6 +339,7 @@ describe('formal request execution against immutable plans', () => {
         source: 'datasetRevision',
         datasetName: 'dataset-pinned',
         datasetRevisionId: 'revision-pinned',
+        datasetEntryId: 'entry-pinned',
       })
     } finally {
       await dispatcher.close()

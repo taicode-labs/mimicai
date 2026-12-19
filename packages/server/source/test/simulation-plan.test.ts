@@ -131,6 +131,28 @@ describe('request semantic digest', () => {
       score: 1,
       mode: 'content',
     })
+
+    expect(findMatch(
+      [indexed],
+      {
+        method: 'POST',
+        path: '/v1/chat/completions',
+        body: BODY,
+      },
+      { threshold: 1, onMiss: 'nearest', entryId: 'entry-1' },
+    )).toMatchObject({
+      entry: { id: 'entry-1' },
+      mode: 'pinned-entry',
+    })
+    expect(findMatch(
+      [indexed],
+      {
+        method: 'POST',
+        path: '/v1/chat/completions',
+        body: BODY,
+      },
+      { threshold: 1, onMiss: 'nearest', entryId: 'missing-entry' },
+    )).toBeNull()
   })
 })
 

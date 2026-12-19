@@ -63,6 +63,7 @@ export interface PrepareExecutionPlanInput {
   readonly source: SimulationSource
   readonly datasetName: string | null
   readonly datasetRevisionId: string | null
+  readonly datasetEntryId?: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }

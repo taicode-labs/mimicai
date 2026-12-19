@@ -389,6 +389,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       source,
       datasetName,
       datasetRevisionId,
+      datasetEntryId: payload.entry?.id ?? null,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
     })
