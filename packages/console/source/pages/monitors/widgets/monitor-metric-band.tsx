@@ -13,7 +13,9 @@ export interface MonitorMetricBandItem {
   readonly key: string
   readonly label: string
   readonly value: string
+  readonly badge?: string
   readonly accent: string
+  readonly tone?: 'neutral' | 'success' | 'warning' | 'danger'
   readonly icon: ComponentType<{ className?: string }>
   readonly details: readonly MonitorMetricBandDetail[]
 }
@@ -37,10 +39,30 @@ function detailColumns(count: number): string {
   return 'grid-cols-1'
 }
 
+function valueToneClass(item: MonitorMetricBandItem): string {
+  switch (item.tone) {
+    case 'success':
+      return 'text-success'
+    case 'warning':
+      return 'text-warning'
+    case 'danger':
+      return 'text-destructive'
+    default:
+      return 'text-foreground'
+  }
+}
+
+function bandColumns(count: number): string {
+  if (count >= 4) return '@4xl:grid-cols-2 @7xl:grid-cols-4'
+  if (count === 3) return '@4xl:grid-cols-3'
+  if (count === 2) return '@2xl:grid-cols-2'
+  return ''
+}
+
 export function MonitorMetricBand(props: MonitorMetricBandProps) {
   return (
     <div className="@container">
-      <div className="grid gap-3 @2xl:grid-cols-2">
+      <div className={`grid gap-3 ${bandColumns(props.items.length)}`}>
         {props.items.map((item) => {
           const Icon = item.icon
           return (
@@ -56,11 +78,16 @@ export function MonitorMetricBand(props: MonitorMetricBandProps) {
                   <span className="min-w-0 truncate text-ui-xs font-medium text-foreground">
                     {item.label}
                   </span>
-                  <span className="shrink-0 rounded-(--radius-ui-2xs) border border-(--cf-line-overlay) px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
-                    P50
-                  </span>
+                  {item.badge === undefined ? null : (
+                    <span className="shrink-0 rounded-(--radius-ui-2xs) border border-(--cf-line-overlay) px-1.5 py-0.5 font-mono text-ui-2xs text-muted-foreground">
+                      {item.badge}
+                    </span>
+                  )}
                 </span>
-                <span className="shrink-0 font-mono text-ui-xl font-semibold text-foreground tabular-nums">
+                <span
+                  className={`shrink-0 font-mono text-ui-xl font-semibold tabular-nums ${valueToneClass(item)}`}
+                  title={`${item.label} ${item.value}`}
+                >
                   {item.value}
                 </span>
               </div>
@@ -69,7 +96,12 @@ export function MonitorMetricBand(props: MonitorMetricBandProps) {
               >
                 {item.details.map((detail) => (
                   <div key={detail.label} className="min-w-0 px-4 py-2">
-                    <dt className="truncate text-ui-2xs text-muted-foreground">{detail.label}</dt>
+                    <dt
+                      className="truncate text-ui-2xs text-muted-foreground"
+                      title={`${detail.label} ${detail.value}`}
+                    >
+                      {detail.label}
+                    </dt>
                     <dd
                       className="mt-0.5 truncate font-mono text-ui-2xs font-medium text-foreground tabular-nums"
                       title={`${detail.label} ${detail.value}`}

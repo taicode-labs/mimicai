@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  ActivityIcon,
   ArrowLeftIcon,
+  GaugeIcon,
   PlayIcon,
   TimerIcon,
   ZapIcon,
@@ -48,7 +50,14 @@ import {
   formatSignedMilliseconds,
   gatewayLossLabel,
   measurementLabels,
+  validityLabel,
+  validityTone,
 } from '@root/measurement'
+import {
+  availabilityColorOf,
+  availabilityLevelOf,
+  availabilityRateOf,
+} from '@root/base/monitor-availability'
 import { useServices } from '@root/services/core'
 
 import { MonitorCharts } from './widgets/monitor-charts'
@@ -69,6 +78,10 @@ interface ErrorDistributionProps {
   readonly detail: MonitorDetail
 }
 
+function formatCount(value: number): string {
+  return value.toLocaleString('zh-CN')
+}
+
 function ErrorDistribution(props: ErrorDistributionProps) {
   const { errors } = props.detail
   const maximum = Math.max(1, ...errors.map((item) => item.count))
@@ -77,10 +90,10 @@ function ErrorDistribution(props: ErrorDistributionProps) {
     <SurfaceCard
       title="错误分布"
       description={`最近 ${props.detail.analysisWindowDays} 天正式样本 ${props.detail.summary.total} 条：成功 ${props.detail.summary.success}，失败 ${props.detail.summary.failed}`}
-      bodyClassName="p-4"
+      bodyClassName="px-4 py-2"
     >
       {errors.length === 0 ? (
-        <div className="flex min-h-20 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-sm text-muted-foreground">
+        <div className="flex min-h-9 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-xs text-muted-foreground">
           当前统计窗口内没有失败样本
         </div>
       ) : (
@@ -233,6 +246,21 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const latencyEstimate = detail?.summary.attribution.conclusion.primaryUnit?.gatewayLatency
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
+  const availability = detail?.summary.availability
+  const availabilityRate = availability === undefined
+    ? null
+    : availabilityRateOf(availability)
+  const availabilityLevel = availability === undefined
+    ? 'empty'
+    : availabilityLevelOf(availability)
+  const availabilityTone = availabilityLevel === 'success'
+    ? 'success'
+    : availabilityLevel === 'warning'
+      ? 'warning'
+      : availabilityLevel === 'danger'
+        ? 'danger'
+        : 'neutral'
+  const attributionValidity = detail?.summary.attribution.validity
   const latencyInterval = (
     latencyEstimate?.lowerMilliseconds !== null
     && latencyEstimate?.lowerMilliseconds !== undefined
@@ -242,7 +270,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     : null
   const generationSpeedP50 = generationSpeedLoss?.p50 ?? null
   const throughputSpeedP50 = throughputSpeedLoss?.p50 ?? null
-  const speedValue = generationSpeedP50 ?? throughputSpeedP50
 
   return (
     <ManageContent
@@ -347,15 +374,63 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             </Alert>
           )}
 
-          <section aria-label="网关测量结论">
+          <section aria-label="监控核心概览" className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-0.5 text-ui-2xs text-muted-foreground">
+              <span className="font-medium text-foreground">
+                最近 {detail.analysisWindowDays} 天概览
+              </span>
+              <span aria-hidden="true">·</span>
+              <span title="窗口内正式实时监控请求数，不包含批前探测">
+                正式样本 <span className="font-mono text-foreground">{formatCount(detail.summary.total)}</span>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span title="所有真正经过目标网关的正式请求与批前探测">
+                目标网关请求{' '}
+                <span className="font-mono text-foreground">
+                  {formatCount(detail.summary.availability.total)}
+                </span>
+              </span>
+              <StatusText tone={detail.summary.total === 0 ? 'neutral' : validityTone(attributionValidity ?? 'invalid')}>
+                {detail.summary.total === 0 ? '暂无正式样本' : validityLabel(attributionValidity ?? 'invalid')}
+              </StatusText>
+              <span
+                className="min-w-0 truncate sm:ml-auto"
+                title={`最近采样 ${formatOptionalDateTime(detail.lastSampleTime)}`}
+              >
+                最近采样 {formatOptionalDateTime(detail.lastSampleTime)}
+              </span>
+            </div>
             <MonitorMetricBand
               items={[
+                {
+                  key: 'availability',
+                  label: '目标网关可用性',
+                  value: availabilityRate === null ? '无数据' : formatPercent(availabilityRate),
+                  accent: availabilityColorOf(availabilityLevel),
+                  tone: availabilityTone,
+                  icon: ActivityIcon,
+                  details: [
+                    {
+                      label: '成功',
+                      value: formatCount(detail.summary.availability.success),
+                    },
+                    {
+                      label: '失败',
+                      value: formatCount(detail.summary.availability.failed),
+                    },
+                    {
+                      label: '目标网关请求',
+                      value: formatCount(detail.summary.availability.total),
+                    },
+                  ],
+                },
                 {
                   key: 'latency',
                   label: gatewayLossLabel(
                     detail.experimentSpecification.gatewayEndpoint.gatewayName,
                   ),
                   value: formatSignedMilliseconds(latencyLoss?.p50Milliseconds),
+                  badge: 'P50',
                   accent: 'var(--chart-cat-1)',
                   icon: TimerIcon,
                   details: [
@@ -374,19 +449,38 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                   ],
                 },
                 {
-                  key: 'speed',
-                  label: '速度损失',
-                  value: formatSignedRatio(speedValue),
-                  accent: 'var(--chart-cat-5)',
+                  key: 'generation',
+                  label: '生成速度损失',
+                  value: formatSignedRatio(generationSpeedP50),
+                  badge: 'P50',
+                  accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
                   details: [
                     {
-                      label: '生成 P50',
-                      value: formatSignedRatio(generationSpeedP50),
+                      label: '平均',
+                      value: formatSignedRatio(generationSpeedLoss?.average ?? null),
                     },
                     {
-                      label: '吞吐 P50',
-                      value: formatSignedRatio(throughputSpeedP50),
+                      label: 'P95',
+                      value: formatSignedRatio(generationSpeedLoss?.p95 ?? null),
+                    },
+                  ],
+                },
+                {
+                  key: 'throughput',
+                  label: '吞吐速度损失',
+                  value: formatSignedRatio(throughputSpeedP50),
+                  badge: 'P50',
+                  accent: 'var(--chart-cat-5)',
+                  icon: GaugeIcon,
+                  details: [
+                    {
+                      label: '平均',
+                      value: formatSignedRatio(throughputSpeedLoss?.average ?? null),
+                    },
+                    {
+                      label: 'P95',
+                      value: formatSignedRatio(throughputSpeedLoss?.p95 ?? null),
                     },
                   ],
                 },

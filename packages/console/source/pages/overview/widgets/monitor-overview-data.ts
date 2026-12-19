@@ -2,6 +2,11 @@ import {
   formatRelativeTime as formatRelativeTimeLabel,
 } from '@taicode/common-base/datetime'
 
+import {
+  availabilityLevelOf,
+  availabilityRateOf,
+  type AvailabilityLevel,
+} from '@root/base/monitor-availability'
 import { trustedPrimaryUnit } from '@root/measurement'
 import { monitorState } from '@root/monitor-status'
 
@@ -40,31 +45,7 @@ export interface OverviewTrendState {
   readonly failed: boolean
 }
 
-export type AvailabilityLevel = 'success' | 'warning' | 'danger' | 'empty'
-
-export function availabilityRateOf(
-  availability: MonitorView['summary']['availability'],
-): number | null {
-  const rate = availability.successRate
-  if (
-    availability.total <= 0
-    || rate === null
-    || !Number.isFinite(rate)
-  ) {
-    return null
-  }
-  return Math.round(rate * 1_000) / 1_000
-}
-
-export function availabilityLevelOf(
-  availability: MonitorView['summary']['availability'],
-): AvailabilityLevel {
-  const rate = availabilityRateOf(availability)
-  if (rate === null) return 'empty'
-  if (rate >= 0.99) return 'success'
-  if (rate >= 0.9) return 'warning'
-  return 'danger'
-}
+export { availabilityLevelOf, availabilityRateOf, type AvailabilityLevel }
 
 function ratioPercent(value: number | null): number | null {
   return value === null || !Number.isFinite(value) ? null : value * 100

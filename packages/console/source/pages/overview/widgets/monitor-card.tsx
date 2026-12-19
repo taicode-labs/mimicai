@@ -27,6 +27,12 @@ import {
 } from '@taicode/common-base/format'
 
 import { hasSeriesValues } from '@root/base/chart-series'
+import {
+  AVAILABILITY_CHART_COLORS,
+  availabilityLevelOf,
+  availabilityRateOf,
+  type AvailabilityChartColors,
+} from '@root/base/monitor-availability'
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
@@ -35,8 +41,6 @@ import {
 } from '@root/measurement'
 
 import {
-  availabilityLevelOf,
-  availabilityRateOf,
   formatRelativeTime,
   formatTrendTime,
   type OverviewMonitorTrend,
@@ -63,12 +67,7 @@ interface SparkProps {
   readonly className?: string
 }
 
-export interface AvailabilityChartColors {
-  readonly success: string
-  readonly warning: string
-  readonly danger: string
-  readonly empty: string
-}
+export type { AvailabilityChartColors }
 
 export interface AvailabilitySparkProps extends SparkProps {
   readonly colors?: AvailabilityChartColors
@@ -116,13 +115,6 @@ const AVAILABILITY_MINI_CONFIG = {
     fractionDigits: 1,
   },
 } as const satisfies ChartConfig
-
-const AVAILABILITY_COLORS: AvailabilityChartColors = {
-  success: 'var(--success)',
-  warning: 'var(--warning)',
-  danger: 'var(--danger)',
-  empty: 'var(--cf-line-overlay-strong)',
-}
 
 const ZERO_INCLUSIVE_DOMAIN: [((minimum: number) => number), ((maximum: number) => number)] = [
   (minimum: number) => Math.min(0, minimum),
@@ -243,7 +235,7 @@ export function AvailabilitySpark(props: AvailabilitySparkProps) {
   if (!data.some((point) => point.availabilityPercent !== null)) {
     return <MiniPlaceholder height={props.height} label="暂无可用性曲线" />
   }
-  const colors = props.colors ?? AVAILABILITY_COLORS
+  const colors = props.colors ?? AVAILABILITY_CHART_COLORS
 
   return (
     <MiniChartFrame
