@@ -900,11 +900,11 @@ function instrumentHealthLabel(input: InstrumentHealthDisplay): string {
   return '失效'
 }
 
-function instrumentHealthTone(input: InstrumentHealthDisplay): 'neutral' | 'danger' | 'warning' {
+function instrumentHealthTone(input: InstrumentHealthDisplay): 'success' | 'neutral' | 'danger' | 'warning' {
   if (input.sampleCount === 0) return 'neutral'
   if (input.validity === 'invalid') return 'danger'
   if (input.validity === 'degraded') return 'warning'
-  return 'neutral'
+  return 'success'
 }
 
 function InstrumentHealthPanel(props: InstrumentHealthPanelProps) {
@@ -917,81 +917,95 @@ function InstrumentHealthPanel(props: InstrumentHealthPanelProps) {
   }
 
   return (
-    <div className="space-y-3">
-      <Table
-        className="min-w-[820px] [&_td]:h-10 [&_td]:px-4 [&_td]:py-2 [&_td]:text-ui-xs [&_th]:h-9 [&_th]:bg-(--cf-surface-recessed) [&_th]:px-4 [&_th]:py-2 [&_th]:text-ui-2xs"
-      >
-        <TableHeader>
-          <TableRow>
-            <TableHead scope="col">实验单元</TableHead>
-            <TableHead scope="col">状态</TableHead>
-            <TableHead scope="col" className="text-right">样本</TableHead>
-            <TableHead scope="col" className="text-right">事件循环 P95</TableHead>
-            <TableHead scope="col" className="text-right">定时漂移</TableHead>
-            <TableHead scope="col" className="text-right">观测队列</TableHead>
-            <TableHead scope="col" className="text-right">写入耗时</TableHead>
-            <TableHead scope="col" className="text-right">CPU / 内存</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {props.units.map((unit) => {
-            const health = unit.instrumentHealth
-            const metrics = health.metrics
-            const dropped = Math.max(
-              metrics.queueOverflowCount,
-              metrics.queueDroppedCount,
-              metrics.instrumentBufferDroppedCount,
-            )
-            const unitLabel = unit.context === null
-              ? unit.key
-              : `${unit.context.stage}${unit.context.concurrency === null ? '' : ` · ${unit.context.concurrency} 并发`}`
-            return (
-              <TableRow key={unit.key} className="border-b border-(--cf-line) last:border-0">
-                <TableCell className="max-w-64">
-                  <span className="block truncate font-medium text-foreground" title={unitLabel}>
-                    {unitLabel}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <StatusText
-                    tone={instrumentHealthTone(health)}
-                    size="xs"
+    <div className="@container min-w-0 space-y-4">
+      {props.units.map((unit, index) => {
+        const health = unit.instrumentHealth
+        const metrics = health.metrics
+        const unitLabel = unit.context === null
+          ? unit.key
+          : `${unit.context.stage}${unit.context.concurrency === null ? '' : ` · ${unit.context.concurrency} 并发`}`
+        const queueValue = metrics.queueDepth === null
+          ? '—'
+          : metrics.queueCapacity === null
+            ? String(metrics.queueDepth)
+            : `${metrics.queueDepth} / ${metrics.queueCapacity}`
+        const cpuValue = metrics.cpuPercent === null
+          ? '—'
+          : `${formatNumber(metrics.cpuPercent, 0)}%`
+        const memoryValue = metrics.memoryUsedRatio === null
+          ? '—'
+          : formatPercent(metrics.memoryUsedRatio)
+        const items: readonly DescriptionListItem[] = [
+          { key: 'samples', label: '仪器样本', value: health.sampleCount, mono: true },
+          {
+            key: 'event-loop',
+            label: '事件循环 P95',
+            value: displayMilliseconds(metrics.eventLoopDelayMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'timer-drift',
+            label: '定时漂移',
+            value: displayMilliseconds(metrics.timerDriftMilliseconds),
+            mono: true,
+          },
+          { key: 'queue', label: '观测队列', value: queueValue, mono: true },
+          {
+            key: 'write-latency',
+            label: '写入耗时',
+            value: displayMilliseconds(metrics.writeLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'resources',
+            label: 'CPU / 内存',
+            value: `${cpuValue} / ${memoryValue}`,
+            mono: true,
+          },
+        ]
+
+        return (
+          <section
+            key={unit.key}
+            className={index === 0 ? 'min-w-0' : 'min-w-0 border-t border-(--cf-line) pt-4'}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <h3 className="min-w-0 truncate text-ui-sm font-medium text-foreground" title={unitLabel}>
+                {unitLabel}
+              </h3>
+              <StatusText tone={instrumentHealthTone(health)} size="xs" className="shrink-0">
+                {instrumentHealthLabel(health)}
+              </StatusText>
+            </div>
+            <DescriptionList
+              variant="value-first"
+              columns={3}
+              items={items}
+              className="mt-2.5"
+            />
+            {health.issues.length === 0 ? null : (
+              <ul className="mt-2 space-y-1.5">
+                {health.issues.map((issue, issueIndex) => (
+                  <li
+                    key={`${issue.code}-${issueIndex}`}
+                    className="flex items-start gap-1.5 text-ui-xs leading-5"
                   >
-                    {instrumentHealthLabel(health)}
-                  </StatusText>
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {health.sampleCount}
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {displayMilliseconds(metrics.eventLoopDelayMilliseconds)}
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {displayMilliseconds(metrics.timerDriftMilliseconds)}
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {metrics.queueDepth === null
-                    ? '—'
-                    : metrics.queueCapacity === null
-                      ? metrics.queueDepth
-                      : `${metrics.queueDepth}/${metrics.queueCapacity}`}
-                  {dropped > 0 ? (
-                    <span className="ml-1 text-destructive">溢出 {dropped}</span>
-                  ) : null}
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {displayMilliseconds(metrics.writeLatencyMilliseconds)}
-                </TableCell>
-                <TableCell className="text-right font-mono tabular-nums">
-                  {metrics.cpuPercent === null ? '—' : `${formatNumber(metrics.cpuPercent, 0)}%`}
-                  {' / '}
-                  {metrics.memoryUsedRatio === null ? '—' : formatPercent(metrics.memoryUsedRatio)}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+                    <TriangleAlertIcon
+                      className={`mt-0.5 size-3.5 shrink-0 ${
+                        issue.severity === 'error' ? 'text-destructive' : 'text-warning'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className={issue.severity === 'error' ? 'text-destructive' : 'text-warning'}>
+                      {issue.message ?? issue.code}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )
+      })}
       <p className="text-ui-2xs leading-5 text-muted-foreground">
         健康策略 {props.units[0]?.instrumentHealth.policyVersion ?? '—'}。仪器样本按实验上下文或时间窗口匹配；队列溢出、事件循环阻塞或调度漂移会使结果降级或失效。
       </p>
