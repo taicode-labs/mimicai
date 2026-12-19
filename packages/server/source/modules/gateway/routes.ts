@@ -5,6 +5,8 @@ import {
   CreateGatewayBodySchema,
   GatewayConnectionTestBodySchema,
   GatewayConnectionTestViewSchema,
+  GatewayMimicaiTestBodySchema,
+  GatewayProbeResultSchema,
   GatewayViewSchema,
   UpdateGatewayBodySchema,
 } from './schema'
@@ -93,6 +95,21 @@ export const gatewayRoutes = [
     response: GatewayConnectionTestViewSchema,
     handler(request, ctx) {
       return ctx.services.gateway.testConnection(request.body)
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/gateway/test-mimicai',
+    operationId: 'testMimicaiGateway',
+    summary: '测试 MimicAI 上游地址',
+    tags: ['网关管理'],
+    access: 'public',
+    uses: [gatewayService] as const,
+    request: { body: GatewayMimicaiTestBodySchema },
+    response: GatewayProbeResultSchema,
+    handler(request, ctx) {
+      return ctx.services.gateway.testMimicaiAddress(request.body)
     },
   }),
 ] as const

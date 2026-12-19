@@ -1281,6 +1281,55 @@ export type TestGatewayResponses = {
 
 export type TestGatewayResponse = TestGatewayResponses[keyof TestGatewayResponses];
 
+export type TestMimicaiGatewayData = {
+    body: {
+        mimicaiBaseUrl: string;
+        protocol: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/gateway/test-mimicai';
+};
+
+export type TestMimicaiGatewayErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type TestMimicaiGatewayError = TestMimicaiGatewayErrors[keyof TestMimicaiGatewayErrors];
+
+export type TestMimicaiGatewayResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            succeeded: boolean;
+            statusCode: number | null;
+            durationMilliseconds: number;
+            message: string;
+        };
+    };
+};
+
+export type TestMimicaiGatewayResponse = TestMimicaiGatewayResponses[keyof TestMimicaiGatewayResponses];
+
 export type ListMonitorData = {
     body?: never;
     path?: never;

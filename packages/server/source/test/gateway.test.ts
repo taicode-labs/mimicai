@@ -203,6 +203,26 @@ describe('encrypted gateway management', () => {
   })
 
   it('tests the MimicAI upstream and the complete target gateway chain', async () => {
+    const mimicai = await testApp.app.inject({
+      method: 'POST',
+      url: '/gateway/test-mimicai',
+      payload: {
+        mimicaiBaseUrl: baseUrl,
+        protocol: 'openai-chat-completions',
+      },
+    })
+    expect(mimicai.statusCode).toBe(200)
+    expect(mimicai.json<{
+      data: {
+        succeeded: boolean
+        statusCode: number | null
+        message: string
+      }
+    }>().data).toMatchObject({
+      succeeded: true,
+      statusCode: 200,
+    })
+
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/gateway/test',

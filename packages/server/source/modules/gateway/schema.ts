@@ -67,6 +67,13 @@ export const GatewayConnectionTestBodySchema = z.object({
 
 export type GatewayConnectionTestBody = z.infer<typeof GatewayConnectionTestBodySchema>
 
+export const GatewayMimicaiTestBodySchema = z.object({
+  mimicaiBaseUrl: z.string().trim().url().max(500),
+  protocol: ProtocolIdSchema,
+})
+
+export type GatewayMimicaiTestBody = z.infer<typeof GatewayMimicaiTestBodySchema>
+
 export const GatewayProbeResultSchema = z.object({
   succeeded: z.boolean(),
   statusCode: z.number().int().nullable(),

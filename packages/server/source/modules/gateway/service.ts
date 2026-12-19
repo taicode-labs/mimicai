@@ -27,6 +27,7 @@ import type {
   GatewayConnectionTestView,
   GatewayEndpointInput,
   GatewayEndpointView,
+  GatewayMimicaiTestBody,
   GatewayProbeResult,
   GatewayView,
   UpdateGatewayBody,
@@ -110,7 +111,21 @@ function requestErrorMessage(cause: unknown): string {
   if (cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError')) {
     return '连接超时，请检查地址和网络是否可达'
   }
-  if (cause instanceof Error) return cause.message.slice(0, 240)
+  if (cause instanceof Error) {
+    const code = typeof cause.cause === 'object' && cause.cause !== null
+      ? (cause.cause as { code?: unknown }).code
+      : undefined
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
+      return '域名无法解析，请检查地址是否正确、网络是否可达'
+    }
+    if (code === 'ECONNREFUSED') {
+      return '连接被拒绝，请检查服务是否已启动、端口是否正确'
+    }
+    if (cause.message === 'fetch failed') {
+      return '无法连接，请检查地址和网络是否可达'
+    }
+    return cause.message.slice(0, 240)
+  }
   return String(cause).slice(0, 240)
 }
 
@@ -395,7 +410,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
   }
 
   async function testMimicai(
-    body: GatewayConnectionTestBody,
+    body: Pick<GatewayConnectionTestBody, 'mimicaiBaseUrl' | 'protocol'>,
   ): Promise<GatewayProbeResult> {
     const statusUrl = statusUrlFor(body.mimicaiBaseUrl)
     const started = performance.now()
@@ -634,6 +649,12 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
     }
   }
 
+  async function testMimicaiAddress(
+    body: GatewayMimicaiTestBody,
+  ): Promise<GatewayProbeResult> {
+    return testMimicai(body)
+  }
+
   return {
     list,
     markUsed,
@@ -644,6 +665,7 @@ export function createGatewayService(db: Database, runtime: GatewayServiceRuntim
     remove,
     resolveEndpointConnection,
     testConnection,
+    testMimicaiAddress,
     async dispose() {},
   }
 }
