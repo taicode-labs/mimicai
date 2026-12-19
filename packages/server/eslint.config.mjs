@@ -6,7 +6,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['output/**', 'prisma/generated/**', 'prisma/migrations/**', 'build/**', 'prisma.config.ts', 'vite.config.server.ts', 'vitest.config.ts'] },
+  { ignores: ['output/**', 'prisma/generated/**', 'prisma/migrations/**', 'build/**', 'prisma.config.ts', 'vite.config.server.ts', 'vitest.config.ts', 'vitest.architecture.config.ts'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...peculiar.configs['flat/strict'],

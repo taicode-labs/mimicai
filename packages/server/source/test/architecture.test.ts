@@ -57,6 +57,22 @@ describe('source architecture boundaries', () => {
     expect(violations).toEqual([])
   })
 
+  it('keeps feature modules independent from the composition root', () => {
+    const forbiddenRoots = [
+      '@root/index',
+      '@root/plugins',
+      '@root/server',
+      '@root/services',
+    ]
+    const violations = typescriptFilesUnder(join(sourceRoot, 'modules')).flatMap((path) => (
+      importsOf(path)
+        .filter((specifier) => forbiddenRoots.some((root) => specifier === root || specifier.startsWith(`${root}/`)))
+        .map((specifier) => `${path.slice(sourceRoot.length + 1)} -> ${specifier}`)
+    ))
+
+    expect(violations).toEqual([])
+  })
+
   it('does not recreate the generic helpers dumping ground', () => {
     expect(existsSync(join(sourceRoot, 'helpers'))).toBe(false)
   })

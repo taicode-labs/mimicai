@@ -57,7 +57,7 @@ packages/server/source/
     timing-preset/    延迟、生成速度和抖动预设
     protocol/         代码协议注册表与协议元信息
     replay/           计划认领、请求匹配、数据集回放与协议默认响应
-    execution/        ExecutionTarget、HTTP 执行、探测和原始指标采集
+    execution/        ExecutionTarget、请求构造、计划关联、正式/探测执行与健康见证
     measurement/      单调时钟、样本统计、置信区间与损耗测算
     simulation/       不可变 SimulationPlan、校验与一次性计划注册表
     experiment/       版本化 ExperimentSpecification 与严格校验
@@ -65,15 +65,26 @@ packages/server/source/
     instrumentation/  事件循环、定时漂移、队列与写延迟采样
     task/             任务定义与调度模式
     runner/           运行快照、固定/Turbo 执行、调度与取消
-    monitor/          监控定义、固定网格、滚动窗口与留存清理
-    report/           报告查询、请求证据、Markdown 与 CSV 导出
+    monitor/          监控定义、窗口投影、固定网格采样与留存清理
+    report/           报告编排、请求查询投影、列表投影与 Markdown/CSV 导出
   protocols/          ProtocolAdapter、内置协议与 BUILTIN_ADAPTERS
-  helpers/            匹配、SSE、usage、统计和目录纯函数
-  plugins/            数据面协议路由与种子同步
-  stores/             Prisma 客户端、种子与数据库访问边界
+  shared/             跨领域纯函数与中立协议类型，不承载业务规则
+  plugins/            HTTP 数据面挂载与启动期种子同步
+  stores/             Prisma 客户端、数据库访问与持久化基础设施
+  services/           领域服务的组合注册表
+  configs/            运行时配置定义
+  server.ts           defineServer 组合根
 ```
 
-服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。
+服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、投影、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
+
+静态边界由 [`architecture.test.ts`](../packages/server/source/test/architecture.test.ts) 约束：
+
+- `shared/` 只能保存跨领域基础设施，不得反向依赖业务模块或组合根；
+- `protocols/` 只实现协议适配，不得依赖业务服务、HTTP 插件或服务器入口；
+- `modules/` 不得依赖 `server.ts`、`services/`、`plugins/` 或 `index.ts` 等组合根；
+- `modules/` 之间通过显式服务接口或公共模块入口协作，不通过路由注册和插件装配传递业务状态；
+- 不再建立 `helpers/` 一类跨领域杂项目录，纯函数进入对应领域或 `shared/`。
 
 ## 3. 统一请求执行与模拟计划
 
