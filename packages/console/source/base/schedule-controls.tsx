@@ -73,12 +73,12 @@ interface TaskScheduleFieldsProps {
   readonly mode: TaskMode
   readonly runTime: ReactNode
   readonly cronExpression: ReactNode
-  readonly manualNote: ReactNode
+  readonly manualNote?: ReactNode
 }
 
 export function TaskScheduleFields(props: TaskScheduleFieldsProps) {
   const field = taskScheduleMode(props.mode).field
   if (field === 'runTime') return props.runTime
   if (field === 'cronExpression') return props.cronExpression
-  return props.manualNote
+  return props.manualNote ?? null
 }

@@ -38,7 +38,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
     : protocolById.get(selectedEndpoint.protocol)
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 sm:grid-cols-2">
       <Field data-invalid={props.gatewayError !== undefined && props.gatewayError !== null}>
         <Label htmlFor={`${props.idPrefix}-gateway`}>目标网关</Label>
         <NativeSelect
@@ -58,7 +58,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
           ))}
         </NativeSelect>
         <p className="text-ui-xs text-muted-foreground">
-          网关统一维护可用的接口协议、上游地址和鉴权方式。
+          选择网关管理中已配置的网关。
         </p>
         {props.gatewayError}
       </Field>
@@ -98,16 +98,16 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
         </NativeSelect>
         <p className="text-ui-xs text-muted-foreground">
           {selectedGateway === undefined
-            ? '先用上方选择网关，再选择本次执行调用的协议入口。'
-            : `该网关已配置 ${selectedGateway.endpoints.length} 种协议；这里只决定本次执行使用哪一个。`}
+            ? '选择网关后，再选择本次执行的协议入口。'
+            : `共 ${selectedGateway.endpoints.length} 个可用协议入口。`}
         </p>
         {props.endpointError}
       </Field>
 
       {selectedEndpoint === undefined ? null : (
-        <Alert variant="muted">
+        <Alert variant="muted" className="sm:col-span-2">
           <AlertDescription>
-            <div className="grid justify-items-start gap-2 sm:flex sm:items-center">
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
               <ProtocolReference
                 protocol={selectedEndpoint.protocol}
                 label={selectedProtocol?.title}
@@ -120,9 +120,6 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
                 {selectedEndpoint.baseUrl}
               </span>
             </div>
-            <p className="mt-2 text-ui-xs text-muted-foreground">
-              路径、请求体与鉴权头由该协议的代码适配器生成。
-            </p>
           </AlertDescription>
         </Alert>
       )}

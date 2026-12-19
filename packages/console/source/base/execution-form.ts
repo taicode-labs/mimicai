@@ -1,6 +1,13 @@
-import type { GatewayView } from '@root/services/mimicai'
+import type { GatewayView, TimingPreset } from '@root/services/mimicai'
 
 type GatewayEndpoint = GatewayView['endpoints'][number]
+
+const DEFAULT_PROTOCOL_ORDER = [
+  'openai-chat-completions',
+  'openai-responses',
+  'anthropic-messages',
+  'google-gemini',
+] as const
 
 export function validateInteger(value: string, label: string, min: number, max: number): true | string {
   const parsed = Number(value)
@@ -24,7 +31,7 @@ export function defaultGatewayEndpoint(
 ): { gateway: GatewayView; endpoint: GatewayView['endpoints'][number] } | null {
   const gateway = gateways.find((item) => item.endpoints.length > 0)
   if (gateway === undefined) return null
-  const endpoint = preferredGatewayEndpoint(gateway, [])
+  const endpoint = preferredGatewayEndpoint(gateway, DEFAULT_PROTOCOL_ORDER)
   if (endpoint === null) return null
   return { gateway, endpoint }
 }
@@ -32,4 +39,12 @@ export function defaultGatewayEndpoint(
 export function gatewayDefaultModel(gateway: GatewayView | undefined): string | null {
   const model = gateway?.defaultModel?.trim() ?? ''
   return model === '' ? null : model
+}
+
+export function defaultTimingPreset(
+  timingPresets: readonly TimingPreset[],
+): TimingPreset | undefined {
+  return timingPresets.find((preset) => preset.id === 'balanced')
+    ?? timingPresets.find((preset) => preset.latencyMilliseconds === 150)
+    ?? timingPresets[0]
 }

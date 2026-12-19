@@ -3,6 +3,11 @@ import {
   type DescriptionListItem,
 } from '@taicode/common-web/components'
 
+interface ExperimentSummaryProps {
+  readonly items: readonly DescriptionListItem[]
+  readonly className?: string
+}
+
 interface ExperimentSummaryGroupProps {
   readonly title: string
   readonly items: readonly DescriptionListItem[]
@@ -19,5 +24,16 @@ export function ExperimentSummaryGroup(props: ExperimentSummaryGroupProps) {
         className="mt-2"
       />
     </section>
+  )
+}
+
+export function ExperimentSummary(props: ExperimentSummaryProps) {
+  return (
+    <DescriptionList
+      variant="board"
+      columns={2}
+      items={props.items}
+      className={props.className}
+    />
   )
 }
