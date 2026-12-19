@@ -38,13 +38,8 @@ interface GatewayMobileItemProps {
   readonly onDelete: (gateway: GatewayView) => void
 }
 
-function gatewayReadiness(gateway: GatewayView): string {
-  if (gateway.mimicaiBaseUrl === null && gateway.defaultModel === null) {
-    return '等待配置 MimicAI 上游与默认模型'
-  }
-  if (gateway.mimicaiBaseUrl === null) return '等待配置 MimicAI 上游'
-  if (gateway.defaultModel === null) return '等待配置默认模型'
-  return '接入配置完整'
+function gatewayUpstreamWarning(gateway: GatewayView): string | undefined {
+  return gateway.mimicaiBaseUrl === null ? 'MimicAI 上游未配置' : undefined
 }
 
 function GatewayMobileItem(props: GatewayMobileItemProps) {
@@ -88,16 +83,10 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
       <MobileMetricList
         items={[
           {
-            key: 'mimicai-upstream',
-            label: 'MimicAI 上游',
-            value: gateway.mimicaiBaseUrl ?? '未配置',
-            mono: gateway.mimicaiBaseUrl !== null,
-          },
-          {
             key: 'default-model',
             label: '默认模型',
             value: gateway.defaultModel ?? '未配置',
-            detail: gatewayReadiness(gateway),
+            detail: gatewayUpstreamWarning(gateway),
             mono: gateway.defaultModel !== null,
           },
           {
@@ -205,28 +194,25 @@ export function GatewayTable(props: GatewayTableProps) {
       ),
     },
     {
-      key: 'access',
-      header: '接入配置',
-      minWidth: 240,
-      sortValue: (row) => `${row.mimicaiBaseUrl ?? ''}:${row.defaultModel ?? ''}`,
+      key: 'defaultModel',
+      header: '默认模型',
+      minWidth: 180,
+      sortValue: (row) => row.defaultModel ?? '',
       cell: (row) => (
-        <div className="flex min-w-0 max-w-[270px] flex-col gap-0.5">
+        <div className="flex min-w-0 max-w-[220px] flex-col gap-0.5">
           <span
             className={`block truncate font-mono text-ui-xs ${
-              row.mimicaiBaseUrl === null ? 'text-muted-foreground' : 'text-foreground'
-            }`}
-            title={row.mimicaiBaseUrl ?? undefined}
-          >
-            {row.mimicaiBaseUrl ?? 'MimicAI 上游未配置'}
-          </span>
-          <span
-            className={`block truncate text-ui-2xs ${
               row.defaultModel === null ? 'text-muted-foreground' : 'text-foreground'
             }`}
             title={row.defaultModel ?? undefined}
           >
-            默认模型 {row.defaultModel ?? '未配置'}
+            {row.defaultModel ?? '未配置默认模型'}
           </span>
+          {row.mimicaiBaseUrl === null ? (
+            <span className="block truncate text-ui-2xs text-destructive">
+              MimicAI 上游未配置
+            </span>
+          ) : null}
         </div>
       ),
     },
@@ -325,7 +311,7 @@ export function GatewayTable(props: GatewayTableProps) {
 
   return (
     <DataTable
-      storageKey="gateways-v4"
+      storageKey="gateways-v5"
       filterMode="external"
       columns={columns}
       rows={gateways}

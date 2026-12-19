@@ -122,7 +122,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
   return (
     <ManageContent
       title="网关管理"
-      description="维护被测网关的 MimicAI 上游、默认模型、API Key 与协议入口；创建任务时直接选择已有网关。"
+      description="维护被测网关、协议入口、默认模型与 API Key；创建任务时直接选择已有网关。"
       filters={(
         <FilterBar
           fields={fields}
