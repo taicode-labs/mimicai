@@ -92,7 +92,6 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
       key: 'protocols',
       label: '协议入口',
       value: props.protocolTitles.length === 0 ? '未选择' : props.protocolTitles.join(' / '),
-      span: 'full',
     },
     {
       key: 'acknowledged',
