@@ -258,18 +258,6 @@ function AvailabilitySpark(props: SparkProps) {
         <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
           <XAxis dataKey="startTime" hide />
           <YAxis hide domain={availabilityDomain(props.points)} />
-          <ReferenceLine
-            y={90}
-            stroke="var(--warning)"
-            strokeDasharray="2 3"
-            strokeOpacity={0.7}
-          />
-          <ReferenceLine
-            y={99}
-            stroke="var(--success)"
-            strokeDasharray="2 3"
-            strokeOpacity={0.75}
-          />
           <ChartTooltip
             allowEscapeViewBox={{ x: false, y: false }}
             offset={14}
