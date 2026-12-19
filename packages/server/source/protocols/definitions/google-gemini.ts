@@ -1,5 +1,5 @@
-import type { Usage } from '@helpers/types'
-import type { SseEvent } from '@helpers/types'
+import type { Usage } from '@shared/types'
+import type { SseEvent } from '@shared/types'
 
 import {
   fallbackPrompt,

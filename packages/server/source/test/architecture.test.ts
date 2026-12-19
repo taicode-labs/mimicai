@@ -1,0 +1,63 @@
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it } from 'vitest'
+
+const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+function typescriptFilesUnder(directory: string): string[] {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name)
+    return statSync(path).isDirectory()
+      ? typescriptFilesUnder(path)
+      : path.endsWith('.ts') ? [path] : []
+  })
+}
+
+function importsOf(path: string): string[] {
+  const text = readFileSync(path, 'utf8')
+  return [...text.matchAll(/(?:from|import)\s*['"]([^'"]+)['"]/g)]
+    .map((match) => match[1])
+    .filter((value): value is string => value !== undefined)
+}
+
+describe('source architecture boundaries', () => {
+  it('keeps the shared kernel independent from feature modules and root wiring', () => {
+    const violations = typescriptFilesUnder(join(sourceRoot, 'shared')).flatMap((path) => (
+      importsOf(path)
+        .filter((specifier) => (
+          specifier.startsWith('@modules/')
+          || specifier.startsWith('@root/')
+          || specifier.startsWith('../modules/')
+        ))
+        .map((specifier) => `${path.slice(sourceRoot.length + 1)} -> ${specifier}`)
+    ))
+
+    expect(violations).toEqual([])
+  })
+
+  it('keeps protocol adapters independent from feature modules and root wiring', () => {
+    const violations = typescriptFilesUnder(join(sourceRoot, 'protocols')).flatMap((path) => (
+      importsOf(path)
+        .filter((specifier) => (
+          specifier.startsWith('@modules/')
+          || specifier.startsWith('@root/server')
+          || specifier.startsWith('@root/plugins')
+          || specifier.startsWith('../modules/')
+        ))
+        .map((specifier) => `${path.slice(sourceRoot.length + 1)} -> ${specifier}`)
+    ))
+
+    expect(violations).toEqual([])
+  })
+
+  it('does not recreate the generic helpers dumping ground', () => {
+    expect(existsSync(join(sourceRoot, 'helpers'))).toBe(false)
+  })
+})

@@ -14,7 +14,7 @@
       "@errors": ["./source/errors"],
       "@test/*": ["./source/test/*"],
       "@modules/*": ["./source/modules/*"],
-      "@helpers/*": ["./source/helpers/*"],
+      "@shared/*": ["./source/shared/*"],
       "@prisma/generated/*": ["./prisma/generated/*"]
     }
   },

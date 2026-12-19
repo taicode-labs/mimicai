@@ -1,4 +1,3 @@
-import { digestJson as digestOf } from '@helpers/canonical-json'
 import {
   analyzeObservations,
   type AttributedObservation,
@@ -22,6 +21,7 @@ import type {
   Prisma,
 } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
+import { digestJson as digestOf } from '@shared/canonical-json'
 
 import { issuesOf } from './facts'
 import { observationDetailsInclude } from './view'

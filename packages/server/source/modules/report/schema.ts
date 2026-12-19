@@ -1,4 +1,3 @@
-import { RUN_REQUEST_PHASES } from '@helpers/benchmark'
 import { ExecutionTriggerSchema } from '@modules/execution'
 import { ExperimentSpecificationViewSchema } from '@modules/experiment'
 import {
@@ -9,6 +8,7 @@ import {
   GatewayAvailabilityOutcomeSchema,
 } from '@modules/measurement'
 import { ProbePurposeSchema } from '@modules/observation'
+import { RUN_REQUEST_PHASES } from '@modules/report/summary'
 import {
   RunEnvironmentSchema,
   RunStatusSchema,

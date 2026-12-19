@@ -1,4 +1,3 @@
-import { digestJson } from '@helpers/canonical-json'
 import {
   type ExecutedObservationContext,
   type ExecutionTrigger,
@@ -13,6 +12,7 @@ import type {
 import { experimentUnitKey } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
+import { digestJson } from '@shared/canonical-json'
 
 export interface ObservationFixtureInput {
   readonly requestId: string

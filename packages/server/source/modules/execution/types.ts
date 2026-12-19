@@ -1,4 +1,3 @@
-import type { SimulationTiming } from '@helpers/types'
 import type {
   MeasurementIssue,
   StoredGatewayAvailabilityOutcome,
@@ -9,6 +8,7 @@ import type {
   SimulationPlanTiming,
   SimulationSource,
 } from '@modules/simulation'
+import type { SimulationTiming } from '@shared/types'
 
 export type ObservationPhase = 'formal' | 'monitor'
 

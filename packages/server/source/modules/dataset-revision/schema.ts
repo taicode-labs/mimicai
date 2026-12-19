@@ -3,9 +3,10 @@ import {
   DatasetChecksumSchema,
   DatasetSourceSchema,
   DatasetVersionSchema,
-} from '@helpers/dataset'
-import { DatasetLoadShapeSchema } from '@helpers/load-shape'
-import { parseSseText } from '@helpers/sse'
+} from '@modules/dataset/format'
+import { DatasetLoadShapeSchema } from '@modules/dataset-revision/load-shape'
+import { ProtocolIdSchema } from '@root/protocols'
+import { parseSseText } from '@shared/sse'
 import type {
   RecordedRequest,
   RecordedResponse,
@@ -13,9 +14,8 @@ import type {
   ReplayEntry,
   SseEvent,
   Usage,
-} from '@helpers/types'
-import { normalizeUsage } from '@helpers/usage'
-import { ProtocolIdSchema } from '@root/protocols'
+} from '@shared/types'
+import { normalizeUsage } from '@shared/usage'
 import { z } from 'zod'
 
 export const SseEventSchema = z.object({

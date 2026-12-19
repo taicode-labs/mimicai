@@ -2,8 +2,8 @@ import {
   DatasetChecksumSchema,
   DatasetSourceSchema,
   DatasetVersionSchema,
-} from '@helpers/dataset'
-import { DatasetLoadShapeSchema } from '@helpers/load-shape'
+} from '@modules/dataset/format'
+import { DatasetLoadShapeSchema } from '@modules/dataset-revision/load-shape'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'
 

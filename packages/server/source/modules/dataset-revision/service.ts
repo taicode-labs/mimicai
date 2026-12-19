@@ -1,16 +1,13 @@
 import { randomUUID } from 'node:crypto'
 
 import { UserError } from '@errors'
-import { DEFAULT_DATASET_VERSION, sha256Json } from '@helpers/dataset'
+import { DEFAULT_DATASET_VERSION, sha256Json } from '@modules/dataset/format'
 import {
   DatasetLoadShapeSchema,
   summarizeDatasetLoadShape,
-} from '@helpers/load-shape'
-import type { IndexedEntry, MatchOptions, MatchRequest, MatchResult } from '@helpers/matcher'
-import { findMatch, indexEntry } from '@helpers/matcher'
-import { formatSseEvents } from '@helpers/sse'
-import type { RecordedResponse, RecordedTiming, ReplayEntry, SseEvent } from '@helpers/types'
-import { normalizeUsage } from '@helpers/usage'
+} from '@modules/dataset-revision/load-shape'
+import type { IndexedEntry, MatchOptions, MatchRequest, MatchResult } from '@modules/dataset-revision/matcher'
+import { findMatch, indexEntry } from '@modules/dataset-revision/matcher'
 import type { Prisma } from '@prisma/generated/client'
 import {
   getProtocolAdapter,
@@ -20,6 +17,9 @@ import {
 } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
+import { formatSseEvents } from '@shared/sse'
+import type { RecordedResponse, RecordedTiming, ReplayEntry, SseEvent } from '@shared/types'
+import { normalizeUsage } from '@shared/usage'
 import { defineService } from '@taicode/common-server'
 
 import type {

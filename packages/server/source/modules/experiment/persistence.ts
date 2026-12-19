@@ -1,6 +1,6 @@
 import { SystemError } from '@errors'
-import { digestJson } from '@helpers/canonical-json'
 import type { Prisma } from '@prisma/generated/client'
+import { digestJson } from '@shared/canonical-json'
 
 import {
   type ExperimentSpecificationDefinition,

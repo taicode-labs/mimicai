@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { canonicalJson } from '@helpers/canonical-json'
+import { canonicalJson } from '@shared/canonical-json'
 
 import type {
   CreateSimulationPlanInput,

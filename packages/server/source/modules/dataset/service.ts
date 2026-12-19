@@ -2,13 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { SystemError, UserError } from '@errors'
-import { resolveDataDirectory } from '@helpers/data-directory'
+import { resolveDataDirectory } from '@modules/dataset/data-directory'
 import {
   type DatasetSource,
   DEFAULT_DATASET_VERSION,
   sha256Buffer,
-} from '@helpers/dataset'
-import type { DatasetLoadShape } from '@helpers/load-shape'
+} from '@modules/dataset/format'
+import type { DatasetLoadShape } from '@modules/dataset-revision/load-shape'
 import type { DatasetRevisionSummary } from '@modules/dataset-revision/schema'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'

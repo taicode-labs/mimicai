@@ -1,9 +1,9 @@
 import { UserError } from '@errors'
-import { formatSseEvents, parseSseText } from '@helpers/sse'
-import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@helpers/types'
 import type { SimulationSource } from '@modules/simulation'
 import type { EmptyTaskResponse } from '@root/protocols'
 import { requireProtocolAdapter } from '@root/protocols'
+import { formatSseEvents, parseSseText } from '@shared/sse'
+import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@shared/types'
 
 export interface PlannedEvent {
   readonly elapsedMilliseconds: number

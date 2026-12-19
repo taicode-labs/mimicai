@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 
-import { digestJson } from '@helpers/canonical-json'
-import { requestDigest } from '@helpers/request-identity'
 import { applyMimicaiRequestControl } from '@root/protocols'
+import { digestJson } from '@shared/canonical-json'
+import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'

@@ -1,7 +1,6 @@
 import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
-import { formatSseEvents } from '@helpers/sse'
 import {
   executeFormalRequest,
   executeProbeRequest,
@@ -19,6 +18,7 @@ import {
   MIMICAI_PLAN_ID_HEADER,
   MIMICAI_TASK_ID_HEADER,
 } from '@root/protocols'
+import { formatSseEvents } from '@shared/sse'
 import { Agent } from 'undici'
 import { describe, expect, it } from 'vitest'
 

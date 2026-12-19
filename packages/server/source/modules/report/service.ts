@@ -1,5 +1,4 @@
 import { UserError } from '@errors'
-import type { RunRequestPhase, RunSummaryMetrics } from '@helpers/benchmark'
 import type { ExecutionTrigger } from '@modules/execution'
 import {
   experimentSpecificationViewInclude,
@@ -29,6 +28,7 @@ import {
   refreshRunAnalysis,
   refreshRunAnalysisFromFacts,
 } from '@modules/observation'
+import type { RunRequestPhase, RunSummaryMetrics } from '@modules/report/summary'
 import {
   RunEnvironmentSchema,
   type RunStatus,

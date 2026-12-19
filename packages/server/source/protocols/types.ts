@@ -1,4 +1,4 @@
-import type { SseEvent, Usage } from '@helpers/types'
+import type { SseEvent, Usage } from '@shared/types'
 import { z } from 'zod'
 
 export const ProtocolIdSchema = z.string()

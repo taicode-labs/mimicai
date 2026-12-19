@@ -1,11 +1,11 @@
-import { canonicalJson, digestJson } from '@helpers/canonical-json'
-import { findMatch, indexEntry } from '@helpers/matcher'
-import { requestDigest } from '@helpers/request-identity'
+import { findMatch, indexEntry } from '@modules/dataset-revision/matcher'
 import {
   createSimulationPlan,
   createSimulationPlanRegistry,
   verifySimulationPlan,
 } from '@modules/simulation'
+import { canonicalJson, digestJson } from '@shared/canonical-json'
+import { requestDigest } from '@shared/request-identity'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {

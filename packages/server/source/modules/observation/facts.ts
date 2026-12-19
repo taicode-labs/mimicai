@@ -1,7 +1,7 @@
-import { digestJson } from '@helpers/canonical-json'
 import type { ExecutedRequest } from '@modules/execution'
 import type { MeasurementIssue } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
+import { digestJson } from '@shared/canonical-json'
 
 export interface ObservationEventFact {
   readonly kind: string

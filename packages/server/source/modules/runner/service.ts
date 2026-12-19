@@ -1,12 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
 import { UserError } from '@errors'
-import {
-  advanceTurboTrend,
-  assessTurboStage,
-  type TurboTrendState,
-} from '@helpers/benchmark'
-import { digestJson } from '@helpers/canonical-json'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
@@ -41,11 +35,17 @@ import type { ObservationPipeline } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import { refreshRunListProjection } from '@modules/report/projection'
+import {
+  advanceTurboTrend,
+  assessTurboStage,
+  type TurboTrendState,
+} from '@modules/runner/benchmark'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
+import { digestJson } from '@shared/canonical-json'
 import { defineService } from '@taicode/common-server'
 import { Agent } from 'undici'
 

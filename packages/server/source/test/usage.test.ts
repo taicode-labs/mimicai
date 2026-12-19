@@ -1,6 +1,6 @@
-import { normalizeUsage } from '@helpers/usage'
 import { UsageSchema } from '@modules/dataset-revision/schema'
 import { requireProtocolAdapter } from '@root/protocols'
+import { normalizeUsage } from '@shared/usage'
 import { describe, expect, it } from 'vitest'
 
 describe('protocol response usage', () => {

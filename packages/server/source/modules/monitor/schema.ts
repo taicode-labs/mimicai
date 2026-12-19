@@ -1,6 +1,3 @@
-import {
-  MONITOR_SAMPLE_PHASES,
-} from '@helpers/monitor-stats'
 import { ExecutionTriggerSchema } from '@modules/execution'
 import {
   ExperimentSpecificationInputSchema,
@@ -14,6 +11,9 @@ import {
   GatewayAvailabilityCountsSchema,
   GatewayAvailabilityOutcomeSchema,
 } from '@modules/measurement'
+import {
+  MONITOR_SAMPLE_PHASES,
+} from '@modules/monitor/stats'
 import { ProbePurposeSchema } from '@modules/observation'
 import { ProtocolIdSchema } from '@root/protocols'
 import { z } from 'zod'

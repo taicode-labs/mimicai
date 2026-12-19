@@ -1,7 +1,7 @@
-import { requestDigest } from '@helpers/request-identity'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { createReplayService } from '@modules/replay/service'
 import { applyMimicaiRequestControl } from '@root/protocols'
+import { requestDigest } from '@shared/request-identity'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {

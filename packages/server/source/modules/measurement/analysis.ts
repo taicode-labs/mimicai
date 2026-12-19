@@ -1,4 +1,4 @@
-import { digestJson } from '@helpers/canonical-json'
+import { digestJson } from '@shared/canonical-json'
 
 import { attributeMeasurement } from './attribution'
 import {

@@ -1,12 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
 import { UserError } from '@errors'
-import {
-  buildMonitorBuckets,
-  type MonitorSampleMetricRow,
-  type MonitorSamplePhase,
-  summarizeMonitorSamples,
-} from '@helpers/monitor-stats'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
@@ -40,6 +34,12 @@ import {
   STARTUP_COMPARISON_GROUP_CONCURRENCY,
   storedGatewayAvailabilityOf,
 } from '@modules/measurement'
+import {
+  buildMonitorBuckets,
+  type MonitorSampleMetricRow,
+  type MonitorSamplePhase,
+  summarizeMonitorSamples,
+} from '@modules/monitor/stats'
 import type { ObservationPipeline } from '@modules/observation'
 import type { ObservationDetailsRow } from '@modules/observation'
 import {

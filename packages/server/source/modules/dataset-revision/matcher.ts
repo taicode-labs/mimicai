@@ -3,9 +3,8 @@ import {
   getProtocolAdapter,
   inferProtocolAdapterFromPath,
 } from '@root/protocols'
-
-import { requestDigest } from './request-identity'
-import type { ReplayEntry } from './types'
+import { requestDigest } from '@shared/request-identity'
+import type { ReplayEntry } from '@shared/types'
 
 /** 面向中英混合文本的粗略 token 集合；中文按字，英文按词。 */
 export function tokenize(text: string): Set<string> {

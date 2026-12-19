@@ -1,5 +1,3 @@
-import { digestJson } from '@helpers/canonical-json'
-import { requestDigest } from '@helpers/request-identity'
 import {
   createExecutedObservationContext,
   type ExecutedRequest,
@@ -16,6 +14,8 @@ import {
 } from '@modules/observation'
 import { createSimulationPlan } from '@modules/simulation'
 import type { Database } from '@root/stores/database'
+import { digestJson } from '@shared/canonical-json'
+import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'

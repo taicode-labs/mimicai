@@ -1,9 +1,3 @@
-import type {
-  RunRequestMetricRow,
-  RunRequestPhase,
-  RunSummaryMetrics,
-} from '@helpers/benchmark'
-import { summarizeRunRequests } from '@helpers/benchmark'
 import {
   type ExperimentExecutionConfiguration,
   ExperimentExecutionConfigurationSchema,
@@ -21,6 +15,12 @@ import {
   loadRunObservationFacts,
   refreshRunAnalysisFromFacts,
 } from '@modules/observation'
+import type {
+  RunRequestMetricRow,
+  RunRequestPhase,
+  RunSummaryMetrics,
+} from '@modules/report/summary'
+import { summarizeRunRequests } from '@modules/report/summary'
 import type { RunTurboOutcome } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'

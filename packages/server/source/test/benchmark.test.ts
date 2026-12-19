@@ -1,12 +1,12 @@
 import {
-  assessTurboStage,
-  type RunRequestMetricRow,
-  summarizeRunRequests,
-} from '@helpers/benchmark'
-import {
   analyzeObservations,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
+import {
+  type RunRequestMetricRow,
+  summarizeRunRequests,
+} from '@modules/report/summary'
+import { assessTurboStage } from '@modules/runner/benchmark'
 import { describe, expect, it } from 'vitest'
 
 function metricRow(

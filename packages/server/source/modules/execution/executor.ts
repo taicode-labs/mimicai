@@ -1,10 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-import { digestJson } from '@helpers/canonical-json'
-import { requestDigest as semanticRequestDigest } from '@helpers/request-identity'
-import { drainCompleteSseEvents, parseSseText } from '@helpers/sse'
-import type { ReplayEntry } from '@helpers/types'
-import { estimateUnits } from '@helpers/usage'
 import {
   createSystemMonotonicClock,
   elapsedMonotonic,
@@ -26,6 +21,11 @@ import {
   inspectProtocolRequest,
   parseProtocolResponse,
 } from '@root/protocols'
+import { digestJson } from '@shared/canonical-json'
+import { requestDigest as semanticRequestDigest } from '@shared/request-identity'
+import { drainCompleteSseEvents, parseSseText } from '@shared/sse'
+import type { ReplayEntry } from '@shared/types'
+import { estimateUnits } from '@shared/usage'
 import type { Dispatcher } from 'undici'
 import { request } from 'undici'
 

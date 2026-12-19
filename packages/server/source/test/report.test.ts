@@ -1,5 +1,5 @@
-import { digestJson } from '@helpers/canonical-json'
 import { ensureExperimentSpecification } from '@modules/experiment/persistence'
+import { digestJson } from '@shared/canonical-json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { createTestApp } from './app'

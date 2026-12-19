@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 
-import { resolveDataDirectory } from '@helpers/data-directory'
+import { resolveDataDirectory } from '@modules/dataset/data-directory'
 import { createDatasetService } from '@modules/dataset/service'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 

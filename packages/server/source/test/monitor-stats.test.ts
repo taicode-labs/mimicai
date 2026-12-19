@@ -1,7 +1,7 @@
 import {
   buildMonitorBuckets,
   monitorBucketSizeMilliseconds,
-} from '@helpers/monitor-stats'
+} from '@modules/monitor/stats'
 import { describe, expect, it } from 'vitest'
 
 const MINUTE = 60_000
