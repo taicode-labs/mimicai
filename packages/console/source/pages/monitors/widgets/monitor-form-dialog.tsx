@@ -561,7 +561,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         type="button"
         variant="outline"
         size="sm"
-        className="sm:mr-auto"
         onClick={() => onOpenChange(false)}
       >
         取消

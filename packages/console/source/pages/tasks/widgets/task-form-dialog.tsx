@@ -603,7 +603,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
         type="button"
         variant="outline"
         size="sm"
-        className="sm:mr-auto"
         onClick={() => onOpenChange(false)}
       >
         取消

@@ -7,8 +7,11 @@ import {
   Button,
   Field,
   Label,
-  NativeSelect,
-  NativeSelectOption,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
 } from '@taicode/common-web/ui'
 
 import { ProtocolReference } from '@root/base/reference'
@@ -40,32 +43,39 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field data-invalid={props.gatewayError !== undefined && props.gatewayError !== null}>
-        <Label htmlFor={`${props.idPrefix}-gateway`}>目标网关</Label>
-        <NativeSelect
-          id={`${props.idPrefix}-gateway`}
-          value={props.gatewayId}
+        <div className="flex min-h-6 items-center">
+          <Label htmlFor={`${props.idPrefix}-gateway`}>目标网关</Label>
+        </div>
+        <Select
+          value={props.gatewayId === '' ? undefined : props.gatewayId}
           disabled={props.gateways.length === 0}
-          aria-invalid={props.gatewayError !== undefined && props.gatewayError !== null}
-          onChange={(event) => props.onGatewayChange(event.target.value)}
+          onValueChange={props.onGatewayChange}
         >
-          <NativeSelectOption value="">
-            {props.gateways.length === 0 ? '暂无已配置网关' : '请选择目标网关'}
-          </NativeSelectOption>
-          {props.gateways.map((gateway) => (
-            <NativeSelectOption key={gateway.id} value={gateway.id}>
-              {gateway.name} · {gateway.endpoints.length} 个协议入口
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger
+            id={`${props.idPrefix}-gateway`}
+            aria-invalid={props.gatewayError !== undefined && props.gatewayError !== null}
+          >
+            <SelectValue
+              placeholder={props.gateways.length === 0 ? '暂无已配置网关' : '请选择目标网关'}
+            />
+          </SelectTrigger>
+          <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
+            {props.gateways.map((gateway) => (
+              <SelectItem key={gateway.id} value={gateway.id}>
+                {gateway.name} · {gateway.endpoints.length} 个协议
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <p className="text-ui-xs text-muted-foreground">
-          选择网关管理中已配置的网关。
+          选择已登记的网关。
         </p>
         {props.gatewayError}
       </Field>
 
       <Field data-invalid={props.endpointError !== undefined && props.endpointError !== null}>
-        <div className="flex items-center justify-between gap-3">
-          <Label htmlFor={`${props.idPrefix}-endpoint`}>本次执行入口</Label>
+        <div className="flex min-h-6 items-center justify-between gap-3">
+          <Label htmlFor={`${props.idPrefix}-endpoint`}>协议</Label>
           <Button
             type="button"
             variant="ghost"
@@ -76,30 +86,33 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             管理网关协议
           </Button>
         </div>
-        <NativeSelect
-          id={`${props.idPrefix}-endpoint`}
-          value={props.endpointId}
+        <Select
+          value={props.endpointId === '' ? undefined : props.endpointId}
           disabled={selectedGateway === undefined}
-          aria-invalid={props.endpointError !== undefined && props.endpointError !== null}
-          onChange={(event) => props.onEndpointChange(event.target.value)}
+          onValueChange={props.onEndpointChange}
         >
-          <NativeSelectOption value="">
-            {selectedGateway === undefined
-              ? '请先选择目标网关'
-              : '请选择网关已配置的协议入口'}
-          </NativeSelectOption>
-          {selectedGateway?.endpoints.map((endpoint) => (
-            <NativeSelectOption key={endpoint.id} value={endpoint.id}>
-              {protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol}
-              {' · '}
-              {endpoint.baseUrl}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          <SelectTrigger
+            id={`${props.idPrefix}-endpoint`}
+            aria-invalid={props.endpointError !== undefined && props.endpointError !== null}
+          >
+            <SelectValue
+              placeholder={selectedGateway === undefined
+                ? '请先选择目标网关'
+                : '请选择协议'}
+            />
+          </SelectTrigger>
+          <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
+            {selectedGateway?.endpoints.map((endpoint) => (
+              <SelectItem key={endpoint.id} value={endpoint.id}>
+                {protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <p className="text-ui-xs text-muted-foreground">
           {selectedGateway === undefined
-            ? '选择网关后，再选择本次执行的协议入口。'
-            : `共 ${selectedGateway.endpoints.length} 个可用协议入口。`}
+            ? '选择网关后，再选择本次测试使用的协议。'
+            : `该网关已配置 ${selectedGateway.endpoints.length} 个协议。`}
         </p>
         {props.endpointError}
       </Field>
@@ -111,9 +124,9 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
               <ProtocolReference
                 protocol={selectedEndpoint.protocol}
                 label={selectedProtocol?.title}
-                description="本次测试使用的协议入口"
+                description="本次测试使用的协议"
                 fields={[
-                  { label: '网关入口', value: selectedEndpoint.baseUrl, mono: true },
+                  { label: '请求地址', value: selectedEndpoint.baseUrl, mono: true },
                 ]}
               />
               <span className="min-w-0 flex-1 break-all font-mono text-ui-xs">
