@@ -144,7 +144,7 @@ function availabilityDomain(points: readonly TrendBucket[]): [number, number] {
 function MiniPlaceholder(props: MiniPlaceholderProps) {
   return (
     <div
-      className="flex items-center justify-center text-ui-2xs text-muted-foreground"
+      className="flex w-full items-center justify-center rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) text-ui-2xs text-muted-foreground"
       style={{ height: props.height }}
     >
       {props.label}
