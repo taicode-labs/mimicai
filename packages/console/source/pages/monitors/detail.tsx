@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentType } from 'react'
 import {
   ActivityIcon,
   ArrowLeftIcon,
+  CircleSlash2Icon,
+  Clock3Icon,
   GaugeIcon,
   PlayIcon,
+  TimerIcon,
+  TriangleAlertIcon,
   ZapIcon,
 } from 'lucide-react'
 
@@ -19,7 +23,6 @@ import {
   IdCell,
   LoadingState,
   MetricBand,
-  StatusText,
   SurfaceCard,
   type DescriptionListItem,
 } from '@taicode/common-web/components'
@@ -44,11 +47,11 @@ import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
   formatOptionalDateTime,
   formatSpeed,
-  monitorStatusLabel,
-  statusTone,
 } from '@root/format'
 import {
+  formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayLossLabel,
   measurementLabels,
 } from '@root/measurement'
 import {
@@ -73,10 +76,6 @@ const WINDOW_OPTIONS = [
 
 interface ErrorDistributionProps {
   readonly detail: MonitorDetail
-}
-
-function formatCount(value: number): string {
-  return value.toLocaleString('zh-CN')
 }
 
 function ErrorDistribution(props: ErrorDistributionProps) {
@@ -112,6 +111,211 @@ function ErrorDistribution(props: ErrorDistributionProps) {
           ))}
         </ul>
       )}
+    </SurfaceCard>
+  )
+}
+
+type MonitorOutcomeTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral'
+
+interface MonitorOutcome {
+  readonly title: string
+  readonly summary: string
+  readonly tone: MonitorOutcomeTone
+  readonly icon: ComponentType<{ readonly className?: string }>
+}
+
+const MONITOR_OUTCOME_TONE_CLASS: Readonly<Record<MonitorOutcomeTone, string>> = {
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-destructive',
+  info: 'text-primary',
+  neutral: 'text-muted-foreground',
+}
+
+function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
+  const availabilityRate = availabilityRateOf(detail.summary.availability)
+  const availability = availabilityRate === null
+    ? ''
+    : `当前窗口目标网关可用性 ${formatPercent(availabilityRate)}。`
+
+  if (!detail.enabled) {
+    return {
+      title: '监控已停用',
+      summary: `${availability}当前不会继续按间隔采样，历史样本仍保留到留存期结束。`,
+      tone: 'neutral',
+      icon: CircleSlash2Icon,
+    }
+  }
+
+  if (detail.lastStatus === null) {
+    return {
+      title: '等待首次采样',
+      summary: '监控已启用，将按固定网格开始采样。',
+      tone: 'info',
+      icon: Clock3Icon,
+    }
+  }
+
+  if (detail.lastStatus === 'Success') {
+    return {
+      title: '监控运行正常',
+      summary: `最近一次采样成功，${availability}按每 ${formatDuration(detail.intervalMilliseconds)} 自动采样。`,
+      tone: 'success',
+      icon: ActivityIcon,
+    }
+  }
+
+  if (detail.lastStatus === 'Failed') {
+    return {
+      title: '最近采样发现网关失败',
+      summary: `${detail.lastErrorCode === null ? '最近一次网关请求失败' : `错误 ${detail.lastErrorCode}`}，${availability}监控会按固定网格继续采样。`,
+      tone: 'danger',
+      icon: TriangleAlertIcon,
+    }
+  }
+
+  return {
+    title: '最近采样异常',
+    summary: `${detail.lastErrorCode === null ? '最近一次采样未正常完成' : `错误 ${detail.lastErrorCode}`}，该样本不会判定为目标网关失败；${availability}监控会继续自动采样。`,
+    tone: 'warning',
+    icon: TriangleAlertIcon,
+  }
+}
+
+function monitorOutcomeNeedsAttention(detail: MonitorDetail): boolean {
+  return !detail.enabled
+    || detail.lastStatus !== 'Success'
+    || (detail.summary.total > 0 && detail.summary.attribution.validity !== 'valid')
+    || detail.summary.attribution.validityReasons.length > 0
+}
+
+interface MonitorOverviewCardProps {
+  readonly detail: MonitorDetail
+  readonly protocolTitle: string
+  readonly protocolIconKey: string | undefined
+}
+
+function MonitorOverviewCard(props: MonitorOverviewCardProps) {
+  const { detail } = props
+  const outcome = monitorOutcome(detail)
+  const OutcomeIcon = outcome.icon
+  const showOutcome = monitorOutcomeNeedsAttention(detail)
+  const availabilityRate = availabilityRateOf(detail.summary.availability)
+  const availabilityLevel = availabilityLevelOf(detail.summary.availability)
+  const items: readonly DescriptionListItem[] = [
+    {
+      key: 'gateway',
+      label: '被测网关',
+      value: (
+        <GatewayReference
+          name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
+          fields={[
+            {
+              label: '网关标识',
+              value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
+              mono: true,
+            },
+            ...(detail.description === null
+              ? []
+              : [{ label: '监控说明', value: detail.description }]),
+          ]}
+        />
+      ),
+    },
+    {
+      key: 'protocol',
+      label: '协议',
+      value: (
+        <ProtocolReference
+          protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
+          label={props.protocolTitle}
+          iconKey={props.protocolIconKey}
+          fields={[
+            {
+              label: '请求路径',
+              value: detail.experimentSpecification.resolvedPath,
+              mono: true,
+            },
+            {
+              label: '响应方式',
+              value: detail.experimentSpecification.requestConfiguration.streaming
+                ? 'SSE 流式'
+                : 'JSON 非流式',
+            },
+          ]}
+        />
+      ),
+    },
+    {
+      key: 'window',
+      label: '统计窗口',
+      value: `最近 ${detail.analysisWindowDays} 天`,
+    },
+    {
+      key: 'cadence',
+      label: '采样节奏',
+      value: `每 ${formatDuration(detail.intervalMilliseconds)}`,
+    },
+    {
+      key: 'availability',
+      label: '目标网关可用性',
+      value: (
+        <span style={{ color: availabilityColorOf(availabilityLevel) }}>
+          {availabilityRate === null ? '无数据' : formatPercent(availabilityRate)}
+        </span>
+      ),
+      mono: true,
+    },
+    {
+      key: 'last-sample',
+      label: '最近采样',
+      value: formatOptionalDateTime(detail.lastSampleTime),
+      mono: true,
+    },
+    {
+      key: 'next-sample',
+      label: '下次采样',
+      value: detail.enabled ? formatOptionalDateTime(detail.nextSampleTime) : '已停用',
+      mono: detail.enabled,
+    },
+    {
+      key: 'monitor-id',
+      label: '监控 ID',
+      value: <IdCell value={detail.id} />,
+    },
+  ]
+
+  return (
+    <SurfaceCard
+      title="监控概览"
+      description="监控目标、采样节奏与运行信息"
+      bodyClassName="p-4"
+    >
+      {showOutcome ? (
+        <div className="mb-4 flex min-w-0 items-start gap-3">
+          <span
+            className={`mt-0.5 shrink-0 ${MONITOR_OUTCOME_TONE_CLASS[outcome.tone]}`}
+            aria-hidden="true"
+          >
+            <OutcomeIcon className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-ui-sm font-medium text-foreground">
+              {outcome.title}
+            </p>
+            <p className="mt-1 max-w-4xl text-ui-xs leading-5 text-muted-foreground">
+              {outcome.summary}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      <DescriptionList
+        variant="label-strips"
+        columns={2}
+        items={items}
+        itemClassName="grid-cols-[84px_minmax(0,1fr)]"
+      />
     </SurfaceCard>
   )
 }
@@ -239,37 +443,11 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         { value: configuredWindow, label: `${configuredWindow} 天` },
       ].sort((left, right) => left.value - right.value)
 
+  const gatewayName = detail?.experimentSpecification.gatewayEndpoint.gatewayName
+  const latencyLoss = detail?.summary.attribution.gatewayLatency
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
-  const availability = detail?.summary.availability
-  const availabilityRate = availability === undefined
-    ? null
-    : availabilityRateOf(availability)
-  const availabilityLevel = availability === undefined
-    ? 'empty'
-    : availabilityLevelOf(availability)
-  const availabilityTone = availabilityLevel === 'success'
-    ? 'success'
-    : availabilityLevel === 'warning'
-      ? 'warning'
-      : availabilityLevel === 'danger'
-        ? 'danger'
-        : 'default'
-  const generationSpeedAverage = generationSpeedLoss?.average ?? null
-  const throughputSpeedAverage = throughputSpeedLoss?.average ?? null
   const configurationItems: readonly DescriptionListItem[] = detail === null ? [] : [
-    {
-      key: 'target',
-      label: '目标与协议',
-      value: (
-        <>
-          {detail.experimentSpecification.gatewayEndpoint.gatewayName}
-          {' · '}
-          {selectedProtocol?.title ?? detail.experimentSpecification.gatewayEndpoint.protocol}
-        </>
-      ),
-      mono: true,
-    },
     {
       key: 'content',
       label: '请求内容',
@@ -312,22 +490,9 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       ),
     },
     {
-      key: 'cadence',
-      label: '采样节奏',
-      value: (
-        <>
-          每 {formatDuration(detail.intervalMilliseconds)}
-          {' · '}
-          超时 {formatMs(
-            detail.experimentSpecification.executionConfiguration.timeoutMilliseconds,
-          )}
-        </>
-      ),
-    },
-    {
-      key: 'last-sample',
-      label: '最近采样',
-      value: formatOptionalDateTime(detail.lastSampleTime),
+      key: 'timeout',
+      label: '超时时间',
+      value: formatMs(detail.experimentSpecification.executionConfiguration.timeoutMilliseconds),
       mono: true,
     },
     {
@@ -348,49 +513,11 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         </>
       ),
     },
-    {
-      key: 'next-sample',
-      label: '下次采样',
-      value: formatOptionalDateTime(detail.nextSampleTime),
-      mono: true,
-      span: 'full',
-    },
   ]
 
   return (
     <ManageContent
       title={detail?.name ?? '实时监控'}
-      description={detail === null ? '查看持续采样状态、滚动窗口指标与最近样本。' : (
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <StatusText tone={detail.enabled ? statusTone(detail.lastStatus ?? 'pending') : 'neutral'}>
-            {monitorStatusLabel(detail.lastStatus, detail.enabled)}
-          </StatusText>
-          <GatewayReference
-            name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
-            fields={[
-              {
-                label: '网关标识',
-                value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
-                mono: true,
-              },
-              ...(detail.description === null ? [] : [{ label: '监控说明', value: detail.description }]),
-            ]}
-          />
-          <ProtocolReference
-            protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
-            label={selectedProtocol?.title}
-            iconKey={selectedProtocol?.iconKey}
-            fields={[
-              {
-                label: '请求路径',
-                value: detail.experimentSpecification.resolvedPath,
-                mono: true,
-              },
-            ]}
-          />
-          <IdCell value={detail.id} />
-        </span>
-      )}
       toolbar={(
         <div className="flex flex-wrap shrink-0 items-center gap-2">
           <ResponsiveActionButton
@@ -452,47 +579,43 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             </Alert>
           )}
 
-          {detail.enabled ? null : (
-            <Alert variant="muted">
-              <AlertDescription>
-                当前监控已停用，不会继续按间隔采样；历史样本仍会保留到留存期结束，可点击刷新查看。
-              </AlertDescription>
-            </Alert>
-          )}
+          <MonitorOverviewCard
+            detail={detail}
+            protocolTitle={
+              selectedProtocol?.title
+              ?? detail.experimentSpecification.gatewayEndpoint.protocol
+            }
+            protocolIconKey={selectedProtocol?.iconKey}
+          />
 
           <section aria-label="监控核心概览">
             <MetricBand
               items={[
                 {
-                  key: 'availability',
-                  label: '目标网关可用性',
-                  value: availabilityRate === null ? '无数据' : formatPercent(availabilityRate),
-                  accent: availabilityColorOf(availabilityLevel),
-                  tone: availabilityTone,
-                  icon: ActivityIcon,
+                  key: 'latency',
+                  label: `${gatewayLossLabel(gatewayName)} · 均值`,
+                  value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds ?? null),
+                  accent: 'var(--chart-cat-2)',
+                  icon: TimerIcon,
                   details: [
                     {
-                      label: '成功',
-                      value: formatCount(detail.summary.availability.success),
+                      label: 'P50',
+                      value: formatSignedMilliseconds(latencyLoss?.p50Milliseconds ?? null),
                     },
                     {
-                      label: '失败',
-                      value: formatCount(detail.summary.availability.failed),
+                      label: 'P95',
+                      value: formatSignedMilliseconds(latencyLoss?.p95Milliseconds ?? null),
                     },
                     {
-                      label: '已排除',
-                      value: formatCount(detail.summary.availability.excluded),
-                    },
-                    {
-                      label: '目标网关请求',
-                      value: formatCount(detail.summary.availability.total),
+                      label: 'P99',
+                      value: formatSignedMilliseconds(latencyLoss?.p99Milliseconds ?? null),
                     },
                   ],
                 },
                 {
                   key: 'generation',
                   label: '生成速度损失 · 均值',
-                  value: formatSignedRatio(generationSpeedAverage),
+                  value: formatSignedRatio(generationSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
                   details: [
@@ -509,7 +632,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 {
                   key: 'throughput',
                   label: '吞吐速度损失 · 均值',
-                  value: formatSignedRatio(throughputSpeedAverage),
+                  value: formatSignedRatio(throughputSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-5)',
                   icon: GaugeIcon,
                   details: [
@@ -529,7 +652,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
           <MonitorCharts detail={detail} />
 
-          <ErrorDistribution detail={detail} />
+          {detail.errors.length === 0 ? null : <ErrorDistribution detail={detail} />}
 
           <MonitorSampleTable
             detail={detail}
@@ -541,10 +664,14 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
           <SurfaceCard
             title="采样配置"
-            description="监控目标、节奏、模拟基准与批前探测策略"
+            description="请求内容、模拟基准、超时与批前探测策略"
             bodyClassName="p-4"
           >
-            <DescriptionList variant="board" items={configurationItems} />
+            <DescriptionList
+              variant="label-strips"
+              columns={2}
+              items={configurationItems}
+            />
           </SurfaceCard>
         </div>
       )}
