@@ -14,6 +14,7 @@ import {
   TableMetricCell,
   type DataTableColumn,
 } from '@root/base/data-table'
+import { availabilityRateOf } from '@root/base/monitor-availability'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
@@ -29,12 +30,14 @@ import {
   MISSING_VALUE,
 } from '@root/format'
 import {
+  GENERATION_SPEED_LOSS_LABEL,
+  THROUGHPUT_SPEED_LOSS_LABEL,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
   gatewayLossLabel,
   latencyIntervalDetail,
-  primarySpeedLoss,
+  speedLossEstimateTitle,
   trustedPrimaryUnit,
 } from '@root/measurement'
 import {
@@ -155,7 +158,9 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
   const state = monitorState(monitor)
   const unit = trustedPrimaryUnit(monitor.conclusion)
   const latency = unit?.gatewayLatency ?? null
-  const speedLoss = primarySpeedLoss(unit)
+  const generationSpeedLoss = unit?.generationSpeedLoss ?? null
+  const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
+  const availabilityRate = availabilityRateOf(monitor.summary.availability)
   const endpoint = monitor.experimentSpecification.gatewayEndpoint
   const protocolLabel = props.protocolTitle ?? endpoint.protocol
   const timingLabel = monitorTimingLabel(monitor)
@@ -218,9 +223,21 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             mono: true,
           },
           {
-            key: 'speed-loss',
-            label: '速度损失',
-            value: formatSignedRatio(speedLoss?.estimate),
+            key: 'generation-speed-loss',
+            label: GENERATION_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(generationSpeedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'throughput-speed-loss',
+            label: THROUGHPUT_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(throughputSpeedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'availability',
+            label: '可用性',
+            value: formatPercent(availabilityRate),
             mono: true,
           },
         ]}
@@ -404,22 +421,38 @@ export function MonitorTable(props: MonitorTableProps) {
       },
     },
     {
-      key: 'speedLoss',
-      header: '速度损失',
+      key: 'generationSpeedLoss',
+      header: GENERATION_SPEED_LOSS_LABEL,
       align: 'right',
-      minWidth: 84,
+      minWidth: 108,
       sortValue: (row) => (
-        primarySpeedLoss(trustedPrimaryUnit(row.conclusion))?.estimate ?? null
+        trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss?.estimate ?? null
       ),
       cell: (row) => {
         const unit = trustedPrimaryUnit(row.conclusion)
-        const speedLoss = primarySpeedLoss(unit)
         const generation = unit?.generationSpeedLoss ?? null
+        const value = formatSignedRatio(generation?.estimate)
+        const title = generation === null
+          ? monitorMetricUnavailableTitle(row, GENERATION_SPEED_LOSS_LABEL)
+          : `最近 ${row.windowDays} 天${speedLossEstimateTitle(GENERATION_SPEED_LOSS_LABEL, generation)}；${coverageLabel(row)}`
+        return <TableMetricCell value={value} title={title} />
+      },
+    },
+    {
+      key: 'throughputSpeedLoss',
+      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      align: 'right',
+      minWidth: 108,
+      sortValue: (row) => (
+        trustedPrimaryUnit(row.conclusion)?.throughputSpeedLoss?.estimate ?? null
+      ),
+      cell: (row) => {
+        const unit = trustedPrimaryUnit(row.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
-        const value = formatSignedRatio(speedLoss?.estimate)
-        const title = speedLoss === null
-          ? monitorMetricUnavailableTitle(row, '速度损失')
-          : `最近 ${row.windowDays} 天速度损失均值：${value}；生成 ${formatSignedRatio(generation?.estimate)}；吞吐 ${formatSignedRatio(throughput?.estimate)}；${coverageLabel(row)}；正值表示变慢`
+        const value = formatSignedRatio(throughput?.estimate)
+        const title = throughput === null
+          ? monitorMetricUnavailableTitle(row, THROUGHPUT_SPEED_LOSS_LABEL)
+          : `最近 ${row.windowDays} 天${speedLossEstimateTitle(THROUGHPUT_SPEED_LOSS_LABEL, throughput)}；${coverageLabel(row)}`
         return <TableMetricCell value={value} title={title} />
       },
     },
@@ -573,7 +606,7 @@ export function MonitorTable(props: MonitorTableProps) {
 
   return (
     <DataTable
-      storageKey="realtime-monitors-v7"
+      storageKey="realtime-monitors-v8"
       filterMode="external"
       columns={columns}
       rows={monitors}

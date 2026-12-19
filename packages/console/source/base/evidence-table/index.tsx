@@ -53,6 +53,8 @@ import {
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import { formatSpeed } from '@root/format'
 import {
+  GENERATION_SPEED_LOSS_LABEL,
+  THROUGHPUT_SPEED_LOSS_LABEL,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayEmptyLossLabel,
@@ -345,22 +347,13 @@ function requestDisplayIdentity(row: EvidenceRecord): string {
   return '—'
 }
 
-function primarySpeedLoss(row: EvidenceRecord): number | null {
-  return row.generationSpeedLoss ?? row.throughputSpeedLoss
-}
-
-function speedLossTitle(row: EvidenceRecord): string {
+function speedLossTitle(row: EvidenceRecord, label: string, value: number | null): string {
   if (row.phase === 'probe') {
-    return `${probePurposeLabel(row) ?? '空任务探测'}不计算生成速度与吞吐速度损失`
+    return `${probePurposeLabel(row) ?? '空任务探测'}不计算${label}`
   }
-  if (!row.succeeded) return '失败请求没有可用的速度损失'
-  if (primarySpeedLoss(row) === null) return '该请求没有形成可用的速度损失'
-  return [
-    `主速度损失：${formatSignedRatio(primarySpeedLoss(row))}`,
-    `生成速度损失 ${formatSignedRatio(row.generationSpeedLoss)}`,
-    `吞吐速度损失 ${formatSignedRatio(row.throughputSpeedLoss)}`,
-    '正值表示变慢',
-  ].join('；')
+  if (!row.succeeded) return `失败请求没有可用的${label}`
+  if (value === null) return `该请求没有形成可用的${label}`
+  return `${label}：${formatSignedRatio(value)}；正值表示变慢`
 }
 
 function attributionUnavailableReason(row: EvidenceRecord): string | null {
@@ -420,11 +413,11 @@ function displayedDuration(row: EvidenceRecord): number | null {
   return null
 }
 
-function speedLossCell(row: EvidenceRecord): ReactNode {
+function speedLossCell(row: EvidenceRecord, label: string, value: number | null): ReactNode {
   return (
     <TableMetricCell
-      value={formatSignedRatio(primarySpeedLoss(row))}
-      title={speedLossTitle(row)}
+      value={formatSignedRatio(value)}
+      title={speedLossTitle(row, label, value)}
     />
   )
 }
@@ -485,9 +478,15 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
                 mono: true,
               },
               {
-                key: 'speed-loss',
-                label: '速度损失',
-                value: formatSignedRatio(primarySpeedLoss(row)),
+                key: 'generation-speed-loss',
+                label: GENERATION_SPEED_LOSS_LABEL,
+                value: formatSignedRatio(row.generationSpeedLoss),
+                mono: true,
+              },
+              {
+                key: 'throughput-speed-loss',
+                label: THROUGHPUT_SPEED_LOSS_LABEL,
+                value: formatSignedRatio(row.throughputSpeedLoss),
                 mono: true,
               },
               ...(showConcurrency
@@ -1106,18 +1105,30 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
 
   if (!probeMode) {
     columns.push({
-      key: 'speedLoss',
-      header: '速度损失',
+      key: 'generationSpeedLoss',
+      header: GENERATION_SPEED_LOSS_LABEL,
       align: 'right',
-      minWidth: 112,
-      sortKey: 'speedLoss',
-      sortValue: primarySpeedLoss,
-      filterValue: (row) => [
-        formatSignedRatio(primarySpeedLoss(row)),
-        formatSignedRatio(row.generationSpeedLoss),
-        formatSignedRatio(row.throughputSpeedLoss),
-      ].join(' '),
-      cell: speedLossCell,
+      minWidth: 120,
+      sortValue: (row) => row.generationSpeedLoss,
+      filterValue: (row) => formatSignedRatio(row.generationSpeedLoss),
+      cell: (row) => speedLossCell(
+        row,
+        GENERATION_SPEED_LOSS_LABEL,
+        row.generationSpeedLoss,
+      ),
+    })
+    columns.push({
+      key: 'throughputSpeedLoss',
+      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      align: 'right',
+      minWidth: 120,
+      sortValue: (row) => row.throughputSpeedLoss,
+      filterValue: (row) => formatSignedRatio(row.throughputSpeedLoss),
+      cell: (row) => speedLossCell(
+        row,
+        THROUGHPUT_SPEED_LOSS_LABEL,
+        row.throughputSpeedLoss,
+      ),
     })
   }
 

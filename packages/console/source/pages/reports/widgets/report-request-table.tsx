@@ -356,7 +356,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
         <EvidenceTable
           rows={rows}
           totalCount={total}
-          storageKey="report-requests-v11"
+          storageKey="report-requests-v12"
           loading={loading}
           probeMode={false}
           labels={props.labels}

@@ -85,7 +85,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
     <EvidenceTable
       rows={rows}
       totalCount={physicalRecordCount}
-      storageKey="monitor-samples-v7"
+      storageKey="monitor-samples-v8"
       loading={refreshing}
       probeMode={false}
       labels={labels}

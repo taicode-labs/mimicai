@@ -12,7 +12,7 @@ import { ProtocolReference, RequestDefinitionReference } from '@root/base/refere
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
 import { formatDateTime } from '@taicode/common-base/datetime'
-import { formatDuration } from '@taicode/common-base/format'
+import { formatDuration, formatPercent } from '@taicode/common-base/format'
 
 import {
   formatOptionalDateTime,
@@ -21,14 +21,15 @@ import {
   taskModeLabel,
 } from '@root/format'
 import {
+  GENERATION_SPEED_LOSS_LABEL,
+  THROUGHPUT_SPEED_LOSS_LABEL,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
   gatewayLossLabel,
   latencyIntervalDetail,
-  primarySpeedLoss,
-  speedLossIntervalDetail,
+  speedLossEstimateTitle,
   trustedPrimaryUnit,
 } from '@root/measurement'
 
@@ -119,7 +120,9 @@ function TaskMobileItem(props: TaskMobileItemProps) {
   const state = taskState(task)
   const unit = task.lastRun === null ? null : trustedPrimaryUnit(task.lastRun.conclusion)
   const latency = unit?.gatewayLatency ?? null
-  const speedLoss = primarySpeedLoss(unit)
+  const generationSpeedLoss = unit?.generationSpeedLoss ?? null
+  const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
+  const failureRate = task.lastRun?.conclusion.formal.failureRate ?? null
   const timingLabel = taskFooterTimeLabel(task)
   const protocolLabel = props.protocolTitle ?? endpoint.protocol
 
@@ -174,9 +177,21 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             mono: true,
           },
           {
-            key: 'speed-loss',
-            label: '速度损失',
-            value: formatSignedRatio(speedLoss?.estimate),
+            key: 'generation-speed-loss',
+            label: GENERATION_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(generationSpeedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'throughput-speed-loss',
+            label: THROUGHPUT_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(throughputSpeedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'failure-rate',
+            label: '失败率',
+            value: formatPercent(failureRate),
             mono: true,
           },
         ]}
@@ -350,24 +365,42 @@ export function TaskTable(props: TaskTableProps) {
       },
     },
     {
-      key: 'speedLoss',
-      header: '速度损失',
+      key: 'generationSpeedLoss',
+      header: GENERATION_SPEED_LOSS_LABEL,
       align: 'right',
-      minWidth: 84,
+      minWidth: 108,
       sortValue: (row) => (
         row.lastRun === null
           ? null
-          : primarySpeedLoss(trustedPrimaryUnit(row.lastRun.conclusion))?.estimate ?? null
+          : trustedPrimaryUnit(row.lastRun.conclusion)?.generationSpeedLoss?.estimate ?? null
       ),
       cell: (row) => {
         const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
-        const speedLoss = primarySpeedLoss(unit)
         const generation = unit?.generationSpeedLoss ?? null
+        const value = formatSignedRatio(generation?.estimate)
+        const title = generation === null
+          ? taskLossUnavailableTitle(row, GENERATION_SPEED_LOSS_LABEL)
+          : speedLossEstimateTitle(GENERATION_SPEED_LOSS_LABEL, generation)
+        return <TableMetricCell value={value} title={title} />
+      },
+    },
+    {
+      key: 'throughputSpeedLoss',
+      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      align: 'right',
+      minWidth: 108,
+      sortValue: (row) => (
+        row.lastRun === null
+          ? null
+          : trustedPrimaryUnit(row.lastRun.conclusion)?.throughputSpeedLoss?.estimate ?? null
+      ),
+      cell: (row) => {
+        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
-        const value = formatSignedRatio(speedLoss?.estimate)
-        const title = speedLoss === null
-          ? taskLossUnavailableTitle(row, '速度损失')
-          : `最近一次运行的速度损失：${value}；生成 ${formatSignedRatio(generation?.estimate)}；吞吐 ${formatSignedRatio(throughput?.estimate)}；${speedLossIntervalDetail(speedLoss)}；正值表示变慢`
+        const value = formatSignedRatio(throughput?.estimate)
+        const title = throughput === null
+          ? taskLossUnavailableTitle(row, THROUGHPUT_SPEED_LOSS_LABEL)
+          : speedLossEstimateTitle(THROUGHPUT_SPEED_LOSS_LABEL, throughput)
         return <TableMetricCell value={value} title={title} />
       },
     },
@@ -566,7 +599,7 @@ export function TaskTable(props: TaskTableProps) {
 
   return (
     <DataTable
-      storageKey="test-tasks-v8"
+      storageKey="test-tasks-v9"
       filterMode="external"
       columns={columns}
       rows={tasks}

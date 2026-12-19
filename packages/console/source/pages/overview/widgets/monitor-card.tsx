@@ -36,6 +36,8 @@ import {
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
+  GENERATION_SPEED_LOSS_LABEL,
+  THROUGHPUT_SPEED_LOSS_LABEL,
   formatSignedMilliseconds,
   formatSignedRatio,
 } from '@root/measurement'
@@ -123,13 +125,6 @@ const ZERO_INCLUSIVE_DOMAIN: [((minimum: number) => number), ((maximum: number) 
 
 function latencyValue(trend: OverviewMonitorTrend | null): string {
   return formatSignedMilliseconds(trend?.latencyAverageMilliseconds ?? null)
-}
-
-function speedValue(trend: OverviewMonitorTrend | null): string {
-  const value = trend?.generationSpeedLossAverage
-    ?? trend?.throughputSpeedLossAverage
-    ?? null
-  return formatSignedRatio(value)
 }
 
 function availabilityValue(trend: OverviewMonitorTrend | null): string {
@@ -333,7 +328,7 @@ function SpeedLossSpark(props: SpeedSparkProps) {
   const hasGeneration = hasSeriesValues(data, 'generationSpeedLossPercent')
   const hasThroughput = hasSeriesValues(data, 'throughputSpeedLossPercent')
   if (!hasGeneration && !hasThroughput) {
-    return <MiniLinePlaceholder height={props.height} label="暂无速度曲线" />
+    return <MiniLinePlaceholder height={props.height} label="暂无速度损失曲线" />
   }
 
   return (
@@ -443,9 +438,17 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
         </div>
         <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
           <div className="min-w-0">
-            <div className="text-ui-2xs text-muted-foreground">速度损失</div>
+            <div className="text-ui-2xs text-muted-foreground">
+              {GENERATION_SPEED_LOSS_LABEL}
+            </div>
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
-              {speedValue(trend)}
+              {formatSignedRatio(trend?.generationSpeedLossAverage ?? null)}
+            </div>
+            <div className="mt-1.5 text-ui-2xs text-muted-foreground">
+              {THROUGHPUT_SPEED_LOSS_LABEL}
+            </div>
+            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+              {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
             </div>
           </div>
           <div className="min-w-0">

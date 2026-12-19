@@ -24,6 +24,8 @@ type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
 export const NEUTRAL_SPEED_UNIT = '协议单位/s'
 export const MIMICAI_SELF_BENCHMARK_LABEL = 'MimicAI 自测基准'
+export const GENERATION_SPEED_LOSS_LABEL = '生成速度损失'
+export const THROUGHPUT_SPEED_LOSS_LABEL = '吞吐速度损失'
 
 const FALLBACK_MEASUREMENT: MeasurementLabels = {
   usageUnit: 'unit',
@@ -111,16 +113,6 @@ export function trustedPrimaryUnit(conclusion: MeasurementConclusion): Measureme
   return unit
 }
 
-/**
- * 列表与概览先用一个稳定的速度损失值回答“网关有没有让生成变慢”。
- * 生成速度损失更直接地反映流式生成阶段；缺少该样本时才回退到吞吐损失。
- * 完整的两类损失仍在详情与提示中分别保留，不在这里合并计算。
- */
-export function primarySpeedLoss(unit: MeasurementUnit | null): SpeedLossEstimate | null {
-  if (unit === null) return null
-  return unit.generationSpeedLoss ?? unit.throughputSpeedLoss ?? null
-}
-
 export function conclusionReason(conclusion: MeasurementConclusion): string | null {
   const reasons = conclusion.validityReasons.length > 0
     ? conclusion.validityReasons
@@ -182,6 +174,10 @@ export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): str
     return `CI 不可用 · ${sample}`
   }
   return `95% CI ${formatSignedRatio(estimate.lower)} ~ ${formatSignedRatio(estimate.upper)} · ${sample}`
+}
+
+export function speedLossEstimateTitle(label: string, estimate: SpeedLossEstimate): string {
+  return `${label}：${formatSignedRatio(estimate.estimate)}；${speedLossIntervalDetail(estimate)}；正值表示变慢`
 }
 
 export function turboStopReasonLabel(reason: TurboOutcome['stopReason'] | null | undefined): string {

@@ -20,14 +20,15 @@ import {
   statusTone,
 } from '@root/format'
 import {
+  GENERATION_SPEED_LOSS_LABEL,
+  THROUGHPUT_SPEED_LOSS_LABEL,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
   gatewayLossLabel,
   latencyIntervalDetail,
-  primarySpeedLoss,
-  speedLossIntervalDetail,
+  speedLossEstimateTitle,
   trustedPrimaryUnit,
   turboStopReasonLabel,
   validityLabel,
@@ -63,7 +64,8 @@ function ReportMobileItem(props: ReportMobileItemProps) {
   const measuring = isRunActive(run.status)
   const unit = trustedPrimaryUnit(run.conclusion)
   const latency = unit?.gatewayLatency ?? null
-  const speedLoss = primarySpeedLoss(unit)
+  const generationSpeedLoss = unit?.generationSpeedLoss ?? null
+  const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const failure = run.conclusion.formal
   const reason = measuring ? null : conclusionReasonText(run.conclusion)
   const showReason = run.conclusion.validity !== 'valid' && reason !== null
@@ -127,9 +129,15 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             mono: true,
           },
           {
-            key: 'speed-loss',
-            label: '速度损失',
-            value: formatSignedRatio(speedLoss?.estimate),
+            key: 'generation-speed-loss',
+            label: GENERATION_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(generationSpeedLoss?.estimate),
+            mono: true,
+          },
+          {
+            key: 'throughput-speed-loss',
+            label: THROUGHPUT_SPEED_LOSS_LABEL,
+            value: formatSignedRatio(throughputSpeedLoss?.estimate),
             mono: true,
           },
           {
@@ -183,13 +191,13 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'report',
       header: '报告',
-      minWidth: 172,
+      minWidth: 150,
       sortValue: (row) => row.taskName,
       cell: (row) => {
         const time = row.startedTime ?? row.createdTime
         const exactTime = formatDateTime(time)
         return (
-          <div className="flex min-w-0 max-w-[230px] flex-col gap-0.5">
+          <div className="flex min-w-0 max-w-[190px] flex-col gap-0.5">
             <span className="min-w-0 truncate font-medium" title={row.taskName}>
               {row.taskName}
             </span>
@@ -214,7 +222,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'trigger',
-      header: '触发模式',
+      header: '触发',
       minWidth: 56,
       sortValue: (row) => row.trigger,
       cell: (row) => (
@@ -238,7 +246,7 @@ export function ReportTable(props: ReportTableProps) {
     {
       key: 'protocol',
       header: '协议',
-      minWidth: 68,
+      minWidth: 60,
       sortValue: (row) => protocolById.get(row.protocol)?.title ?? row.protocol,
       cell: (row) => {
         const protocol = protocolById.get(row.protocol)
@@ -309,22 +317,47 @@ export function ReportTable(props: ReportTableProps) {
       },
     },
     {
-      key: 'speedLoss',
-      header: '速度损失',
+      key: 'generationSpeedLoss',
+      header: GENERATION_SPEED_LOSS_LABEL,
       align: 'right',
-      minWidth: 84,
-      sortValue: (row) => primarySpeedLoss(trustedPrimaryUnit(row.conclusion))?.estimate ?? null,
+      minWidth: 108,
+      sortValue: (row) => (
+        trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss?.estimate ?? null
+      ),
       cell: (row) => {
         const unit = trustedPrimaryUnit(row.conclusion)
-        const speedLoss = primarySpeedLoss(unit)
         const generation = unit?.generationSpeedLoss ?? null
-        const throughput = unit?.throughputSpeedLoss ?? null
-        const value = formatSignedRatio(speedLoss?.estimate)
-        const title = speedLoss === null
+        const value = formatSignedRatio(generation?.estimate)
+        const title = generation === null
           ? isRunActive(row.status)
-            ? '运行中，等待可用的速度损失结论'
-            : '没有可展示的可信速度损失结论'
-          : `主速度损失：${value}；生成 ${formatSignedRatio(generation?.estimate)}；吞吐 ${formatSignedRatio(throughput?.estimate)}；${speedLossIntervalDetail(speedLoss)}；正值表示变慢`
+            ? `运行中，等待可用的${GENERATION_SPEED_LOSS_LABEL}结论`
+            : `没有可展示的可信${GENERATION_SPEED_LOSS_LABEL}结论`
+          : speedLossEstimateTitle(GENERATION_SPEED_LOSS_LABEL, generation)
+        return (
+          <TableMetricCell
+            value={value}
+            title={title}
+          />
+        )
+      },
+    },
+    {
+      key: 'throughputSpeedLoss',
+      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      align: 'right',
+      minWidth: 108,
+      sortValue: (row) => (
+        trustedPrimaryUnit(row.conclusion)?.throughputSpeedLoss?.estimate ?? null
+      ),
+      cell: (row) => {
+        const unit = trustedPrimaryUnit(row.conclusion)
+        const throughput = unit?.throughputSpeedLoss ?? null
+        const value = formatSignedRatio(throughput?.estimate)
+        const title = throughput === null
+          ? isRunActive(row.status)
+            ? `运行中，等待可用的${THROUGHPUT_SPEED_LOSS_LABEL}结论`
+            : `没有可展示的可信${THROUGHPUT_SPEED_LOSS_LABEL}结论`
+          : speedLossEstimateTitle(THROUGHPUT_SPEED_LOSS_LABEL, throughput)
         return (
           <TableMetricCell
             value={value}
@@ -369,28 +402,6 @@ export function ReportTable(props: ReportTableProps) {
             title={latency === null ? undefined : latencyIntervalDetail(latency)}
           >
             {latency === null ? '—' : latencyIntervalDetail(latency)}
-          </span>
-        )
-      },
-    },
-    {
-      key: 'speedDetail',
-      header: '速度拆解',
-      align: 'right',
-      minWidth: 210,
-      defaultHidden: true,
-      sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss?.estimate ?? null,
-      cell: (row) => {
-        const unit = trustedPrimaryUnit(row.conclusion)
-        const generation = unit?.generationSpeedLoss ?? null
-        const throughput = unit?.throughputSpeedLoss ?? null
-        const detail = `生成 ${formatSignedRatio(generation?.estimate)} · 吞吐 ${formatSignedRatio(throughput?.estimate)}`
-        return (
-          <span
-            className="block max-w-[230px] truncate font-mono text-ui-xs text-muted-foreground"
-            title={`${detail}；正值表示变慢`}
-          >
-            {detail}
           </span>
         )
       },
@@ -448,7 +459,7 @@ export function ReportTable(props: ReportTableProps) {
       key: 'actions',
       header: '操作',
       align: 'right',
-      minWidth: 80,
+      minWidth: 72,
       canHide: false,
       draggable: false,
       pinRight: true,
@@ -480,7 +491,7 @@ export function ReportTable(props: ReportTableProps) {
 
   return (
     <DataTable
-      storageKey="test-reports-v8"
+      storageKey="test-reports-v9"
       filterMode="external"
       columns={columns}
       rows={runs}
