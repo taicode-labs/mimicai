@@ -170,6 +170,13 @@ async function fetchBytes(url: URL): Promise<Buffer> {
     return Buffer.from(await response.arrayBuffer())
   } catch (error) {
     if (SystemError.is(error)) throw error
+    if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) {
+      throw new SystemError(
+        'EXTERNAL_SERVICE_ERROR',
+        { service: 'dataset', operation: 'fetch', url: url.toString(), cause: error },
+        `连接 ${url.host} 超时（15 秒）`,
+      )
+    }
     throw new SystemError(
       'EXTERNAL_SERVICE_ERROR',
       { service: 'dataset', operation: 'fetch', url: url.toString(), cause: error },

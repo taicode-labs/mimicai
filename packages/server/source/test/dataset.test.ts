@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { resolveDataDirectory } from '@helpers/data-directory'
 import { createDatasetService } from '@modules/dataset/service'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createTestApp } from './app'
 
@@ -207,6 +207,30 @@ describe('dataset management', () => {
           else reject(error)
         })
       })
+    }
+  })
+
+  it('reports a readable timeout when the official catalog cannot be reached', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(
+        Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }),
+      ),
+    )
+    try {
+      const service = createDatasetService(
+        'data',
+        'https://example.com/index.json',
+        testApp.services.datasetRevision,
+      )
+      await expect(service.refresh()).resolves.toMatchObject({
+        officialConfigured: true,
+        count: 0,
+        fetchedTime: null,
+        error: '连接 example.com 超时（15 秒）',
+      })
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
