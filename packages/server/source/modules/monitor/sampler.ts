@@ -560,7 +560,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
     const schedule = await computeNextSchedule(
       monitor.id,
       scheduledTime,
-      result.finishedTime,
+      new Date(clock.now().epochMilliseconds),
       scheduled,
     )
     const nextSampleTime = schedule?.nextSampleTime ?? null
