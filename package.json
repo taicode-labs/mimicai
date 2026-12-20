@@ -12,6 +12,7 @@
     "lint": "turbo run lint",
     "lint:server": "turbo run lint --filter=mimicai-service",
     "lint:web": "turbo run lint --filter=@taicode/mimicai-console",
+    "version:check": "node scripts/check-version.mjs",
     "data:build": "pnpm --filter mimicai-service exec tsx ../../scripts/dataset-index.ts --write",
     "data:check": "pnpm --filter mimicai-service exec tsx ../../scripts/dataset-index.ts --check",
     "build": "pnpm run build:server && pnpm run build:web",

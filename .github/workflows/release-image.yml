@@ -31,6 +31,9 @@ jobs:
       image_tag: ${{ steps.version.outputs.image_tag }}
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Normalize release tag
         id: version
         env:
@@ -42,6 +45,11 @@ jobs:
             exit 1
           fi
           echo "image_tag=$image_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release version alignment
+        env:
+          IMAGE_TAG: ${{ steps.version.outputs.image_tag }}
+        run: node scripts/check-version.mjs "$IMAGE_TAG"
 
   build-and-push:
     name: Build and publish image
