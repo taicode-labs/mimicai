@@ -1,6 +1,6 @@
 {
   "name": "mimicai-service",
-  "version": "0.0.1-beta.12",
+  "version": "0.0.1-beta.13",
   "description": "MimicAI replay simulator and gateway measurement API",
   "scripts": {
     "test": "pnpm run build:prisma && vitest run",
