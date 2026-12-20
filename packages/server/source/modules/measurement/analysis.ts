@@ -229,6 +229,36 @@ function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
   }
 }
 
+function earliestStartedTimeOf(rows: readonly ObservationAnalysisRow[]): number | null {
+  let earliest: number | null = null
+  for (const row of rows) {
+    const value = row.startedTime?.getTime()
+    if (value !== undefined && Number.isFinite(value)) {
+      earliest = earliest === null ? value : Math.min(earliest, value)
+    }
+  }
+  return earliest
+}
+
+function compareAnalysisGroups(left: AnalysisGroup, right: AnalysisGroup): number {
+  const leftStartedTime = earliestStartedTimeOf(left.formalRows)
+  const rightStartedTime = earliestStartedTimeOf(right.formalRows)
+  if (leftStartedTime !== rightStartedTime) {
+    if (leftStartedTime === null) return 1
+    if (rightStartedTime === null) return -1
+    return leftStartedTime - rightStartedTime
+  }
+
+  const stageOrder = (left.context?.stage ?? '').localeCompare(right.context?.stage ?? '')
+  if (stageOrder !== 0) return stageOrder
+
+  const leftConcurrency = left.context?.concurrency ?? Number.MAX_SAFE_INTEGER
+  const rightConcurrency = right.context?.concurrency ?? Number.MAX_SAFE_INTEGER
+  if (leftConcurrency !== rightConcurrency) return leftConcurrency - rightConcurrency
+
+  return left.key.localeCompare(right.key)
+}
+
 function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalObservation {
   const plan = row.plan
   const issues: MeasurementIssue[] = [...row.issues]
@@ -558,7 +588,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
   const instrumentHealthPolicy = options.instrumentHealthPolicy
     ?? DEFAULT_INSTRUMENT_HEALTH_POLICY
 
-  for (const group of groups.values()) {
+  for (const group of [...groups.values()].sort(compareAnalysisGroups)) {
     if (group.formalRows.length === 0) continue
 
     const preparedFormal = new Map(
