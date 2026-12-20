@@ -199,14 +199,18 @@ describe('protocol registry', () => {
   it('recognizes control header names case-insensitively', () => {
     const taskId = 'task-12345678-1234-1234-1234-123456789abc'
     const planId = 'plan-12345678-1234-1234-1234-123456789abc'
-    const headers = {
-      'Mimicai-Task-Id': taskId,
-      'MIMICAI-PLAN-ID': planId,
+    const request = {
+      path: '/v1/chat/completions',
+      body: { model: 'demo', messages: [{ role: 'user', content: 'ping' }] },
+      headers: {
+        'Mimicai-Task-Id': taskId,
+        'MIMICAI-PLAN-ID': planId,
+      },
     }
 
-    expect(extractMimicaiRequestControl({ headers })).toEqual({ taskId, planId })
+    expect(extractMimicaiRequestControl(request)).toEqual({ taskId, planId })
 
-    const controlled = applyMimicaiRequestControl({ headers }, { taskId, planId })
+    const controlled = applyMimicaiRequestControl(request, { taskId, planId })
     expect(controlled.headers).toEqual({
       'mimicai-task-id': taskId,
       'mimicai-plan-id': planId,

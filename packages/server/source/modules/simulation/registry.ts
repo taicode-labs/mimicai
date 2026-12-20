@@ -49,7 +49,6 @@ function bindingMatches(expected: SimulationRequestBinding, actual: SimulationRe
     && expected.method === actual.method
     && expected.path === actual.path
     && expected.streaming === actual.streaming
-    && expected.requestDigest === actual.requestDigest
 }
 
 export function createSimulationPlanRegistry(

@@ -188,23 +188,17 @@ describe('planned replay data plane', () => {
     })
   })
 
-  it('rejects a changed request without consuming a valid plan', async () => {
+  it('claims a valid plan after a gateway rewrites the request body', async () => {
     const prepared = await prepare('plan-binding')
     expect(prepared.succeeded).toBe(true)
 
     const mismatched = await sendPlanned('plan-binding', {
       ...REQUEST_BODY,
+      model: 'gateway-mapped-model',
       messages: [{ role: 'user', content: 'different request' }],
     })
-    expect(mismatched.status).toBe(409)
-    expect(await mismatched.json()).toMatchObject({
-      error: { code: 'PLAN_BINDING_MISMATCH' },
-    })
-    expect(testApp.services.replay.planStatus('plan-binding')?.state).toBe('prepared')
-
-    const accepted = await sendPlanned('plan-binding')
-    expect(accepted.status).toBe(200)
-    await accepted.text()
+    expect(mismatched.status).toBe(200)
+    expect(await mismatched.text()).toContain('planned pong')
     expect(testApp.services.replay.planStatus('plan-binding')?.state).toBe('executed')
   })
 

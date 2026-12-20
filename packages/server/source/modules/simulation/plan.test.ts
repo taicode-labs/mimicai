@@ -246,6 +246,18 @@ describe('simulation plan registry', () => {
     expect(registry.claim(prepared.plan.id, BINDING).succeeded).toBe(true)
   })
 
+  it('accepts a gateway-normalized request body for the same protocol binding', () => {
+    const { registry } = registryWithClock()
+    const prepared = registry.prepare(planInput())
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) return
+
+    expect(registry.claim(prepared.plan.id, {
+      ...BINDING,
+      requestDigest: requestDigest({ ...BODY, model: 'gateway-mapped-model' }),
+    }).succeeded).toBe(true)
+  })
+
   it('expires plans before execution and invalidates claimed plans on demand', () => {
     const { registry, advance } = registryWithClock()
     const expired = registry.prepare(planInput('expired-request'))
