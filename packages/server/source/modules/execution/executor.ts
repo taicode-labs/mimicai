@@ -58,6 +58,7 @@ import type {
 } from './types'
 
 const processClock = createSystemMonotonicClock()
+const STREAM_GENERATION_OBSERVATION_FLOOR_MILLISECONDS = 50
 
 interface EmptyRequestResultInput {
   readonly requestId: string
@@ -422,6 +423,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         ? usage.outputUnits
         : estimateUnits(fallbackText)
       : null
+    const plannedGenerationDurationMilliseconds = prepared.plan.timing.generationDurationMilliseconds
+    const generationObservationFloorMilliseconds = Math.min(
+      STREAM_GENERATION_OBSERVATION_FLOOR_MILLISECONDS,
+      Math.max(1, plannedGenerationDurationMilliseconds * 0.05),
+    )
     const bufferedStream = succeeded
       && planAssociation.valid
       && target.streaming
@@ -429,7 +435,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       && outputUnits > 0
       && firstContentMilliseconds !== null
       && lastChunkMilliseconds !== null
-      && lastChunkMilliseconds <= firstContentMilliseconds
     let generationDurationMilliseconds: number | null = null
     if (target.streaming) {
       const duration = totalDurationMilliseconds - latencyMilliseconds
@@ -439,7 +444,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
           severity: 'error',
           message: '响应总时长小于已观测延迟',
         })
-      } else if (bufferedStream) {
+      } else if (bufferedStream && duration < generationObservationFloorMilliseconds) {
         issues.push({
           code: 'STREAM_BUFFERED',
           severity: 'warning',

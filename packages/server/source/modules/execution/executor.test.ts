@@ -779,6 +779,68 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
+  it('marks multi-chunk buffered streams with no observable generation phase', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+      })
+      response.write(formatSseEvents({
+        event: 'response.output_text.delta',
+        data: JSON.stringify({ type: 'response.output_text.delta', delta: 'pong' }),
+      }))
+      setTimeout(() => {
+        response.end(formatSseEvents({
+          event: 'response.completed',
+          data: JSON.stringify({
+            type: 'response.completed',
+            response: {
+              id: 'resp_buffered',
+              status: 'completed',
+              output_text: 'pong',
+              output: [],
+              usage: { input_tokens: 100, output_tokens: 1024, total_tokens: 1124 },
+            },
+          }),
+        }))
+      }, 5)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, { requestProtocol: 'openai-responses' }),
+        entries: [],
+        executionId: 'execution-multi-chunk-buffered',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planCoordinator: plannedCoordinator({
+          inputUnits: 100,
+          outputUnits: 1024,
+          generationSpeed: 150,
+        }).coordinator,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: 'STREAM_BUFFERED', severity: 'warning' }),
+      ])
+      expect(result.generationDurationMilliseconds).toBeNull()
+      expect(result.generationSpeed).toBeNull()
+      expect(result.throughputSpeed).toBeNull()
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
   it('rejects a prepared plan even when the target response claims that it was planned', async () => {
     const server = createServer((request, response) => {
       request.resume()
