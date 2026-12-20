@@ -221,11 +221,14 @@ Main console pages:
 | Same Compose network as MimicAI | `http://mimicai:8080` |
 | On the host or another container network | `http://host.docker.internal:<MIMICAI_PORT>` |
 
-The target gateway must forward MimicAI request headers unchanged, especially `mimicai-task-id` and `mimicai-plan-id`. MimicAI does not modify protocol payloads and does not rely on `metadata`, `labels`, or any `x-mimicai-*` fields:
+The target gateway should preserve the `mimicai-task-id` and `mimicai-plan-id` headers whenever possible. Some gateways rebuild requests or drop custom headers, so MimicAI also inserts a standalone user message at the very front of the request message list and puts only the same task and plan identity in it:
 
-- The two headers only identify the task and the immutable plan for this request;
+- Headers and user-message markers are parallel locator channels; preserving any one complete channel is enough to claim the plan;
+- Every channel that survives must agree. Half a header pair, a malformed reserved marker, or conflicting channel values returns `INVALID_REQUEST_CONTROL`;
+- The marker only locates the task and immutable plan for this request. MimicAI removes the whole synthetic message or just its marker text before computing the default response, usage, or report evidence;
+- `[[mimicai-control:` is a reserved prefix and must not be added manually to datasets or ordinary requests;
 - Dataset, latency, generation speed, request source, and all other settings are stored on the server;
-- Ordinary requests without a plan reference still receive a valid default response from the matching protocol adapter.
+- Ordinary requests with no control channel and no reserved marker still receive a valid default response from the matching protocol adapter.
 
 ### 2. Register the Gateway and Protocol Endpoints
 
@@ -251,7 +254,7 @@ Built-in protocols:
 | `anthropic-messages` | `/v1/messages` |
 | `google-gemini` | `/v1beta/models/*` |
 
-When no dataset is selected, tests and monitors construct a generic Prompt request for the current protocol. Health checks or parameterless integration requests that do not carry MimicAI locator headers also receive a valid default response from the current protocol adapter.
+When no dataset is selected, tests and monitors construct a generic Prompt request for the current protocol. Health checks or parameterless integration requests with neither a control channel nor a reserved marker also receive a valid default response from the current protocol adapter.
 
 ## Tests, Turbo, and Monitors
 
@@ -314,18 +317,18 @@ See [`data/README.md`](data/README.md) for the dataset format and validation rul
 
 ### Replay Control
 
-Tests and monitors do not put the dataset, version, latency, jitter, generation speed, or other complete settings into requests. The executor first freezes the selection and jitter samples for the run into an immutable `SimulationPlan`. Each outgoing request carries only two locator headers:
+Tests and monitors do not put the dataset, version, latency, jitter, generation speed, or other complete settings into requests. The executor first freezes the selection and jitter samples for the run into an immutable `SimulationPlan`, then locates that plan through both headers and user-message markers:
 
-| Header | Meaning |
-| --- | --- |
-| `mimicai-task-id` | The test, monitor, or gateway connection check that initiated the request |
-| `mimicai-plan-id` | The immutable simulation plan for this request |
+| Channel | Location | Meaning |
+| --- | --- | --- |
+| Headers | `mimicai-task-id`, `mimicai-plan-id` | Preferred channel with no prompt side effects |
+| Standalone user message | A reserved marker message placed at the front of the request message list | Works across gateways that drop custom headers or convert protocols |
 
-Both headers work across every registered protocol, while the request payload remains unchanged. The data plane extracts the headers and verifies the task ID, plan ID, protocol, method, path, and streaming mode together. Legal gateway rewrites of the model or request body do not block plan execution. Loss reports read the actual executed plan rather than expected values in the task configuration, and never accept overrides from the request side.
+Both channels work across every registered protocol. The data plane resolves all surviving control evidence, verifies the task ID and plan ID together, and strips every synthetic marker before using the business request. Legal gateway rewrites of the model, message structure, or protocol do not block plan execution. Loss reports read the actual executed plan rather than expected values in the task configuration, and never accept overrides from the request side.
 
-`mimicai-task-id` and `mimicai-plan-id` must appear as a pair. Sending only one returns `INVALID_REQUEST_CONTROL`. Query parameters and request bodies do not provide controls for dataset, version, latency, jitter, generation speed, or request type; even if legacy fields appear in a request, they do not participate in replay resolution. Every plan is a one-time credential. Reuse, forgery, expiration, a task mismatch, or a protocol-binding mismatch fails the request.
+Both IDs must appear as a header pair, and message markers must be complete and carry the same task and plan IDs. Any single complete channel can claim the plan; partial, malformed, or conflicting control evidence returns `INVALID_REQUEST_CONTROL`. Query parameters and ordinary request fields do not provide controls for dataset, version, latency, jitter, generation speed, or request type, and the synthetic marker does not carry those settings either. Every plan is a one-time credential. Reuse, forgery, expiration, a task mismatch, or a protocol-binding mismatch fails the request.
 
-Every protocol adapter provides its own valid default response. Requests without the two locator headers use a fixed fast server-side response policy that creates a temporary plan and executes it, so target gateway health checks and parameterless test requests do not fail. That entry point does not accept request-side overrides for dataset, latency, jitter, or generation speed, and does not depend on monitor configuration in the database.
+Every protocol adapter provides its own valid default response. Requests with no control channel and no reserved prefix use a fixed fast server-side response policy that creates a temporary plan and executes it, so target gateway health checks and parameterless test requests do not fail. That entry point does not accept request-side overrides for dataset, latency, jitter, or generation speed, and does not depend on monitor configuration in the database.
 
 ## API
 

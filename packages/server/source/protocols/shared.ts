@@ -6,7 +6,9 @@ import type {
   EmptyTaskInput,
   EmptyTaskResponse,
   MimicaiRequestControl,
-  ProtocolRequestControlInput,
+  MimicaiRequestControlChannel,
+  MimicaiRequestControlInspection,
+  MimicaiRequestControlIssueReason,
   ProtocolRequestHeaders,
 } from './types'
 
@@ -50,6 +52,24 @@ const SSE_HEADERS = {
 
 export const MIMICAI_TASK_ID_HEADER = 'mimicai-task-id'
 export const MIMICAI_PLAN_ID_HEADER = 'mimicai-plan-id'
+const MIMICAI_CONTROL_MARKER_FAMILY = '[[mimicai-control:'
+const MIMICAI_CONTROL_MARKER_PREFIX = '[[mimicai-control:v1:'
+const MIMICAI_CONTROL_MARKER_PATTERN = /\[\[mimicai-control:v1:([A-Za-z0-9_-]+)\]\]/g
+
+export interface MimicaiRequestControlMatch {
+  readonly channel: MimicaiRequestControlChannel
+  readonly control: MimicaiRequestControl
+}
+
+export interface MimicaiRequestControlIssue {
+  readonly reason: MimicaiRequestControlIssueReason
+  readonly message: string
+}
+
+export interface MimicaiRequestControlEvidence {
+  readonly matches: readonly MimicaiRequestControlMatch[]
+  readonly issues: readonly MimicaiRequestControlIssue[]
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -124,7 +144,164 @@ function normalizedControl(control: MimicaiRequestControl): MimicaiRequestContro
   }
 }
 
-function removeControlHeaders(headers: ProtocolRequestHeaders): ProtocolRequestHeaders {
+function headerValues(headers: ProtocolRequestHeaders, name: string): { present: boolean; empty: boolean; values: string[] } {
+  let present = false
+  let empty = false
+  const values: string[] = []
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== name) continue
+    present = true
+    const candidates = Array.isArray(value) ? value : [value]
+    if (candidates.length === 0) empty = true
+    for (const candidate of candidates) {
+      const normalized = candidate?.trim() ?? ''
+      if (normalized === '') empty = true
+      else values.push(normalized)
+    }
+  }
+  return { present, empty, values: [...new Set(values)] }
+}
+
+export function inspectMimicaiRequestControlHeaders(
+  headers: ProtocolRequestHeaders,
+): MimicaiRequestControlEvidence {
+  const task = headerValues(headers, MIMICAI_TASK_ID_HEADER)
+  const plan = headerValues(headers, MIMICAI_PLAN_ID_HEADER)
+  if (!task.present && !plan.present) return { matches: [], issues: [] }
+  if (!task.present || !plan.present) {
+    return {
+      matches: [],
+      issues: [{
+        reason: 'partial',
+        message: '请求头控制信息必须同时携带 mimicai-task-id 与 mimicai-plan-id',
+      }],
+    }
+  }
+  if (task.empty || plan.empty) {
+    return {
+      matches: [],
+      issues: [{
+        reason: 'malformed',
+        message: '请求头控制信息不能为空',
+      }],
+    }
+  }
+  if (task.values.length !== 1 || plan.values.length !== 1) {
+    return {
+      matches: [],
+      issues: [{
+        reason: 'conflict',
+        message: '重复的 MimicAI 请求头包含不同值',
+      }],
+    }
+  }
+  return {
+    matches: [{
+      channel: 'header',
+      control: { taskId: task.values[0], planId: plan.values[0] },
+    }],
+    issues: [],
+  }
+}
+
+function decodeMimicaiRequestControlMarker(encoded: string): MimicaiRequestControl | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as unknown
+    if (!isRecord(parsed)) return null
+    const taskId = parsed.taskId
+    const planId = parsed.planId
+    if (typeof taskId !== 'string' || taskId.trim() === '') return null
+    if (typeof planId !== 'string' || planId.trim() === '') return null
+    return { taskId: taskId.trim(), planId: planId.trim() }
+  } catch {
+    return null
+  }
+}
+
+export function encodeMimicaiRequestControlMarker(control: MimicaiRequestControl): string {
+  const normalized = normalizedControl(control)
+  const encoded = Buffer.from(JSON.stringify(normalized), 'utf8').toString('base64url')
+  return `${MIMICAI_CONTROL_MARKER_PREFIX}${encoded}]]`
+}
+
+export function scanMimicaiRequestControlText(text: string): MimicaiRequestControlEvidence & {
+  readonly text: string
+} {
+  if (!text.includes(MIMICAI_CONTROL_MARKER_FAMILY)) {
+    return { text, matches: [], issues: [] }
+  }
+
+  const matches: MimicaiRequestControlMatch[] = []
+  const issues: MimicaiRequestControlIssue[] = []
+  let cursor = 0
+  let cleaned = ''
+
+  for (const match of text.matchAll(MIMICAI_CONTROL_MARKER_PATTERN)) {
+    const index = match.index ?? 0
+    const gap = text.slice(cursor, index)
+    if (gap.includes(MIMICAI_CONTROL_MARKER_FAMILY)) {
+      issues.push({
+        reason: 'malformed',
+        message: 'MimicAI 请求控制标记格式无效',
+      })
+    }
+    cleaned += gap
+    const control = decodeMimicaiRequestControlMarker(match[1] ?? '')
+    if (control === null) {
+      issues.push({
+        reason: 'malformed',
+        message: 'MimicAI 请求控制标记格式无效',
+      })
+    } else {
+      matches.push({ channel: 'message', control })
+    }
+    cursor = index + match[0].length
+  }
+
+  const tail = text.slice(cursor)
+  if (tail.includes(MIMICAI_CONTROL_MARKER_FAMILY)) {
+    issues.push({
+      reason: 'malformed',
+      message: 'MimicAI 请求控制标记格式无效',
+    })
+  }
+  cleaned += tail
+
+  return { text: cleaned, matches, issues }
+}
+
+export function resolveMimicaiRequestControl(
+  evidences: readonly MimicaiRequestControlEvidence[],
+): MimicaiRequestControlInspection {
+  const issue = evidences.flatMap((evidence) => evidence.issues)[0]
+  if (issue !== undefined) {
+    return { state: 'invalid', reason: issue.reason, message: issue.message }
+  }
+
+  const matches = evidences.flatMap((evidence) => evidence.matches)
+  const first = matches[0]
+  if (first === undefined) return { state: 'none' }
+  const conflicting = matches.some((match) => (
+    match.control.taskId !== first.control.taskId
+    || match.control.planId !== first.control.planId
+  ))
+  if (conflicting) {
+    return {
+      state: 'invalid',
+      reason: 'conflict',
+      message: '请求中的 MimicAI 控制信息不一致',
+    }
+  }
+  return {
+    state: 'resolved',
+    control: first.control,
+    channels: [...new Set(matches.map((match) => match.channel))],
+  }
+}
+
+export function stripMimicaiRequestControlHeaders(
+  headers: ProtocolRequestHeaders,
+): ProtocolRequestHeaders {
   return Object.fromEntries(
     Object.entries(headers).filter(([name]) => {
       const normalized = name.toLowerCase()
@@ -133,41 +310,12 @@ function removeControlHeaders(headers: ProtocolRequestHeaders): ProtocolRequestH
   )
 }
 
-export function applyMimicaiRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+export function applyMimicaiRequestControlHeaders(headers: ProtocolRequestHeaders, control: MimicaiRequestControl): ProtocolRequestHeaders {
   const normalized = normalizedControl(control)
   return {
-    ...input,
-    headers: {
-      ...removeControlHeaders(input.headers),
-      [MIMICAI_TASK_ID_HEADER]: normalized.taskId,
-      [MIMICAI_PLAN_ID_HEADER]: normalized.planId,
-    },
-  }
-}
-
-export function extractMimicaiRequestControl(
-  input: Pick<ProtocolRequestControlInput, 'headers'>,
-): MimicaiRequestControl | null {
-  const taskId = headerValue(input.headers, MIMICAI_TASK_ID_HEADER)
-  const planId = headerValue(input.headers, MIMICAI_PLAN_ID_HEADER)
-  if (taskId === undefined || taskId === '' || planId === undefined || planId === '') return null
-  return { taskId, planId }
-}
-
-export function hasPartialMimicaiRequestControl(
-  input: Pick<ProtocolRequestControlInput, 'headers'>,
-): boolean {
-  const taskId = headerValue(input.headers, MIMICAI_TASK_ID_HEADER)
-  const planId = headerValue(input.headers, MIMICAI_PLAN_ID_HEADER)
-  return (taskId !== undefined && taskId !== '') !== (planId !== undefined && planId !== '')
-}
-
-export function stripMimicaiRequestControl<T extends Pick<ProtocolRequestControlInput, 'headers'>>(
-  input: T,
-): T {
-  return {
-    ...input,
-    headers: removeControlHeaders(input.headers),
+    ...stripMimicaiRequestControlHeaders(headers),
+    [MIMICAI_TASK_ID_HEADER]: normalized.taskId,
+    [MIMICAI_PLAN_ID_HEADER]: normalized.planId,
   }
 }
 

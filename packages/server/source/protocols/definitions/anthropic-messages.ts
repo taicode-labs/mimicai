@@ -1,9 +1,17 @@
 import type { Usage } from '@shared/types'
 import type { SseEvent } from '@shared/types'
 
+import type {
+  MimicaiRequestControlEvidence,
+  MimicaiRequestControlIssue,
+  MimicaiRequestControlMatch,
+} from '../shared'
 import {
+  applyMimicaiRequestControlHeaders,
   contentText,
+  encodeMimicaiRequestControlMarker,
   fallbackPrompt,
+  inspectMimicaiRequestControlHeaders,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -11,13 +19,16 @@ import {
   numberField,
   requestPath,
   requestSessionId,
+  resolveMimicaiRequestControl,
   responseModel,
+  scanMimicaiRequestControlText,
   sseEventRecord,
   ssePayloads,
   sseResponse,
   sseTextWeight,
   standardPathVariants,
   streamIsRequested,
+  stripMimicaiRequestControlHeaders,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
@@ -25,9 +36,12 @@ import {
   usageFromNumbers,
 } from '../shared'
 import type {
+  MimicaiRequestControl,
+  MimicaiRequestControlInspection,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolPathInput,
+  ProtocolRequestControlInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -89,6 +103,124 @@ function inspectRequest(input: ProtocolRequestInput) {
     lastUserText: lastUserText(input.body),
     sessionId: requestSessionId(input),
   }
+}
+
+function scanAnthropicContent(content: unknown, matches: MimicaiRequestControlMatch[], issues: MimicaiRequestControlIssue[]): void {
+  if (typeof content === 'string') {
+    const scanned = scanMimicaiRequestControlText(content)
+    matches.push(...scanned.matches)
+    issues.push(...scanned.issues)
+    return
+  }
+  if (!Array.isArray(content)) return
+  for (const block of content) {
+    if (!isRecord(block) || typeof block.text !== 'string') continue
+    const scanned = scanMimicaiRequestControlText(block.text)
+    matches.push(...scanned.matches)
+    issues.push(...scanned.issues)
+  }
+}
+
+function inspectAnthropicMessageControl(body: unknown): MimicaiRequestControlEvidence {
+  const matches: MimicaiRequestControlMatch[] = []
+  const issues: MimicaiRequestControlIssue[] = []
+  if (!isRecord(body)) return { matches, issues }
+  scanAnthropicContent(body.system, matches, issues)
+  if (Array.isArray(body.messages)) {
+    for (const message of body.messages) {
+      if (isRecord(message)) scanAnthropicContent(message.content, matches, issues)
+    }
+  }
+  return { matches, issues }
+}
+
+function stripAnthropicContent(content: unknown): { content: unknown; changed: boolean; hadControl: boolean } {
+  if (typeof content === 'string') {
+    const scanned = scanMimicaiRequestControlText(content)
+    return {
+      content: scanned.text,
+      changed: scanned.text !== content,
+      hadControl: scanned.matches.length > 0,
+    }
+  }
+  if (!Array.isArray(content)) return { content, changed: false, hadControl: false }
+  let changed = false
+  let hadControl = false
+  const blocks: unknown[] = []
+  for (const block of content) {
+    if (!isRecord(block) || typeof block.text !== 'string') {
+      blocks.push(block)
+      continue
+    }
+    const scanned = scanMimicaiRequestControlText(block.text)
+    if (scanned.text === block.text) {
+      blocks.push(block)
+      continue
+    }
+    changed = true
+    if (scanned.matches.length > 0) hadControl = true
+    if (
+      scanned.text === ''
+      && scanned.matches.length > 0
+      && block.type === 'text'
+      && Object.keys(block).every((key) => key === 'type' || key === 'text')
+    ) continue
+    blocks.push({ ...block, text: scanned.text })
+  }
+  return { content: changed ? blocks : content, changed, hadControl }
+}
+
+function stripAnthropicRequestControl<T extends ProtocolRequestControlInput>(input: T): T {
+  const body = structuredClone(input.body)
+  if (isRecord(body)) {
+    const system = stripAnthropicContent(body.system)
+    if (system.changed) body.system = system.content
+    if (Array.isArray(body.messages)) {
+      const messages: unknown[] = []
+      for (const message of body.messages) {
+        if (!isRecord(message)) {
+          messages.push(message)
+          continue
+        }
+        const content = stripAnthropicContent(message.content)
+        const emptyContent = content.content === ''
+          || (Array.isArray(content.content) && content.content.length === 0)
+        if (content.hadControl && emptyContent) continue
+        messages.push(content.changed ? { ...message, content: content.content } : message)
+      }
+      body.messages = messages
+    }
+  }
+  return {
+    ...input,
+    body,
+    headers: stripMimicaiRequestControlHeaders(input.headers),
+  } as T
+}
+
+function applyAnthropicRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+  const stripped = stripAnthropicRequestControl(input)
+  const body = structuredClone(stripped.body)
+  if (!isRecord(body) || !Array.isArray(body.messages)) {
+    throw new RangeError('Anthropic Messages 请求缺少 messages，无法注入 MimicAI 请求控制标记')
+  }
+  const marker = encodeMimicaiRequestControlMarker(control)
+  body.messages = [{ role: 'user', content: marker }, ...body.messages]
+
+  return {
+    ...stripped,
+    body,
+    headers: applyMimicaiRequestControlHeaders(stripped.headers, control),
+  } as T
+}
+
+function inspectAnthropicRequestControl(
+  input: ProtocolRequestControlInput,
+): MimicaiRequestControlInspection {
+  return resolveMimicaiRequestControl([
+    inspectMimicaiRequestControlHeaders(input.headers),
+    inspectAnthropicMessageControl(input.body),
+  ])
 }
 
 function usageFrom(source: unknown): Usage | null {
@@ -437,6 +569,12 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
       },
     }
   },
+
+  applyRequestControl: applyAnthropicRequestControl,
+
+  inspectRequestControl: inspectAnthropicRequestControl,
+
+  stripRequestControl: stripAnthropicRequestControl,
 
   buildEmptyTaskResponse(input) {
     const model = responseModel(input)

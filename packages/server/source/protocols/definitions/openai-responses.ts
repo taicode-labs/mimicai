@@ -1,9 +1,17 @@
 import type { Usage } from '@shared/types'
 import type { SseEvent } from '@shared/types'
 
+import type {
+  MimicaiRequestControlEvidence,
+  MimicaiRequestControlIssue,
+  MimicaiRequestControlMatch,
+} from '../shared'
 import {
+  applyMimicaiRequestControlHeaders,
   contentText,
+  encodeMimicaiRequestControlMarker,
   fallbackPrompt,
+  inspectMimicaiRequestControlHeaders,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -11,13 +19,16 @@ import {
   numberField,
   requestPath,
   requestSessionId,
+  resolveMimicaiRequestControl,
   responseModel,
+  scanMimicaiRequestControlText,
   sseEventRecord,
   ssePayloads,
   sseResponse,
   sseTextWeight,
   standardPathVariants,
   streamIsRequested,
+  stripMimicaiRequestControlHeaders,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
@@ -25,9 +36,12 @@ import {
   usageFromNumbers,
 } from '../shared'
 import type {
+  MimicaiRequestControl,
+  MimicaiRequestControlInspection,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolPathInput,
+  ProtocolRequestControlInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -80,6 +94,168 @@ function inspectRequest(input: ProtocolRequestInput) {
     lastUserText: text,
     sessionId: requestSessionId(input),
   }
+}
+
+function scanResponsesText(text: string, matches: MimicaiRequestControlMatch[], issues: MimicaiRequestControlIssue[]): void {
+  const scanned = scanMimicaiRequestControlText(text)
+  matches.push(...scanned.matches)
+  issues.push(...scanned.issues)
+}
+
+function scanResponsesContent(content: unknown, matches: MimicaiRequestControlMatch[], issues: MimicaiRequestControlIssue[]): void {
+  if (typeof content === 'string') {
+    scanResponsesText(content, matches, issues)
+    return
+  }
+  if (!Array.isArray(content)) return
+  for (const part of content) {
+    if (isRecord(part) && typeof part.text === 'string') {
+      scanResponsesText(part.text, matches, issues)
+    }
+  }
+}
+
+function inspectResponsesMessageControl(body: unknown): MimicaiRequestControlEvidence {
+  const matches: MimicaiRequestControlMatch[] = []
+  const issues: MimicaiRequestControlIssue[] = []
+  if (!isRecord(body)) return { matches, issues }
+  if (typeof body.instructions === 'string') {
+    scanResponsesText(body.instructions, matches, issues)
+  }
+  if (typeof body.input === 'string') {
+    scanResponsesText(body.input, matches, issues)
+  } else if (Array.isArray(body.input)) {
+    for (const item of body.input) {
+      if (typeof item === 'string') {
+        scanResponsesText(item, matches, issues)
+      } else if (isRecord(item)) {
+        scanResponsesContent(item.content, matches, issues)
+        if (typeof item.text === 'string') scanResponsesText(item.text, matches, issues)
+      }
+    }
+  }
+  return { matches, issues }
+}
+
+function stripResponsesContent(content: unknown): { content: unknown; changed: boolean; hadControl: boolean } {
+  if (typeof content === 'string') {
+    const scanned = scanMimicaiRequestControlText(content)
+    return {
+      content: scanned.text,
+      changed: scanned.text !== content,
+      hadControl: scanned.matches.length > 0,
+    }
+  }
+  if (!Array.isArray(content)) return { content, changed: false, hadControl: false }
+  let changed = false
+  let hadControl = false
+  const parts: unknown[] = []
+  for (const part of content) {
+    if (!isRecord(part) || typeof part.text !== 'string') {
+      parts.push(part)
+      continue
+    }
+    const scanned = scanMimicaiRequestControlText(part.text)
+    if (scanned.text === part.text) {
+      parts.push(part)
+      continue
+    }
+    changed = true
+    if (scanned.matches.length > 0) hadControl = true
+    if (
+      scanned.text === ''
+      && scanned.matches.length > 0
+      && part.type === 'input_text'
+      && Object.keys(part).every((key) => key === 'type' || key === 'text')
+    ) continue
+    parts.push({ ...part, text: scanned.text })
+  }
+  return { content: changed ? parts : content, changed, hadControl }
+}
+
+function stripResponsesRequestControl<T extends ProtocolRequestControlInput>(input: T): T {
+  const body = structuredClone(input.body)
+  if (isRecord(body)) {
+    if (typeof body.instructions === 'string') {
+      body.instructions = scanMimicaiRequestControlText(body.instructions).text
+    }
+    if (typeof body.input === 'string') {
+      body.input = scanMimicaiRequestControlText(body.input).text
+    } else if (Array.isArray(body.input)) {
+      const input: unknown[] = []
+      for (const item of body.input) {
+        if (typeof item === 'string') {
+          const scanned = scanMimicaiRequestControlText(item)
+          if (scanned.text === '' && scanned.matches.length > 0) continue
+          input.push(scanned.text)
+          continue
+        }
+        if (!isRecord(item)) {
+          input.push(item)
+          continue
+        }
+        const content = stripResponsesContent(item.content)
+        let next: Record<string, unknown> = content.changed ? { ...item, content: content.content } : item
+        let textHadControl = false
+        if (typeof next.text === 'string') {
+          const scanned = scanMimicaiRequestControlText(next.text)
+          textHadControl = scanned.matches.length > 0
+          if (scanned.text !== next.text) next = { ...next, text: scanned.text }
+        }
+        const contentEmpty = content.hadControl
+          && (
+            content.content === ''
+            || (Array.isArray(content.content) && content.content.length === 0)
+          )
+        if (contentEmpty || (textHadControl && next.text === '')) continue
+        input.push(next)
+      }
+      body.input = input
+    }
+  }
+  return {
+    ...input,
+    body,
+    headers: stripMimicaiRequestControlHeaders(input.headers),
+  } as T
+}
+
+function applyResponsesRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+  const stripped = stripResponsesRequestControl(input)
+  const body = structuredClone(stripped.body)
+  if (!isRecord(body)) {
+    throw new RangeError('OpenAI Responses 请求体无效，无法注入 MimicAI 请求控制标记')
+  }
+  const marker = encodeMimicaiRequestControlMarker(control)
+  const markerMessage = {
+    role: 'user',
+    content: [{ type: 'input_text', text: marker }],
+  }
+
+  if (typeof body.input === 'string') {
+    body.input = [markerMessage, { role: 'user', content: body.input }]
+  } else if (Array.isArray(body.input)) {
+    body.input = [markerMessage, ...body.input]
+  } else if (body.input === undefined) {
+    body.input = [markerMessage]
+  } else {
+    throw new RangeError('OpenAI Responses input 不是合法结构，无法注入 MimicAI 请求控制标记')
+  }
+
+  return {
+    ...stripped,
+    body,
+    headers: applyMimicaiRequestControlHeaders(stripped.headers, control),
+  } as T
+}
+
+function inspectResponsesRequestControl(
+  input: ProtocolRequestControlInput,
+): MimicaiRequestControlInspection {
+  return resolveMimicaiRequestControl([
+    inspectMimicaiRequestControlHeaders(input.headers),
+    inspectResponsesMessageControl(input.body),
+  ])
 }
 
 function usageFrom(source: unknown): Usage | null {
@@ -326,6 +502,12 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
       },
     }
   },
+
+  applyRequestControl: applyResponsesRequestControl,
+
+  inspectRequestControl: inspectResponsesRequestControl,
+
+  stripRequestControl: stripResponsesRequestControl,
 
   buildEmptyTaskResponse(input) {
     const model = responseModel(input)

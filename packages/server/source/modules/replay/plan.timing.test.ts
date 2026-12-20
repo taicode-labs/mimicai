@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { performance } from 'node:perf_hooks'
 
 import { scheduleEvents } from '@modules/replay/plan'
-import { applyMimicaiRequestControl, getProtocolAdapter } from '@root/protocols'
+import { getProtocolAdapter, requireProtocolAdapter } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { drainCompleteSseEvents, parseSseText } from '@shared/sse'
@@ -170,7 +170,7 @@ describe('configured replay timing stability', () => {
     })
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) throw new Error(prepared.message)
-    const controlled = applyMimicaiRequestControl({
+    const controlled = requireProtocolAdapter(protocol).applyRequestControl({
       path,
       body,
       headers,

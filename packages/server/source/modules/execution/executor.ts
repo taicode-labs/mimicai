@@ -13,10 +13,10 @@ import {
 } from '@modules/replay/instance'
 import { verifySimulationPlan } from '@modules/simulation'
 import {
-  applyMimicaiRequestControl,
   buildEmptyTaskRequest,
   getProtocolAdapter,
   inspectProtocolRequest,
+  requireProtocolAdapter,
 } from '@root/protocols'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest as semanticRequestDigest } from '@shared/request-identity'
@@ -277,7 +277,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     })
   }
 
-  const controlled = applyMimicaiRequestControl({
+  const controlled = requireProtocolAdapter(target.requestProtocol).applyRequestControl({
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,
@@ -732,7 +732,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     })
   }
 
-  const controlled = applyMimicaiRequestControl({
+  const controlled = requireProtocolAdapter(target.requestProtocol).applyRequestControl({
     path: payload.path,
     body: payload.body,
     headers: semanticHeaders,

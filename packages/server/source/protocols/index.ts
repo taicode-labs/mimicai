@@ -28,12 +28,6 @@ export {
   MIMICAI_TASK_ID_HEADER,
   SYNTHETIC_OUTPUT_TEXT,
 } from './shared'
-export {
-  applyMimicaiRequestControl,
-  extractMimicaiRequestControl,
-  hasPartialMimicaiRequestControl,
-  stripMimicaiRequestControl,
-} from './shared'
 export type {
   DefaultResponse,
   DefaultResponseInput,
@@ -42,6 +36,9 @@ export type {
   EmptyTaskRequestInput,
   EmptyTaskResponse,
   MimicaiRequestControl,
+  MimicaiRequestControlChannel,
+  MimicaiRequestControlInspection,
+  MimicaiRequestControlIssueReason,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolHeaderInput,

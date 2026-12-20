@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 
-import { applyMimicaiRequestControl } from '@root/protocols'
+import { requireProtocolAdapter } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -99,7 +99,7 @@ describe('dataset revision import and planned replay', () => {
     })
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) throw new Error(prepared.message)
-    const controlled = applyMimicaiRequestControl({
+    const controlled = requireProtocolAdapter(input.protocol).applyRequestControl({
       path: input.path,
       body: input.body,
       headers,

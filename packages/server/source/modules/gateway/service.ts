@@ -10,7 +10,6 @@ import {
 import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
 import {
-  applyMimicaiRequestControl,
   buildProtocolHeaders,
   buildTaskRequest,
   getProtocolAdapter,
@@ -547,7 +546,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
         message: `无法创建连接测试计划：${prepared.code}`,
       }
     }
-    const controlled = applyMimicaiRequestControl({
+    const controlled = adapter.applyRequestControl({
       path: payload.path,
       body: payload.body,
       headers: semanticHeaders,

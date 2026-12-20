@@ -1,9 +1,17 @@
 import type { Usage } from '@shared/types'
 import type { SseEvent } from '@shared/types'
 
+import type {
+  MimicaiRequestControlEvidence,
+  MimicaiRequestControlIssue,
+  MimicaiRequestControlMatch,
+} from '../shared'
 import {
+  applyMimicaiRequestControlHeaders,
   contentText,
+  encodeMimicaiRequestControlMarker,
   fallbackPrompt,
+  inspectMimicaiRequestControlHeaders,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
@@ -11,13 +19,16 @@ import {
   numberField,
   requestPath,
   requestSessionId,
+  resolveMimicaiRequestControl,
   responseModel,
+  scanMimicaiRequestControlText,
   sseEventRecord,
   ssePayloads,
   sseResponse,
   sseTextWeight,
   standardPathVariants,
   streamIsRequested,
+  stripMimicaiRequestControlHeaders,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
@@ -25,9 +36,12 @@ import {
   usageFromNumbers,
 } from '../shared'
 import type {
+  MimicaiRequestControl,
+  MimicaiRequestControlInspection,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolPathInput,
+  ProtocolRequestControlInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -71,6 +85,113 @@ function lastUserText(body: unknown): string {
     return contentText(message.content)
   }
   return ''
+}
+
+function inspectChatMessageControl(body: unknown): MimicaiRequestControlEvidence {
+  const matches: MimicaiRequestControlMatch[] = []
+  const issues: MimicaiRequestControlIssue[] = []
+  if (isRecord(body) && Array.isArray(body.messages)) {
+    for (const message of body.messages) {
+      if (!isRecord(message)) continue
+      const content = message.content
+      if (typeof content === 'string') {
+        const scanned = scanMimicaiRequestControlText(content)
+        matches.push(...scanned.matches)
+        issues.push(...scanned.issues)
+      } else if (Array.isArray(content)) {
+        for (const part of content) {
+          if (!isRecord(part) || typeof part.text !== 'string') continue
+          const scanned = scanMimicaiRequestControlText(part.text)
+          matches.push(...scanned.matches)
+          issues.push(...scanned.issues)
+        }
+      }
+    }
+  }
+  return { matches, issues }
+}
+
+function stripChatRequestControl<T extends ProtocolRequestControlInput>(input: T): T {
+  const body = structuredClone(input.body)
+  if (isRecord(body) && Array.isArray(body.messages)) {
+    const messages: unknown[] = []
+    for (const message of body.messages) {
+      if (!isRecord(message)) {
+        messages.push(message)
+        continue
+      }
+      const content = message.content
+      if (typeof content === 'string') {
+        const scanned = scanMimicaiRequestControlText(content)
+        if (scanned.text === content) {
+          messages.push(message)
+        } else if (scanned.text === '' && scanned.matches.length > 0) {
+          continue
+        } else {
+          messages.push({ ...message, content: scanned.text })
+        }
+        continue
+      }
+      if (!Array.isArray(content)) {
+        messages.push(message)
+        continue
+      }
+      let changed = false
+      const parts: unknown[] = []
+      for (const part of content) {
+        if (!isRecord(part) || typeof part.text !== 'string') {
+          parts.push(part)
+          continue
+        }
+        const scanned = scanMimicaiRequestControlText(part.text)
+        if (scanned.text === part.text) {
+          parts.push(part)
+          continue
+        }
+        changed = true
+        if (
+          scanned.text === ''
+          && scanned.matches.length > 0
+          && part.type === 'text'
+          && Object.keys(part).every((key) => key === 'type' || key === 'text')
+        ) continue
+        parts.push({ ...part, text: scanned.text })
+      }
+      if (!changed) messages.push(message)
+      else if (parts.length > 0) messages.push({ ...message, content: parts })
+    }
+    body.messages = messages
+  }
+  return {
+    ...input,
+    body,
+    headers: stripMimicaiRequestControlHeaders(input.headers),
+  } as T
+}
+
+function applyChatRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+  const stripped = stripChatRequestControl(input)
+  const body = structuredClone(stripped.body)
+  if (!isRecord(body) || !Array.isArray(body.messages)) {
+    throw new RangeError('OpenAI Chat Completions 请求缺少 messages，无法注入 MimicAI 请求控制标记')
+  }
+  const marker = encodeMimicaiRequestControlMarker(control)
+  body.messages = [{ role: 'user', content: marker }, ...body.messages]
+
+  return {
+    ...stripped,
+    body,
+    headers: applyMimicaiRequestControlHeaders(stripped.headers, control),
+  } as T
+}
+
+function inspectChatRequestControl(
+  input: ProtocolRequestControlInput,
+): MimicaiRequestControlInspection {
+  return resolveMimicaiRequestControl([
+    inspectMimicaiRequestControlHeaders(input.headers),
+    inspectChatMessageControl(input.body),
+  ])
 }
 
 function inspectRequest(input: ProtocolRequestInput) {
@@ -426,6 +547,12 @@ export const openaiChatCompletionsAdapter: ProtocolAdapter = {
       },
     }
   },
+
+  applyRequestControl: applyChatRequestControl,
+
+  inspectRequestControl: inspectChatRequestControl,
+
+  stripRequestControl: stripChatRequestControl,
 
   buildEmptyTaskResponse(input) {
     const model = responseModel(input)

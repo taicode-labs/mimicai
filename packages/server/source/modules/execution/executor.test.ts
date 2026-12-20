@@ -15,8 +15,10 @@ import {
   verifySimulationPlan,
 } from '@modules/simulation'
 import {
+  inferProtocolFromPath,
   MIMICAI_PLAN_ID_HEADER,
   MIMICAI_TASK_ID_HEADER,
+  requireProtocolAdapter,
 } from '@root/protocols'
 import { formatSseEvents } from '@shared/sse'
 import { Agent } from 'undici'
@@ -213,6 +215,20 @@ function expectMimicaiControlHeaders(headers: Record<string, string | string[] |
   ).toEqual([MIMICAI_PLAN_ID_HEADER, MIMICAI_TASK_ID_HEADER].sort())
 }
 
+function expectMimicaiMessageControl(path: string, body: Record<string, unknown>, expected: ExpectedMimicaiControl): void {
+  const protocol = inferProtocolFromPath(path)
+  if (protocol === null) throw new Error(`Unsupported test protocol path: ${path}`)
+  expect(requireProtocolAdapter(protocol.id).inspectRequestControl({
+    path,
+    body,
+    headers: {},
+  })).toEqual({
+    state: 'resolved',
+    control: expected,
+    channels: ['message'],
+  })
+}
+
 async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInput) {
   const server = createServer((request, response) => {
     request.resume()
@@ -339,6 +355,10 @@ describe('formal request execution against immutable plans', () => {
         taskId: 'task-execution',
         planId: result.plan!.id,
       })
+      expectMimicaiMessageControl('/v1/chat/completions', receivedBodies[0]!, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
+      })
       expect(xMimicaiHeaderNames(receivedHeaders[0] ?? {})).toEqual([])
       expect(receivedBodies[0]).not.toHaveProperty('metadata')
       expect(plans.prepared).toHaveLength(1)
@@ -458,6 +478,10 @@ describe('formal request execution against immutable plans', () => {
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
       expectMimicaiControlHeaders(receivedHeaders[0] ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
+      })
+      expectMimicaiMessageControl('/v1/responses', receivedBodies[0]!, {
         taskId: 'task-execution',
         planId: result.plan!.id,
       })
@@ -844,6 +868,10 @@ describe('executeProbeRequest response validation', () => {
         taskId: 'task-execution',
         planId: result.plan!.id,
       })
+      expectMimicaiMessageControl(received[0]!.url, received[0]!.body, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
+      })
       expect(xMimicaiHeaderNames(received[0]?.headers ?? {})).toEqual([])
       expect(received[0]?.body).not.toHaveProperty('metadata')
     } finally {
@@ -904,6 +932,10 @@ describe('executeProbeRequest response validation', () => {
         authorization: undefined,
       })
       expectMimicaiControlHeaders(received[0]?.headers ?? {}, {
+        taskId: 'task-execution',
+        planId: result.plan!.id,
+      })
+      expectMimicaiMessageControl(received[0]!.url, received[0]!.body, {
         taskId: 'task-execution',
         planId: result.plan!.id,
       })

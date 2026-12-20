@@ -138,13 +138,30 @@ export interface ProtocolHeaderInput {
 export type ProtocolRequestHeaders = Record<string, string | string[] | undefined>
 
 /**
- * MimicAI 模拟请求的唯一关联信息。任务与计划都保存于服务端，请求头只负责定位；
+ * MimicAI 模拟请求的唯一关联信息。任务与计划都保存于服务端，控制信息只负责定位；
  * 数据集、响应来源、时延、抖动和生成速度不接受请求端覆盖。
  */
 export interface MimicaiRequestControl {
   readonly taskId: string
   readonly planId: string
 }
+
+export type MimicaiRequestControlChannel = 'header' | 'message'
+
+export type MimicaiRequestControlIssueReason = 'partial' | 'conflict' | 'malformed'
+
+export type MimicaiRequestControlInspection =
+  | { readonly state: 'none' }
+  | {
+      readonly state: 'resolved'
+      readonly control: MimicaiRequestControl
+      readonly channels: readonly MimicaiRequestControlChannel[]
+    }
+  | {
+      readonly state: 'invalid'
+      readonly reason: MimicaiRequestControlIssueReason
+      readonly message: string
+    }
 
 export interface ProtocolRequestControlInput {
   readonly path: string
@@ -168,6 +185,12 @@ export interface ProtocolAdapter {
   sseEventWeight(event: SseEvent): number
   buildTaskRequest(input: TaskRequestInput): TaskRequest
   buildEmptyTaskRequest(input: EmptyTaskRequestInput): EmptyTaskRequest
+  applyRequestControl<T extends ProtocolRequestControlInput>(
+    input: T,
+    control: MimicaiRequestControl,
+  ): T
+  inspectRequestControl(input: ProtocolRequestControlInput): MimicaiRequestControlInspection
+  stripRequestControl<T extends ProtocolRequestControlInput>(input: T): T
   buildEmptyTaskResponse(input: EmptyTaskInput): EmptyTaskResponse
   buildDefaultResponse(input: DefaultResponseInput): DefaultResponse
   buildRequestHeaders(input: ProtocolHeaderInput): Record<string, string>

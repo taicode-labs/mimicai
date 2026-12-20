@@ -2,10 +2,9 @@ import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import {
-  extractMimicaiRequestControl,
   inferProtocolFromPath,
   inspectProtocolRequest,
-  stripMimicaiRequestControl,
+  requireProtocolAdapter,
 } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -208,15 +207,19 @@ function startTargetServer(upstreamUrl: string): Promise<{
     const protocol = inferProtocolFromPath(path)
     const requestControl = protocol === null
       ? null
-      : extractMimicaiRequestControl({ headers: request.headers })
-    const semanticRequest = protocol === null
-      ? null
-      : stripMimicaiRequestControl({
+      : requireProtocolAdapter(protocol.id).inspectRequestControl({
           path,
           body,
           headers: request.headers,
         })
-    const emptyTask = requestControl !== null
+    const semanticRequest = protocol === null
+      ? null
+      : requireProtocolAdapter(protocol.id).stripRequestControl({
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = requestControl?.state === 'resolved'
       && protocol !== null
       && semanticRequest !== null
       && inspectProtocolRequest(protocol.id, semanticRequest).lastUserText === 'ping'

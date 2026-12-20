@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net'
 
 import { verifySimulationPlan } from '@modules/simulation'
-import { applyMimicaiRequestControl } from '@root/protocols'
+import { inferProtocolFromPath, requireProtocolAdapter } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -142,7 +142,9 @@ describe('planned replay data plane', () => {
   async function sendPlanned(planId: string, input: SendPlannedInput = {}) {
     const path = input.path ?? REQUEST_PATH
     const body = input.body ?? REQUEST_BODY
-    const controlled = applyMimicaiRequestControl({
+    const protocol = inferProtocolFromPath(path)
+    if (protocol === null) throw new Error(`unsupported test protocol path: ${path}`)
+    const controlled = requireProtocolAdapter(protocol.id).applyRequestControl({
       path,
       body,
       headers: input.headers ?? {

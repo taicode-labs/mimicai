@@ -11,12 +11,9 @@ import type {
 } from '@modules/simulation'
 import { createSimulationPlanRegistry } from '@modules/simulation'
 import {
-  extractMimicaiRequestControl,
   getProtocolAdapter,
-  hasPartialMimicaiRequestControl,
   inferProtocolFromPath,
   requireProtocolAdapter,
-  stripMimicaiRequestControl,
   validateProtocolResponse,
 } from '@root/protocols'
 import { digestJson } from '@shared/canonical-json'
@@ -261,7 +258,7 @@ export function createReplayService(datasets: DatasetRevisionService) {
       }
     }
 
-    const request = stripMimicaiRequestControl({
+    const request = adapter.stripRequestControl({
       path: input.path,
       body: input.body,
       headers: input.headers,
@@ -391,7 +388,7 @@ export function createReplayService(datasets: DatasetRevisionService) {
 
   function responseForClaimedPlan(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>, observedProtocol: string, model: string | null, streaming: boolean): ReplaySuccess {
     const adapter = requireProtocolAdapter(observedProtocol)
-    const request = stripMimicaiRequestControl({
+    const request = adapter.stripRequestControl({
       path: input.path,
       body: input.body,
       headers: input.headers,
@@ -483,20 +480,21 @@ export function createReplayService(datasets: DatasetRevisionService) {
       body: input.body,
       headers: input.headers,
     }
-    const control = extractMimicaiRequestControl(rawRequest)
-    if (control === null) {
-      if (hasPartialMimicaiRequestControl(rawRequest)) {
-        return failure({
-          requestId: randomUUID(),
-          path: input.path,
-          protocol: protocol.id,
-          status: 400,
-          code: 'INVALID_REQUEST_CONTROL',
-          message: '受控请求必须同时携带 mimicai-task-id 与 mimicai-plan-id 请求头',
-          model: adapter.inspectRequest(rawRequest).model,
-          streaming: adapter.inspectRequest(rawRequest).streaming,
-        })
-      }
+    const controlInspection = adapter.inspectRequestControl(rawRequest)
+    if (controlInspection.state === 'invalid') {
+      const observation = adapter.inspectRequest(rawRequest)
+      return failure({
+        requestId: randomUUID(),
+        path: input.path,
+        protocol: protocol.id,
+        status: 400,
+        code: 'INVALID_REQUEST_CONTROL',
+        message: controlInspection.message,
+        model: observation.model,
+        streaming: observation.streaming,
+      })
+    }
+    if (controlInspection.state === 'none') {
       const planId = randomUUID()
       const prepared = await prepare({
         planId,
@@ -545,6 +543,7 @@ export function createReplayService(datasets: DatasetRevisionService) {
         observation.streaming,
       )
     }
+    const control = controlInspection.control
 
     const observation = adapter.inspectRequest(rawRequest)
     if (!observation.streaming) {

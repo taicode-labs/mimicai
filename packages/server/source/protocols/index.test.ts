@@ -1,17 +1,20 @@
 import {
-  applyMimicaiRequestControl,
   buildDefaultResponse,
   buildEmptyTaskRequest,
   buildProtocolHeaders,
   buildTaskRequest,
-  extractMimicaiRequestControl,
   getBuiltinProtocol,
   getProtocolAdapter,
   inferProtocolFromPath,
   listBuiltinProtocols,
-  stripMimicaiRequestControl,
 } from '@root/protocols'
 import { describe, expect, it } from 'vitest'
+
+function messageListFor(protocolId: string, body: Record<string, unknown>): unknown {
+  if (protocolId === 'openai-responses') return body.input
+  if (protocolId === 'google-gemini') return body.contents
+  return body.messages
+}
 
 describe('protocol registry', () => {
   it('maps built-in request paths to their protocol ids', () => {
@@ -147,40 +150,62 @@ describe('protocol registry', () => {
     expect(buildProtocolHeaders('google-gemini', base)).toEqual({ 'x-goog-api-key': 'secret' })
   })
 
-  it('carries task and plan identity only in request headers without changing protocol bodies', () => {
+  it('carries task and plan identity through headers and a leading user message on every protocol', () => {
     const taskId = 'task-12345678-1234-1234-1234-123456789abc'
     const planId = 'plan-12345678-1234-1234-1234-123456789abc'
     const originalBodies: Record<string, Record<string, unknown>> = {
       'openai-chat-completions': {
         model: 'demo',
         metadata: { trace_id: 'keep-chat' },
+        messages: [
+          { role: 'user', content: 'first user message' },
+          { role: 'assistant', content: 'assistant reply' },
+          { role: 'user', content: [{ type: 'text', text: 'current user message' }] },
+        ],
       },
       'openai-responses': {
         model: 'demo',
         metadata: { trace_id: 'keep-responses' },
+        input: [
+          { role: 'user', content: 'first user message' },
+          { role: 'assistant', content: [{ type: 'output_text', text: 'assistant reply' }] },
+          { role: 'user', content: [{ type: 'input_text', text: 'current user message' }] },
+        ],
       },
       'anthropic-messages': {
         model: 'demo',
         metadata: { user_id: 'original-user', trace_id: 'keep-anthropic' },
+        messages: [
+          { role: 'user', content: 'first user message' },
+          { role: 'assistant', content: [{ type: 'text', text: 'assistant reply' }] },
+          { role: 'user', content: [{ type: 'text', text: 'current user message' }] },
+        ],
       },
       'google-gemini': {
-        contents: [{ role: 'user', parts: [{ text: 'ping' }] }],
+        contents: [
+          { role: 'user', parts: [{ text: 'first user message' }] },
+          { role: 'model', parts: [{ text: 'assistant reply' }] },
+          { role: 'user', parts: [{ text: 'current user message' }] },
+        ],
         labels: { team: 'platform' },
       },
     }
 
     for (const protocol of listBuiltinProtocols()) {
+      const adapter = getProtocolAdapter(protocol.id)
       const originalBody = originalBodies[protocol.id]
       expect(originalBody).toBeDefined()
-      if (originalBody === undefined) continue
+      expect(adapter).not.toBeNull()
+      if (originalBody === undefined || adapter === null) continue
       const request = {
         path: protocol.endpointPathTemplate,
         body: originalBody,
         headers: buildProtocolHeaders(protocol.id, { apiKey: 'secret', streaming: true }),
       }
-      const controlled = applyMimicaiRequestControl(request, { taskId, planId })
+      const control = { taskId, planId }
+      const controlled = adapter.applyRequestControl(request, control)
 
-      expect(controlled.body).toBe(request.body)
+      expect(controlled.body).not.toEqual(request.body)
       expect(controlled.headers).toEqual({
         ...request.headers,
         'mimicai-task-id': taskId,
@@ -190,15 +215,79 @@ describe('protocol registry', () => {
         'mimicai-task-id',
         'mimicai-plan-id',
       ])
-      expect(extractMimicaiRequestControl(controlled)).toEqual({ taskId, planId })
-      expect(stripMimicaiRequestControl(controlled)).toEqual(request)
-      expect(extractMimicaiRequestControl(request)).toBeNull()
+      expect(JSON.stringify(controlled.body).match(/\[\[mimicai-control:v1:/g)).toHaveLength(1)
+      const controlledBody = controlled.body as Record<string, unknown>
+      const messageList = messageListFor(protocol.id, controlledBody)
+      const originalMessageList = messageListFor(protocol.id, originalBody)
+      expect(Array.isArray(messageList)).toBe(true)
+      if (Array.isArray(messageList) && Array.isArray(originalMessageList)) {
+        expect(messageList).toHaveLength(originalMessageList.length + 1)
+        expect(JSON.stringify(messageList[0])).toContain('[[mimicai-control:v1:')
+        expect(messageList.slice(1)).toEqual(originalMessageList)
+      }
+      expect(adapter.inspectRequestControl(controlled)).toEqual({
+        state: 'resolved',
+        control,
+        channels: ['header', 'message'],
+      })
+      expect(adapter.stripRequestControl(controlled)).toEqual(request)
+      expect(adapter.inspectRequestControl(request)).toEqual({ state: 'none' })
+
+      const messageOnly = { ...controlled, headers: request.headers }
+      expect(adapter.inspectRequestControl(messageOnly)).toEqual({
+        state: 'resolved',
+        control,
+        channels: ['message'],
+      })
+
+      const headerOnly = {
+        ...adapter.stripRequestControl(controlled),
+        headers: controlled.headers,
+      }
+      expect(adapter.inspectRequestControl(headerOnly)).toEqual({
+        state: 'resolved',
+        control,
+        channels: ['header'],
+      })
     }
+  })
+
+  it('wraps an OpenAI Responses string input with one leading control message and strips it cleanly', () => {
+    const adapter = getProtocolAdapter('openai-responses')
+    expect(adapter).not.toBeNull()
+    if (adapter === null) return
+    const originalBody = {
+      model: 'demo',
+      stream: true,
+      input: 'keep this user prompt',
+    }
+    const controlled = adapter.applyRequestControl({
+      path: '/v1/responses',
+      body: originalBody,
+      headers: {},
+    }, {
+      taskId: 'task-message',
+      planId: 'plan-message',
+    })
+
+    const controlledInput = (controlled.body as { input?: unknown }).input
+    expect(Array.isArray(controlledInput)).toBe(true)
+    if (!Array.isArray(controlledInput)) return
+    expect(controlledInput).toHaveLength(2)
+    expect(JSON.stringify(controlledInput[0])).toContain('[[mimicai-control:v1:')
+
+    const stripped = adapter.stripRequestControl(controlled)
+    expect(adapter.inspectRequest({ path: stripped.path, body: stripped.body }).text)
+      .toBe('keep this user prompt')
+    expect(JSON.stringify(stripped.body)).not.toContain('mimicai-control')
   })
 
   it('recognizes control header names case-insensitively', () => {
     const taskId = 'task-12345678-1234-1234-1234-123456789abc'
     const planId = 'plan-12345678-1234-1234-1234-123456789abc'
+    const adapter = getProtocolAdapter('openai-chat-completions')
+    expect(adapter).not.toBeNull()
+    if (adapter === null) return
     const request = {
       path: '/v1/chat/completions',
       body: { model: 'demo', messages: [{ role: 'user', content: 'ping' }] },
@@ -208,14 +297,46 @@ describe('protocol registry', () => {
       },
     }
 
-    expect(extractMimicaiRequestControl(request)).toEqual({ taskId, planId })
+    expect(adapter.inspectRequestControl(request)).toEqual({
+      state: 'resolved',
+      control: { taskId, planId },
+      channels: ['header'],
+    })
 
-    const controlled = applyMimicaiRequestControl(request, { taskId, planId })
+    const controlled = adapter.applyRequestControl(request, { taskId, planId })
     expect(controlled.headers).toEqual({
       'mimicai-task-id': taskId,
       'mimicai-plan-id': planId,
     })
-    expect(stripMimicaiRequestControl(controlled).headers).toEqual({})
+    expect(adapter.stripRequestControl(controlled).headers).toEqual({})
+  })
+
+  it('rejects conflicting controls when a gateway preserves only conflicting body and header values', () => {
+    const adapter = getProtocolAdapter('openai-chat-completions')
+    expect(adapter).not.toBeNull()
+    if (adapter === null) return
+    const request = {
+      path: '/v1/chat/completions',
+      body: { model: 'demo', messages: [{ role: 'user', content: 'ping' }] },
+      headers: { 'content-type': 'application/json' },
+    }
+    const controlled = adapter.applyRequestControl(request, {
+      taskId: 'task-body',
+      planId: 'plan-body',
+    })
+    const conflicted = {
+      ...controlled,
+      headers: {
+        ...request.headers,
+        'mimicai-task-id': 'task-header',
+        'mimicai-plan-id': 'plan-header',
+      },
+    }
+
+    expect(adapter.inspectRequestControl(conflicted)).toMatchObject({
+      state: 'invalid',
+      reason: 'conflict',
+    })
   })
 
   it('builds a legal default response and usage for every built-in protocol', () => {

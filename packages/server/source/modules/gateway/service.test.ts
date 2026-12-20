@@ -256,7 +256,7 @@ describe('encrypted gateway management', () => {
     })
   })
 
-  it('rejects a gateway response when MimicAI request control headers are dropped', async () => {
+  it('accepts a gateway response when control headers are dropped but the user message marker survives', async () => {
     const proxy = createServer(async (request, response) => {
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(Buffer.from(chunk))
@@ -267,6 +267,62 @@ describe('encrypted gateway management', () => {
           ...(typeof request.headers.accept === 'string' ? { accept: request.headers.accept } : {}),
         },
         body: Buffer.concat(chunks),
+      })
+      response.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') ?? 'application/json',
+      })
+      response.end(await upstream.text())
+    })
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = proxy.address() as AddressInfo
+      const result = await testApp.app.inject({
+        method: 'POST',
+        url: '/gateway/test',
+        payload: {
+          mimicaiBaseUrl: baseUrl,
+          model: 'mimicai-demo',
+          protocol: 'openai-chat-completions',
+          baseUrl: `http://127.0.0.1:${address.port}`,
+          apiKey: 'sk-local-gateway',
+        },
+      })
+      expect(result.statusCode).toBe(200)
+      expect(result.json<{
+        data: {
+          succeeded: boolean
+          mimicai: { succeeded: boolean; statusCode: number }
+          gateway: { succeeded: boolean; mimicaiDetected: boolean; statusCode: number }
+        }
+      }>().data).toMatchObject({
+        succeeded: true,
+        mimicai: { succeeded: true, statusCode: 200 },
+        gateway: { succeeded: true, mimicaiDetected: true, statusCode: 200 },
+      })
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        proxy.close((error) => {
+          if (error === undefined) resolve()
+          else reject(error)
+        })
+      })
+    }
+  })
+
+  it('rejects a gateway response when both headers and user message control markers are lost', async () => {
+    const proxy = createServer(async (request, response) => {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(Buffer.from(chunk))
+      const body = Buffer.concat(chunks)
+        .toString('utf8')
+        .replace(/\[\[mimicai-control:v1:[A-Za-z0-9_-]+\]\]/g, '')
+      const upstream = await fetch(`${baseUrl}${request.url ?? '/'}`, {
+        method: request.method ?? 'POST',
+        headers: {
+          'content-type': request.headers['content-type'] ?? 'application/json',
+          ...(typeof request.headers.accept === 'string' ? { accept: request.headers.accept } : {}),
+        },
+        body,
       })
       response.writeHead(upstream.status, {
         'content-type': upstream.headers.get('content-type') ?? 'application/json',

@@ -1,6 +1,13 @@
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { createReplayService } from '@modules/replay/service'
-import { applyMimicaiRequestControl } from '@root/protocols'
+import type {
+  MimicaiRequestControl,
+  ProtocolRequestControlInput,
+} from '@root/protocols'
+import {
+  inferProtocolFromPath,
+  requireProtocolAdapter,
+} from '@root/protocols'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {
@@ -21,6 +28,12 @@ function replayService() {
     },
   } as unknown as DatasetRevisionService
   return createReplayService(datasets)
+}
+
+function applyControl(input: ProtocolRequestControlInput, control: MimicaiRequestControl): ProtocolRequestControlInput {
+  const protocol = inferProtocolFromPath(input.path)
+  if (protocol === null) throw new Error(`unsupported test protocol path: ${input.path}`)
+  return requireProtocolAdapter(protocol.id).applyRequestControl(input, control)
 }
 
 function prepareSyntheticPlan(service: ReturnType<typeof replayService>, planId: string, taskId = 'task-owner') {
@@ -196,7 +209,7 @@ describe('protocol default responses', () => {
 
   it('rejects a forged plan reference instead of falling back to a protocol default response', async () => {
     const service = replayService()
-    const request = applyMimicaiRequestControl({
+    const request = applyControl({
       path: '/v1/chat/completions',
       body: BODY,
       headers: HEADERS,
@@ -208,13 +221,127 @@ describe('protocol default responses', () => {
       method: 'POST',
       path: request.path,
       body: request.body,
-      headers: request.headers,
+      headers: HEADERS,
     })
 
     expect(result).toMatchObject({
       succeeded: false,
       status: 404,
       code: 'PLAN_NOT_FOUND',
+    })
+  })
+
+  it('claims a prepared plan from the user message when a gateway drops control headers', async () => {
+    const service = replayService()
+    const planId = 'plan-message-channel'
+    expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
+
+    const controlled = applyControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    const result = await service.begin({
+      method: 'POST',
+      path: controlled.path,
+      body: controlled.body,
+      headers: HEADERS,
+    })
+
+    expect(result).toMatchObject({
+      succeeded: true,
+      protocol: 'openai-chat-completions',
+      simulationPlanId: planId,
+    })
+    expect(service.planStatus(planId)).toMatchObject({
+      state: 'claimed',
+      failureCode: null,
+    })
+  })
+
+  it('claims a prepared plan from headers when a gateway strips the message marker', async () => {
+    const service = replayService()
+    const planId = 'plan-header-channel'
+    expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
+    const adapter = requireProtocolAdapter('openai-chat-completions')
+    const controlled = applyControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    const stripped = adapter.stripRequestControl(controlled)
+
+    const result = await service.begin({
+      method: 'POST',
+      path: '/v1/chat/completions',
+      body: stripped.body,
+      headers: controlled.headers,
+    })
+
+    expect(result).toMatchObject({
+      succeeded: true,
+      simulationPlanId: planId,
+    })
+    expect(service.planStatus(planId)?.state).toBe('claimed')
+  })
+
+  it('rejects conflicting header and message controls before claiming the plan', async () => {
+    const service = replayService()
+    const planId = 'plan-conflicting-channels'
+    expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
+    const controlled = applyControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+
+    const result = await service.begin({
+      method: 'POST',
+      path: controlled.path,
+      body: controlled.body,
+      headers: {
+        ...HEADERS,
+        'mimicai-task-id': 'task-other',
+        'mimicai-plan-id': planId,
+      },
+    })
+
+    expect(result).toMatchObject({
+      succeeded: false,
+      status: 400,
+      code: 'INVALID_REQUEST_CONTROL',
+    })
+    expect(service.planStatus(planId)?.state).toBe('prepared')
+  })
+
+  it('rejects malformed message controls instead of treating the request as unplanned', async () => {
+    const service = replayService()
+    const result = await service.begin({
+      method: 'POST',
+      path: '/v1/chat/completions',
+      body: {
+        ...BODY,
+        messages: [{
+          role: 'user',
+          content: '[[mimicai-control:v1:not-valid]] default gateway health check',
+        }],
+      },
+      headers: HEADERS,
+    })
+
+    expect(result).toMatchObject({
+      succeeded: false,
+      status: 400,
+      code: 'INVALID_REQUEST_CONTROL',
     })
   })
 
@@ -260,7 +387,7 @@ describe('protocol default responses', () => {
     })
     expect(prepared.succeeded).toBe(true)
 
-    const mismatched = applyMimicaiRequestControl({
+    const mismatched = applyControl({
       path: '/v1/chat/completions',
       body: BODY,
       headers: HEADERS,
@@ -281,7 +408,7 @@ describe('protocol default responses', () => {
     })
     expect(service.planStatus(planId)?.state).toBe('prepared')
 
-    const matched = applyMimicaiRequestControl({
+    const matched = applyControl({
       path: '/v1/chat/completions',
       body: BODY,
       headers: HEADERS,
@@ -302,12 +429,12 @@ describe('protocol default responses', () => {
     })
   })
 
-  it('generates a legal response for a different protocol observed from the gateway', async () => {
+  it('claims a converted protocol request from the user message when the gateway drops headers', async () => {
     const service = replayService()
     const planId = 'plan-protocol-bound'
     expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
 
-    const converted = applyMimicaiRequestControl({
+    const converted = applyControl({
       path: '/v1/responses',
       body: {
         model: 'gateway-mapped-model',
@@ -323,7 +450,7 @@ describe('protocol default responses', () => {
       method: 'POST',
       path: converted.path,
       body: converted.body,
-      headers: converted.headers,
+      headers: HEADERS,
     })
     expect(result).toMatchObject({
       succeeded: true,
@@ -340,7 +467,7 @@ describe('protocol default responses', () => {
     const planId = 'plan-stream-only'
     expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
 
-    const nonStreaming = applyMimicaiRequestControl({
+    const nonStreaming = applyControl({
       path: '/v1/chat/completions',
       body: {
         ...BODY,
@@ -367,7 +494,7 @@ describe('protocol default responses', () => {
     })
     expect(service.planStatus(planId)?.state).toBe('prepared')
 
-    const streaming = applyMimicaiRequestControl({
+    const streaming = applyControl({
       path: '/v1/chat/completions',
       body: BODY,
       headers: HEADERS,

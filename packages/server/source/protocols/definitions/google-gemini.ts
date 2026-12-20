@@ -1,20 +1,31 @@
 import type { Usage } from '@shared/types'
 import type { SseEvent } from '@shared/types'
 
+import type {
+  MimicaiRequestControlEvidence,
+  MimicaiRequestControlIssue,
+  MimicaiRequestControlMatch,
+} from '../shared'
 import {
+  applyMimicaiRequestControlHeaders,
+  encodeMimicaiRequestControlMarker,
   fallbackPrompt,
+  inspectMimicaiRequestControlHeaders,
   isRecord,
   jsonResponse,
   mergeParsedUsage,
   numberField,
   requestPath,
   requestSessionId,
+  resolveMimicaiRequestControl,
   responseModel,
+  scanMimicaiRequestControlText,
   sseEventRecord,
   sseLengthWeight,
   ssePayloads,
   sseResponse,
   standardPathVariants,
+  stripMimicaiRequestControlHeaders,
   SYNTHETIC_OUTPUT_SEGMENTS,
   SYNTHETIC_OUTPUT_TEXT,
   syntheticUsage,
@@ -24,9 +35,12 @@ import {
 } from '../shared'
 import type {
   EmptyTaskInput,
+  MimicaiRequestControl,
+  MimicaiRequestControlInspection,
   ProtocolAdapter,
   ProtocolDescriptor,
   ProtocolPathInput,
+  ProtocolRequestControlInput,
   ProtocolRequestInput,
   ProtocolResponseInput,
   ProtocolSseResponseInput,
@@ -102,6 +116,115 @@ function inspectRequest(input: ProtocolRequestInput) {
     lastUserText: lastUserText(input.body),
     sessionId: requestSessionId(input),
   }
+}
+
+function scanGeminiParts(parts: unknown, matches: MimicaiRequestControlMatch[], issues: MimicaiRequestControlIssue[]): void {
+  if (!Array.isArray(parts)) return
+  for (const part of parts) {
+    if (!isRecord(part) || typeof part.text !== 'string') continue
+    const scanned = scanMimicaiRequestControlText(part.text)
+    matches.push(...scanned.matches)
+    issues.push(...scanned.issues)
+  }
+}
+
+function inspectGeminiMessageControl(body: unknown): MimicaiRequestControlEvidence {
+  const matches: MimicaiRequestControlMatch[] = []
+  const issues: MimicaiRequestControlIssue[] = []
+  if (!isRecord(body)) return { matches, issues }
+  if (isRecord(body.systemInstruction)) {
+    scanGeminiParts(body.systemInstruction.parts, matches, issues)
+  }
+  if (Array.isArray(body.contents)) {
+    for (const content of body.contents) {
+      if (isRecord(content)) scanGeminiParts(content.parts, matches, issues)
+    }
+  }
+  return { matches, issues }
+}
+
+function stripGeminiParts(parts: unknown): { parts: unknown; changed: boolean; hadControl: boolean } {
+  if (!Array.isArray(parts)) return { parts, changed: false, hadControl: false }
+  let changed = false
+  let hadControl = false
+  const nextParts: unknown[] = []
+  for (const part of parts) {
+    if (!isRecord(part) || typeof part.text !== 'string') {
+      nextParts.push(part)
+      continue
+    }
+    const scanned = scanMimicaiRequestControlText(part.text)
+    if (scanned.text === part.text) {
+      nextParts.push(part)
+      continue
+    }
+    changed = true
+    if (scanned.matches.length > 0) hadControl = true
+    if (
+      scanned.text === ''
+      && scanned.matches.length > 0
+      && Object.keys(part).every((key) => key === 'text')
+    ) continue
+    nextParts.push({ ...part, text: scanned.text })
+  }
+  return { parts: changed ? nextParts : parts, changed, hadControl }
+}
+
+function stripGeminiRequestControl<T extends ProtocolRequestControlInput>(input: T): T {
+  const body = structuredClone(input.body)
+  if (isRecord(body)) {
+    if (isRecord(body.systemInstruction)) {
+      const parts = stripGeminiParts(body.systemInstruction.parts)
+      if (parts.changed) body.systemInstruction.parts = parts.parts
+    }
+    if (Array.isArray(body.contents)) {
+      const contents: unknown[] = []
+      for (const content of body.contents) {
+        if (!isRecord(content)) {
+          contents.push(content)
+          continue
+        }
+        const parts = stripGeminiParts(content.parts)
+        if (
+          parts.hadControl
+          && Array.isArray(parts.parts)
+          && parts.parts.length === 0
+        ) continue
+        contents.push(parts.changed ? { ...content, parts: parts.parts } : content)
+      }
+      body.contents = contents
+    }
+  }
+  return {
+    ...input,
+    body,
+    headers: stripMimicaiRequestControlHeaders(input.headers),
+  } as T
+}
+
+function applyGeminiRequestControl<T extends ProtocolRequestControlInput>(input: T, control: MimicaiRequestControl): T {
+  const stripped = stripGeminiRequestControl(input)
+  const body = structuredClone(stripped.body)
+  if (!isRecord(body) || !Array.isArray(body.contents)) {
+    throw new RangeError('Google Gemini 请求缺少 contents，无法注入 MimicAI 请求控制标记')
+  }
+  const marker = encodeMimicaiRequestControlMarker(control)
+  body.contents = [{ role: 'user', parts: [{ text: marker }] }, ...body.contents]
+
+  return {
+    ...stripped,
+    body,
+    headers: applyMimicaiRequestControlHeaders(stripped.headers, control),
+  } as T
+}
+
+function inspectGeminiRequestControl(
+  input: ProtocolRequestControlInput,
+): MimicaiRequestControlInspection {
+  return resolveMimicaiRequestControl([
+    inspectMimicaiRequestControlHeaders(input.headers),
+    inspectGeminiMessageControl(input.body),
+  ])
 }
 
 function usageFrom(source: unknown): Usage | null {
@@ -348,6 +471,12 @@ export const googleGeminiAdapter: ProtocolAdapter = {
       },
     }
   },
+
+  applyRequestControl: applyGeminiRequestControl,
+
+  inspectRequestControl: inspectGeminiRequestControl,
+
+  stripRequestControl: stripGeminiRequestControl,
 
   buildEmptyTaskResponse(input) {
     const body = responseBody(
