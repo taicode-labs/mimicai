@@ -30,7 +30,10 @@ import {
   Textarea,
 } from '@taicode/common-web/ui'
 
-import { ExperimentRequestSection } from '@root/base/experiment-request-section'
+import {
+  ExperimentRequestSection,
+  type ExperimentResponseSource,
+} from '@root/base/experiment-request-section'
 import { ExperimentSummary } from '@root/base/experiment-summary'
 import {
   EXPERIMENT_STEP_CLASS_NAME,
@@ -55,6 +58,7 @@ import type {
   DatasetRevisionSummary,
   GatewayView,
   MonitorView,
+  ResponseSampleSummary,
   TimingPreset,
   UpdateMonitorInput,
 } from '@root/services/mimicai'
@@ -66,7 +70,9 @@ export interface MonitorFormValues {
   readonly gatewayId: string
   readonly gatewayEndpointId: string
   readonly prompt: string
-  readonly datasetRevisionId: string
+  readonly requestDatasetRevisionId: string
+  readonly responseSource: ExperimentResponseSource
+  readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
   readonly expectedLatencyJitter: string
@@ -90,7 +96,9 @@ const EMPTY_MONITOR: MonitorFormValues = {
   gatewayId: '',
   gatewayEndpointId: '',
   prompt: '',
-  datasetRevisionId: '',
+  requestDatasetRevisionId: '',
+  responseSource: 'generated',
+  responseSampleId: '',
   timingPresetId: '',
   expectedLatencyMilliseconds: '10000',
   expectedLatencyJitter: '0',
@@ -117,7 +125,9 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     get title() { return translate("测试请求与模拟基准") },
     get description() { return translate("固定请求数据与模拟节奏，保证长期趋势具有可比性。") },
     fields: [
-      'datasetRevisionId',
+      'requestDatasetRevisionId',
+      'responseSource',
+      'responseSampleId',
       'prompt',
       'timingPresetId',
       'expectedLatencyMilliseconds',
@@ -153,6 +163,7 @@ interface MonitorFormDialogProps {
   readonly monitor: MonitorView | null
   readonly gateways: readonly GatewayView[]
   readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly responseSamples: readonly ResponseSampleSummary[]
   readonly timingPresets: readonly TimingPreset[]
   readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
@@ -169,7 +180,9 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     gatewayId: specification.gatewayEndpoint.gatewayId,
     gatewayEndpointId: specification.gatewayEndpoint.id,
     prompt: specification.requestConfiguration.prompt ?? '',
-    datasetRevisionId: specification.datasetRevision?.id ?? '',
+    requestDatasetRevisionId: specification.requestDatasetRevision?.id ?? '',
+    responseSource: specification.responseSource,
+    responseSampleId: specification.responseSample?.id ?? '',
     timingPresetId: specification.measurementConfiguration.timingPresetId ?? '',
     expectedLatencyMilliseconds: String(
       specification.measurementConfiguration.expectedLatencyMilliseconds,
@@ -263,14 +276,24 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
   const description = form.description.trim()
   const prompt = form.prompt.trim()
-  const datasetRevisionId = form.datasetRevisionId.trim() || null
+  const requestDatasetRevisionId = form.requestDatasetRevisionId.trim() || null
+  const responseSource = form.responseSource
+  const responseSampleId = form.responseSampleId.trim() || null
+  if (responseSource === 'sample' && responseSampleId === null) {
+    throw new Error(translate("指定响应样本时必须选择响应样本"))
+  }
+  if (responseSource === 'generated' && responseSampleId !== null) {
+    throw new Error(translate("自动生成响应时不能指定响应样本"))
+  }
   const timingPresetId = form.timingPresetId.trim() || null
 
   const common = {
     name,
     experimentSpecification: {
       gatewayEndpointId,
-      datasetRevisionId,
+      requestDatasetRevisionId,
+      responseSource,
+      responseSampleId: responseSource === 'sample' ? responseSampleId : null,
       requestConfiguration: {
         model: normalizedModel,
         prompt: prompt || null,
@@ -319,6 +342,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     monitor,
     gateways,
     datasetRevisions,
+    responseSamples,
     timingPresets,
     protocols,
     saving,
@@ -341,6 +365,18 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   })
   form.register('gatewayEndpointId', {
     validate: (value) => value.trim() !== '' || translate("请选择本次执行使用的协议入口"),
+  })
+  form.register('responseSource', {
+    validate: (value) => value === 'generated' || value === 'sample'
+      ? true
+      : translate("请选择响应来源"),
+  })
+  form.register('responseSampleId', {
+    validate: (value) => (
+      form.getValues().responseSource !== 'sample'
+      || value.trim() !== ''
+      || translate("请选择响应样本")
+    ),
   })
 
   useEffect(() => {
@@ -434,7 +470,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
   const labels = measurementLabels(selectedProtocol, true)
   const selectedDatasetRevision = datasetRevisions.find(
-    (item) => item.id === values.datasetRevisionId,
+    (item) => item.id === values.requestDatasetRevisionId,
+  )
+  const selectedResponseSample = responseSamples.find(
+    (item) => item.id === values.responseSampleId,
   )
   const selectedTimingPreset = timingPresets.find(
     (item) => item.id === values.timingPresetId,
@@ -457,7 +496,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       selectedDatasetRevision !== undefined
       && selectedDatasetRevision.protocol !== nextEndpoint.protocol
     ) {
-      form.setValue('datasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
+      form.setValue('requestDatasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
     }
   }
 
@@ -510,10 +549,19 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   }
 
   const requestSummary = [
-    values.datasetRevisionId === ''
-      ? translate("通用 Prompt")
-      : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
+    values.requestDatasetRevisionId === ''
+      ? translate("协议自动构造请求")
+      : translate("请求数据集 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.requestDatasetRevisionId) }),
   ].join(' · ')
+  const responseSummary = values.responseSource === 'generated'
+    ? translate("按实际上游协议自动生成")
+    : translate("指定响应样本 · {value0}", {
+        value0: (
+          selectedResponseSample === undefined
+            ? values.responseSampleId
+            : `${selectedResponseSample.datasetName} #${selectedResponseSample.sequence}`
+        ),
+      })
   const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined
     ? `${selectedTimingPreset.name} · ${formatMs(selectedTimingPreset.latencyMilliseconds)} · ${formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}`
@@ -532,6 +580,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       key: 'request',
       label: translate("请求内容"),
       value: requestSummary,
+    },
+    {
+      key: 'response',
+      label: translate("响应来源"),
+      value: responseSummary,
     },
     {
       key: 'simulation',
@@ -709,7 +762,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
             protocol={selectedProtocol}
             gatewayModel={selectedGatewayModel}
             datasetRevisions={datasetRevisions}
+            responseSamples={responseSamples}
             timingPresets={timingPresets}
+            protocols={protocols}
             promptPlaceholder="mimicai monitor"
           />
         </div>

@@ -34,7 +34,10 @@ import {
   ToggleGroupItem,
 } from '@taicode/common-web/ui'
 
-import { ExperimentRequestSection } from '@root/base/experiment-request-section'
+import {
+  ExperimentRequestSection,
+  type ExperimentResponseSource,
+} from '@root/base/experiment-request-section'
 import { ExperimentSummary } from '@root/base/experiment-summary'
 import {
   EXPERIMENT_STEP_CLASS_NAME,
@@ -70,6 +73,7 @@ import type {
   DatasetProtocol,
   DatasetRevisionSummary,
   GatewayView,
+  ResponseSampleSummary,
   TestTaskView,
   TimingPreset,
   UpdateTestTaskInput,
@@ -82,7 +86,9 @@ export interface TaskFormValues {
   readonly gatewayId: string
   readonly gatewayEndpointId: string
   readonly prompt: string
-  readonly datasetRevisionId: string
+  readonly requestDatasetRevisionId: string
+  readonly responseSource: ExperimentResponseSource
+  readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
   readonly expectedLatencyJitter: string
@@ -110,7 +116,9 @@ const EMPTY_TASK: TaskFormValues = {
   gatewayId: '',
   gatewayEndpointId: '',
   prompt: '',
-  datasetRevisionId: '',
+  requestDatasetRevisionId: '',
+  responseSource: 'generated',
+  responseSampleId: '',
   timingPresetId: '',
   expectedLatencyMilliseconds: '10000',
   expectedLatencyJitter: '0',
@@ -141,7 +149,9 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     get title() { return translate("测试请求与模拟基准") },
     get description() { return translate("选择请求数据与模拟节奏。") },
     fields: [
-      'datasetRevisionId',
+      'requestDatasetRevisionId',
+      'responseSource',
+      'responseSampleId',
       'prompt',
       'timingPresetId',
       'expectedLatencyMilliseconds',
@@ -182,6 +192,7 @@ interface TaskFormDialogProps {
   readonly template: TestTaskView | null
   readonly gateways: readonly GatewayView[]
   readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly responseSamples: readonly ResponseSampleSummary[]
   readonly timingPresets: readonly TimingPreset[]
   readonly protocols: readonly DatasetProtocol[]
   readonly saving: boolean
@@ -206,7 +217,9 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     gatewayId: specification.gatewayEndpoint.gatewayId,
     gatewayEndpointId: specification.gatewayEndpoint.id,
     prompt: specification.requestConfiguration.prompt ?? '',
-    datasetRevisionId: specification.datasetRevision?.id ?? '',
+    requestDatasetRevisionId: specification.requestDatasetRevision?.id ?? '',
+    responseSource: specification.responseSource,
+    responseSampleId: specification.responseSample?.id ?? '',
     timingPresetId: specification.measurementConfiguration.timingPresetId ?? '',
     expectedLatencyMilliseconds: String(
       specification.measurementConfiguration.expectedLatencyMilliseconds,
@@ -309,7 +322,15 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   const scheduleError = taskScheduleValidation(form)
   if (scheduleError !== null) throw new Error(scheduleError)
 
-  const datasetRevisionId = form.datasetRevisionId.trim() || null
+  const requestDatasetRevisionId = form.requestDatasetRevisionId.trim() || null
+  const responseSource = form.responseSource
+  const responseSampleId = form.responseSampleId.trim() || null
+  if (responseSource === 'sample' && responseSampleId === null) {
+    throw new Error(translate("指定响应样本时必须选择响应样本"))
+  }
+  if (responseSource === 'generated' && responseSampleId !== null) {
+    throw new Error(translate("自动生成响应时不能指定响应样本"))
+  }
   const timingPresetId = form.timingPresetId.trim() || null
   const prompt = form.prompt.trim() || undefined
   const description = form.description.trim() || undefined
@@ -319,7 +340,9 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     description,
     experimentSpecification: {
       gatewayEndpointId,
-      datasetRevisionId,
+      requestDatasetRevisionId,
+      responseSource,
+      responseSampleId: responseSource === 'sample' ? responseSampleId : null,
       requestConfiguration: {
         model: normalizedModel,
         prompt,
@@ -358,6 +381,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     template,
     gateways,
     datasetRevisions,
+    responseSamples,
     timingPresets,
     protocols,
     saving,
@@ -380,6 +404,18 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   })
   form.register('gatewayEndpointId', {
     validate: (value) => value.trim() !== '' || translate("请选择本次执行使用的协议入口"),
+  })
+  form.register('responseSource', {
+    validate: (value) => value === 'generated' || value === 'sample'
+      ? true
+      : translate("请选择响应来源"),
+  })
+  form.register('responseSampleId', {
+    validate: (value) => (
+      form.getValues().responseSource !== 'sample'
+      || value.trim() !== ''
+      || translate("请选择响应样本")
+    ),
   })
 
   useEffect(() => {
@@ -482,7 +518,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
   const labels = measurementLabels(selectedProtocol, true)
   const selectedDatasetRevision = datasetRevisions.find(
-    (item) => item.id === values.datasetRevisionId,
+    (item) => item.id === values.requestDatasetRevisionId,
+  )
+  const selectedResponseSample = responseSamples.find(
+    (item) => item.id === values.responseSampleId,
   )
   const selectedTimingPreset = timingPresets.find(
     (item) => item.id === values.timingPresetId,
@@ -506,7 +545,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       selectedDatasetRevision !== undefined
       && selectedDatasetRevision.protocol !== nextEndpoint.protocol
     ) {
-      form.setValue('datasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
+      form.setValue('requestDatasetRevisionId', '', { shouldDirty: true, shouldValidate: true })
     }
   }
 
@@ -564,10 +603,19 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   }
 
   const requestSummary = [
-    values.datasetRevisionId === ''
-      ? translate("通用 Prompt")
-      : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
+    values.requestDatasetRevisionId === ''
+      ? translate("协议自动构造请求")
+      : translate("请求数据集 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.requestDatasetRevisionId) }),
   ].join(' · ')
+  const responseSummary = values.responseSource === 'generated'
+    ? translate("按实际上游协议自动生成")
+    : translate("指定响应样本 · {value0}", {
+        value0: (
+          selectedResponseSample === undefined
+            ? values.responseSampleId
+            : `${selectedResponseSample.datasetName} #${selectedResponseSample.sequence}`
+        ),
+      })
   const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined
     ? `${selectedTimingPreset.name} · ${formatMs(selectedTimingPreset.latencyMilliseconds)} · ${formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}`
@@ -587,6 +635,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       value: `${selectedGateway?.name ?? translate("未选择网关")} · ${selectedProtocol?.title ?? translate("未选择协议")}`,
     },
     { key: 'request', label: translate("请求内容"), value: requestSummary },
+    { key: 'response', label: translate("响应来源"), value: responseSummary },
     { key: 'simulation', label: translate("模拟节奏"), value: timingSummary },
     { key: 'load', label: translate("执行计划"), value: loadSummary },
     { key: 'schedule', label: translate("调度与状态"), value: scheduleSummary },
@@ -753,7 +802,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
             protocol={selectedProtocol}
             gatewayModel={selectedGatewayModel}
             datasetRevisions={datasetRevisions}
+            responseSamples={responseSamples}
             timingPresets={timingPresets}
+            protocols={protocols}
             promptPlaceholder="mimicai benchmark"
           />
         </div>

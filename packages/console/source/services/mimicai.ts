@@ -17,6 +17,7 @@ import {
   getTestRunRequest,
   installDataset,
   listDataset,
+  listDatasetResponseSample,
   listDatasetRevision,
   listGateway,
   listMonitor,
@@ -53,6 +54,7 @@ import type {
   GetTestRunResponse,
   GetTestRunRequestResponse,
   ListDatasetResponse,
+  ListDatasetResponseSampleResponse,
   ListDatasetRevisionResponse,
   ListGatewayResponse,
   ListMonitorResponse,
@@ -79,6 +81,7 @@ type ApiData<T> = T extends { data: infer Data } ? Data : never
 
 export type DatasetProtocol = ApiData<ListProtocolResponse>['list'][number]
 export type DatasetRevisionSummary = ApiData<ListDatasetRevisionResponse>['list'][number]
+export type ResponseSampleSummary = ApiData<ListDatasetResponseSampleResponse>['list'][number]
 export type DatasetView = ApiData<ListDatasetResponse>['list'][number]
 export type OfficialDatasetSource = ApiData<GetDatasetSourceResponse>
 export interface DatasetsView {
@@ -131,6 +134,7 @@ export interface MonitorsState {
 export interface TasksState {
   readonly tasks: readonly TestTaskView[]
   readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly responseSamples: readonly ResponseSampleSummary[]
   readonly timingPresets: readonly TimingPreset[]
   readonly protocols: readonly DatasetProtocol[]
   readonly loading: boolean
@@ -200,6 +204,7 @@ const INITIAL_STATE: MimicaiState = {
   tasks: {
     tasks: [],
     datasetRevisions: [],
+    responseSamples: [],
     timingPresets: [],
     protocols: [],
     loading: false,
@@ -370,9 +375,16 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       this.updateTasks({ loading: true, error: null })
     }
 
-    const [taskResult, datasetRevisionResult, timingPresetResult, protocolResult] = await Promise.allSettled([
+    const [
+      taskResult,
+      datasetRevisionResult,
+      responseSampleResult,
+      timingPresetResult,
+      protocolResult,
+    ] = await Promise.allSettled([
       listTestTask({ client: this.mimicai, throwOnError: true }),
       listDatasetRevision({ client: this.mimicai, throwOnError: true }),
+      listDatasetResponseSample({ client: this.mimicai, throwOnError: true }),
       listTimingPreset({ client: this.mimicai, throwOnError: true }),
       listProtocol({ client: this.mimicai, throwOnError: true }),
     ])
@@ -384,13 +396,22 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     const datasetRevisions = datasetRevisionResult.status === 'fulfilled'
       ? datasetRevisionResult.value.data.data.list
       : undefined
+    const responseSamples = responseSampleResult.status === 'fulfilled'
+      ? responseSampleResult.value.data.data.list
+      : undefined
     const timingPresets = timingPresetResult.status === 'fulfilled'
       ? timingPresetResult.value.data.data.list
       : undefined
     const protocols = protocolResult.status === 'fulfilled'
       ? protocolResult.value.data.data.list
       : undefined
-    const failed = [taskResult, datasetRevisionResult, timingPresetResult, protocolResult]
+    const failed = [
+      taskResult,
+      datasetRevisionResult,
+      responseSampleResult,
+      timingPresetResult,
+      protocolResult,
+    ]
       .find((result): result is PromiseRejectedResult => result.status === 'rejected')
     const error = failed?.reason ?? null
 
@@ -400,6 +421,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
         ...this.state.tasks,
         ...(tasks === undefined ? {} : { tasks }),
         ...(datasetRevisions === undefined ? {} : { datasetRevisions }),
+        ...(responseSamples === undefined ? {} : { responseSamples }),
         ...(timingPresets === undefined ? {} : { timingPresets }),
         ...(protocols === undefined ? {} : { protocols }),
         loading: false,

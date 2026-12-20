@@ -425,7 +425,7 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 180,
       defaultHidden: true,
       sortValue: (row) => (
-        row.experimentSpecification.datasetRevision?.datasetName ?? translate("通用 Prompt")
+        row.experimentSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")
       ),
       cell: (row) => {
         const specification = row.experimentSpecification
@@ -433,6 +433,15 @@ export function TaskTable(props: TaskTableProps) {
         const request = specification.requestConfiguration
         const measurement = specification.measurementConfiguration
         const protocol = protocolById.get(endpoint.protocol)
+        const responseSourceLabel = specification.responseSource === 'generated'
+          ? translate("按实际协议自动生成")
+          : translate("指定响应样本 · {value0}", {
+              value0: (
+                specification.responseSample === null
+                  ? '-'
+                  : `${specification.responseSample.datasetName} #${specification.responseSample.sequence}`
+              ),
+            })
         return (
           <RequestDefinitionReference
             ariaLabel={translate("查看任务 {value0} 的完整请求定义", { value0: (row.name) })}
@@ -444,7 +453,8 @@ export function TaskTable(props: TaskTableProps) {
             streaming
             path={specification.resolvedPath}
             prompt={request.prompt}
-            datasetRevisionName={specification.datasetRevision?.datasetName ?? null}
+            requestDatasetRevisionName={specification.requestDatasetRevision?.datasetName ?? null}
+            responseSourceLabel={responseSourceLabel}
             timingPresetName={measurement.timingPresetName}
             loadLabel={taskLoadLabel(row)}
             startupComparisonGroupCount={measurement.startupComparisonGroupCount}

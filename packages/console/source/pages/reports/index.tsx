@@ -61,14 +61,14 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       if (gatewayId !== undefined && run.gatewayId !== gatewayId) return false
       if (status !== undefined && run.status.toLocaleLowerCase() !== status.toLocaleLowerCase()) return false
       if (needle === '') return true
-      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === run.protocol)?.title ?? ''
+      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === run.requestProtocol)?.title ?? ''
       return [
         run.taskName,
         run.id,
         run.trigger,
         run.status,
         run.gatewayName,
-        run.protocol,
+        run.requestProtocol,
         protocolTitle,
       ]
         .some((value) => value.toLocaleLowerCase().includes(needle))

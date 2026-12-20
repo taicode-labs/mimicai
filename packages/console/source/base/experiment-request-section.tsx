@@ -1,10 +1,16 @@
 import type { FieldErrors, UseFormRegister, UseFormReturn, UseFormSetValue } from 'react-hook-form'
+import { DatabaseIcon, SparklesIcon } from 'lucide-react'
 
 import {
   formatBytes,
   formatMs,
 } from '@taicode/common-base/format'
 import {
+  DescriptionList,
+  type DescriptionListItem,
+} from '@taicode/common-web/components'
+import {
+  Badge,
   Field,
   FieldError,
   Input,
@@ -15,6 +21,8 @@ import {
   NativeSelect,
   NativeSelectOption,
   Textarea,
+  ToggleGroup,
+  ToggleGroupItem,
 } from '@taicode/common-web/ui'
 
 import { formatSpeed } from '@root/format'
@@ -25,13 +33,18 @@ import { TimingPresetSummary } from '@root/base/timing-preset-summary'
 import type {
   DatasetProtocol,
   DatasetRevisionSummary,
+  ResponseSampleSummary,
   TimingPreset,
 } from '@root/services/mimicai'
 import { translate } from '@root/locale'
 
+export type ExperimentResponseSource = 'generated' | 'sample'
+
 export interface ExperimentRequestFormValues {
   readonly prompt: string
-  readonly datasetRevisionId: string
+  readonly requestDatasetRevisionId: string
+  readonly responseSource: ExperimentResponseSource
+  readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
   readonly expectedLatencyJitter: string
@@ -45,7 +58,9 @@ interface ExperimentRequestSectionProps<TValues extends ExperimentRequestFormVal
   readonly protocol: DatasetProtocol | undefined
   readonly gatewayModel: string | null
   readonly datasetRevisions: readonly DatasetRevisionSummary[]
+  readonly responseSamples: readonly ResponseSampleSummary[]
   readonly timingPresets: readonly TimingPreset[]
+  readonly protocols: readonly DatasetProtocol[]
   readonly promptPlaceholder: string
 }
 
@@ -57,14 +72,20 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
   const register = props.form.register as unknown as UseFormRegister<ExperimentRequestFormValues>
   const setValue = props.form.setValue as unknown as UseFormSetValue<ExperimentRequestFormValues>
   const labels = measurementLabels(props.protocol, true)
+  const protocolById = new Map(props.protocols.map((protocol) => [protocol.id, protocol]))
   const compatibleDatasetRevisions = props.protocol === undefined
     ? []
     : props.datasetRevisions.filter((item) => item.protocol === props.protocol?.id)
   const selectedDatasetRevision = compatibleDatasetRevisions.find(
-    (item) => item.id === values.datasetRevisionId,
+    (item) => item.id === values.requestDatasetRevisionId,
   )
-  const missingDatasetRevision = values.datasetRevisionId !== ''
+  const missingDatasetRevision = values.requestDatasetRevisionId !== ''
     && selectedDatasetRevision === undefined
+  const selectedResponseSample = props.responseSamples.find(
+    (item) => item.id === values.responseSampleId,
+  )
+  const missingResponseSample = values.responseSampleId !== ''
+    && selectedResponseSample === undefined
   const selectedTimingPreset = props.timingPresets.find(
     (item) => item.id === values.timingPresetId,
   )
@@ -73,7 +94,28 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
   const customTiming = values.timingPresetId === ''
 
   function changeDatasetRevision(value: string): void {
-    setValue('datasetRevisionId', value, {
+    setValue('requestDatasetRevisionId', value, {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+  }
+
+  function changeResponseSource(value: string): void {
+    if (value !== 'generated' && value !== 'sample') return
+    setValue('responseSource', value, {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+    if (value === 'generated') {
+      setValue('responseSampleId', '', {
+        shouldDirty: true,
+        shouldValidate: true,
+      })
+    }
+  }
+
+  function changeResponseSample(value: string): void {
+    setValue('responseSampleId', value, {
       shouldDirty: true,
       shouldValidate: true,
     })
@@ -104,38 +146,79 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
     })
   }
 
+  const responseSampleItems: readonly DescriptionListItem[] = selectedResponseSample === undefined
+    ? []
+    : [
+        {
+          key: 'sample',
+          label: translate("响应样本"),
+          value: `${selectedResponseSample.datasetName} / v${selectedResponseSample.datasetVersion} #${selectedResponseSample.sequence}`,
+          mono: true,
+        },
+        {
+          key: 'sample-protocol',
+          label: translate("声明协议"),
+          value: protocolById.get(selectedResponseSample.protocol)?.title ?? selectedResponseSample.protocol,
+          mono: true,
+        },
+        {
+          key: 'content-type',
+          label: translate("响应方式"),
+          value: selectedResponseSample.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
+        },
+        {
+          key: 'size',
+          label: translate("响应体大小"),
+          value: formatBytes(selectedResponseSample.responseBytes),
+          mono: true,
+        },
+        {
+          key: 'status',
+          label: translate("状态码 / 输出计量"),
+          value: `${selectedResponseSample.responseStatus} / ${selectedResponseSample.outputUnits ?? '-'} ${protocolById.get(selectedResponseSample.protocol)?.measurement.usageLabel ?? ''}`.trim(),
+          mono: true,
+        },
+        {
+          key: 'relation',
+          label: translate("与请求协议"),
+          value: selectedResponseSample.protocol === props.protocol?.id
+            ? translate("同协议")
+            : translate("跨协议转换"),
+        },
+      ]
+
   return (
     <div className="space-y-5">
       <Field>
-        <Label htmlFor={`${props.idPrefix}-dataset-revision`}>{translate("测试数据")}</Label>
+        <Label htmlFor={`${props.idPrefix}-dataset-revision`}>{translate("请求数据集")}</Label>
         <NativeSelect
           id={`${props.idPrefix}-dataset-revision`}
-          value={values.datasetRevisionId}
-          aria-label={translate("测试数据")}
+          value={values.requestDatasetRevisionId}
+          aria-label={translate("请求数据集")}
           onChange={(event) => changeDatasetRevision(event.target.value)}
         >
-          <NativeSelectOption value="">{translate("通用 Prompt（协议合成）")}</NativeSelectOption>
+          <NativeSelectOption value="">{translate("协议自动构造请求")}</NativeSelectOption>
           {missingDatasetRevision ? (
-            <NativeSelectOption value={values.datasetRevisionId}>
-              {values.datasetRevisionId}{translate("（不可用）")}{' '}</NativeSelectOption>
+            <NativeSelectOption value={values.requestDatasetRevisionId}>
+              {values.requestDatasetRevisionId}{translate("（不可用）")}{' '}</NativeSelectOption>
           ) : null}
           {compatibleDatasetRevisions.map((item) => (
             <NativeSelectOption key={item.id} value={item.id}>
-              {item.datasetName} · v{item.version} {' '}{translate("· 请求")}{' '}{formatBytes(item.requestBytes)} {' '}{translate("/ 响应")}{' '}{formatBytes(item.responseBytes)}
+              {item.datasetName} · v{item.version} {' '}{translate("· 请求")}{' '}{formatBytes(item.requestBytes)}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         <p className="text-ui-xs text-muted-foreground">
-          {' '}{translate("选择录制数据可覆盖不同请求与响应大小；留空时按协议构造合法请求。")}{' '}</p>
+          {' '}{translate("只控制发往目标网关的请求体；数据集协议必须与当前请求协议一致。")}{' '}</p>
       </Field>
 
       {missingDatasetRevision ? (
         <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
-          {' '}{translate("当前测试数据「")}{values.datasetRevisionId}{translate("」不可用，请重新选择。")}{' '}</div>
+          {' '}{translate("当前请求数据集「")}{values.requestDatasetRevisionId}{translate("」不可用，请重新选择。")}{' '}</div>
       ) : (
         <RequestContentPreview
           context={{
-            datasetRevision: selectedDatasetRevision ?? null,
+            requestDatasetRevision: selectedDatasetRevision ?? null,
             protocol: props.protocol ?? null,
             model: props.gatewayModel,
             prompt: values.prompt,
@@ -144,7 +227,7 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
         />
       )}
 
-      {values.datasetRevisionId === '' ? (
+      {values.requestDatasetRevisionId === '' ? (
         <Field data-invalid={errors.prompt !== undefined}>
           <Label htmlFor={`${props.idPrefix}-prompt`}>Prompt</Label>
           <Textarea
@@ -160,6 +243,83 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
             {' '}{translate("留空时使用协议默认内容。")}{' '}</p>
           <FieldError errors={[errors.prompt]} />
         </Field>
+      ) : null}
+
+      <Field>
+        <Label>{translate("响应来源")}</Label>
+        <ToggleGroup
+          type="single"
+          value={values.responseSource}
+          variant="outline"
+          className="w-full"
+          onValueChange={changeResponseSource}
+        >
+          <ToggleGroupItem value="generated" className="flex-1">
+            <SparklesIcon />
+            {' '}{translate("按实际协议自动生成")}{' '}
+          </ToggleGroupItem>
+          <ToggleGroupItem value="sample" className="flex-1">
+            <DatabaseIcon />
+            {' '}{translate("指定响应样本")}{' '}
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <p className="text-ui-xs leading-5 text-muted-foreground">
+          {values.responseSource === 'generated'
+            ? translate("MimicAI 根据目标网关实际转发到入站路由的协议生成合法响应。")
+            : translate("样本协议可以与请求协议不同，用于验证网关协议转换；实际入站协议与样本协议不一致时会报错且不消耗计划。")}
+        </p>
+      </Field>
+
+      {values.responseSource === 'sample' ? (
+        <>
+          <Field data-invalid={errors.responseSampleId !== undefined}>
+            <Label htmlFor={`${props.idPrefix}-response-sample`}>{translate("响应样本")}</Label>
+            <NativeSelect
+              id={`${props.idPrefix}-response-sample`}
+              value={values.responseSampleId}
+              aria-label={translate("响应样本")}
+              aria-invalid={errors.responseSampleId !== undefined}
+              onChange={(event) => changeResponseSample(event.target.value)}
+            >
+              <NativeSelectOption value="">{translate("请选择响应样本")}</NativeSelectOption>
+              {missingResponseSample ? (
+                <NativeSelectOption value={values.responseSampleId}>
+                  {values.responseSampleId}{translate("（不可用）")}{' '}</NativeSelectOption>
+              ) : null}
+              {props.responseSamples.map((sample) => {
+                const protocolLabel = protocolById.get(sample.protocol)?.title ?? sample.protocol
+                return (
+                  <NativeSelectOption key={sample.id} value={sample.id}>
+                    {protocolLabel} · {sample.datasetName} v{sample.datasetVersion} #{sample.sequence}
+                    {' · '}
+                    {sample.streaming ? 'SSE' : 'JSON'}
+                    {' · '}
+                    {formatBytes(sample.responseBytes)}
+                  </NativeSelectOption>
+                )
+              })}
+            </NativeSelect>
+            <FieldError errors={[errors.responseSampleId]} />
+          </Field>
+
+          {missingResponseSample ? (
+            <div className="rounded-(--radius-ui-md) border border-destructive/30 bg-destructive/5 px-3.5 py-3 text-ui-xs text-destructive">
+              {' '}{translate("当前响应样本不可用，请重新选择。")}{' '}</div>
+          ) : selectedResponseSample === undefined ? null : (
+            <div className="space-y-2">
+              {selectedResponseSample.protocol === props.protocol?.id ? null : (
+                <Badge variant="warning">
+                  {translate("跨协议转换测试")}
+                </Badge>
+              )}
+              <DescriptionList
+                variant="label-strips"
+                columns={2}
+                items={responseSampleItems}
+              />
+            </div>
+          )}
+        </>
       ) : null}
 
       <Field>

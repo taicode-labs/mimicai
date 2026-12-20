@@ -150,6 +150,68 @@ export type ListDatasetRevisionResponses = {
 
 export type ListDatasetRevisionResponse = ListDatasetRevisionResponses[keyof ListDatasetRevisionResponses];
 
+export type ListDatasetResponseSampleData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/dataset/response-sample/list';
+};
+
+export type ListDatasetResponseSampleErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ListDatasetResponseSampleError = ListDatasetResponseSampleErrors[keyof ListDatasetResponseSampleErrors];
+
+export type ListDatasetResponseSampleResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
+            list: Array<{
+                id: string;
+                datasetRevisionId: string;
+                datasetName: string;
+                datasetVersion: string;
+                protocol: string;
+                sequence: number;
+                requestPath: string;
+                responseStatus: number;
+                streaming: boolean;
+                responseBytes: number;
+                outputUnits: number | null;
+            }>;
+        };
+    };
+};
+
+export type ListDatasetResponseSampleResponse = ListDatasetResponseSampleResponses[keyof ListDatasetResponseSampleResponses];
+
 export type GetDatasetRevisionStatsData = {
     body?: never;
     path?: never;
@@ -1459,7 +1521,7 @@ export type ListMonitorResponses = {
                         gatewayName: string;
                         protocol: string;
                     };
-                    datasetRevision: {
+                    requestDatasetRevision: {
                         id: string;
                         datasetId: string;
                         datasetName: string;
@@ -1467,6 +1529,20 @@ export type ListMonitorResponses = {
                         version: string;
                         protocol: string;
                         requestPath: string | null;
+                    } | null;
+                    responseSource: 'generated' | 'sample';
+                    responseSample: {
+                        id: string;
+                        datasetRevisionId: string;
+                        datasetName: string;
+                        datasetVersion: string;
+                        protocol: string;
+                        sequence: number;
+                        requestPath: string;
+                        responseStatus: number;
+                        streaming: boolean;
+                        responseBytes: number;
+                        outputUnits: number | null;
                     } | null;
                     resolvedPath: string;
                     createdTime: string;
@@ -2052,7 +2128,7 @@ export type GetMonitorResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -2060,6 +2136,20 @@ export type GetMonitorResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;
@@ -2756,7 +2846,10 @@ export type GetMonitorResponses = {
                 finishedTime: string;
                 method: string;
                 path: string;
-                protocol: string;
+                requestProtocol: string;
+                responseSource: 'generated' | 'sample' | 'emptyTask';
+                expectedResponseProtocol: string | null;
+                responseProtocol: string | null;
                 model: string;
                 streaming: boolean;
                 comparisonGroupId: string | null;
@@ -2811,7 +2904,10 @@ export type GetMonitorResponses = {
                 finishedTime: string;
                 method: string;
                 path: string;
-                protocol: string;
+                requestProtocol: string;
+                responseSource: 'generated' | 'sample' | 'emptyTask';
+                expectedResponseProtocol: string | null;
+                responseProtocol: string | null;
                 model: string;
                 streaming: boolean;
                 comparisonGroupId: string | null;
@@ -2866,7 +2962,9 @@ export type CreateMonitorData = {
         description?: string;
         experimentSpecification: {
             gatewayEndpointId: string;
-            datasetRevisionId?: string | null;
+            requestDatasetRevisionId?: string | null;
+            responseSource?: 'generated' | 'sample';
+            responseSampleId?: string | null;
             requestConfiguration: {
                 model: string;
                 prompt?: string | null;
@@ -2967,7 +3065,7 @@ export type CreateMonitorResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -2975,6 +3073,20 @@ export type CreateMonitorResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;
@@ -2993,7 +3105,9 @@ export type UpdateMonitorData = {
         description?: string;
         experimentSpecification?: {
             gatewayEndpointId?: string;
-            datasetRevisionId?: string | null;
+            requestDatasetRevisionId?: string | null;
+            responseSource?: 'generated' | 'sample';
+            responseSampleId?: string | null;
             requestConfiguration?: {
                 model?: string;
                 prompt?: string | null;
@@ -3096,7 +3210,7 @@ export type UpdateMonitorResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -3104,6 +3218,20 @@ export type UpdateMonitorResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;
@@ -3513,7 +3641,7 @@ export type QueryTestRunResponses = {
                 taskName: string;
                 gatewayId: string;
                 gatewayName: string;
-                protocol: string;
+                requestProtocol: string;
                 trigger: 'manual' | 'schedule';
                 status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 startedTime: string | null;
@@ -3690,15 +3818,16 @@ export type GetTestRunResponses = {
             startedTime: string | null;
             finishedTime: string | null;
             environment: {
-                version: 1;
                 gatewayId: string;
                 gatewayName: string;
                 gatewayEndpointId: string;
                 gatewayBaseUrl: string;
                 mimicaiBaseUrl: string;
-                protocol: string;
-                datasetRevisionId: string | null;
-                datasetName: string | null;
+                requestProtocol: string;
+                requestDatasetRevisionId: string | null;
+                requestDatasetName: string | null;
+                responseSource: 'generated' | 'sample';
+                responseSampleId: string | null;
             };
             experimentSpecification: {
                 id: string;
@@ -3731,7 +3860,7 @@ export type GetTestRunResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -3739,6 +3868,20 @@ export type GetTestRunResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;
@@ -4134,7 +4277,10 @@ export type GetTestRunResponses = {
                 finishedTime: string;
                 method: string;
                 path: string;
-                protocol: string | null;
+                requestProtocol: string | null;
+                responseSource: 'generated' | 'sample' | 'emptyTask';
+                expectedResponseProtocol: string | null;
+                responseProtocol: string | null;
                 model: string | null;
                 streaming: boolean;
                 requestBytes: number;
@@ -4369,7 +4515,10 @@ export type GetTestRunRequestResponses = {
             finishedTime: string;
             method: string;
             path: string;
-            protocol: string | null;
+            requestProtocol: string | null;
+            responseSource: 'generated' | 'sample' | 'emptyTask';
+            expectedResponseProtocol: string | null;
+            responseProtocol: string | null;
             model: string | null;
             streaming: boolean;
             requestBytes: number;
@@ -4665,7 +4814,7 @@ export type ListTestTaskResponses = {
                         gatewayName: string;
                         protocol: string;
                     };
-                    datasetRevision: {
+                    requestDatasetRevision: {
                         id: string;
                         datasetId: string;
                         datasetName: string;
@@ -4673,6 +4822,20 @@ export type ListTestTaskResponses = {
                         version: string;
                         protocol: string;
                         requestPath: string | null;
+                    } | null;
+                    responseSource: 'generated' | 'sample';
+                    responseSample: {
+                        id: string;
+                        datasetRevisionId: string;
+                        datasetName: string;
+                        datasetVersion: string;
+                        protocol: string;
+                        sequence: number;
+                        requestPath: string;
+                        responseStatus: number;
+                        streaming: boolean;
+                        responseBytes: number;
+                        outputUnits: number | null;
                     } | null;
                     resolvedPath: string;
                     createdTime: string;
@@ -4692,7 +4855,9 @@ export type CreateTestTaskData = {
         description?: string;
         experimentSpecification: {
             gatewayEndpointId: string;
-            datasetRevisionId?: string | null;
+            requestDatasetRevisionId?: string | null;
+            responseSource?: 'generated' | 'sample';
+            responseSampleId?: string | null;
             requestConfiguration: {
                 model: string;
                 prompt?: string | null;
@@ -4916,7 +5081,7 @@ export type CreateTestTaskResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -4924,6 +5089,20 @@ export type CreateTestTaskResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;
@@ -4942,7 +5121,9 @@ export type UpdateTestTaskData = {
         description?: string;
         experimentSpecification?: {
             gatewayEndpointId?: string;
-            datasetRevisionId?: string | null;
+            requestDatasetRevisionId?: string | null;
+            responseSource?: 'generated' | 'sample';
+            responseSampleId?: string | null;
             requestConfiguration?: {
                 model?: string;
                 prompt?: string | null;
@@ -5168,7 +5349,7 @@ export type UpdateTestTaskResponses = {
                     gatewayName: string;
                     protocol: string;
                 };
-                datasetRevision: {
+                requestDatasetRevision: {
                     id: string;
                     datasetId: string;
                     datasetName: string;
@@ -5176,6 +5357,20 @@ export type UpdateTestTaskResponses = {
                     version: string;
                     protocol: string;
                     requestPath: string | null;
+                } | null;
+                responseSource: 'generated' | 'sample';
+                responseSample: {
+                    id: string;
+                    datasetRevisionId: string;
+                    datasetName: string;
+                    datasetVersion: string;
+                    protocol: string;
+                    sequence: number;
+                    requestPath: string;
+                    responseStatus: number;
+                    streaming: boolean;
+                    responseBytes: number;
+                    outputUnits: number | null;
                 } | null;
                 resolvedPath: string;
                 createdTime: string;

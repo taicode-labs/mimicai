@@ -68,7 +68,9 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         endpoint.protocol,
         protocolTitle,
         specification.requestConfiguration.model,
-        specification.datasetRevision?.datasetName ?? '',
+        specification.requestDatasetRevision?.datasetName ?? '',
+        specification.responseSample?.datasetName ?? '',
+        specification.responseSource === 'generated' ? translate("自动生成响应") : translate("指定响应样本"),
         specification.measurementConfiguration.timingPresetName ?? '',
       ].some((value) => value.toLocaleLowerCase().includes(needle))
     })
@@ -251,6 +253,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         template={template}
         gateways={gateways.gateways}
         datasetRevisions={tasks.datasetRevisions}
+        responseSamples={tasks.responseSamples}
         timingPresets={tasks.timingPresets}
         protocols={tasks.protocols}
         saving={saving}

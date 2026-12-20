@@ -136,6 +136,10 @@ export interface EvidenceRecord {
   readonly method?: string
   readonly path?: string
   readonly protocol?: string | null
+  readonly requestProtocol?: string | null
+  readonly responseSource?: 'generated' | 'sample' | 'emptyTask' | null
+  readonly expectedResponseProtocol?: string | null
+  readonly responseProtocol?: string | null
   readonly model?: string | null
   readonly streaming?: boolean
   readonly requestBytes?: number
@@ -523,7 +527,14 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
   const gatewayName = props.gatewayName
   const unavailable = row === null ? null : attributionUnavailableReason(row)
   const rawAttribution = row?.attribution ?? null
-  const protocolDisplay = props.protocolTitle ?? row?.protocol ?? '—'
+  const protocolDisplay = props.protocolTitle ?? row?.requestProtocol ?? '—'
+  const responseSourceDisplay = row?.responseSource === 'generated'
+    ? translate("按实际协议自动生成")
+    : row?.responseSource === 'sample'
+      ? translate("指定响应样本")
+      : row?.responseSource === 'emptyTask'
+        ? translate("空任务响应")
+        : '—'
   const attributedPhase = row !== null && isAttributedPhase(row)
   const showAttributedMetrics = attributedPhase
     && row.succeeded
@@ -586,7 +597,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
     : [
         {
           key: 'protocol',
-          label: translate("协议"),
+          label: translate("请求协议"),
           value: (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <ProtocolLogo
@@ -597,6 +608,27 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
             </span>
           ),
         },
+        {
+          key: 'response-source',
+          label: translate("响应来源"),
+          value: responseSourceDisplay,
+        },
+        ...(row.expectedResponseProtocol === undefined || row.expectedResponseProtocol === null
+          ? []
+          : [{
+              key: 'expected-response-protocol',
+              label: translate("样本协议"),
+              value: row.expectedResponseProtocol,
+              mono: true,
+            }]),
+        ...(row.responseProtocol === undefined || row.responseProtocol === null
+          ? []
+          : [{
+              key: 'response-protocol',
+              label: translate("实际响应协议"),
+              value: row.responseProtocol,
+              mono: true,
+            }]),
         { key: 'model', label: translate("模型"), value: row.model ?? '—', mono: true },
         {
           key: 'response-mode',

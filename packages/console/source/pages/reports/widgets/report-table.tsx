@@ -61,7 +61,7 @@ interface ReportMobileItemProps {
 
 function ReportMobileItem(props: ReportMobileItemProps) {
   const { run, cancellingId } = props
-  const protocolLabel = props.protocolTitle ?? run.protocol
+  const protocolLabel = props.protocolTitle ?? run.requestProtocol
   const measuring = isRunActive(run.status)
   const unit = trustedPrimaryUnit(run.conclusion)
   const latency = unit?.gatewayLatency ?? null
@@ -99,7 +99,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         <ProtocolReference
           iconOnly
           ariaLabel={translate("查看报告 {value0} 使用的协议：{value1}", { value0: (run.taskName), value1: (protocolLabel) })}
-          protocol={run.protocol}
+          protocol={run.requestProtocol}
           label={props.protocolTitle}
           iconKey={props.protocolIconKey}
         />
@@ -248,15 +248,15 @@ export function ReportTable(props: ReportTableProps) {
       key: 'protocol',
       header: translate("协议"),
       minWidth: 60,
-      sortValue: (row) => protocolById.get(row.protocol)?.title ?? row.protocol,
+      sortValue: (row) => protocolById.get(row.requestProtocol)?.title ?? row.requestProtocol,
       cell: (row) => {
-        const protocol = protocolById.get(row.protocol)
-        const protocolLabel = protocol?.title ?? row.protocol
+        const protocol = protocolById.get(row.requestProtocol)
+        const protocolLabel = protocol?.title ?? row.requestProtocol
         return (
           <ProtocolReference
             iconOnly
             ariaLabel={translate("查看报告 {value0} 使用的协议：{value1}", { value0: (row.taskName), value1: (protocolLabel) })}
-            protocol={row.protocol}
+            protocol={row.requestProtocol}
             label={protocol?.title}
             iconKey={protocol?.iconKey}
           />
@@ -505,7 +505,7 @@ export function ReportTable(props: ReportTableProps) {
       mobile={{
         label: translate("测试报告列表"),
         renderItem: (run) => {
-          const protocol = protocolById.get(run.protocol)
+          const protocol = protocolById.get(run.requestProtocol)
           return (
             <ReportMobileItem
               run={run}

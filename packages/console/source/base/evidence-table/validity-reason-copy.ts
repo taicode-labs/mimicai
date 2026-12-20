@@ -73,11 +73,17 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     impact: '基线不可信，相关正式请求不参与损耗测算。',
     action: '重新运行测试；若持续出现，记录报告编号并检查 MimicAI 服务端日志。',
   },
-  PLAN_PROTOCOL_MISMATCH: {
-    title: '模拟基准协议不匹配',
-    meaning: '实际请求路由对应的协议与不可变模拟计划记录的协议不一致。',
-    impact: '不同协议的响应语义不能混用，当前请求的损耗结果不可用。',
-    action: '确认任务协议、目标网关入口路由和 MimicAI 模拟计划指向同一协议后重新运行。',
+  PLAN_REQUEST_PROTOCOL_MISMATCH: {
+    title: '模拟计划请求协议不一致',
+    meaning: '正式请求记录的请求协议与不可变模拟计划保存的请求协议不一致。',
+    impact: '无法确认当前请求严格按任务配置执行，因此当前请求的损耗结果不可用。',
+    action: '重新运行测试；如果持续出现，检查执行器与模拟计划生成链路。',
+  },
+  RESPONSE_PROTOCOL_MISMATCH: {
+    title: '指定响应样本协议不匹配',
+    meaning: '目标网关实际转发到 MimicAI 的请求协议，与任务指定响应样本声明的协议不一致。',
+    impact: 'MimicAI 已拒绝该次模拟，模拟计划不会被消耗；当前请求记为测量异常，不计为目标网关不可用。',
+    action: '确认网关实际转发协议与响应样本协议一致；跨协议测试时应选择目标转换协议的响应样本。',
   },
   PLAN_NOT_FOUND: {
     title: '模拟基准不存在',

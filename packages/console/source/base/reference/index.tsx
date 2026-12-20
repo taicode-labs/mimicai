@@ -175,7 +175,8 @@ interface RequestDefinitionReferenceProps {
   readonly streaming: boolean
   readonly path: string
   readonly prompt: string | null
-  readonly datasetRevisionName: string | null
+  readonly requestDatasetRevisionName: string | null
+  readonly responseSourceLabel: string
   readonly timingPresetName?: string | null
   readonly loadLabel?: string
   readonly startupComparisonGroupCount?: number
@@ -183,16 +184,18 @@ interface RequestDefinitionReferenceProps {
 
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
   const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
-  const datasetRevisionLabel = props.datasetRevisionName ?? translate("通用 Prompt")
+  const requestDatasetRevisionLabel = props.requestDatasetRevisionName
+    ?? translate("协议自动构造请求")
   const protocolDisplay = props.protocol === undefined
     ? null
     : props.protocolTitle ?? props.protocol
-  const title = datasetRevisionLabel
+  const title = `${requestDatasetRevisionLabel} / ${props.responseSourceLabel}`
   const requestDefinition = JSON.stringify({
     model: props.model,
     stream: props.streaming,
     prompt: props.prompt,
-    datasetRevision: props.datasetRevisionName,
+    requestDatasetRevision: props.requestDatasetRevisionName,
+    responseSource: props.responseSourceLabel,
     timingPreset: props.timingPresetName,
     load: props.loadLabel,
     startupComparisonGroupCount: props.startupComparisonGroupCount,
@@ -229,7 +232,12 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
             : [{ label: translate("模型"), value: props.model, mono: true }]),
           { label: translate("请求路径"), value: props.path, mono: true },
           { label: translate("响应方式"), value: responseMode },
-          { label: translate("测试数据"), value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+          {
+            label: translate("请求数据集"),
+            value: requestDatasetRevisionLabel,
+            mono: props.requestDatasetRevisionName !== null,
+          },
+          { label: translate("响应来源"), value: props.responseSourceLabel },
           ...(props.timingPresetName === undefined
             ? []
             : [{ label: translate("时延预设"), value: props.timingPresetName ?? translate("自定义节奏") }]),
@@ -250,7 +258,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
         ),
       }}
     >
-      <span className="min-w-0 truncate">{datasetRevisionLabel}</span>
+      <span className="min-w-0 truncate">{requestDatasetRevisionLabel}</span>
     </ReferenceTag>
   )
 }
@@ -367,7 +375,8 @@ interface ExperimentReferenceProps {
   readonly protocolTitle?: string | null
   readonly path: string
   readonly streaming: boolean
-  readonly datasetRevisionName: string | null
+  readonly requestDatasetRevisionName: string | null
+  readonly responseSourceLabel?: string
   readonly prompt: string | null
   readonly timingPresetName: string | null
   readonly concurrency: number
@@ -379,17 +388,20 @@ interface ExperimentReferenceProps {
 export function ExperimentReference(props: ExperimentReferenceProps) {
   const protocolDisplay = props.protocolTitle ?? props.protocol
   const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
-  const datasetRevisionLabel = props.datasetRevisionName ?? translate("通用 Prompt")
+  const requestDatasetRevisionLabel = props.requestDatasetRevisionName
+    ?? translate("协议自动构造请求")
+  const responseSourceLabel = props.responseSourceLabel ?? translate("按实际协议自动生成")
   const timingPresetLabel = props.timingPresetName ?? translate("自定义节奏")
   const loadLabel = props.turbo === true
     ? translate("{value0} 起并发阶梯翻倍 · 每级 {value1} 次", { value0: (props.concurrency), value1: (props.requestsPerStage) })
     : translate("{value0} 并发 · {value1} 次请求", { value0: (props.concurrency), value1: (props.requestsPerStage) })
-  const title = `${protocolDisplay} · ${datasetRevisionLabel}`
+  const title = `${protocolDisplay} · ${requestDatasetRevisionLabel}`
   const requestDefinition = JSON.stringify({
     protocol: props.protocol,
     stream: props.streaming,
     prompt: props.prompt,
-    datasetRevision: props.datasetRevisionName,
+    requestDatasetRevision: props.requestDatasetRevisionName,
+    responseSource: responseSourceLabel,
     startupComparisonGroupCount: props.startupComparisonGroupCount,
   }, null, 2)
 
@@ -420,7 +432,12 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
           { label: translate("协议标识"), value: props.protocol, mono: true },
           { label: translate("请求路径"), value: props.path, mono: true },
           { label: translate("响应方式"), value: responseMode },
-          { label: translate("测试数据"), value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+          {
+            label: translate("请求数据集"),
+            value: requestDatasetRevisionLabel,
+            mono: props.requestDatasetRevisionName !== null,
+          },
+          { label: translate("响应来源"), value: responseSourceLabel },
           { label: translate("时延预设"), value: timingPresetLabel },
           { label: translate("执行负载"), value: loadLabel },
           ...(props.startupComparisonGroupCount === undefined
@@ -441,7 +458,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
         <span className="min-w-0 max-w-[45%] truncate text-ui-2xs text-muted-foreground">
           {protocolDisplay}
         </span>
-        <span className="min-w-0 truncate">{datasetRevisionLabel}</span>
+        <span className="min-w-0 truncate">{requestDatasetRevisionLabel}</span>
       </span>
     </ReferenceTag>
   )

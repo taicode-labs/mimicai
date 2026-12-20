@@ -342,7 +342,7 @@ function ReportConclusion(props: ReportConclusionProps) {
       label: translate("协议"),
       value: (
         <ProtocolReference
-          protocol={detail.environment.protocol}
+          protocol={detail.environment.requestProtocol}
           label={props.protocolTitle}
           fields={[
             {
@@ -353,6 +353,24 @@ function ReportConclusion(props: ReportConclusionProps) {
           ]}
         />
       ),
+    },
+    {
+      key: 'request-dataset',
+      label: translate("请求数据集"),
+      value: detail.experimentSpecification.requestDatasetRevision?.datasetName
+        ?? translate("协议自动构造请求"),
+    },
+    {
+      key: 'response-source',
+      label: translate("响应来源"),
+      value: detail.experimentSpecification.responseSource === 'generated'
+        ? translate("按实际协议自动生成")
+        : translate("指定响应样本 · {value0} · {value1}", {
+            value0: detail.experimentSpecification.responseSample === null
+              ? '-'
+              : `${detail.experimentSpecification.responseSample.datasetName} #${detail.experimentSpecification.responseSample.sequence}`,
+            value1: detail.experimentSpecification.responseSample?.protocol ?? '-',
+          }),
     },
     {
       key: 'trigger',

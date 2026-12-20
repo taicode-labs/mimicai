@@ -512,6 +512,183 @@
         }
       }
     },
+    "/dataset/response-sample/list": {
+      "post": {
+        "operationId": "listDatasetResponseSample",
+        "summary": "响应样本列表",
+        "description": "返回可被实验规格引用的不可变响应样本。",
+        "tags": [
+          "测试数据"
+        ],
+        "x-roles": [],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "datasetRevisionId": {
+                                "type": "string"
+                              },
+                              "datasetName": {
+                                "type": "string"
+                              },
+                              "datasetVersion": {
+                                "type": "string"
+                              },
+                              "protocol": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "requestPath": {
+                                "type": "string"
+                              },
+                              "responseStatus": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "streaming": {
+                                "type": "boolean"
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "outputUnits": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "datasetRevisionId",
+                              "datasetName",
+                              "datasetVersion",
+                              "protocol",
+                              "sequence",
+                              "requestPath",
+                              "responseStatus",
+                              "streaming",
+                              "responseBytes",
+                              "outputUnits"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "数据列表"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/dataset/revision/stats/get": {
       "post": {
         "operationId": "getDatasetRevisionStats",
@@ -5000,7 +5177,7 @@
                                     ],
                                     "additionalProperties": false
                                   },
-                                  "datasetRevision": {
+                                  "requestDatasetRevision": {
                                     "nullable": true,
                                     "type": "object",
                                     "properties": {
@@ -5040,6 +5217,75 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "responseSource": {
+                                    "type": "string",
+                                    "enum": [
+                                      "generated",
+                                      "sample"
+                                    ]
+                                  },
+                                  "responseSample": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "datasetRevisionId": {
+                                        "type": "string"
+                                      },
+                                      "datasetName": {
+                                        "type": "string"
+                                      },
+                                      "datasetVersion": {
+                                        "type": "string"
+                                      },
+                                      "protocol": {
+                                        "type": "string"
+                                      },
+                                      "sequence": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "requestPath": {
+                                        "type": "string"
+                                      },
+                                      "responseStatus": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "streaming": {
+                                        "type": "boolean"
+                                      },
+                                      "responseBytes": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "outputUnits": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "datasetRevisionId",
+                                      "datasetName",
+                                      "datasetVersion",
+                                      "protocol",
+                                      "sequence",
+                                      "requestPath",
+                                      "responseStatus",
+                                      "streaming",
+                                      "responseBytes",
+                                      "outputUnits"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "resolvedPath": {
                                     "type": "string"
                                   },
@@ -5058,7 +5304,9 @@
                                   "executionConfiguration",
                                   "measurementConfiguration",
                                   "gatewayEndpoint",
-                                  "datasetRevision",
+                                  "requestDatasetRevision",
+                                  "responseSource",
+                                  "responseSample",
                                   "resolvedPath",
                                   "createdTime"
                                 ],
@@ -8081,7 +8329,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -8121,6 +8369,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -8139,7 +8456,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],
@@ -11856,7 +12175,30 @@
                               "path": {
                                 "type": "string"
                               },
-                              "protocol": {
+                              "requestProtocol": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseSource": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "generated",
+                                  "sample",
+                                  "emptyTask"
+                                ]
+                              },
+                              "expectedResponseProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseProtocol": {
+                                "nullable": true,
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80,
@@ -12078,7 +12420,10 @@
                               "finishedTime",
                               "method",
                               "path",
-                              "protocol",
+                              "requestProtocol",
+                              "responseSource",
+                              "expectedResponseProtocol",
+                              "responseProtocol",
                               "model",
                               "streaming",
                               "comparisonGroupId",
@@ -12156,7 +12501,30 @@
                               "path": {
                                 "type": "string"
                               },
-                              "protocol": {
+                              "requestProtocol": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseSource": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "generated",
+                                  "sample",
+                                  "emptyTask"
+                                ]
+                              },
+                              "expectedResponseProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseProtocol": {
+                                "nullable": true,
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80,
@@ -12378,7 +12746,10 @@
                               "finishedTime",
                               "method",
                               "path",
-                              "protocol",
+                              "requestProtocol",
+                              "responseSource",
+                              "expectedResponseProtocol",
+                              "responseProtocol",
                               "model",
                               "streaming",
                               "comparisonGroupId",
@@ -12529,7 +12900,19 @@
                         "type": "string",
                         "minLength": 1
                       },
-                      "datasetRevisionId": {
+                      "requestDatasetRevisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "responseSource": {
+                        "type": "string",
+                        "enum": [
+                          "generated",
+                          "sample"
+                        ]
+                      },
+                      "responseSampleId": {
                         "nullable": true,
                         "type": "string",
                         "minLength": 1
@@ -12868,7 +13251,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -12908,6 +13291,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -12926,7 +13378,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],
@@ -13073,7 +13527,19 @@
                         "type": "string",
                         "minLength": 1
                       },
-                      "datasetRevisionId": {
+                      "requestDatasetRevisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "responseSource": {
+                        "type": "string",
+                        "enum": [
+                          "generated",
+                          "sample"
+                        ]
+                      },
+                      "responseSampleId": {
                         "nullable": true,
                         "type": "string",
                         "minLength": 1
@@ -13401,7 +13867,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -13441,6 +13907,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -13459,7 +13994,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],
@@ -14600,7 +15137,7 @@
                               "gatewayName": {
                                 "type": "string"
                               },
-                              "protocol": {
+                              "requestProtocol": {
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 80,
@@ -15302,7 +15839,7 @@
                               "taskName",
                               "gatewayId",
                               "gatewayName",
-                              "protocol",
+                              "requestProtocol",
                               "trigger",
                               "status",
                               "startedTime",
@@ -15477,12 +16014,6 @@
                         "environment": {
                           "type": "object",
                           "properties": {
-                            "version": {
-                              "type": "number",
-                              "enum": [
-                                1
-                              ]
-                            },
                             "gatewayId": {
                               "type": "string",
                               "minLength": 1
@@ -15503,31 +16034,43 @@
                               "type": "string",
                               "format": "uri"
                             },
-                            "protocol": {
+                            "requestProtocol": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 80,
                               "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                             },
-                            "datasetRevisionId": {
+                            "requestDatasetRevisionId": {
                               "nullable": true,
                               "type": "string"
                             },
-                            "datasetName": {
+                            "requestDatasetName": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSampleId": {
                               "nullable": true,
                               "type": "string"
                             }
                           },
                           "required": [
-                            "version",
                             "gatewayId",
                             "gatewayName",
                             "gatewayEndpointId",
                             "gatewayBaseUrl",
                             "mimicaiBaseUrl",
-                            "protocol",
-                            "datasetRevisionId",
-                            "datasetName"
+                            "requestProtocol",
+                            "requestDatasetRevisionId",
+                            "requestDatasetName",
+                            "responseSource",
+                            "responseSampleId"
                           ],
                           "additionalProperties": false
                         },
@@ -15678,7 +16221,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -15718,6 +16261,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -15736,7 +16348,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],
@@ -17823,7 +18437,30 @@
                               "path": {
                                 "type": "string"
                               },
-                              "protocol": {
+                              "requestProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseSource": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "generated",
+                                  "sample",
+                                  "emptyTask"
+                                ]
+                              },
+                              "expectedResponseProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseProtocol": {
                                 "nullable": true,
                                 "type": "string",
                                 "minLength": 1,
@@ -18010,7 +18647,10 @@
                               "finishedTime",
                               "method",
                               "path",
-                              "protocol",
+                              "requestProtocol",
+                              "responseSource",
+                              "expectedResponseProtocol",
+                              "responseProtocol",
                               "model",
                               "streaming",
                               "requestBytes",
@@ -18783,7 +19423,30 @@
                         "path": {
                           "type": "string"
                         },
-                        "protocol": {
+                        "requestProtocol": {
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "responseSource": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "generated",
+                            "sample",
+                            "emptyTask"
+                          ]
+                        },
+                        "expectedResponseProtocol": {
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "responseProtocol": {
                           "nullable": true,
                           "type": "string",
                           "minLength": 1,
@@ -18970,7 +19633,10 @@
                         "finishedTime",
                         "method",
                         "path",
-                        "protocol",
+                        "requestProtocol",
+                        "responseSource",
+                        "expectedResponseProtocol",
+                        "responseProtocol",
                         "model",
                         "streaming",
                         "requestBytes",
@@ -20126,7 +20792,7 @@
                                     ],
                                     "additionalProperties": false
                                   },
-                                  "datasetRevision": {
+                                  "requestDatasetRevision": {
                                     "nullable": true,
                                     "type": "object",
                                     "properties": {
@@ -20166,6 +20832,75 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "responseSource": {
+                                    "type": "string",
+                                    "enum": [
+                                      "generated",
+                                      "sample"
+                                    ]
+                                  },
+                                  "responseSample": {
+                                    "nullable": true,
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "datasetRevisionId": {
+                                        "type": "string"
+                                      },
+                                      "datasetName": {
+                                        "type": "string"
+                                      },
+                                      "datasetVersion": {
+                                        "type": "string"
+                                      },
+                                      "protocol": {
+                                        "type": "string"
+                                      },
+                                      "sequence": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "requestPath": {
+                                        "type": "string"
+                                      },
+                                      "responseStatus": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "streaming": {
+                                        "type": "boolean"
+                                      },
+                                      "responseBytes": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "outputUnits": {
+                                        "nullable": true,
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "datasetRevisionId",
+                                      "datasetName",
+                                      "datasetVersion",
+                                      "protocol",
+                                      "sequence",
+                                      "requestPath",
+                                      "responseStatus",
+                                      "streaming",
+                                      "responseBytes",
+                                      "outputUnits"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "resolvedPath": {
                                     "type": "string"
                                   },
@@ -20184,7 +20919,9 @@
                                   "executionConfiguration",
                                   "measurementConfiguration",
                                   "gatewayEndpoint",
-                                  "datasetRevision",
+                                  "requestDatasetRevision",
+                                  "responseSource",
+                                  "responseSample",
                                   "resolvedPath",
                                   "createdTime"
                                 ],
@@ -20328,7 +21065,19 @@
                         "type": "string",
                         "minLength": 1
                       },
-                      "datasetRevisionId": {
+                      "requestDatasetRevisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "responseSource": {
+                        "type": "string",
+                        "enum": [
+                          "generated",
+                          "sample"
+                        ]
+                      },
+                      "responseSampleId": {
                         "nullable": true,
                         "type": "string",
                         "minLength": 1
@@ -21362,7 +22111,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -21402,6 +22151,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -21420,7 +22238,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],
@@ -21566,7 +22386,19 @@
                         "type": "string",
                         "minLength": 1
                       },
-                      "datasetRevisionId": {
+                      "requestDatasetRevisionId": {
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "responseSource": {
+                        "type": "string",
+                        "enum": [
+                          "generated",
+                          "sample"
+                        ]
+                      },
+                      "responseSampleId": {
                         "nullable": true,
                         "type": "string",
                         "minLength": 1
@@ -22589,7 +23421,7 @@
                               ],
                               "additionalProperties": false
                             },
-                            "datasetRevision": {
+                            "requestDatasetRevision": {
                               "nullable": true,
                               "type": "object",
                               "properties": {
@@ -22629,6 +23461,75 @@
                               ],
                               "additionalProperties": false
                             },
+                            "responseSource": {
+                              "type": "string",
+                              "enum": [
+                                "generated",
+                                "sample"
+                              ]
+                            },
+                            "responseSample": {
+                              "nullable": true,
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "datasetRevisionId": {
+                                  "type": "string"
+                                },
+                                "datasetName": {
+                                  "type": "string"
+                                },
+                                "datasetVersion": {
+                                  "type": "string"
+                                },
+                                "protocol": {
+                                  "type": "string"
+                                },
+                                "sequence": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "requestPath": {
+                                  "type": "string"
+                                },
+                                "responseStatus": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "streaming": {
+                                  "type": "boolean"
+                                },
+                                "responseBytes": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "outputUnits": {
+                                  "nullable": true,
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "datasetRevisionId",
+                                "datasetName",
+                                "datasetVersion",
+                                "protocol",
+                                "sequence",
+                                "requestPath",
+                                "responseStatus",
+                                "streaming",
+                                "responseBytes",
+                                "outputUnits"
+                              ],
+                              "additionalProperties": false
+                            },
                             "resolvedPath": {
                               "type": "string"
                             },
@@ -22647,7 +23548,9 @@
                             "executionConfiguration",
                             "measurementConfiguration",
                             "gatewayEndpoint",
-                            "datasetRevision",
+                            "requestDatasetRevision",
+                            "responseSource",
+                            "responseSample",
                             "resolvedPath",
                             "createdTime"
                           ],

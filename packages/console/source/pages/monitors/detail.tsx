@@ -452,12 +452,30 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const configurationItems: readonly DescriptionListItem[] = detail === null ? [] : [
     {
       key: 'content',
-      label: translate("请求内容"),
+      label: translate("请求数据集"),
       value: (
         <>
-          {detail.experimentSpecification.datasetRevision?.datasetName ?? translate("通用 Prompt")}
+          {detail.experimentSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")}
         </>
       ),
+    },
+    {
+      key: 'response-source',
+      label: translate("响应来源"),
+      value: detail.experimentSpecification.responseSource === 'generated'
+        ? translate("按实际上游协议自动生成")
+        : translate("指定响应样本 · {value0} · {value1}", {
+            value0: (
+              detail.experimentSpecification.responseSample === null
+                ? '-'
+                : `${detail.experimentSpecification.responseSample.datasetName} #${detail.experimentSpecification.responseSample.sequence}`
+            ),
+            value1: (
+              detail.experimentSpecification.responseSample === null
+                ? '-'
+                : detail.experimentSpecification.responseSample.protocol
+            ),
+          }),
     },
     {
       key: 'baseline',
