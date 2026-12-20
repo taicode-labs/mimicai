@@ -15,13 +15,15 @@ export interface RuntimeEnv {
   MIMICAI_PUBLIC_BASE_URL?: string
 }
 
+export function createRuntimeConfig(env: RuntimeEnv): RuntimeConfig {
+  const officialDatasetUrl = env.MIMICAI_OFFICIAL_DATASET_URL?.trim()
+  return RuntimeConfigSchema.parse({
+    officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,
+    publicBaseUrl: env.MIMICAI_PUBLIC_BASE_URL?.trim() || '',
+  })
+}
+
 export const runtimeConfig = defineConfig<'runtime', RuntimeConfig, [], RuntimeEnv>({
   name: 'runtime',
-  create(ctx) {
-    const officialDatasetUrl = ctx.env.MIMICAI_OFFICIAL_DATASET_URL?.trim()
-    return RuntimeConfigSchema.parse({
-      officialDatasetUrl: officialDatasetUrl === undefined ? undefined : officialDatasetUrl || null,
-      publicBaseUrl: ctx.env.MIMICAI_PUBLIC_BASE_URL?.trim() || '',
-    })
-  },
+  create: (ctx) => createRuntimeConfig(ctx.env),
 })

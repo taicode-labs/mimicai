@@ -1,6 +1,8 @@
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
+import { createRuntimeConfig, DEFAULT_OFFICIAL_DATASET_URL } from './runtime'
+
 interface PublicConfigResponse {
   readonly data: {
     readonly mimicaiBaseUrl: string
@@ -18,7 +20,7 @@ describe('public runtime config', () => {
     await testApp.app.close()
   })
 
-  it('returns an empty MimicAI base URL when the environment does not configure one', async () => {
+  it('returns the MimicAI base URL configured at runtime', async () => {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/config/get',
@@ -27,7 +29,14 @@ describe('public runtime config', () => {
 
     expect(response.statusCode).toBe(200)
     expect(response.json<PublicConfigResponse>().data).toEqual({
-      mimicaiBaseUrl: '',
+      mimicaiBaseUrl: testApp.configs.runtime.publicBaseUrl,
+    })
+  })
+
+  it('defaults the MimicAI base URL to empty when the environment does not configure one', () => {
+    expect(createRuntimeConfig({})).toEqual({
+      officialDatasetUrl: DEFAULT_OFFICIAL_DATASET_URL,
+      publicBaseUrl: '',
     })
   })
 })
