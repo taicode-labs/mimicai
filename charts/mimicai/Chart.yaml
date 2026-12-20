@@ -2,7 +2,7 @@ apiVersion: v2
 name: mimicai
 description: MimicAI gateway latency and speed-loss testing platform
 type: application
-version: 0.3.0
+version: 0.0.1-beta.6
 appVersion: "0.0.1-beta.6"
 home: https://github.com/taicode-labs/mimicai
 sources:
