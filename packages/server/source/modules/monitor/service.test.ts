@@ -825,7 +825,7 @@ describe('realtime gateway monitors', () => {
     })).toBe(0)
     expect(await testApp.stores.database.observation.count({
       where: { monitorId, phase: 'Monitor' },
-    })).toBe(4)
+    })).toBe(5)
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
       null,
