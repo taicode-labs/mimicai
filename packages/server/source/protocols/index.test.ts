@@ -101,6 +101,8 @@ describe('protocol registry', () => {
     const recorded = gemini?.matchPathVariants('/v1beta/models/demo:generateContent')
     const streaming = gemini?.matchPathVariants('/v1beta/models/demo:streamGenerateContent')
     expect(recorded?.every((path) => streaming?.includes(path))).toBe(true)
+    const differentModel = gemini?.matchPathVariants('/v1beta/models/internal%2Flatency-probe:streamGenerateContent')
+    expect(recorded?.some((path) => differentModel?.includes(path))).toBe(true)
   })
 
   it('derives model-bearing and streaming paths without task configuration', () => {

@@ -288,7 +288,8 @@ export const googleGeminiAdapter: ProtocolAdapter = {
 
   matchPathVariants(path) {
     const normalized = path.split('?')[0].replace(/(?::generateContent|:streamGenerateContent)$/, ':generateContent')
-    return standardPathVariants(normalized)
+    const modelAgnostic = normalized.replace(/\/models\/[^:]+(?=:generateContent$)/, '/models/{model}')
+    return standardPathVariants(modelAgnostic)
   },
 
   inspectRequest,

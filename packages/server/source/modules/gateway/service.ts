@@ -15,7 +15,6 @@ import {
   buildTaskRequest,
   getProtocolAdapter,
   parseProtocolResponse,
-  SYNTHETIC_OUTPUT_TEXT,
 } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -529,7 +528,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       body: payload.body,
       requestDigest: requestDigest(payload.body),
       headers: semanticHeaders,
-      source: 'synthetic',
+      source: 'emptyTask',
       datasetName: null,
       datasetRevisionId: null,
       timing: {
@@ -578,7 +577,10 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
             streaming: false,
             body: JSON.parse(text) as unknown,
           })
-          mimicaiDetected = observation.text.includes(SYNTHETIC_OUTPUT_TEXT)
+          const status = planCoordinator.planStatus(planId)
+          mimicaiDetected = observation.text.trim() === 'ok'
+            && status !== null
+            && status.claimedTimeMilliseconds !== null
         } catch {
           mimicaiDetected = false
         }

@@ -255,6 +255,41 @@ describe('dataset revision import and planned replay', () => {
     expect(text).toContain('usageMetadata')
   })
 
+  it('matches a Gemini plan when the task model differs from the recorded model', async () => {
+    const installed = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/install/google-gemini-demo',
+      payload: { replace: true },
+    })
+    expect(installed.statusCode).toBe(200)
+
+    const body = {
+      contents: [{
+        role: 'user',
+        parts: [{ text: 'Explain a gateway replay baseline in one sentence.' }],
+      }],
+      generationConfig: { maxOutputTokens: 128 },
+    }
+    const request = await plannedRequest({
+      protocol: 'google-gemini',
+      path: '/v1beta/models/internal%2Flatency-probe:streamGenerateContent',
+      body,
+      streaming: true,
+      datasetName: 'google-gemini-demo',
+      latencyMilliseconds: 1,
+      generationSpeed: 1000,
+    })
+    const response = await fetch(`${baseUrl}${request.path}`, {
+      method: 'POST',
+      headers: request.headers,
+      body: JSON.stringify(request.body),
+    })
+    expect(response.status).toBe(200)
+    const text = await response.text()
+    expect(text).toContain('candidates')
+    expect(text).toContain('usageMetadata')
+  })
+
   it('pins the exact planned revision while an unpinned plan resolves the latest revision', async () => {
     const listed = await testApp.app.inject({
       method: 'POST',
