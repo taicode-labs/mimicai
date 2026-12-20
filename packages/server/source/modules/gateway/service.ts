@@ -19,7 +19,6 @@ import {
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { parseSseText } from '@shared/sse'
 import { defineService } from '@taicode/common-server'
 
@@ -514,7 +513,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
     const prepared = await planCoordinator.prepare({
       planId,
       taskId,
-      protocol: body.protocol,
+      requestProtocol: body.protocol,
       specificationDigest: digestJson({
         kind: 'gatewayConnectionTest',
         gatewayId: body.gatewayId ?? null,
@@ -524,14 +523,12 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
         baseUrl: normalizeBaseUrl(body.baseUrl),
       }),
       seed: `gateway-connection-test:${planId}`,
-      method: 'POST',
       path: payload.path,
       body: payload.body,
-      requestDigest: requestDigest(payload.body),
       headers: semanticHeaders,
-      source: 'emptyTask',
-      datasetName: null,
-      datasetRevisionId: null,
+      responseSource: 'emptyTask',
+      responseSampleId: null,
+      requestDatasetEntryId: null,
       timingPresetId: null,
       timing: {
         latencyMilliseconds: 0,

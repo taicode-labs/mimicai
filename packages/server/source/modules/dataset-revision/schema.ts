@@ -118,6 +118,22 @@ export const DatasetRevisionSummarySchema = z.object({
 
 export type DatasetRevisionSummary = z.infer<typeof DatasetRevisionSummarySchema>
 
+export const ResponseSampleSummarySchema = z.object({
+  id: z.string(),
+  datasetRevisionId: z.string(),
+  datasetName: z.string(),
+  datasetVersion: z.string(),
+  protocol: ProtocolIdSchema,
+  sequence: z.number().int(),
+  requestPath: z.string(),
+  responseStatus: z.number().int(),
+  streaming: z.boolean(),
+  responseBytes: z.number().int(),
+  outputUnits: z.number().int().nullable(),
+})
+
+export type ResponseSampleSummary = z.infer<typeof ResponseSampleSummarySchema>
+
 export const DatasetRevisionStatsSchema = z.object({
   datasets: z.number().int(),
   revisions: z.number().int(),

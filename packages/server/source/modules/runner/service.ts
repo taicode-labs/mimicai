@@ -91,9 +91,9 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       // 网关最近使用时间是展示元数据，不应阻断运行。
     })
 
-    const entries = target.datasetRevisionId === null
+    const entries = target.requestDatasetRevisionId === null
       ? []
-      : datasets.entriesOfDatasetRevisionId(target.datasetRevisionId)
+      : datasets.entriesOfDatasetRevisionId(target.requestDatasetRevisionId)
     const runStarted = clock.now()
     let probeSequence = 0
     let startupComparisonSequence = 0

@@ -6,7 +6,6 @@ import { scheduleEvents } from '@modules/replay/plan'
 import { applyMimicaiRequestControl, getProtocolAdapter } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { drainCompleteSseEvents, parseSseText } from '@shared/sse'
 import { resolveTiming } from '@shared/timing'
 import type { SseEvent, TimingResolution } from '@shared/types'
@@ -150,17 +149,18 @@ describe('configured replay timing stability', () => {
     const prepared = await testApp.services.replay.prepare({
       planId,
       taskId,
-      protocol,
+      requestProtocol: protocol,
       specificationDigest: digestJson({ suite: 'timing-stability', planId }),
       seed: `timing:${planId}`,
-      method: 'POST',
       path,
       body,
-      requestDigest: requestDigest(body),
       headers,
-      source: datasetName === null ? 'synthetic' : 'datasetRevision',
-      datasetName,
-      datasetRevisionId: null,
+      responseSource: datasetName === null ? 'generated' : 'sample',
+      responseSampleId: datasetName === null
+        ? null
+        : testApp.services.datasetRevision.listResponseSamples().find((sample) => (
+            sample.datasetName === datasetName
+          ))?.id ?? '',
       timing: {
         latencyMilliseconds,
         generationSpeed,

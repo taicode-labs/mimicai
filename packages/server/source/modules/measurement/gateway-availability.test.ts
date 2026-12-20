@@ -53,6 +53,10 @@ describe('target gateway availability attribution', () => {
     })).toBe('not_sent')
     expect(gatewayAvailabilityOf({
       ...base,
+      errorCode: 'RESPONSE_PROTOCOL_MISMATCH',
+    })).toBe('measurement_invalid')
+    expect(gatewayAvailabilityOf({
+      ...base,
       succeeded: true,
       errorCode: null,
       planAssociationValid: false,

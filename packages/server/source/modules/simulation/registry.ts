@@ -4,6 +4,7 @@ import { createSimulationPlan, verifySimulationPlan } from './plan'
 import type {
   PrepareSimulationPlanInput,
   SimulationPlan,
+  SimulationPlanClaimInput,
   SimulationPlanClaimResult,
   SimulationPlanPrepareResult,
   SimulationPlanRegistryOptions,
@@ -17,6 +18,7 @@ const DEFAULT_RETENTION_MILLISECONDS = 300_000
 interface RegistryEntry<TPayload> {
   readonly plan: SimulationPlan<TPayload>
   state: SimulationPlanState
+  observedProtocol: string | null
   claimedTime: string | null
   completedTime: string | null
   failureCode: string | null
@@ -30,8 +32,7 @@ export interface SimulationPlanRegistry {
   status(id: string): SimulationPlanStatus | null
   claim<TPayload = unknown>(
     id: string,
-    protocol: string,
-    taskId?: string | null,
+    input: SimulationPlanClaimInput,
   ): SimulationPlanClaimResult<TPayload>
   complete(input: {
     readonly id: string
@@ -96,6 +97,7 @@ export function createSimulationPlanRegistry(
       entries.set(input.id, {
         plan,
         state: 'prepared',
+        observedProtocol: null,
         claimedTime: null,
         completedTime: null,
         failureCode: null,
@@ -114,13 +116,14 @@ export function createSimulationPlanRegistry(
       if (entry === undefined) return null
       return {
         state: entry.state,
+        observedProtocol: entry.observedProtocol,
         claimedTime: entry.claimedTime,
         completedTime: entry.completedTime,
         failureCode: entry.failureCode,
       }
     },
 
-    claim<TPayload = unknown>(id: string, protocol: string, taskId?: string | null): SimulationPlanClaimResult<TPayload> {
+    claim<TPayload = unknown>(id: string, input: SimulationPlanClaimInput): SimulationPlanClaimResult<TPayload> {
       const entry = entries.get(id)
       if (entry === undefined) return { succeeded: false, code: 'PLAN_NOT_FOUND' }
       if (!verifySimulationPlan(entry.plan)) {
@@ -136,16 +139,22 @@ export function createSimulationPlanRegistry(
         entry.state = 'expired'
         return { succeeded: false, code: 'PLAN_EXPIRED' }
       }
-      if (entry.plan.taskId !== (taskId?.trim() || null)) {
+      if (entry.plan.taskId !== (input.taskId?.trim() || null)) {
         return { succeeded: false, code: 'PLAN_TASK_MISMATCH' }
       }
-      if (entry.plan.protocol !== protocol) {
-        return { succeeded: false, code: 'PLAN_PROTOCOL_MISMATCH' }
+      if (
+        entry.plan.responseSource === 'sample'
+        && entry.plan.expectedResponseProtocol !== input.observedProtocol
+      ) {
+        entry.failureCode = 'RESPONSE_PROTOCOL_MISMATCH'
+        return { succeeded: false, code: 'RESPONSE_PROTOCOL_MISMATCH' }
       }
       if (entry.state !== 'prepared') {
         return { succeeded: false, code: 'PLAN_ALREADY_USED' }
       }
       entry.state = 'claimed'
+      entry.observedProtocol = input.observedProtocol
+      entry.failureCode = null
       const claimedTime = new Date(currentMilliseconds).toISOString()
       entry.claimedTime = claimedTime
       return {

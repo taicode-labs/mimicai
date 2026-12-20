@@ -10,6 +10,7 @@ import type {
 export interface PlanAssociationCheck {
   readonly valid: boolean
   readonly state: string | null
+  readonly observedProtocol: string | null
   readonly claimedTime: string | null
   readonly completedTime: string | null
   readonly failureCode: string | null
@@ -23,13 +24,15 @@ export function planIssue(code: string, message: string): MeasurementIssue {
 export function executionSpecificationDigest(target: ExecutionTarget): string {
   return digestJson({
     gatewayId: target.gatewayId,
-    protocol: target.protocol,
+    requestProtocol: target.requestProtocol,
     model: target.model,
     streaming: target.streaming,
     timeoutMilliseconds: target.timeoutMilliseconds,
     timing: target.timing,
-    datasetRevisionId: target.datasetRevisionId,
-    datasetName: target.datasetName,
+    requestDatasetRevisionId: target.requestDatasetRevisionId,
+    requestDatasetName: target.requestDatasetName,
+    responseSource: target.responseSource,
+    responseSampleId: target.responseSampleId,
     prompt: target.prompt,
   })
 }
@@ -40,6 +43,7 @@ export function checkPlanAssociation(planId: string, planCoordinator: ExecutionP
     return {
       valid: status !== null && status.claimedTime !== null,
       state: status?.state ?? null,
+      observedProtocol: status?.observedProtocol ?? null,
       claimedTime: status?.claimedTime ?? null,
       completedTime: status?.completedTime ?? null,
       failureCode: status?.failureCode ?? null,
@@ -49,6 +53,7 @@ export function checkPlanAssociation(planId: string, planCoordinator: ExecutionP
     return {
       valid: false,
       state: null,
+      observedProtocol: null,
       claimedTime: null,
       completedTime: null,
       failureCode: null,
@@ -69,6 +74,7 @@ export function planAssociationIssue(planId: string, association: PlanAssociatio
 export function planAssociationDetails(association: PlanAssociationCheck): Record<string, unknown> {
   return {
     planRegistryState: association.state,
+    planRegistryObservedProtocol: association.observedProtocol,
     planRegistryClaimedTime: association.claimedTime,
     planRegistryCompletedTime: association.completedTime,
     planRegistryFailureCode: association.failureCode,

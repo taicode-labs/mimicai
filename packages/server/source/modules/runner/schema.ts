@@ -19,15 +19,16 @@ export type RunTurboOutcome = z.infer<typeof RunTurboOutcomeSchema>
  * 本次运行实际连接的网关入口与数据集版本，避免复制第二份实验配置。
  */
 export const RunEnvironmentSchema = z.object({
-  version: z.literal(1),
   gatewayId: z.string().min(1),
   gatewayName: z.string().min(1),
   gatewayEndpointId: z.string().min(1),
   gatewayBaseUrl: z.string().url(),
   mimicaiBaseUrl: z.string().url(),
-  protocol: ProtocolIdSchema,
-  datasetRevisionId: z.string().nullable(),
-  datasetName: z.string().nullable(),
+  requestProtocol: ProtocolIdSchema,
+  requestDatasetRevisionId: z.string().nullable(),
+  requestDatasetName: z.string().nullable(),
+  responseSource: z.enum(['generated', 'sample']),
+  responseSampleId: z.string().nullable(),
 }).strict()
 
 export type RunEnvironment = z.infer<typeof RunEnvironmentSchema>

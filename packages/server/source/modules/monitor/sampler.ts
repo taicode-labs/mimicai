@@ -96,11 +96,13 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       gatewayBaseUrl: connection.baseUrl,
       mimicaiBaseUrl: connection.mimicaiBaseUrl,
       apiKey: connection.apiKey,
-      protocol: connection.protocol,
+      requestProtocol: connection.protocol,
       model: definition.requestConfiguration.model,
       prompt: definition.requestConfiguration.prompt,
-      datasetRevisionId: experimentSpecification.datasetRevisionId,
-      datasetName: experimentSpecification.datasetRevision?.dataset.name ?? null,
+      requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
+      requestDatasetName: experimentSpecification.requestDatasetRevision?.dataset.name ?? null,
+      responseSource: definition.responseSource,
+      responseSampleId: definition.responseSampleId,
       timingPresetId: definition.measurementConfiguration.timingPresetId,
       streaming: true,
       timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
@@ -264,9 +266,9 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       ...definition.executionConfiguration,
       ...definition.measurementConfiguration,
     }
-    const entries = experimentSpecification.datasetRevisionId === null
+    const entries = experimentSpecification.requestDatasetRevisionId === null
       ? []
-      : datasets.entriesOfDatasetRevisionId(experimentSpecification.datasetRevisionId)
+      : datasets.entriesOfDatasetRevisionId(experimentSpecification.requestDatasetRevisionId)
     const executionId = `monitor:${monitor.id}`
     let startupState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
     const startupComparisonGroupCount = configuration.startupComparisonGroupCount
@@ -302,7 +304,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       },
     })
     const startupContextMatches = (observation: typeof startupGroups[number]['observations'][number]): boolean => (
-      observation.protocol === target.protocol
+      observation.protocol === target.requestProtocol
       && observation.stage === context.stage
       && observation.path === requestIdentity.path
       && observation.concurrency === context.concurrency

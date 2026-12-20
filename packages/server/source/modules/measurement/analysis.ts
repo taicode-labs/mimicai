@@ -55,7 +55,10 @@ export interface ObservationPlanTiming {
 }
 
 export interface ObservationPlanFact {
-  readonly protocol: string
+  readonly source: string
+  readonly requestProtocol: string
+  readonly expectedResponseProtocol: string | null
+  readonly responseProtocol: string | null
   readonly streaming: boolean
   readonly associationValid: boolean
   readonly timing: ObservationPlanTiming
@@ -270,14 +273,25 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
   if (
     plan !== null
     && (
-      plan.protocol !== row.protocol
-      || (row.context !== null && plan.protocol !== row.context.protocol)
+      plan.requestProtocol !== row.protocol
+      || (row.context !== null && plan.requestProtocol !== row.context.protocol)
     )
   ) {
     validPlan = false
     issues.push(issue(
-      'PLAN_PROTOCOL_MISMATCH',
-      '不可变模拟计划的协议与请求观测不一致',
+      'PLAN_REQUEST_PROTOCOL_MISMATCH',
+      '不可变模拟计划的请求协议与请求观测不一致',
+    ))
+  }
+  if (
+    plan !== null
+    && plan.source === 'sample'
+    && plan.expectedResponseProtocol !== plan.responseProtocol
+  ) {
+    validPlan = false
+    issues.push(issue(
+      'RESPONSE_PROTOCOL_MISMATCH',
+      '指定响应样本的协议与实际响应协议不一致',
     ))
   }
 

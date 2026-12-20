@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import type { DatasetRevisionService } from '@modules/dataset-revision/service'
+import type { DatasetRevisionService, ResponseSample } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type {
   SimulationPlan,
@@ -15,19 +15,17 @@ import {
   getProtocolAdapter,
   hasPartialMimicaiRequestControl,
   inferProtocolFromPath,
+  requireProtocolAdapter,
   stripMimicaiRequestControl,
+  validateProtocolResponse,
 } from '@root/protocols'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { resolveTiming } from '@shared/timing'
-import type { SimulationTiming, TimingResolution, Usage } from '@shared/types'
+import type { SimulationTiming, TimingResolution } from '@shared/types'
 import { defineService } from '@taicode/common-server'
 
-import type { ReplayPlan, ReplayPlanPayload } from './plan'
-import {
-  buildReplayPlan,
-  toReplayPlanPayload,
-} from './plan'
+import type { ReplayPlan, ReplayPlanPayload, ReplaySampleResponse } from './plan'
+import { buildReplayPlan } from './plan'
 
 export type ReplayService = ReturnType<typeof createReplayService>
 
@@ -41,18 +39,15 @@ export interface ReplayBeginInput {
 export interface ReplayPrepareInput {
   readonly planId: string
   readonly taskId: string | null
-  readonly protocol: string
+  readonly requestProtocol: string
   readonly specificationDigest: string
   readonly seed: string
-  readonly method: string
   readonly path: string
   readonly body: unknown
-  readonly requestDigest: string
   readonly headers: Record<string, string | string[] | undefined>
-  readonly source: SimulationSource
-  readonly datasetName: string | null
-  readonly datasetRevisionId: string | null
-  readonly datasetEntryId?: string | null
+  readonly responseSource: SimulationSource
+  readonly responseSampleId?: string | null
+  readonly requestDatasetEntryId?: string | null
   readonly timingPresetId?: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
@@ -62,10 +57,9 @@ export interface ReplayPrepareSuccess {
   readonly succeeded: true
   readonly plan: SimulationPlan<ReplayPlanPayload>
   readonly planId: string
-  readonly protocol: string
-  readonly source: SimulationSource
-  readonly streaming: boolean
-  readonly model: string | null
+  readonly requestProtocol: string
+  readonly responseSource: SimulationSource
+  readonly expectedResponseProtocol: string | null
   readonly timing: SimulationPlanTiming
   readonly expireTime: string
 }
@@ -84,6 +78,7 @@ export interface ReplaySuccess {
   readonly requestId: string
   readonly path: string
   readonly protocol: string
+  readonly requestProtocol: string
   readonly source: SimulationSource
   readonly plan: ReplayPlan
   readonly streaming: boolean
@@ -108,22 +103,6 @@ export interface ReplayFailure {
 
 export type ReplayBeginResult = ReplaySuccess | ReplayFailure
 
-interface ResolvedReplaySuccess {
-  readonly succeeded: true
-  readonly requestId: string
-  readonly path: string
-  readonly protocol: string
-  readonly source: SimulationSource
-  readonly plan: ReplayPlan
-  readonly timing: TimingResolution
-  readonly usage: Usage | null
-  readonly streaming: boolean
-  readonly model: string | null
-  readonly datasetEntryId: string | null
-}
-
-type ResolvedReplay = ResolvedReplaySuccess | ReplayFailure
-
 interface ReplayFailureInput {
   readonly requestId: string
   readonly path: string
@@ -143,22 +122,6 @@ interface PlanClaimFailureDetails {
   readonly code: string
 }
 
-interface ReplayServiceRuntime {
-  onMiss: 'error' | 'nearest'
-  matchThreshold: number
-}
-
-interface ResolveReplayOptions {
-  readonly requestId: string
-  readonly seed: string
-  readonly protocol: string
-  readonly source: SimulationSource
-  readonly datasetName: string | null
-  readonly datasetRevisionId: string | null
-  readonly datasetEntryId?: string | null
-  readonly timing: SimulationTiming
-}
-
 interface CompletePlanInput {
   readonly planId: string
   readonly succeeded: boolean
@@ -172,14 +135,8 @@ const PROTOCOL_DEFAULT_RESPONSE_TIMING: SimulationTiming = {
   generationSpeedJitter: 0,
 }
 
-const DEFAULT_REPLAY_OPTIONS: ReplayServiceRuntime = {
-  onMiss: 'error',
-  matchThreshold: 0.35,
-}
-
 const PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST = digestJson({
   kind: 'protocolDefaultResponse',
-  schemaVersion: 1,
   timing: PROTOCOL_DEFAULT_RESPONSE_TIMING,
 })
 
@@ -220,7 +177,7 @@ function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDeta
   const messages: Record<string, string> = {
     PLAN_NOT_FOUND: '请求关联的模拟计划不存在',
     PLAN_TASK_MISMATCH: '请求头中的任务 ID 与模拟计划不一致',
-    PLAN_PROTOCOL_MISMATCH: '请求路径对应的协议与模拟计划不一致',
+    RESPONSE_PROTOCOL_MISMATCH: '指定响应样本的协议与实际请求协议不一致',
     PLAN_EXPIRED: '请求关联的模拟计划已过期',
     PLAN_ALREADY_USED: '请求关联的模拟计划已被使用',
     PLAN_INTEGRITY_INVALID: '模拟计划完整性校验失败',
@@ -238,266 +195,174 @@ function planClaimFailure(input: ReplayBeginInput, details: PlanClaimFailureDeta
   })
 }
 
-function simulationTiming(resolved: ResolvedReplaySuccess): SimulationPlanTiming {
+function simulationTiming(timing: TimingResolution, inputUnits: number | null): SimulationPlanTiming {
   return {
-    latencyMilliseconds: resolved.timing.latencyMilliseconds,
-    generationSpeed: resolved.timing.generationSpeed,
-    generationDurationMilliseconds: resolved.timing.generationDurationMilliseconds,
-    totalDurationMilliseconds: resolved.timing.totalDurationMilliseconds,
-    inputUnits: resolved.usage?.inputUnits ?? null,
-    outputUnits: resolved.timing.outputUnits,
+    latencyMilliseconds: timing.latencyMilliseconds,
+    generationSpeed: timing.generationSpeed,
+    generationDurationMilliseconds: timing.generationDurationMilliseconds,
+    totalDurationMilliseconds: timing.totalDurationMilliseconds,
+    inputUnits,
+    outputUnits: timing.outputUnits,
   }
 }
 
-interface ClaimedPlanContext {
-  readonly protocol: string
-  readonly streaming: boolean
-  readonly model: string | null
-}
-
-function claimedPlanResponse(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>, context: ClaimedPlanContext): ReplaySuccess {
-  const payload = plan.payload
+function timingResolutionOf(
+  plan: SimulationPlan<ReplayPlanPayload>,
+): TimingResolution {
   return {
-    succeeded: true,
-    requestId: plan.id,
-    path: input.path,
-    protocol: context.protocol,
-    source: payload.source,
-    plan: payload,
-    streaming: context.streaming,
-    model: context.model ?? payload.model,
-    simulationPlanId: plan.id,
-    calibrated: true,
+    latencyMilliseconds: plan.timing.latencyMilliseconds,
+    generationSpeed: plan.timing.generationSpeed,
+    generationDurationMilliseconds: plan.timing.generationDurationMilliseconds,
+    totalDurationMilliseconds: plan.timing.totalDurationMilliseconds,
+    latencyJitter: 0,
+    generationSpeedJitter: 0,
+    source: plan.responseSource,
+    outputUnits: plan.timing.outputUnits,
   }
 }
 
-export function createReplayService(runtime: ReplayServiceRuntime, datasets: DatasetRevisionService) {
+function samplePayload(sample: ResponseSample): ReplaySampleResponse {
+  return {
+    responseSampleId: sample.id,
+    protocol: sample.protocol,
+    status: sample.response.status,
+    ...(sample.response.headers === undefined ? {} : { headers: { ...sample.response.headers } }),
+    ...(sample.response.body === undefined ? {} : { body: structuredClone(sample.response.body) }),
+    ...(sample.response.stream === undefined
+      ? {}
+      : { stream: structuredClone(sample.response.stream) }),
+    usage: sample.usage === null ? null : { ...sample.usage },
+  }
+}
+
+function sampleValidationInput(sample: ResponseSample) {
+  return sample.response.stream !== undefined
+    ? { streaming: true as const, stream: sample.response.stream }
+    : {
+        streaming: false as const,
+        ...(sample.response.body === undefined ? {} : { body: sample.response.body }),
+      }
+}
+
+export function createReplayService(datasets: DatasetRevisionService) {
   const planRegistry: SimulationPlanRegistry = createSimulationPlanRegistry()
-
-  async function resolveReplay(input: ReplayBeginInput, options: ResolveReplayOptions): Promise<ResolvedReplay> {
-    const adapter = getProtocolAdapter(options.protocol)
-    if (adapter === null) {
-      return failure({
-        requestId: options.requestId,
-        path: input.path,
-        protocol: options.protocol,
-        status: 400,
-        code: 'UNSUPPORTED_PROTOCOL',
-        message: `协议「${options.protocol}」尚未在代码中注册 ProtocolAdapter`,
-        model: null,
-        streaming: false,
-      })
-    }
-
-    const rawRequest = {
-      path: input.path,
-      body: input.body,
-      headers: input.headers,
-    }
-    const request = stripMimicaiRequestControl(rawRequest)
-    const observation = adapter.inspectRequest(request)
-    const model = observation.model
-    const streaming = observation.streaming
-
-    if (options.source === 'emptyTask') {
-      const response = adapter.buildEmptyTaskResponse(request)
-      const timing: TimingResolution = {
-        latencyMilliseconds: 0,
-        generationSpeed: 1,
-        latencyJitter: 0,
-        generationSpeedJitter: 0,
-        source: 'emptyTask',
-        outputUnits: 0,
-        generationDurationMilliseconds: 0,
-        totalDurationMilliseconds: 0,
-      }
-      return {
-        succeeded: true,
-        requestId: options.requestId,
-        path: input.path,
-        protocol: options.protocol,
-        source: 'emptyTask',
-        plan: buildReplayPlan({
-          source: {
-            kind: 'emptyTask',
-            protocol: options.protocol,
-            streaming,
-            response,
-          },
-          stream: streaming,
-          timing,
-        }),
-        timing,
-        usage: null,
-        streaming,
-        model,
-        datasetEntryId: null,
-      }
-    }
-
-    if (options.source === 'synthetic') {
-      const reply = adapter.buildDefaultResponse(request)
-      const replyObservation = adapter.parseResponse({
-        streaming: reply.stream !== undefined,
-        ...(reply.body === undefined ? {} : { body: reply.body }),
-        ...(reply.stream === undefined ? {} : { stream: reply.stream }),
-      })
-      const timing = resolveTiming({
-        defaults: options.timing,
-        overrides: options.timing,
-        usage: reply.usage,
-        fallbackText: replyObservation.text,
-        seed: options.seed,
-      })
-      return {
-        succeeded: true,
-        requestId: options.requestId,
-        path: input.path,
-        protocol: options.protocol,
-        source: 'synthetic',
-        plan: buildReplayPlan({
-          source: {
-            kind: 'synthetic',
-            protocol: options.protocol,
-            status: reply.status,
-            ...(reply.body === undefined ? {} : { body: reply.body }),
-            ...(reply.stream === undefined ? {} : { stream: reply.stream }),
-            usage: reply.usage,
-          },
-          stream: streaming,
-          timing,
-        }),
-        timing,
-        usage: reply.usage,
-        streaming,
-        model,
-        datasetEntryId: null,
-      }
-    }
-
-    const match = datasets.match(
-      {
-        method: input.method,
-        path: request.path,
-        body: request.body,
-        headers: request.headers,
-      },
-      {
-        threshold: runtime.matchThreshold,
-        onMiss: runtime.onMiss,
-        ...(options.datasetName === null ? {} : { datasetName: options.datasetName }),
-        ...(options.datasetRevisionId === null ? {} : { datasetRevisionId: options.datasetRevisionId }),
-        ...(options.datasetEntryId === undefined || options.datasetEntryId === null
-          ? {}
-          : { entryId: options.datasetEntryId }),
-        protocol: options.protocol,
-        ...(observation.sessionId === null ? {} : { sessionId: observation.sessionId }),
-      },
-    )
-
-    if (match === null) {
-      return failure({
-        requestId: options.requestId,
-        path: input.path,
-        protocol: options.protocol,
-        status: 404,
-        code: 'NO_MATCHING_ENTRY',
-        message: '没有匹配到可回放的录制条目',
-        model,
-        streaming,
-      })
-    }
-    const timing = resolveTiming({
-      recorded: match.entry.timing,
-      defaults: options.timing,
-      overrides: options.timing,
-      usage: match.entry.usage,
-      fallbackText: adapter.parseResponse({
-        streaming: match.entry.response.stream !== undefined,
-        ...(match.entry.response.body === undefined ? {} : { body: match.entry.response.body }),
-        ...(match.entry.response.stream === undefined ? {} : { stream: match.entry.response.stream }),
-      }).text,
-      seed: options.seed,
-    })
-
-    let plan: ReplayPlan
-    try {
-      plan = buildReplayPlan({
-        source: { kind: 'datasetRevision', entry: match.entry },
-        stream: streaming,
-        timing,
-      })
-    } catch (error) {
-      return failure({
-        requestId: options.requestId,
-        path: input.path,
-        protocol: options.protocol,
-        status: 409,
-        code: 'STREAM_RECORDING_ONLY',
-        message: error instanceof Error ? error.message : String(error),
-        model,
-        streaming,
-      })
-    }
-
-    return {
-      succeeded: true,
-      requestId: options.requestId,
-      path: input.path,
-      protocol: match.entry.protocol,
-      source: 'datasetRevision',
-      plan,
-      timing,
-      usage: match.entry.usage,
-      streaming,
-      model,
-      datasetEntryId: match.entry.id,
-    }
-  }
 
   async function prepare(input: ReplayPrepareInput): Promise<ReplayPrepareResult> {
     const planId = input.planId.trim()
     if (planId === '') throw new RangeError('模拟计划 ID 不能为空')
 
-    const resolved = await resolveReplay(input, {
-      requestId: planId,
-      seed: input.seed,
-      protocol: input.protocol,
-      source: input.source,
-      datasetName: input.datasetName,
-      datasetRevisionId: input.datasetRevisionId,
-      datasetEntryId: input.datasetEntryId ?? null,
-      timing: input.timing,
-    })
-    if (!resolved.succeeded) {
+    const adapter = getProtocolAdapter(input.requestProtocol)
+    if (adapter === null) {
       return {
         succeeded: false,
-        status: resolved.status,
-        code: resolved.code,
-        message: resolved.message,
+        status: 400,
+        code: 'UNSUPPORTED_PROTOCOL',
+        message: `协议「${input.requestProtocol}」尚未在代码中注册 ProtocolAdapter`,
       }
     }
 
-    const payload = toReplayPlanPayload({
-      plan: resolved.plan,
-      protocol: resolved.protocol,
-      streaming: resolved.streaming,
-      model: resolved.model,
-      usage: resolved.usage,
-      timing: resolved.timing,
+    const request = stripMimicaiRequestControl({
+      path: input.path,
+      body: input.body,
+      headers: input.headers,
     })
-    const timing = simulationTiming(resolved)
+    let timing: TimingResolution
+    let payload: ReplayPlanPayload
+    let expectedResponseProtocol: string | null = null
+    let responseSampleId: string | null = null
+    let inputUnits: number | null = null
+
+    if (input.responseSource === 'emptyTask') {
+      payload = { kind: 'emptyTask' }
+      timing = {
+        ...PROTOCOL_DEFAULT_RESPONSE_TIMING,
+        source: 'emptyTask',
+        outputUnits: 0,
+        generationDurationMilliseconds: 0,
+        totalDurationMilliseconds: 0,
+      }
+    } else if (input.responseSource === 'generated') {
+      const generated = adapter.buildDefaultResponse(request)
+      const generatedObservation = adapter.parseResponse({
+        streaming: generated.stream !== undefined,
+        ...(generated.body === undefined ? {} : { body: generated.body }),
+        ...(generated.stream === undefined ? {} : { stream: generated.stream }),
+      })
+      timing = resolveTiming({
+        defaults: input.timing,
+        overrides: input.timing,
+        usage: generated.usage,
+        fallbackText: generatedObservation.text,
+        seed: input.seed,
+      })
+      inputUnits = generated.usage.inputUnits ?? null
+      payload = { kind: 'generated' }
+    } else {
+      responseSampleId = input.responseSampleId?.trim() ?? ''
+      if (responseSampleId === '') {
+        return {
+          succeeded: false,
+          status: 400,
+          code: 'INVALID_REQUEST_CONTROL',
+          message: '指定响应样本时必须在计划中绑定响应样本 ID',
+        }
+      }
+      const sample = datasets.getResponseSample(responseSampleId)
+      if (sample === null) {
+        return {
+          succeeded: false,
+          status: 404,
+          code: 'DATASET_RESPONSE_SAMPLE_NOT_FOUND',
+          message: '计划绑定的响应样本不存在',
+        }
+      }
+      try {
+        validateProtocolResponse(sample.protocol, sampleValidationInput(sample))
+      } catch (cause) {
+        return {
+          succeeded: false,
+          status: 400,
+          code: 'RESPONSE_SAMPLE_PROTOCOL_INVALID',
+          message: cause instanceof Error ? cause.message : '响应样本与声明协议不匹配',
+        }
+      }
+      const parsedSample = adapterForSample(sample.protocol).parseResponse(
+        sampleValidationInput(sample),
+      )
+      const sampleUsage = sample.usage ?? parsedSample.usage
+      timing = resolveTiming({
+        defaults: input.timing,
+        overrides: input.timing,
+        usage: sampleUsage,
+        fallbackText: parsedSample.text,
+        seed: input.seed,
+      })
+      inputUnits = sampleUsage?.inputUnits ?? null
+      expectedResponseProtocol = sample.protocol
+      payload = {
+        kind: 'sample',
+        sample: samplePayload(sample),
+      }
+    }
+
+    const planTiming = simulationTiming(timing, inputUnits)
+
     const prepared = planRegistry.prepare<ReplayPlanPayload>({
       id: planId,
       taskId: input.taskId,
-      protocol: resolved.protocol,
-      datasetEntryId: resolved.datasetEntryId,
+      requestProtocol: input.requestProtocol,
+      responseSource: input.responseSource,
+      expectedResponseProtocol,
+      requestDatasetEntryId: input.requestDatasetEntryId ?? null,
+      responseSampleId,
       timingPresetId: input.timingPresetId ?? null,
       specificationDigest: input.specificationDigest,
-      timing,
+      timing: planTiming,
       payload,
       seed: input.seed,
-      ...(input.timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds: input.timeToLiveMilliseconds }),
+      ...(input.timeToLiveMilliseconds === undefined
+        ? {}
+        : { timeToLiveMilliseconds: input.timeToLiveMilliseconds }),
     })
     if (!prepared.succeeded) {
       return {
@@ -512,12 +377,76 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       succeeded: true,
       plan: prepared.plan,
       planId,
-      protocol: resolved.protocol,
-      source: resolved.source,
-      streaming: resolved.streaming,
-      model: resolved.model,
-      timing,
+      requestProtocol: input.requestProtocol,
+      responseSource: input.responseSource,
+      expectedResponseProtocol,
+      timing: prepared.plan.timing,
       expireTime: prepared.plan.expireTime,
+    }
+  }
+
+  function adapterForSample(protocol: string) {
+    return requireProtocolAdapter(protocol)
+  }
+
+  function responseForClaimedPlan(input: ReplayBeginInput, plan: SimulationPlan<ReplayPlanPayload>, observedProtocol: string, model: string | null, streaming: boolean): ReplaySuccess {
+    const adapter = requireProtocolAdapter(observedProtocol)
+    const request = stripMimicaiRequestControl({
+      path: input.path,
+      body: input.body,
+      headers: input.headers,
+    })
+    const timing = timingResolutionOf(plan)
+    let replayPlan: ReplayPlan
+
+    if (plan.payload.kind === 'emptyTask') {
+      replayPlan = buildReplayPlan({
+        source: {
+          kind: 'emptyTask',
+          protocol: observedProtocol,
+          streaming,
+          response: adapter.buildEmptyTaskResponse(request),
+        },
+        stream: streaming,
+        timing,
+      })
+    } else if (plan.payload.kind === 'sample') {
+      replayPlan = buildReplayPlan({
+        source: {
+          kind: 'sample',
+          sample: plan.payload.sample,
+        },
+        stream: streaming,
+        timing,
+      })
+    } else {
+      const reply = adapter.buildDefaultResponse(request)
+      replayPlan = buildReplayPlan({
+        source: {
+          kind: 'generated',
+          protocol: observedProtocol,
+          status: reply.status,
+          ...(reply.body === undefined ? {} : { body: reply.body }),
+          ...(reply.stream === undefined ? {} : { stream: reply.stream }),
+          usage: reply.usage,
+        },
+        stream: streaming,
+        timing,
+      })
+    }
+
+    return {
+      succeeded: true,
+      requestId: plan.id,
+      path: input.path,
+      protocol: observedProtocol,
+      requestProtocol: plan.requestProtocol,
+      source: plan.responseSource,
+      plan: replayPlan,
+      streaming,
+      model,
+      simulationPlanId: plan.id,
+      calibrated: true,
     }
   }
 
@@ -572,17 +501,14 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
       const prepared = await prepare({
         planId,
         taskId: null,
-        protocol: protocol.id,
+        requestProtocol: protocol.id,
         specificationDigest: PROTOCOL_DEFAULT_RESPONSE_SPECIFICATION_DIGEST,
         seed: `protocol-default-response:${planId}`,
-        method: input.method,
         path: input.path,
         body: input.body,
-        requestDigest: requestDigest(input.body),
         headers: input.headers,
-        source: 'synthetic',
-        datasetName: null,
-        datasetRevisionId: null,
+        responseSource: 'generated',
+        responseSampleId: null,
         timing: PROTOCOL_DEFAULT_RESPONSE_TIMING,
       })
       if (!prepared.succeeded) {
@@ -598,7 +524,10 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         })
       }
       const observation = adapter.inspectRequest(rawRequest)
-      const claimed = planRegistry.claim<ReplayPlanPayload>(planId, protocol.id, null)
+      const claimed = planRegistry.claim<ReplayPlanPayload>(planId, {
+        taskId: null,
+        observedProtocol: protocol.id,
+      })
       if (!claimed.succeeded) {
         return planClaimFailure(input, {
           requestId: planId,
@@ -608,11 +537,13 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
           code: claimed.code,
         })
       }
-      return claimedPlanResponse(input, claimed.plan, {
-        protocol: protocol.id,
-        streaming: observation.streaming,
-        model: observation.model,
-      })
+      return responseForClaimedPlan(
+        input,
+        claimed.plan,
+        protocol.id,
+        observation.model,
+        observation.streaming,
+      )
     }
 
     const observation = adapter.inspectRequest(rawRequest)
@@ -628,11 +559,10 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         streaming: false,
       })
     }
-    const claimed = planRegistry.claim<ReplayPlanPayload>(
-      control.planId,
-      protocol.id,
-      control.taskId,
-    )
+    const claimed = planRegistry.claim<ReplayPlanPayload>(control.planId, {
+      taskId: control.taskId,
+      observedProtocol: protocol.id,
+    })
     if (!claimed.succeeded) {
       return planClaimFailure(input, {
         requestId: control.planId,
@@ -642,11 +572,31 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
         code: claimed.code,
       })
     }
-    return claimedPlanResponse(input, claimed.plan, {
-      protocol: protocol.id,
-      streaming: observation.streaming,
-      model: observation.model,
-    })
+    try {
+      return responseForClaimedPlan(
+        input,
+        claimed.plan,
+        protocol.id,
+        observation.model,
+        observation.streaming,
+      )
+    } catch (cause) {
+      planRegistry.complete({
+        id: control.planId,
+        succeeded: false,
+        failureCode: 'PLAN_EXECUTION_FAILED',
+      })
+      return failure({
+        requestId: control.planId,
+        path: input.path,
+        protocol: protocol.id,
+        status: 500,
+        code: 'PLAN_EXECUTION_FAILED',
+        message: cause instanceof Error ? cause.message : '模拟计划执行失败',
+        model: observation.model,
+        streaming: observation.streaming,
+      })
+    }
   }
 
   function completePlan(input: CompletePlanInput): boolean {
@@ -676,8 +626,5 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
 export const replayService = defineService({
   name: 'replay',
   uses: [datasetRevisionService] as const,
-  create: (ctx) => createReplayService(
-    DEFAULT_REPLAY_OPTIONS,
-    ctx.services.datasetRevision,
-  ),
+  create: (ctx) => createReplayService(ctx.services.datasetRevision),
 })

@@ -367,7 +367,10 @@ const experimentContext: ObservationContextFact = {
 }
 
 const simulationPlan: ObservationPlanFact = {
-  protocol: 'openai-chat-completions',
+  source: 'generated',
+  requestProtocol: 'openai-chat-completions',
+  expectedResponseProtocol: null,
+  responseProtocol: 'openai-chat-completions',
   streaming: true,
   associationValid: true,
   timing: {
@@ -799,7 +802,7 @@ describe('observation attribution analysis', () => {
       .not.toBe(analysis.observations.get('formal-7')?.unitKey)
   })
 
-  it('requires matching plan protocol without treating the transport mode as identity', () => {
+  it('requires matching request protocol while allowing generated response conversion', () => {
     const differentTransportPlan: ObservationPlanFact = {
       ...simulationPlan,
       streaming: false,
@@ -821,9 +824,47 @@ describe('observation attribution analysis', () => {
       validity: 'valid',
     })
 
+    const convertedResponsePlan: ObservationPlanFact = {
+      ...simulationPlan,
+      responseProtocol: 'anthropic-messages',
+    }
+    const conversionAnalysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 13,
+        formalLatency: 125,
+        gatewayProbe: 18,
+        mimicaiProbe: 10,
+        plan: convertedResponsePlan,
+      })).flat(),
+    )
+    expect(conversionAnalysis.units[0]?.result.validity).toBe('valid')
+    expect(conversionAnalysis.observations.get('formal-13')).toMatchObject({
+      planAssociationValid: true,
+      validity: 'valid',
+    })
+
+    const mismatchedSamplePlan: ObservationPlanFact = {
+      ...simulationPlan,
+      source: 'sample',
+      expectedResponseProtocol: 'anthropic-messages',
+      responseProtocol: 'openai-chat-completions',
+    }
+    const sampleAnalysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 16,
+        formalLatency: 125,
+        gatewayProbe: 18,
+        mimicaiProbe: 10,
+        plan: mismatchedSamplePlan,
+      })).flat(),
+    )
+    expect(sampleAnalysis.units[0]?.result.validity).toBe('invalid')
+    expect(sampleAnalysis.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('RESPONSE_PROTOCOL_MISMATCH')
+
     const mismatchedProtocolPlan: ObservationPlanFact = {
       ...simulationPlan,
-      protocol: 'anthropic-messages',
+      requestProtocol: 'anthropic-messages',
     }
     const protocolAnalysis = analyzeObservations(
       Array.from({ length: 3 }, (_, index) => pairedRows({
@@ -836,7 +877,7 @@ describe('observation attribution analysis', () => {
     )
     expect(protocolAnalysis.units[0]?.result.validity).toBe('invalid')
     expect(protocolAnalysis.units[0]?.result.validityReasons.map((reason) => reason.code))
-      .toContain('PLAN_PROTOCOL_MISMATCH')
+      .toContain('PLAN_REQUEST_PROTOCOL_MISMATCH')
     expect(protocolAnalysis.observations.get('formal-7')).toMatchObject({
       planAssociationValid: false,
       validity: 'invalid',
@@ -1049,7 +1090,7 @@ describe('observation attribution analysis', () => {
     }
     const mismatchedPlan: ObservationPlanFact = {
       ...simulationPlan,
-      protocol: 'anthropic-messages',
+      requestProtocol: 'anthropic-messages',
     }
     const analysis = analyzeObservations([
       ...signedObservationRows(),

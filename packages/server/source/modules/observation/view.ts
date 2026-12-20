@@ -24,7 +24,10 @@ export const observationDetailsInclude = {
   },
   plan: {
     select: {
-      protocol: true,
+      source: true,
+      requestProtocol: true,
+      expectedResponseProtocol: true,
+      responseProtocol: true,
       streaming: true,
       associationValid: true,
       latencyMilliseconds: true,
@@ -63,7 +66,10 @@ export function observationApiDetails(
   }
   if (row.plan !== null) {
     details.plan = {
-      protocol: row.plan.protocol,
+      source: row.plan.source,
+      requestProtocol: row.plan.requestProtocol,
+      expectedResponseProtocol: row.plan.expectedResponseProtocol,
+      responseProtocol: row.plan.responseProtocol,
       streaming: row.plan.streaming,
       associationValid: row.plan.associationValid,
       timing: {

@@ -4,7 +4,6 @@ import { verifySimulationPlan } from '@modules/simulation'
 import { applyMimicaiRequestControl } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 const DATASET_NAME = 'planned-replay-test'
@@ -71,6 +70,7 @@ interface PrepareRequestInput {
   readonly body: unknown
   readonly path?: string
   readonly headers: Record<string, string>
+  readonly responseSource?: 'generated' | 'sample'
   readonly timeToLiveMilliseconds?: number
 }
 
@@ -84,6 +84,7 @@ interface SendPlannedInput {
 describe('planned replay data plane', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let baseUrl = ''
+  let responseSampleId = ''
 
   beforeAll(async () => {
     testApp = await createTestApp()
@@ -99,6 +100,9 @@ describe('planned replay data plane', () => {
       payload: { ...DATASET, replace: true },
     })
     expect(imported.statusCode).toBe(200)
+    responseSampleId = testApp.services.datasetRevision.listResponseSamples()
+      .find((sample) => sample.datasetName === DATASET_NAME)?.id ?? ''
+    expect(responseSampleId).not.toBe('')
   })
 
   afterAll(async () => {
@@ -106,20 +110,18 @@ describe('planned replay data plane', () => {
   })
 
   function prepareRequest(planId: string, input: PrepareRequestInput) {
+    const responseSource = input.responseSource ?? 'sample'
     return testApp.services.replay.prepare({
       planId,
       taskId: TASK_ID,
-      protocol: 'openai-chat-completions',
+      requestProtocol: 'openai-chat-completions',
       specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
-      method: 'POST',
       path: input.path ?? REQUEST_PATH,
       body: input.body,
-      requestDigest: requestDigest(input.body),
       headers: input.headers,
-      source: 'datasetRevision',
-      datasetName: DATASET_NAME,
-      datasetRevisionId: null,
+      responseSource,
+      responseSampleId: responseSource === 'sample' ? responseSampleId : null,
       timingPresetId: 'timing-planned',
       timing: TIMING,
       ...(input.timeToLiveMilliseconds === undefined
@@ -132,6 +134,7 @@ describe('planned replay data plane', () => {
     return prepareRequest(planId, {
       body: REQUEST_BODY,
       headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      responseSource: 'sample',
       ...(timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds }),
     })
   }
@@ -163,9 +166,9 @@ describe('planned replay data plane', () => {
     expect(prepared).toMatchObject({
       succeeded: true,
       planId: 'plan-once',
-      protocol: 'openai-chat-completions',
-      source: 'datasetRevision',
-      streaming: true,
+      requestProtocol: 'openai-chat-completions',
+      responseSource: 'sample',
+      expectedResponseProtocol: 'openai-chat-completions',
       timing: {
         latencyMilliseconds: 35,
         generationSpeed: 80,
@@ -179,16 +182,23 @@ describe('planned replay data plane', () => {
     expect(prepared.plan).toMatchObject({
       id: 'plan-once',
       seed: 'seed:plan-once',
-      protocol: 'openai-chat-completions',
-      datasetEntryId: expect.any(String),
+      requestProtocol: 'openai-chat-completions',
+      responseSource: 'sample',
+      expectedResponseProtocol: 'openai-chat-completions',
+      responseSampleId,
       timingPresetId: 'timing-planned',
       payload: {
-        protocol: 'openai-chat-completions',
-        source: 'datasetRevision',
-        streaming: true,
+        kind: 'sample',
+        sample: {
+          responseSampleId,
+          protocol: 'openai-chat-completions',
+        },
       },
     })
-    expect(prepared.plan.payload.events.map((event) => event.frame).join('')).toContain('planned pong')
+    expect(prepared.plan.payload.kind).toBe('sample')
+    if (prepared.plan.payload.kind === 'sample') {
+      expect(prepared.plan.payload.sample.stream).toBeDefined()
+    }
     expect(verifySimulationPlan(prepared.plan)).toBe(true)
     expect(Object.isFrozen(prepared.plan.payload)).toBe(true)
     expect(testApp.services.replay.planStatus('plan-once')?.state).toBe('prepared')
@@ -276,7 +286,7 @@ describe('planned replay data plane', () => {
     expect(await retried.text()).toContain('planned pong')
   })
 
-  it('rejects a different protocol without consuming the plan', async () => {
+  it('rejects an actual protocol that differs from the selected response sample', async () => {
     const prepared = await prepare('plan-protocol')
     expect(prepared.succeeded).toBe(true)
 
@@ -291,11 +301,11 @@ describe('planned replay data plane', () => {
     })
     expect(response.status).toBe(409)
     expect(await response.json()).toMatchObject({
-      error: { code: 'PLAN_PROTOCOL_MISMATCH' },
+      error: { code: 'RESPONSE_PROTOCOL_MISMATCH' },
     })
     expect(testApp.services.replay.planStatus('plan-protocol')).toMatchObject({
       state: 'prepared',
-      failureCode: null,
+      failureCode: 'RESPONSE_PROTOCOL_MISMATCH',
     })
 
     const retried = await sendPlanned('plan-protocol')
@@ -303,6 +313,39 @@ describe('planned replay data plane', () => {
     expect(await retried.text()).toContain('planned pong')
     expect(testApp.services.replay.planStatus('plan-protocol')).toMatchObject({
       state: 'executed',
+      observedProtocol: 'openai-chat-completions',
+    })
+  })
+
+  it('generates a response for the protocol actually observed upstream', async () => {
+    const prepared = await prepareRequest('plan-generated-conversion', {
+      body: REQUEST_BODY,
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      responseSource: 'generated',
+    })
+    expect(prepared).toMatchObject({
+      succeeded: true,
+      responseSource: 'generated',
+      expectedResponseProtocol: null,
+    })
+
+    const response = await sendPlanned('plan-generated-conversion', {
+      path: '/v1/responses',
+      body: {
+        model: 'gateway-mapped-model',
+        stream: true,
+        input: 'gateway converted the request protocol',
+      },
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toContain('text/event-stream')
+    const text = await response.text()
+    expect(text).toContain('response.output_text.delta')
+    expect(text).toContain('response.completed')
+    expect(testApp.services.replay.planStatus('plan-generated-conversion')).toMatchObject({
+      state: 'executed',
+      observedProtocol: 'openai-responses',
     })
   })
 

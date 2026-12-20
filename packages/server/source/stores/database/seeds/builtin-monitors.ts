@@ -36,6 +36,9 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
       }),
       db.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
+    const responseSample = await db.datasetResponse.findFirstOrThrow({
+      where: { entry: { revisionId: revision.id } },
+    })
 
     const measurement = {
       timingPresetId: timingPreset.id,
@@ -52,7 +55,9 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
       lineageId: BUILTIN_SELF_MONITOR_LINEAGE_ID,
       definition: ExperimentSpecificationDefinitionSchema.parse({
         gatewayEndpointId: selfEndpoint.id,
-        datasetRevisionId: revision.id,
+        requestDatasetRevisionId: revision.id,
+        responseSource: 'sample',
+        responseSampleId: responseSample.id,
         requestConfiguration: {
           model: 'mimicai-demo',
           prompt: null,

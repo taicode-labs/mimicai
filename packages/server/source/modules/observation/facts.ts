@@ -14,7 +14,9 @@ export interface ObservationEventFact {
 export interface ObservationPlanFacts {
   readonly planId: string
   readonly planDigest: string
-  readonly planProtocol: string
+  readonly requestProtocol: string
+  readonly expectedResponseProtocol: string | null
+  readonly responseProtocol: string | null
   readonly planSource: string
   readonly planStreaming: boolean
   readonly planAssociationValid: boolean
@@ -73,7 +75,9 @@ export function observationPlanFacts(result: ExecutedRequest): ObservationPlanFa
   return {
     planId: result.plan.id,
     planDigest: digestJson(result.plan.immutablePlan),
-    planProtocol: result.plan.protocol,
+    requestProtocol: result.plan.requestProtocol,
+    expectedResponseProtocol: result.plan.expectedResponseProtocol,
+    responseProtocol: result.plan.responseProtocol,
     planSource: result.plan.source,
     planStreaming: result.plan.streaming,
     planAssociationValid: result.plan.associationValid,

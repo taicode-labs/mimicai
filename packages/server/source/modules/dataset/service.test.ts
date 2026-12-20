@@ -576,7 +576,8 @@ describe('dataset management', () => {
         name: 'pinned revision task',
         experimentSpecification: {
           gatewayEndpointId: endpoint.id,
-          datasetRevisionId: firstRevisionId,
+          requestDatasetRevisionId: firstRevisionId,
+          responseSource: 'generated',
           requestConfiguration: { model: 'versioned-model' },
         },
       },
@@ -613,17 +614,19 @@ describe('dataset management', () => {
         list: Array<{
           name: string
           experimentSpecification: {
-            datasetRevision: { id: string; datasetName: string } | null
+            requestDatasetRevision: { id: string; datasetName: string } | null
+            responseSource: 'generated' | 'sample'
           }
         }>
       }
     }>().data.list.find((item) => item.name === 'pinned revision task')
     expect(storedTask).toMatchObject({
       experimentSpecification: {
-        datasetRevision: {
+        requestDatasetRevision: {
           id: firstRevisionId,
           datasetName: 'versioned-chat',
         },
+        responseSource: 'generated',
       },
     })
 

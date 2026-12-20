@@ -39,11 +39,13 @@ export interface ExecutionTarget {
   readonly gatewayBaseUrl: string
   readonly mimicaiBaseUrl: string
   readonly apiKey: string
-  readonly protocol: string
+  readonly requestProtocol: string
   readonly model: string
   readonly prompt: string | null
-  readonly datasetRevisionId: string | null
-  readonly datasetName: string | null
+  readonly requestDatasetRevisionId: string | null
+  readonly requestDatasetName: string | null
+  readonly responseSource: 'generated' | 'sample'
+  readonly responseSampleId: string | null
   readonly timingPresetId: string | null
   readonly streaming: boolean
   readonly timeoutMilliseconds: number
@@ -53,18 +55,15 @@ export interface ExecutionTarget {
 export interface PrepareExecutionPlanInput {
   readonly planId: string
   readonly taskId: string | null
-  readonly protocol: string
+  readonly requestProtocol: string
   readonly specificationDigest: string
   readonly seed: string
-  readonly method: string
   readonly path: string
   readonly body: unknown
-  readonly requestDigest: string
   readonly headers: Record<string, string>
-  readonly source: SimulationSource
-  readonly datasetName: string | null
-  readonly datasetRevisionId: string | null
-  readonly datasetEntryId?: string | null
+  readonly responseSource: SimulationSource
+  readonly responseSampleId: string | null
+  readonly requestDatasetEntryId?: string | null
   readonly timingPresetId: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
@@ -75,9 +74,9 @@ export type PrepareExecutionPlanResult =
       readonly succeeded: true
       readonly plan: SimulationPlan<unknown>
       readonly planId: string
-      readonly protocol: string
-      readonly source: SimulationSource
-      readonly streaming: boolean
+      readonly requestProtocol: string
+      readonly responseSource: SimulationSource
+      readonly expectedResponseProtocol: string | null
       readonly timing: SimulationPlanTiming
       readonly expireTime: string
     }
@@ -95,8 +94,10 @@ export interface ExecutionPlanCoordinator {
 
 export interface ExecutedSimulationPlan {
   readonly id: string
-  readonly protocol: string
+  readonly requestProtocol: string
   readonly source: SimulationSource
+  readonly expectedResponseProtocol: string | null
+  readonly responseProtocol: string | null
   readonly streaming: boolean
   readonly timing: SimulationPlanTiming
   readonly expireTime: string

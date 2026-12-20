@@ -86,7 +86,7 @@ interface TestRunDetailResponse {
       sequence: number
       statusCode: number | null
       succeeded: boolean
-      protocol: string | null
+      requestProtocol: string | null
       model: string | null
       streaming: boolean
       probeEndpoint: 'gateway' | 'mimicai' | null
@@ -536,14 +536,14 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(probeRequests.every((request) => (
       request.succeeded
       && request.statusCode === 200
-      && request.protocol === 'openai-chat-completions'
+      && request.requestProtocol === 'openai-chat-completions'
       && request.model === 'mimicai-test'
       && request.streaming
       && request.totalDurationMilliseconds > 0
     ))).toBe(true)
     expect(formal.every((request) => (
       request.succeeded
-      && request.protocol === 'openai-chat-completions'
+      && request.requestProtocol === 'openai-chat-completions'
       && request.model === 'mimicai-test'
       && request.streaming
       && request.attribution !== null

@@ -7,6 +7,7 @@ import {
   DatasetRevisionImportBodySchema,
   DatasetRevisionStatsSchema,
   DatasetRevisionSummarySchema,
+  ResponseSampleSummarySchema,
 } from './schema'
 import { datasetRevisionService } from './service'
 
@@ -35,6 +36,22 @@ export const datasetRevisionRoutes = [
     response: listResultSchema(DatasetRevisionSummarySchema),
     async handler(_request, ctx) {
       const list = await ctx.services.datasetRevision.list()
+      return { total: list.length, list }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/dataset/response-sample/list',
+    operationId: 'listDatasetResponseSample',
+    summary: '响应样本列表',
+    description: '返回可被实验规格引用的不可变响应样本。',
+    tags: ['测试数据'],
+    access: 'public',
+    uses: [datasetRevisionService] as const,
+    response: listResultSchema(ResponseSampleSummarySchema),
+    handler(_request, ctx) {
+      const list = ctx.services.datasetRevision.listResponseSamples()
       return { total: list.length, list }
     },
   }),

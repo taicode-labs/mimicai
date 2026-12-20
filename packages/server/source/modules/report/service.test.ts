@@ -218,7 +218,10 @@ describe('realtime report and export', () => {
     requestDigest: 'sha256-request',
   } as const
   const plan = {
-    protocol: 'openai-chat-completions',
+    source: 'generated',
+    requestProtocol: 'openai-chat-completions',
+    expectedResponseProtocol: null,
+    responseProtocol: 'openai-chat-completions',
     streaming: true,
     associationValid: true,
     timing: {
@@ -261,7 +264,9 @@ describe('realtime report and export', () => {
     })
     const experimentSpecification = await ensureExperimentSpecification(database, {
       gatewayEndpointId: 'gateway-report-openai-chat-completions',
-      datasetRevisionId: null,
+      requestDatasetRevisionId: null,
+      responseSource: 'generated',
+      responseSampleId: null,
       requestConfiguration: {
         model: 'mimicai-demo',
         prompt: null,
@@ -284,15 +289,16 @@ describe('realtime report and export', () => {
       },
     })
     const environment = {
-      version: 1,
       gatewayId: 'gateway-report',
       gatewayName: '报告测试网关',
       gatewayEndpointId: 'gateway-report-openai-chat-completions',
       gatewayBaseUrl: 'http://gateway.test',
       mimicaiBaseUrl: 'http://mimicai.test',
-      protocol: 'openai-chat-completions',
-      datasetRevisionId: null,
-      datasetName: null,
+      requestProtocol: 'openai-chat-completions',
+      requestDatasetRevisionId: null,
+      requestDatasetName: null,
+      responseSource: 'generated',
+      responseSampleId: null,
     } as const
     const run = await database.experimentRun.create({
       data: {
@@ -1083,6 +1089,12 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('# MimicAI 测试报告：实时报告验收')
     expect(markdownData.content).toContain('## 指标明细')
     expect(markdownData.content).toContain('## 网关损耗测算')
+    expect(markdownData.content).toContain('| 请求协议 | openai-chat-completions |')
+    expect(markdownData.content).toContain('| 请求数据集 | 协议自动构造请求 |')
+    expect(markdownData.content).toContain('| 响应来源 | 按实际上游协议自动生成 |')
+    expect(markdownData.content).not.toContain('| 请求数据 |')
+    expect(markdownData.content).not.toContain('通用 Prompt')
+    expect(markdownData.content).not.toContain('| 模型 |')
     expect(markdownData.content).toContain(
       '测算只读取实际执行的不可变 SimulationPlan 与观测事实，不读取任务配置中的期望值。',
     )
@@ -1153,6 +1165,10 @@ describe('realtime report and export', () => {
       'comparisonGroupId',
       'probeEndpoint',
       'probePurpose',
+      'requestProtocol',
+      'responseSource',
+      'expectedResponseProtocol',
+      'responseProtocol',
       'attributionUnitKey',
       'plannedLatencyMilliseconds',
       'mimicaiServiceLatencyMilliseconds',

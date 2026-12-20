@@ -1,5 +1,8 @@
 import { resolveExecutionPath } from '@modules/execution'
 import type { Prisma } from '@prisma/generated/client'
+import { formatSseEvents } from '@shared/sse'
+import type { SseEvent } from '@shared/types'
+import { normalizeUsage } from '@shared/usage'
 
 import { experimentSpecificationDefinitionOf, type StoredExperimentSpecification } from './persistence'
 import type { ExperimentSpecificationView } from './schema'
@@ -17,7 +20,7 @@ export const experimentSpecificationViewInclude = {
       },
     },
   },
-  datasetRevision: {
+  requestDatasetRevision: {
     select: {
       id: true,
       revisionNumber: true,
@@ -28,6 +31,31 @@ export const experimentSpecificationViewInclude = {
         select: {
           id: true,
           name: true,
+        },
+      },
+    },
+  },
+  responseSample: {
+    select: {
+      id: true,
+      statusCode: true,
+      body: true,
+      stream: true,
+      usage: true,
+      entry: {
+        select: {
+          sequence: true,
+          requestPath: true,
+          revision: {
+            select: {
+              id: true,
+              protocol: true,
+              version: true,
+              dataset: {
+                select: { name: true },
+              },
+            },
+          },
         },
       },
     },
@@ -48,7 +76,7 @@ export interface ExperimentSpecificationViewSource extends StoredExperimentSpeci
       readonly name: string
     }
   }
-  readonly datasetRevision: {
+  readonly requestDatasetRevision: {
     readonly id: string
     readonly revisionNumber: number
     readonly protocol: string
@@ -59,6 +87,36 @@ export interface ExperimentSpecificationViewSource extends StoredExperimentSpeci
       readonly name: string
     }
   } | null
+  readonly responseSample: {
+    readonly id: string
+    readonly statusCode: number
+    readonly body: Prisma.JsonValue | null
+    readonly stream: Prisma.JsonValue | null
+    readonly usage: Prisma.JsonValue | null
+    readonly entry: {
+      readonly sequence: number
+      readonly requestPath: string
+      readonly revision: {
+        readonly id: string
+        readonly protocol: string
+        readonly version: string
+        readonly dataset: { readonly name: string }
+      }
+    }
+  } | null
+}
+
+function responseBytesOf(body: Prisma.JsonValue | null, stream: Prisma.JsonValue | null): number {
+  if (Array.isArray(stream)) {
+    return Buffer.byteLength(
+      (stream as unknown as SseEvent[]).map((event) => formatSseEvents(event)).join(''),
+      'utf8',
+    )
+  }
+  const payload = typeof body === 'string'
+    ? body
+    : JSON.stringify(body ?? null)
+  return Buffer.byteLength(payload, 'utf8')
 }
 
 export function experimentSpecificationViewOf(
@@ -68,7 +126,7 @@ export function experimentSpecificationViewOf(
   const resolvedPath = resolveExecutionPath(row.gatewayEndpoint.protocol, {
     model: definition.requestConfiguration.model,
     streaming: true,
-    recordedPath: row.datasetRevision?.requestPath ?? null,
+    recordedPath: row.requestDatasetRevision?.requestPath ?? null,
   })
   return {
     id: row.id,
@@ -84,16 +142,32 @@ export function experimentSpecificationViewOf(
       gatewayName: row.gatewayEndpoint.gateway.name,
       protocol: row.gatewayEndpoint.protocol,
     },
-    datasetRevision: row.datasetRevision === null
+    requestDatasetRevision: row.requestDatasetRevision === null
       ? null
       : {
-          id: row.datasetRevision.id,
-          datasetId: row.datasetRevision.dataset.id,
-          datasetName: row.datasetRevision.dataset.name,
-          revisionNumber: row.datasetRevision.revisionNumber,
-          version: row.datasetRevision.version,
-          protocol: row.datasetRevision.protocol,
-          requestPath: row.datasetRevision.requestPath,
+          id: row.requestDatasetRevision.id,
+          datasetId: row.requestDatasetRevision.dataset.id,
+          datasetName: row.requestDatasetRevision.dataset.name,
+          revisionNumber: row.requestDatasetRevision.revisionNumber,
+          version: row.requestDatasetRevision.version,
+          protocol: row.requestDatasetRevision.protocol,
+          requestPath: row.requestDatasetRevision.requestPath,
+        },
+    responseSource: definition.responseSource,
+    responseSample: row.responseSample === null
+      ? null
+      : {
+          id: row.responseSample.id,
+          datasetRevisionId: row.responseSample.entry.revision.id,
+          datasetName: row.responseSample.entry.revision.dataset.name,
+          datasetVersion: row.responseSample.entry.revision.version,
+          protocol: row.responseSample.entry.revision.protocol,
+          sequence: row.responseSample.entry.sequence,
+          requestPath: row.responseSample.entry.requestPath,
+          responseStatus: row.responseSample.statusCode,
+          streaming: row.responseSample.stream !== null,
+          responseBytes: responseBytesOf(row.responseSample.body, row.responseSample.stream),
+          outputUnits: normalizeUsage(row.responseSample.usage)?.outputUnits ?? null,
         },
     resolvedPath,
     createdTime: row.createdTime.toISOString(),

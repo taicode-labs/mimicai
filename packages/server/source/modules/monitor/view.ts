@@ -42,6 +42,7 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
   if (row.monitorId === null) {
     throw new Error('Monitor observation is missing monitorId')
   }
+  const responseSource = row.plan?.source
   return {
     id: row.id,
     monitorId: row.monitorId,
@@ -54,7 +55,14 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     finishedTime: row.finishedTime.toISOString(),
     method: row.method,
     path: row.path,
-    protocol: row.protocol as MonitorSampleView['protocol'],
+    requestProtocol: row.protocol as MonitorSampleView['requestProtocol'],
+    responseSource: responseSource === 'generated'
+      || responseSource === 'sample'
+      || responseSource === 'emptyTask'
+      ? responseSource
+      : null,
+    expectedResponseProtocol: row.plan?.expectedResponseProtocol ?? null,
+    responseProtocol: row.plan?.responseProtocol ?? null,
     model: row.model,
     streaming: row.streaming,
     comparisonGroupId: row.comparisonGroupId,

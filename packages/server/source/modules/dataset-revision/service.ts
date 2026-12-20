@@ -26,8 +26,23 @@ import type {
   DatasetRevisionImportBody,
   DatasetRevisionSummary,
   ParsedEntry,
+  ResponseSampleSummary,
 } from './schema'
 import { parseImportEntries } from './schema'
+
+export interface ResponseSample {
+  readonly id: string
+  readonly entryId: string
+  readonly datasetRevisionId: string
+  readonly datasetName: string
+  readonly datasetVersion: string
+  readonly protocol: string
+  readonly sequence: number
+  readonly requestPath: string
+  readonly response: RecordedResponse
+  readonly usage: ReturnType<typeof normalizeUsage>
+  readonly timing: RecordedTiming | null
+}
 
 export type DatasetRevisionService = ReturnType<typeof createDatasetRevisionService>
 export type DatasetRevisionMatchOptions = Omit<
@@ -76,6 +91,7 @@ interface ReplayEntrySource {
   requestHeaders: Prisma.JsonValue | null
   requestBody: Prisma.JsonValue
   response: {
+    id: string
     statusCode: number
     headers: Prisma.JsonValue | null
     body: Prisma.JsonValue | null
@@ -149,6 +165,37 @@ function toReplayEntry(row: ReplayEntrySource): ReplayEntry {
   }
 }
 
+function responseBytesOf(response: RecordedResponse): number {
+  if (response.stream !== undefined) {
+    return Buffer.byteLength(
+      response.stream.map((event) => formatSseEvents(event)).join(''),
+      'utf8',
+    )
+  }
+  const body = typeof response.body === 'string'
+    ? response.body
+    : JSON.stringify(response.body ?? null)
+  return Buffer.byteLength(body, 'utf8')
+}
+
+function toResponseSample(row: ReplayEntrySource): ResponseSample | null {
+  if (row.response === null) return null
+  const entry = toReplayEntry(row)
+  return {
+    id: row.response.id,
+    entryId: row.id,
+    datasetRevisionId: row.revisionId,
+    datasetName: row.revision.dataset.name,
+    datasetVersion: row.revision.version,
+    protocol: row.revision.protocol,
+    sequence: row.sequence,
+    requestPath: row.requestPath,
+    response: entry.response,
+    usage: entry.usage,
+    timing: entry.timing,
+  }
+}
+
 function enrichEntry(adapter: ProtocolAdapter, entry: ParsedEntry): ParsedEntry {
   const request = adapter.inspectRequest({
     path: entry.request.path,
@@ -197,6 +244,7 @@ const revisionInclude = {
 
 export function createDatasetRevisionService(db: Database) {
   let index: IndexedEntry[] = []
+  let responseSamples = new Map<string, ResponseSample>()
   let latestRevisionByName = new Map<string, string>()
   let latestRevisionIds = new Set<string>()
   let reloading: Promise<void> | null = null
@@ -230,6 +278,12 @@ export function createDatasetRevisionService(db: Database) {
         }),
       ])
       index = rows.map((row) => indexEntry(toReplayEntry(row)))
+      responseSamples = new Map(
+        rows.flatMap((row) => {
+          const sample = toResponseSample(row)
+          return sample === null ? [] : [[sample.id, sample] as const]
+        }),
+      )
       latestRevisionByName = new Map(
         datasets.flatMap((dataset) => {
           const latest = dataset.revisions[0]
@@ -511,24 +565,7 @@ export function createDatasetRevisionService(db: Database) {
   async function removeDataset(datasetName: string): Promise<boolean> {
     const dataset = await db.dataset.findUnique({
       where: { name: datasetName },
-      include: {
-        revisions: {
-          select: {
-            _count: { select: { experimentSpecifications: true } },
-            experimentSpecifications: {
-              where: {
-                OR: [
-                  { tasks: { some: {} } },
-                  { monitors: { some: {} } },
-                ],
-              },
-              select: {
-                _count: { select: { tasks: true, monitors: true } },
-              },
-            },
-          },
-        },
-      },
+      select: { id: true, name: true },
     })
     if (dataset === null) {
       throw new UserError(
@@ -537,24 +574,30 @@ export function createDatasetRevisionService(db: Database) {
         `测试数据「${datasetName}」不存在`,
       )
     }
-    const taskCount = dataset.revisions.reduce(
-      (sum, revision) => sum + revision.experimentSpecifications.reduce(
-        (count, experimentSpecification) => count + experimentSpecification._count.tasks,
-        0,
-      ),
-      0,
-    )
-    const monitorCount = dataset.revisions.reduce(
-      (sum, revision) => sum + revision.experimentSpecifications.reduce(
-        (count, experimentSpecification) => count + experimentSpecification._count.monitors,
-        0,
-      ),
-      0,
-    )
-    const experimentSpecificationCount = dataset.revisions.reduce(
-      (sum, revision) => sum + revision._count.experimentSpecifications,
-      0,
-    )
+    const specifications = await db.experimentSpecification.findMany({
+      where: {
+        OR: [
+          { requestDatasetRevision: { datasetId: dataset.id } },
+          { responseSample: { entry: { revision: { datasetId: dataset.id } } } },
+        ],
+      },
+      select: {
+        id: true,
+        tasks: { select: { id: true } },
+        monitors: { select: { id: true } },
+      },
+    })
+    const taskIds = new Set<string>()
+    const monitorIds = new Set<string>()
+    const specificationIds = new Set<string>()
+    for (const specification of specifications) {
+      specificationIds.add(specification.id)
+      for (const task of specification.tasks) taskIds.add(task.id)
+      for (const monitor of specification.monitors) monitorIds.add(monitor.id)
+    }
+    const taskCount = taskIds.size
+    const monitorCount = monitorIds.size
+    const experimentSpecificationCount = specificationIds.size
     if (experimentSpecificationCount > 0) {
       throw new UserError(
         'DATASET_REVISION_IN_USE',
@@ -598,6 +641,32 @@ export function createDatasetRevisionService(db: Database) {
       .map((candidate) => candidate.entry)
   }
 
+  function getResponseSample(responseSampleId: string): ResponseSample | null {
+    return responseSamples.get(responseSampleId) ?? null
+  }
+
+  function listResponseSamples(): ResponseSampleSummary[] {
+    return [...responseSamples.values()]
+      .sort((left, right) => (
+        left.datasetName.localeCompare(right.datasetName)
+        || right.datasetVersion.localeCompare(left.datasetVersion)
+        || left.sequence - right.sequence
+      ))
+      .map((sample) => ({
+        id: sample.id,
+        datasetRevisionId: sample.datasetRevisionId,
+        datasetName: sample.datasetName,
+        datasetVersion: sample.datasetVersion,
+        protocol: sample.protocol,
+        sequence: sample.sequence,
+        requestPath: sample.requestPath,
+        responseStatus: sample.response.status,
+        streaming: sample.response.stream !== undefined,
+        responseBytes: responseBytesOf(sample.response),
+        outputUnits: sample.usage?.outputUnits ?? null,
+      }))
+  }
+
   return {
     reload,
     list,
@@ -610,6 +679,8 @@ export function createDatasetRevisionService(db: Database) {
     removeDataset,
     match,
     entriesOfDatasetRevisionId,
+    getResponseSample,
+    listResponseSamples,
     stats() {
       const latestIndex = index.filter(
         (candidate) => latestRevisionIds.has(candidate.entry.datasetRevisionId),

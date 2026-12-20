@@ -5,6 +5,9 @@ CREATE SCHEMA IF NOT EXISTS "mimicai";
 CREATE TYPE "DatasetSource" AS ENUM ('builtin', 'official', 'upload');
 
 -- CreateEnum
+CREATE TYPE "ResponseSource" AS ENUM ('generated', 'sample');
+
+-- CreateEnum
 CREATE TYPE "TaskMode" AS ENUM ('manual', 'once', 'cron');
 
 -- CreateEnum
@@ -122,10 +125,12 @@ CREATE TABLE "TimingPreset" (
 CREATE TABLE "ExperimentSpecification" (
     "id" TEXT NOT NULL,
     "lineageId" TEXT NOT NULL,
-    "datasetRevisionId" TEXT,
+    "responseSampleId" TEXT,
     "gatewayEndpointId" TEXT NOT NULL,
+    "requestDatasetRevisionId" TEXT,
     "digest" TEXT NOT NULL,
     "version" INTEGER NOT NULL,
+    "responseSource" "ResponseSource" NOT NULL DEFAULT 'generated',
     "requestConfiguration" JSONB NOT NULL,
     "executionConfiguration" JSONB NOT NULL,
     "measurementConfiguration" JSONB NOT NULL,
@@ -350,7 +355,9 @@ CREATE TABLE "ObservationPlan" (
     "observationId" TEXT NOT NULL,
     "simulationPlanId" TEXT NOT NULL,
     "source" TEXT NOT NULL,
-    "protocol" TEXT NOT NULL,
+    "requestProtocol" TEXT NOT NULL,
+    "responseProtocol" TEXT,
+    "expectedResponseProtocol" TEXT,
     "streaming" BOOLEAN NOT NULL,
     "inputUnits" INTEGER,
     "outputUnits" INTEGER NOT NULL,
@@ -607,7 +614,10 @@ CREATE UNIQUE INDEX "DatasetResponse_entryId_key" ON "DatasetResponse"("entryId"
 CREATE UNIQUE INDEX "TimingPreset_name_key" ON "TimingPreset"("name");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationDatasetRevisionIndex" ON "ExperimentSpecification"("datasetRevisionId");
+CREATE INDEX "experimentSpecificationRequestDatasetRevisionIndex" ON "ExperimentSpecification"("requestDatasetRevisionId");
+
+-- CreateIndex
+CREATE INDEX "experimentSpecificationResponseSampleIndex" ON "ExperimentSpecification"("responseSampleId");
 
 -- CreateIndex
 CREATE INDEX "experimentSpecificationDigestIndex" ON "ExperimentSpecification"("digest");
@@ -808,7 +818,10 @@ ALTER TABLE "DatasetEntry" ADD CONSTRAINT "DatasetEntry_revisionId_fkey" FOREIGN
 ALTER TABLE "DatasetResponse" ADD CONSTRAINT "DatasetResponse_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "DatasetEntry"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_datasetRevisionId_fkey" FOREIGN KEY ("datasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_requestDatasetRevisionId_fkey" FOREIGN KEY ("requestDatasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_responseSampleId_fkey" FOREIGN KEY ("responseSampleId") REFERENCES "DatasetResponse"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_gatewayEndpointId_fkey" FOREIGN KEY ("gatewayEndpointId") REFERENCES "GatewayEndpoint"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

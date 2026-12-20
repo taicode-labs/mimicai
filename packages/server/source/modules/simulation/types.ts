@@ -1,4 +1,4 @@
-export type SimulationSource = 'datasetRevision' | 'synthetic' | 'emptyTask'
+export type SimulationSource = 'generated' | 'sample' | 'emptyTask'
 
 export interface SimulationPlanTiming {
   readonly latencyMilliseconds: number
@@ -10,11 +10,13 @@ export interface SimulationPlanTiming {
 }
 
 export interface SimulationPlan<TPayload = unknown> {
-  readonly schemaVersion: 1
   readonly id: string
   readonly taskId: string | null
-  readonly protocol: string
-  readonly datasetEntryId: string | null
+  readonly requestProtocol: string
+  readonly responseSource: SimulationSource
+  readonly expectedResponseProtocol: string | null
+  readonly requestDatasetEntryId: string | null
+  readonly responseSampleId: string | null
   readonly timingPresetId: string | null
   readonly specificationDigest: string
   readonly timing: SimulationPlanTiming
@@ -28,8 +30,11 @@ export interface SimulationPlan<TPayload = unknown> {
 export interface CreateSimulationPlanInput<TPayload = unknown> {
   readonly id: string
   readonly taskId?: string | null
-  readonly protocol: string
-  readonly datasetEntryId?: string | null
+  readonly requestProtocol: string
+  readonly responseSource: SimulationSource
+  readonly expectedResponseProtocol?: string | null
+  readonly requestDatasetEntryId?: string | null
+  readonly responseSampleId?: string | null
   readonly timingPresetId?: string | null
   readonly specificationDigest: string
   readonly timing: SimulationPlanTiming
@@ -50,8 +55,11 @@ export type SimulationPlanState =
 export interface PrepareSimulationPlanInput<TPayload = unknown> {
   readonly id: string
   readonly taskId?: string | null
-  readonly protocol: string
-  readonly datasetEntryId?: string | null
+  readonly requestProtocol: string
+  readonly responseSource: SimulationSource
+  readonly expectedResponseProtocol?: string | null
+  readonly requestDatasetEntryId?: string | null
+  readonly responseSampleId?: string | null
   readonly timingPresetId?: string | null
   readonly specificationDigest: string
   readonly timing: SimulationPlanTiming
@@ -73,7 +81,7 @@ export type SimulationPlanPrepareResult<TPayload = unknown> =
 export type SimulationPlanClaimFailureCode =
   | 'PLAN_NOT_FOUND'
   | 'PLAN_TASK_MISMATCH'
-  | 'PLAN_PROTOCOL_MISMATCH'
+  | 'RESPONSE_PROTOCOL_MISMATCH'
   | 'PLAN_EXPIRED'
   | 'PLAN_ALREADY_USED'
   | 'PLAN_INTEGRITY_INVALID'
@@ -92,9 +100,15 @@ export type SimulationPlanClaimResult<TPayload = unknown> =
 
 export interface SimulationPlanStatus {
   readonly state: SimulationPlanState
+  readonly observedProtocol: string | null
   readonly claimedTime: string | null
   readonly completedTime: string | null
   readonly failureCode: string | null
+}
+
+export interface SimulationPlanClaimInput {
+  readonly taskId?: string | null
+  readonly observedProtocol: string
 }
 
 export interface SimulationPlanRegistryOptions {

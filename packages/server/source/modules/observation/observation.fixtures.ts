@@ -115,8 +115,10 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
           create: {
             simulationPlanId: `plan:${input.requestId}`,
             simulationPlanDigest: digestJson(plan),
-            protocol: plan.protocol,
-            source: 'datasetRevision',
+            source: plan.source,
+            requestProtocol: plan.requestProtocol,
+            expectedResponseProtocol: plan.expectedResponseProtocol,
+            responseProtocol: plan.responseProtocol,
             streaming: plan.streaming,
             associationValid: plan.associationValid,
             latencyMilliseconds: plan.timing.latencyMilliseconds,

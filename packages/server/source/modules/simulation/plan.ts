@@ -91,9 +91,18 @@ export function createSimulationPlan<TPayload>(
   if (taskId.length > 500) {
     throw new RangeError('任务 ID 长度不能超过 500')
   }
-  assertNonEmptyString(input.protocol, '协议')
-  if (input.datasetEntryId !== undefined && input.datasetEntryId !== null) {
-    assertNonEmptyString(input.datasetEntryId, '数据集条目 ID')
+  assertNonEmptyString(input.requestProtocol, '请求协议')
+  if (input.requestDatasetEntryId !== undefined && input.requestDatasetEntryId !== null) {
+    assertNonEmptyString(input.requestDatasetEntryId, '请求数据条目 ID')
+  }
+  if (input.responseSource === 'sample') {
+    assertNonEmptyString(input.expectedResponseProtocol ?? '', '响应样本协议')
+    assertNonEmptyString(input.responseSampleId ?? '', '响应样本 ID')
+  } else if (
+    (input.expectedResponseProtocol ?? null) !== null
+    || (input.responseSampleId ?? null) !== null
+  ) {
+    throw new RangeError('自动生成或空任务响应不能绑定响应样本')
   }
   if (input.timingPresetId !== undefined && input.timingPresetId !== null) {
     assertNonEmptyString(input.timingPresetId, '时延预设 ID')
@@ -111,11 +120,13 @@ export function createSimulationPlan<TPayload>(
   canonicalJson(input.payload)
   const immutablePayload = deepFreeze(structuredClone(input.payload))
   const content = {
-    schemaVersion: 1 as const,
     id: input.id,
     taskId: taskId === '' ? null : taskId,
-    protocol: input.protocol,
-    datasetEntryId: input.datasetEntryId ?? null,
+    requestProtocol: input.requestProtocol,
+    responseSource: input.responseSource,
+    expectedResponseProtocol: input.expectedResponseProtocol ?? null,
+    requestDatasetEntryId: input.requestDatasetEntryId ?? null,
+    responseSampleId: input.responseSampleId ?? null,
     timingPresetId: input.timingPresetId ?? null,
     specificationDigest: input.specificationDigest,
     timing: deepFreeze(structuredClone(input.timing)),

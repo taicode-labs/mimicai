@@ -38,7 +38,7 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
   const path = resolveExecutionPath(connection.protocol, {
     model: definition.requestConfiguration.model,
     streaming: true,
-    recordedPath: experimentSpecification.datasetRevision?.requestPath ?? null,
+    recordedPath: experimentSpecification.requestDatasetRevision?.requestPath ?? null,
   })
   if (path.trim() === '') {
     throw new UserError(
@@ -47,17 +47,18 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
       '实验规格无法解析请求路径',
     )
   }
-  const datasetName = experimentSpecification.datasetRevision?.dataset.name ?? null
+  const datasetName = experimentSpecification.requestDatasetRevision?.dataset.name ?? null
   const environment = RunEnvironmentSchema.parse({
-    version: 1,
     gatewayId: connection.gatewayId,
     gatewayName: connection.gatewayName,
     gatewayEndpointId: connection.gatewayEndpointId,
     gatewayBaseUrl: connection.baseUrl,
     mimicaiBaseUrl: connection.mimicaiBaseUrl,
-    protocol: connection.protocol,
-    datasetRevisionId: experimentSpecification.datasetRevisionId,
-    datasetName,
+    requestProtocol: connection.protocol,
+    requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
+    requestDatasetName: datasetName,
+    responseSource: definition.responseSource,
+    responseSampleId: definition.responseSampleId,
   })
   return {
     id: task.id,
@@ -72,11 +73,13 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
       gatewayBaseUrl: connection.baseUrl,
       mimicaiBaseUrl: connection.mimicaiBaseUrl,
       apiKey: connection.apiKey,
-      protocol: connection.protocol,
+      requestProtocol: connection.protocol,
       model: definition.requestConfiguration.model,
       prompt: definition.requestConfiguration.prompt,
-      datasetRevisionId: experimentSpecification.datasetRevisionId,
-      datasetName,
+      requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
+      requestDatasetName: datasetName,
+      responseSource: definition.responseSource,
+      responseSampleId: definition.responseSampleId,
       timingPresetId: definition.measurementConfiguration.timingPresetId,
       streaming: true,
       timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,

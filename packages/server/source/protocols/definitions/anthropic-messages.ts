@@ -154,6 +154,42 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
   }
 }
 
+function validateResponse(input: ProtocolResponseInput): void {
+  if (input.streaming) {
+    if (input.stream === undefined || input.stream.length === 0) {
+      throw new TypeError('Anthropic Messages 流式响应为空')
+    }
+    const eventTypes = new Set([
+      'message_start',
+      'content_block_start',
+      'content_block_delta',
+      'content_block_stop',
+      'message_delta',
+      'message_stop',
+      'ping',
+    ])
+    if (!input.stream.some((event) => {
+      const payload = sseEventRecord(event)
+      return payload !== null
+        && typeof payload.type === 'string'
+        && eventTypes.has(payload.type)
+    })) {
+      throw new TypeError('Anthropic Messages 流式响应缺少协议事件')
+    }
+    return
+  }
+  const root = isRecord(input.body) ? input.body : null
+  if (
+    root === null
+    || (
+      root.type !== 'message'
+      && !Array.isArray(root.content)
+    )
+  ) {
+    throw new TypeError('Anthropic Messages 响应体缺少 message 类型或 content')
+  }
+}
+
 function withMessagesUsage(events: readonly SseEvent[], usage: Usage | null): SseEvent[] {
   const nextEvents = [...events]
   if (usage?.outputUnits === undefined) return nextEvents
@@ -357,6 +393,8 @@ export const anthropicMessagesAdapter: ProtocolAdapter = {
   inspectRequest,
 
   parseResponse,
+
+  validateResponse,
 
   prepareSseResponse(input: ProtocolSseResponseInput) {
     if (input.stream !== undefined) return withMessagesUsage(input.stream, input.usage)

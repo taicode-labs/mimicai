@@ -1,7 +1,6 @@
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { createReplayService } from '@modules/replay/service'
 import { applyMimicaiRequestControl } from '@root/protocols'
-import { requestDigest } from '@shared/request-identity'
 import { describe, expect, it } from 'vitest'
 
 const BODY = {
@@ -21,24 +20,21 @@ function replayService() {
       throw new Error('protocol default response must not consult datasets')
     },
   } as unknown as DatasetRevisionService
-  return createReplayService({ onMiss: 'error', matchThreshold: 0.8 }, datasets)
+  return createReplayService(datasets)
 }
 
 function prepareSyntheticPlan(service: ReturnType<typeof replayService>, planId: string, taskId = 'task-owner') {
   return service.prepare({
     planId,
     taskId,
-    protocol: 'openai-chat-completions',
+    requestProtocol: 'openai-chat-completions',
     specificationDigest: 'a'.repeat(64),
     seed: `seed:${planId}`,
-    method: 'POST',
     path: '/v1/chat/completions',
     body: BODY,
-    requestDigest: requestDigest(BODY),
     headers: HEADERS,
-    source: 'synthetic',
-    datasetName: null,
-    datasetRevisionId: null,
+    responseSource: 'generated',
+    responseSampleId: null,
     timing: {
       latencyMilliseconds: 1,
       generationSpeed: 100,
@@ -62,7 +58,7 @@ describe('protocol default responses', () => {
     if (!result.succeeded) return
     expect(result).toMatchObject({
       protocol: 'openai-chat-completions',
-      source: 'synthetic',
+      source: 'generated',
       streaming: true,
       calibrated: true,
     })
@@ -128,7 +124,7 @@ describe('protocol default responses', () => {
       expect(result).toMatchObject({
         succeeded: true,
         protocol: item.protocol,
-        source: 'synthetic',
+        source: 'generated',
         streaming: true,
         calibrated: true,
       })
@@ -167,7 +163,7 @@ describe('protocol default responses', () => {
       expect(result).toMatchObject({
         succeeded: true,
         protocol: item.protocol,
-        source: 'synthetic',
+        source: 'generated',
         streaming: false,
         calibrated: true,
       })
@@ -191,7 +187,7 @@ describe('protocol default responses', () => {
 
     expect(result.succeeded).toBe(true)
     if (!result.succeeded) return
-    expect(result.source).toBe('synthetic')
+    expect(result.source).toBe('generated')
     const stream = result.plan.events.map((event) => event.frame).join('')
     expect(stream).toContain('mimicai ')
     expect(stream).toContain('synthetic ')
@@ -247,17 +243,14 @@ describe('protocol default responses', () => {
     const prepared = await service.prepare({
       planId,
       taskId: 'task-owner',
-      protocol: 'openai-chat-completions',
+      requestProtocol: 'openai-chat-completions',
       specificationDigest: 'a'.repeat(64),
       seed: 'task-binding-seed',
-      method: 'POST',
       path: '/v1/chat/completions',
       body: BODY,
-      requestDigest: requestDigest(BODY),
       headers: HEADERS,
-      source: 'synthetic',
-      datasetName: null,
-      datasetRevisionId: null,
+      responseSource: 'generated',
+      responseSampleId: null,
       timing: {
         latencyMilliseconds: 1,
         generationSpeed: 100,
@@ -309,12 +302,12 @@ describe('protocol default responses', () => {
     })
   })
 
-  it('rejects a different protocol without consuming the plan', async () => {
+  it('generates a legal response for a different protocol observed from the gateway', async () => {
     const service = replayService()
     const planId = 'plan-protocol-bound'
     expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
 
-    const mismatched = applyMimicaiRequestControl({
+    const converted = applyMimicaiRequestControl({
       path: '/v1/responses',
       body: {
         model: 'gateway-mapped-model',
@@ -326,35 +319,20 @@ describe('protocol default responses', () => {
       taskId: 'task-owner',
       planId,
     })
-    expect(await service.begin({
+    const result = await service.begin({
       method: 'POST',
-      path: mismatched.path,
-      body: mismatched.body,
-      headers: mismatched.headers,
-    })).toMatchObject({
-      succeeded: false,
-      status: 409,
-      code: 'PLAN_PROTOCOL_MISMATCH',
+      path: converted.path,
+      body: converted.body,
+      headers: converted.headers,
     })
-    expect(service.planStatus(planId)?.state).toBe('prepared')
-
-    const matched = applyMimicaiRequestControl({
-      path: '/v1/chat/completions',
-      body: BODY,
-      headers: HEADERS,
-    }, {
-      taskId: 'task-owner',
-      planId,
-    })
-    expect(await service.begin({
-      method: 'POST',
-      path: matched.path,
-      body: matched.body,
-      headers: matched.headers,
-    })).toMatchObject({
+    expect(result).toMatchObject({
       succeeded: true,
-      protocol: 'openai-chat-completions',
+      protocol: 'openai-responses',
+      requestProtocol: 'openai-chat-completions',
+      simulationPlanId: planId,
     })
+    expect(service.planStatus(planId)?.state).toBe('claimed')
+    expect(service.planStatus(planId)?.observedProtocol).toBe('openai-responses')
   })
 
   it('rejects a non-streaming request without consuming the streaming plan', async () => {

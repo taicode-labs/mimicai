@@ -112,7 +112,7 @@ function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
     finishedTime: input.finishedTime,
     method: 'POST',
     path: input.path,
-    protocol: input.target.protocol,
+    protocol: input.target.requestProtocol,
     model: input.target.model,
     streaming: input.target.streaming,
     requestBytes: input.requestBytes,
@@ -151,23 +151,20 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     planCoordinator,
   } = input
   const clock = input.clock ?? processClock
-  const streamingAdapter = target.streaming ? getProtocolAdapter(target.protocol) : null
+  const streamingAdapter = target.streaming ? getProtocolAdapter(target.requestProtocol) : null
   const payload = payloadForTarget(target, entries, index)
   const serialized = serializeBody(payload.body)
   const plannedRequestBytes = Buffer.byteLength(serialized, 'utf8')
   const requestDigest = semanticRequestDigest(payload.body)
   const preparedContext = createExecutedObservationContext({
     context,
-    protocol: target.protocol,
+    protocol: target.requestProtocol,
     path: payload.path,
     streaming: target.streaming,
     requestDigest,
   })
   const preparedContextDigest = observationContextDigest(preparedContext)
   const planId = randomUUID()
-  const source = payload.entry === null ? 'synthetic' : 'datasetRevision'
-  const datasetName = payload.entry?.datasetName ?? target.datasetName
-  const datasetRevisionId = payload.entry?.datasetRevisionId ?? target.datasetRevisionId
   const semanticHeaders = baseHeaders(
     target,
     target.streaming ? 'text/event-stream' : 'application/json',
@@ -178,18 +175,15 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     prepared = await planCoordinator.prepare({
       planId,
       taskId: target.taskId,
-      protocol: target.protocol,
+      requestProtocol: target.requestProtocol,
       specificationDigest: executionSpecificationDigest(target),
       seed: `${executionId}:${requestKey}`,
-      method: 'POST',
       path: payload.path,
       body: payload.body,
-      requestDigest,
       headers: semanticHeaders,
-      source,
-      datasetName,
-      datasetRevisionId,
-      datasetEntryId: payload.entry?.id ?? null,
+      responseSource: target.responseSource,
+      responseSampleId: target.responseSampleId,
+      requestDatasetEntryId: payload.entry?.id ?? null,
       timingPresetId: target.timingPresetId,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
@@ -217,8 +211,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         requestDigest,
         planPrepareErrorCode: 'PLAN_PREPARE_EXCEPTION',
         planPrepareErrorMessage: errorInfo(error, signal.aborted).message,
-        datasetName: payload.entry?.datasetName ?? null,
-        datasetEntryId: payload.entry?.id ?? null,
+        requestDatasetName: payload.entry?.datasetName ?? null,
+        requestDatasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
@@ -250,8 +244,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         planPrepareErrorCode: prepared.code,
         planPrepareErrorMessage: prepared.message,
         planPrepareStatus: prepared.status,
-        datasetName: payload.entry?.datasetName ?? null,
-        datasetEntryId: payload.entry?.id ?? null,
+        requestDatasetName: payload.entry?.datasetName ?? null,
+        requestDatasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
@@ -277,8 +271,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         contextDigest: preparedContextDigest,
         requestDigest,
         planPrepareErrorCode: 'PLAN_INTEGRITY_INVALID',
-        datasetName: payload.entry?.datasetName ?? null,
-        datasetEntryId: payload.entry?.id ?? null,
+        requestDatasetName: payload.entry?.datasetName ?? null,
+        requestDatasetEntryId: payload.entry?.id ?? null,
       },
     })
   }
@@ -295,7 +289,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   const requestBytes = Buffer.byteLength(actualBody, 'utf8')
   const actualContext = createExecutedObservationContext({
     context,
-    protocol: target.protocol,
+    protocol: target.requestProtocol,
     path: controlled.path,
     streaming: target.streaming,
     requestDigest,
@@ -412,9 +406,9 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     }
 
     const { usage, fallbackText } = succeeded
-      ? usageOfResponse(target.protocol, target.streaming, text)
+      ? usageOfResponse(target.requestProtocol, target.streaming, text)
       : { usage: null, fallbackText: '' }
-    const requestText = inspectProtocolRequest(target.protocol, {
+    const requestText = inspectProtocolRequest(target.requestProtocol, {
       path: controlled.path,
       body: payload.body,
     }).text
@@ -448,9 +442,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       : null
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
-      protocol: prepared.protocol,
-      source: prepared.source,
-      streaming: prepared.streaming,
+      requestProtocol: prepared.requestProtocol,
+      source: prepared.responseSource,
+      expectedResponseProtocol: prepared.expectedResponseProtocol,
+      responseProtocol: planAssociation.observedProtocol,
+      streaming: target.streaming,
       timing: prepared.plan.timing,
       expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
@@ -469,7 +465,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       finishedTime,
       method: 'POST',
       path: controlled.path,
-      protocol: target.protocol,
+      protocol: target.requestProtocol,
       model: target.model,
       streaming: target.streaming,
       requestBytes,
@@ -490,15 +486,19 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       throughputSpeed,
       plan,
       issues,
-      errorCode: succeeded ? null : `HTTP_${statusCode}`,
+      errorCode: succeeded
+        ? null
+        : planAssociation.failureCode ?? `HTTP_${statusCode}`,
       details: {
         executionId,
         planId: plan.id,
         observationContext: actualContext,
         contextDigest: actualContextDigest,
         requestDigest,
-        planProtocol: plan.protocol,
+        planRequestProtocol: plan.requestProtocol,
         planSource: plan.source,
+        planExpectedResponseProtocol: plan.expectedResponseProtocol,
+        planResponseProtocol: plan.responseProtocol,
         planAssociationValid: plan.associationValid,
         ...planAssociationDetails(planAssociation),
         plannedLatencyMilliseconds,
@@ -509,8 +509,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         lastChunkMilliseconds,
         chunkCount,
         latencySource,
-        datasetName: payload.entry?.datasetName ?? null,
-        datasetEntryId: payload.entry?.id ?? null,
+        requestDatasetName: payload.entry?.datasetName ?? null,
+        requestDatasetEntryId: payload.entry?.id ?? null,
         responseContentType: String(response.headers['content-type'] ?? ''),
       },
     }
@@ -524,9 +524,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
     const planAssociation = checkPlanAssociation(planId, planCoordinator)
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
-      protocol: prepared.protocol,
-      source: prepared.source,
-      streaming: prepared.streaming,
+      requestProtocol: prepared.requestProtocol,
+      source: prepared.responseSource,
+      expectedResponseProtocol: prepared.expectedResponseProtocol,
+      responseProtocol: planAssociation.observedProtocol,
+      streaming: target.streaming,
       timing: prepared.plan.timing,
       expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
@@ -541,7 +543,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       finishedTime,
       method: 'POST',
       path: controlled.path,
-      protocol: target.protocol,
+      protocol: target.requestProtocol,
       model: target.model,
       streaming: target.streaming,
       requestBytes,
@@ -569,8 +571,10 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         observationContext: actualContext,
         contextDigest: actualContextDigest,
         requestDigest,
-        planProtocol: plan.protocol,
+        planRequestProtocol: plan.requestProtocol,
         planSource: plan.source,
+        planExpectedResponseProtocol: plan.expectedResponseProtocol,
+        planResponseProtocol: plan.responseProtocol,
         planAssociationValid: plan.associationValid,
         ...planAssociationDetails(planAssociation),
         plannedLatencyMilliseconds: plan.streaming
@@ -578,8 +582,8 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
           : plan.timing.totalDurationMilliseconds,
         plannedTimingMilliseconds: plan.timing,
         responseHeadersMilliseconds,
-        datasetName: payload.entry?.datasetName ?? null,
-        datasetEntryId: payload.entry?.id ?? null,
+        requestDatasetName: payload.entry?.datasetName ?? null,
+        requestDatasetEntryId: payload.entry?.id ?? null,
         errorName: failure.name,
         errorMessage: failure.message,
       },
@@ -601,7 +605,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     planCoordinator,
   } = input
   const clock = input.clock ?? processClock
-  const payload = buildEmptyTaskRequest(target.protocol, {
+  const payload = buildEmptyTaskRequest(target.requestProtocol, {
     model: target.model,
     streaming: target.streaming,
   })
@@ -621,7 +625,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   const planId = randomUUID()
   const preparedContext = createExecutedObservationContext({
     context,
-    protocol: target.protocol,
+    protocol: target.requestProtocol,
     path: payload.path,
     streaming: target.streaming,
     requestDigest,
@@ -632,25 +636,22 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     prepared = await planCoordinator.prepare({
       planId,
       taskId: target.taskId,
-      protocol: target.protocol,
+      requestProtocol: target.requestProtocol,
       specificationDigest: digestJson({
         kind: 'emptyTask',
         executionId,
         probeEndpoint,
-        protocol: target.protocol,
+        protocol: target.requestProtocol,
         model: target.model,
         streaming: target.streaming,
         path: payload.path,
       }),
       seed: `${executionId}:probe:${requestIndex}:${sampleIndex}:${probeEndpoint}`,
-      method: 'POST',
       path: payload.path,
       body: payload.body,
-      requestDigest,
       headers: semanticHeaders,
-      source: 'emptyTask',
-      datasetName: null,
-      datasetRevisionId: null,
+      responseSource: 'emptyTask',
+      responseSampleId: null,
       timingPresetId: target.timingPresetId,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
@@ -744,7 +745,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   const url = endpointRequestUrl(baseUrl, controlled.path)
   const executedContext = createExecutedObservationContext({
     context,
-    protocol: target.protocol,
+    protocol: target.requestProtocol,
     path: controlled.path,
     streaming: target.streaming,
     requestDigest,
@@ -806,7 +807,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       : null
     const validation = statusOk
       ? validateEmptyTaskResponse({
-          protocol: target.protocol,
+          protocol: target.requestProtocol,
           streaming: target.streaming,
           headers: response.headers,
           text,
@@ -834,9 +835,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       : `HTTP_${response.statusCode}`
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
-      protocol: prepared.protocol,
-      source: prepared.source,
-      streaming: prepared.streaming,
+      requestProtocol: prepared.requestProtocol,
+      source: prepared.responseSource,
+      expectedResponseProtocol: prepared.expectedResponseProtocol,
+      responseProtocol: planAssociation.observedProtocol,
+      streaming: target.streaming,
       timing: prepared.plan.timing,
       expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
@@ -851,7 +854,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       finishedTime,
       method: 'POST',
       path: controlled.path,
-      protocol: target.protocol,
+      protocol: target.requestProtocol,
       model: target.model,
       streaming: target.streaming,
       requestBytes,
@@ -911,9 +914,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     const planAssociation = checkPlanAssociation(planId, planCoordinator)
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
-      protocol: prepared.protocol,
-      source: prepared.source,
-      streaming: prepared.streaming,
+      requestProtocol: prepared.requestProtocol,
+      source: prepared.responseSource,
+      expectedResponseProtocol: prepared.expectedResponseProtocol,
+      responseProtocol: planAssociation.observedProtocol,
+      streaming: target.streaming,
       timing: prepared.plan.timing,
       expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
@@ -928,7 +933,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       finishedTime,
       method: 'POST',
       path: controlled.path,
-      protocol: target.protocol,
+      protocol: target.requestProtocol,
       model: target.model,
       streaming: target.streaming,
       requestBytes,

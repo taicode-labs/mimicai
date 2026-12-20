@@ -71,6 +71,11 @@ const NOT_SENT_ERROR_CODES = new Set([
   'PLAN_INTEGRITY_INVALID',
 ])
 
+const MEASUREMENT_INVALID_ERROR_CODES = new Set([
+  'RESPONSE_PROTOCOL_MISMATCH',
+  'RESPONSE_SAMPLE_PROTOCOL_INVALID',
+])
+
 export function gatewayAvailabilityOf(
   fact: GatewayAvailabilityFact,
 ): StoredGatewayAvailabilityOutcome {
@@ -78,6 +83,9 @@ export function gatewayAvailabilityOf(
   if (fact.errorCode === 'ABORTED') return 'interrupted'
   if (fact.errorCode !== null && NOT_SENT_ERROR_CODES.has(fact.errorCode)) {
     return 'not_sent'
+  }
+  if (fact.errorCode !== null && MEASUREMENT_INVALID_ERROR_CODES.has(fact.errorCode)) {
+    return 'measurement_invalid'
   }
   if (fact.succeeded && fact.planAssociationValid === false) {
     return 'measurement_invalid'

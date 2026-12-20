@@ -22,7 +22,9 @@ export interface EnsureExperimentSpecificationOptions {
 
 export interface StoredExperimentSpecification {
   readonly gatewayEndpointId: string
-  readonly datasetRevisionId: string | null
+  readonly requestDatasetRevisionId: string | null
+  readonly responseSource: 'generated' | 'sample'
+  readonly responseSampleId: string | null
   readonly requestConfiguration: unknown
   readonly executionConfiguration: unknown
   readonly measurementConfiguration: unknown
@@ -44,7 +46,9 @@ export function experimentSpecificationDefinitionOf(
 ): ExperimentSpecificationDefinition {
   const parsed = ExperimentSpecificationDefinitionSchema.safeParse({
     gatewayEndpointId: row.gatewayEndpointId,
-    datasetRevisionId: row.datasetRevisionId,
+    requestDatasetRevisionId: row.requestDatasetRevisionId,
+    responseSource: row.responseSource,
+    responseSampleId: row.responseSampleId,
     requestConfiguration: row.requestConfiguration,
     executionConfiguration: row.executionConfiguration,
     measurementConfiguration: row.measurementConfiguration,

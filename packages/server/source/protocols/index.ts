@@ -137,6 +137,10 @@ export function parseProtocolResponse(protocolId: string, input: ProtocolRespons
   return requireProtocolAdapter(protocolId).parseResponse(input)
 }
 
+export function validateProtocolResponse(protocolId: string, input: ProtocolResponseInput) {
+  return requireProtocolAdapter(protocolId).validateResponse(input)
+}
+
 export function buildEmptyTaskRequest(protocolId: string, input: EmptyTaskRequestInput): EmptyTaskRequest {
   return requireProtocolAdapter(protocolId).buildEmptyTaskRequest(input)
 }

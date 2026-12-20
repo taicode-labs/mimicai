@@ -162,6 +162,7 @@ export interface ProtocolAdapter {
   matchPathVariants(path: string): readonly string[]
   inspectRequest(input: ProtocolRequestInput): ProtocolRequestObservation
   parseResponse(input: ProtocolResponseInput): ProtocolResponseObservation
+  validateResponse(input: ProtocolResponseInput): void
   prepareSseResponse(input: ProtocolSseResponseInput): SseEvent[]
   collapseStream(events: readonly SseEvent[]): unknown
   sseEventWeight(event: SseEvent): number

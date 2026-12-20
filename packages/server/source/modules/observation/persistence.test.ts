@@ -71,7 +71,9 @@ describe('unified observation persistence', () => {
     })
     const experimentSpecification = await ensureExperimentSpecification(database, {
       gatewayEndpointId: 'gateway-observation-openai-chat-completions',
-      datasetRevisionId: null,
+      requestDatasetRevisionId: null,
+      responseSource: 'generated',
+      responseSampleId: null,
       requestConfiguration: {
         model: 'mimicai-demo',
         prompt: null,
@@ -94,15 +96,16 @@ describe('unified observation persistence', () => {
       },
     })
     const environment = {
-      version: 1,
       gatewayId: 'gateway-observation',
       gatewayName: '观测测试网关',
       gatewayEndpointId: 'gateway-observation-openai-chat-completions',
       gatewayBaseUrl: 'http://gateway.test',
       mimicaiBaseUrl: 'http://mimicai.test',
-      protocol: 'openai-chat-completions',
-      datasetRevisionId: null,
-      datasetName: null,
+      requestProtocol: 'openai-chat-completions',
+      requestDatasetRevisionId: null,
+      requestDatasetName: null,
+      responseSource: 'generated',
+      responseSampleId: null,
     } as const
     return database.experimentRun.create({
       data: {
@@ -138,8 +141,11 @@ describe('unified observation persistence', () => {
       ? null
       : createSimulationPlan({
           id: `plan:${input.id}`,
-          protocol: 'openai-chat-completions',
-          datasetEntryId: 'dataset-entry-1',
+          requestProtocol: 'openai-chat-completions',
+          responseSource: 'generated',
+          expectedResponseProtocol: null,
+          requestDatasetEntryId: 'dataset-entry-1',
+          responseSampleId: null,
           timingPresetId: 'timing-preset-1',
           specificationDigest: digestJson({ experimentSpecification: 'observation-test' }),
           timing: {
@@ -150,7 +156,7 @@ describe('unified observation persistence', () => {
             inputUnits: 50,
             outputUnits: 100,
           },
-          payload: { source: 'synthetic' },
+          payload: { kind: 'generated' },
           seed: input.id,
           createdTime: '1970-01-01T00:00:01.000Z',
           expireTime: '1970-01-01T00:02:00.000Z',
@@ -192,8 +198,10 @@ describe('unified observation persistence', () => {
         ? null
         : {
             id: plan.id,
-            protocol: 'openai-chat-completions',
-            source: 'datasetRevision',
+            requestProtocol: plan.requestProtocol,
+            source: plan.responseSource,
+            expectedResponseProtocol: plan.expectedResponseProtocol,
+            responseProtocol: 'openai-chat-completions',
             streaming: true,
             timing: plan.timing,
             expireTime: plan.expireTime,
@@ -326,7 +334,8 @@ describe('unified observation persistence', () => {
     })
     expect(formalRow.plan).toMatchObject({
       simulationPlanId: 'plan:formal-0',
-      protocol: 'openai-chat-completions',
+      requestProtocol: 'openai-chat-completions',
+      responseProtocol: 'openai-chat-completions',
       associationValid: true,
     })
     expect(formalRow.issues).toEqual([])

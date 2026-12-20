@@ -155,6 +155,33 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
   }
 }
 
+function validateResponse(input: ProtocolResponseInput): void {
+  if (input.streaming) {
+    if (input.stream === undefined || input.stream.length === 0) {
+      throw new TypeError('OpenAI Responses 流式响应为空')
+    }
+    if (!input.stream.some((event) => {
+      const payload = sseEventRecord(event)
+      return payload !== null
+        && typeof payload.type === 'string'
+        && payload.type.startsWith('response.')
+    })) {
+      throw new TypeError('OpenAI Responses 流式响应缺少 response.* 事件')
+    }
+    return
+  }
+  const root = isRecord(input.body) ? input.body : null
+  if (
+    root === null
+    || (
+      typeof root.output_text !== 'string'
+      && !Array.isArray(root.output)
+    )
+  ) {
+    throw new TypeError('OpenAI Responses 响应体缺少 output 或 output_text')
+  }
+}
+
 function responseUsagePayload(usage: Usage | null): Record<string, number> | null {
   if (usage === null) return null
   return {
@@ -260,6 +287,8 @@ export const openaiResponsesAdapter: ProtocolAdapter = {
   inspectRequest,
 
   parseResponse,
+
+  validateResponse,
 
   prepareSseResponse(input: ProtocolSseResponseInput) {
     if (input.stream !== undefined) return withResponseUsage(input.stream, input.usage)

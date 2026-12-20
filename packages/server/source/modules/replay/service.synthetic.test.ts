@@ -10,7 +10,7 @@ interface TaskRunDetail {
   formalRequestCount: number
   requests: Array<{
     phase: 'probe' | 'formal'
-    protocol: string | null
+    requestProtocol: string | null
     path: string
     succeeded: boolean
     statusCode: number | null
@@ -186,10 +186,10 @@ describe('generic prompt synthetic replay', () => {
       const task = created.json<{
         data: {
           id: string
-          experimentSpecification: { datasetRevision: unknown | null }
+          experimentSpecification: { requestDatasetRevision: unknown | null }
         }
       }>().data
-      expect(task.experimentSpecification.datasetRevision).toBeNull()
+      expect(task.experimentSpecification.requestDatasetRevision).toBeNull()
 
       const run = await testApp.app.inject({
         method: 'POST',
@@ -217,7 +217,7 @@ describe('generic prompt synthetic replay', () => {
       expect(formal).toHaveLength(2)
       for (const request of formal) {
         expect(request).toMatchObject({
-          protocol: item.protocol,
+          requestProtocol: item.protocol,
           path: item.path,
           succeeded: true,
           statusCode: 200,
@@ -237,7 +237,10 @@ describe('generic prompt synthetic replay', () => {
         expect(request.details).toMatchObject({
           planAssociationValid: true,
           plan: {
-            protocol: item.protocol,
+            source: 'generated',
+            requestProtocol: item.protocol,
+            expectedResponseProtocol: null,
+            responseProtocol: item.protocol,
             streaming: true,
             associationValid: true,
             timing: {
@@ -278,10 +281,10 @@ describe('generic prompt synthetic replay', () => {
       const monitor = created.json<{
         data: {
           id: string
-          experimentSpecification: { datasetRevision: unknown | null }
+          experimentSpecification: { requestDatasetRevision: unknown | null }
         }
       }>().data
-      expect(monitor.experimentSpecification.datasetRevision).toBeNull()
+      expect(monitor.experimentSpecification.requestDatasetRevision).toBeNull()
 
       const sampled = await testApp.app.inject({
         method: 'POST',

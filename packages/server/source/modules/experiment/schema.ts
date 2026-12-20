@@ -3,6 +3,9 @@ import { z } from 'zod'
 
 export const DEFAULT_STARTUP_COMPARISON_GROUP_COUNT = RECOMMENDED_STARTUP_COMPARISON_GROUPS
 
+export const ResponseSourceSchema = z.enum(['generated', 'sample'])
+export type ResponseSource = z.infer<typeof ResponseSourceSchema>
+
 /**
  * 协议相关的请求配置。新增协议可以在这里扩展字段，而无需调整数据库表结构。
  */
@@ -42,13 +45,32 @@ export const ExperimentMeasurementConfigurationSchema = z.object({
 
 export type ExperimentMeasurementConfiguration = z.infer<typeof ExperimentMeasurementConfigurationSchema>
 
-export const ExperimentSpecificationDefinitionSchema = z.object({
+const ExperimentSpecificationDefinitionObjectSchema = z.object({
   gatewayEndpointId: z.string().min(1),
-  datasetRevisionId: z.string().min(1).nullable(),
+  requestDatasetRevisionId: z.string().min(1).nullable(),
+  responseSource: ResponseSourceSchema,
+  responseSampleId: z.string().min(1).nullable(),
   requestConfiguration: ExperimentRequestConfigurationSchema,
   executionConfiguration: ExperimentExecutionConfigurationSchema,
   measurementConfiguration: ExperimentMeasurementConfigurationSchema,
 }).strict()
+
+export const ExperimentSpecificationDefinitionSchema = ExperimentSpecificationDefinitionObjectSchema.superRefine((value, context) => {
+  if (value.responseSource === 'generated' && value.responseSampleId !== null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['responseSampleId'],
+      message: '自动生成响应时不能指定响应样本',
+    })
+  }
+  if (value.responseSource === 'sample' && value.responseSampleId === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['responseSampleId'],
+      message: '指定响应样本时必须提供样本 ID',
+    })
+  }
+})
 
 export type ExperimentSpecificationDefinition = z.infer<typeof ExperimentSpecificationDefinitionSchema>
 
@@ -72,7 +94,9 @@ export const ExperimentMeasurementConfigurationInputSchema = z.object({
 
 export const ExperimentSpecificationInputSchema = z.object({
   gatewayEndpointId: z.string().min(1),
-  datasetRevisionId: z.string().min(1).nullable().optional(),
+  requestDatasetRevisionId: z.string().min(1).nullable().optional(),
+  responseSource: ResponseSourceSchema.optional(),
+  responseSampleId: z.string().min(1).nullable().optional(),
   requestConfiguration: ExperimentRequestConfigurationInputSchema,
   executionConfiguration: ExperimentExecutionConfigurationInputSchema.optional(),
   measurementConfiguration: ExperimentMeasurementConfigurationInputSchema.optional(),
@@ -87,7 +111,9 @@ export const ExperimentRequestConfigurationPatchSchema = z.object({
 
 export const ExperimentSpecificationPatchSchema = z.object({
   gatewayEndpointId: z.string().min(1).optional(),
-  datasetRevisionId: z.string().min(1).nullable().optional(),
+  requestDatasetRevisionId: z.string().min(1).nullable().optional(),
+  responseSource: ResponseSourceSchema.optional(),
+  responseSampleId: z.string().min(1).nullable().optional(),
   requestConfiguration: ExperimentRequestConfigurationPatchSchema.optional(),
   executionConfiguration: ExperimentExecutionConfigurationInputSchema.optional(),
   measurementConfiguration: ExperimentMeasurementConfigurationInputSchema.optional(),
@@ -124,6 +150,22 @@ export const ExperimentDatasetRevisionViewSchema = z.object({
 })
 export type ExperimentDatasetRevisionView = z.infer<typeof ExperimentDatasetRevisionViewSchema>
 
+export const ExperimentResponseSampleViewSchema = z.object({
+  id: z.string(),
+  datasetRevisionId: z.string(),
+  datasetName: z.string(),
+  datasetVersion: z.string(),
+  protocol: z.string(),
+  sequence: z.number().int(),
+  requestPath: z.string(),
+  responseStatus: z.number().int(),
+  streaming: z.boolean(),
+  responseBytes: z.number().int(),
+  outputUnits: z.number().int().nullable(),
+})
+
+export type ExperimentResponseSampleView = z.infer<typeof ExperimentResponseSampleViewSchema>
+
 export const ExperimentSpecificationViewSchema = z.object({
   id: z.string(),
   lineageId: z.string(),
@@ -133,7 +175,9 @@ export const ExperimentSpecificationViewSchema = z.object({
   executionConfiguration: ExperimentExecutionConfigurationSchema,
   measurementConfiguration: ExperimentMeasurementConfigurationSchema,
   gatewayEndpoint: ExperimentGatewayEndpointViewSchema,
-  datasetRevision: ExperimentDatasetRevisionViewSchema.nullable(),
+  requestDatasetRevision: ExperimentDatasetRevisionViewSchema.nullable(),
+  responseSource: ResponseSourceSchema,
+  responseSample: ExperimentResponseSampleViewSchema.nullable(),
   resolvedPath: z.string(),
   createdTime: z.iso.datetime(),
 })

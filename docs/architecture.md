@@ -101,11 +101,13 @@ interface ExecutionTarget {
   gatewayName: string
   gatewayBaseUrl: string
   apiKey: string
-  protocol: string
+  requestProtocol: string
   model: string
   prompt: string | null
-  datasetRevisionId: string | null
-  datasetName: string | null
+  requestDatasetRevisionId: string | null
+  requestDatasetName: string | null
+  responseSource: 'generated' | 'sample'
+  responseSampleId: string | null
   timingPresetId: string | null
   streaming: boolean
   timeoutMilliseconds: number
@@ -113,7 +115,9 @@ interface ExecutionTarget {
 }
 ```
 
-`apiKey` 只在执行期内存中存在，不进入运行快照、观测、报告、日志或导出。协议路径与请求体由 `ProtocolAdapter` 根据入口、模型和当前响应能力生成，任务与监控不保存自由路径或全局响应方式。当前正式请求、批前探测、健康见证和监控采样统一使用流式请求，因此任务与监控配置不再保存 `streaming` 字段；`ExecutionTarget.streaming` 只作为内部能力边界保留。
+`apiKey` 只在执行期内存中存在，不进入运行快照、观测、报告、日志或导出。`requestProtocol` 是客户端发往目标网关的协议，由网关入口决定；请求数据集只控制客户端请求体，其协议必须与 `requestProtocol` 相同。响应来源与请求数据集解耦：`generated` 由 MimicAI 按实际上游路由协议生成合法响应，`sample` 则绑定一个声明了响应协议与响应体的不可变样本。样本协议可以等于或不同于请求协议，用于验证目标网关是否进行协议转换。
+
+协议路径与请求体由 `ProtocolAdapter` 根据入口、模型和当前响应能力生成，任务与监控不保存自由路径或全局响应方式。当前正式请求、批前探测、健康见证和监控采样统一使用流式请求，因此任务与监控配置不再保存 `streaming` 字段；`ExecutionTarget.streaming` 只作为内部能力 边界保留。
 
 ### 3.2 不可变 SimulationPlan
 
@@ -125,14 +129,17 @@ interface ExecutionTarget {
 4. 模拟数据面按该计划执行，并将其标记为 `claimed`；
 5. 执行器结束后查询内部计划注册表，确认计划确实被认领且上下文一致。
 
-计划身份只冻结任务、协议、数据集条目和时延预设：
+计划身份分别冻结任务、客户端请求协议、响应来源、可选的样本协议与条目以及时延预设：
 
 ```ts
 interface SimulationPlan {
   id: string
   taskId: string | null
-  protocol: string
-  datasetEntryId: string | null
+  requestProtocol: string
+  responseSource: 'generated' | 'sample' | 'emptyTask'
+  expectedResponseProtocol: string | null
+  requestDatasetEntryId: string | null
+  responseSampleId: string | null
   timingPresetId: string | null
   createdTime: string // ISO 8601
   expireTime: string // ISO 8601
@@ -147,7 +154,7 @@ interface SimulationPlan {
 
 所有协议统一使用两个定位请求头：`mimicai-task-id` 与 `mimicai-plan-id`。目标网关必须原样转发它们，但不需要理解其内容。HTTP 头名称按规范大小写不敏感，统一使用标准中划线格式。
 
-数据面通过路由解析本次实际协议，再原子校验计划存在、完整、未过期、任务 ID 一致且路由协议与计划顶层 `protocol` 一致。方法、具体路径、模型、请求体摘要、字段规范化以及流式方式都不参与计划身份匹配。目标网关对模型、路径或请求体的合法改写不会阻断计划执行。数据集条目、时延预设、解析后的时延、抖动、生成速度和响应内容全部留在内部 `SimulationPlan`，不会写进业务请求，也没有查询参数或请求体覆盖入口。
+数据面先通过实际入站路由解析 `responseProtocol`。它原子校验计划存在、完整、未过期且任务 ID 一致；只有指定样本计划额外要求 `expectedResponseProtocol === responseProtocol`。自动生成计划不绑定预期响应协议，而是用实际入站协议的 `ProtocolAdapter` 构造合法响应，因此网关把 Chat Completions 转成 Responses 或 Messages 后再到达 MimicAI 也能正常执行。方法、具体路径、模型、请求体摘要、字段规范化以及流式方式都不参与计划身份匹配。目标网关对模型、路径或请求体的合法改写不会阻断计划执行。请求数据集条目、响应样本、时延预设、解析后的时延、抖动、生成速度和响应内容全部留在内部 `SimulationPlan`，不会写进业务请求，也没有查询参数或请求体覆盖入口。
 
 报告与监控只读取实际执行计划，不读取任务配置中的期望值。计划关联以内部注册表的认领状态为准，不依赖目标网关回传任何私有响应头。未认领、重复使用或上下文不匹配时，请求记录 `PLAN_ASSOCIATION_INVALID` 且不参与损耗测算。
 
@@ -157,11 +164,15 @@ interface SimulationPlan {
 
 | 计划来源 | 创建者 | 数据面行为 |
 | --- | --- | --- |
-| `datasetRevision` | 正式任务、监控或网关测试 | 从创建的不可变数据版本匹配并回放录制响应 |
-| `synthetic` | 正式任务、监控、网关测试或无计划接入请求 | 按协议生成合法 JSON/SSE 响应与 usage |
+| `generated` | 正式任务、监控、网关测试或无计划接入请求 | 按实际入站协议生成合法 JSON/SSE 响应与 usage |
+| `sample` | 指定响应样本的正式任务、监控或网关测试 | 仅在实际入站协议与样本协议一致时回放冻结样本 |
 | `emptyTask` | 任务和监控的双探针 | 立即返回冻结在计划内的协议最小合法响应 |
 
-计划创建时已经决定数据来源，数据面不再读取“合成”“空任务”等请求标记。两个定位请求头只允许关联已有计划，不能携带或覆盖回放模式；查询参数和请求体中的字段同样不参与回放模式判断。每个 `ProtocolAdapter` 都提供该协议的默认合法响应；未携带定位请求头的请求使用服务端固定的快速响应策略生成临时计划，因此目标网关默认探活不会报错，同时请求端仍无法控制数据集、时延或速度。只携带一个定位头会返回 `INVALID_REQUEST_CONTROL`，携带伪造或不存在的计划 ID 时不会降级到默认响应，而是直接拒绝。
+计划创建时已经决定响应来源，数据面不再读取请求端提供的“合成”“空任务”或数据集标记。任务配置阶段会校验请求数据集协议与网关入口协议一致，并校验指定响应样本的响应体确实符合其声明协议；样本协议与请求协议不要求相同。
+
+指定样本计划在认领前比较样本协议与实际入站协议。不一致时返回 `RESPONSE_PROTOCOL_MISMATCH`，计划保持未消费状态，请求记为 `measurement_invalid`，不会被归因成目标网关不可用。自动生成计划不保存预期响应协议，由实际入站协议决定输出结构。观测与报告分别保存请求协议、样本期望响应协议和实际响应协议，不能用其中一个字段代替另外两个。
+
+两个定位请求头只允许关联已有计划，不能携带或覆盖响应来源；查询参数和请求体中的字段同样不参与响应来源判断。每个 `ProtocolAdapter` 都提供该协议的默认合法响应；未携带定位请求头的请求使用服务端固定的快速响应策略生成临时计划，因此目标网关默认探活不会报错，同时请求端仍无法控制数据集、响应样本、时延或速度。只携带一个定位头会返回 `INVALID_REQUEST_CONTROL`，携带伪造或不存在的计划 ID 时不会降级到默认响应，而是直接拒绝。
 
 当前版本的计划执行链路只支持流式响应。受控请求如果在到达 MimicAI 时要求非流式，会在认领计划前返回 `UNSUPPORTED_RESPONSE_MODE`，且不会消费计划。这个限制只位于协议适配器的响应能力边界：`ProtocolAdapter` 继续保留流式与非流式接口，未来支持非流式时补充对应渲染实现即可，不需要修改任务、监控、控制头或计划身份模型。无定位请求头的协议默认响应仍保持各协议自身的正常响应能力，以兼容网关接入探活。
 
@@ -278,7 +289,7 @@ observedThroughputSpeed =
 约束：
 
 - 对外核心结果为延迟损失、生成速度损失和吞吐速度损失；
-- 计划关联只要求协议一致，响应传输方式不作为身份、关联或有效性条件；
+- 计划关联要求计划请求协议与客户端请求协议一致；指定样本还要求实际响应协议与样本协议一致，自动生成允许网关改变实际响应协议；
 - 三项延迟拆分用于解释延迟来源，不替代核心结果；
 - 所有估计保留正负号，不以 `max(0, ...)` 截断；
 - 至少需要 3 条完整对照的正式请求；
@@ -511,7 +522,7 @@ pnpm run data:check
 5. **协议差异 JSON 化**：只有需要外键、唯一约束、索引或稳定查询的字段作为强类型列。
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
-8. **干净基线**：稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入稳定版本后只按时间顺序追加，不重写已发布的 migration；结构演进不保留旧字段、静默别名或兼容层。
+8. **干净基线**：稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入稳定版本后只按时间顺序追加，不重写已发布的 migration；结构演进不保留旧字段、静默别名或兼容层。合并基线导致旧库无法原地升级时，部署阶段直接清空并重建数据库或 schema，运行历史与观测可以丢弃，网关、任务和监控配置人工恢复。
 
 ## 10. 安全与访问边界
 
@@ -559,7 +570,7 @@ pnpm run data:check
 
 - 测试任务与实时监控统一使用 common `FormDialog` 和四步结构：`基础 / 请求 / 运行或节奏 / 确认`；
 - 基础步骤合并名称、说明、目标网关与协议入口，并默认优先选择 OpenAI Chat Completions；
-- 两个表单复用同一套请求配置组件：响应方式使用分段选择，选择时延预设后只展示预设摘要，选择自定义时才展示延迟与速度参数；
+- 两个表单复用同一套请求配置组件：请求数据集只按网关入口协议过滤；响应来源使用“按实际协议自动生成 / 指定响应样本”分段选择。响应样本列表展示全部协议，不跟随请求协议过滤，并明确展示样本声明协议，以便验证网关转换；选择时延预设后只展示预设摘要，选择自定义时才展示延迟与速度参数；
 - 超时与启动预检等低频配置收纳在统一的“高级设置”折叠区；
 - 步骤可直接点击切换，提交时自动定位到首个错误步骤；
 - 确认步骤使用紧凑的 `DescriptionList`，只保留理解本次配置所需的关键字段；
@@ -598,6 +609,7 @@ docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
 
 - 镜像内置 `/health` 健康检查；
 - Compose 保留 `mimicai-postgres` 与 `mimicai-state` volume；
+- 单一基线迁移只保证空数据库部署；更早 beta 数据库必须在部署时重建 schema，不能依赖 `migrate deploy` 原地升级；
 - `.github/workflows/ci.yml` 执行构建、数据校验、lint、migration 与服务端 PostgreSQL 测试；
 - `.github/workflows/test-build-image.yml` 构建并验证生产镜像；
 - `.github/workflows/release-image.yml` 在 Release 发布或手动触发时构建并推送 `linux/amd64`、`linux/arm64` GHCR 镜像；

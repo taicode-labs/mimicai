@@ -452,6 +452,7 @@ export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, 
   if (row.runId === null) {
     throw new Error('Run report observation is missing runId')
   }
+  const responseSource = row.plan?.source
   return {
     ...requestSummaryOf(row, phase, attribution),
     runId: row.runId,
@@ -460,7 +461,14 @@ export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, 
     finishedTime: row.finishedTime.toISOString(),
     method: row.method,
     path: row.path,
-    protocol: row.protocol,
+    requestProtocol: row.protocol,
+    responseSource: responseSource === 'generated'
+      || responseSource === 'sample'
+      || responseSource === 'emptyTask'
+      ? responseSource
+      : null,
+    expectedResponseProtocol: row.plan?.expectedResponseProtocol ?? null,
+    responseProtocol: row.plan?.responseProtocol ?? null,
     model: row.model,
     streaming: row.streaming,
     requestBytes: row.requestBytes,

@@ -46,7 +46,9 @@ describe('immutable experiment specifications', () => {
   }
 
   interface CreateTaskOverrides {
-      datasetRevisionId?: string | null
+      requestDatasetRevisionId?: string | null
+      responseSource?: 'generated' | 'sample'
+      responseSampleId?: string | null
       requestConfiguration?: Record<string, unknown>
       executionConfiguration?: Record<string, unknown>
       measurementConfiguration?: Record<string, unknown>
@@ -60,9 +62,15 @@ describe('immutable experiment specifications', () => {
         name,
         experimentSpecification: {
           gatewayEndpointId: endpointId,
-          ...(overrides.datasetRevisionId === undefined
+          ...(overrides.requestDatasetRevisionId === undefined
             ? {}
-            : { datasetRevisionId: overrides.datasetRevisionId }),
+            : { requestDatasetRevisionId: overrides.requestDatasetRevisionId }),
+          ...(overrides.responseSource === undefined
+            ? {}
+            : { responseSource: overrides.responseSource }),
+          ...(overrides.responseSampleId === undefined
+            ? {}
+            : { responseSampleId: overrides.responseSampleId }),
           requestConfiguration: {
             model: 'mimicai-demo',
             ...overrides.requestConfiguration,
@@ -95,6 +103,57 @@ describe('immutable experiment specifications', () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
     throw new Error(`run ${runId} did not settle`)
+  }
+
+  async function importDataset(datasetName: string, protocol: 'openai-chat-completions' | 'anthropic-messages', responseBody: Record<string, unknown>): Promise<string> {
+    const request = protocol === 'anthropic-messages'
+      ? {
+          method: 'POST',
+          path: '/v1/messages',
+          body: {
+            model: 'sample-model',
+            max_tokens: 16,
+            messages: [{ role: 'user', content: 'ping' }],
+          },
+        }
+      : {
+          method: 'POST',
+          path: '/v1/chat/completions',
+          body: {
+            model: 'sample-model',
+            messages: [{ role: 'user', content: 'ping' }],
+          },
+        }
+    const imported = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/revision/import',
+      payload: {
+        datasetName,
+        protocol,
+        replace: true,
+        entries: [{
+          request,
+          response: { status: 200, body: responseBody },
+          usage: { inputUnits: 1, outputUnits: 1, totalUnits: 2 },
+        }],
+      },
+    })
+    expect(imported.statusCode).toBe(200)
+    return imported.json<{ data: { id: string } }>().data.id
+  }
+
+  async function responseSampleIdOf(datasetName: string): Promise<string> {
+    const listed = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/response-sample/list',
+      payload: {},
+    })
+    expect(listed.statusCode).toBe(200)
+    const sample = listed.json<{
+      data: { list: Array<{ id: string; datasetName: string }> }
+    }>().data.list.find((item) => item.datasetName === datasetName)
+    if (sample === undefined) throw new Error(`response sample missing for ${datasetName}`)
+    return sample.id
   }
 
   it('versions task experiment specifications only for semantic changes and reuses prior versions', async () => {
@@ -276,15 +335,16 @@ describe('immutable experiment specifications', () => {
       include: { experimentSpecification: true },
     })
     const environment = {
-      version: 1,
       gatewayId,
       gatewayName: 'experiment-specification-retention-gateway',
       gatewayEndpointId: endpointId,
       gatewayBaseUrl: 'http://127.0.0.1:9',
       mimicaiBaseUrl: 'http://127.0.0.1:8451',
-      protocol: 'openai-chat-completions',
-      datasetRevisionId: null,
-      datasetName: null,
+      requestProtocol: 'openai-chat-completions',
+      requestDatasetRevisionId: null,
+      requestDatasetName: null,
+      responseSource: 'generated',
+      responseSampleId: null,
     }
     await database.experimentRun.create({
       data: {
@@ -415,5 +475,132 @@ describe('immutable experiment specifications', () => {
     expect(await database.experimentSpecification.count({
       where: { lineageId: first.experimentSpecification.lineageId },
     })).toBe(0)
+  })
+
+  it('keeps the request dataset protocol bound to the client while response samples remain independent', async () => {
+    const { endpointId } = await createGateway('protocol-conversion-gateway')
+    const requestRevisionId = await importDataset(
+      'request-chat-dataset',
+      'openai-chat-completions',
+      {
+        id: 'chatcmpl-unused',
+        object: 'chat.completion',
+        created: 1,
+        model: 'sample-model',
+        choices: [{
+          index: 0,
+          message: { role: 'assistant', content: 'unused' },
+          finish_reason: 'stop',
+        }],
+      },
+    )
+    await importDataset(
+      'response-anthropic-sample',
+      'anthropic-messages',
+      {
+        id: 'msg_sample',
+        type: 'message',
+        role: 'assistant',
+        model: 'sample-model',
+        content: [{ type: 'text', text: 'converted response' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    )
+    const responseSampleId = await responseSampleIdOf('response-anthropic-sample')
+
+    const taskId = await createTask('converted-response-task', endpointId, {
+      requestDatasetRevisionId: requestRevisionId,
+      responseSource: 'sample',
+      responseSampleId,
+    })
+    const stored = await testApp.stores.database.testTask.findUniqueOrThrow({
+      where: { id: taskId },
+      include: {
+        experimentSpecification: {
+          include: {
+            requestDatasetRevision: true,
+            responseSample: {
+              include: {
+                entry: {
+                  include: {
+                    revision: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+    expect(stored.experimentSpecification.requestDatasetRevision?.protocol)
+      .toBe('openai-chat-completions')
+    expect(stored.experimentSpecification.responseSource).toBe('sample')
+    expect(stored.experimentSpecification.responseSample?.entry.revision.protocol)
+      .toBe('anthropic-messages')
+
+    const protocolMismatch = await importDataset(
+      'request-anthropic-dataset',
+      'anthropic-messages',
+      {
+        id: 'msg_unused',
+        type: 'message',
+        role: 'assistant',
+        model: 'sample-model',
+        content: [{ type: 'text', text: 'unused' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    )
+    const rejected = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'request-protocol-mismatch',
+        experimentSpecification: {
+          gatewayEndpointId: endpointId,
+          requestDatasetRevisionId: protocolMismatch,
+          requestConfiguration: { model: 'sample-model' },
+        },
+      },
+    })
+    expect(rejected.statusCode).toBe(400)
+    expect(rejected.body).toContain('PROTOCOL_DATASET_REVISION_MISMATCH')
+  })
+
+  it('rejects a response sample whose body does not match its declared protocol', async () => {
+    const { endpointId } = await createGateway('invalid-response-sample-gateway')
+    await importDataset(
+      'invalid-anthropic-response',
+      'anthropic-messages',
+      {
+        id: 'chatcmpl_wrong_protocol',
+        object: 'chat.completion',
+        created: 1,
+        model: 'sample-model',
+        choices: [{
+          index: 0,
+          message: { role: 'assistant', content: 'wrong protocol' },
+          finish_reason: 'stop',
+        }],
+      },
+    )
+    const responseSampleId = await responseSampleIdOf('invalid-anthropic-response')
+    const rejected = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/task/create',
+      payload: {
+        name: 'invalid-response-sample-task',
+        experimentSpecification: {
+          gatewayEndpointId: endpointId,
+          responseSource: 'sample',
+          responseSampleId,
+          requestConfiguration: { model: 'sample-model' },
+        },
+      },
+    })
+
+    expect(rejected.statusCode).toBe(400)
+    expect(rejected.body).toContain('RESPONSE_SAMPLE_PROTOCOL_INVALID')
   })
 })

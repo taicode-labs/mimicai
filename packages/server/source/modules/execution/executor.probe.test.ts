@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto'
 import { applyMimicaiRequestControl } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 const TASK_ID = 'task-probe'
@@ -28,17 +27,14 @@ describe('planned protocol baseline probe', () => {
     const prepared = await testApp.services.replay.prepare({
       planId,
       taskId: TASK_ID,
-      protocol,
+      requestProtocol: protocol,
       specificationDigest: digestJson({ kind: 'emptyTask', protocol, path }),
       seed: `probe:${planId}`,
-      method: 'POST',
       path,
       body,
-      requestDigest: requestDigest(body),
       headers,
-      source: 'emptyTask',
-      datasetName: null,
-      datasetRevisionId: null,
+      responseSource: 'emptyTask',
+      responseSampleId: null,
       timing: {
         latencyMilliseconds: 10,
         generationSpeed: 100,

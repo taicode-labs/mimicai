@@ -2,15 +2,16 @@ import { RunEnvironmentSchema } from '@modules/runner/schema'
 import { describe, expect, it } from 'vitest'
 
 const validEnvironment = {
-  version: 1,
   gatewayId: 'gateway-1',
   gatewayName: '测试网关',
   gatewayEndpointId: 'gateway-endpoint-1',
   gatewayBaseUrl: 'http://gateway.test',
   mimicaiBaseUrl: 'http://mimicai.test',
-  protocol: 'openai-chat-completions',
-  datasetRevisionId: null,
-  datasetName: null,
+  requestProtocol: 'openai-chat-completions',
+  requestDatasetRevisionId: null,
+  requestDatasetName: null,
+  responseSource: 'generated',
+  responseSampleId: null,
 } as const
 
 describe('RunEnvironmentSchema', () => {

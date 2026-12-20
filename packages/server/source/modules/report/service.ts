@@ -163,7 +163,7 @@ export function createReportService(db: Database) {
         taskName: run.taskName,
         gatewayId: environment.gatewayId,
         gatewayName: environment.gatewayName,
-        protocol: environment.protocol,
+        requestProtocol: environment.requestProtocol,
         trigger: run.trigger,
         status: run.status,
         startedTime: run.startedTime?.toISOString() ?? null,
@@ -297,7 +297,7 @@ export function createReportService(db: Database) {
         contentType: 'text/csv; charset=utf-8',
         content: createCsv(
           rows,
-          measurementOf(environment.protocol).usageUnit,
+          measurementOf(environment.requestProtocol).usageUnit,
           healthByUnit,
         ),
       }

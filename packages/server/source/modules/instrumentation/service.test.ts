@@ -39,7 +39,10 @@ const observationContext: ObservationContextFact = {
 }
 
 const observationPlan: ObservationPlanFact = {
-  protocol: 'openai-chat-completions',
+  source: 'generated',
+  requestProtocol: 'openai-chat-completions',
+  expectedResponseProtocol: null,
+  responseProtocol: 'openai-chat-completions',
   streaming: true,
   associationValid: true,
   timing: {

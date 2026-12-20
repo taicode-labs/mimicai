@@ -10,11 +10,13 @@ export const UserError = BaseUserError.define({
   'UNSUPPORTED_PROTOCOL': {} as { protocol?: string; protocols?: string[] },
   'PROTOCOL_REQUIRED': {} as { paths: string[] },
   'PROTOCOL_DATASET_REVISION_MISMATCH': {} as { protocol: string; datasetRevisionProtocol: string },
+  'RESPONSE_SAMPLE_PROTOCOL_INVALID': {} as { responseSampleId: string; protocol: string; reason: string },
   'STREAM_RECORDING_ONLY': {} as { source: string; entryId: string | null },
 
   // 数据集版本
   'DATASET_REVISION_NOT_FOUND': {} as { datasetRevisionId?: string; name?: string },
   'DATASET_ENTRY_NOT_FOUND': {} as { entryId: string },
+  'DATASET_RESPONSE_SAMPLE_NOT_FOUND': {} as { responseSampleId: string },
   'DATASET_REVISION_NAME_EXISTS': {} as { name: string },
   'DATASET_REVISION_IN_USE': {} as {
     datasetId: string

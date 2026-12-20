@@ -32,9 +32,14 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
       }),
       db.timingPreset.findUniqueOrThrow({ where: { name: 'fast' } }),
     ])
+    const responseSample = await db.datasetResponse.findFirstOrThrow({
+      where: { entry: { revisionId: revision.id } },
+    })
     const definition = ExperimentSpecificationDefinitionSchema.parse({
       gatewayEndpointId: endpoint.id,
-      datasetRevisionId: revision.id,
+      requestDatasetRevisionId: revision.id,
+      responseSource: 'sample',
+      responseSampleId: responseSample.id,
       requestConfiguration: {
         model: 'mimicai-demo',
         prompt: null,

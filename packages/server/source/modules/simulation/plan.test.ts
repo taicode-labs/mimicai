@@ -29,12 +29,16 @@ function planInput(id = 'request-1', taskId: string | null = null) {
   return {
     id,
     taskId,
-    protocol: PROTOCOL,
-    datasetEntryId: 'dataset-entry-1',
+    requestProtocol: PROTOCOL,
+    responseSource: 'generated' as const,
+    expectedResponseProtocol: null,
+    requestDatasetEntryId: 'dataset-entry-1',
+    responseSampleId: null,
     timingPresetId: 'timing-preset-1',
     specificationDigest: digestJson({ name: 'test-experiment-specification' }),
     timing: TIMING,
     payload: {
+      kind: 'generated',
       source: 'synthetic',
       events: [
         { elapsedMilliseconds: 40, frame: 'data: first\n\n' },
@@ -42,6 +46,15 @@ function planInput(id = 'request-1', taskId: string | null = null) {
       ],
     },
     seed: 'execution-1:request-1',
+  }
+}
+
+function samplePlanInput(id = 'sample-request') {
+  return {
+    ...planInput(id),
+    responseSource: 'sample' as const,
+    expectedResponseProtocol: 'anthropic-messages',
+    responseSampleId: 'sample-1',
   }
 }
 
@@ -168,8 +181,10 @@ describe('immutable simulation plan', () => {
     expect(Object.isFrozen(plan.timing)).toBe(true)
     expect(Object.isFrozen(plan.payload)).toBe(true)
     expect(plan).toMatchObject({
-      protocol: PROTOCOL,
-      datasetEntryId: 'dataset-entry-1',
+      requestProtocol: PROTOCOL,
+      responseSource: 'generated',
+      expectedResponseProtocol: null,
+      requestDatasetEntryId: 'dataset-entry-1',
       timingPresetId: 'timing-preset-1',
     })
     expect(verifySimulationPlan(plan)).toBe(true)
@@ -205,15 +220,22 @@ describe('simulation plan registry', () => {
     expect(registry.get(prepared.plan.id)).toEqual(prepared.plan)
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
 
-    const claimed = registry.claim(prepared.plan.id, PROTOCOL)
+    const claimed = registry.claim(prepared.plan.id, {
+      taskId: null,
+      observedProtocol: PROTOCOL,
+    })
     expect(claimed.succeeded).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'claimed',
+      observedProtocol: PROTOCOL,
       claimedTime: '1970-01-01T00:00:10.000Z',
       completedTime: null,
       failureCode: null,
     })
-    expect(registry.claim(prepared.plan.id, PROTOCOL)).toEqual({
+    expect(registry.claim(prepared.plan.id, {
+      taskId: null,
+      observedProtocol: PROTOCOL,
+    })).toEqual({
       succeeded: false,
       code: 'PLAN_ALREADY_USED',
     })
@@ -224,6 +246,7 @@ describe('simulation plan registry', () => {
     })).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'executed',
+      observedProtocol: PROTOCOL,
       claimedTime: '1970-01-01T00:00:10.000Z',
       completedTime: '1970-01-01T00:00:10.140Z',
       failureCode: null,
@@ -236,26 +259,54 @@ describe('simulation plan registry', () => {
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) return
 
-    expect(registry.claim(prepared.plan.id, PROTOCOL, 'task-other')).toEqual({
+    expect(registry.claim(prepared.plan.id, {
+      taskId: 'task-other',
+      observedProtocol: PROTOCOL,
+    })).toEqual({
       succeeded: false,
       code: 'PLAN_TASK_MISMATCH',
     })
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
-    expect(registry.claim(prepared.plan.id, PROTOCOL, 'task-owner').succeeded).toBe(true)
+    expect(registry.claim(prepared.plan.id, {
+      taskId: 'task-owner',
+      observedProtocol: PROTOCOL,
+    }).succeeded).toBe(true)
   })
 
-  it('associates a plan with its protocol without consuming it on mismatch', () => {
+  it('allows generated plans to use a different protocol observed upstream', () => {
     const { registry } = registryWithClock()
-    const prepared = registry.prepare(planInput('protocol-bound-request'))
+    const prepared = registry.prepare(planInput('generated-request'))
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) return
 
-    expect(registry.claim(prepared.plan.id, 'anthropic-messages')).toEqual({
+    expect(registry.claim(prepared.plan.id, {
+      taskId: null,
+      observedProtocol: 'anthropic-messages',
+    }).succeeded).toBe(true)
+    expect(registry.status(prepared.plan.id)?.observedProtocol).toBe('anthropic-messages')
+  })
+
+  it('rejects a response sample protocol mismatch without consuming the plan', () => {
+    const { registry } = registryWithClock()
+    const prepared = registry.prepare(samplePlanInput())
+    expect(prepared.succeeded).toBe(true)
+    if (!prepared.succeeded) return
+
+    expect(registry.claim(prepared.plan.id, {
+      taskId: null,
+      observedProtocol: PROTOCOL,
+    })).toEqual({
       succeeded: false,
-      code: 'PLAN_PROTOCOL_MISMATCH',
+      code: 'RESPONSE_PROTOCOL_MISMATCH',
     })
-    expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
-    expect(registry.claim(prepared.plan.id, PROTOCOL).succeeded).toBe(true)
+    expect(registry.status(prepared.plan.id)).toMatchObject({
+      state: 'prepared',
+      failureCode: 'RESPONSE_PROTOCOL_MISMATCH',
+    })
+    expect(registry.claim(prepared.plan.id, {
+      taskId: null,
+      observedProtocol: 'anthropic-messages',
+    }).succeeded).toBe(true)
   })
 
   it('expires plans before execution and invalidates claimed plans on demand', () => {
@@ -266,7 +317,10 @@ describe('simulation plan registry', () => {
     expect(invalidated.succeeded).toBe(true)
     if (!expired.succeeded || !invalidated.succeeded) return
 
-    expect(registry.claim(invalidated.plan.id, PROTOCOL).succeeded).toBe(true)
+    expect(registry.claim(invalidated.plan.id, {
+      taskId: null,
+      observedProtocol: PROTOCOL,
+    }).succeeded).toBe(true)
     expect(registry.invalidate(invalidated.plan.id, 'TARGET_ABORTED')).toBe(true)
     expect(registry.status(invalidated.plan.id)).toMatchObject({
       state: 'invalidated',
@@ -275,7 +329,10 @@ describe('simulation plan registry', () => {
     expect(registry.complete({ id: invalidated.plan.id, succeeded: true })).toBe(false)
 
     advance(5_001)
-    expect(registry.claim(expired.plan.id, PROTOCOL)).toEqual({
+    expect(registry.claim(expired.plan.id, {
+      taskId: null,
+      observedProtocol: PROTOCOL,
+    })).toEqual({
       succeeded: false,
       code: 'PLAN_EXPIRED',
     })

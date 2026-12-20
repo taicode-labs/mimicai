@@ -1,9 +1,8 @@
-import { UserError } from '@errors'
 import type { SimulationSource } from '@modules/simulation'
 import type { EmptyTaskResponse } from '@root/protocols'
 import { requireProtocolAdapter } from '@root/protocols'
 import { formatSseEvents, parseSseText } from '@shared/sse'
-import type { ReplayEntry, SseEvent, TimingResolution, Usage } from '@shared/types'
+import type { SseEvent, TimingResolution, Usage } from '@shared/types'
 
 export interface PlannedEvent {
   readonly elapsedMilliseconds: number
@@ -19,27 +18,40 @@ export interface ReplayPlan {
   readonly source: SimulationSource
 }
 
-export interface ReplayPlanPayload extends ReplayPlan {
+export interface ReplaySampleResponse {
+  readonly responseSampleId: string
   readonly protocol: string
-  readonly streaming: boolean
-  readonly model: string | null
-  readonly inputUnits: number | null
-  readonly outputUnits: number
+  readonly status: number
+  readonly headers?: Record<string, string>
+  readonly body?: unknown
+  readonly stream?: readonly SseEvent[]
   readonly usage: Usage | null
 }
 
-export type ReplayPlanSource =
+export type ReplayPlanPayload =
   | {
-      readonly kind: 'datasetRevision'
-      readonly entry: ReplayEntry
+      readonly kind: 'generated'
     }
   | {
-      readonly kind: 'synthetic'
+      readonly kind: 'sample'
+      readonly sample: ReplaySampleResponse
+    }
+  | {
+      readonly kind: 'emptyTask'
+    }
+
+export type ReplayPlanSource =
+  | {
+      readonly kind: 'generated'
       readonly protocol: string
       readonly status: number
       readonly body?: unknown
       readonly stream?: readonly SseEvent[]
       readonly usage: Usage
+    }
+  | {
+      readonly kind: 'sample'
+      readonly sample: ReplaySampleResponse
     }
   | {
       readonly kind: 'emptyTask'
@@ -54,13 +66,14 @@ export interface PlanInput {
   timing: TimingResolution
 }
 
-export interface ReplayPlanPayloadInput {
-  readonly plan: ReplayPlan
+interface BuildPlannedResponseOptions {
   readonly protocol: string
-  readonly streaming: boolean
-  readonly model: string | null
+  readonly status: number
+  readonly headers?: Record<string, string>
+  readonly body?: unknown
+  readonly stream?: readonly SseEvent[]
   readonly usage: Usage | null
-  readonly timing: TimingResolution
+  readonly source: SimulationSource
 }
 
 const HOP_HEADERS = new Set([
@@ -99,7 +112,6 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
   const firstUnitIndex = weights.findIndex((weight) => weight > 0)
 
-  // 没有可识别内容单元的流只能按事件顺序平均铺开，首帧仍落在延迟点。
   if (firstUnitIndex < 0) {
     return events.map((event, index) => ({
       elapsedMilliseconds: index === 0
@@ -109,9 +121,6 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
     }))
   }
 
-  // 延迟指标的定义是首个内容单元到达时间。定义之前的元数据帧（例如
-  // response.created / message_start）与首个内容单元一起落在延迟点，避免
-  // “首包准点、首个内容单元迟到”。
   const firstUnitWeight = weights[firstUnitIndex] ?? 0
   const remainingWeight = Math.max(0, totalWeight - firstUnitWeight)
   let cumulative = 0
@@ -123,8 +132,6 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
     if (index <= firstUnitIndex) {
       elapsedMilliseconds = timing.latencyMilliseconds
     } else if (remainingWeight <= 0) {
-      // 只有一个内容帧时，后续收尾帧仍撑满配置的生成阶段，
-      // 保证客户端测得的总生成速度与设置一致。
       elapsedMilliseconds = timing.latencyMilliseconds + timing.generationDurationMilliseconds
     } else {
       const ratio = Math.min(1, Math.max(0, (cumulative - firstUnitWeight) / remainingWeight))
@@ -136,8 +143,54 @@ export function scheduleEvents(events: readonly SseEvent[], timing: TimingResolu
   })
 }
 
+function buildPlannedResponse(input: PlanInput, options: BuildPlannedResponseOptions): ReplayPlan {
+  const adapter = requireProtocolAdapter(options.protocol)
+  const baseHeaders = filteredHeaders(options.headers)
+
+  if (!input.stream) {
+    const body = options.body
+      ?? (options.stream === undefined ? undefined : adapter.collapseStream(options.stream))
+    if (body === undefined || body === null) {
+      throw new Error('该响应样本只有流式内容，无法以非流式方式回放')
+    }
+    return {
+      mode: 'json',
+      status: options.status,
+      headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
+      events: [{ elapsedMilliseconds: input.timing.totalDurationMilliseconds, frame: '' }],
+      body: JSON.stringify(body),
+      source: options.source,
+    }
+  }
+
+  const events = adapter.prepareSseResponse(
+    options.stream === undefined
+      ? { body: options.body, usage: options.usage }
+      : { stream: options.stream, usage: options.usage },
+  )
+  const planned = scheduleEvents(
+    events,
+    input.timing,
+    (event) => adapter.sseEventWeight(event),
+  )
+
+  return {
+    mode: 'sse',
+    status: options.status,
+    headers: {
+      ...baseHeaders,
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    },
+    events: planned,
+    source: options.source,
+  }
+}
+
 export function buildReplayPlan(input: PlanInput): ReplayPlan {
-  const { source, timing } = input
+  const { source } = input
   if (source.kind === 'emptyTask') {
     if (source.streaming) {
       return {
@@ -148,7 +201,7 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
           elapsedMilliseconds: 0,
           frame: formatSseEvents(event),
         })),
-        source: source.kind,
+        source: 'emptyTask',
       }
     }
     return {
@@ -157,73 +210,28 @@ export function buildReplayPlan(input: PlanInput): ReplayPlan {
       headers: { ...source.response.headers },
       events: [{ elapsedMilliseconds: 0, frame: '' }],
       body: source.response.body,
-      source: source.kind,
+      source: 'emptyTask',
     }
   }
 
-  const entry = source.kind === 'datasetRevision' ? source.entry : null
-  const protocol = source.kind === 'datasetRevision' ? source.entry.protocol : source.protocol
-  const adapter = requireProtocolAdapter(protocol)
-  const status = source.kind === 'datasetRevision' ? source.entry.response.status : source.status
-  const responseBody = source.kind === 'datasetRevision' ? source.entry.response.body : source.body
-  const responseStream = source.kind === 'datasetRevision' ? source.entry.response.stream : source.stream
-  const usage = source.kind === 'datasetRevision' ? source.entry.usage : source.usage
-  const baseHeaders = filteredHeaders(
-    source.kind === 'datasetRevision' ? source.entry.response.headers : undefined,
-  )
-
-  if (!input.stream) {
-    const body = responseBody
-      ?? (responseStream === undefined ? undefined : adapter.collapseStream(responseStream))
-    if (body === undefined || body === null) {
-      throw new UserError(
-        'STREAM_RECORDING_ONLY',
-        { source: source.kind, entryId: entry?.id ?? null },
-        '该条目只有流式录制，无法以非流式方式回放',
-      )
-    }
-    return {
-      mode: 'json',
-      status,
-      headers: { ...baseHeaders, 'content-type': 'application/json; charset=utf-8' },
-      events: [{ elapsedMilliseconds: timing.totalDurationMilliseconds, frame: '' }],
-      body: JSON.stringify(body),
-      source: source.kind,
-    }
+  if (source.kind === 'sample') {
+    return buildPlannedResponse(input, {
+      protocol: source.sample.protocol,
+      status: source.sample.status,
+      ...(source.sample.headers === undefined ? {} : { headers: source.sample.headers }),
+      ...(source.sample.body === undefined ? {} : { body: source.sample.body }),
+      ...(source.sample.stream === undefined ? {} : { stream: source.sample.stream }),
+      usage: source.sample.usage,
+      source: 'sample',
+    })
   }
 
-  const events = adapter.prepareSseResponse(
-    responseStream === undefined
-      ? { body: responseBody, usage }
-      : { stream: responseStream, usage },
-  )
-  const planned = scheduleEvents(events, timing, (event) => adapter.sseEventWeight(event))
-
-  return {
-    mode: 'sse',
-    status,
-    headers: {
-      ...baseHeaders,
-      'content-type': 'text/event-stream; charset=utf-8',
-      'cache-control': 'no-cache',
-      connection: 'keep-alive',
-      'x-accel-buffering': 'no',
-    },
-    events: planned,
-    source: source.kind,
-  }
-}
-
-export function toReplayPlanPayload(input: ReplayPlanPayloadInput): ReplayPlanPayload {
-  return {
-    ...input.plan,
-    headers: { ...input.plan.headers },
-    events: input.plan.events.map((event) => ({ ...event })),
-    protocol: input.protocol,
-    streaming: input.streaming,
-    model: input.model,
-    inputUnits: input.usage?.inputUnits ?? null,
-    outputUnits: input.timing.outputUnits,
-    usage: input.usage,
-  }
+  return buildPlannedResponse(input, {
+    protocol: source.protocol,
+    status: source.status,
+    ...(source.body === undefined ? {} : { body: source.body }),
+    ...(source.stream === undefined ? {} : { stream: source.stream }),
+    usage: source.usage,
+    source: 'generated',
+  })
 }

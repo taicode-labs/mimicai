@@ -154,11 +154,10 @@ function runTriggerLabel(trigger: ExecutionTrigger): string {
 export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
   const environment = run.environment
   const specification = run.experimentSpecification
-  const request = specification.requestConfiguration
   const execution = specification.executionConfiguration
   const measurementConfiguration = specification.measurementConfiguration
   const gateway = `${environment.gatewayName} (${environment.gatewayBaseUrl})`
-  const measurement = measurementOf(environment.protocol)
+  const measurement = measurementOf(environment.requestProtocol)
   const latencyLabel = measurement.streamingLatencyLabel
   const attribution = summary.attribution
   const units = attribution.units
@@ -190,17 +189,22 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
     '| 项目 | 值 |',
     '| --- | --- |',
     markdownRow('目标网关', gateway),
-    markdownRow('协议', environment.protocol),
-    markdownRow('模型', request.model),
+    markdownRow('请求协议', environment.requestProtocol),
     markdownRow('请求路径', specification.resolvedPath),
-    markdownRow('测试数据', specification.datasetRevision?.datasetName ?? '通用 Prompt'),
+    markdownRow('请求数据集', specification.requestDatasetRevision?.datasetName ?? '协议自动构造请求'),
+    markdownRow(
+      '响应来源',
+      specification.responseSource === 'generated'
+        ? '按实际上游协议自动生成'
+        : `指定响应样本 · ${specification.responseSample?.protocol ?? '-'} · ${specification.responseSample?.datasetName ?? '-'} #${specification.responseSample?.sequence ?? '-'}`,
+    ),
     markdownRow('时延预设', measurementConfiguration.timingPresetName ?? '自定义'),
     markdownRow('计量单位', `${measurement.usageLabel} (${measurement.usageUnit})`),
     markdownRow('负载模式', execution.turbo ? 'Turbo 阶梯压测' : '固定并发'),
     markdownRow(execution.turbo ? '起始并发' : '并发', execution.concurrency),
     ...(execution.turbo ? [markdownRow('每级请求数', execution.requestsPerStage)] : []),
     markdownRow('启动预检组', measurementConfiguration.startupComparisonGroupCount),
-    markdownRow('响应方式', 'SSE 流式'),
+    markdownRow('传输方式', 'SSE 流式'),
     '',
     '## 网关损耗测算',
     '',

@@ -153,6 +153,37 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
   }
 }
 
+function validateResponse(input: ProtocolResponseInput): void {
+  if (input.streaming) {
+    if (input.stream === undefined || input.stream.length === 0) {
+      throw new TypeError('OpenAI Chat Completions 流式响应为空')
+    }
+    if (!input.stream.some((event) => {
+      const payload = sseEventRecord(event)
+      return payload !== null
+        && Array.isArray(payload.choices)
+        && payload.choices.length > 0
+    })) {
+      throw new TypeError('OpenAI Chat Completions 流式响应缺少 choices 事件')
+    }
+    return
+  }
+  const root = isRecord(input.body) ? input.body : null
+  if (root === null || !Array.isArray(root.choices) || root.choices.length === 0) {
+    throw new TypeError('OpenAI Chat Completions 响应体缺少 choices')
+  }
+  const choice = root.choices[0]
+  if (
+    !isRecord(choice)
+    || (
+      !isRecord(choice.message)
+      && typeof choice.text !== 'string'
+    )
+  ) {
+    throw new TypeError('OpenAI Chat Completions 响应的 choice 缺少 message 或 text')
+  }
+}
+
 function isDoneEvent(event: SseEvent): boolean {
   return event.data.trim() === '[DONE]'
 }
@@ -353,6 +384,8 @@ export const openaiChatCompletionsAdapter: ProtocolAdapter = {
   inspectRequest,
 
   parseResponse,
+
+  validateResponse,
 
   prepareSseResponse(input: ProtocolSseResponseInput) {
     if (input.stream !== undefined) return appendUsage(input.stream, input.usage)

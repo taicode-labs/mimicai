@@ -114,7 +114,7 @@ export function baseHeaders(target: ExecutionTarget, accept: string, apiKey = ta
     'content-type': 'application/json',
     accept,
     'user-agent': 'mimicai-executor/0.2',
-    ...buildProtocolHeaders(target.protocol, {
+    ...buildProtocolHeaders(target.requestProtocol, {
       apiKey,
       streaming: target.streaming,
     }),
@@ -123,7 +123,7 @@ export function baseHeaders(target: ExecutionTarget, accept: string, apiKey = ta
 
 export function payloadForTarget(target: ExecutionTarget, entries: readonly ReplayEntry[], index: number): TargetPayload {
   const entry = entries.length === 0 ? null : entries[index % entries.length] ?? null
-  const payload = buildTaskRequest(target.protocol, {
+  const payload = buildTaskRequest(target.requestProtocol, {
     model: target.model,
     streaming: target.streaming,
     prompt: target.prompt,

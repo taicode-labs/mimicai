@@ -88,11 +88,13 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
     gatewayBaseUrl: `http://127.0.0.1:${port}`,
     mimicaiBaseUrl: `http://127.0.0.1:${port}`,
     apiKey: '',
-    protocol: 'openai-chat-completions',
+    requestProtocol: 'openai-chat-completions',
     model: 'timing-model',
     prompt: null,
-    datasetRevisionId: null,
-    datasetName: null,
+    requestDatasetRevisionId: null,
+    requestDatasetName: null,
+    responseSource: 'generated',
+    responseSampleId: null,
     timingPresetId: null,
     streaming: true,
     timeoutMilliseconds: 5000,
@@ -122,13 +124,18 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const latencyMilliseconds = input.latencyMilliseconds ?? request.timing.latencyMilliseconds
       const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
       const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
-      const protocol = request.protocol
+      const expectedResponseProtocol = request.responseSource === 'sample'
+        ? 'openai-chat-completions'
+        : null
       const createdTime = new Date().toISOString()
       const plan = createSimulationPlan({
         id: request.planId,
         taskId: request.taskId,
-        protocol,
-        datasetEntryId: request.datasetEntryId ?? null,
+        requestProtocol: request.requestProtocol,
+        responseSource: request.responseSource,
+        expectedResponseProtocol,
+        requestDatasetEntryId: request.requestDatasetEntryId ?? null,
+        responseSampleId: request.responseSampleId,
         timingPresetId: request.timingPresetId,
         specificationDigest: request.specificationDigest,
         timing: {
@@ -140,8 +147,8 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           outputUnits,
         },
         payload: {
-          source: request.source,
-          protocol,
+          source: request.responseSource,
+          requestProtocol: request.requestProtocol,
           streaming,
         },
         seed: request.seed,
@@ -151,6 +158,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const claimedImmediately = input.claimImmediately ?? true
       statuses.set(request.planId, {
         state: claimedImmediately ? 'claimed' : 'prepared',
+        observedProtocol: claimedImmediately ? request.requestProtocol : null,
         claimedTime: claimedImmediately ? createdTime : null,
         completedTime: null,
         failureCode: null,
@@ -159,9 +167,9 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
         succeeded: true,
         plan,
         planId: request.planId,
-        protocol,
-        source: request.source,
-        streaming,
+        requestProtocol: request.requestProtocol,
+        responseSource: request.responseSource,
+        expectedResponseProtocol,
         timing: {
           latencyMilliseconds,
           generationSpeed,
@@ -226,11 +234,13 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
         gatewayBaseUrl: input.gatewayBaseUrl ?? `http://127.0.0.1:${port}`,
         mimicaiBaseUrl: input.mimicaiBaseUrl ?? `http://127.0.0.1:${port}`,
         apiKey: input.apiKey ?? '',
-        protocol: 'openai-chat-completions',
+        requestProtocol: 'openai-chat-completions',
         model: 'baseline-model',
         prompt: null,
-        datasetRevisionId: null,
-        datasetName: null,
+        requestDatasetRevisionId: null,
+        requestDatasetName: null,
+        responseSource: 'generated',
+        responseSampleId: null,
         timingPresetId: null,
         streaming: input.streaming ?? false,
         timeoutMilliseconds: 3000,
@@ -289,8 +299,8 @@ describe('formal request execution against immutable plans', () => {
     try {
       const result = await executeFormalRequest({
         target: targetFor(port, {
-          datasetRevisionId: 'revision-pinned',
-          datasetName: 'dataset-pinned',
+          requestDatasetRevisionId: 'revision-pinned',
+          requestDatasetName: 'dataset-pinned',
           streaming: false,
         }),
         entries: [{
@@ -333,11 +343,10 @@ describe('formal request execution against immutable plans', () => {
       expect(receivedBodies[0]).not.toHaveProperty('metadata')
       expect(plans.prepared).toHaveLength(1)
       expect(plans.prepared[0]).toMatchObject({
-        protocol: 'openai-chat-completions',
-        source: 'datasetRevision',
-        datasetName: 'dataset-pinned',
-        datasetRevisionId: 'revision-pinned',
-        datasetEntryId: 'entry-pinned',
+        requestProtocol: 'openai-chat-completions',
+        responseSource: 'generated',
+        responseSampleId: null,
+        requestDatasetEntryId: 'entry-pinned',
       })
     } finally {
       await dispatcher.close()
@@ -396,7 +405,7 @@ describe('formal request execution against immutable plans', () => {
     try {
       const result = await executeFormalRequest({
         target: targetFor(port, {
-          protocol: 'openai-responses',
+          requestProtocol: 'openai-responses',
           timing: {
             latencyMilliseconds: 90,
             generationSpeed: 100,
@@ -421,7 +430,10 @@ describe('formal request execution against immutable plans', () => {
       expect(result.latencySource).toBe('first_content')
       expect(result.outputUnits).toBe(4)
       expect(result.plan).toMatchObject({
-        protocol: 'openai-responses',
+        requestProtocol: 'openai-responses',
+        source: 'generated',
+        expectedResponseProtocol: null,
+        responseProtocol: 'openai-responses',
         streaming: true,
         associationValid: true,
         timing: {
@@ -437,8 +449,10 @@ describe('formal request execution against immutable plans', () => {
       expect(verifySimulationPlan(result.plan!.immutablePlan)).toBe(true)
       expect(Object.isFrozen(result.plan?.immutablePlan)).toBe(true)
       expect(result.plan?.immutablePlan).toMatchObject({
-        protocol: 'openai-responses',
-        datasetEntryId: null,
+        requestProtocol: 'openai-responses',
+        responseSource: 'generated',
+        expectedResponseProtocol: null,
+        requestDatasetEntryId: null,
         timingPresetId: null,
       })
       expect(result.issues).toEqual([])

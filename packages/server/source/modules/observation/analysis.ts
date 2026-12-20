@@ -95,7 +95,10 @@ function record(value: unknown): Record<string, unknown> | null {
 function planOf(row: ObservationFactRow): ObservationPlanFact | null {
   if (row.plan === null) return null
   return {
-    protocol: row.plan.protocol,
+    source: row.plan.source,
+    requestProtocol: row.plan.requestProtocol,
+    expectedResponseProtocol: row.plan.expectedResponseProtocol,
+    responseProtocol: row.plan.responseProtocol,
     streaming: row.plan.streaming,
     associationValid: row.plan.associationValid,
     timing: {

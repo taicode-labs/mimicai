@@ -6,6 +6,7 @@ export type {
   PrepareSimulationPlanInput,
   SimulationPlan,
   SimulationPlanClaimFailureCode,
+  SimulationPlanClaimInput,
   SimulationPlanClaimResult,
   SimulationPlanPrepareResult,
   SimulationPlanRegistryOptions,

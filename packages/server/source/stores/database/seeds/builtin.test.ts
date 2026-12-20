@@ -120,7 +120,9 @@ describe('built-in self-test', () => {
           builtIn: boolean
           experimentSpecification: {
             gatewayEndpoint: { id: string; gatewayId: string }
-            datasetRevision: { id: string; datasetName: string } | null
+            requestDatasetRevision: { id: string; datasetName: string } | null
+            responseSource: 'generated' | 'sample'
+            responseSample: { id: string; protocol: string } | null
             executionConfiguration: {
               concurrency: number
               requestsPerStage: number
@@ -140,8 +142,12 @@ describe('built-in self-test', () => {
         gatewayEndpoint: {
           gatewayId: 'system-mimicai',
         },
-        datasetRevision: {
+        requestDatasetRevision: {
           datasetName: 'openai-chat-completions-agent-cache',
+        },
+        responseSource: 'sample',
+        responseSample: {
+          protocol: 'openai-chat-completions',
         },
         executionConfiguration: {
           concurrency: 4,
@@ -153,7 +159,8 @@ describe('built-in self-test', () => {
       },
     })
     expect(selfTest?.experimentSpecification.gatewayEndpoint.id).toBeTruthy()
-    expect(selfTest?.experimentSpecification.datasetRevision?.id).toBeTruthy()
+    expect(selfTest?.experimentSpecification.requestDatasetRevision?.id).toBeTruthy()
+    expect(selfTest?.experimentSpecification.responseSample?.id).toBeTruthy()
     expect(selfTest?.experimentSpecification.measurementConfiguration.timingPresetId).toBeTruthy()
 
     const monitors = await testApp.app.inject({
@@ -173,7 +180,9 @@ describe('built-in self-test', () => {
           nextSampleTime: string | null
           experimentSpecification: {
             gatewayEndpoint: { id: string; gatewayId: string; protocol: string }
-            datasetRevision: { id: string; datasetName: string } | null
+            requestDatasetRevision: { id: string; datasetName: string } | null
+            responseSource: 'generated' | 'sample'
+            responseSample: { id: string; protocol: string } | null
             requestConfiguration: {
               model: string
             }
@@ -202,9 +211,14 @@ describe('built-in self-test', () => {
           gatewayId: 'system-mimicai',
           protocol: 'openai-chat-completions',
         },
-        datasetRevision: {
-          id: selfTest?.experimentSpecification.datasetRevision?.id,
+        requestDatasetRevision: {
+          id: selfTest?.experimentSpecification.requestDatasetRevision?.id,
           datasetName: 'openai-chat-completions-agent-cache',
+        },
+        responseSource: 'sample',
+        responseSample: {
+          id: selfTest?.experimentSpecification.responseSample?.id,
+          protocol: 'openai-chat-completions',
         },
         requestConfiguration: {
           model: 'mimicai-demo',

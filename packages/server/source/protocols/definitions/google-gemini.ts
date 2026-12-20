@@ -158,6 +158,25 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
   }
 }
 
+function validateResponse(input: ProtocolResponseInput): void {
+  if (input.streaming) {
+    if (input.stream === undefined || input.stream.length === 0) {
+      throw new TypeError('Google Gemini 流式响应为空')
+    }
+    if (!input.stream.some((event) => {
+      const payload = sseEventRecord(event)
+      return payload !== null && Array.isArray(payload.candidates)
+    })) {
+      throw new TypeError('Google Gemini 流式响应缺少 candidates 事件')
+    }
+    return
+  }
+  const root = isRecord(input.body) ? input.body : null
+  if (root === null || !Array.isArray(root.candidates)) {
+    throw new TypeError('Google Gemini 响应体缺少 candidates')
+  }
+}
+
 function usageMetadata(usage: Usage | null): Record<string, number> | null {
   if (usage === null) return null
   return {
@@ -295,6 +314,8 @@ export const googleGeminiAdapter: ProtocolAdapter = {
   inspectRequest,
 
   parseResponse,
+
+  validateResponse,
 
   prepareSseResponse(input: ProtocolSseResponseInput) {
     if (input.stream !== undefined) return withGeminiUsage(input.stream, input.usage)

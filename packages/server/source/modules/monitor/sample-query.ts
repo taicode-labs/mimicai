@@ -14,7 +14,8 @@ const MIMICAI_PROBE_FAILED_MESSAGE = 'MimicAI 自测探测失败，该批正式�
 const PROBE_CONTEXT_MISMATCH_MESSAGE = '空任务探测与正式请求的实验上下文不一致'
 const PROBE_DURATION_INVALID_MESSAGE = '空任务探测总耗时不是有效的非负数'
 const PLAN_ASSOCIATION_INVALID_MESSAGE = '请求未关联到不可变模拟基准，无法计算损耗'
-const PLAN_PROTOCOL_MISMATCH_MESSAGE = '不可变模拟计划的协议与请求观测不一致'
+const PLAN_REQUEST_PROTOCOL_MISMATCH_MESSAGE = '不可变模拟计划的请求协议与请求观测不一致'
+const RESPONSE_PROTOCOL_MISMATCH_MESSAGE = '指定响应样本的协议与实际响应协议不一致'
 
 /**
  * Builds monitor-scoped sample rows directly from raw observations.
@@ -61,7 +62,10 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         usage."generationSpeed" AS generation_speed,
         usage."throughputSpeed" AS throughput_speed,
         plan.id AS plan_id,
-        plan.protocol AS plan_protocol,
+        plan.source AS plan_source,
+        plan."requestProtocol" AS plan_request_protocol,
+        plan."expectedResponseProtocol" AS plan_expected_response_protocol,
+        plan."responseProtocol" AS plan_response_protocol,
         plan.streaming AS plan_streaming,
         plan."associationValid" AS plan_association_valid,
         plan."latencyMilliseconds" AS plan_latency_milliseconds,
@@ -174,12 +178,21 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         ) AS original_association_issue_present,
         (
           base.plan_id IS NOT NULL
-          AND base.plan_protocol IS DISTINCT FROM base.protocol
-        ) AS plan_protocol_mismatch,
+          AND base.plan_request_protocol IS DISTINCT FROM base.protocol
+        ) AS plan_request_protocol_mismatch,
+        (
+          base.plan_id IS NOT NULL
+          AND base.plan_source = 'sample'
+          AND base.plan_expected_response_protocol IS DISTINCT FROM base.plan_response_protocol
+        ) AS response_protocol_mismatch,
         (
           base.plan_id IS NOT NULL
           AND COALESCE(base.plan_association_valid, false)
-          AND base.plan_protocol IS NOT DISTINCT FROM base.protocol
+          AND base.plan_request_protocol IS NOT DISTINCT FROM base.protocol
+          AND (
+            base.plan_source <> 'sample'
+            OR base.plan_expected_response_protocol IS NOT DISTINCT FROM base.plan_response_protocol
+          )
         ) AS valid_plan,
         CASE
           WHEN base.plan_id IS NULL THEN NULL
@@ -216,14 +229,16 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         assessed.*,
         (
           assessed.original_formal_has_error
-          OR assessed.plan_protocol_mismatch
+          OR assessed.plan_request_protocol_mismatch
+          OR assessed.response_protocol_mismatch
         ) AS prepared_formal_errors,
         (
           assessed.succeeded
           AND assessed.valid_plan
           AND NOT (
             assessed.original_formal_has_error
-            OR assessed.plan_protocol_mismatch
+            OR assessed.plan_request_protocol_mismatch
+            OR assessed.response_protocol_mismatch
           )
         ) AS formal_probe_assessable,
         (
@@ -231,7 +246,8 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.succeeded
           AND NOT (
             assessed.original_formal_has_error
-            OR assessed.plan_protocol_mismatch
+            OR assessed.plan_request_protocol_mismatch
+            OR assessed.response_protocol_mismatch
           )
           AND assessed.observed_latency_milliseconds IS NOT NULL
           AND assessed.planned_latency_milliseconds IS NOT NULL
@@ -558,12 +574,25 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.id,
         prepared.unit_key,
         prepared.started_time,
-        'PLAN_PROTOCOL_MISMATCH',
+        'PLAN_REQUEST_PROTOCOL_MISMATCH',
         'error',
-        ${PLAN_PROTOCOL_MISMATCH_MESSAGE}
+        ${PLAN_REQUEST_PROTOCOL_MISMATCH_MESSAGE}
       FROM sample_prepared prepared
       WHERE prepared.succeeded
-        AND prepared.plan_protocol_mismatch
+        AND prepared.plan_request_protocol_mismatch
+
+      UNION ALL
+
+      SELECT
+        prepared.id,
+        prepared.unit_key,
+        prepared.started_time,
+        'RESPONSE_PROTOCOL_MISMATCH',
+        'error',
+        ${RESPONSE_PROTOCOL_MISMATCH_MESSAGE}
+      FROM sample_prepared prepared
+      WHERE prepared.succeeded
+        AND prepared.response_protocol_mismatch
 
       UNION ALL
 

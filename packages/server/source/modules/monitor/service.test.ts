@@ -298,7 +298,9 @@ interface SampleInput {
 interface MonitorSpecificationOptions {
   model?: string
   prompt?: string
-  datasetRevisionId?: string
+  requestDatasetRevisionId?: string
+  responseSource?: 'generated' | 'sample'
+  responseSampleId?: string | null
   timingPresetId?: string
   expectedLatencyMilliseconds?: number
   expectedGenerationSpeed?: number
@@ -310,9 +312,15 @@ function monitorCreatePayload(name: string, gatewayEndpointId: string, options: 
     name,
     experimentSpecification: {
       gatewayEndpointId,
-      ...(options.datasetRevisionId === undefined
+      ...(options.requestDatasetRevisionId === undefined
         ? {}
-        : { datasetRevisionId: options.datasetRevisionId }),
+        : { requestDatasetRevisionId: options.requestDatasetRevisionId }),
+      ...(options.responseSource === undefined
+        ? {}
+        : { responseSource: options.responseSource }),
+      ...(options.responseSampleId === undefined
+        ? {}
+        : { responseSampleId: options.responseSampleId }),
       requestConfiguration: {
         model: options.model ?? 'mimicai-demo',
         ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
@@ -351,7 +359,10 @@ function observationContext(input: SampleInput) {
 }
 
 const monitoredPlan = {
-  protocol: 'openai-chat-completions',
+  source: 'generated',
+  requestProtocol: 'openai-chat-completions',
+  expectedResponseProtocol: null,
+  responseProtocol: 'openai-chat-completions',
   streaming: true,
   associationValid: true,
   timing: {
@@ -564,7 +575,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         ...monitorCreatePayload('核心网关实时监控', openaiEndpointId, {
-          datasetRevisionId: revision.id,
+          requestDatasetRevisionId: revision.id,
           timingPresetId: timingPreset.id,
           startupComparisonGroupCount: 1,
         }),
@@ -602,7 +613,7 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: monitorCreatePayload('协议不一致', anthropicEndpointId, {
-        datasetRevisionId: revision.id,
+        requestDatasetRevisionId: revision.id,
       }),
     })
     expect(mismatch.statusCode).toBe(400)
@@ -834,6 +845,12 @@ describe('realtime gateway monitors', () => {
       25,
     ])
     expect(detail.monitorSamples[1]?.attribution?.validity).toBe('valid')
+    expect(detail.monitorSamples[1]).toMatchObject({
+      requestProtocol: 'openai-chat-completions',
+      responseSource: 'generated',
+      expectedResponseProtocol: null,
+      responseProtocol: 'openai-chat-completions',
+    })
     expect(detail.monitorSamples).toHaveLength(4)
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
@@ -1303,7 +1320,7 @@ describe('realtime gateway monitors', () => {
       url: '/test/monitor/create',
       payload: {
         ...monitorCreatePayload('网格调度', openaiEndpointId, {
-          datasetRevisionId: revision.id,
+          requestDatasetRevisionId: revision.id,
           startupComparisonGroupCount: 1,
         }),
         intervalMilliseconds: 1000,

@@ -6,6 +6,7 @@ import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { TimingPresetService } from '@modules/timing-preset/service'
 import { timingPresetService } from '@modules/timing-preset/service'
+import { validateProtocolResponse } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -24,6 +25,7 @@ import type {
   ExperimentSpecificationDefinition,
   ExperimentSpecificationInput,
   ExperimentSpecificationPatch,
+  ResponseSource,
 } from './schema'
 
 export type ExperimentSpecificationService = ReturnType<typeof createExperimentSpecificationService>
@@ -70,21 +72,73 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     }
     const endpoint = await gateways.requireEndpointById(gatewayEndpointId)
 
-    const datasetRevisionId = input.datasetRevisionId === undefined
-      ? current?.datasetRevisionId ?? null
-      : input.datasetRevisionId
-    const datasetRevision = datasetRevisionId === null
+    const requestDatasetRevisionId = input.requestDatasetRevisionId === undefined
+      ? current?.requestDatasetRevisionId ?? null
+      : input.requestDatasetRevisionId
+    const requestDatasetRevision = requestDatasetRevisionId === null
       ? null
-      : await datasets.getById(datasetRevisionId)
-    if (datasetRevision !== null && datasetRevision.protocol !== endpoint.protocol) {
+      : await datasets.getById(requestDatasetRevisionId)
+    if (
+      requestDatasetRevision !== null
+      && requestDatasetRevision.protocol !== endpoint.protocol
+    ) {
       throw new UserError(
         'PROTOCOL_DATASET_REVISION_MISMATCH',
         {
           protocol: endpoint.protocol,
-          datasetRevisionProtocol: datasetRevision.protocol,
+          datasetRevisionProtocol: requestDatasetRevision.protocol,
         },
-        '网关协议入口与数据集版本协议不一致',
+        '网关协议入口与请求数据版本协议不一致',
       )
+    }
+
+    const responseSource: ResponseSource = input.responseSource
+      ?? current?.responseSource
+      ?? 'generated'
+    let responseSampleId = input.responseSampleId === undefined
+      ? current?.responseSampleId ?? null
+      : input.responseSampleId
+    if (responseSource === 'generated') {
+      if (input.responseSampleId !== undefined && input.responseSampleId !== null) {
+        throw new UserError(
+          'INVALID_EXPERIMENT_SPECIFICATION',
+          { field: 'responseSampleId' },
+          '自动生成响应时不能指定响应样本',
+        )
+      }
+      responseSampleId = null
+    }
+    if (responseSource === 'sample' && responseSampleId === null) {
+      throw new UserError(
+        'INVALID_EXPERIMENT_SPECIFICATION',
+        { field: 'responseSampleId' },
+        '指定响应样本时必须选择样本',
+      )
+    }
+    if (responseSource === 'sample' && responseSampleId !== null) {
+      const sample = datasets.getResponseSample(responseSampleId)
+      if (sample === null) {
+        throw new UserError(
+          'DATASET_RESPONSE_SAMPLE_NOT_FOUND',
+          { responseSampleId },
+          '指定的响应样本不存在',
+        )
+      }
+      try {
+        validateProtocolResponse(sample.protocol, sample.response.stream !== undefined
+          ? { streaming: true, stream: sample.response.stream }
+          : { streaming: false, ...(sample.response.body === undefined ? {} : { body: sample.response.body }) })
+      } catch (cause) {
+        throw new UserError(
+          'RESPONSE_SAMPLE_PROTOCOL_INVALID',
+          {
+            responseSampleId,
+            protocol: sample.protocol,
+            reason: cause instanceof Error ? cause.message : String(cause),
+          },
+          '响应样本声明的协议与响应体不匹配',
+        )
+      }
     }
 
     const requestConfiguration: ExperimentRequestConfiguration = {
@@ -105,7 +159,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     resolveExecutionPath(endpoint.protocol, {
       model: requestConfiguration.model,
       streaming: true,
-      recordedPath: datasetRevision?.requestPath ?? null,
+      recordedPath: requestDatasetRevision?.requestPath ?? null,
     })
 
     const executionConfiguration = {
@@ -160,7 +214,9 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
 
     return {
       gatewayEndpointId: endpoint.gatewayEndpointId,
-      datasetRevisionId,
+      requestDatasetRevisionId,
+      responseSource,
+      responseSampleId,
       requestConfiguration,
       executionConfiguration,
       measurementConfiguration,

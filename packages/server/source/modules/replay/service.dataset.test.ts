@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net'
 import { applyMimicaiRequestControl } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
-import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 const DATASET = {
@@ -76,17 +75,21 @@ describe('dataset revision import and planned replay', () => {
     const prepared = await testApp.services.replay.prepare({
       planId,
       taskId: TASK_ID,
-      protocol: input.protocol,
+      requestProtocol: input.protocol,
       specificationDigest: digestJson({ case: 'dataset-replay', planId }),
       seed: `seed:${planId}`,
-      method: 'POST',
       path: input.path,
       body: input.body,
-      requestDigest: requestDigest(input.body),
       headers,
-      source: 'datasetRevision',
-      datasetName: input.datasetName,
-      datasetRevisionId: input.datasetRevisionId ?? null,
+      responseSource: 'sample',
+      responseSampleId: testApp.services.datasetRevision.listResponseSamples().find((sample) => (
+        sample.datasetName === input.datasetName
+        && (
+          input.datasetRevisionId === undefined
+          || input.datasetRevisionId === null
+          || sample.datasetRevisionId === input.datasetRevisionId
+        )
+      ))?.id ?? '',
       timing: {
         latencyMilliseconds: input.latencyMilliseconds,
         generationSpeed: input.generationSpeed,

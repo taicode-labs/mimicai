@@ -257,7 +257,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const intervalMilliseconds = body.intervalMilliseconds ?? existing.intervalMilliseconds
     const intervalChanged = intervalMilliseconds !== existing.intervalMilliseconds
     const targetChanged = definition.gatewayEndpointId !== currentDefinition.gatewayEndpointId
-      || definition.datasetRevisionId !== currentDefinition.datasetRevisionId
+      || definition.requestDatasetRevisionId !== currentDefinition.requestDatasetRevisionId
+      || definition.responseSource !== currentDefinition.responseSource
+      || definition.responseSampleId !== currentDefinition.responseSampleId
       || definition.requestConfiguration.model !== currentDefinition.requestConfiguration.model
       || definition.requestConfiguration.prompt !== currentDefinition.requestConfiguration.prompt
     const restartSchedule = enabled && (enabledNow || intervalChanged)
