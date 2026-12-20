@@ -315,10 +315,13 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
       : throughputSpeedLoss.length
     if (count < policy.minimumFormalSamples) {
       // 整段缓冲的流式响应没有可观测的增量生成阶段。所有可用样本都因
-      // STREAM_BUFFERED 缺少该速度时，保留延迟结论并降级，而不是把整个
-      // 实验单元判为无效。其他原因的样本不足仍按错误处理。
-      const explainedByBufferedStream = formalValues.length > 0
-        && formalValues.every((observation) => speedUnavailableBecauseBuffered(observation, metric))
+      // STREAM_BUFFERED 缺少该速度时，保留延迟结论并用其余可测样本降级
+      // 计算，而不是把整个实验单元判为无效。其他原因的样本不足仍按错误处理。
+      const bufferedUnavailable = formalValues.filter((observation) => (
+        speedUnavailableBecauseBuffered(observation, metric)
+      )).length
+      const explainedByBufferedStream = bufferedUnavailable > 0
+        && count + bufferedUnavailable >= policy.minimumFormalSamples
       if (!explainedByBufferedStream) {
         reasons.add({
           code: `INSUFFICIENT_${metric.toUpperCase()}_SPEED_SAMPLES`,

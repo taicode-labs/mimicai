@@ -364,6 +364,35 @@ describe('same-group concurrent latency attribution', () => {
     expect(result.speedLoss.throughput).toBeNull()
   })
 
+  it('degrades mixed buffered streams and computes speed loss from measurable samples', () => {
+    const groups = signedGroups()
+    groups[0] = {
+      ...groups[0]!,
+      formal: {
+        ...groups[0]!.formal,
+        observedGenerationSpeed: null,
+        observedThroughputSpeed: null,
+        issues: [{
+          code: 'STREAM_BUFFERED',
+          severity: 'warning',
+          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
+        }],
+      },
+    }
+
+    const result = attributeMeasurement({
+      groups,
+      requiredSpeedMetrics: ['generation', 'throughput'],
+    })
+
+    expect(result.validity).toBe('degraded')
+    expect(result.validityReasons.every((reason) => reason.severity === 'warning')).toBe(true)
+    expect(result.validityReasons.some((reason) => reason.code === 'INSUFFICIENT_GENERATION_SPEED_SAMPLES')).toBe(false)
+    expect(result.validityReasons.some((reason) => reason.code === 'INSUFFICIENT_THROUGHPUT_SPEED_SAMPLES')).toBe(false)
+    expect(result.speedLoss.generation?.sampleSize).toBe(2)
+    expect(result.speedLoss.throughput?.sampleSize).toBe(2)
+  })
+
 })
 
 describe('confidence interval statistics', () => {

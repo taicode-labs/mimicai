@@ -276,18 +276,21 @@ function startTargetServer(upstreamUrl: string): Promise<{
         object: 'chat.completion.chunk',
         choices: [{ index: 0, delta: { role: 'assistant', content: 'hello' }, finish_reason: null }],
       })}\n\n`)
-      response.write(`data: ${JSON.stringify({
-        id: 'chatcmpl-monitor-target',
-        object: 'chat.completion.chunk',
-        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
-      })}\n\n`)
-      response.write(`data: ${JSON.stringify({
-        id: 'chatcmpl-monitor-target',
-        object: 'chat.completion.chunk',
-        choices: [],
-        usage: { prompt_tokens: 2, completion_tokens: 8, total_tokens: 10 },
-      })}\n\n`)
-      response.end('data: [DONE]\n\n')
+      // 尾部帧延后发送，模拟真实网关存在可观测的生成阶段。
+      setTimeout(() => {
+        response.write(`data: ${JSON.stringify({
+          id: 'chatcmpl-monitor-target',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        })}\n\n`)
+        response.write(`data: ${JSON.stringify({
+          id: 'chatcmpl-monitor-target',
+          object: 'chat.completion.chunk',
+          choices: [],
+          usage: { prompt_tokens: 2, completion_tokens: 8, total_tokens: 10 },
+        })}\n\n`)
+        response.end('data: [DONE]\n\n')
+      }, 400)
     }, 80)
   })
 
