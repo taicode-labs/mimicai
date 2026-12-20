@@ -163,7 +163,7 @@ describe('dataset revision import and planned replay', () => {
       body: JSON.stringify({
         ...DATASET.entries[0]!.request.body,
         metadata: {
-          mimicai_task_id: 'forged-task',
+          'mimicai-task-id': 'forged-task',
           mimicai_request_kind: 'synthetic',
         },
       }),

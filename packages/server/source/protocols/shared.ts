@@ -48,8 +48,8 @@ const SSE_HEADERS = {
   'x-accel-buffering': 'no',
 } as const
 
-export const MIMICAI_TASK_ID_HEADER = 'mimicai_task_id'
-export const MIMICAI_PLAN_ID_HEADER = 'mimicai_plan_id'
+export const MIMICAI_TASK_ID_HEADER = 'mimicai-task-id'
+export const MIMICAI_PLAN_ID_HEADER = 'mimicai-plan-id'
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)

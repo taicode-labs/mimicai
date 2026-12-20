@@ -892,9 +892,9 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               <ListFilterIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
                 {' '}{translate("目标网关需透传")}{' '}
-                <code className="rounded bg-background px-1 font-mono">mimicai_task_id</code>
+                <code className="rounded bg-background px-1 font-mono">mimicai-task-id</code>
                 {' '}{translate("和")}{' '}
-                <code className="rounded bg-background px-1 font-mono">mimicai_plan_id</code>
+                <code className="rounded bg-background px-1 font-mono">mimicai-plan-id</code>
                 {' '}{translate("请求头。")}{' '}</span>
             </div>
 

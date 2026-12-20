@@ -221,7 +221,7 @@ Main console pages:
 | Same Compose network as MimicAI | `http://mimicai:8080` |
 | On the host or another container network | `http://host.docker.internal:<MIMICAI_PORT>` |
 
-The target gateway must forward MimicAI request headers unchanged, especially `mimicai_task_id` and `mimicai_plan_id`. MimicAI does not modify protocol payloads and does not rely on `metadata`, `labels`, or any `x-mimicai-*` fields:
+The target gateway must forward MimicAI request headers unchanged, especially `mimicai-task-id` and `mimicai-plan-id`. MimicAI does not modify protocol payloads and does not rely on `metadata`, `labels`, or any `x-mimicai-*` fields:
 
 - The two headers only identify the task and the immutable plan for this request;
 - Dataset, latency, generation speed, request source, and all other settings are stored on the server;
@@ -318,12 +318,12 @@ Tests and monitors do not put the dataset, version, latency, jitter, generation 
 
 | Header | Meaning |
 | --- | --- |
-| `mimicai_task_id` | The test, monitor, or gateway connection check that initiated the request |
-| `mimicai_plan_id` | The immutable simulation plan for this request |
+| `mimicai-task-id` | The test, monitor, or gateway connection check that initiated the request |
+| `mimicai-plan-id` | The immutable simulation plan for this request |
 
 Both headers work across every registered protocol, while the request payload remains unchanged. The data plane extracts the headers and verifies the task ID, plan ID, protocol, method, path, streaming mode, and request digest together. Loss reports read the actual executed plan rather than expected values in the task configuration, and never accept overrides from the request side.
 
-`mimicai_task_id` and `mimicai_plan_id` must appear as a pair. Sending only one returns `INVALID_REQUEST_CONTROL`. Query parameters and request bodies do not provide controls for dataset, version, latency, jitter, generation speed, or request type; even if legacy fields appear in a request, they do not participate in replay resolution. Every plan is a one-time credential. Reuse, forgery, expiration, a task mismatch, or a request-content mismatch fails the request.
+`mimicai-task-id` and `mimicai-plan-id` must appear as a pair. Sending only one returns `INVALID_REQUEST_CONTROL`. Query parameters and request bodies do not provide controls for dataset, version, latency, jitter, generation speed, or request type; even if legacy fields appear in a request, they do not participate in replay resolution. Every plan is a one-time credential. Reuse, forgery, expiration, a task mismatch, or a request-content mismatch fails the request.
 
 Every protocol adapter provides its own valid default response. Requests without the two locator headers use a fixed fast server-side response policy that creates a temporary plan and executes it, so target gateway health checks and parameterless test requests do not fail. That entry point does not accept request-side overrides for dataset, latency, jitter, or generation speed, and does not depend on monitor configuration in the database.
 

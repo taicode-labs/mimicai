@@ -566,7 +566,7 @@ export function createReplayService(runtime: ReplayServiceRuntime, datasets: Dat
           protocol: protocol.id,
           status: 400,
           code: 'INVALID_REQUEST_CONTROL',
-          message: '受控请求必须同时携带 mimicai_task_id 与 mimicai_plan_id 请求头',
+          message: '受控请求必须同时携带 mimicai-task-id 与 mimicai-plan-id 请求头',
           model: adapter.inspectRequest(rawRequest).model,
           streaming: adapter.inspectRequest(rawRequest).streaming,
         })

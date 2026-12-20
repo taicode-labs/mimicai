@@ -203,7 +203,7 @@ function expectMimicaiControlHeaders(headers: Record<string, string | string[] |
   expect(headers[MIMICAI_PLAN_ID_HEADER]).toBe(expected.planId)
   expect(
     Object.keys(headers)
-      .filter((name) => name.toLowerCase().startsWith('mimicai_'))
+      .filter((name) => name.toLowerCase().startsWith('mimicai-'))
       .sort(),
   ).toEqual([MIMICAI_PLAN_ID_HEADER, MIMICAI_TASK_ID_HEADER].sort())
 }

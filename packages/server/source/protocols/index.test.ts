@@ -183,12 +183,12 @@ describe('protocol registry', () => {
       expect(controlled.body).toBe(request.body)
       expect(controlled.headers).toEqual({
         ...request.headers,
-        mimicai_task_id: taskId,
-        mimicai_plan_id: planId,
+        'mimicai-task-id': taskId,
+        'mimicai-plan-id': planId,
       })
-      expect(Object.keys(controlled.headers).filter((name) => name.startsWith('mimicai_'))).toEqual([
-        'mimicai_task_id',
-        'mimicai_plan_id',
+      expect(Object.keys(controlled.headers).filter((name) => name.startsWith('mimicai-'))).toEqual([
+        'mimicai-task-id',
+        'mimicai-plan-id',
       ])
       expect(extractMimicaiRequestControl(controlled)).toEqual({ taskId, planId })
       expect(stripMimicaiRequestControl(controlled)).toEqual(request)

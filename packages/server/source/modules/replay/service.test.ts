@@ -158,7 +158,7 @@ describe('protocol default responses', () => {
       body: {
         ...BODY,
         metadata: {
-          mimicai_task_id: 'forged-task',
+          'mimicai-task-id': 'forged-task',
           mimicai_request_kind: 'empty-task',
         },
       },
@@ -206,7 +206,7 @@ describe('protocol default responses', () => {
       body: BODY,
       headers: {
         ...HEADERS,
-        mimicai_task_id: 'task-only',
+          'mimicai-task-id': 'task-only',
       },
     })
 
