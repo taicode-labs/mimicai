@@ -26,6 +26,9 @@ CREATE TYPE "ObservationPhase" AS ENUM ('Probe', 'Formal', 'Monitor');
 CREATE TYPE "ProbeEndpoint" AS ENUM ('TargetGateway', 'MimicaiService');
 
 -- CreateEnum
+CREATE TYPE "GatewayAvailability" AS ENUM ('Available', 'GatewayFailed', 'SimulatorUnavailable', 'MeasurementInvalid', 'NotSent', 'Interrupted', 'Inconclusive', 'NotApplicable');
+
+-- CreateEnum
 CREATE TYPE "ComparisonGroupPurpose" AS ENUM ('Startup', 'Measurement');
 
 -- CreateEnum
@@ -332,6 +335,7 @@ CREATE TABLE "Observation" (
     "statusCode" INTEGER,
     "requestBytes" INTEGER NOT NULL DEFAULT 0,
     "responseBytes" INTEGER NOT NULL DEFAULT 0,
+    "gatewayAvailability" "GatewayAvailability" NOT NULL DEFAULT 'Inconclusive',
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "startedTime" TIMESTAMPTZ(3) NOT NULL,
     "finishedTime" TIMESTAMPTZ(3) NOT NULL,
@@ -693,6 +697,9 @@ CREATE INDEX "observationComparisonGroupIndex" ON "Observation"("comparisonGroup
 CREATE INDEX "observationMonitorContextIndex" ON "Observation"("monitorId", "phase", "contextDigest", "startedTime");
 
 -- CreateIndex
+CREATE INDEX "observationMonitorPhaseStartedIndex" ON "Observation"("monitorId", "phase", "startedTime");
+
+-- CreateIndex
 CREATE INDEX "observationMonitorPhaseTriggerIndex" ON "Observation"("monitorId", "phase", "trigger", "startedTime");
 
 -- CreateIndex
@@ -703,6 +710,9 @@ CREATE INDEX "observationRunStartedIndex" ON "Observation"("runId", "startedTime
 
 -- CreateIndex
 CREATE INDEX "observationSourcePhaseIndex" ON "Observation"("source", "phase");
+
+-- CreateIndex
+CREATE INDEX "observationGatewayAvailabilityStartedIndex" ON "Observation"("gatewayAvailability", "startedTime");
 
 -- CreateIndex
 CREATE INDEX "observationUnitStartedIndex" ON "Observation"("unitId", "startedTime");
