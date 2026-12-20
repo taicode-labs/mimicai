@@ -548,6 +548,64 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
+  it('falls back to response content estimates when a gateway zeroes usage metadata', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+      })
+      response.write(formatSseEvents({
+        data: JSON.stringify({
+          candidates: [{ content: { role: 'model', parts: [{ text: 'hello' }] } }],
+        }),
+      }))
+      setTimeout(() => {
+        response.end(formatSseEvents({
+          data: JSON.stringify({
+            usageMetadata: {
+              promptTokenCount: 0,
+              candidatesTokenCount: 0,
+              totalTokenCount: 0,
+            },
+          }),
+        }))
+      }, 20)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, {
+          requestProtocol: 'google-gemini',
+          responseSource: 'generated',
+        }),
+        entries: [],
+        executionId: 'execution-zero-usage-check',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planCoordinator: plannedCoordinator().coordinator,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(result.inputUnits).toBeGreaterThan(0)
+      expect(result.outputUnits).toBeGreaterThan(0)
+      expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
+      expect(result.generationSpeed).toBeGreaterThan(0)
+      expect(result.throughputSpeed).toBeGreaterThan(0)
+      expect(result.issues).toEqual([])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
   it('does not send a formal request when plan preparation fails', async () => {
     let requestCount = 0
     const server = createServer((request, response) => {
@@ -700,10 +758,16 @@ describe('formal request execution against immutable plans', () => {
 
       expect(result.succeeded).toBe(true)
       expect(result.plan?.associationValid).toBe(true)
-      expect(result.issues).toEqual([])
+      expect(result.issues).toEqual([
+        expect.objectContaining({ code: 'STREAM_BUFFERED', severity: 'warning' }),
+      ])
+      expect(result.generationDurationMilliseconds).toBeNull()
+      expect(result.generationSpeed).toBeNull()
+      expect(result.throughputSpeed).toBeNull()
       expect(result.details).toMatchObject({
         planAssociationValid: true,
         planRegistryState: 'claimed',
+        chunkCount: 1,
       })
       expect(result.details).not.toHaveProperty('planDiagnosticResponseHeader')
       expect(result.details).not.toHaveProperty('planDiagnosticResponseId')

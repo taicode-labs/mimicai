@@ -412,19 +412,41 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       path: controlled.path,
       body: payload.body,
     }).text
-    const inputUnits = succeeded ? usage?.inputUnits ?? estimateUnits(requestText) : null
-    const outputUnits = succeeded ? usage?.outputUnits ?? estimateUnits(fallbackText) : null
+    const inputUnits = succeeded
+      ? usage?.inputUnits !== undefined && usage.inputUnits > 0
+        ? usage.inputUnits
+        : estimateUnits(requestText)
+      : null
+    const outputUnits = succeeded
+      ? usage?.outputUnits !== undefined && usage.outputUnits > 0
+        ? usage.outputUnits
+        : estimateUnits(fallbackText)
+      : null
+    const bufferedStream = succeeded
+      && planAssociation.valid
+      && target.streaming
+      && outputUnits !== null
+      && outputUnits > 0
+      && firstContentMilliseconds !== null
+      && lastChunkMilliseconds !== null
+      && lastChunkMilliseconds <= firstContentMilliseconds
     let generationDurationMilliseconds: number | null = null
     if (target.streaming) {
       const duration = totalDurationMilliseconds - latencyMilliseconds
-      if (duration >= 0) {
-        generationDurationMilliseconds = duration
-      } else {
+      if (duration < 0) {
         issues.push({
           code: 'DURATION_INCONSISTENT',
           severity: 'error',
           message: '响应总时长小于已观测延迟',
         })
+      } else if (bufferedStream) {
+        issues.push({
+          code: 'STREAM_BUFFERED',
+          severity: 'warning',
+          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
+        })
+      } else {
+        generationDurationMilliseconds = duration
       }
     }
     const generationSpeed = succeeded

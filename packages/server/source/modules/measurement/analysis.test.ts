@@ -335,6 +335,35 @@ describe('same-group concurrent latency attribution', () => {
     expect(invalid.validityReasons[0]?.code).toBe('INSTRUMENT_QUEUE_OVERFLOW')
   })
 
+  it('keeps buffered streaming latency usable and degrades instead of fabricating speed loss', () => {
+    const groups = signedGroups().map((group) => ({
+      ...group,
+      formal: {
+        ...group.formal,
+        observedGenerationSpeed: null,
+        observedThroughputSpeed: null,
+        issues: [{
+          code: 'STREAM_BUFFERED',
+          severity: 'warning' as const,
+          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
+        }],
+      },
+    }))
+
+    const result = attributeMeasurement({
+      groups,
+      requiredSpeedMetrics: ['generation', 'throughput'],
+    })
+
+    expect(result.validity).toBe('degraded')
+    expect(result.validityReasons.map((reason) => reason.code)).toContain('STREAM_BUFFERED')
+    expect(result.validityReasons.every((reason) => reason.severity === 'warning')).toBe(true)
+    expect(result.gatewayLatency?.sampleSize).toBe(3)
+    expect(result.gatewayLatency?.estimateMilliseconds).toBeCloseTo(-40 / 3, 10)
+    expect(result.speedLoss.generation).toBeNull()
+    expect(result.speedLoss.throughput).toBeNull()
+  })
+
 })
 
 describe('confidence interval statistics', () => {
