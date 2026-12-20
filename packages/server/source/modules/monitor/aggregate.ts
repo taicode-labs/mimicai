@@ -890,7 +890,7 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
           EXTRACT(EPOCH FROM (facts."startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
         )::int AS bucket_index,
         facts.*
-      FROM monitor_sample_facts facts
+      FROM monitor_samples facts
     ),
     ${metricAggregateCte()},
     ${unitAggregateCte()},

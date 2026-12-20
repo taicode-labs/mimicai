@@ -18,7 +18,7 @@ const PLAN_CONTEXT_MISMATCH_MESSAGE = '不可变模拟计划的协议或流式�
 const PLAN_PROTOCOL_MISMATCH_MESSAGE = '不可变模拟计划的协议与请求观测不一致'
 
 /**
- * Builds monitor-scoped sample facts directly from raw observations.
+ * Builds monitor-scoped sample rows directly from raw observations.
  *
  * Each formal observation is paired with its two probes by comparisonGroupId in
  * PostgreSQL. The result is safe to aggregate by bucket without loading a
@@ -420,7 +420,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         ) AS mimicai_probe_comparison_error
       FROM plan_assessed assessed
     ),
-    monitor_sample_facts AS (
+    monitor_samples AS (
       SELECT
         prepared.id,
         prepared.monitor_id AS "monitorId",

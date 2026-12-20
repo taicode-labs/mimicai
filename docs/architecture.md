@@ -470,6 +470,8 @@ pnpm run data:check
 
 `AnalysisResult` 以 `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一约束保存派生结果。原始事实不保存损耗派生字段，算法升级后可重新计算。
 
+监控窗口不维护逐样本派生表。窗口统计直接对 `Observation` 执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在 PostgreSQL 内完成损耗计算、时间分桶与聚合。
+
 ### 9.4 列表读模型
 
 `RunListProjection` 与 `MonitorListProjection` 保存列表页所需摘要、覆盖率和紧凑趋势。它们是读模型，不替代原始观测和分析结果。

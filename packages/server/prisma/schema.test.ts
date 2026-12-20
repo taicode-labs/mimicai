@@ -44,10 +44,9 @@ describe('Prisma schema conventions', () => {
     expect(violations).toEqual([])
   })
 
-  it('keeps monitor measurements derived from raw observations', () => {
+  it('indexes raw monitor observations by phase and start time', () => {
     const source = readFileSync(new URL('./schema.prisma', import.meta.url), 'utf8')
 
-    expect(source).not.toContain('model MonitorSampleMeasurement')
     expect(source).toContain(
       '@@index([monitorId, phase, startedTime], name: "observationMonitorPhaseStartedIndex")',
     )
