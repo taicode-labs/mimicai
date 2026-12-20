@@ -27,6 +27,7 @@ import { DatasetTable } from './widgets/dataset-table'
 import { DatasetUploadDialog } from './widgets/dataset-upload-dialog'
 
 import type { DatasetView, UploadDatasetInput } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 const EMPTY_DATASETS = [] as const
 const EMPTY_PROTOCOLS = [] as const
@@ -93,11 +94,11 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
     try {
       const result = await mimicaiService.refreshOfficialDatasets()
       if (!result.officialConfigured) {
-        toaster.info('官方数据集仓库未配置，当前继续使用仓库内置数据')
+        toaster.info(translate("官方数据集仓库未配置，当前继续使用仓库内置数据"))
       } else if (result.error !== null) {
-        toaster.error(`官方仓库刷新失败：${result.error}`)
+        toaster.error(translate("官方仓库刷新失败：{value0}", { value0: (result.error) }))
       } else {
-        toaster.success(`已刷新官方仓库，共 ${result.count} 个数据集`)
+        toaster.success(translate("已刷新官方仓库，共 {value0} 个数据集", { value0: (result.count) }))
       }
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -112,10 +113,10 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
       await mimicaiService.installDataset(dataset.id, dataset.installed)
       toaster.success(
         dataset.updateAvailable
-          ? '测试数据已更新'
+          ? translate("测试数据已更新")
           : dataset.installed
-            ? '测试数据已重新安装'
-            : '测试数据已安装',
+            ? translate("测试数据已重新安装")
+            : translate("测试数据已安装"),
       )
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -129,7 +130,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
     setDeleteLoading(true)
     try {
       await mimicaiService.deleteInstalledDataset(deleting.name)
-      toaster.success('已删除已安装的测试数据')
+      toaster.success(translate("已删除已安装的测试数据"))
       setDeleting(null)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -142,7 +143,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
     setUploading(true)
     try {
       await mimicaiService.uploadDataset(body)
-      toaster.success('测试数据已上传并安装')
+      toaster.success(translate("测试数据已上传并安装"))
       setUploadOpen(false)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -154,23 +155,23 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   const fields = [
     createSelectFilterField({
       key: 'source',
-      label: '数据来源',
+      label: translate("数据来源"),
       value: source,
       options: [
-        { value: 'builtin', label: '内置' },
-        { value: 'official', label: '官方' },
-        { value: 'upload', label: '上传' },
+        { value: 'builtin', label: translate("内置") },
+        { value: 'official', label: translate("官方") },
+        { value: 'upload', label: translate("上传") },
       ],
       onChange: (value) => {
         updateSearch({ source: value as SourceFilter | undefined }, { replace: true })
       },
-      allLabel: '全部来源',
+      allLabel: translate("全部来源"),
       defaultActive: true,
       editorWidth: 220,
     }),
     createSelectFilterField({
       key: 'protocol',
-      label: '协议',
+      label: translate("协议"),
       value: protocol,
       options: (data?.protocols ?? []).map((item) => ({
         value: item.id,
@@ -179,41 +180,41 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
       onChange: (value) => {
         updateSearch({ protocol: value as string | undefined }, { replace: true })
       },
-      allLabel: '全部协议',
+      allLabel: translate("全部协议"),
       defaultActive: true,
       editorWidth: 240,
     }),
     createTextFilterField({
       key: 'keyword',
-      label: '关键词',
+      label: translate("关键词"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索名称、协议、版本、文件或模型',
+      inputPlaceholder: translate("搜索名称、协议、版本、文件或模型"),
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
     }),
     createSwitchFilterField({
       key: 'installed',
-      label: '安装状态',
+      label: translate("安装状态"),
       checked: installedOnly,
       onChange: (checked) => {
         updateSearch({ installed: checked }, { replace: true })
       },
-      summaryOn: '仅已安装',
-      switchLabel: '仅显示已安装的数据',
+      summaryOn: translate("仅已安装"),
+      switchLabel: translate("仅显示已安装的数据"),
     }),
   ]
 
   const description = data?.officialConfigured === true
-    ? `管理内置、上传与官方测试数据。官方仓库最近刷新：${formatDate(data.remoteFetchedTime)}。`
-    : '管理内置、上传与官方测试数据。官方仓库未配置，当前使用仓库内置数据。'
+    ? translate("管理内置、上传与官方测试数据。官方仓库最近刷新：{value0}。", { value0: (formatDate(data.remoteFetchedTime)) })
+    : translate("管理内置、上传与官方测试数据。官方仓库未配置，当前使用仓库内置数据。")
 
   return (
     <ManageContent
-      title="测试数据"
+      title={translate("测试数据")}
       description={description}
       filters={(
         <FilterBar
@@ -227,8 +228,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           ) : undefined}
         />
       )}
@@ -238,14 +238,14 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
             type="button"
             variant="outline"
             icon={<RefreshCwIcon className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} />}
-            label="刷新官方"
+            label={translate("刷新官方")}
             disabled={refreshing}
             onClick={() => { void refreshOfficial() }}
           />
           <ResponsiveActionButton
             type="button"
             icon={<UploadIcon />}
-            label="上传数据"
+            label={translate("上传数据")}
             onClick={() => setUploadOpen(true)}
           />
         </div>
@@ -253,30 +253,27 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
     >
       {data !== null && !data.officialConfigured ? (
         <Alert variant="muted">
-          <AlertTitle>官方仓库未配置</AlertTitle>
+          <AlertTitle>{translate("官方仓库未配置")}</AlertTitle>
           <AlertDescription>
-            配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 index.json 刷新和安装数据集；仓库内置与手动上传仍可正常使用。
-          </AlertDescription>
+            {' '}{translate("配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 index.json 刷新和安装数据集；仓库内置与手动上传仍可正常使用。")}{' '}</AlertDescription>
         </Alert>
       ) : null}
 
       {data?.remoteError === null || data?.remoteError === undefined ? null : (
         <Alert variant="destructive">
-          <AlertTitle>官方仓库刷新失败</AlertTitle>
+          <AlertTitle>{translate("官方仓库刷新失败")}</AlertTitle>
           <AlertDescription>
-            {data.remoteError}。当前继续展示已缓存或内置的数据集，可以稍后重试。
-          </AlertDescription>
+            {data.remoteError}{translate("。当前继续展示已缓存或内置的数据集，可以稍后重试。")}{' '}</AlertDescription>
         </Alert>
       )}
 
       {datasets.error === null ? null : (
         <ErrorDetails
           error={datasets.error}
-          title="测试数据加载失败"
+          title={translate("测试数据加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadDatasets().catch(() => {}) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
@@ -304,12 +301,12 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除已安装数据集"
-        description={`确认删除「${deleting?.title ?? deleting?.name ?? ''}」的本地安装？`}
-        confirmText="删除"
+        title={translate("删除已安装数据集")}
+        description={translate("确认删除「{value0}」的本地安装？", { value0: (deleting?.title ?? deleting?.name ?? '') })}
+        confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>已创建的实验规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。</span>}
+        impact={<span>{translate("已创建的实验规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

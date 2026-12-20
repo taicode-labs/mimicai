@@ -1,4 +1,5 @@
 import type { GatewayView, TimingPreset } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 type GatewayEndpoint = GatewayView['endpoints'][number]
 
@@ -12,7 +13,7 @@ const DEFAULT_PROTOCOL_ORDER = [
 export function validateInteger(value: string, label: string, min: number, max: number): true | string {
   const parsed = Number(value)
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return `${label}必须是 ${min} 到 ${max} 之间的整数`
+    return translate("{value0}必须是 {value1} 到 {value2} 之间的整数", { value0: (label), value1: (min), value2: (max) })
   }
   return true
 }

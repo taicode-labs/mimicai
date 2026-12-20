@@ -6,6 +6,7 @@ import {
 import type { MeasurementLabels } from '@root/measurement'
 
 import type { MonitorDetail, MonitorSample } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 const SAMPLE_PREVIEW_LIMIT = 20
 
@@ -92,9 +93,9 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
       protocolTitle={protocolTitle}
       protocolIconKey={props.protocolIconKey}
       gatewayName={detail.experimentSpecification.gatewayEndpoint.gatewayName}
-      mobileLabel="监控样本与探测证据"
-      emptyTitle="还没有监控样本"
-      emptyDescription="监控启用后会按固定间隔写入正式样本；启动预检只确认链路，每次采样前另会并发保存一组参与损耗测算的批前双探测。"
+      mobileLabel={translate("监控样本与探测证据")}
+      emptyTitle={translate("还没有监控样本")}
+      emptyDescription={translate("监控启用后会按固定间隔写入正式样本；启动预检只确认链路，每次采样前另会并发保存一组参与损耗测算的批前双探测。")}
     />
   )
 }

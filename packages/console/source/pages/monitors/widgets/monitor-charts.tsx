@@ -33,7 +33,7 @@ import {
 } from '@root/base/monitor-statistic'
 import { MonitorStatisticToolbar } from '@root/base/monitor-statistic-toggle'
 import {
-  MIMICAI_SELF_BENCHMARK_LABEL,
+  mimicaiSelfBenchmarkLabel,
   gatewayEmptyLossLabel,
   gatewayPayloadLossLabel,
 } from '@root/measurement'
@@ -41,6 +41,7 @@ import {
 import { MonitorAvailabilityChart } from './monitor-availability-chart'
 
 import type { MonitorDetail } from '@root/services/mimicai'
+import { getActiveLocale, translate } from '@root/locale'
 
 const LATENCY_DIAGNOSTIC_SERIES = LATENCY_LOSS_SERIES.filter((item) => (
   item.key !== 'gatewayLatencyMilliseconds'
@@ -60,7 +61,7 @@ function formatBucketLabel(value: string, windowDays: number): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   if (windowDays <= 7) {
-    return date.toLocaleString('zh-CN', {
+    return date.toLocaleString(getActiveLocale(), {
       month: '2-digit',
       day: '2-digit',
       hour: '2-digit',
@@ -68,7 +69,7 @@ function formatBucketLabel(value: string, windowDays: number): string {
       hour12: false,
     })
   }
-  return date.toLocaleDateString('zh-CN', {
+  return date.toLocaleDateString(getActiveLocale(), {
     month: '2-digit',
     day: '2-digit',
   })
@@ -77,7 +78,7 @@ function formatBucketLabel(value: string, windowDays: number): string {
 function formatBucketTooltip(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(getActiveLocale(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -145,9 +146,9 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   const hasDiagnostics = hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
     || hasSeriesValues(data, 'gatewayPayloadLatencyMilliseconds')
     || hasSeriesValues(data, 'mimicaiServiceLatencyMilliseconds')
-  const scope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶，${STATISTIC_LABELS[statistic]}`
+  const scope = translate("最近 {value0} 天，{value1} 个时间桶，{value2}", { value0: (detail.analysisWindowDays), value1: (data.length), value2: (STATISTIC_LABELS[statistic]) })
   const chartLabel = describeVisibleChartSeries({
-    title: '延迟拆分诊断图',
+    title: translate("延迟拆分诊断图"),
     scope,
     series: LATENCY_DIAGNOSTIC_SERIES,
     config: chartConfig,
@@ -161,7 +162,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           {
             key: 'gateway-empty',
             label: gatewayEmptyLossLabel(gatewayName),
-            description: '经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时',
+            description: translate("经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时"),
             color: 'var(--chart-cat-2)',
             p50: attribution.gatewayEmptyLatency.p50Milliseconds,
             average: attribution.gatewayEmptyLatency.averageMilliseconds,
@@ -170,7 +171,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           {
             key: 'gateway-payload',
             label: gatewayPayloadLossLabel(gatewayName),
-            description: '正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快',
+            description: translate("正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快"),
             color: 'var(--chart-cat-3)',
             p50: attribution.gatewayPayloadLatency.p50Milliseconds,
             average: attribution.gatewayPayloadLatency.averageMilliseconds,
@@ -178,8 +179,8 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           },
           {
             key: 'mimicai-baseline',
-            label: MIMICAI_SELF_BENCHMARK_LABEL,
-            description: 'MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线',
+            label: mimicaiSelfBenchmarkLabel(),
+            description: translate("MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"),
             color: 'var(--chart-cat-4)',
             p50: attribution.mimicaiServiceLatency.p50Milliseconds,
             average: attribution.mimicaiServiceLatency.averageMilliseconds,
@@ -281,7 +282,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
             </LineChart>
           </ChartContainer>
         </ChartProvider>
-      ) : <ChartEmpty label="当前窗口暂无延迟拆分趋势" />}
+      ) : <ChartEmpty label={translate("当前窗口暂无延迟拆分趋势")} />}
     </div>
   )
 }
@@ -293,15 +294,14 @@ interface LatencyDiagnosticDisclosureProps extends LatencyDiagnosticPanelProps {
 function LatencyDiagnosticDisclosure(props: LatencyDiagnosticDisclosureProps) {
   return (
     <CollapsibleSurface
-      title="延迟拆分诊断"
+      title={translate("延迟拆分诊断")}
       description={(
-        <span title="当前窗口的拆分口径、统计值与时间趋势">
-          当前窗口拆分口径与趋势
-        </span>
+        <span title={translate("当前窗口的拆分口径、统计值与时间趋势")}>
+          {' '}{translate("当前窗口拆分口径与趋势")}{' '}</span>
       )}
       toolbar={(
         <MonitorStatisticToolbar
-          label="延迟拆分诊断"
+          label={translate("延迟拆分诊断")}
           value={props.statistic}
           onChange={props.onStatisticChange}
         />
@@ -360,24 +360,24 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const hasLatency = hasSeriesValues(data, 'gatewayLatencyMilliseconds')
   const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
     || hasSeriesValues(data, 'throughputSpeedLossPercent')
-  const latencyScope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶，${STATISTIC_LABELS[latencyStatistic]}`
-  const speedScope = `最近 ${detail.analysisWindowDays} 天，${data.length} 个时间桶，${STATISTIC_LABELS[speedStatistic]}`
+  const latencyScope = translate("最近 {value0} 天，{value1} 个时间桶，{value2}", { value0: (detail.analysisWindowDays), value1: (data.length), value2: (STATISTIC_LABELS[latencyStatistic]) })
+  const speedScope = translate("最近 {value0} 天，{value1} 个时间桶，{value2}", { value0: (detail.analysisWindowDays), value1: (data.length), value2: (STATISTIC_LABELS[speedStatistic]) })
   const latencyChartLabel = describeVisibleChartSeries({
-    title: '延迟损失图',
+    title: translate("延迟损失图"),
     scope: latencyScope,
     series: [LATENCY_LOSS_SERIES[0]],
     config: latencyChartConfig,
     isVisible: () => true,
   })
   const speedChartLabel = describeVisibleChartSeries({
-    title: '速度损失图',
+    title: translate("速度损失图"),
     scope: speedScope,
     series: SPEED_LOSS_SERIES,
     config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
-  const latencyDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总${STATISTIC_LABELS[latencyStatistic]}；正值表示增加延迟，负值表示快于同批参照`
-  const speedDescription = `最近 ${detail.analysisWindowDays} 天 · 按时间桶汇总${STATISTIC_LABELS[speedStatistic]}；正值表示变慢，负值表示变快`
+  const latencyDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；正值表示增加延迟，负值表示快于同批参照", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[latencyStatistic]) })
+  const speedDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；正值表示变慢，负值表示变快", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[speedStatistic]) })
 
   return (
     <div className="space-y-4">
@@ -385,13 +385,13 @@ export function MonitorCharts(props: MonitorChartsProps) {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <ChartCard
-          title="延迟损失"
+          title={translate("延迟损失")}
           description={(
-            <span title={latencyDescription}>最近 {detail.analysisWindowDays} 天</span>
+            <span title={latencyDescription}>{translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}</span>
           )}
           actions={(
             <MonitorStatisticToolbar
-              label="延迟损失"
+              label={translate("延迟损失")}
               value={latencyStatistic}
               onChange={setLatencyStatistic}
             />
@@ -453,17 +453,17 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 </LineChart>
               </ChartContainer>
             </ChartProvider>
-          ) : <ChartEmpty label="当前窗口暂无延迟损失样本" />}
+          ) : <ChartEmpty label={translate("当前窗口暂无延迟损失样本")} />}
         </ChartCard>
 
         <ChartCard
-          title="速度损失"
+          title={translate("速度损失")}
           description={(
-            <span title={speedDescription}>最近 {detail.analysisWindowDays} 天</span>
+            <span title={speedDescription}>{translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}</span>
           )}
           actions={(
             <MonitorStatisticToolbar
-              label="速度损失"
+              label={translate("速度损失")}
               value={speedStatistic}
               onChange={setSpeedStatistic}
             />
@@ -548,7 +548,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 </LineChart>
               </ChartContainer>
             </ChartProvider>
-          ) : <ChartEmpty label="当前窗口暂无速度损失样本" />}
+          ) : <ChartEmpty label={translate("当前窗口暂无速度损失样本")} />}
         </ChartCard>
       </div>
 

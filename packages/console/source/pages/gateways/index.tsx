@@ -24,6 +24,7 @@ import { GatewayFormDialog, type GatewaySubmitPayload } from './widgets/gateway-
 import { GatewayTable } from './widgets/gateway-table'
 
 import type { GatewayView } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysListSearch>) {
   const { search, updateSearch } = props
@@ -68,7 +69,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
 
   function openEdit(gateway: GatewayView) {
     if (gateway.builtIn) {
-      toaster.error('内置网关不可编辑')
+      toaster.error(translate("内置网关不可编辑"))
       return
     }
     setEditing(gateway)
@@ -80,10 +81,10 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
     try {
       if (editing === null) {
         await mimicaiService.createGateway(payload.create)
-        toaster.success('目标网关已接入')
+        toaster.success(translate("目标网关已接入"))
       } else {
         await mimicaiService.updateGateway(editing.id, payload.update)
-        toaster.success('目标网关接入已更新')
+        toaster.success(translate("目标网关接入已更新"))
       }
       setFormOpen(false)
       setEditing(null)
@@ -100,7 +101,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
     setDeleteLoading(true)
     try {
       await mimicaiService.deleteGateway(deleting.id)
-      toaster.success('目标网关已删除')
+      toaster.success(translate("目标网关已删除"))
       setDeleting(null)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -112,12 +113,12 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
   const fields = [
     createTextFilterField({
       key: 'keyword',
-      label: '网关或地址',
+      label: translate("网关或地址"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索网关名称、协议或地址',
+      inputPlaceholder: translate("搜索网关名称、协议或地址"),
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
@@ -126,8 +127,8 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
 
   return (
     <ManageContent
-      title="网关管理"
-      description="维护被测网关、协议入口、默认模型与 API Key；创建任务时直接选择已有网关。"
+      title={translate("网关管理")}
+      description={translate("维护被测网关、协议入口、默认模型与 API Key；创建任务时直接选择已有网关。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -140,22 +141,21 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           )}
         />
       )}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={gateways.loading}
             onClick={() => { void mimicaiService.loadGateways().catch(() => {}) }}
           />
           <ResponsiveActionButton
             type="button"
             icon={<PlusIcon />}
-            label="接入目标网关"
+            label={translate("接入目标网关")}
             onClick={openCreate}
           />
         </div>
@@ -164,11 +164,10 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
       {gateways.error === null ? null : (
         <ErrorDetails
           error={gateways.error}
-          title="目标网关加载失败"
+          title={translate("目标网关加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadGateways().catch(() => {}) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
@@ -203,12 +202,12 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除目标网关"
-        description={`确认删除「${deleting?.name ?? ''}」？`}
-        confirmText="删除"
+        title={translate("删除目标网关")}
+        description={translate("确认删除「{value0}」？", { value0: (deleting?.name ?? '') })}
+        confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>历史测试报告会保留网关名称快照；仍有任务引用时无法删除。</span>}
+        impact={<span>{translate("历史测试报告会保留网关名称快照；仍有任务引用时无法删除。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

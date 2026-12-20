@@ -74,6 +74,7 @@ import type {
   TimingPreset,
   UpdateTestTaskInput,
 } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 export interface TaskFormValues {
   readonly name: string
@@ -131,16 +132,16 @@ const EMPTY_TASK: TaskFormValues = {
 const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
   {
     key: 'basic',
-    label: '基础',
-    title: '任务对象',
-    description: '为任务命名，并选择被测网关与本次执行的协议入口。',
+    get label() { return translate("基础") },
+    get title() { return translate("任务对象") },
+    get description() { return translate("为任务命名，并选择被测网关与本次执行的协议入口。") },
     fields: ['name', 'description', 'gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
-    label: '请求',
-    title: '测试请求与模拟基准',
-    description: '选择请求数据、响应方式与模拟节奏。',
+    get label() { return translate("请求") },
+    get title() { return translate("测试请求与模拟基准") },
+    get description() { return translate("选择请求数据、响应方式与模拟节奏。") },
     fields: [
       'streaming',
       'datasetRevisionId',
@@ -154,9 +155,9 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
   },
   {
     key: 'runtime',
-    label: '运行',
-    title: '负载与调度',
-    description: '设置请求规模、触发方式与运行状态。',
+    get label() { return translate("运行") },
+    get title() { return translate("负载与调度") },
+    get description() { return translate("设置请求规模、触发方式与运行状态。") },
     fields: [
       'concurrency',
       'turbo',
@@ -171,9 +172,9 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
   },
   {
     key: 'confirm',
-    label: '确认',
-    title: '确认任务配置',
-    description: '核对关键配置后提交任务。',
+    get label() { return translate("确认") },
+    get title() { return translate("确认任务配置") },
+    get description() { return translate("核对关键配置后提交任务。") },
     fields: [],
   },
 ]
@@ -243,7 +244,7 @@ function toCopiedFormValues(template: TestTaskView): TaskFormValues {
   const values = toFormValues(template)
   return {
     ...values,
-    name: `${template.name} 副本`,
+    name: translate("{value0} 副本", { value0: (template.name) }),
     enabled: values.mode === 'manual' ? values.enabled : false,
   }
 }
@@ -251,21 +252,21 @@ function toCopiedFormValues(template: TestTaskView): TaskFormValues {
 function parseJitter(value: string, label: string): number {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-    throw new Error(`${label}必须是 0 到 1 之间的数字`)
+    throw new Error(translate("{value0}必须是 0 到 1 之间的数字", { value0: (label) }))
   }
   return parsed
 }
 
 function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   const name = form.name.trim()
-  if (name === '') throw new Error('任务名称不能为空')
+  if (name === '') throw new Error(translate("任务名称不能为空"))
 
   const gatewayEndpointId = form.gatewayEndpointId.trim()
-  if (gatewayEndpointId === '') throw new Error('请选择本次执行使用的协议入口')
+  if (gatewayEndpointId === '') throw new Error(translate("请选择本次执行使用的协议入口"))
 
   const normalizedModel = model.trim()
   if (normalizedModel === '') {
-    throw new Error('请先在网关管理中为目标网关配置默认模型')
+    throw new Error(translate("请先在网关管理中为目标网关配置默认模型"))
   }
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
@@ -274,30 +275,30 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     return Number(value)
   }
 
-  const concurrency = parseInteger(form.concurrency, '并发', 1, 200)
-  const requestsPerStage = parseInteger(form.requestsPerStage, '请求数', 1, 20_000)
+  const concurrency = parseInteger(form.concurrency, translate("并发"), 1, 200)
+  const requestsPerStage = parseInteger(form.requestsPerStage, translate("请求数"), 1, 20_000)
   const timeoutMilliseconds = parseInteger(
     form.timeoutMilliseconds,
-    '超时',
+    translate("超时"),
     1000,
     600_000,
   )
   const expectedLatencyMilliseconds = parseInteger(
     form.expectedLatencyMilliseconds,
-    '模拟基准延迟',
+    translate("模拟基准延迟"),
     0,
     600_000,
   )
   const startupComparisonGroupCount = parseInteger(
     form.startupComparisonGroupCount,
-    '启动预检组',
+    translate("启动预检组"),
     0,
     200,
   )
-  const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
+  const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, translate("延迟抖动"))
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
-    '速度抖动',
+    translate("速度抖动"),
   )
 
   const expectedGenerationSpeed = Number(form.expectedGenerationSpeed)
@@ -306,7 +307,7 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
+    throw new Error(translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字"))
   }
 
   const scheduleError = taskScheduleValidation(form)
@@ -380,10 +381,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const formScrollRef = useRef<HTMLDivElement>(null)
 
   form.register('gatewayId', {
-    validate: (value) => value.trim() !== '' || '请选择目标网关',
+    validate: (value) => value.trim() !== '' || translate("请选择目标网关"),
   })
   form.register('gatewayEndpointId', {
-    validate: (value) => value.trim() !== '' || '请选择本次执行使用的协议入口',
+    validate: (value) => value.trim() !== '' || translate("请选择本次执行使用的协议入口"),
   })
 
   useEffect(() => {
@@ -555,7 +556,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
     const model = gatewayDefaultModel(selectedGateway)
     if (model === null) {
-      setSubmitError('请先在网关管理中为目标网关配置默认模型')
+      setSubmitError(translate("请先在网关管理中为目标网关配置默认模型"))
       void steps.select(0)
       return
     }
@@ -569,32 +570,32 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
   const requestSummary = [
     values.datasetRevisionId === ''
-      ? '通用 Prompt'
-      : `测试数据 · ${selectedDatasetRevision?.datasetName ?? values.datasetRevisionId}`,
-    values.streaming ? 'SSE 流式' : 'JSON 非流式',
+      ? translate("通用 Prompt")
+      : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
+    values.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
   ].join(' · ')
-  const customTimingSummary = `延迟 ${formatMs(Number(values.expectedLatencyMilliseconds))} · 速度 ${formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}`
+  const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined
     ? `${selectedTimingPreset.name} · ${formatMs(selectedTimingPreset.latencyMilliseconds)} · ${formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}`
     : values.timingPresetId === ''
-      ? `自定义 · ${customTimingSummary}`
-      : '当前时延预设不可用'
+      ? translate("自定义 · {value0}", { value0: (customTimingSummary) })
+      : translate("当前时延预设不可用")
   const loadSummary = values.turbo
-    ? `Turbo · ${values.concurrency || '-'} 起并发翻倍 · 每级 ${values.requestsPerStage || '-'} 次`
-    : `固定并发 · ${values.concurrency || '-'} 并发 · ${values.requestsPerStage || '-'} 次`
-  const scheduleSummary = `${taskScheduleSummary(values)} · ${values.enabled ? '已启用' : '已停用'}`
+    ? translate("Turbo · {value0} 起并发翻倍 · 每级 {value1} 次", { value0: (values.concurrency || '-'), value1: (values.requestsPerStage || '-') })
+    : translate("固定并发 · {value0} 并发 · {value1} 次", { value0: (values.concurrency || '-'), value1: (values.requestsPerStage || '-') })
+  const scheduleSummary = `${taskScheduleSummary(values)} · ${values.enabled ? translate("已启用") : translate("已停用")}`
 
   const summaryItems = [
-    { key: 'task', label: '任务', value: values.name.trim() || '未填写' },
+    { key: 'task', label: translate("任务"), value: values.name.trim() || translate("未填写") },
     {
       key: 'target',
-      label: '网关与入口',
-      value: `${selectedGateway?.name ?? '未选择网关'} · ${selectedProtocol?.title ?? '未选择协议'}`,
+      label: translate("网关与入口"),
+      value: `${selectedGateway?.name ?? translate("未选择网关")} · ${selectedProtocol?.title ?? translate("未选择协议")}`,
     },
-    { key: 'request', label: '请求内容', value: requestSummary },
-    { key: 'simulation', label: '模拟节奏', value: timingSummary },
-    { key: 'load', label: '执行计划', value: loadSummary },
-    { key: 'schedule', label: '调度与状态', value: scheduleSummary },
+    { key: 'request', label: translate("请求内容"), value: requestSummary },
+    { key: 'simulation', label: translate("模拟节奏"), value: timingSummary },
+    { key: 'load', label: translate("执行计划"), value: loadSummary },
+    { key: 'schedule', label: translate("调度与状态"), value: scheduleSummary },
   ]
 
   const footer = (
@@ -605,17 +606,15 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
         size="sm"
         onClick={() => onOpenChange(false)}
       >
-        取消
-      </Button>
+        {' '}{translate("取消")}{' '}</Button>
       {step > 0 ? (
         <Button type="button" variant="outline" size="sm" onClick={goBack}>
           <ChevronLeftIcon />
-          上一步
-        </Button>
+          {' '}{translate("上一步")}{' '}</Button>
       ) : null}
       {step < lastStep ? (
         <Button type="button" size="sm" onClick={() => { void goNext() }}>
-          下一步：{TASK_STEPS[step + 1]?.label}
+          {' '}{translate("下一步：")}{TASK_STEPS[step + 1]?.label}
           <ChevronRightIcon />
         </Button>
       ) : (
@@ -624,10 +623,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           type="button"
           size="sm"
           loading={saving}
-          loadingText="正在保存…"
+          loadingText={translate("正在保存…")}
           onClick={() => { void submitForm() }}
         >
-          {editing ? '保存修改' : copying ? '创建副本' : '创建任务'}
+          {editing ? translate("保存修改") : copying ? translate("创建副本") : translate("创建任务")}
         </LoadingButton>
       )}
     </>
@@ -637,12 +636,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={editing ? '编辑测试任务' : copying ? '复制测试任务' : '新建测试任务'}
+      title={editing ? translate("编辑测试任务") : copying ? translate("复制测试任务") : translate("新建测试任务")}
       description={copying
-        ? '已带入原任务配置并创建独立副本；定时副本默认停用。'
+        ? translate("已带入原任务配置并创建独立副本；定时副本默认停用。")
         : editing
-          ? '修改测试对象、请求内容与运行计划。'
-          : '配置目标网关、测试请求与运行计划；每批正式请求前自动执行双探测。'}
+          ? translate("修改测试对象、请求内容与运行计划。")
+          : translate("配置目标网关、测试请求与运行计划；每批正式请求前自动执行双探测。")}
       size="2xl"
       className="max-h-[min(92dvh,56rem)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
@@ -656,7 +655,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       }}
     >
       <Step
-        aria-label="任务配置步骤"
+        aria-label={translate("任务配置步骤")}
         className={`${EXPERIMENT_STEP_CLASS_NAME} shrink-0`}
         steps={TASK_STEPS}
         current={step}
@@ -674,17 +673,16 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
           <Alert variant="destructive" className="mb-4">
             <TriangleAlertIcon />
             <AlertDescription>
-              当前步骤有 {currentStepErrors.length} 项需要修正：{currentStepErrors[0]}
+              {' '}{translate("当前步骤有")}{' '}{currentStepErrors.length} {' '}{translate("项需要修正：")}{currentStepErrors[0]}
             </AlertDescription>
           </Alert>
         )}
         {!editing && gateways.length === 0 ? (
           <Alert variant="muted" className="mb-4">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>还没有可用的目标网关。请先创建网关及协议入口。</span>
+              <span>{translate("还没有可用的目标网关。请先创建网关及协议入口。")}</span>
               <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
-                前往网关管理
-              </Button>
+                {' '}{translate("前往网关管理")}{' '}</Button>
             </AlertDescription>
           </Alert>
         ) : null}
@@ -696,28 +694,28 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
         <div className={step === 0 ? 'space-y-4' : 'hidden'}>
           <Field data-invalid={errors.name !== undefined}>
-            <Label htmlFor="task-name">任务名称</Label>
+            <Label htmlFor="task-name">{translate("任务名称")}</Label>
             <Input
               id="task-name"
               autoComplete="off"
               maxLength={120}
-              placeholder="例如：OSW 本地代理延迟基线"
+              placeholder={translate("例如：OSW 本地代理延迟基线")}
               aria-invalid={errors.name !== undefined}
               {...form.register('name', {
-                validate: (value) => value.trim() !== '' || '任务名称不能为空',
+                validate: (value) => value.trim() !== '' || translate("任务名称不能为空"),
               })}
             />
             <FieldError errors={[errors.name]} />
           </Field>
 
           <Field data-invalid={errors.description !== undefined}>
-            <Label htmlFor="task-description">任务说明</Label>
+            <Label htmlFor="task-description">{translate("任务说明")}</Label>
             <Textarea
               id="task-description"
               rows={2}
               maxLength={500}
               className="min-h-16 resize-none"
-              placeholder="可选，这次测试要回答什么问题？"
+              placeholder={translate("可选，这次测试要回答什么问题？")}
               {...form.register('description')}
             />
             <FieldError errors={[errors.description]} />
@@ -746,10 +744,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
             <Alert variant="destructive">
               <TriangleAlertIcon />
               <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                <span>当前网关尚未配置默认模型，请先在网关管理中补充。</span>
+                <span>{translate("当前网关尚未配置默认模型，请先在网关管理中补充。")}</span>
                 <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
-                  前往网关管理
-                </Button>
+                  {' '}{translate("前往网关管理")}{' '}</Button>
               </AlertDescription>
             </Alert>
           ) : null}
@@ -769,7 +766,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
         <div className={step === 2 ? 'space-y-5' : 'hidden'}>
           <Field>
-            <Label>负载模式</Label>
+            <Label>{translate("负载模式")}</Label>
             <ToggleGroup
               type="single"
               value={values.turbo ? 'turbo' : 'fixed'}
@@ -785,24 +782,22 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
             >
               <ToggleGroupItem value="fixed" className="flex-1">
                 <GaugeIcon />
-                固定并发
-              </ToggleGroupItem>
+                {' '}{translate("固定并发")}{' '}</ToggleGroupItem>
               <ToggleGroupItem value="turbo" className="flex-1">
                 <ZapIcon />
-                Turbo 阶梯
-              </ToggleGroupItem>
+                {' '}{translate("Turbo 阶梯")}{' '}</ToggleGroupItem>
             </ToggleGroup>
             <p className="text-ui-xs text-muted-foreground">
               {values.turbo
-                ? '从起始并发开始逐级翻倍，连续两级吞吐下降或出现失败时停止。'
-                : '按固定并发执行全部正式请求。'}
+                ? translate("从起始并发开始逐级翻倍，连续两级吞吐下降或出现失败时停止。")
+                : translate("按固定并发执行全部正式请求。")}
             </p>
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={errors.concurrency !== undefined}>
               <Label htmlFor="task-concurrency">
-                {values.turbo ? '起始并发' : '并发'}
+                {values.turbo ? translate("起始并发") : translate("并发")}
               </Label>
               <Input
                 id="task-concurrency"
@@ -813,18 +808,18 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 className="tabular-nums"
                 aria-invalid={errors.concurrency !== undefined}
                 {...form.register('concurrency', {
-                  validate: (value) => validateInteger(value, '并发', 1, 200),
+                  validate: (value) => validateInteger(value, translate("并发"), 1, 200),
                 })}
               />
               <p className="text-ui-xs text-muted-foreground">
-                {values.turbo ? 'Turbo 第一级的并发数。' : '同时执行的正式请求数。'}
+                {values.turbo ? translate("Turbo 第一级的并发数。") : translate("同时执行的正式请求数。")}
               </p>
               <FieldError errors={[errors.concurrency]} />
             </Field>
 
             <Field data-invalid={errors.requestsPerStage !== undefined}>
               <Label htmlFor="task-total">
-                {values.turbo ? '每级请求数' : '总请求数'}
+                {values.turbo ? translate("每级请求数") : translate("总请求数")}
               </Label>
               <Input
                 id="task-total"
@@ -837,7 +832,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 {...form.register('requestsPerStage', {
                   validate: (value) => validateInteger(
                     value,
-                    values.turbo ? '每级请求数' : '总请求数',
+                    values.turbo ? translate("每级请求数") : translate("总请求数"),
                     1,
                     20_000,
                   ),
@@ -845,8 +840,8 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               />
               <p className="text-ui-xs text-muted-foreground">
                 {values.turbo
-                  ? '每个并发级别执行的请求数。'
-                  : '参与测试报告统计的正式请求数。'}
+                  ? translate("每个并发级别执行的请求数。")
+                  : translate("参与测试报告统计的正式请求数。")}
               </p>
               <FieldError errors={[errors.requestsPerStage]} />
             </Field>
@@ -854,10 +849,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
           <section className="border-t border-border pt-4">
             <div className="mb-3">
-              <h4 className="text-ui-sm font-semibold text-foreground">调度方式</h4>
+              <h4 className="text-ui-sm font-semibold text-foreground">{translate("调度方式")}</h4>
               <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                选择任务的触发方式。
-              </p>
+                {' '}{translate("选择任务的触发方式。")}{' '}</p>
             </div>
             <TaskScheduleModeSelector mode={values.mode} onChange={changeMode} />
             <div className="mt-4">
@@ -865,7 +859,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 mode={values.mode}
                 runTime={(
                   <Field data-invalid={errors.runTime !== undefined}>
-                    <Label htmlFor="task-run-at">执行时间</Label>
+                    <Label htmlFor="task-run-at">{translate("执行时间")}</Label>
                     <Input
                       id="task-run-at"
                       type="datetime-local"
@@ -874,19 +868,18 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         validate: (value) => (
                           form.getValues('mode') !== 'once'
                             || value !== ''
-                            || '单次任务必须填写执行时间'
+                            || translate("单次任务必须填写执行时间")
                         ),
                       })}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      到达执行时间后自动运行一次，完成后自动停用。
-                    </p>
+                      {' '}{translate("到达执行时间后自动运行一次，完成后自动停用。")}{' '}</p>
                     <FieldError errors={[errors.runTime]} />
                   </Field>
                 )}
                 cronExpression={(
                   <Field data-invalid={errors.cronExpression !== undefined}>
-                    <Label htmlFor="task-cron">Cron 表达式</Label>
+                    <Label htmlFor="task-cron">{translate("Cron 表达式")}</Label>
                     <Input
                       id="task-cron"
                       autoComplete="off"
@@ -898,13 +891,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                         validate: (value) => (
                           form.getValues('mode') !== 'cron'
                             || value.trim().split(/\s+/).length === 5
-                            || 'Cron 表达式需要包含 5 个字段'
+                            || translate("Cron 表达式需要包含 5 个字段")
                         ),
                       })}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      例如 <code className="font-mono">*/30 * * * *</code> 表示每 30 分钟运行一次。
-                    </p>
+                      {' '}{translate("例如")}{' '}<code className="font-mono">*/30 * * * *</code> {' '}{translate("表示每 30 分钟运行一次。")}{' '}</p>
                     <FieldError errors={[errors.cronExpression]} />
                   </Field>
                 )}
@@ -917,7 +909,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
             className="rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/35 px-3.5 py-3"
           >
             <FieldContent>
-              <FieldTitle className="text-ui-sm font-medium">启用任务</FieldTitle>
+              <FieldTitle className="text-ui-sm font-medium">{translate("启用任务")}</FieldTitle>
               <FieldDescription className="text-ui-xs leading-5">
                 {scheduleMode.enabledDescription(values.enabled)}
               </FieldDescription>
@@ -930,14 +922,14 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   shouldValidate: true,
                 })
               }}
-              aria-label="启用任务"
+              aria-label={translate("启用任务")}
             />
           </Field>
 
           <FormAdvancedSection open={advancedOpen} onOpenChange={setAdvancedOpen}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
-                <Label htmlFor="task-timeout">单次请求超时</Label>
+                <Label htmlFor="task-timeout">{translate("单次请求超时")}</Label>
                 <InputGroup>
                   <InputGroupInput
                     id="task-timeout"
@@ -948,7 +940,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                     className="tabular-nums"
                     aria-invalid={errors.timeoutMilliseconds !== undefined}
                     {...form.register('timeoutMilliseconds', {
-                      validate: (value) => validateInteger(value, '超时', 1000, 600_000),
+                      validate: (value) => validateInteger(value, translate("超时"), 1000, 600_000),
                     })}
                   />
                   <InputGroupAddon align="inline-end">ms</InputGroupAddon>
@@ -957,7 +949,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               </Field>
 
               <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
-                <Label htmlFor="task-startup-comparison-groups">启动预检组</Label>
+                <Label htmlFor="task-startup-comparison-groups">{translate("启动预检组")}</Label>
                 <Input
                   id="task-startup-comparison-groups"
                   type="number"
@@ -967,18 +959,16 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   className="tabular-nums"
                   aria-invalid={errors.startupComparisonGroupCount !== undefined}
                   {...form.register('startupComparisonGroupCount', {
-                    validate: (value) => validateInteger(value, '启动预检组', 0, 200),
+                    validate: (value) => validateInteger(value, translate("启动预检组"), 0, 200),
                   })}
                 />
                 <p className="text-ui-xs text-muted-foreground">
-                  启动时先发送的预检组；0 表示跳过。
-                </p>
+                  {' '}{translate("启动时先发送的预检组；0 表示跳过。")}{' '}</p>
                 <FieldError errors={[errors.startupComparisonGroupCount]} />
               </Field>
             </div>
             <p className="text-ui-xs leading-5 text-muted-foreground">
-              每批正式请求前先并发执行经网关空任务与 MimicAI 自测双探测，本批共享这组基线。
-            </p>
+              {' '}{translate("每批正式请求前先并发执行经网关空任务与 MimicAI 自测双探测，本批共享这组基线。")}{' '}</p>
           </FormAdvancedSection>
         </div>
 
@@ -989,10 +979,9 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               aria-hidden="true"
             />
             <span>
-              {editing ? '保存后按当前配置更新任务。' : copying ? '创建后得到一份独立任务副本。' : '确认后会创建并保存任务。'}
+              {editing ? translate("保存后按当前配置更新任务。") : copying ? translate("创建后得到一份独立任务副本。") : translate("确认后会创建并保存任务。")}
               {' '}
-              请核对关键配置。
-            </span>
+              {' '}{translate("请核对关键配置。")}{' '}</span>
           </div>
           <ExperimentSummary items={summaryItems} />
         </div>

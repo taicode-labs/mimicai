@@ -10,6 +10,7 @@ import {
   availabilityRateOf,
   type MonitorAvailabilityValue,
 } from './monitor-availability'
+import { getActiveLocale, translate } from '@root/locale'
 
 export interface AvailabilityBucket extends MonitorAvailabilityValue {
   readonly startTime: string
@@ -29,14 +30,14 @@ export interface AvailabilityBarChartProps {
 }
 
 const AVAILABILITY_LEGEND: readonly ThresholdBarChartLegendItem[] = [
-  { tone: 'success', range: '≥ 99%', label: '正常' },
-  { tone: 'warning', range: '90–99%', label: '关注' },
-  { tone: 'danger', range: '< 90%', label: '异常' },
-  { tone: 'empty', range: '—', label: '无数据' },
+  { tone: 'success', range: '≥ 99%', get label() { return translate("正常") } },
+  { tone: 'warning', range: '90–99%', get label() { return translate("关注") } },
+  { tone: 'danger', range: '< 90%', get label() { return translate("异常") } },
+  { tone: 'empty', range: '—', get label() { return translate("无数据") } },
 ]
 
 function formatCount(value: number): string {
-  return value.toLocaleString('zh-CN')
+  return value.toLocaleString(getActiveLocale())
 }
 
 function availabilityDomain(values: readonly number[]): readonly [number, number] {
@@ -60,20 +61,20 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
       tone: level,
       tooltipRows: [
         {
-          label: '可用性',
-          value: rate === null ? '无数据' : formatPercent(rate),
+          label: translate("可用性"),
+          value: rate === null ? translate("无数据") : formatPercent(rate),
         },
-        { label: '成功', value: formatCount(bucket.success) },
-        { label: '失败', value: formatCount(bucket.failed) },
+        { label: translate("成功"), value: formatCount(bucket.success) },
+        { label: translate("失败"), value: formatCount(bucket.failed) },
         {
-          label: '有效评估',
+          label: translate("有效评估"),
           value: formatCount(bucket.evaluated ?? bucket.success + bucket.failed),
         },
         {
-          label: '已排除',
+          label: translate("已排除"),
           value: formatCount(bucket.excluded ?? 0),
         },
-        { label: '目标网关请求', value: formatCount(bucket.total) },
+        { label: translate("目标网关请求"), value: formatCount(bucket.total) },
       ],
     }
   })
@@ -87,7 +88,7 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
       footerTitle={props.footerTitle ?? props.description}
       data={data}
       legend={AVAILABILITY_LEGEND}
-      valueLabel="目标网关可用性"
+      valueLabel={translate("目标网关可用性")}
       domain={availabilityDomain}
       yTickFormatter={(value) => `${value}%`}
       emptyLabel={props.emptyLabel}

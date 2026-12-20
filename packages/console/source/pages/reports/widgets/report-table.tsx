@@ -20,8 +20,8 @@ import {
   statusTone,
 } from '@root/format'
 import {
-  GENERATION_SPEED_LOSS_LABEL,
-  THROUGHPUT_SPEED_LOSS_LABEL,
+  generationSpeedLossLabel,
+  throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
@@ -36,6 +36,7 @@ import {
 } from '@root/measurement'
 
 import type { DatasetProtocol, TestRunView } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface ReportTableProps {
   readonly runs: readonly TestRunView[]
@@ -97,7 +98,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         </span>
         <ProtocolReference
           iconOnly
-          ariaLabel={`查看报告 ${run.taskName} 使用的协议：${protocolLabel}`}
+          ariaLabel={translate("查看报告 {value0} 使用的协议：{value1}", { value0: (run.taskName), value1: (protocolLabel) })}
           protocol={run.protocol}
           label={props.protocolTitle}
           iconKey={props.protocolIconKey}
@@ -109,7 +110,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
           tone={measuring ? 'info' : validityTone(run.conclusion.validity)}
           size="xs"
         >
-          {measuring ? '测量中' : validityLabel(run.conclusion.validity)}
+          {measuring ? translate("测量中") : validityLabel(run.conclusion.validity)}
         </StatusText>
         {showReason ? (
           <span className="truncate text-ui-2xs text-muted-foreground" title={reason}>
@@ -122,7 +123,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
         items={[
           {
             key: 'latency-loss',
-            label: '延迟损失',
+            label: translate("延迟损失"),
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
@@ -130,19 +131,19 @@ function ReportMobileItem(props: ReportMobileItemProps) {
           },
           {
             key: 'generation-speed-loss',
-            label: GENERATION_SPEED_LOSS_LABEL,
+            label: generationSpeedLossLabel(),
             value: formatSignedRatio(generationSpeedLoss?.estimate),
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
-            label: THROUGHPUT_SPEED_LOSS_LABEL,
+            label: throughputSpeedLossLabel(),
             value: formatSignedRatio(throughputSpeedLoss?.estimate),
             mono: true,
           },
           {
             key: 'failure-rate',
-            label: '失败率',
+            label: translate("失败率"),
             value: failure.failureRate === null ? '—' : formatPercent(failure.failureRate),
             mono: true,
           },
@@ -151,17 +152,17 @@ function ReportMobileItem(props: ReportMobileItemProps) {
 
       <div className="flex min-w-0 items-center justify-end border-t border-(--cf-line-overlay) pt-2.5">
         <TableRowActions
-          menuLabel={`更多报告操作：${run.taskName}`}
+          menuLabel={translate("更多报告操作：{value0}", { value0: (run.taskName) })}
           primary={{
             icon: <EyeIcon />,
-            label: '查看',
+            label: translate("查看"),
             onClick: () => props.onView(run),
           }}
           actions={isRunActive(run.status)
             ? [{
                 key: 'cancel',
                 icon: <XCircleIcon />,
-                label: cancellingId === run.id ? '取消中' : '取消运行',
+                label: cancellingId === run.id ? translate("取消中") : translate("取消运行"),
                 tone: 'danger',
                 disabled: cancellingId === run.id,
                 onClick: () => props.onCancel(run),
@@ -190,7 +191,7 @@ export function ReportTable(props: ReportTableProps) {
   const columns: readonly DataTableColumn<TestRunView>[] = [
     {
       key: 'report',
-      header: '报告',
+      header: translate("报告"),
       minWidth: 150,
       sortValue: (row) => row.taskName,
       cell: (row) => {
@@ -222,7 +223,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'trigger',
-      header: '触发',
+      header: translate("触发"),
       minWidth: 56,
       sortValue: (row) => row.trigger,
       cell: (row) => (
@@ -231,7 +232,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'gateway',
-      header: '网关',
+      header: translate("网关"),
       minWidth: 130,
       sortValue: (row) => row.gatewayName,
       cell: (row) => (
@@ -245,7 +246,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'protocol',
-      header: '协议',
+      header: translate("协议"),
       minWidth: 60,
       sortValue: (row) => protocolById.get(row.protocol)?.title ?? row.protocol,
       cell: (row) => {
@@ -254,7 +255,7 @@ export function ReportTable(props: ReportTableProps) {
         return (
           <ProtocolReference
             iconOnly
-            ariaLabel={`查看报告 ${row.taskName} 使用的协议：${protocolLabel}`}
+            ariaLabel={translate("查看报告 {value0} 使用的协议：{value1}", { value0: (row.taskName), value1: (protocolLabel) })}
             protocol={row.protocol}
             label={protocol?.title}
             iconKey={protocol?.iconKey}
@@ -264,7 +265,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'validity',
-      header: '测量状态',
+      header: translate("测量状态"),
       minWidth: 92,
       sortValue: (row) => row.conclusion.validity,
       cell: (row) => {
@@ -280,7 +281,7 @@ export function ReportTable(props: ReportTableProps) {
               tone={measuring ? 'info' : validityTone(row.conclusion.validity)}
               size="xs"
             >
-              {measuring ? '测量中' : validityLabel(row.conclusion.validity)}
+              {measuring ? translate("测量中") : validityLabel(row.conclusion.validity)}
             </StatusText>
             {showReason ? (
               <span className="block max-w-full truncate text-ui-2xs text-muted-foreground">
@@ -293,7 +294,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'latency',
-      header: '延迟损失',
+      header: translate("延迟损失"),
       align: 'right',
       minWidth: 84,
       sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null,
@@ -305,9 +306,14 @@ export function ReportTable(props: ReportTableProps) {
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const title = latency === null
           ? isRunActive(row.status)
-            ? '运行中，等待可用的延迟损失结论'
-            : '没有可展示的可信延迟损失结论'
-          : `${gatewayLossLabel(row.gatewayName)}：${value}；${latencyIntervalDetail(latency)}；${gatewayLatencyLossExplanation(row.gatewayName)}`
+            ? translate("运行中，等待可用的延迟损失结论")
+            : translate("没有可展示的可信延迟损失结论")
+          : translate("{value0}：{value1}；{value2}；{value3}", {
+              value0: gatewayLossLabel(row.gatewayName),
+              value1: value,
+              value2: latencyIntervalDetail(latency),
+              value3: gatewayLatencyLossExplanation(row.gatewayName),
+            })
         return (
           <TableMetricCell
             value={value}
@@ -318,7 +324,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'generationSpeedLoss',
-      header: GENERATION_SPEED_LOSS_LABEL,
+      header: generationSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
@@ -330,9 +336,9 @@ export function ReportTable(props: ReportTableProps) {
         const value = formatSignedRatio(generation?.estimate)
         const title = generation === null
           ? isRunActive(row.status)
-            ? `运行中，等待可用的${GENERATION_SPEED_LOSS_LABEL}结论`
-            : `没有可展示的可信${GENERATION_SPEED_LOSS_LABEL}结论`
-          : speedLossEstimateTitle(GENERATION_SPEED_LOSS_LABEL, generation)
+            ? translate("运行中，等待可用的{value0}结论", { value0: (generationSpeedLossLabel()) })
+            : translate("没有可展示的可信{value0}结论", { value0: (generationSpeedLossLabel()) })
+          : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
         return (
           <TableMetricCell
             value={value}
@@ -343,7 +349,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'throughputSpeedLoss',
-      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      header: throughputSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
@@ -355,9 +361,9 @@ export function ReportTable(props: ReportTableProps) {
         const value = formatSignedRatio(throughput?.estimate)
         const title = throughput === null
           ? isRunActive(row.status)
-            ? `运行中，等待可用的${THROUGHPUT_SPEED_LOSS_LABEL}结论`
-            : `没有可展示的可信${THROUGHPUT_SPEED_LOSS_LABEL}结论`
-          : speedLossEstimateTitle(THROUGHPUT_SPEED_LOSS_LABEL, throughput)
+            ? translate("运行中，等待可用的{value0}结论", { value0: (throughputSpeedLossLabel()) })
+            : translate("没有可展示的可信{value0}结论", { value0: (throughputSpeedLossLabel()) })
+          : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
         return (
           <TableMetricCell
             value={value}
@@ -368,7 +374,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'stability',
-      header: '失败率',
+      header: translate("失败率"),
       align: 'right',
       minWidth: 72,
       sortValue: (row) => row.conclusion.formal.failureRate,
@@ -381,15 +387,15 @@ export function ReportTable(props: ReportTableProps) {
           <TableMetricCell
             value={value}
             title={formal.total === 0
-              ? '尚无正式请求样本'
-              : `正式请求 ${formal.total} 条，失败 ${formal.failed} 条，成功 ${formal.successful} 条`}
+              ? translate("尚无正式请求样本")
+              : translate("正式请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
           />
         )
       },
     },
     {
       key: 'latencyDetail',
-      header: '延迟区间',
+      header: translate("延迟区间"),
       align: 'right',
       minWidth: 180,
       defaultHidden: true,
@@ -408,7 +414,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'turbo',
-      header: 'Turbo 容量',
+      header: translate("Turbo 容量"),
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
@@ -418,16 +424,16 @@ export function ReportTable(props: ReportTableProps) {
       ) : (
         <TableMetricCell
           value={row.turbo.maxStableConcurrency === null
-            ? '未稳定'
-            : `并发 ${row.turbo.maxStableConcurrency}`}
-          detail={`停止：${turboStopReasonLabel(row.turbo.stopReason)}`}
-          title="Turbo 在稳定条件下达到的最高并发，以及停止继续加压的原因"
+            ? translate("未稳定")
+            : translate("并发 {value0}", { value0: (row.turbo.maxStableConcurrency) })}
+          detail={translate("停止：{value0}", { value0: (turboStopReasonLabel(row.turbo.stopReason)) })}
+          title={translate("Turbo 在稳定条件下达到的最高并发，以及停止继续加压的原因")}
         />
       ),
     },
     {
       key: 'requests',
-      header: '请求组成',
+      header: translate("请求组成"),
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
@@ -435,13 +441,13 @@ export function ReportTable(props: ReportTableProps) {
       cell: (row) => (
         <TableMetricCell
           value={row.requestCount}
-          detail={`正式 ${row.formalRequestCount} · 探测 ${row.probeRequestCount}`}
+          detail={translate("正式 {value0} · 探测 {value1}", { value0: (row.formalRequestCount), value1: (row.probeRequestCount) })}
         />
       ),
     },
     {
       key: 'id',
-      header: '报告编号',
+      header: translate("报告编号"),
       minWidth: 160,
       defaultHidden: true,
       sortValue: (row) => row.id,
@@ -449,7 +455,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'gatewayId',
-      header: '网关标识',
+      header: translate("网关标识"),
       minWidth: 160,
       defaultHidden: true,
       sortValue: (row) => row.gatewayId,
@@ -457,7 +463,7 @@ export function ReportTable(props: ReportTableProps) {
     },
     {
       key: 'actions',
-      header: '操作',
+      header: translate("操作"),
       align: 'right',
       minWidth: 72,
       canHide: false,
@@ -467,17 +473,17 @@ export function ReportTable(props: ReportTableProps) {
         const cancellable = isRunActive(row.status)
         return (
           <TableRowActions
-            menuLabel={`更多报告操作：${row.taskName}`}
+            menuLabel={translate("更多报告操作：{value0}", { value0: (row.taskName) })}
             primary={{
               icon: <EyeIcon />,
-              label: '查看',
+              label: translate("查看"),
               onClick: () => onView(row),
             }}
             actions={cancellable
               ? [{
                   key: 'cancel',
                   icon: <XCircleIcon />,
-                  label: cancellingId === row.id ? '取消中' : '取消运行',
+                  label: cancellingId === row.id ? translate("取消中") : translate("取消运行"),
                   tone: 'danger',
                   disabled: cancellingId === row.id,
                   onClick: () => onCancel(row),
@@ -497,7 +503,7 @@ export function ReportTable(props: ReportTableProps) {
       rows={runs}
       rowKey={(row) => row.id}
       mobile={{
-        label: '测试报告列表',
+        label: translate("测试报告列表"),
         renderItem: (run) => {
           const protocol = protocolById.get(run.protocol)
           return (
@@ -515,12 +521,12 @@ export function ReportTable(props: ReportTableProps) {
       loading={loading}
       summaryTotal={totalCount}
       empty={filtering && totalCount > 0 ? (
-        <FilteredEmpty entity="测试报告" onClearFilters={onClearFilters} />
+        <FilteredEmpty entity={translate("测试报告")} onClearFilters={onClearFilters} />
       ) : (
         <Empty
           icon={<BarChart3Icon />}
-          title="还没有测试报告"
-          description="运行测试任务后，这里会按测量状态汇总延迟损失与速度损失。"
+          title={translate("还没有测试报告")}
+          description={translate("运行测试任务后，这里会按测量状态汇总延迟损失与速度损失。")}
         />
       )}
     />

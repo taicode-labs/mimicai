@@ -7,7 +7,6 @@ import {
 import {
   SurfaceCard,
 } from '@taicode/common-web/components'
-import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Button } from '@taicode/common-web/ui'
 
 import { useServices } from '@root/services/core'
@@ -25,6 +24,7 @@ import {
   trendFromDetail,
   type OverviewTrendState,
 } from './monitor-overview-data'
+import { LocaleLink, translate } from '@root/locale'
 
 const MONITOR_SECTION_ID = 'overview-monitor-section-title'
 
@@ -110,13 +110,12 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
       className="min-w-0 space-y-3"
     >
       <h2 id={MONITOR_SECTION_ID} className="sr-only">
-        实时监控
-      </h2>
+        {' '}{translate("实时监控")}{' '}</h2>
 
       {!props.loaded ? (
         <SurfaceCard bare>
           <div className="flex min-h-[190px] items-center justify-center px-6 text-ui-xs text-muted-foreground">
-            {props.failed ? '实时监控加载失败，请刷新重试。' : '正在读取实时监控...'}
+            {props.failed ? translate("实时监控加载失败，请刷新重试。") : translate("正在读取实时监控...")}
           </div>
         </SurfaceCard>
       ) : props.monitors.length === 0 ? (
@@ -126,17 +125,14 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
               <RadioTowerIcon className="size-4" aria-hidden="true" />
             </span>
             <h3 className="mt-3 text-ui-sm font-semibold text-foreground">
-              还没有实时监控
-            </h3>
+              {' '}{translate("还没有实时监控")}{' '}</h3>
             <p className="mt-1 max-w-[360px] text-ui-xs leading-5 text-muted-foreground">
-              开启后会持续记录每个网关的延迟损失与速度损失。
-            </p>
+              {' '}{translate("开启后会持续记录每个网关的延迟损失与速度损失。")}{' '}</p>
             <div className="mt-4">
               <Button asChild size="sm">
-                <RouterNavigationLink to="/monitors">
-                  配置实时监控
-                  <ChevronRightIcon aria-hidden="true" />
-                </RouterNavigationLink>
+                <LocaleLink to="/monitors">
+                  {' '}{translate("配置实时监控")}{' '}<ChevronRightIcon aria-hidden="true" />
+                </LocaleLink>
               </Button>
             </div>
           </div>

@@ -3,7 +3,6 @@ import { PlusIcon, XIcon } from 'lucide-react'
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
@@ -26,11 +25,12 @@ import { MonitorFormDialog, type MonitorSubmitPayload } from './widgets/monitor-
 import { MonitorTable } from './widgets/monitor-table'
 
 import type { MonitorView } from '@root/services/mimicai'
+import { translate, useLocaleNavigate } from '@root/locale'
 
 export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { monitors, gateways, tasks } = useServiceState(mimicaiService)
   const keyword = search.keyword
@@ -108,10 +108,10 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
     try {
       if (editing === null) {
         await mimicaiService.createMonitor(payload.create)
-        toaster.success('实时监控已创建')
+        toaster.success(translate("实时监控已创建"))
       } else {
         await mimicaiService.updateMonitor(editing.id, payload.update)
-        toaster.success('实时监控已更新')
+        toaster.success(translate("实时监控已更新"))
       }
       setFormOpen(false)
       setEditing(null)
@@ -127,9 +127,9 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
     try {
       const started = await mimicaiService.sampleMonitor(monitor.id)
       if (started) {
-        toaster.success('已开始一次采样，可在监控详情查看执行结果')
+        toaster.success(translate("已开始一次采样，可在监控详情查看执行结果"))
       } else {
-        toaster.info('该监控已有采样正在执行，请稍后刷新')
+        toaster.info(translate("该监控已有采样正在执行，请稍后刷新"))
       }
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -142,7 +142,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
     setTogglingId(monitor.id)
     try {
       await mimicaiService.updateMonitor(monitor.id, { enabled })
-      toaster.success(enabled ? '实时监控已启用' : '实时监控已停用')
+      toaster.success(enabled ? translate("实时监控已启用") : translate("实时监控已停用"))
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
@@ -155,7 +155,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
     setDeleteLoading(true)
     try {
       await mimicaiService.deleteMonitor(deleting.id)
-      toaster.success('实时监控已删除')
+      toaster.success(translate("实时监控已删除"))
       setDeleting(null)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -167,7 +167,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
   const fields = [
     createSelectFilterField({
       key: 'gateway',
-      label: '目标网关',
+      label: translate("目标网关"),
       value: gatewayId,
       options: gateways.gateways.map((gateway) => ({
         value: gateway.id,
@@ -176,33 +176,33 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
       onChange: (value) => {
         updateSearch({ gateway: value as string | undefined }, { replace: true })
       },
-      allLabel: '全部网关',
+      allLabel: translate("全部网关"),
       defaultActive: true,
       editorWidth: 220,
     }),
     createSelectFilterField({
       key: 'status',
-      label: '运行状态',
+      label: translate("运行状态"),
       value: status,
       options: [
-        { value: 'enabled', label: '已启用' },
-        { value: 'disabled', label: '已停用' },
+        { value: 'enabled', label: translate("已启用") },
+        { value: 'disabled', label: translate("已停用") },
       ],
       onChange: (value) => {
         updateSearch({ status: value as MonitorsListSearch['status'] }, { replace: true })
       },
-      allLabel: '全部状态',
+      allLabel: translate("全部状态"),
       defaultActive: true,
       editorWidth: 180,
     }),
     createTextFilterField({
       key: 'keyword',
-      label: '关键词',
+      label: translate("关键词"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索监控、网关、协议或错误码',
+      inputPlaceholder: translate("搜索监控、网关、协议或错误码"),
       defaultActive: true,
       editorWidth: 300,
       debounceMs: 400,
@@ -211,8 +211,8 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
 
   return (
     <ManageContent
-      title="实时监控"
-      description="系统的持续观测入口：按固定间隔采样，重点跟踪延迟损失、速度损失与目标网关可用性。"
+      title={translate("实时监控")}
+      description={translate("系统的持续观测入口：按固定间隔采样，重点跟踪延迟损失、速度损失与目标网关可用性。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -225,22 +225,21 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           ) : undefined}
         />
       )}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={monitors.loading}
             onClick={() => { void loadAll(true) }}
           />
           <ResponsiveActionButton
             type="button"
             icon={<PlusIcon />}
-            label="新建监控"
+            label={translate("新建监控")}
             onClick={openCreate}
           />
         </div>
@@ -249,11 +248,10 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
       {error === null ? null : (
         <ErrorDetails
           error={error}
-          title="实时监控数据加载失败"
+          title={translate("实时监控数据加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void loadAll() }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
@@ -301,12 +299,12 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除实时监控"
-        description={`确认删除「${deleting?.name ?? ''}」？`}
-        confirmText="删除"
+        title={translate("删除实时监控")}
+        description={translate("确认删除「{value0}」？", { value0: (deleting?.name ?? '') })}
+        confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>该监控已采集的历史样本会一并删除，且不再继续采样。</span>}
+        impact={<span>{translate("该监控已采集的历史样本会一并删除，且不再继续采样。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

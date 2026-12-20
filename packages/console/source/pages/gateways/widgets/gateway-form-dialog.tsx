@@ -74,11 +74,12 @@ import type {
   GatewayMimicaiTestResult,
   GatewayView,
 } from '@root/services/mimicai'
+import { joinSentences, translate } from '@root/locale'
 
 const STEPS = [
-  { key: 'protocols', label: '接入协议', title: '选择协议入口' },
-  { key: 'target-gateway', label: '配置目标网关', title: '目标网关 → MimicAI' },
-  { key: 'register-gateway', label: '登记目标网关', title: 'MimicAI → 目标网关' },
+  { key: 'protocols', get label() { return translate("接入协议") }, get title() { return translate("选择协议入口") } },
+  { key: 'target-gateway', get label() { return translate("配置目标网关") }, get title() { return translate("目标网关 → MimicAI") } },
+  { key: 'register-gateway', get label() { return translate("登记目标网关") }, get title() { return translate("MimicAI → 目标网关") } },
 ] as const
 
 const STEP_CLASS_NAME = [
@@ -132,26 +133,26 @@ function createVerificationChecks(): readonly VerificationCheck[] {
   return [
     {
       key: 'configuration',
-      title: '配置完整性',
-      description: '检查协议、MimicAI 地址、目标网关根地址和默认模型。',
+      title: translate("配置完整性"),
+      description: translate("检查协议、MimicAI 地址、目标网关根地址和默认模型。"),
       status: 'pending',
     },
     {
       key: 'mimicai',
-      title: 'MimicAI 地址可访问',
-      description: '从 MimicAI 服务侧访问配置的上游根地址，并确认协议已注册。',
+      title: translate("MimicAI 地址可访问"),
+      description: translate("从 MimicAI 服务侧访问配置的上游根地址，并确认协议已注册。"),
       status: 'pending',
     },
     {
       key: 'gateway',
-      title: '目标网关可访问与鉴权',
-      description: '从 MimicAI 服务侧访问目标网关，并验证协议入口和鉴权配置。',
+      title: translate("目标网关可访问与鉴权"),
+      description: translate("从 MimicAI 服务侧访问目标网关，并验证协议入口和鉴权配置。"),
       status: 'pending',
     },
     {
       key: 'loop',
-      title: '目标网关闭环转发',
-      description: '确认目标网关能把请求转发回 MimicAI，并收到合法模拟响应。',
+      title: translate("目标网关闭环转发"),
+      description: translate("确认目标网关能把请求转发回 MimicAI，并收到合法模拟响应。"),
       status: 'pending',
     },
   ]
@@ -181,15 +182,14 @@ function buildGatewayTestInput(draft: GatewayDraft, gateway: GatewayView | null,
 }
 
 function describeOutcomeMessage(outcomes: readonly ConnectionOutcome[], pick: (outcome: ConnectionOutcome) => string | undefined): string {
-  return outcomes
+  return joinSentences(outcomes
     .map((outcome) => {
       const message = pick(outcome)
       return message === undefined || message.trim() === ''
         ? undefined
-        : `${outcome.protocol.title}：${message}`
+        : translate("{value0}：{value1}", { value0: outcome.protocol.title, value1: message })
     })
-    .filter((message): message is string => message !== undefined)
-    .join('；')
+    .filter((message): message is string => message !== undefined))
 }
 
 interface FieldFeedbackProps {
@@ -234,7 +234,7 @@ function FieldVerifyButton(props: FieldVerifyButtonProps) {
       onClick={props.onClick}
     >
       {fieldButtonIcon(status, testing ? 'animate-spin' : undefined)}
-      {testing ? '验证中' : props.label}
+      {testing ? translate("验证中") : props.label}
     </InputGroupButton>
   )
 }
@@ -334,7 +334,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       ...current,
       [key]: {
         status: 'testing',
-        message: '正在验证当前输入…',
+        message: translate("正在验证当前输入…"),
         revision,
       },
     }))
@@ -356,17 +356,17 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (value === '') {
       finishFieldCheck('defaultModel', revision, {
         status: 'failed',
-        message: '默认测试模型不能为空',
+        message: translate("默认测试模型不能为空"),
       })
     } else if (value.length > 200) {
       finishFieldCheck('defaultModel', revision, {
         status: 'failed',
-        message: '默认测试模型不能超过 200 个字符',
+        message: translate("默认测试模型不能超过 200 个字符"),
       })
     } else {
       finishFieldCheck('defaultModel', revision, {
         status: 'passed',
-        message: '模型名可用，协议路径已生成',
+        message: translate("模型名可用，协议路径已生成"),
       })
     }
   }
@@ -378,14 +378,14 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (!isHttpUrl(value)) {
       finishFieldCheck('mimicaiBaseUrl', revision, {
         status: 'failed',
-        message: '请输入有效的 HTTP 或 HTTPS 地址',
+        message: translate("请输入有效的 HTTP 或 HTTPS 地址"),
       })
       return
     }
     if (hasProtocolPath(value)) {
       finishFieldCheck('mimicaiBaseUrl', revision, {
         status: 'failed',
-        message: '这里应填写 MimicAI 根地址，不要包含 /v1 或 /v1beta 路径',
+        message: translate("这里应填写 MimicAI 根地址，不要包含 /v1 或 /v1beta 路径"),
       })
       return
     }
@@ -393,7 +393,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (protocol === undefined) {
       finishFieldCheck('mimicaiBaseUrl', revision, {
         status: 'failed',
-        message: '当前没有可验证的协议',
+        message: translate("当前没有可验证的协议"),
       })
       return
     }
@@ -422,21 +422,21 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (!isHttpUrl(value)) {
       finishFieldCheck(key, revision, {
         status: 'failed',
-        message: '请输入有效的 HTTP 或 HTTPS 地址',
+        message: translate("请输入有效的 HTTP 或 HTTPS 地址"),
       })
       return
     }
     if (hasProtocolPath(value)) {
       finishFieldCheck(key, revision, {
         status: 'failed',
-        message: '这里应填写根地址，不要包含 /v1 或 /v1beta 路径',
+        message: translate("这里应填写根地址，不要包含 /v1 或 /v1beta 路径"),
       })
       return
     }
     if (!isHttpUrl(draft.mimicaiBaseUrl) || draft.defaultModel.trim() === '') {
       finishFieldCheck(key, revision, {
         status: 'failed',
-        message: '请先填写有效的 MimicAI 地址和默认测试模型',
+        message: translate("请先填写有效的 MimicAI 地址和默认测试模型"),
       })
       return
     }
@@ -444,7 +444,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (input === null) {
       finishFieldCheck(key, revision, {
         status: 'failed',
-        message: '当前配置不足以发起目标网关探测',
+        message: translate("当前配置不足以发起目标网关探测"),
       })
       return
     }
@@ -461,14 +461,14 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       if (probe.statusCode === 401 || probe.statusCode === 403) {
         finishFieldCheck(key, revision, {
           status: 'failed',
-          message: `鉴权未通过：${probe.message}`,
+          message: translate("鉴权未通过：{value0}", { value0: (probe.message) }),
         })
         return
       }
       if (probe.statusCode >= 500) {
         finishFieldCheck(key, revision, {
           status: 'warning',
-          message: `地址可访问，但${probe.message}`,
+          message: translate("地址可访问，但{value0}", { value0: (probe.message) }),
         })
         return
       }
@@ -481,7 +481,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       }
       finishFieldCheck(key, revision, {
         status: 'passed',
-        message: `地址可访问 · 网关已响应 HTTP ${probe.statusCode}`,
+        message: translate("地址可访问 · 网关已响应 HTTP {value0}", { value0: (probe.statusCode) }),
       })
     } catch (cause) {
       finishFieldCheck(key, revision, {
@@ -493,14 +493,14 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
 
   function findVerificationIssue(current: GatewayDraft): GatewayDraftIssue | null {
     if (current.protocolIds.length === 0) {
-      return { step: 0, message: '至少选择一个协议入口' }
+      return { step: 0, message: translate("至少选择一个协议入口") }
     }
     const mimicaiBaseUrl = normalizeBaseUrl(current.mimicaiBaseUrl)
     if (!isHttpUrl(mimicaiBaseUrl) || hasProtocolPath(mimicaiBaseUrl)) {
-      return { step: 1, message: '请填写有效的 MimicAI 根地址' }
+      return { step: 1, message: translate("请填写有效的 MimicAI 根地址") }
     }
     if (current.defaultModel.trim() === '') {
-      return { step: 2, message: '默认测试模型不能为空' }
+      return { step: 2, message: translate("默认测试模型不能为空") }
     }
     const active = protocols.filter((protocol) => current.protocolIds.includes(protocol.id))
     const invalid = active.find((protocol) => {
@@ -510,7 +510,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (invalid !== undefined) {
       return {
         step: 2,
-        message: `请检查「${invalid.title}」的目标网关根地址`,
+        message: translate("请检查「{value0}」的目标网关根地址", { value0: (invalid.title) }),
       }
     }
     return null
@@ -520,10 +520,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     const verificationIssue = findVerificationIssue(current)
     if (verificationIssue !== null) return verificationIssue
     if (current.name.trim() === '') {
-      return { step: 2, message: '请先填写网关名称' }
+      return { step: 2, message: translate("请先填写网关名称") }
     }
     if (!current.acknowledged) {
-      return { step: 1, message: '请确认已经完成目标网关上游配置' }
+      return { step: 1, message: translate("请确认已经完成目标网关上游配置") }
     }
     return null
   }
@@ -549,7 +549,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     setVerification({
       status: 'testing',
       checks: baseChecks.map((check, index) => {
-        if (index === 0) return { ...check, status: 'passed', detail: '当前配置完整' }
+        if (index === 0) return { ...check, status: 'passed', detail: translate("当前配置完整") }
         if (index === 1) return { ...check, status: 'active' }
         return check
       }),
@@ -558,7 +558,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     const outcomes = await Promise.all(selectedProtocols.map(async (protocol): Promise<ConnectionOutcome> => {
       const input = buildGatewayTestInput(draft, editingGateway, protocol.id)
       if (input === null) {
-        return { protocol, error: '当前协议缺少可测试的目标网关地址' }
+        return { protocol, error: translate("当前协议缺少可测试的目标网关地址") }
       }
       try {
         return {
@@ -578,7 +578,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       ? {
           ...baseChecks[1]!,
           status: 'passed',
-          detail: `所有 ${outcomes.length} 个协议均确认 MimicAI 上游可访问`,
+          detail: translate("所有 {value0} 个协议均确认 MimicAI 上游可访问", { value0: (outcomes.length) }),
         }
       : {
           ...baseChecks[1]!,
@@ -636,8 +636,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
         ...baseChecks[2]!,
         status: 'passed',
         detail: serverErrors.length === 0
-          ? '所有目标网关协议入口均已响应'
-          : `目标网关均已响应；${serverErrors.length} 个协议返回 5xx，请继续检查上游配置`,
+          ? translate("所有目标网关协议入口均已响应")
+          : translate("目标网关均已响应；{value0} 个协议返回 5xx，请继续检查上游配置", { value0: (serverErrors.length) }),
       }
     }
 
@@ -650,7 +650,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       ? {
           ...baseChecks[3]!,
           status: 'passed',
-          detail: 'MimicAI → 目标网关 → MimicAI 完整闭环通过',
+          detail: translate("MimicAI → 目标网关 → MimicAI 完整闭环通过"),
         }
       : {
           ...baseChecks[3]!,
@@ -663,7 +663,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       {
         ...baseChecks[0]!,
         status: 'passed',
-        detail: `已选择 ${selectedProtocols.length} 个协议，地址与模型配置完整`,
+        detail: translate("已选择 {value0} 个协议，地址与模型配置完整", { value0: (selectedProtocols.length) }),
       },
       mimicaiCheck,
       gatewayCheck,
@@ -705,7 +705,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
     if (target === step) return
     if (draft !== null && target > step) {
       if (step === 0 && draft.protocolIds.length === 0) {
-        toaster.error('至少选择一个协议入口')
+        toaster.error(translate("至少选择一个协议入口"))
         return
       }
       if (target > 1 && step <= 1 && !draft.acknowledged) {
@@ -714,7 +714,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           return
         }
         setStep(1)
-        toaster.error('请先确认已在目标网关保存上游配置')
+        toaster.error(translate("请先确认已在目标网关保存上游配置"))
         return
       }
     }
@@ -728,10 +728,9 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       return (
         <div className="px-5 py-4">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-ui-sm font-medium text-foreground">接入协议</h3>
+            <h3 className="text-ui-sm font-medium text-foreground">{translate("接入协议")}</h3>
             <span className="text-ui-xs text-muted-foreground">
-              已选 {draft.protocolIds.length} 个
-            </span>
+              {' '}{translate("已选")}{' '}{draft.protocolIds.length} {' '}{translate("个")}{' '}</span>
           </div>
           <div className="grid gap-2 md:grid-cols-2">
                 {protocols.map((protocol) => {
@@ -758,7 +757,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                             }
                           }
                           if (current.protocolIds.length === 1) {
-                            toaster.error('至少保留一个协议入口')
+                            toaster.error(translate("至少保留一个协议入口"))
                             return current
                           }
                           return {
@@ -812,14 +811,13 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
         <div className="space-y-4 px-4 py-4 sm:px-5">
             <div className="rounded-(--radius-ui-md) border border-border bg-background px-4 py-3.5">
               <Label htmlFor="gateway-mimicai-base-url">
-                目标网关访问 MimicAI 的根地址
-              </Label>
+                {' '}{translate("目标网关访问 MimicAI 的根地址")}{' '}</Label>
               <InputGroup>
                 <InputGroupInput
                   id="gateway-mimicai-base-url"
                   className="font-mono text-ui-xs"
                   value={draft.mimicaiBaseUrl}
-                  placeholder="例如：https://mimicai.example.com"
+                  placeholder={translate("例如：https://mimicai.example.com")}
                   onChange={(event) => {
                     const value = event.target.value
                     mutateDraft((current) => ({ ...current, mimicaiBaseUrl: value }), [
@@ -830,7 +828,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 <InputGroupAddon align="inline-end">
                   <FieldVerifyButton
                     check={mimicaiCheck}
-                    label="验证"
+                    label={translate("验证")}
                     onClick={() => { void validateMimicaiBaseUrl() }}
                   />
                 </InputGroupAddon>
@@ -842,10 +840,9 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
 
             <section>
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-ui-sm font-medium text-foreground">目标网关上游地址</h3>
+                <h3 className="text-ui-sm font-medium text-foreground">{translate("目标网关上游地址")}</h3>
                 <span className="text-ui-xs text-muted-foreground">
-                  {selectedProtocols.length} 个协议
-                </span>
+                  {selectedProtocols.length} {' '}{translate("个协议")}{' '}</span>
               </div>
               <div className="grid gap-2.5">
                 {selectedProtocols.map((protocol) => {
@@ -880,7 +877,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                       </div>
                       <CopyButton
                         value={endpoint}
-                        label="复制"
+                        label={translate("复制")}
                         size="sm"
                         variant="outline"
                         className="justify-self-start md:justify-self-end"
@@ -894,12 +891,11 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
             <div className="flex items-start gap-2 rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/40 px-3 py-2.5 text-ui-xs leading-5 text-muted-foreground">
               <ListFilterIcon className="mt-0.5 size-3.5 shrink-0" />
               <span>
-                目标网关需透传{' '}
+                {' '}{translate("目标网关需透传")}{' '}
                 <code className="rounded bg-background px-1 font-mono">mimicai_task_id</code>
-                {' '}和{' '}
+                {' '}{translate("和")}{' '}
                 <code className="rounded bg-background px-1 font-mono">mimicai_plan_id</code>
-                {' '}请求头。
-              </span>
+                {' '}{translate("请求头。")}{' '}</span>
             </div>
 
             <label className="flex cursor-pointer items-start gap-3 rounded-(--radius-ui-md) border border-border bg-background px-4 py-3">
@@ -911,11 +907,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     acknowledged: checked === true,
                   }))
                 }}
-                aria-label="确认已完成目标网关上游配置"
+                aria-label={translate("确认已完成目标网关上游配置")}
               />
               <span className="text-ui-sm font-medium text-foreground">
-                已在目标网关保存以上上游配置
-              </span>
+                {' '}{translate("已在目标网关保存以上上游配置")}{' '}</span>
             </label>
           </div>
       )
@@ -926,13 +921,13 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
         <div className="space-y-4 px-4 py-4 sm:px-5">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="grid gap-1.5">
-              <Label htmlFor="gateway-name">网关名称</Label>
+              <Label htmlFor="gateway-name">{translate("网关名称")}</Label>
               <Input
                 id="gateway-name"
                 autoComplete="off"
                 maxLength={120}
                 value={draft.name}
-                placeholder="例如：OSW 本地代理"
+                placeholder={translate("例如：OSW 本地代理")}
                 onChange={(event) => {
                   const value = event.target.value
                   mutateDraft((current) => ({ ...current, name: value }))
@@ -941,7 +936,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="gateway-api-key">MimicAI 访问目标网关时的 API Key</Label>
+              <Label htmlFor="gateway-api-key">{translate("MimicAI 访问目标网关时的 API Key")}</Label>
               <Input
                 id="gateway-api-key"
                 type="password"
@@ -949,7 +944,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 maxLength={500}
                 disabled={draft.clearApiKey}
                 value={draft.apiKey}
-                placeholder={editingGateway?.apiKeySet ? '留空保持原值' : '可选，只写不读'}
+                placeholder={editingGateway?.apiKeySet ? translate("留空保持原值") : translate("可选，只写不读")}
                 onChange={(event) => {
                   const value = event.target.value
                   mutateDraft((current) => ({ ...current, apiKey: value }))
@@ -962,8 +957,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 <div className="flex min-w-0 items-start gap-2.5">
                   <KeyRoundIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 text-ui-sm font-medium text-foreground">
-                    清除已保存的 API Key
-                  </div>
+                    {' '}{translate("清除已保存的 API Key")}{' '}</div>
                 </div>
                 <Switch
                   checked={draft.clearApiKey}
@@ -974,7 +968,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                       ...(checked === true ? { apiKey: '' } : {}),
                     }))
                   }}
-                  aria-label="清除已保存的 API Key"
+                  aria-label={translate("清除已保存的 API Key")}
                 />
               </div>
             ) : null}
@@ -982,10 +976,9 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
 
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-ui-sm font-medium text-foreground">目标网关入口</h3>
+              <h3 className="text-ui-sm font-medium text-foreground">{translate("目标网关入口")}</h3>
               <span className="text-ui-xs text-muted-foreground">
-                {selectedProtocols.length} 个协议
-              </span>
+                {selectedProtocols.length} {' '}{translate("个协议")}{' '}</span>
             </div>
             <div className="grid gap-2.5">
               {selectedProtocols.map((protocol) => {
@@ -1018,14 +1011,13 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     </div>
                     <div className="grid gap-1.5">
                       <Label htmlFor={`gateway-url-${protocol.id}`}>
-                        MimicAI 访问目标网关的根地址
-                      </Label>
+                        {' '}{translate("MimicAI 访问目标网关的根地址")}{' '}</Label>
                       <InputGroup>
                         <InputGroupInput
                           id={`gateway-url-${protocol.id}`}
                           className="font-mono text-ui-xs"
                           value={value}
-                          placeholder="例如：http://gateway:8080"
+                          placeholder={translate("例如：http://gateway:8080")}
                           onChange={(event) => {
                             const nextValue = event.target.value
                             mutateDraft((current) => ({
@@ -1040,14 +1032,13 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                         <InputGroupAddon align="inline-end">
                           <FieldVerifyButton
                             check={check}
-                            label="验证"
+                            label={translate("验证")}
                             onClick={() => { void validateGatewayUrl(protocol.id) }}
                           />
                         </InputGroupAddon>
                       </InputGroup>
                       <p className="text-ui-xs leading-5 text-muted-foreground">
-                        完整请求入口：
-                        <code className="ml-1 break-all font-mono text-ui-xs text-foreground">
+                        {' '}{translate("完整请求入口：")}{' '}<code className="ml-1 break-all font-mono text-ui-xs text-foreground">
                           {preview}
                         </code>
                       </p>
@@ -1067,10 +1058,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           >
             <span className="flex items-start gap-2.5">
               <SlidersHorizontalIcon className="mt-0.5 size-4 text-muted-foreground" />
-              <strong className="text-ui-sm font-medium text-foreground">高级设置</strong>
+              <strong className="text-ui-sm font-medium text-foreground">{translate("高级设置")}</strong>
             </span>
             <span className="flex items-center gap-1 text-ui-xs text-muted-foreground">
-              {advancedOpen ? '收起' : ''}
+              {advancedOpen ? translate("收起") : ''}
               {advancedOpen
                 ? <ChevronUpIcon className="size-4" />
                 : <ChevronDownIcon className="size-4" />}
@@ -1080,7 +1071,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           {advancedOpen ? (
             <div className="grid gap-3 pt-1">
               <div className="grid content-start gap-1.5">
-                <Label htmlFor="gateway-default-model">默认测试模型</Label>
+                <Label htmlFor="gateway-default-model">{translate("默认测试模型")}</Label>
                 <InputGroup>
                   <InputGroupInput
                     id="gateway-default-model"
@@ -1096,7 +1087,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                   <InputGroupAddon align="inline-end">
                     <FieldVerifyButton
                       check={modelCheck}
-                      label="检查"
+                      label={translate("检查")}
                       onClick={validateDefaultModel}
                     />
                   </InputGroupAddon>
@@ -1104,7 +1095,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                 <FieldFeedback check={modelCheck} />
               </div>
               <div className="grid content-start gap-1.5">
-                <Label htmlFor="gateway-description">网关说明</Label>
+                <Label htmlFor="gateway-description">{translate("网关说明")}</Label>
                 <InputGroup>
                   <InputGroupTextarea
                     id="gateway-description"
@@ -1112,7 +1103,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
                     className="min-h-20 resize-none"
                     maxLength={500}
                     value={draft.description}
-                    placeholder="可选，说明网关所在环境或用途"
+                    placeholder={translate("可选，说明网关所在环境或用途")}
                     onChange={(event) => {
                       const value = event.target.value
                       mutateDraft((current) => ({ ...current, description: value }))
@@ -1139,8 +1130,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           className="sm:mr-auto"
           onClick={() => props.onOpenChange(false)}
         >
-          取消
-        </Button>
+          {' '}{translate("取消")}{' '}</Button>
       ) : (
         <Button
           type="button"
@@ -1150,13 +1140,12 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           onClick={() => setStep((step - 1) as 0 | 1)}
         >
           <ArrowLeftIcon />
-          上一步
-        </Button>
+          {' '}{translate("上一步")}{' '}</Button>
       )}
 
       {step < 2 ? (
         <Button type="button" size="sm" onClick={() => selectStep((step + 1) as 1 | 2)}>
-          {step === 0 ? '下一步：配置目标网关' : '下一步：登记目标网关'}
+          {step === 0 ? translate("下一步：配置目标网关") : translate("下一步：登记目标网关")}
           <ArrowRightIcon />
         </Button>
       ) : (
@@ -1169,11 +1158,10 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           {props.saving ? (
             <>
               <LoaderCircleIcon className="animate-spin" />
-              正在保存…
-            </>
+              {' '}{translate("正在保存…")}{' '}</>
           ) : (
             <>
-              {isVerified ? (isEditing ? '保存修改' : '完成接入') : '验证并完成'}
+              {isVerified ? (isEditing ? translate("保存修改") : translate("完成接入")) : translate("验证并完成")}
               {isVerified ? <CheckIcon /> : <ArrowRightIcon />}
             </>
           )}
@@ -1190,8 +1178,8 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
           if (!next) setVerificationOpen(false)
           props.onOpenChange(next)
         }}
-        title={isEditing ? '编辑网关接入' : '接入目标网关'}
-        description="配置两端的访问地址并验证闭环。"
+        title={isEditing ? translate("编辑网关接入") : translate("接入目标网关")}
+        description={translate("配置两端的访问地址并验证闭环。")}
         size="2xl"
         className="max-h-[min(92dvh,56rem)]"
         bodyClassName="p-0"
@@ -1206,7 +1194,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
       >
         <div className="contents">
           <Step
-            aria-label="网关接入步骤"
+            aria-label={translate("网关接入步骤")}
             className={STEP_CLASS_NAME}
             steps={STEPS}
             current={step}
@@ -1218,7 +1206,7 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
               <div className="px-5 pt-4">
                 <Alert variant="destructive">
                   <CircleAlertIcon />
-                  <AlertTitle>暂时无法继续</AlertTitle>
+                  <AlertTitle>{translate("暂时无法继续")}</AlertTitle>
                   <AlertDescription>{saveError}</AlertDescription>
                 </Alert>
               </div>

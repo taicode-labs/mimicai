@@ -1,3 +1,4 @@
+import { translate, translateText } from '@root/locale'
 export interface EvidenceValidityReason {
   readonly code: string
   readonly severity: 'warning' | 'error'
@@ -196,20 +197,27 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
 
 export function validityReasonGuide(reason: EvidenceValidityReason): ValidityReasonGuide {
   const known = REASON_GUIDES[reason.code]
-  if (known !== undefined) return known
+  if (known !== undefined) {
+    return {
+      title: translateText(known.title),
+      meaning: translateText(known.meaning),
+      impact: translateText(known.impact),
+      action: translateText(known.action),
+    }
+  }
   if (reason.severity === 'error') {
     return {
-      title: '测量发现未归类的问题',
-      meaning: `系统记录到“${reason.message}”，但当前页面还没有这条原因的专门说明。`,
-      impact: '该问题被判定为影响损耗结论，相关结果不可用。',
-      action: '先查看报告中的原因代码与请求附加详情，再按具体错误排查后重测。',
+      title: translate("测量发现未归类的问题"),
+      meaning: translate("系统记录到“{value0}”，但当前页面还没有这条原因的专门说明。", { value0: (reason.message) }),
+      impact: translate("该问题被判定为影响损耗结论，相关结果不可用。"),
+      action: translate("先查看报告中的原因代码与请求附加详情，再按具体错误排查后重测。"),
     }
   }
   return {
-    title: '测量发现轻微问题',
-    meaning: `系统记录到“${reason.message}”，但当前页面还没有这条原因的专门说明。`,
-    impact: '当前结果仍可参考，但损耗精度可能下降。',
-    action: '查看请求证据中的原因代码与附加详情，处理异常后重测确认。',
+    title: translate("测量发现轻微问题"),
+    meaning: translate("系统记录到“{value0}”，但当前页面还没有这条原因的专门说明。", { value0: (reason.message) }),
+    impact: translate("当前结果仍可参考，但损耗精度可能下降。"),
+    action: translate("查看请求证据中的原因代码与附加详情，处理异常后重测确认。"),
   }
 }
 

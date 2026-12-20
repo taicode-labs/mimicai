@@ -18,6 +18,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import type { DatasetProtocol, UploadDatasetInput } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface DatasetUploadValues {
   readonly name: string
@@ -71,7 +72,7 @@ function parseDatasetFile(payload: unknown): Pick<ParsedDatasetFile, 'name' | 'd
       entries: payload.entries,
     }
   }
-  throw new Error('数据集文件必须是包含 entries 的对象，或直接提供 entry 数组')
+  throw new Error(translate("数据集文件必须是包含 entries 的对象，或直接提供 entry 数组"))
 }
 
 function inferProtocol(entries: readonly unknown[], protocols: readonly DatasetProtocol[]): DatasetProtocol | undefined {
@@ -130,12 +131,12 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
     try {
       const text = await file.text()
       const parsed = parseDatasetFile(JSON.parse(text) as unknown)
-      if (parsed.entries.length === 0) throw new Error('数据集至少需要包含 1 条记录')
+      if (parsed.entries.length === 0) throw new Error(translate("数据集至少需要包含 1 条记录"))
       if (
         parsed.protocol !== undefined
         && !protocols.some((protocol) => protocol.id === parsed.protocol)
       ) {
-        throw new Error(`协议「${parsed.protocol}」未在代码注册表中登记`)
+        throw new Error(translate("协议「{value0}」未在代码注册表中登记", { value0: (parsed.protocol) }))
       }
       const next: ParsedDatasetFile = {
         file,
@@ -152,7 +153,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       if (next.version !== undefined) form.setValue('version', next.version, { shouldDirty: true, shouldValidate: true })
     } catch (cause) {
       setParsedFile(null)
-      setSubmitError(`文件解析失败：${getErrorMessage(cause)}`)
+      setSubmitError(translate("文件解析失败：{value0}", { value0: (getErrorMessage(cause)) }))
     } finally {
       setParsing(false)
     }
@@ -161,15 +162,15 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
   const handleSubmit = form.handleSubmit(async (values) => {
     setSubmitError(null)
     if (parsedFile === null) {
-      setSubmitError('请选择并解析一个数据集 JSON 文件')
+      setSubmitError(translate("请选择并解析一个数据集 JSON 文件"))
       return
     }
     if (values.name.trim() === '') {
-      form.setError('name', { message: '数据集名称不能为空' })
+      form.setError('name', { message: translate("数据集名称不能为空") })
       return
     }
     if (!protocols.some((protocol) => protocol.id === values.protocol)) {
-      form.setError('protocol', { message: '请选择代码已注册的协议' })
+      form.setError('protocol', { message: translate("请选择代码已注册的协议") })
       return
     }
 
@@ -187,20 +188,19 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
     <FormDialog
       open={open}
       onOpenChange={(next) => { if (!next) onOpenChange(false) }}
-      title="上传测试数据"
-      description="导入后会生成不可变数据集版本，可供测试任务引用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。"
+      title={translate("上传测试数据")}
+      description={translate("导入后会生成不可变数据集版本，可供测试任务引用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。")}
       size="xl"
       bodyClassName="grid gap-4"
       loading={saving || parsing}
       submitDisabled={parsedFile === null}
-      submitText="上传并安装"
+      submitText={translate("上传并安装")}
       onSubmit={handleSubmit}
     >
       <Alert variant="muted">
         <FileJsonIcon />
         <AlertDescription>
-          支持完整的 <code className="font-mono">{' { entries: [...] } '}</code> 数据集文件，或直接上传 entry 数组。
-        </AlertDescription>
+          {' '}{translate("支持完整的")}{' '}<code className="font-mono">{' { entries: [...] } '}</code> {' '}{translate("数据集文件，或直接上传 entry 数组。")}{' '}</AlertDescription>
       </Alert>
 
       {submitError === null ? null : (
@@ -210,7 +210,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       )}
 
       <Field>
-        <Label htmlFor="dataset-file">JSON 文件</Label>
+        <Label htmlFor="dataset-file">{translate("JSON 文件")}</Label>
         <Input
           id="dataset-file"
           type="file"
@@ -220,26 +220,29 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
         />
         {parsedFile === null ? null : (
           <p className="text-ui-xs text-muted-foreground">
-            已解析 {parsedFile.file.name}，共 {parsedFile.entries.length} 条记录
-            {parsedFile.protocol === undefined ? '' : `，协议 ${parsedFile.protocol}`}
-            {parsedFile.version === undefined ? '' : `，版本 v${parsedFile.version}`}。
+            {translate("已解析 {value0}，共 {value1} 条记录{value2}{value3}。", {
+              value0: parsedFile.file.name,
+              value1: parsedFile.entries.length,
+              value2: parsedFile.protocol === undefined ? '' : translate("，协议 {value0}", { value0: parsedFile.protocol }),
+              value3: parsedFile.version === undefined ? '' : translate("，版本 v{value0}", { value0: parsedFile.version }),
+            })}
           </p>
         )}
       </Field>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={errors.protocol !== undefined}>
-          <Label htmlFor="dataset-protocol">协议</Label>
+          <Label htmlFor="dataset-protocol">{translate("协议")}</Label>
           <NativeSelect
             id="dataset-protocol"
             disabled={protocols.length === 0}
             aria-invalid={errors.protocol !== undefined}
             {...form.register('protocol', {
-              validate: (value) => value.trim() !== '' || '请选择协议',
+              validate: (value) => value.trim() !== '' || translate("请选择协议"),
             })}
           >
             <NativeSelectOption value="">
-              {protocols.length === 0 ? '暂无已注册协议' : '请选择协议'}
+              {protocols.length === 0 ? translate("暂无已注册协议") : translate("请选择协议")}
             </NativeSelectOption>
             {protocols.map((item) => (
               <NativeSelectOption key={item.id} value={item.id}>
@@ -251,14 +254,14 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
         </Field>
 
         <Field data-invalid={errors.version !== undefined}>
-          <Label htmlFor="dataset-version">版本</Label>
+          <Label htmlFor="dataset-version">{translate("版本")}</Label>
           <Input
             id="dataset-version"
             autoComplete="off"
             placeholder="1.0.0"
             aria-invalid={errors.version !== undefined}
             {...form.register('version', {
-              validate: (value) => SEMVER.test(value.trim()) || '版本号需符合 SemVer，例如 1.0.0',
+              validate: (value) => SEMVER.test(value.trim()) || translate("版本号需符合 SemVer，例如 1.0.0"),
             })}
           />
           <FieldError errors={[errors.version]} />
@@ -267,41 +270,41 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field data-invalid={errors.name !== undefined}>
-          <Label htmlFor="dataset-name">名称</Label>
+          <Label htmlFor="dataset-name">{translate("名称")}</Label>
           <Input
             id="dataset-name"
             autoComplete="off"
-            placeholder="例如：my-openai-samples"
+            placeholder={translate("例如：my-openai-samples")}
             aria-invalid={errors.name !== undefined}
             {...form.register('name', {
-              validate: (value) => value.trim() !== '' || '数据集名称不能为空',
+              validate: (value) => value.trim() !== '' || translate("数据集名称不能为空"),
             })}
           />
           <FieldError errors={[errors.name]} />
         </Field>
 
         <Field>
-          <Label>同名覆盖</Label>
+          <Label>{translate("同名覆盖")}</Label>
           <div className="flex h-9 items-center gap-3 rounded-(--radius-ui-md) border border-border px-3">
             <Switch
               checked={replace}
               onCheckedChange={(checked) => form.setValue('replace', checked, { shouldDirty: true })}
-              aria-label="同名覆盖"
+              aria-label={translate("同名覆盖")}
             />
             <span className="min-w-0 truncate text-ui-sm text-muted-foreground">
-              {replace ? '覆盖已有数据集' : '重名时报错'}
+              {replace ? translate("覆盖已有数据集") : translate("重名时报错")}
             </span>
           </div>
         </Field>
       </div>
 
       <Field data-invalid={errors.description !== undefined}>
-        <Label htmlFor="dataset-description">描述</Label>
+        <Label htmlFor="dataset-description">{translate("描述")}</Label>
         <Textarea
           id="dataset-description"
           rows={3}
           className="min-h-20 resize-none"
-          placeholder="可选"
+          placeholder={translate("可选")}
           {...form.register('description')}
         />
         <FieldError errors={[errors.description]} />

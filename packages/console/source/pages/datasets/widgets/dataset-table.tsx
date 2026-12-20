@@ -15,6 +15,7 @@ import { formatBytes } from '@taicode/common-base/format'
 import { formatOptionalDate, MISSING_VALUE } from '@root/format'
 
 import type { DatasetProtocol, DatasetView } from '@root/services/mimicai'
+import { joinList, translate } from '@root/locale'
 
 interface DatasetTableProps {
   readonly datasets: readonly DatasetView[]
@@ -39,9 +40,9 @@ interface DatasetMobileItemProps {
 type LoadRange = NonNullable<DatasetView['loadShape']>['requestBytes']
 
 function sourceLabel(source: DatasetView['source']): string {
-  if (source === 'official') return '官方'
-  if (source === 'upload') return '上传'
-  return '内置'
+  if (source === 'official') return translate("官方")
+  if (source === 'upload') return translate("上传")
+  return translate("内置")
 }
 
 function datasetEntryCount(dataset: DatasetView): number | null {
@@ -56,14 +57,14 @@ function datasetVersionLabel(dataset: DatasetView): string {
   if (dataset.installedVersion !== null && dataset.installedVersion !== dataset.version) {
     return `v${dataset.installedVersion} → v${dataset.version}`
   }
-  return `v${dataset.version} · 内容更新`
+  return translate("v{value0} · 内容更新", { value0: (dataset.version) })
 }
 
 function datasetActionLabel(dataset: DatasetView, busy: boolean): string {
-  if (busy) return '处理中'
-  if (dataset.updateAvailable) return '更新'
-  if (dataset.installed) return '重新安装'
-  return '安装'
+  if (busy) return translate("处理中")
+  if (dataset.updateAvailable) return translate("更新")
+  if (dataset.installed) return translate("重新安装")
+  return translate("安装")
 }
 
 function rangeLabel(range: LoadRange, format: (value: number) => string): string {
@@ -82,52 +83,52 @@ function bytesRangeLabel(range: LoadRange): string {
 
 function loadShapeSummary(dataset: DatasetView, protocol: DatasetProtocol | undefined): string {
   const shape = dataset.loadShape
-  if (shape === null) return '暂无结构化负载特征'
-  const unit = protocol?.measurement.usageLabel ?? '计量'
-  return `输入 ${numberRangeLabel(shape.inputUnits)} ${unit} · 输出 ${numberRangeLabel(shape.outputUnits)} ${unit}`
+  if (shape === null) return translate("暂无结构化负载特征")
+  const unit = protocol?.measurement.usageLabel ?? translate("计量")
+  return translate("输入 {value0} {value1} · 输出 {value2} {value3}", { value0: (numberRangeLabel(shape.inputUnits)), value1: (unit), value2: (numberRangeLabel(shape.outputUnits)), value3: (unit) })
 }
 
 function responseModeSummary(dataset: DatasetView): string {
   const shape = dataset.loadShape
-  if (shape === null) return '响应模式未知'
+  if (shape === null) return translate("响应模式未知")
   const modes = [
-    shape.responseModes.streaming > 0 ? `流式 ${shape.responseModes.streaming}` : null,
-    shape.responseModes.nonStreaming > 0 ? `非流式 ${shape.responseModes.nonStreaming}` : null,
+    shape.responseModes.streaming > 0 ? translate("流式 {value0}", { value0: (shape.responseModes.streaming) }) : null,
+    shape.responseModes.nonStreaming > 0 ? translate("非流式 {value0}", { value0: (shape.responseModes.nonStreaming) }) : null,
   ].filter((mode): mode is string => mode !== null)
-  return modes.length === 0 ? '响应模式未知' : modes.join(' · ')
+  return modes.length === 0 ? translate("响应模式未知") : modes.join(' · ')
 }
 
 function datasetReferenceFields(dataset: DatasetView, protocol: DatasetProtocol | undefined) {
   const shape = dataset.loadShape
-  const unit = protocol?.measurement.usageLabel ?? '计量'
+  const unit = protocol?.measurement.usageLabel ?? translate("计量")
   return [
-    { label: '协议', value: dataset.protocolTitle || protocol?.title || dataset.protocol },
-    { label: '来源', value: sourceLabel(dataset.source) },
-    { label: '版本', value: datasetVersionLabel(dataset) },
-    { label: '模型', value: dataset.models.length === 0 ? MISSING_VALUE : dataset.models.join('、') },
-    { label: '标签', value: dataset.tags.length === 0 ? MISSING_VALUE : dataset.tags.join('、') },
-    { label: '文件', value: dataset.file === '' ? '本地上传' : dataset.file, mono: true },
+    { label: translate("协议"), value: dataset.protocolTitle || protocol?.title || dataset.protocol },
+    { label: translate("来源"), value: sourceLabel(dataset.source) },
+    { label: translate("版本"), value: datasetVersionLabel(dataset) },
+    { label: translate("模型"), value: dataset.models.length === 0 ? MISSING_VALUE : joinList(dataset.models) },
+    { label: translate("标签"), value: dataset.tags.length === 0 ? MISSING_VALUE : joinList(dataset.tags) },
+    { label: translate("文件"), value: dataset.file === '' ? translate("本地上传") : dataset.file, mono: true },
     { label: 'SHA-256', value: dataset.installedSha256 ?? dataset.sha256, mono: true },
     ...(shape === null
       ? []
       : [
           {
-            label: '输入计量范围',
+            label: translate("输入计量范围"),
             value: `${numberRangeLabel(shape.inputUnits)} ${unit}`,
             mono: true,
           },
           {
-            label: '输出计量范围',
+            label: translate("输出计量范围"),
             value: `${numberRangeLabel(shape.outputUnits)} ${unit}`,
             mono: true,
           },
           {
-            label: '流式事件范围',
+            label: translate("流式事件范围"),
             value: numberRangeLabel(shape.streamEvents),
             mono: true,
           },
         ]),
-    { label: '安装时间', value: formatOptionalDate(dataset.installedCreatedTime) },
+    { label: translate("安装时间"), value: formatOptionalDate(dataset.installedCreatedTime) },
   ]
 }
 
@@ -144,7 +145,7 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
           <DatasetReference
             name={dataset.name}
             label={dataset.title}
-            description={dataset.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
+            description={dataset.description ?? translate("用于 MimicAI 回放测试的请求与响应样本。")}
             fields={datasetReferenceFields(dataset, protocol)}
           />
           {dataset.description === null || dataset.description.trim() === '' ? null : (
@@ -155,9 +156,9 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
         </div>
         {dataset.installed
           ? dataset.updateAvailable
-            ? <StatusText tone="warning" className="shrink-0 text-ui-xs">可更新</StatusText>
-            : <StatusText tone="success" className="shrink-0 text-ui-xs">已安装</StatusText>
-          : <StatusText tone="neutral" className="shrink-0 text-ui-xs">未安装</StatusText>}
+            ? <StatusText tone="warning" className="shrink-0 text-ui-xs">{translate("可更新")}</StatusText>
+            : <StatusText tone="success" className="shrink-0 text-ui-xs">{translate("已安装")}</StatusText>
+          : <StatusText tone="neutral" className="shrink-0 text-ui-xs">{translate("未安装")}</StatusText>}
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
@@ -175,32 +176,32 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
         items={[
           {
             key: 'payload-size',
-            label: '请求 / 响应',
+            label: translate("请求 / 响应"),
             value: shape === null
               ? MISSING_VALUE
               : `${bytesRangeLabel(shape.requestBytes)} → ${bytesRangeLabel(shape.responseBytes)}`,
-            detail: '结构化大小范围',
+            detail: translate("结构化大小范围"),
             mono: true,
           },
           {
             key: 'units',
-            label: '输入 / 输出',
+            label: translate("输入 / 输出"),
             value: shape === null
               ? MISSING_VALUE
               : `${numberRangeLabel(shape.inputUnits)} / ${numberRangeLabel(shape.outputUnits)}`,
-            detail: protocol?.measurement.usageLabel ?? '协议计量',
+            detail: protocol?.measurement.usageLabel ?? translate("协议计量"),
             mono: true,
           },
           {
             key: 'entries',
-            label: '条目',
-            value: entryCount === null ? MISSING_VALUE : `${entryCount} 条`,
+            label: translate("条目"),
+            value: entryCount === null ? MISSING_VALUE : translate("{value0} 条", { value0: (entryCount) }),
             detail: responseModeSummary(dataset),
             mono: true,
           },
           {
             key: 'source-version',
-            label: '来源与版本',
+            label: translate("来源与版本"),
             value: sourceLabel(dataset.source),
             detail: datasetVersionLabel(dataset),
           },
@@ -210,13 +211,13 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
           {dataset.installed
-            ? `安装于 ${formatOptionalDate(dataset.installedCreatedTime)}`
+            ? translate("安装于 {value0}", { value0: (formatOptionalDate(dataset.installedCreatedTime)) })
             : dataset.file === ''
-              ? '本地上传'
+              ? translate("本地上传")
               : dataset.file}
         </span>
         <TableRowActions
-          menuLabel={`更多测试数据操作：${dataset.title}`}
+          menuLabel={translate("更多测试数据操作：{value0}", { value0: (dataset.title) })}
           primary={{
             icon: dataset.installed ? <RefreshCwIcon /> : <DownloadIcon />,
             label: datasetActionLabel(dataset, busy),
@@ -227,7 +228,7 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
             {
               key: 'delete',
               icon: <Trash2Icon />,
-              label: '删除',
+              label: translate("删除"),
               tone: 'danger',
               disabled: busy,
               onClick: () => props.onDelete(dataset),
@@ -267,7 +268,7 @@ export function DatasetTable(props: DatasetTableProps) {
     return [{
       key: 'delete',
       icon: <Trash2Icon />,
-      label: '删除',
+      label: translate("删除"),
       tone: 'danger' as const,
       disabled: busyDatasetId === row.id,
       onClick: () => onDelete(row),
@@ -277,7 +278,7 @@ export function DatasetTable(props: DatasetTableProps) {
   const columns: readonly DataTableColumn<DatasetView>[] = [
     {
       key: 'dataset',
-      header: '数据集',
+      header: translate("数据集"),
       minWidth: 230,
       sortValue: (row) => row.title,
       cell: (row) => {
@@ -287,14 +288,14 @@ export function DatasetTable(props: DatasetTableProps) {
             <DatasetReference
               name={row.name}
               label={row.title}
-              description={row.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
+              description={row.description ?? translate("用于 MimicAI 回放测试的请求与响应样本。")}
               fields={datasetReferenceFields(row, protocol)}
             />
             <span
               className="block max-w-full truncate text-ui-2xs text-muted-foreground"
               title={row.description ?? undefined}
             >
-              {row.description ?? '用于 MimicAI 回放测试的请求与响应样本。'}
+              {row.description ?? translate("用于 MimicAI 回放测试的请求与响应样本。")}
             </span>
           </div>
         )
@@ -302,7 +303,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'protocol',
-      header: '协议',
+      header: translate("协议"),
       minWidth: 168,
       sortValue: (row) => protocolById.get(row.protocol)?.title ?? row.protocol,
       cell: (row) => {
@@ -314,13 +315,13 @@ export function DatasetTable(props: DatasetTableProps) {
             iconKey={protocol?.iconKey}
             fields={[
               {
-                label: '入口',
+                label: translate("入口"),
                 value: protocol?.requestPaths.length
                   ? protocol.requestPaths.join(', ')
                   : MISSING_VALUE,
                 mono: true,
               },
-              ...(protocol?.description ? [{ label: '说明', value: protocol.description }] : []),
+              ...(protocol?.description ? [{ label: translate("说明"), value: protocol.description }] : []),
             ]}
           />
         )
@@ -328,7 +329,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'loadShape',
-      header: '负载特征',
+      header: translate("负载特征"),
       minWidth: 190,
       cell: (row) => {
         const shape = row.loadShape
@@ -364,7 +365,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'entries',
-      header: '条目',
+      header: translate("条目"),
       align: 'right',
       minWidth: 72,
       defaultHidden: true,
@@ -377,18 +378,18 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'status',
-      header: '安装状态',
+      header: translate("安装状态"),
       minWidth: 88,
       sortValue: (row) => row.installed ? (row.updateAvailable ? '2' : '1') : '0',
       cell: (row) => row.installed
         ? row.updateAvailable
-          ? <StatusText tone="warning">可更新</StatusText>
-          : <StatusText tone="success">已安装</StatusText>
-        : <StatusText tone="neutral">未安装</StatusText>,
+          ? <StatusText tone="warning">{translate("可更新")}</StatusText>
+          : <StatusText tone="success">{translate("已安装")}</StatusText>
+        : <StatusText tone="neutral">{translate("未安装")}</StatusText>,
     },
     {
       key: 'source',
-      header: '来源与版本',
+      header: translate("来源与版本"),
       minWidth: 96,
       sortValue: (row) => `${row.source}:${datasetVersionLabel(row)}`,
       cell: (row) => (
@@ -405,7 +406,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'installed',
-      header: '安装时间',
+      header: translate("安装时间"),
       minWidth: 132,
       defaultHidden: true,
       sortValue: (row) => row.installedCreatedTime ?? '',
@@ -417,7 +418,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'description',
-      header: '描述',
+      header: translate("描述"),
       minWidth: 220,
       defaultHidden: true,
       cell: (row) => (
@@ -431,7 +432,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'models',
-      header: '模型',
+      header: translate("模型"),
       minWidth: 180,
       defaultHidden: true,
       sortValue: (row) => row.models.join(', '),
@@ -446,7 +447,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'tags',
-      header: '标签',
+      header: translate("标签"),
       minWidth: 170,
       defaultHidden: true,
       sortValue: (row) => row.tags.join(', '),
@@ -455,21 +456,21 @@ export function DatasetTable(props: DatasetTableProps) {
         : (
             <span
               className="block max-w-[200px] truncate text-ui-xs"
-              title={row.tags.join('、')}
+              title={joinList(row.tags)}
             >
-              {row.tags.join('、')}
+              {joinList(row.tags)}
             </span>
           ),
     },
     {
       key: 'file',
-      header: '文件',
+      header: translate("文件"),
       minWidth: 220,
       defaultHidden: true,
       sortValue: (row) => row.file,
       cell: (row) => (
         <span className="block max-w-[280px] truncate font-mono text-ui-xs" title={row.file}>
-          {row.file === '' ? '本地上传' : row.file}
+          {row.file === '' ? translate("本地上传") : row.file}
         </span>
       ),
     },
@@ -483,7 +484,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'id',
-      header: '数据集标识',
+      header: translate("数据集标识"),
       minWidth: 150,
       defaultHidden: true,
       sortValue: (row) => row.id,
@@ -491,7 +492,7 @@ export function DatasetTable(props: DatasetTableProps) {
     },
     {
       key: 'actions',
-      header: '操作',
+      header: translate("操作"),
       align: 'right',
       minWidth: 100,
       canHide: false,
@@ -499,7 +500,7 @@ export function DatasetTable(props: DatasetTableProps) {
       pinRight: true,
       cell: (row) => (
         <TableRowActions
-          menuLabel={`更多测试数据操作：${row.title}`}
+          menuLabel={translate("更多测试数据操作：{value0}", { value0: (row.title) })}
           primary={installAction(row)}
           actions={deleteActions(row)}
         />
@@ -515,7 +516,7 @@ export function DatasetTable(props: DatasetTableProps) {
       rows={datasets}
       rowKey={(row) => `${row.source}:${row.id}`}
       mobile={{
-        label: '测试数据列表',
+        label: translate("测试数据列表"),
         renderItem: (dataset) => (
           <DatasetMobileItem
             dataset={dataset}
@@ -529,12 +530,12 @@ export function DatasetTable(props: DatasetTableProps) {
       loading={loading}
       summaryTotal={totalCount}
       empty={filtering && totalCount > 0 ? (
-        <FilteredEmpty entity="测试数据" onClearFilters={onClearFilters} />
+        <FilteredEmpty entity={translate("测试数据")} onClearFilters={onClearFilters} />
       ) : (
         <Empty
           icon={<DatabaseIcon />}
-          title="没有可用的测试数据"
-          description="可以刷新官方仓库，或直接上传自己的数据集 JSON 文件。"
+          title={translate("没有可用的测试数据")}
+          description={translate("可以刷新官方仓库，或直接上传自己的数据集 JSON 文件。")}
         />
       )}
     />

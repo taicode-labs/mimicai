@@ -1,4 +1,5 @@
 import type { ChartConfig, ChartLegendSeries } from '@taicode/common-web/ui'
+import { joinList, translate } from '@root/locale'
 
 interface ChartDescriptionParams {
   readonly title: string
@@ -12,5 +13,5 @@ export function describeVisibleChartSeries(props: ChartDescriptionParams): strin
   const visibleSeries = props.series
     .filter((item) => props.isVisible(item.key))
     .map((item) => String(props.config[item.key]?.label ?? item.key))
-  return `${props.title}：${props.scope}，当前展示${visibleSeries.length === 0 ? '无数据系列' : visibleSeries.join('、')}`
+  return translate("{value0}：{value1}，当前展示{value2}", { value0: (props.title), value1: (props.scope), value2: (visibleSeries.length === 0 ? translate("无数据系列") : joinList(visibleSeries)) })
 }

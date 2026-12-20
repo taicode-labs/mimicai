@@ -3,7 +3,6 @@ import { XIcon } from 'lucide-react'
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
@@ -25,11 +24,12 @@ import { useServices } from '@root/services/core'
 import { ReportTable } from './widgets/report-table'
 
 import type { TestRunView } from '@root/services/mimicai'
+import { translate, useLocaleNavigate } from '@root/locale'
 
 export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { gateways, reports, tasks } = useServiceState(mimicaiService)
   const keyword = search.keyword
@@ -88,7 +88,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
     setCancellingId(run.id)
     try {
       const cancelled = await mimicaiService.cancelRun(run.id)
-      toaster.success(cancelled ? '已取消测试运行' : '任务已结束，无需取消')
+      toaster.success(cancelled ? translate("已取消测试运行") : translate("任务已结束，无需取消"))
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
@@ -99,7 +99,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
   const fields = [
     createSelectFilterField({
       key: 'gateway',
-      label: '目标网关',
+      label: translate("目标网关"),
       value: gatewayId,
       options: gateways.gateways.map((gateway) => ({
         value: gateway.id,
@@ -108,36 +108,36 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       onChange: (value) => {
         updateSearch({ gateway: value as string | undefined }, { replace: true })
       },
-      allLabel: '全部网关',
+      allLabel: translate("全部网关"),
       defaultActive: true,
       editorWidth: 240,
     }),
     createSelectFilterField({
       key: 'status',
-      label: '报告状态',
+      label: translate("报告状态"),
       value: status,
       options: [
-        { value: 'Pending', label: '等待中' },
-        { value: 'Running', label: '运行中' },
-        { value: 'Success', label: '已完成' },
-        { value: 'Failed', label: '失败' },
-        { value: 'Cancelled', label: '已取消' },
+        { value: 'Pending', label: translate("等待中") },
+        { value: 'Running', label: translate("运行中") },
+        { value: 'Success', label: translate("已完成") },
+        { value: 'Failed', label: translate("失败") },
+        { value: 'Cancelled', label: translate("已取消") },
       ],
       onChange: (value) => {
         updateSearch({ status: value as ReportsListSearch['status'] }, { replace: true })
       },
-      allLabel: '全部状态',
+      allLabel: translate("全部状态"),
       defaultActive: true,
       editorWidth: 220,
     }),
     createTextFilterField({
       key: 'keyword',
-      label: '关键词',
+      label: translate("关键词"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索任务、网关、报告编号或触发模式',
+      inputPlaceholder: translate("搜索任务、网关、报告编号或触发模式"),
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
@@ -146,8 +146,8 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
 
   return (
     <ManageContent
-      title="测试报告"
-      description="按运行查看网关造成的延迟损失与速度损失，再下钻到请求证据。"
+      title={translate("测试报告")}
+      description={translate("按运行查看网关造成的延迟损失与速度损失，再下钻到请求证据。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -160,14 +160,13 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           ) : undefined}
         />
       )}
       toolbar={(
         <RefreshButton
-          label="刷新"
+          label={translate("刷新")}
           loading={reports.loading}
           onClick={() => {
             void Promise.all([
@@ -182,11 +181,10 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       {reports.error === null ? null : (
         <ErrorDetails
           error={reports.error}
-          title="测试报告加载失败"
+          title={translate("测试报告加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadReports().catch(() => {}) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}

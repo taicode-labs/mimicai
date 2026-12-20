@@ -4,6 +4,7 @@ import {
 } from '@taicode/common-web/components'
 
 import { formatSignedMilliseconds } from '@root/measurement'
+import { translate } from '@root/locale'
 
 export interface DiagnosticSummaryEntry {
   readonly key: string
@@ -25,7 +26,7 @@ export function DiagnosticSummaryList(props: DiagnosticSummaryListProps) {
     mono: true,
     title: item.description === undefined
       ? item.label
-      : `${item.label}：${item.description}`,
+      : translate("{value0}：{value1}", { value0: item.label, value1: item.description }),
     label: (
       <span className="flex min-w-0 items-center gap-2">
         <span
@@ -43,8 +44,7 @@ export function DiagnosticSummaryList(props: DiagnosticSummaryListProps) {
         </span>
         <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 font-normal text-ui-2xs text-muted-foreground">
           <span className="inline-flex items-baseline gap-1">
-            均值
-            <span className="font-medium text-foreground tabular-nums">
+            {' '}{translate("均值")}{' '}<span className="font-medium text-foreground tabular-nums">
               {formatSignedMilliseconds(item.average)}
             </span>
           </span>

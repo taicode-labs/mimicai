@@ -16,6 +16,7 @@ import {
 
 import { ProtocolReference } from '@root/base/reference'
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface GatewayEndpointSelectorProps {
   readonly gatewayId: string
@@ -44,7 +45,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
     <div className="grid gap-4 sm:grid-cols-2">
       <Field data-invalid={props.gatewayError !== undefined && props.gatewayError !== null}>
         <div className="flex min-h-6 items-center">
-          <Label htmlFor={`${props.idPrefix}-gateway`}>目标网关</Label>
+          <Label htmlFor={`${props.idPrefix}-gateway`}>{translate("目标网关")}</Label>
         </div>
         <Select
           value={props.gatewayId === '' ? undefined : props.gatewayId}
@@ -56,26 +57,24 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             aria-invalid={props.gatewayError !== undefined && props.gatewayError !== null}
           >
             <SelectValue
-              placeholder={props.gateways.length === 0 ? '暂无已配置网关' : '请选择目标网关'}
+              placeholder={props.gateways.length === 0 ? translate("暂无已配置网关") : translate("请选择目标网关")}
             />
           </SelectTrigger>
           <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
             {props.gateways.map((gateway) => (
               <SelectItem key={gateway.id} value={gateway.id}>
-                {gateway.name} · {gateway.endpoints.length} 个协议
-              </SelectItem>
+                {gateway.name} · {gateway.endpoints.length} {' '}{translate("个协议")}{' '}</SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p className="text-ui-xs text-muted-foreground">
-          选择已登记的网关。
-        </p>
+          {' '}{translate("选择已登记的网关。")}{' '}</p>
         {props.gatewayError}
       </Field>
 
       <Field data-invalid={props.endpointError !== undefined && props.endpointError !== null}>
         <div className="flex min-h-6 items-center justify-between gap-3">
-          <Label htmlFor={`${props.idPrefix}-endpoint`}>协议</Label>
+          <Label htmlFor={`${props.idPrefix}-endpoint`}>{translate("协议")}</Label>
           <Button
             type="button"
             variant="ghost"
@@ -83,8 +82,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             onClick={props.onManageGateways}
           >
             <Settings2Icon />
-            管理网关协议
-          </Button>
+            {' '}{translate("管理网关协议")}{' '}</Button>
         </div>
         <Select
           value={props.endpointId === '' ? undefined : props.endpointId}
@@ -97,8 +95,8 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
           >
             <SelectValue
               placeholder={selectedGateway === undefined
-                ? '请先选择目标网关'
-                : '请选择协议'}
+                ? translate("请先选择目标网关")
+                : translate("请选择协议")}
             />
           </SelectTrigger>
           <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -111,8 +109,8 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
         </Select>
         <p className="text-ui-xs text-muted-foreground">
           {selectedGateway === undefined
-            ? '选择网关后，再选择本次测试使用的协议。'
-            : `该网关已配置 ${selectedGateway.endpoints.length} 个协议。`}
+            ? translate("选择网关后，再选择本次测试使用的协议。")
+            : translate("该网关已配置 {value0} 个协议。", { value0: (selectedGateway.endpoints.length) })}
         </p>
         {props.endpointError}
       </Field>
@@ -124,9 +122,9 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
               <ProtocolReference
                 protocol={selectedEndpoint.protocol}
                 label={selectedProtocol?.title}
-                description="本次测试使用的协议"
+                description={translate("本次测试使用的协议")}
                 fields={[
-                  { label: '请求地址', value: selectedEndpoint.baseUrl, mono: true },
+                  { label: translate("请求地址"), value: selectedEndpoint.baseUrl, mono: true },
                 ]}
               />
               <span className="min-w-0 flex-1 break-all font-mono text-ui-xs">

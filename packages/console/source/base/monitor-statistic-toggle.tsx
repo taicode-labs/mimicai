@@ -8,6 +8,7 @@ import {
   isMetricStatistic,
   type MetricStatistic,
 } from './monitor-statistic'
+import { translate } from '@root/locale'
 
 interface MonitorStatisticToolbarProps {
   readonly label: string
@@ -18,7 +19,7 @@ interface MonitorStatisticToolbarProps {
 export function MonitorStatisticToolbar(props: MonitorStatisticToolbarProps) {
   return (
     <div className="inline-flex h-(--control-sm) items-center gap-2">
-      <span className="text-ui-2xs font-medium text-muted-foreground">统计</span>
+      <span className="text-ui-2xs font-medium text-muted-foreground">{translate("统计")}</span>
       <span className="h-3.5 w-px bg-(--cf-line)" aria-hidden="true" />
       <ToggleGroup
         type="single"
@@ -26,7 +27,7 @@ export function MonitorStatisticToolbar(props: MonitorStatisticToolbarProps) {
         spacing={1}
         variant="default"
         size="sm"
-        aria-label={`${props.label}统计口径`}
+        aria-label={translate("{value0}统计口径", { value0: (props.label) })}
         className="shadow-none"
         onValueChange={(next) => {
           if (isMetricStatistic(next)) props.onChange(next)

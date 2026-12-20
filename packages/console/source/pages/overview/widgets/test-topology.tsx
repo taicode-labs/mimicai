@@ -13,9 +13,9 @@ import {
   SurfaceCard,
   type StatusTone,
 } from '@taicode/common-web/components'
-import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 
 import type { GatewayView } from '@root/services/mimicai'
+import { LocaleLink, translate } from '@root/locale'
 
 export interface GatewayTestTopologyProps {
   readonly tasksLoaded: boolean
@@ -83,7 +83,7 @@ function buildTopologyData(props: GatewayTestTopologyProps): TopologyData {
     return {
       id: gateway.id,
       name: gateway.name,
-      status: ready ? '已就绪' : '待配置',
+      status: ready ? translate("已就绪") : translate("待配置"),
       tone: ready ? 'success' : 'neutral',
       endpointCount: gateway.endpoints.length,
     }
@@ -100,32 +100,32 @@ function buildTopologyData(props: GatewayTestTopologyProps): TopologyData {
     && props.timingPresetCount > 0
   )
   const monitorBadge = props.enabledMonitorCount === props.monitorCount
-    ? `${props.monitorCount} 个`
+    ? translate("{value0} 个", { value0: (props.monitorCount) })
     : `${props.enabledMonitorCount} / ${props.monitorCount}`
 
   return {
     sources: [
       {
         key: 'monitors',
-        title: '实时监控',
+        title: translate("实时监控"),
         badge: props.monitorsLoaded ? monitorBadge : '—',
         to: '/monitors',
         icon: <RadioTowerIcon className="size-3" />,
       },
       {
         key: 'tasks',
-        title: '测试任务',
-        badge: props.tasksLoaded ? `${props.taskCount} 个` : '—',
+        title: translate("测试任务"),
+        badge: props.tasksLoaded ? translate("{value0} 个", { value0: (props.taskCount) }) : '—',
         to: '/tasks',
         icon: <PlayIcon className="size-3" />,
       },
       {
         key: 'self-test',
-        title: '内置自测',
+        title: translate("内置自测"),
         badge: props.tasksLoaded
           ? props.selfTestAvailable
-            ? '可运行'
-            : '未就绪'
+            ? translate("可运行")
+            : translate("未就绪")
           : '—',
         to: '/tasks',
         icon: <ActivityIcon className="size-3" />,
@@ -140,12 +140,12 @@ function buildTopologyData(props: GatewayTestTopologyProps): TopologyData {
     gatewayCount: props.gateways.length,
     endpointCount: endpoints.length,
     upstreamStatus: props.upstreamFailed
-      ? '读取失败'
+      ? translate("读取失败")
       : upstreamLoading
-        ? '读取中'
+        ? translate("读取中")
         : upstreamReady
-          ? '已就绪'
-          : '待准备',
+          ? translate("已就绪")
+          : translate("待准备"),
     upstreamTone: props.upstreamFailed
       ? 'danger'
       : upstreamReady
@@ -261,10 +261,10 @@ function TopologySourceStack(props: TopologySourceStackProps) {
   return (
     <div className="grid gap-2">
       {props.sources.map((source) => (
-        <RouterNavigationLink
+        <LocaleLink
           key={source.key}
           to={source.to}
-          aria-label={`查看${source.title}`}
+          aria-label={translate("查看{value0}", { value0: (source.title) })}
           className="group flex h-11 min-w-0 items-center gap-1 rounded-xl border border-(--cf-line-strong) bg-card px-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <span className="shrink-0 text-muted-foreground">{source.icon}</span>
@@ -272,7 +272,7 @@ function TopologySourceStack(props: TopologySourceStackProps) {
           <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-(--cf-surface-recessed) px-1 text-ui-2xs text-muted-foreground tabular-nums">
             {source.badge}
           </span>
-        </RouterNavigationLink>
+        </LocaleLink>
       ))}
     </div>
   )
@@ -318,7 +318,7 @@ function TopologyGatewayHeader(props: TopologyDotProps) {
   return (
     <div className="flex h-11 items-center gap-2 border-b border-(--cf-line) px-3">
       <ServerIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-ui-xs font-semibold text-foreground">测试目标网关</span>
+      <span className="min-w-0 flex-1 truncate text-ui-xs font-semibold text-foreground">{translate("测试目标网关")}</span>
       <TopologyDot tone={props.tone} />
     </div>
   )
@@ -327,13 +327,12 @@ function TopologyGatewayHeader(props: TopologyDotProps) {
 function TopologyGatewayList(props: TopologyGatewayListProps) {
   if (props.data.gateways.length === 0) {
     return (
-      <RouterNavigationLink
+      <LocaleLink
         to="/gateways"
         className={`flex h-10 items-center gap-1 px-3 text-ui-2xs text-muted-foreground outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${props.className ?? ''}`}
       >
-        尚未接入网关
-        <ChevronRightIcon className="ml-auto size-3" aria-hidden="true" />
-      </RouterNavigationLink>
+        {' '}{translate("尚未接入网关")}{' '}<ChevronRightIcon className="ml-auto size-3" aria-hidden="true" />
+      </LocaleLink>
     )
   }
   const max = props.max ?? 2
@@ -345,7 +344,7 @@ function TopologyGatewayList(props: TopologyGatewayListProps) {
         <div
           key={gateway.id}
           className="flex min-w-0 items-center gap-2 px-3 py-2"
-          title={`${gateway.name} · ${gateway.status} · ${gateway.endpointCount} 个协议入口`}
+          title={translate("{value0} · {value1} · {value2} 个协议入口", { value0: (gateway.name), value1: (gateway.status), value2: (gateway.endpointCount) })}
         >
           <span className="min-w-0 flex-1 truncate text-ui-2xs font-medium text-foreground">
             {gateway.name}
@@ -356,14 +355,13 @@ function TopologyGatewayList(props: TopologyGatewayListProps) {
         </div>
       ))}
       {hidden > 0 ? (
-        <RouterNavigationLink
+        <LocaleLink
           to="/gateways"
-          aria-label={`还有 ${hidden} 个网关，前往网关页面查看`}
+          aria-label={translate("还有 {value0} 个网关，前往网关页面查看", { value0: (hidden) })}
           className="flex h-8 items-center gap-1 px-3 text-ui-2xs text-muted-foreground outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
-          还有 {hidden} 个网关
-          <ChevronRightIcon className="ml-auto size-3" aria-hidden="true" />
-        </RouterNavigationLink>
+          {' '}{translate("还有")}{' '}{hidden} {' '}{translate("个网关")}{' '}<ChevronRightIcon className="ml-auto size-3" aria-hidden="true" />
+        </LocaleLink>
       ) : null}
     </div>
   )
@@ -372,8 +370,10 @@ function TopologyGatewayList(props: TopologyGatewayListProps) {
 function TopologyGatewaySummary(props: TopologyGatewaySummaryProps) {
   return (
     <div className={`border-t border-(--cf-line) px-3 py-2 text-ui-2xs text-muted-foreground ${props.className ?? ''}`}>
-      共 {props.data.gatewayCount} 个网关 · {props.data.endpointCount} 个协议入口
-    </div>
+      {' '}{translate("共 {value0} 个网关 · {value1} 个协议入口", {
+        value0: props.data.gatewayCount,
+        value1: props.data.endpointCount,
+      })}{' '}</div>
   )
 }
 
@@ -382,20 +382,20 @@ function TopologyUpstreamCard(props: TopologyDataProps) {
     <TopologyNode>
       <div className="flex h-11 items-center gap-2 border-b border-(--cf-line) px-3">
         <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-ui-xs font-semibold text-foreground">模拟上游</span>
+        <span className="min-w-0 flex-1 truncate text-ui-xs font-semibold text-foreground">{translate("模拟上游")}</span>
         <TopologyDot tone={props.data.upstreamTone} />
       </div>
       <div className="divide-y divide-(--cf-line)">
         <TopologyRow
-          label="测试数据"
-          value={<span className="tabular-nums">{props.data.datasetCount} 套</span>}
+          label={translate("测试数据")}
+          value={<span className="tabular-nums">{props.data.datasetCount} {' '}{translate("套")}</span>}
         />
         <TopologyRow
-          label="时延预设"
-          value={<span className="tabular-nums">{props.data.timingPresetCount} 个</span>}
+          label={translate("时延预设")}
+          value={<span className="tabular-nums">{props.data.timingPresetCount} {' '}{translate("个")}</span>}
         />
         <TopologyRow
-          label="状态"
+          label={translate("状态")}
           value={(
             <span className="inline-flex items-center gap-1.5">
               <TopologyDot tone={props.data.upstreamTone} />

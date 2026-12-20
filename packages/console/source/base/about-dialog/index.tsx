@@ -15,6 +15,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { PROJECT_INFO } from '@root/project-info'
+import { translate } from '@root/locale'
 
 interface AboutDialogProps {
   readonly open: boolean
@@ -26,29 +27,29 @@ export function AboutDialog(props: AboutDialogProps) {
   const projectItems: readonly DescriptionListItem[] = [
     {
       key: 'author',
-      label: '作者',
+      label: translate("作者"),
       value: PROJECT_INFO.author,
     },
     {
       key: 'version',
-      label: '版本',
+      label: translate("版本"),
       mono: true,
       value: `v${PROJECT_INFO.version}`,
     },
     {
       key: 'organization',
-      label: '组织',
+      label: translate("组织"),
       value: PROJECT_INFO.organization,
     },
     {
       key: 'license',
-      label: '开源许可',
+      label: translate("开源许可"),
       mono: true,
       value: PROJECT_INFO.license,
     },
     {
       key: 'repository',
-      label: '仓库',
+      label: translate("仓库"),
       span: 'full',
       value: (
         <a
@@ -69,16 +70,14 @@ export function AboutDialog(props: AboutDialogProps) {
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>关于 MimicAI</DialogTitle>
+          <DialogTitle>{translate("关于 MimicAI")}</DialogTitle>
           <DialogDescription>
-            可校准的模拟 AI 上游与 AI 网关性能测量工具，由 {PROJECT_INFO.author} 创建并维护。
-          </DialogDescription>
+            {' '}{translate("可校准的模拟 AI 上游与 AI 网关性能测量工具，由")}{' '}{PROJECT_INFO.author} {' '}{translate("创建并维护。")}{' '}</DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-5">
           <section aria-labelledby="about-project">
             <h3 id="about-project" className="text-ui-xs font-medium text-muted-foreground">
-              项目
-            </h3>
+              {' '}{translate("项目")}{' '}</h3>
             <DescriptionList
               variant="value-first"
               columns={2}
@@ -89,8 +88,7 @@ export function AboutDialog(props: AboutDialogProps) {
 
           <section aria-labelledby="about-dependencies">
             <h3 id="about-dependencies" className="text-ui-xs font-medium text-muted-foreground">
-              核心依赖
-            </h3>
+              {' '}{translate("核心依赖")}{' '}</h3>
             <ul className="mt-2 divide-y divide-border border-y border-border">
               {PROJECT_INFO.dependencies.map((dependency) => (
                 <li
@@ -112,12 +110,10 @@ export function AboutDialog(props: AboutDialogProps) {
           <Button variant="outline" asChild>
             <a href={PROJECT_INFO.repository} target="_blank" rel="noreferrer">
               <GithubIcon aria-hidden="true" />
-              访问仓库
-            </a>
+              {' '}{translate("访问仓库")}{' '}</a>
           </Button>
           <Button type="button" onClick={() => props.onOpenChange(false)}>
-            关闭
-          </Button>
+            {' '}{translate("关闭")}{' '}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

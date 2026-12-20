@@ -6,6 +6,7 @@ import { readEnv } from './env'
 
 import type { WebApp } from '@taicode/common-web/core'
 import type { ConsoleEnv } from './env'
+import { translate } from '@root/locale'
 
 const container = document.getElementById('root')
 if (container === null) throw new Error('console 缺少 #root 容器')
@@ -30,6 +31,6 @@ void mountWebApp(app, { container, env: readEnv() })
     import.meta.hot.accept()
   })
   .catch((cause: unknown) => {
-    container.textContent = `启动失败：${describe(cause)}`
+    container.textContent = translate("启动失败：{value0}", { value0: (describe(cause)) })
     console.error(cause)
   })

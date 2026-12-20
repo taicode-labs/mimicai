@@ -53,8 +53,8 @@ import {
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import { formatSpeed } from '@root/format'
 import {
-  GENERATION_SPEED_LOSS_LABEL,
-  THROUGHPUT_SPEED_LOSS_LABEL,
+  generationSpeedLossLabel,
+  throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayEmptyLossLabel,
@@ -69,6 +69,7 @@ import {
   ValidityReasonList,
 } from './validity-reason'
 import { validityReasonHeadline } from './validity-reason-copy'
+import { translate } from '@root/locale'
 
 export interface EvidenceAttribution {
   readonly unitKey: string
@@ -207,27 +208,27 @@ function probePurposeLabel(
   row: Pick<EvidenceRecord, 'phase' | 'probePurpose'>,
 ): string | null {
   if (row.phase !== 'probe') return null
-  if (row.probePurpose === 'startup') return '启动预检'
-  if (row.probePurpose === 'measurement') return '批前探测'
-  return '空任务探测'
+  if (row.probePurpose === 'startup') return translate("启动预检")
+  if (row.probePurpose === 'measurement') return translate("批前探测")
+  return translate("空任务探测")
 }
 
 function probeEndpointLabel(row: Pick<EvidenceRecord, 'probeEndpoint'>): string {
-  if (row.probeEndpoint === 'mimicai') return 'MimicAI 自测探测'
-  if (row.probeEndpoint === 'gateway') return '经目标网关空任务'
-  return '探测链路未知'
+  if (row.probeEndpoint === 'mimicai') return translate("MimicAI 自测探测")
+  if (row.probeEndpoint === 'gateway') return translate("经目标网关空任务")
+  return translate("探测链路未知")
 }
 
 function phaseLabel(
   row: Pick<EvidenceRecord, 'phase' | 'stage' | 'probePurpose'>,
 ): string {
   if (row.phase === 'probe') {
-    return probePurposeLabel(row) ?? '空任务探测'
+    return probePurposeLabel(row) ?? translate("空任务探测")
   }
-  if (row.phase === 'monitor') return '实时监控'
-  if (row.stage === 'turbo') return 'Turbo 正式'
-  if (row.stage === 'fixed') return '固定并发'
-  return '正式请求'
+  if (row.phase === 'monitor') return translate("实时监控")
+  if (row.stage === 'turbo') return translate("Turbo 正式")
+  if (row.stage === 'fixed') return translate("固定并发")
+  return translate("正式请求")
 }
 
 function requestPurpose(
@@ -236,16 +237,16 @@ function requestPurpose(
   if (row.phase === 'probe') {
     const endpoint = probeEndpointLabel(row)
     if (row.probePurpose === 'startup') {
-      return `启动预检：${endpoint}确认链路可达，不进入损失测算`
+      return translate("启动预检：{value0}确认链路可达，不进入损失测算", { value0: (endpoint) })
     }
     if (row.probePurpose === 'measurement') {
-      return `批前探测：${endpoint}取得本批当下基线，与同批正式请求共享双探测基线`
+      return translate("批前探测：{value0}取得本批当下基线，与同批正式请求共享双探测基线", { value0: (endpoint) })
     }
-    return `空任务探测：${endpoint}，未记录测算用途`
+    return translate("空任务探测：{value0}，未记录测算用途", { value0: (endpoint) })
   }
-  if (row.phase === 'monitor') return '实时监控采样：每次采样前先完成一组批前双探测'
-  if (row.stage === 'turbo') return 'Turbo 阶梯正式测量：结果计入所在并发级别'
-  return '固定并发正式测量'
+  if (row.phase === 'monitor') return translate("实时监控采样：每次采样前先完成一组批前双探测")
+  if (row.stage === 'turbo') return translate("Turbo 阶梯正式测量：结果计入所在并发级别")
+  return translate("固定并发正式测量")
 }
 
 function resultCode(row: EvidenceRecord): string {
@@ -265,48 +266,48 @@ function gatewayAvailabilityBadge(row: EvidenceRecord): {
       return null
     case 'gateway_failed':
       return {
-        label: '网关故障',
-        title: 'MimicAI 在请求前后均健康，失败归属于目标网关',
+        label: translate("网关故障"),
+        title: translate("MimicAI 在请求前后均健康，失败归属于目标网关"),
         tone: 'danger',
       }
     case 'simulator_unavailable':
       return {
-        label: '环境异常·已排除',
-        title: 'MimicAI 不可用或进程已切换，该样本不计入目标网关成功率',
+        label: translate("环境异常·已排除"),
+        title: translate("MimicAI 不可用或进程已切换，该样本不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'measurement_invalid':
       return {
-        label: '测量无效·已排除',
-        title: '请求未正确关联到不可变模拟基准，该样本不计入目标网关成功率',
+        label: translate("测量无效·已排除"),
+        title: translate("请求未正确关联到不可变模拟基准，该样本不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'not_sent':
       return {
-        label: '未发送·已排除',
-        title: '请求在发出前失败，该样本不计入目标网关成功率',
+        label: translate("未发送·已排除"),
+        title: translate("请求在发出前失败，该样本不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'interrupted':
       return {
-        label: '中断·已排除',
-        title: '请求被取消或服务停止，该样本不计入目标网关成功率',
+        label: translate("中断·已排除"),
+        title: translate("请求被取消或服务停止，该样本不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'inconclusive':
       return {
-        label: '无法判定·已排除',
-        title: '缺少可信的模拟环境健康见证，该样本保守排除',
+        label: translate("无法判定·已排除"),
+        title: translate("缺少可信的模拟环境健康见证，该样本保守排除"),
         tone: 'neutral',
       }
   }
 }
 
 function attributionStatusLabel(status: EvidenceAttributionStatus): string {
-  if (status === 'valid') return '损失可用'
-  if (status === 'degraded') return '测量降级'
-  if (status === 'invalid') return '测量异常'
-  if (status === 'unavailable') return '暂无可比损失'
+  if (status === 'valid') return translate("损失可用")
+  if (status === 'degraded') return translate("测量降级")
+  if (status === 'invalid') return translate("测量异常")
+  if (status === 'unavailable') return translate("暂无可比损失")
   return ''
 }
 
@@ -342,30 +343,30 @@ function requestDisplayIdentity(row: EvidenceRecord): string {
   const identity = requestIdentity(row)
   if (identity !== null) return identity
   if (row.phase === 'probe') {
-    return row.probeEndpoint === 'mimicai' ? '自测' : '经网关'
+    return row.probeEndpoint === 'mimicai' ? translate("自测") : translate("经网关")
   }
   return '—'
 }
 
 function speedLossTitle(row: EvidenceRecord, label: string, value: number | null): string {
   if (row.phase === 'probe') {
-    return `${probePurposeLabel(row) ?? '空任务探测'}不计算${label}`
+    return translate("{value0}不计算{value1}", { value0: (probePurposeLabel(row) ?? translate("空任务探测")), value1: (label) })
   }
-  if (!row.succeeded) return `失败请求没有可用的${label}`
-  if (value === null) return `该请求没有形成可用的${label}`
-  return `${label}：${formatSignedRatio(value)}；正值表示变慢`
+  if (!row.succeeded) return translate("失败请求没有可用的{value0}", { value0: (label) })
+  if (value === null) return translate("该请求没有形成可用的{value0}", { value0: (label) })
+  return translate("{value0}：{value1}；正值表示变慢", { value0: (label), value1: (formatSignedRatio(value)) })
 }
 
 function attributionUnavailableReason(row: EvidenceRecord): string | null {
   if (!isAttributedPhase(row)) return null
   if (!row.succeeded) return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
-  if (row.attributionStatus === 'unavailable') return '该请求没有形成可用的损失结果'
+  if (row.attributionStatus === 'unavailable') return translate("该请求没有形成可用的损失结果")
   if (row.attributionStatus === 'invalid') {
-    if (row.attribution === null || row.attribution === undefined) return '缺少可用的模拟基准'
-    if (!row.attribution.planAssociationValid) return '请求未关联到模拟基准，无法计算损失'
+    if (row.attribution === null || row.attribution === undefined) return translate("缺少可用的模拟基准")
+    if (!row.attribution.planAssociationValid) return translate("请求未关联到模拟基准，无法计算损失")
     const reason = row.attribution.validityReasons.find((item) => item.severity === 'error')
       ?? row.attribution.validityReasons[0]
-    return reason === undefined ? '当前损失结果不可用' : validityReasonHeadline(reason)
+    return reason === undefined ? translate("当前损失结果不可用") : validityReasonHeadline(reason)
   }
   return null
 }
@@ -375,17 +376,17 @@ function probeDuration(row: EvidenceRecord): number | null {
 }
 
 function probeMetricLabel(row: Pick<EvidenceRecord, 'phase' | 'probePurpose'>): string {
-  return isStartupProbe(row) ? '启动预检耗时' : '探测总耗时'
+  return isStartupProbe(row) ? translate("启动预检耗时") : translate("探测总耗时")
 }
 
 function probeDurationTitle(row: Pick<EvidenceRecord, 'phase' | 'probePurpose'>): string {
   return isStartupProbe(row)
-    ? '启动预检总耗时；只确认链路可达，不参与损失测算'
-    : '单条批前探测的完整总耗时；MimicAI 自测探测直连 MimicAI，同一批正式请求共享这组双探测基线'
+    ? translate("启动预检总耗时；只确认链路可达，不参与损失测算")
+    : translate("单条批前探测的完整总耗时；MimicAI 自测探测直连 MimicAI，同一批正式请求共享这组双探测基线")
 }
 
 function comparisonGroupLabel(row: EvidenceRecord): string {
-  return isStartupProbe(row) ? '启动预检批次' : '批前双探测批次'
+  return isStartupProbe(row) ? translate("启动预检批次") : translate("批前双探测批次")
 }
 
 function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: string): ReactNode {
@@ -400,7 +401,7 @@ function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: stri
   return (
     <TableMetricCell
       value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-      title={`${gatewayLossLabel(gatewayName)} = ${gatewayEmptyLossLabel(gatewayName)} + ${gatewayPayloadLossLabel(gatewayName)}；正值表示增加延迟，负值表示快于同批参照`}
+      title={translate("{value0} = {value1} + {value2}；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLossLabel(gatewayName)), value1: (gatewayEmptyLossLabel(gatewayName)), value2: (gatewayPayloadLossLabel(gatewayName)) })}
     />
   )
 }
@@ -446,7 +447,7 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5">
           <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
-            {row.succeeded ? '成功' : '失败'}
+            {row.succeeded ? translate("成功") : translate("失败")}
           </StatusText>
           {row.succeeded ? null : (
             <span
@@ -466,7 +467,7 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
                 key: 'probe-duration',
                 label: probeMetricLabel(row),
                 value: formatMs(probeDuration(row)),
-                detail: `${probePurposeLabel(row) ?? '空任务探测'} · ${probeEndpointLabel(row)}`,
+                detail: `${probePurposeLabel(row) ?? translate("空任务探测")} · ${probeEndpointLabel(row)}`,
                 mono: true,
               },
             ]
@@ -479,20 +480,20 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
               },
               {
                 key: 'generation-speed-loss',
-                label: GENERATION_SPEED_LOSS_LABEL,
+                label: generationSpeedLossLabel(),
                 value: formatSignedRatio(row.generationSpeedLoss),
                 mono: true,
               },
               {
                 key: 'throughput-speed-loss',
-                label: THROUGHPUT_SPEED_LOSS_LABEL,
+                label: throughputSpeedLossLabel(),
                 value: formatSignedRatio(row.throughputSpeedLoss),
                 mono: true,
               },
               ...(showConcurrency
                 ? [{
                     key: 'concurrency',
-                    label: '并发',
+                    label: translate("并发"),
                     value: row.concurrency ?? '—',
                     mono: true,
                   }]
@@ -502,16 +503,14 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
-          点击查看完整测算与原始观测
-        </span>
+          {' '}{translate("点击查看完整测算与原始观测")}{' '}</span>
         <Button
           type="button"
           variant="ghost"
           size="xs"
           onClick={() => props.onOpen(row)}
         >
-          完整证据
-          <ChevronRightIcon aria-hidden="true" />
+          {' '}{translate("完整证据")}{' '}<ChevronRightIcon aria-hidden="true" />
         </Button>
       </MobileListFooter>
     </article>
@@ -545,7 +544,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
           },
           {
             key: 'mimicai-baseline',
-            label: 'MimicAI 自测基准',
+            label: translate("MimicAI 自测基准"),
             value: formatMs(row.mimicaiServiceLatencyMilliseconds),
             mono: true,
           },
@@ -563,13 +562,13 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
           },
           {
             key: 'generation-speed-loss',
-            label: '生成速度损失',
+            label: translate("生成速度损失"),
             value: formatSignedRatio(row.generationSpeedLoss),
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
-            label: '吞吐速度损失',
+            label: translate("吞吐速度损失"),
             value: formatSignedRatio(row.throughputSpeedLoss),
             mono: true,
           },
@@ -587,7 +586,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
     : [
         {
           key: 'protocol',
-          label: '协议',
+          label: translate("协议"),
           value: (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <ProtocolLogo
@@ -598,27 +597,27 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
             </span>
           ),
         },
-        { key: 'model', label: '模型', value: row.model ?? '—', mono: true },
+        { key: 'model', label: translate("模型"), value: row.model ?? '—', mono: true },
         {
           key: 'response-mode',
-          label: '响应方式',
+          label: translate("响应方式"),
           value: row.streaming === undefined
             ? '—'
             : row.streaming
-              ? 'SSE 流式'
-              : 'JSON 非流式',
+              ? translate("SSE 流式")
+              : translate("JSON 非流式"),
         },
         {
           key: 'purpose',
-          label: '请求用途',
+          label: translate("请求用途"),
           value: requestPurpose(row),
           span: 'full',
         },
         ...(row.phase === 'probe'
           ? [{
               key: 'probe-endpoint',
-              label: '探测链路',
-              value: `${probeEndpointLabel(row)}空任务`,
+              label: translate("探测链路"),
+              value: translate("{value0}空任务", { value0: (probeEndpointLabel(row)) }),
             }]
           : []),
         ...(row.comparisonGroupId === null || row.comparisonGroupId === undefined
@@ -628,23 +627,23 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
               label: comparisonGroupLabel(row),
               value: <span className="font-mono">{row.comparisonGroupId}</span>,
             }]),
-        { key: 'method', label: '请求方法', value: row.method ?? '—', mono: true },
+        { key: 'method', label: translate("请求方法"), value: row.method ?? '—', mono: true },
         {
           key: 'path',
-          label: '请求路径',
+          label: translate("请求路径"),
           value: row.path ?? '—',
           mono: true,
           span: 'full',
         },
         {
           key: 'started-time',
-          label: '开始时间',
+          label: translate("开始时间"),
           value: row.startedTime === undefined ? '—' : formatDateTime(row.startedTime),
           mono: true,
         },
         {
           key: 'finished-time',
-          label: '完成时间',
+          label: translate("完成时间"),
           value: row.finishedTime === undefined ? '—' : formatDateTime(row.finishedTime),
           mono: true,
         },
@@ -652,31 +651,31 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
           ? []
           : [{
               key: 'concurrency',
-              label: '并发',
+              label: translate("并发"),
               value: row.concurrency,
               mono: true,
             }]),
         {
           key: 'http-status',
-          label: 'HTTP 状态',
+          label: translate("HTTP 状态"),
           value: row.statusCode ?? '—',
           mono: true,
         },
         {
           key: 'error-code',
-          label: '错误码',
+          label: translate("错误码"),
           value: row.succeeded ? '—' : resultCode(row),
           mono: true,
         },
         {
           key: 'request-size',
-          label: '请求大小',
+          label: translate("请求大小"),
           value: formatBytes(row.requestBytes),
           mono: true,
         },
         {
           key: 'response-size',
-          label: '响应大小',
+          label: translate("响应大小"),
           value: formatBytes(row.responseBytes),
           mono: true,
         },
@@ -687,13 +686,13 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       ? [
           {
             key: 'probe-total',
-            label: '探测总耗时',
+            label: translate("探测总耗时"),
             value: formatMs(probeDuration(row)),
             mono: true,
           },
           {
             key: 'recorded-latency',
-            label: '记录延迟',
+            label: translate("记录延迟"),
             value: formatMs(row.latencyMilliseconds),
             mono: true,
           },
@@ -701,13 +700,13 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       : [
           {
             key: 'actual-latency',
-            label: `实际${labels.latencyLabel}`,
+            label: translate("实际{value0}", { value0: (labels.latencyLabel) }),
             value: formatMs(row.latencyMilliseconds),
             mono: true,
           },
           {
             key: 'total-duration',
-            label: '总耗时',
+            label: translate("总耗时"),
             value: formatMs(row.totalDurationMilliseconds),
             mono: true,
           },
@@ -716,7 +715,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
             : [
                 {
                   key: 'mimicai-baseline',
-                  label: 'MimicAI 自测基准',
+                  label: translate("MimicAI 自测基准"),
                   value: formatMs(rawAttribution.mimicaiServiceLatencyMilliseconds),
                   mono: true,
                 },
@@ -740,19 +739,19 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                 },
                 {
                   key: 'planned-latency',
-                  label: '模拟基准延迟',
+                  label: translate("模拟基准延迟"),
                   value: formatMs(rawAttribution.plannedLatencyMilliseconds),
                   mono: true,
                 },
                 {
                   key: 'planned-generation-speed',
-                  label: '模拟基准生成速度',
+                  label: translate("模拟基准生成速度"),
                   value: formatSpeed(rawAttribution.plannedGenerationSpeed, labels.speedUnit),
                   mono: true,
                 },
                 {
                   key: 'planned-throughput-speed',
-                  label: '模拟基准吞吐速度',
+                  label: translate("模拟基准吞吐速度"),
                   value: formatSpeed(rawAttribution.plannedThroughputSpeed, labels.speedUnit),
                   mono: true,
                 },
@@ -761,13 +760,13 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
             ? [
                 {
                   key: 'measured-generation-speed',
-                  label: '实测生成速度',
+                  label: translate("实测生成速度"),
                   value: formatSpeed(row.generationSpeed, labels.speedUnit),
                   mono: true,
                 },
                 {
                   key: 'measured-throughput-speed',
-                  label: '实测吞吐速度',
+                  label: translate("实测吞吐速度"),
                   value: formatSpeed(row.throughputSpeed, labels.speedUnit),
                   mono: true,
                 },
@@ -791,7 +790,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
     : [
         {
           key: 'experiment-unit',
-          label: '实验单元',
+          label: translate("实验单元"),
           value: rawAttribution.unitKey,
           mono: true,
         },
@@ -799,24 +798,24 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
           ? []
           : [{
               key: 'comparison-group-id',
-              label: '探测批次 ID',
+              label: translate("探测批次 ID"),
               value: rawAttribution.comparisonGroupId,
               mono: true,
             }]),
         {
           key: 'plan-association',
-          label: '计划关联',
-          value: rawAttribution.planAssociationValid ? '有效' : '无效',
+          label: translate("计划关联"),
+          value: rawAttribution.planAssociationValid ? translate("有效") : translate("无效"),
         },
         {
           key: 'methodology-version',
-          label: '测算方法版本',
+          label: translate("测算方法版本"),
           value: rawAttribution.methodologyVersion,
           mono: true,
         },
         {
           key: 'validity',
-          label: '结果状态',
+          label: translate("结果状态"),
           value: (
             <StatusText tone={validityTone(rawAttribution.validity)}>
               {validityLabel(rawAttribution.validity)}
@@ -827,7 +826,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
           ? []
           : [{
               key: 'validity-reasons',
-              label: '原因说明',
+              label: translate("原因说明"),
               value: <ValidityReasonList reasons={rawAttribution.validityReasons} />,
               span: 'full' as const,
             }]),
@@ -853,7 +852,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                         : `${phaseLabel(row)} ${requestIdentity(row)}`}
                     </SheetTitle>
                     <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
-                      {row.succeeded ? '成功' : '失败'}
+                      {row.succeeded ? translate("成功") : translate("失败")}
                     </StatusText>
                     {activeAttributionStatus === null ? null : (
                       <StatusText
@@ -865,7 +864,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                     )}
                   </div>
                   <SheetDescription className="mt-1 font-mono">
-                    {row.startedTime === undefined ? '正在读取请求时间' : formatDateTime(row.startedTime)}
+                    {row.startedTime === undefined ? translate("正在读取请求时间") : formatDateTime(row.startedTime)}
                     {' · '}
                     {resultCode(row)}
                   </SheetDescription>
@@ -875,7 +874,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label="关闭请求详情"
+                    aria-label={translate("关闭请求详情")}
                   >
                     <XIcon aria-hidden="true" />
                   </Button>
@@ -886,8 +885,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
             {props.active?.loading === true ? (
               <div className="flex min-h-56 flex-1 items-center justify-center gap-2 text-ui-sm text-muted-foreground">
                 <LoaderCircleIcon className="size-4 animate-spin" aria-hidden="true" />
-                正在读取完整证据
-              </div>
+                {' '}{translate("正在读取完整证据")}{' '}</div>
             ) : props.active?.error !== null && props.active?.error !== undefined ? (
               <div className="flex min-h-56 flex-1 flex-col items-center justify-center gap-3 px-6">
                 <Alert variant="destructive" className="w-full">
@@ -897,14 +895,13 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                 </Alert>
                 <Button type="button" variant="outline" size="sm" onClick={props.onRetry}>
                   <RotateCwIcon />
-                  重新读取
-                </Button>
+                  {' '}{translate("重新读取")}{' '}</Button>
               </div>
             ) : (
               <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4">
                 <section>
                   <h3 className="text-ui-xs font-semibold text-foreground">
-                    {row.phase === 'probe' ? '探测结果' : '损失结论'}
+                    {row.phase === 'probe' ? translate("探测结果") : translate("损失结论")}
                   </h3>
                   {showAttributedMetrics ? (
                     <DescriptionList
@@ -923,19 +920,19 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                       />
                       <p className="mt-3 text-ui-xs leading-5 text-muted-foreground">
                         {isStartupProbe(row)
-                          ? '启动预检用于确认启动阶段的链路与响应校验，只验证可达性，不进入损失测算。'
-                          : '每批正式请求发送前会先并发完成经目标网关空任务探测与 MimicAI 自测探测，再发送本批正式请求；两条探测共同构成本批的当下基线。'}
+                          ? translate("启动预检用于确认启动阶段的链路与响应校验，只验证可达性，不进入损失测算。")
+                          : translate("每批正式请求发送前会先并发完成经目标网关空任务探测与 MimicAI 自测探测，再发送本批正式请求；两条探测共同构成本批的当下基线。")}
                       </p>
                     </>
                   ) : attributedPhase ? (
                     <p className="mt-3 border-l-2 border-destructive/60 pl-2.5 text-ui-xs leading-5 text-muted-foreground">
-                      {unavailable ?? '该请求没有形成可用的损失结论'}
+                      {unavailable ?? translate("该请求没有形成可用的损失结论")}
                     </p>
                   ) : null}
                 </section>
 
                 <section>
-                  <h3 className="text-ui-xs font-semibold text-foreground">请求信息</h3>
+                  <h3 className="text-ui-xs font-semibold text-foreground">{translate("请求信息")}</h3>
                   <DescriptionList
                     variant="label-strips"
                     columns={2}
@@ -946,7 +943,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
 
                 <section>
                   <h3 className="text-ui-xs font-semibold text-foreground">
-                    {row.phase === 'probe' ? '探测观测' : '观测与模拟基准'}
+                    {row.phase === 'probe' ? translate("探测观测") : translate("观测与模拟基准")}
                   </h3>
                   <DescriptionList
                     variant="label-strips"
@@ -958,7 +955,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
 
                 {rawAttribution === null ? null : (
                   <section>
-                    <h3 className="text-ui-xs font-semibold text-foreground">测算依据</h3>
+                    <h3 className="text-ui-xs font-semibold text-foreground">{translate("测算依据")}</h3>
                     <DescriptionList
                       variant="label-strips"
                       columns={2}
@@ -970,7 +967,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
 
                 {row.details === null || row.details === undefined ? null : (
                   <section>
-                    <h3 className="mb-2 text-ui-xs font-semibold text-foreground">附加详情</h3>
+                    <h3 className="mb-2 text-ui-xs font-semibold text-foreground">{translate("附加详情")}</h3>
                     <JsonView
                       value={row.details}
                       readonly
@@ -996,7 +993,7 @@ function EvidenceTableRow(props: DataTableRowRenderProps<EvidenceRecord>) {
     <TableRow
       className={`${className} cursor-pointer transition-colors hover:bg-(--cf-surface-hover) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
       tabIndex={0}
-      aria-label={`查看${phaseLabel(row)}${requestIdentity(row) === null ? '' : ` ${requestIdentity(row)}`}证据`}
+      aria-label={translate("查看{value0}{value1}证据", { value0: (phaseLabel(row)), value1: (requestIdentity(row) === null ? '' : ` ${requestIdentity(row)}`) })}
       onClick={() => open(row)}
       onKeyDown={(event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
@@ -1014,7 +1011,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
   const columns: DataTableColumn<EvidenceRecord>[] = [
     {
       key: 'request',
-      header: '请求',
+      header: translate("请求"),
       minWidth: 156,
       sortKey: 'startedTime',
       sortValue: (row) => row.startedTime === undefined ? null : Date.parse(row.startedTime),
@@ -1041,11 +1038,11 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
     },
     {
       key: 'result',
-      header: '结果',
+      header: translate("结果"),
       minWidth: 176,
       sortValue: (row) => row.succeeded ? `1:${row.statusCode ?? ''}` : `0:${row.errorCode ?? ''}`,
       filterValue: (row) => [
-        row.succeeded ? '成功' : '失败',
+        row.succeeded ? translate("成功") : translate("失败"),
         row.gatewayAvailability ?? '',
         gatewayAvailabilityBadge(row)?.label ?? '',
         row.statusCode ?? '',
@@ -1058,7 +1055,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
           <div className="flex min-w-0 max-w-[196px] flex-col items-start gap-0.5 whitespace-nowrap">
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <StatusText tone={row.succeeded ? 'success' : 'danger'} size="xs">
-                {row.succeeded ? '成功' : '失败'}
+                {row.succeeded ? translate("成功") : translate("失败")}
               </StatusText>
               {availabilityBadge === null ? null : (
                 <span title={availabilityBadge.title}>
@@ -1090,7 +1087,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
     },
     {
       key: 'latency',
-      header: probeMode ? '探测总耗时' : '耗时 / 延迟损失',
+      header: probeMode ? translate("探测总耗时") : translate("耗时 / 延迟损失"),
       align: 'right',
       minWidth: 136,
       sortKey: 'latencyOrProbeDurationMilliseconds',
@@ -1106,27 +1103,27 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
   if (!probeMode) {
     columns.push({
       key: 'generationSpeedLoss',
-      header: GENERATION_SPEED_LOSS_LABEL,
+      header: generationSpeedLossLabel(),
       align: 'right',
       minWidth: 120,
       sortValue: (row) => row.generationSpeedLoss,
       filterValue: (row) => formatSignedRatio(row.generationSpeedLoss),
       cell: (row) => speedLossCell(
         row,
-        GENERATION_SPEED_LOSS_LABEL,
+        generationSpeedLossLabel(),
         row.generationSpeedLoss,
       ),
     })
     columns.push({
       key: 'throughputSpeedLoss',
-      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      header: throughputSpeedLossLabel(),
       align: 'right',
       minWidth: 120,
       sortValue: (row) => row.throughputSpeedLoss,
       filterValue: (row) => formatSignedRatio(row.throughputSpeedLoss),
       cell: (row) => speedLossCell(
         row,
-        THROUGHPUT_SPEED_LOSS_LABEL,
+        throughputSpeedLossLabel(),
         row.throughputSpeedLoss,
       ),
     })
@@ -1135,7 +1132,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
   if (!probeMode && showConcurrency) {
     columns.push({
       key: 'concurrency',
-      header: '并发',
+      header: translate("并发"),
       align: 'right',
       minWidth: 72,
       sortKey: 'concurrency',
@@ -1151,7 +1148,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
 
   columns.push({
     key: 'detail',
-    header: '详情',
+    header: translate("详情"),
     align: 'right',
     minWidth: 64,
     canHide: false,
@@ -1160,7 +1157,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
     cell: () => (
       <span className="inline-flex items-center justify-end text-muted-foreground">
         <ChevronRightIcon className="size-4" aria-hidden="true" />
-        <span className="sr-only">查看详情</span>
+        <span className="sr-only">{translate("查看详情")}</span>
       </span>
     ),
   })
@@ -1223,7 +1220,7 @@ export function EvidenceTable(props: EvidenceTableProps) {
   const empty = props.filtering === true
     ? (
         <FilteredEmpty
-          entity="请求证据"
+          entity={translate("请求证据")}
           onClearFilters={props.onClearFilters ?? (() => undefined)}
         />
       )

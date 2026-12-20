@@ -18,6 +18,7 @@ import { formatRelativeTime } from '@taicode/common-base/datetime'
 import { formatOptionalDate } from '@root/format'
 
 import type { DatasetProtocol, GatewayView } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface GatewayTableProps {
   readonly gateways: readonly GatewayView[]
@@ -39,7 +40,7 @@ interface GatewayMobileItemProps {
 }
 
 function gatewayUpstreamWarning(gateway: GatewayView): string | undefined {
-  return gateway.mimicaiBaseUrl === null ? 'MimicAI 上游未配置' : undefined
+  return gateway.mimicaiBaseUrl === null ? translate("MimicAI 上游未配置") : undefined
 }
 
 function GatewayMobileItem(props: GatewayMobileItemProps) {
@@ -52,14 +53,14 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <GatewayReference
               name={gateway.name}
-              description={gateway.description?.trim() || '未填写网关说明'}
+              description={gateway.description?.trim() || translate("未填写网关说明")}
               fields={[
-                { label: '网关标识', value: gateway.id, mono: true },
-                { label: '更新时间', value: formatOptionalDate(gateway.updatedTime) },
+                { label: translate("网关标识"), value: gateway.id, mono: true },
+                { label: translate("更新时间"), value: formatOptionalDate(gateway.updatedTime) },
               ]}
             />
             {gateway.builtIn ? (
-              <span className="text-ui-2xs text-muted-foreground">系统内置</span>
+              <span className="text-ui-2xs text-muted-foreground">{translate("系统内置")}</span>
             ) : null}
           </div>
           {gateway.description === null || gateway.description.trim() === '' ? null : (
@@ -72,7 +73,7 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
           tone={gateway.apiKeySet ? 'success' : 'neutral'}
           className="shrink-0 text-ui-xs"
         >
-          API Key {gateway.apiKeySet ? '已配置' : '未配置'}
+          API Key {gateway.apiKeySet ? translate("已配置") : translate("未配置")}
         </StatusText>
       </div>
 
@@ -84,24 +85,24 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
         items={[
           {
             key: 'default-model',
-            label: '默认模型',
-            value: gateway.defaultModel ?? '未配置',
+            label: translate("默认模型"),
+            value: gateway.defaultModel ?? translate("未配置"),
             detail: gatewayUpstreamWarning(gateway),
             mono: gateway.defaultModel !== null,
           },
           {
             key: 'last-used',
-            label: '最近使用',
+            label: translate("最近使用"),
             value: gateway.lastUsedTime === null
-              ? '从未使用'
+              ? translate("从未使用")
               : formatRelativeTime(gateway.lastUsedTime),
             detail: formatOptionalDate(gateway.lastUsedTime),
             mono: gateway.lastUsedTime !== null,
           },
           {
             key: 'endpoints',
-            label: '协议入口',
-            value: `${gateway.endpoints.length} 个`,
+            label: translate("协议入口"),
+            value: translate("{value0} 个", { value0: (gateway.endpoints.length) }),
             mono: true,
           },
         ]}
@@ -109,23 +110,23 @@ function GatewayMobileItem(props: GatewayMobileItemProps) {
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
-          更新于 {formatOptionalDate(gateway.updatedTime)}
+          {' '}{translate("更新于")}{' '}{formatOptionalDate(gateway.updatedTime)}
         </span>
         {gateway.builtIn ? (
-          <span className="shrink-0 text-ui-xs text-muted-foreground">系统保护</span>
+          <span className="shrink-0 text-ui-xs text-muted-foreground">{translate("系统保护")}</span>
         ) : (
           <TableRowActions
-            menuLabel={`更多网关操作：${gateway.name}`}
+            menuLabel={translate("更多网关操作：{value0}", { value0: (gateway.name) })}
             primary={{
               icon: <PencilIcon />,
-              label: '编辑',
+              label: translate("编辑"),
               onClick: () => props.onEdit(gateway),
             }}
             actions={[
               {
                 key: 'delete',
                 icon: <Trash2Icon />,
-                label: '删除',
+                label: translate("删除"),
                 tone: 'danger',
                 onClick: () => props.onDelete(gateway),
               },
@@ -153,7 +154,7 @@ export function GatewayTable(props: GatewayTableProps) {
   const columns: readonly DataTableColumn<GatewayView>[] = [
     {
       key: 'gateway',
-      header: '网关',
+      header: translate("网关"),
       minWidth: 230,
       sortValue: (row) => row.name,
       cell: (row) => (
@@ -161,14 +162,14 @@ export function GatewayTable(props: GatewayTableProps) {
           <div className="flex min-w-0 items-center gap-2">
             <GatewayReference
               name={row.name}
-              description={row.description?.trim() || '未填写网关说明'}
+              description={row.description?.trim() || translate("未填写网关说明")}
               fields={[
-                { label: '网关标识', value: row.id, mono: true },
-                { label: '更新时间', value: formatOptionalDate(row.updatedTime) },
+                { label: translate("网关标识"), value: row.id, mono: true },
+                { label: translate("更新时间"), value: formatOptionalDate(row.updatedTime) },
               ]}
             />
             {row.builtIn ? (
-              <span className="shrink-0 text-ui-2xs text-muted-foreground">系统内置</span>
+              <span className="shrink-0 text-ui-2xs text-muted-foreground">{translate("系统内置")}</span>
             ) : null}
           </div>
           {row.description === null || row.description.trim() === '' ? null : (
@@ -184,7 +185,7 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'endpoints',
-      header: '协议入口',
+      header: translate("协议入口"),
       minWidth: 130,
       sortValue: (row) => row.endpoints.length,
       cell: (row) => (
@@ -195,7 +196,7 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'defaultModel',
-      header: '默认模型',
+      header: translate("默认模型"),
       minWidth: 180,
       sortValue: (row) => row.defaultModel ?? '',
       cell: (row) => (
@@ -206,12 +207,11 @@ export function GatewayTable(props: GatewayTableProps) {
             }`}
             title={row.defaultModel ?? undefined}
           >
-            {row.defaultModel ?? '未配置默认模型'}
+            {row.defaultModel ?? translate("未配置默认模型")}
           </span>
           {row.mimicaiBaseUrl === null ? (
             <span className="block truncate text-ui-2xs text-destructive">
-              MimicAI 上游未配置
-            </span>
+              {' '}{translate("MimicAI 上游未配置")}{' '}</span>
           ) : null}
         </div>
       ),
@@ -223,19 +223,19 @@ export function GatewayTable(props: GatewayTableProps) {
       sortValue: (row) => row.apiKeySet ? '1' : '0',
       cell: (row) => (
         <StatusText tone={row.apiKeySet ? 'success' : 'neutral'}>
-          {row.apiKeySet ? '已配置' : '未配置'}
+          {row.apiKeySet ? translate("已配置") : translate("未配置")}
         </StatusText>
       ),
     },
     {
       key: 'lastUsed',
-      header: '最近使用',
+      header: translate("最近使用"),
       minWidth: 136,
       sortValue: (row) => row.lastUsedTime ?? '',
       cell: (row) => (
         <div className="flex min-w-0 flex-col gap-0.5 whitespace-nowrap">
           <span className="text-ui-xs text-foreground">
-            {row.lastUsedTime === null ? '从未使用' : formatRelativeTime(row.lastUsedTime)}
+            {row.lastUsedTime === null ? translate("从未使用") : formatRelativeTime(row.lastUsedTime)}
           </span>
           <span className="font-mono text-ui-2xs text-muted-foreground">
             {formatOptionalDate(row.lastUsedTime)}
@@ -245,21 +245,19 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'resources',
-      header: '关联资源',
+      header: translate("关联资源"),
       minWidth: 108,
       defaultHidden: true,
       sortValue: (row) => row.taskCount * 10_000 + row.monitorCount,
       cell: (row) => (
         <span className="whitespace-nowrap text-ui-xs text-muted-foreground">
-          <span className="font-mono tabular-nums text-foreground">{row.taskCount}</span> 任务
-          {' · '}
-          <span className="font-mono tabular-nums text-foreground">{row.monitorCount}</span> 监控
-        </span>
+          <span className="font-mono tabular-nums text-foreground">{row.taskCount}</span> {' '}{translate("任务")}{' '}{' · '}
+          <span className="font-mono tabular-nums text-foreground">{row.monitorCount}</span> {' '}{translate("监控")}{' '}</span>
       ),
     },
     {
       key: 'updated',
-      header: '更新时间',
+      header: translate("更新时间"),
       minWidth: 132,
       defaultHidden: true,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
@@ -271,7 +269,7 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'id',
-      header: '网关 ID',
+      header: translate("网关 ID"),
       minWidth: 170,
       defaultHidden: true,
       sortValue: (row) => row.id,
@@ -279,27 +277,27 @@ export function GatewayTable(props: GatewayTableProps) {
     },
     {
       key: 'actions',
-      header: '操作',
+      header: translate("操作"),
       align: 'right',
       minWidth: 80,
       canHide: false,
       draggable: false,
       pinRight: true,
       cell: (row) => row.builtIn ? (
-        <span className="text-ui-xs text-muted-foreground">系统保护</span>
+        <span className="text-ui-xs text-muted-foreground">{translate("系统保护")}</span>
       ) : (
         <TableRowActions
-          menuLabel={`更多网关操作：${row.name}`}
+          menuLabel={translate("更多网关操作：{value0}", { value0: (row.name) })}
           primary={{
             icon: <PencilIcon />,
-            label: '编辑',
+            label: translate("编辑"),
             onClick: () => onEdit(row),
           }}
           actions={[
             {
               key: 'delete',
               icon: <Trash2Icon />,
-              label: '删除',
+              label: translate("删除"),
               tone: 'danger',
               onClick: () => onDelete(row),
             },
@@ -317,7 +315,7 @@ export function GatewayTable(props: GatewayTableProps) {
       rows={gateways}
       rowKey={(row) => row.id}
       mobile={{
-        label: '目标网关列表',
+        label: translate("目标网关列表"),
         renderItem: (gateway) => (
           <GatewayMobileItem
             gateway={gateway}
@@ -330,13 +328,13 @@ export function GatewayTable(props: GatewayTableProps) {
       loading={loading}
       summaryTotal={totalCount}
       empty={filtering && totalCount > 0 ? (
-        <FilteredEmpty entity="目标网关" onClearFilters={onClearFilters} />
+        <FilteredEmpty entity={translate("目标网关")} onClearFilters={onClearFilters} />
       ) : (
         <Empty
           icon={<NetworkIcon />}
-          title="还没有目标网关"
-          description="先添加被测网关及其协议入口，创建测试任务时即可直接选择。"
-          action={{ label: '新建网关', onClick: onCreate }}
+          title={translate("还没有目标网关")}
+          description={translate("先添加被测网关及其协议入口，创建测试任务时即可直接选择。")}
+          action={{ label: translate("新建网关"), onClick: onCreate }}
         />
       )}
     />

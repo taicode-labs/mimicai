@@ -3,7 +3,6 @@ import { PlusIcon, XIcon } from 'lucide-react'
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
@@ -26,13 +25,14 @@ import { TaskFormDialog, type TaskSubmitPayload } from './widgets/task-form-dial
 import { TaskTable } from './widgets/task-table'
 
 import type { TestTaskView } from '@root/services/mimicai'
+import { translate, useLocaleNavigate } from '@root/locale'
 
 type TaskModeFilter = NonNullable<TasksListSearch['mode']>
 
 export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks, gateways } = useServiceState(mimicaiService)
   const keyword = search.keyword
@@ -102,10 +102,10 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     try {
       if (editing === null) {
         await mimicaiService.createTask(payload.create)
-        toaster.success('测试任务已创建')
+        toaster.success(translate("测试任务已创建"))
       } else {
         await mimicaiService.updateTask(editing.id, payload.update)
-        toaster.success('测试任务已更新')
+        toaster.success(translate("测试任务已更新"))
       }
       setFormOpen(false)
       setEditing(null)
@@ -121,7 +121,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     setRunningTaskId(task.id)
     try {
       const result = await mimicaiService.runTask(task.id)
-      toaster.success('任务已开始运行，正在打开测试报告')
+      toaster.success(translate("任务已开始运行，正在打开测试报告"))
       navigate({
         to: '/reports/:runId',
         params: { runId: result.runId },
@@ -138,7 +138,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     setDeleteLoading(true)
     try {
       await mimicaiService.deleteTask(deleting.id)
-      toaster.success('测试任务已删除')
+      toaster.success(translate("测试任务已删除"))
       setDeleting(null)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -150,28 +150,28 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
   const fields = [
     createSelectFilterField({
       key: 'mode',
-      label: '触发方式',
+      label: translate("触发方式"),
       value: mode,
       options: [
-        { value: 'manual', label: '手动' },
-        { value: 'once', label: '单次' },
-        { value: 'cron', label: 'Cron 定时' },
+        { value: 'manual', label: translate("手动") },
+        { value: 'once', label: translate("单次") },
+        { value: 'cron', label: translate("Cron 定时") },
       ],
       onChange: (value) => {
         updateSearch({ mode: value as TaskModeFilter | undefined }, { replace: true })
       },
-      allLabel: '全部触发方式',
+      allLabel: translate("全部触发方式"),
       defaultActive: true,
       editorWidth: 220,
     }),
     createTextFilterField({
       key: 'keyword',
-      label: '关键词',
+      label: translate("关键词"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索任务、目标网关、协议或配置',
+      inputPlaceholder: translate("搜索任务、目标网关、协议或配置"),
       defaultActive: true,
       editorWidth: 320,
       debounceMs: 400,
@@ -180,8 +180,8 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
 
   return (
     <ManageContent
-      title="测试任务"
-      description="需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失与速度损失。"
+      title={translate("测试任务")}
+      description={translate("需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失与速度损失。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -194,15 +194,14 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           ) : undefined}
         />
       )}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={tasks.loading}
             onClick={() => {
               void Promise.all([
@@ -214,7 +213,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
           <ResponsiveActionButton
             type="button"
             icon={<PlusIcon />}
-            label="新建任务"
+            label={translate("新建任务")}
             onClick={openCreate}
           />
         </div>
@@ -223,11 +222,10 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
       {tasks.error === null ? null : (
         <ErrorDetails
           error={tasks.error}
-          title="测试任务加载失败"
+          title={translate("测试任务加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadTasks().catch(() => {}) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
@@ -275,12 +273,12 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除测试任务"
-        description={`确认删除「${deleting?.name ?? ''}」？`}
-        confirmText="删除"
+        title={translate("删除测试任务")}
+        description={translate("确认删除「{value0}」？", { value0: (deleting?.name ?? '') })}
+        confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>已生成的历史测试报告会保留，但之后不能再从该任务发起运行。</span>}
+        impact={<span>{translate("已生成的历史测试报告会保留，但之后不能再从该任务发起运行。")}</span>}
         onConfirm={removeTask}
       />
     </ManageContent>

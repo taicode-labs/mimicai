@@ -2,6 +2,7 @@ import type {
   DatasetProtocol,
   TestRunView,
 } from '@root/services/mimicai'
+import { joinSentences, translate } from '@root/locale'
 
 export interface MeasurementLabels {
   readonly usageUnit: string
@@ -22,19 +23,32 @@ export type TurboOutcome = NonNullable<TestRunView['turbo']>
 
 type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
-export const NEUTRAL_SPEED_UNIT = '协议单位/s'
-export const MIMICAI_SELF_BENCHMARK_LABEL = 'MimicAI 自测基准'
-export const GENERATION_SPEED_LOSS_LABEL = '生成速度损失'
-export const THROUGHPUT_SPEED_LOSS_LABEL = '吞吐速度损失'
+export function neutralSpeedUnit(): string {
+  return translate("协议单位/s")
+}
 
-const FALLBACK_MEASUREMENT: MeasurementLabels = {
-  usageUnit: 'unit',
-  usageLabel: '计量',
-  speedUnit: NEUTRAL_SPEED_UNIT,
-  inputLabel: '输入计量',
-  outputLabel: '输出计量',
-  totalLabel: '总计量',
-  latencyLabel: '响应延迟',
+export function mimicaiSelfBenchmarkLabel(): string {
+  return translate("MimicAI 自测基准")
+}
+
+export function generationSpeedLossLabel(): string {
+  return translate("生成速度损失")
+}
+
+export function throughputSpeedLossLabel(): string {
+  return translate("吞吐速度损失")
+}
+
+function neutralMeasurementLabels(): MeasurementLabels {
+  return {
+    usageUnit: 'unit',
+    usageLabel: translate("计量"),
+    speedUnit: neutralSpeedUnit(),
+    inputLabel: translate("输入计量"),
+    outputLabel: translate("输出计量"),
+    totalLabel: translate("总计量"),
+    latencyLabel: translate("响应延迟"),
+  }
 }
 
 /**
@@ -42,23 +56,23 @@ const FALLBACK_MEASUREMENT: MeasurementLabels = {
  * 协议尚未加载时回退到中性标签，避免把 Token 等供应商术语写进通用 UI。
  */
 export function measurementLabels(protocol: Pick<DatasetProtocol, 'measurement'> | null | undefined, streaming: boolean): MeasurementLabels {
-  if (protocol === null || protocol === undefined) return FALLBACK_MEASUREMENT
+  if (protocol === null || protocol === undefined) return neutralMeasurementLabels()
   const { usageUnit, usageLabel, latencyLabel, streamingLatencyLabel } = protocol.measurement
   return {
     usageUnit,
     usageLabel,
     speedUnit: `${usageLabel}/s`,
-    inputLabel: `输入 ${usageLabel}`,
-    outputLabel: `输出 ${usageLabel}`,
-    totalLabel: `总 ${usageLabel}`,
+    inputLabel: translate("输入 {value0}", { value0: (usageLabel) }),
+    outputLabel: translate("输出 {value0}", { value0: (usageLabel) }),
+    totalLabel: translate("总 {value0}", { value0: (usageLabel) }),
     latencyLabel: streaming ? streamingLatencyLabel : latencyLabel,
   }
 }
 
 export function validityLabel(value: MeasurementValidity): string {
-  if (value === 'valid') return '损失可用'
-  if (value === 'degraded') return '测量降级'
-  return '测量异常'
+  if (value === 'valid') return translate("损失可用")
+  if (value === 'degraded') return translate("测量降级")
+  return translate("测量异常")
 }
 
 export function validityTone(value: MeasurementValidity): Tone {
@@ -69,19 +83,19 @@ export function validityTone(value: MeasurementValidity): Tone {
 
 function gatewayNameText(gatewayName: string | null | undefined): string {
   const name = gatewayName?.trim()
-  return name === undefined || name === '' ? '网关' : name
+  return name === undefined || name === '' ? translate("网关") : name
 }
 
 export function gatewayLossLabel(gatewayName: string | null | undefined): string {
-  return `${gatewayNameText(gatewayName)}损失`
+  return translate("{value0}损失", { value0: (gatewayNameText(gatewayName)) })
 }
 
 export function gatewayEmptyLossLabel(gatewayName: string | null | undefined): string {
-  return `${gatewayNameText(gatewayName)}空任务损失`
+  return translate("{value0}空任务损失", { value0: (gatewayNameText(gatewayName)) })
 }
 
 export function gatewayPayloadLossLabel(gatewayName: string | null | undefined): string {
-  return `${gatewayNameText(gatewayName)}实际任务损失`
+  return translate("{value0}实际任务损失", { value0: (gatewayNameText(gatewayName)) })
 }
 
 /**
@@ -93,7 +107,8 @@ export function gatewayLatencyLossExplanation(
   const gatewayLoss = gatewayLossLabel(gatewayName)
   const emptyLoss = gatewayEmptyLossLabel(gatewayName)
   const payloadLoss = gatewayPayloadLossLabel(gatewayName)
-  return `${gatewayLoss} = 正式请求延迟 - 模拟耗时 - 同批 ${MIMICAI_SELF_BENCHMARK_LABEL}耗时；其中${emptyLoss} = 经目标网关空任务探测耗时 - ${MIMICAI_SELF_BENCHMARK_LABEL}耗时，${payloadLoss} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照`
+  const selfBenchmark = mimicaiSelfBenchmarkLabel()
+  return translate("{value0} = 正式请求延迟 - 模拟耗时 - 同批 {value1}耗时；其中{value2} = 经目标网关空任务探测耗时 - {value3}耗时，{value4} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLoss), value1: (selfBenchmark), value2: (emptyLoss), value3: (selfBenchmark), value4: (payloadLoss) })
 }
 
 /**
@@ -126,7 +141,7 @@ export function conclusionReasonText(conclusion: MeasurementConclusion): string 
     ? conclusion.validityReasons
     : conclusion.overallValidityReasons
   if (reasons.length === 0) return null
-  return reasons.map((reason) => reason.message).join('；')
+  return joinSentences(reasons.map((reason) => reason.message))
 }
 
 export function formatSignedMilliseconds(value: number | null | undefined): string {
@@ -156,33 +171,33 @@ export function formatSignedRatio(value: number | null | undefined): string {
 }
 
 export function latencyIntervalDetail(estimate: MeasurementLatency | null): string {
-  if (estimate === null) return '暂无有效样本'
+  if (estimate === null) return translate("暂无有效样本")
   const sample = `n=${estimate.sampleSize}`
   if (
     estimate.lowerMilliseconds === null
     || estimate.upperMilliseconds === null
   ) {
-    return `CI 不可用 · ${sample}`
+    return translate("CI 不可用 · {value0}", { value0: (sample) })
   }
   return `95% CI ${formatSignedMilliseconds(estimate.lowerMilliseconds)} ~ ${formatSignedMilliseconds(estimate.upperMilliseconds)} · ${sample}`
 }
 
 export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): string {
-  if (estimate === null) return '暂无速度损失样本'
+  if (estimate === null) return translate("暂无速度损失样本")
   const sample = `n=${estimate.sampleSize}`
   if (estimate.lower === null || estimate.upper === null) {
-    return `CI 不可用 · ${sample}`
+    return translate("CI 不可用 · {value0}", { value0: (sample) })
   }
   return `95% CI ${formatSignedRatio(estimate.lower)} ~ ${formatSignedRatio(estimate.upper)} · ${sample}`
 }
 
 export function speedLossEstimateTitle(label: string, estimate: SpeedLossEstimate): string {
-  return `${label}：${formatSignedRatio(estimate.estimate)}；${speedLossIntervalDetail(estimate)}；正值表示变慢`
+  return translate("{value0}：{value1}；{value2}；正值表示变慢", { value0: (label), value1: (formatSignedRatio(estimate.estimate)), value2: (speedLossIntervalDetail(estimate)) })
 }
 
 export function turboStopReasonLabel(reason: TurboOutcome['stopReason'] | null | undefined): string {
-  if (reason === 'request_failure') return '出现失败请求'
-  if (reason === 'throughput_drop') return '连续两级吞吐 P50 下降'
-  if (reason === 'concurrency_limit') return '达到并发上限'
+  if (reason === 'request_failure') return translate("出现失败请求")
+  if (reason === 'throughput_drop') return translate("连续两级吞吐 P50 下降")
+  if (reason === 'concurrency_limit') return translate("达到并发上限")
   return '—'
 }

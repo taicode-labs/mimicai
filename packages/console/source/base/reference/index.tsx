@@ -7,6 +7,7 @@ import { JsonView } from '@taicode/common-web/components/json-view/lazy'
 import { formatBytes } from '@taicode/common-base/format'
 
 import { ProtocolLogo } from '@root/base/protocol-logo'
+import { joinList, translate } from '@root/locale'
 
 interface ProtocolReferenceProps {
   readonly protocol: string
@@ -24,7 +25,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     protocol,
     label,
     iconKey,
-    description = 'AI 协议引用',
+    description = translate("AI 协议引用"),
     fields = [],
     iconOnly = false,
     ariaLabel,
@@ -36,7 +37,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     <ReferenceTag
       truncate
       toneKey={protocol}
-      aria-label={ariaLabel ?? (iconOnly ? `查看协议：${display}` : undefined)}
+      aria-label={ariaLabel ?? (iconOnly ? translate("查看协议：{value0}", { value0: (display) }) : undefined)}
       title={iconOnly ? display : undefined}
       className={iconOnly
         ? ['px-1.5 [&>svg]:hidden', className].filter(Boolean).join(' ')
@@ -45,7 +46,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
         title: display,
         description,
         fields: [
-          { label: '协议标识', value: protocol, mono: true },
+          { label: translate("协议标识"), value: protocol, mono: true },
           ...fields,
         ],
         copyValue: protocol,
@@ -96,10 +97,10 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
     <ReferenceTag
       neutral
       truncate
-      aria-label={`${endpoints.length} 个协议入口`}
+      aria-label={translate("{value0} 个协议入口", { value0: (endpoints.length) })}
       detail={{
-        title: '支持的协议',
-        description: `${endpoints.length} 个协议的网关入口配置`,
+        title: translate("支持的协议"),
+        description: translate("{value0} 个协议的网关入口配置", { value0: (endpoints.length) }),
         widthClassName: 'w-[25rem]',
         content: (
           <div className="space-y-1.5">
@@ -132,9 +133,9 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
       }}
     >
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <span className="sr-only">支持的协议：{names.join('、')}</span>
+        <span className="sr-only">{translate("支持的协议：")}{joinList(names)}</span>
         {visible.length === 0 ? (
-          <span className="text-ui-xs text-muted-foreground">未配置</span>
+          <span className="text-ui-xs text-muted-foreground">{translate("未配置")}</span>
         ) : (
           <span className="flex items-center">
             {visible.map((endpoint, index) => (
@@ -181,8 +182,8 @@ interface RequestDefinitionReferenceProps {
 }
 
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
-  const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
-  const datasetRevisionLabel = props.datasetRevisionName ?? '通用 Prompt'
+  const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
+  const datasetRevisionLabel = props.datasetRevisionName ?? translate("通用 Prompt")
   const protocolDisplay = props.protocol === undefined
     ? null
     : props.protocolTitle ?? props.protocol
@@ -206,42 +207,42 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       className="max-w-full"
       detail={{
         title,
-        description: '当前任务使用的目标网关、协议、请求内容与执行参数',
+        description: translate("当前任务使用的目标网关、协议、请求内容与执行参数"),
         widthClassName: 'w-96',
         fields: [
           ...(props.gatewayName === undefined
             ? []
             : [
-                { label: '目标网关', value: props.gatewayName },
+                { label: translate("目标网关"), value: props.gatewayName },
                 ...(props.gatewayId === undefined
                   ? []
-                  : [{ label: '网关标识', value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
+                  : [{ label: translate("网关标识"), value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
               ]),
           ...(props.protocol === undefined
             ? []
             : [
-                { label: '协议', value: protocolDisplay },
-                { label: '协议标识', value: props.protocol, mono: true },
+                { label: translate("协议"), value: protocolDisplay },
+                { label: translate("协议标识"), value: props.protocol, mono: true },
               ]),
           ...(props.model === undefined
             ? []
-            : [{ label: '模型', value: props.model, mono: true }]),
-          { label: '请求路径', value: props.path, mono: true },
-          { label: '响应方式', value: responseMode },
-          { label: '测试数据', value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+            : [{ label: translate("模型"), value: props.model, mono: true }]),
+          { label: translate("请求路径"), value: props.path, mono: true },
+          { label: translate("响应方式"), value: responseMode },
+          { label: translate("测试数据"), value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
           ...(props.timingPresetName === undefined
             ? []
-            : [{ label: '时延预设', value: props.timingPresetName ?? '自定义节奏' }]),
+            : [{ label: translate("时延预设"), value: props.timingPresetName ?? translate("自定义节奏") }]),
           ...(props.loadLabel === undefined
             ? []
-            : [{ label: '执行负载', value: props.loadLabel }]),
+            : [{ label: translate("执行负载"), value: props.loadLabel }]),
           ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动预检组', value: `${props.startupComparisonGroupCount} 组` }]),
+            : [{ label: translate("启动预检组"), value: translate("{value0} 组", { value0: (props.startupComparisonGroupCount) }) }]),
         ],
         content: (
           <div>
-            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">{translate("请求定义")}</p>
             <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
               {requestDefinition}
             </pre>
@@ -270,7 +271,7 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
     ? null
     : props.protocolTitle ?? props.protocol
   const title = protocolDisplay === null ? props.path : `${protocolDisplay} · ${props.path}`
-  const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
+  const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
 
   return (
     <ReferenceTag
@@ -281,26 +282,26 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: '本次请求使用的协议、路径与响应参数',
+        description: translate("本次请求使用的协议、路径与响应参数"),
         widthClassName: 'w-96',
         fields: [
           ...(props.protocol === null
             ? []
             : [
-                { label: '协议', value: protocolDisplay },
-                { label: '协议标识', value: props.protocol, mono: true },
+                { label: translate("协议"), value: protocolDisplay },
+                { label: translate("协议标识"), value: props.protocol, mono: true },
               ]),
           ...(props.method === undefined || props.method === null
             ? []
-            : [{ label: '请求方法', value: props.method, mono: true }]),
-          { label: '请求路径', value: props.path, mono: true },
-          { label: '响应方式', value: responseMode },
+            : [{ label: translate("请求方法"), value: props.method, mono: true }]),
+          { label: translate("请求路径"), value: props.path, mono: true },
+          { label: translate("响应方式"), value: responseMode },
           ...(props.requestBytes === undefined || props.requestBytes === null
             ? []
-            : [{ label: '请求大小', value: formatBytes(props.requestBytes), mono: true }]),
+            : [{ label: translate("请求大小"), value: formatBytes(props.requestBytes), mono: true }]),
           ...(props.responseBytes === undefined || props.responseBytes === null
             ? []
-            : [{ label: '响应大小', value: formatBytes(props.responseBytes), mono: true }]),
+            : [{ label: translate("响应大小"), value: formatBytes(props.responseBytes), mono: true }]),
         ],
       }}
     >
@@ -377,12 +378,12 @@ interface ExperimentReferenceProps {
 
 export function ExperimentReference(props: ExperimentReferenceProps) {
   const protocolDisplay = props.protocolTitle ?? props.protocol
-  const responseMode = props.streaming ? 'SSE 流式' : 'JSON 非流式'
-  const datasetRevisionLabel = props.datasetRevisionName ?? '通用 Prompt'
-  const timingPresetLabel = props.timingPresetName ?? '自定义节奏'
+  const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
+  const datasetRevisionLabel = props.datasetRevisionName ?? translate("通用 Prompt")
+  const timingPresetLabel = props.timingPresetName ?? translate("自定义节奏")
   const loadLabel = props.turbo === true
-    ? `${props.concurrency} 起并发阶梯翻倍 · 每级 ${props.requestsPerStage} 次`
-    : `${props.concurrency} 并发 · ${props.requestsPerStage} 次请求`
+    ? translate("{value0} 起并发阶梯翻倍 · 每级 {value1} 次", { value0: (props.concurrency), value1: (props.requestsPerStage) })
+    : translate("{value0} 并发 · {value1} 次请求", { value0: (props.concurrency), value1: (props.requestsPerStage) })
   const title = `${protocolDisplay} · ${datasetRevisionLabel}`
   const requestDefinition = JSON.stringify({
     protocol: props.protocol,
@@ -401,34 +402,34 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: '实验使用的目标网关、协议、请求内容、测试数据与模拟节奏',
+        description: translate("实验使用的目标网关、协议、请求内容、测试数据与模拟节奏"),
         widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
         fields: [
           ...(props.gatewayName === undefined
             ? []
             : [
-                { label: '目标网关', value: props.gatewayName },
+                { label: translate("目标网关"), value: props.gatewayName },
                 ...(props.gatewayId === undefined
                   ? []
-                  : [{ label: '网关标识', value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
+                  : [{ label: translate("网关标识"), value: props.gatewayId ?? '—', mono: props.gatewayId !== null }]),
                 ...(props.gatewayBaseUrl === undefined
                   ? []
-                  : [{ label: '入口地址', value: props.gatewayBaseUrl ?? '—', mono: true }]),
+                  : [{ label: translate("入口地址"), value: props.gatewayBaseUrl ?? '—', mono: true }]),
               ]),
-          { label: '协议', value: protocolDisplay },
-          { label: '协议标识', value: props.protocol, mono: true },
-          { label: '请求路径', value: props.path, mono: true },
-          { label: '响应方式', value: responseMode },
-          { label: '测试数据', value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
-          { label: '时延预设', value: timingPresetLabel },
-          { label: '执行负载', value: loadLabel },
+          { label: translate("协议"), value: protocolDisplay },
+          { label: translate("协议标识"), value: props.protocol, mono: true },
+          { label: translate("请求路径"), value: props.path, mono: true },
+          { label: translate("响应方式"), value: responseMode },
+          { label: translate("测试数据"), value: datasetRevisionLabel, mono: props.datasetRevisionName !== null },
+          { label: translate("时延预设"), value: timingPresetLabel },
+          { label: translate("执行负载"), value: loadLabel },
           ...(props.startupComparisonGroupCount === undefined
             ? []
-            : [{ label: '启动预检组', value: `${props.startupComparisonGroupCount} 组` }]),
+            : [{ label: translate("启动预检组"), value: translate("{value0} 组", { value0: (props.startupComparisonGroupCount) }) }]),
         ],
         content: (
           <div>
-            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">请求定义</p>
+            <p className="mb-1.5 text-ui-xs font-medium text-muted-foreground">{translate("请求定义")}</p>
             <pre className="max-h-48 overflow-auto rounded-(--radius-ui-sm) bg-(--cf-surface-recessed) p-2.5 font-mono text-ui-xs leading-5 text-foreground">
               {requestDefinition}
             </pre>
@@ -453,7 +454,7 @@ interface DatasetRevisionReferenceProps {
 }
 
 export function DatasetRevisionReference(props: DatasetRevisionReferenceProps) {
-  const { name, description = '测试数据版本引用', fields = [] } = props
+  const { name, description = translate("测试数据版本引用"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -464,7 +465,7 @@ export function DatasetRevisionReference(props: DatasetRevisionReferenceProps) {
         title: name,
         description,
         fields: [
-          { label: '数据集标识', value: name, mono: true },
+          { label: translate("数据集标识"), value: name, mono: true },
           ...fields,
         ],
         copyValue: name,
@@ -482,7 +483,7 @@ interface TimingPresetReferenceProps {
 }
 
 export function TimingPresetReference(props: TimingPresetReferenceProps) {
-  const { name, description = '时延预设引用', fields = [] } = props
+  const { name, description = translate("时延预设引用"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -493,7 +494,7 @@ export function TimingPresetReference(props: TimingPresetReferenceProps) {
         title: name,
         description,
         fields: [
-          { label: '预设标识', value: name, mono: true },
+          { label: translate("预设标识"), value: name, mono: true },
           ...fields,
         ],
         copyValue: name,
@@ -511,7 +512,7 @@ interface GatewayReferenceProps {
 }
 
 export function GatewayReference(props: GatewayReferenceProps) {
-  const { name, description = '目标网关引用', fields = [] } = props
+  const { name, description = translate("目标网关引用"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -521,7 +522,7 @@ export function GatewayReference(props: GatewayReferenceProps) {
         title: name,
         description,
         fields: [
-          { label: '网关名称', value: name },
+          { label: translate("网关名称"), value: name },
           ...fields,
         ],
         copyValue: name,
@@ -540,7 +541,7 @@ interface DatasetReferenceProps {
 }
 
 export function DatasetReference(props: DatasetReferenceProps) {
-  const { name, label, description = '测试数据集引用', fields = [] } = props
+  const { name, label, description = translate("测试数据集引用"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -550,7 +551,7 @@ export function DatasetReference(props: DatasetReferenceProps) {
         title: label ?? name,
         description,
         fields: [
-          { label: '数据集标识', value: name, mono: true },
+          { label: translate("数据集标识"), value: name, mono: true },
           ...fields,
         ],
         copyValue: name,

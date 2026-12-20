@@ -14,7 +14,6 @@ import {
 import {
   SurfaceCard,
 } from '@taicode/common-web/components'
-import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import {
   ChartContainer,
   ChartTooltip,
@@ -36,8 +35,8 @@ import {
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
-  GENERATION_SPEED_LOSS_LABEL,
-  THROUGHPUT_SPEED_LOSS_LABEL,
+  generationSpeedLossLabel,
+  throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
 } from '@root/measurement'
@@ -52,6 +51,7 @@ import type {
   DatasetProtocol,
   MonitorView,
 } from '@root/services/mimicai'
+import { LocaleLink, translate } from '@root/locale'
 
 type TrendBucket = OverviewMonitorTrend['buckets'][number]
 
@@ -102,7 +102,7 @@ interface MiniChartFrameProps {
 
 const LATENCY_MINI_CONFIG = {
   gatewayLatencyMilliseconds: {
-    label: '目标网关延迟损失',
+    get label() { return translate("目标网关延迟损失") },
     color: 'var(--chart-cat-1)',
     unit: 'ms',
     fractionDigits: 2,
@@ -111,7 +111,7 @@ const LATENCY_MINI_CONFIG = {
 
 const AVAILABILITY_MINI_CONFIG = {
   availabilityPercent: {
-    label: '目标网关可用性',
+    get label() { return translate("目标网关可用性") },
     color: 'var(--success)',
     unit: '%',
     fractionDigits: 1,
@@ -135,7 +135,7 @@ function availabilityValue(trend: OverviewMonitorTrend | null): string {
     failed: trend.availabilityTotal - trend.availabilitySuccess,
     successRate: trend.availabilityRate,
   })
-  return rate === null ? '无数据' : formatPercent(rate)
+  return rate === null ? translate("无数据") : formatPercent(rate)
 }
 
 function availabilityDomain(points: readonly TrendBucket[]): [number, number] {
@@ -228,7 +228,7 @@ export function AvailabilitySpark(props: AvailabilitySparkProps) {
     }
   })
   if (!data.some((point) => point.availabilityPercent !== null)) {
-    return <MiniPlaceholder height={props.height} label="暂无可用性曲线" />
+    return <MiniPlaceholder height={props.height} label={translate("暂无可用性曲线")} />
   }
   const colors = props.colors ?? AVAILABILITY_CHART_COLORS
 
@@ -251,7 +251,7 @@ export function AvailabilitySpark(props: AvailabilitySparkProps) {
         config={AVAILABILITY_MINI_CONFIG}
         className="aspect-auto h-full w-full"
         role="img"
-        aria-label="近 7 天目标网关可用性柱状趋势，绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下"
+        aria-label={translate("近 7 天目标网关可用性柱状趋势，绿色为 99% 以上，黄色为 90% 至 99%，红色为 90% 以下")}
       >
         <BarChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
           <XAxis dataKey="startTime" hide />
@@ -286,7 +286,7 @@ export function AvailabilitySpark(props: AvailabilitySparkProps) {
 function LatencyLossSpark(props: SparkProps) {
   const data = [...props.points]
   if (!hasSeriesValues(data, 'gatewayLatencyMilliseconds')) {
-    return <MiniLinePlaceholder height={props.height} label="暂无延迟曲线" />
+    return <MiniLinePlaceholder height={props.height} label={translate("暂无延迟曲线")} />
   }
 
   return (
@@ -295,7 +295,7 @@ function LatencyLossSpark(props: SparkProps) {
       className={`aspect-auto w-full ${props.className ?? ''}`}
       style={{ height: props.height }}
       role="img"
-      aria-label="近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟"
+      aria-label={translate("近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟")}
     >
       <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
         <XAxis dataKey="startTime" hide />
@@ -328,7 +328,7 @@ function SpeedLossSpark(props: SpeedSparkProps) {
   const hasGeneration = hasSeriesValues(data, 'generationSpeedLossPercent')
   const hasThroughput = hasSeriesValues(data, 'throughputSpeedLossPercent')
   if (!hasGeneration && !hasThroughput) {
-    return <MiniLinePlaceholder height={props.height} label="暂无速度损失曲线" />
+    return <MiniLinePlaceholder height={props.height} label={translate("暂无速度损失曲线")} />
   }
 
   return (
@@ -377,12 +377,14 @@ function SpeedLossSpark(props: SpeedSparkProps) {
 }
 
 function LoadingOr(props: LoadingOrProps) {
-  if (props.loading) return <MiniPlaceholder height={props.height} label="正在读取..." />
-  if (props.failed) return <MiniPlaceholder height={props.height} label="加载失败" />
+  if (props.loading) return <MiniPlaceholder height={props.height} label={translate("正在读取...")} />
+  if (props.failed) return <MiniPlaceholder height={props.height} label={translate("加载失败")} />
   return <>{props.children}</>
 }
 
-const SPEED_ARIA_LABEL = '近 7 天目标网关速度损失：生成速度损失与吞吐速度损失，正值表示速度下降'
+function speedAriaLabel(): string {
+  return translate("近 7 天目标网关速度损失：生成速度损失与吞吐速度损失，正值表示速度下降")
+}
 
 export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
   const { monitor, protocol, trend } = props
@@ -393,9 +395,9 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
       bare
       className="group z-0 min-w-0 overflow-visible transition-[border-color,box-shadow] duration-(--motion-fast) hover:z-30 hover:border-(--cf-line-strong) hover:shadow-[0_2px_7px_rgb(0_0_0/0.07)] focus-within:z-30"
     >
-      <RouterNavigationLink
+      <LocaleLink
         to={`/monitors/${encodeURIComponent(monitor.id)}`}
-        aria-label={`查看实时监控：${monitor.name}`}
+        aria-label={translate("查看实时监控：{value0}", { value0: (monitor.name) })}
         className="flex min-w-0 items-center gap-2 rounded-t-(--radius-ui-lg) px-3 py-2 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span
@@ -407,12 +409,12 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
         <h3 className="min-w-0 flex-1 truncate text-ui-sm font-semibold text-foreground" title={monitor.name}>
           {monitor.name}
         </h3>
-        <span className="shrink-0 text-ui-2xs text-muted-foreground">近 7 天</span>
-      </RouterNavigationLink>
+        <span className="shrink-0 text-ui-2xs text-muted-foreground">{translate("近 7 天")}</span>
+      </LocaleLink>
 
       <div className="border-t border-(--cf-line) px-3 pb-2 pt-2">
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <span className="text-ui-2xs text-muted-foreground">可用性</span>
+          <span className="text-ui-2xs text-muted-foreground">{translate("可用性")}</span>
           <span className="truncate font-mono text-ui-md font-semibold text-foreground tabular-nums">
             {availabilityValue(trend)}
           </span>
@@ -425,7 +427,7 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
       <div className="border-t border-(--cf-line)">
         <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
           <div className="min-w-0">
-            <div className="text-ui-2xs text-muted-foreground">延迟损失</div>
+            <div className="text-ui-2xs text-muted-foreground">{translate("延迟损失")}</div>
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {latencyValue(trend)}
             </div>
@@ -439,13 +441,13 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
         <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
           <div className="min-w-0">
             <div className="text-ui-2xs text-muted-foreground">
-              {GENERATION_SPEED_LOSS_LABEL}
+              {generationSpeedLossLabel()}
             </div>
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {formatSignedRatio(trend?.generationSpeedLossAverage ?? null)}
             </div>
             <div className="mt-1.5 text-ui-2xs text-muted-foreground">
-              {THROUGHPUT_SPEED_LOSS_LABEL}
+              {throughputSpeedLossLabel()}
             </div>
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
@@ -456,7 +458,7 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
               <SpeedLossSpark
                 points={points}
                 height={30}
-                ariaLabel={SPEED_ARIA_LABEL}
+                ariaLabel={speedAriaLabel()}
               />
             </LoadingOr>
           </div>
@@ -474,9 +476,9 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
           </span>
         )}
         <span aria-hidden="true">·</span>
-        <span className="shrink-0">每 {formatDuration(monitor.intervalMilliseconds)}</span>
+        <span className="shrink-0">{translate("每")}{' '}{formatDuration(monitor.intervalMilliseconds)}</span>
         <span aria-hidden="true">·</span>
-        <span className="min-w-0 truncate" title={monitor.lastSampleTime ?? '尚未采样'}>
+        <span className="min-w-0 truncate" title={monitor.lastSampleTime ?? translate("尚未采样")}>
           {formatRelativeTime(monitor.lastSampleTime)}
         </span>
       </div>

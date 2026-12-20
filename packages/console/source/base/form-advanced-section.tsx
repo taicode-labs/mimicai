@@ -4,6 +4,7 @@ import {
   ChevronUpIcon,
   SlidersHorizontalIcon,
 } from 'lucide-react'
+import { translate } from '@root/locale'
 
 interface FormAdvancedSectionProps {
   readonly open: boolean
@@ -23,10 +24,10 @@ export function FormAdvancedSection(props: FormAdvancedSectionProps) {
       >
         <span className="flex items-center gap-2.5">
           <SlidersHorizontalIcon className="size-4 text-muted-foreground" aria-hidden="true" />
-          <strong className="text-ui-sm font-medium text-foreground">高级设置</strong>
+          <strong className="text-ui-sm font-medium text-foreground">{translate("高级设置")}</strong>
         </span>
         <span className="flex items-center gap-1 text-ui-xs text-muted-foreground">
-          {props.open ? '收起' : ''}
+          {props.open ? translate("收起") : ''}
           {props.open
             ? <ChevronUpIcon className="size-4" aria-hidden="true" />
             : <ChevronDownIcon className="size-4" aria-hidden="true" />}

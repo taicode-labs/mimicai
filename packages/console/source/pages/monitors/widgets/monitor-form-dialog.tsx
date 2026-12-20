@@ -58,6 +58,7 @@ import type {
   TimingPreset,
   UpdateMonitorInput,
 } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 export interface MonitorFormValues {
   readonly name: string
@@ -107,16 +108,16 @@ const EMPTY_MONITOR: MonitorFormValues = {
 const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'basic',
-    label: '基础',
-    title: '监控对象',
-    description: '为监控命名，并选择被持续观测的网关与协议入口。',
+    get label() { return translate("基础") },
+    get title() { return translate("监控对象") },
+    get description() { return translate("为监控命名，并选择被持续观测的网关与协议入口。") },
     fields: ['name', 'description', 'gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
-    label: '请求',
-    title: '测试请求与模拟基准',
-    description: '固定请求数据与模拟节奏，保证长期趋势具有可比性。',
+    get label() { return translate("请求") },
+    get title() { return translate("测试请求与模拟基准") },
+    get description() { return translate("固定请求数据与模拟节奏，保证长期趋势具有可比性。") },
     fields: [
       'streaming',
       'datasetRevisionId',
@@ -130,9 +131,9 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   },
   {
     key: 'cadence',
-    label: '节奏',
-    title: '采样节奏',
-    description: '设置采样间隔、统计窗口与运行状态。',
+    get label() { return translate("节奏") },
+    get title() { return translate("采样节奏") },
+    get description() { return translate("设置采样间隔、统计窗口与运行状态。") },
     fields: [
       'intervalMilliseconds',
       'windowDays',
@@ -143,9 +144,9 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   },
   {
     key: 'confirm',
-    label: '确认',
-    title: '确认监控配置',
-    description: '核对关键配置后完成创建。',
+    get label() { return translate("确认") },
+    get title() { return translate("确认监控配置") },
+    get description() { return translate("核对关键配置后完成创建。") },
     fields: [],
   },
 ]
@@ -201,21 +202,21 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
 function parseJitter(value: string, label: string): number {
   const parsed = Number(value)
   if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
-    throw new Error(`${label}必须是 0 到 1 之间的数字`)
+    throw new Error(translate("{value0}必须是 0 到 1 之间的数字", { value0: (label) }))
   }
   return parsed
 }
 
 function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmitPayload {
   const name = form.name.trim()
-  if (name === '') throw new Error('监控名称不能为空')
+  if (name === '') throw new Error(translate("监控名称不能为空"))
 
   const gatewayEndpointId = form.gatewayEndpointId.trim()
-  if (gatewayEndpointId === '') throw new Error('请选择本次执行使用的协议入口')
+  if (gatewayEndpointId === '') throw new Error(translate("请选择本次执行使用的协议入口"))
 
   const normalizedModel = model.trim()
   if (normalizedModel === '') {
-    throw new Error('请先在网关管理中为目标网关配置默认模型')
+    throw new Error(translate("请先在网关管理中为目标网关配置默认模型"))
   }
 
   const parseInteger = (value: string, label: string, min: number, max: number): number => {
@@ -226,33 +227,33 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
   const expectedLatencyMilliseconds = parseInteger(
     form.expectedLatencyMilliseconds,
-    '模拟基准延迟',
+    translate("模拟基准延迟"),
     0,
     600_000,
   )
-  const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, '延迟抖动')
+  const expectedLatencyJitter = parseJitter(form.expectedLatencyJitter, translate("延迟抖动"))
   const intervalMilliseconds = parseInteger(
     form.intervalMilliseconds,
-    '采样间隔',
+    translate("采样间隔"),
     1000,
     86_400_000,
   )
-  const windowDays = parseInteger(form.windowDays, '统计窗口', 1, 365)
+  const windowDays = parseInteger(form.windowDays, translate("统计窗口"), 1, 365)
   const timeoutMilliseconds = parseInteger(
     form.timeoutMilliseconds,
-    '超时',
+    translate("超时"),
     1000,
     600_000,
   )
   const startupComparisonGroupCount = parseInteger(
     form.startupComparisonGroupCount,
-    '启动预检组',
+    translate("启动预检组"),
     0,
     200,
   )
   const expectedGenerationSpeedJitter = parseJitter(
     form.expectedGenerationSpeedJitter,
-    '速度抖动',
+    translate("速度抖动"),
   )
 
   const expectedGenerationSpeed = Number(form.expectedGenerationSpeed)
@@ -261,7 +262,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error('模拟基准生成速度必须是大于 0 且不超过 100000 的数字')
+    throw new Error(translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字"))
   }
 
   const description = form.description.trim()
@@ -310,10 +311,10 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
 function formatInterval(value: string): string {
   const parsed = Number(value)
-  if (!Number.isFinite(parsed) || parsed <= 0) return '未设置'
-  if (parsed >= 3_600_000 && parsed % 3_600_000 === 0) return `${parsed / 3_600_000} 小时`
-  if (parsed >= 60_000 && parsed % 60_000 === 0) return `${parsed / 60_000} 分钟`
-  if (parsed >= 1000 && parsed % 1000 === 0) return `${parsed / 1000} 秒`
+  if (!Number.isFinite(parsed) || parsed <= 0) return translate("未设置")
+  if (parsed >= 3_600_000 && parsed % 3_600_000 === 0) return translate("{value0} 小时", { value0: (parsed / 3_600_000) })
+  if (parsed >= 60_000 && parsed % 60_000 === 0) return translate("{value0} 分钟", { value0: (parsed / 60_000) })
+  if (parsed >= 1000 && parsed % 1000 === 0) return translate("{value0} 秒", { value0: (parsed / 1000) })
   return `${parsed} ms`
 }
 
@@ -341,10 +342,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const formScrollRef = useRef<HTMLDivElement>(null)
 
   form.register('gatewayId', {
-    validate: (value) => value.trim() !== '' || '请选择目标网关',
+    validate: (value) => value.trim() !== '' || translate("请选择目标网关"),
   })
   form.register('gatewayEndpointId', {
-    validate: (value) => value.trim() !== '' || '请选择本次执行使用的协议入口',
+    validate: (value) => value.trim() !== '' || translate("请选择本次执行使用的协议入口"),
   })
 
   useEffect(() => {
@@ -501,7 +502,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
     const model = gatewayDefaultModel(selectedGateway)
     if (model === null) {
-      setSubmitError('请先在网关管理中为目标网关配置默认模型')
+      setSubmitError(translate("请先在网关管理中为目标网关配置默认模型"))
       void steps.select(0)
       return
     }
@@ -515,43 +516,43 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
   const requestSummary = [
     values.datasetRevisionId === ''
-      ? '通用 Prompt'
-      : `测试数据 · ${selectedDatasetRevision?.datasetName ?? values.datasetRevisionId}`,
-    values.streaming ? 'SSE 流式' : 'JSON 非流式',
+      ? translate("通用 Prompt")
+      : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
+    values.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
   ].join(' · ')
-  const customTimingSummary = `延迟 ${formatMs(Number(values.expectedLatencyMilliseconds))} · 速度 ${formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)}`
+  const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined
     ? `${selectedTimingPreset.name} · ${formatMs(selectedTimingPreset.latencyMilliseconds)} · ${formatSpeed(selectedTimingPreset.generationSpeed, labels.speedUnit)}`
     : values.timingPresetId === ''
-      ? `自定义 · ${customTimingSummary}`
-      : '当前时延预设不可用'
+      ? translate("自定义 · {value0}", { value0: (customTimingSummary) })
+      : translate("当前时延预设不可用")
 
   const summaryItems = [
-    { key: 'monitor', label: '监控', value: values.name.trim() || '未填写' },
+    { key: 'monitor', label: translate("监控"), value: values.name.trim() || translate("未填写") },
     {
       key: 'target',
-      label: '网关与入口',
-      value: `${selectedGateway?.name ?? '未选择网关'} · ${selectedProtocol?.title ?? '未选择协议'}`,
+      label: translate("网关与入口"),
+      value: `${selectedGateway?.name ?? translate("未选择网关")} · ${selectedProtocol?.title ?? translate("未选择协议")}`,
     },
     {
       key: 'request',
-      label: '请求内容',
+      label: translate("请求内容"),
       value: requestSummary,
     },
     {
       key: 'simulation',
-      label: '模拟节奏',
+      label: translate("模拟节奏"),
       value: timingSummary,
     },
     {
       key: 'cadence',
-      label: '采样节奏',
-      value: `每 ${formatInterval(values.intervalMilliseconds)} · 最近 ${values.windowDays || '-'} 天`,
+      label: translate("采样节奏"),
+      value: translate("每 {value0} · 最近 {value1} 天", { value0: (formatInterval(values.intervalMilliseconds)), value1: (values.windowDays || '-') }),
     },
     {
       key: 'status',
-      label: '生效状态',
-      value: `${editing ? '保存后' : '创建后'}${values.enabled ? '立即启用' : '保持停用'}`,
+      label: translate("生效状态"),
+      value: `${editing ? translate("保存后") : translate("创建后")}${values.enabled ? translate("立即启用") : translate("保持停用")}`,
     },
   ]
 
@@ -563,17 +564,15 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         size="sm"
         onClick={() => onOpenChange(false)}
       >
-        取消
-      </Button>
+        {' '}{translate("取消")}{' '}</Button>
       {step > 0 ? (
         <Button type="button" variant="outline" size="sm" onClick={goBack}>
           <ChevronLeftIcon />
-          上一步
-        </Button>
+          {' '}{translate("上一步")}{' '}</Button>
       ) : null}
       {step < lastStep ? (
         <Button type="button" size="sm" onClick={() => { void goNext() }}>
-          下一步：{MONITOR_STEPS[step + 1]?.label}
+          {' '}{translate("下一步：")}{MONITOR_STEPS[step + 1]?.label}
           <ChevronRightIcon />
         </Button>
       ) : (
@@ -582,10 +581,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
           type="button"
           size="sm"
           loading={saving}
-          loadingText="正在保存…"
+          loadingText={translate("正在保存…")}
           onClick={() => { void submitForm() }}
         >
-          {editing ? '保存修改' : '创建监控'}
+          {editing ? translate("保存修改") : translate("创建监控")}
         </LoadingButton>
       )}
     </>
@@ -595,10 +594,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     <FormDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={editing ? '编辑实时监控' : '新建实时监控'}
+      title={editing ? translate("编辑实时监控") : translate("新建实时监控")}
       description={editing
-        ? '修改采样对象、请求内容与节奏。'
-        : '按固定间隔持续采样目标网关，观察可用性、延迟损失与速度损失。'}
+        ? translate("修改采样对象、请求内容与节奏。")
+        : translate("按固定间隔持续采样目标网关，观察可用性、延迟损失与速度损失。")}
       size="2xl"
       className="max-h-[min(92dvh,56rem)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
@@ -612,7 +611,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       }}
     >
       <Step
-        aria-label="实时监控配置步骤"
+        aria-label={translate("实时监控配置步骤")}
         className={`${EXPERIMENT_STEP_CLASS_NAME} shrink-0`}
         steps={MONITOR_STEPS}
         current={step}
@@ -630,17 +629,16 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
           <Alert variant="destructive" className="mb-4">
             <TriangleAlertIcon />
             <AlertDescription>
-              当前步骤有 {currentStepErrors.length} 项需要修正：{currentStepErrors[0]}
+              {' '}{translate("当前步骤有")}{' '}{currentStepErrors.length} {' '}{translate("项需要修正：")}{currentStepErrors[0]}
             </AlertDescription>
           </Alert>
         )}
         {!editing && gateways.length === 0 ? (
           <Alert variant="muted" className="mb-4">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-              <span>还没有可用的目标网关。请先创建网关及协议入口。</span>
+              <span>{translate("还没有可用的目标网关。请先创建网关及协议入口。")}</span>
               <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
-                前往网关管理
-              </Button>
+                {' '}{translate("前往网关管理")}{' '}</Button>
             </AlertDescription>
           </Alert>
         ) : null}
@@ -652,28 +650,28 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
         <div className={step === 0 ? 'space-y-4' : 'hidden'}>
           <Field data-invalid={errors.name !== undefined}>
-            <Label htmlFor="monitor-name">监控名称</Label>
+            <Label htmlFor="monitor-name">{translate("监控名称")}</Label>
             <Input
               id="monitor-name"
               autoComplete="off"
               maxLength={120}
-              placeholder="例如：OSW 本地代理 · Chat 可用性"
+              placeholder={translate("例如：OSW 本地代理 · Chat 可用性")}
               aria-invalid={errors.name !== undefined}
               {...form.register('name', {
-                validate: (value) => value.trim() !== '' || '监控名称不能为空',
+                validate: (value) => value.trim() !== '' || translate("监控名称不能为空"),
               })}
             />
             <FieldError errors={[errors.name]} />
           </Field>
 
           <Field data-invalid={errors.description !== undefined}>
-            <Label htmlFor="monitor-description">监控说明</Label>
+            <Label htmlFor="monitor-description">{translate("监控说明")}</Label>
             <Textarea
               id="monitor-description"
               rows={2}
               maxLength={500}
               className="min-h-16 resize-none"
-              placeholder="可选，说明目标环境或观测目的"
+              placeholder={translate("可选，说明目标环境或观测目的")}
               {...form.register('description')}
             />
             <FieldError errors={[errors.description]} />
@@ -702,10 +700,9 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
             <Alert variant="destructive">
               <TriangleAlertIcon />
               <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                <span>当前网关尚未配置默认模型，请先在网关管理中补充。</span>
+                <span>{translate("当前网关尚未配置默认模型，请先在网关管理中补充。")}</span>
                 <Button type="button" variant="outline" size="sm" onClick={onManageGateways}>
-                  前往网关管理
-                </Button>
+                  {' '}{translate("前往网关管理")}{' '}</Button>
               </AlertDescription>
             </Alert>
           ) : null}
@@ -726,7 +723,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         <div className={step === 2 ? 'space-y-5' : 'hidden'}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field data-invalid={errors.intervalMilliseconds !== undefined}>
-              <Label htmlFor="monitor-interval">采样间隔</Label>
+              <Label htmlFor="monitor-interval">{translate("采样间隔")}</Label>
               <InputGroup>
                 <InputGroupInput
                   id="monitor-interval"
@@ -737,19 +734,18 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   className="tabular-nums"
                   aria-invalid={errors.intervalMilliseconds !== undefined}
                   {...form.register('intervalMilliseconds', {
-                    validate: (value) => validateInteger(value, '采样间隔', 1000, 86_400_000),
+                    validate: (value) => validateInteger(value, translate("采样间隔"), 1000, 86_400_000),
                   })}
                 />
                 <InputGroupAddon align="inline-end">ms</InputGroupAddon>
               </InputGroup>
               <p className="text-ui-xs text-muted-foreground">
-                当前每 {formatInterval(values.intervalMilliseconds)} 采样一次。
-              </p>
+                {' '}{translate("当前每")}{' '}{formatInterval(values.intervalMilliseconds)} {' '}{translate("采样一次。")}{' '}</p>
               <FieldError errors={[errors.intervalMilliseconds]} />
             </Field>
 
             <Field data-invalid={errors.windowDays !== undefined}>
-              <Label htmlFor="monitor-window">默认统计窗口</Label>
+              <Label htmlFor="monitor-window">{translate("默认统计窗口")}</Label>
               <InputGroup>
                 <InputGroupInput
                   id="monitor-window"
@@ -760,14 +756,13 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   className="tabular-nums"
                   aria-invalid={errors.windowDays !== undefined}
                   {...form.register('windowDays', {
-                    validate: (value) => validateInteger(value, '默认统计窗口', 1, 365),
+                    validate: (value) => validateInteger(value, translate("默认统计窗口"), 1, 365),
                   })}
                 />
-                <InputGroupAddon align="inline-end">天</InputGroupAddon>
+                <InputGroupAddon align="inline-end">{translate("天")}</InputGroupAddon>
               </InputGroup>
               <p className="text-ui-xs text-muted-foreground">
-                只影响默认趋势范围，历史样本仍按留存策略保留。
-              </p>
+                {' '}{translate("只影响默认趋势范围，历史样本仍按留存策略保留。")}{' '}</p>
               <FieldError errors={[errors.windowDays]} />
             </Field>
           </div>
@@ -777,11 +772,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
             className="rounded-(--radius-ui-md) border border-border bg-(--cf-surface-recessed)/35 px-3.5 py-3"
           >
             <FieldContent>
-              <FieldTitle className="text-ui-sm font-medium">启用定时采样</FieldTitle>
+              <FieldTitle className="text-ui-sm font-medium">{translate("启用定时采样")}</FieldTitle>
               <FieldDescription className="text-ui-xs leading-5">
                 {values.enabled
-                  ? `保存后每 ${formatInterval(values.intervalMilliseconds)} 自动采样一次。`
-                  : '保存后暂不采样，可稍后手动启用。'}
+                  ? translate("保存后每 {value0} 自动采样一次。", { value0: (formatInterval(values.intervalMilliseconds)) })
+                  : translate("保存后暂不采样，可稍后手动启用。")}
               </FieldDescription>
             </FieldContent>
             <Switch
@@ -792,14 +787,14 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   shouldValidate: true,
                 })
               }}
-              aria-label="启用实时监控"
+              aria-label={translate("启用实时监控")}
             />
           </Field>
 
           <FormAdvancedSection open={advancedOpen} onOpenChange={setAdvancedOpen}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field data-invalid={errors.timeoutMilliseconds !== undefined}>
-                <Label htmlFor="monitor-timeout">单次请求超时</Label>
+                <Label htmlFor="monitor-timeout">{translate("单次请求超时")}</Label>
                 <InputGroup>
                   <InputGroupInput
                     id="monitor-timeout"
@@ -810,7 +805,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                     className="tabular-nums"
                     aria-invalid={errors.timeoutMilliseconds !== undefined}
                     {...form.register('timeoutMilliseconds', {
-                      validate: (value) => validateInteger(value, '超时', 1000, 600_000),
+                      validate: (value) => validateInteger(value, translate("超时"), 1000, 600_000),
                     })}
                   />
                   <InputGroupAddon align="inline-end">ms</InputGroupAddon>
@@ -819,7 +814,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               </Field>
 
               <Field data-invalid={errors.startupComparisonGroupCount !== undefined}>
-                <Label htmlFor="monitor-startup-comparison-groups">启动预检组</Label>
+                <Label htmlFor="monitor-startup-comparison-groups">{translate("启动预检组")}</Label>
                 <Input
                   id="monitor-startup-comparison-groups"
                   type="number"
@@ -829,18 +824,16 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   className="tabular-nums"
                   aria-invalid={errors.startupComparisonGroupCount !== undefined}
                   {...form.register('startupComparisonGroupCount', {
-                    validate: (value) => validateInteger(value, '启动预检组', 0, 200),
+                    validate: (value) => validateInteger(value, translate("启动预检组"), 0, 200),
                   })}
                 />
                 <p className="text-ui-xs text-muted-foreground">
-                  服务启动或监控重新启用时补足；0 表示跳过。
-                </p>
+                  {' '}{translate("服务启动或监控重新启用时补足；0 表示跳过。")}{' '}</p>
                 <FieldError errors={[errors.startupComparisonGroupCount]} />
               </Field>
             </div>
             <p className="text-ui-xs leading-5 text-muted-foreground">
-              每次采样前先并发执行经网关空任务与 MimicAI 自测双探测，作为本次测量基线。
-            </p>
+              {' '}{translate("每次采样前先并发执行经网关空任务与 MimicAI 自测双探测，作为本次测量基线。")}{' '}</p>
           </FormAdvancedSection>
         </div>
 
@@ -852,11 +845,10 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
             />
             <span>
               {editing
-                ? (values.enabled ? '保存后立即启用实时监控。' : '保存后保持停用。')
-                : (values.enabled ? '创建后立即启用实时监控。' : '创建后保持停用。')}
+                ? (values.enabled ? translate("保存后立即启用实时监控。") : translate("保存后保持停用。"))
+                : (values.enabled ? translate("创建后立即启用实时监控。") : translate("创建后保持停用。"))}
               {' '}
-              请核对关键配置后保存。
-            </span>
+              {' '}{translate("请核对关键配置后保存。")}{' '}</span>
           </div>
           <ExperimentSummary items={summaryItems} />
         </div>

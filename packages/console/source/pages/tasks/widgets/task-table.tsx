@@ -21,8 +21,8 @@ import {
   taskModeLabel,
 } from '@root/format'
 import {
-  GENERATION_SPEED_LOSS_LABEL,
-  THROUGHPUT_SPEED_LOSS_LABEL,
+  generationSpeedLossLabel,
+  throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
@@ -34,6 +34,7 @@ import {
 } from '@root/measurement'
 
 import type { DatasetProtocol, TestTaskView } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface TaskTableProps {
   readonly tasks: readonly TestTaskView[]
@@ -69,48 +70,48 @@ interface TaskStateView {
 function taskLoadLabel(task: TestTaskView): string {
   const execution = task.experimentSpecification.executionConfiguration
   return execution.turbo
-    ? `${execution.concurrency} 起并发阶梯翻倍 · 每级 ${execution.requestsPerStage} 次`
-    : `${execution.concurrency} 并发 · 共 ${execution.requestsPerStage} 次`
+    ? translate("{value0} 起并发阶梯翻倍 · 每级 {value1} 次", { value0: (execution.concurrency), value1: (execution.requestsPerStage) })
+    : translate("{value0} 并发 · 共 {value1} 次", { value0: (execution.concurrency), value1: (execution.requestsPerStage) })
 }
 
 function taskFooterTimeLabel(task: TestTaskView): string | null {
   if (task.nextRunTime !== null) {
-    return `下次运行 ${formatDateTime(task.nextRunTime)}`
+    return translate("下次运行 {value0}", { value0: (formatDateTime(task.nextRunTime)) })
   }
   const lastRunTime = task.lastRun?.finishedTime ?? task.lastRun?.startedTime ?? null
-  return lastRunTime === null ? null : `最近运行 ${formatDateTime(lastRunTime)}`
+  return lastRunTime === null ? null : translate("最近运行 {value0}", { value0: (formatDateTime(lastRunTime)) })
 }
 
 function taskState(task: TestTaskView): TaskStateView {
   const run = task.lastRun
   if (run !== null && isRunActive(run.status)) {
-    return { label: '运行中', tone: 'info' }
+    return { label: translate("运行中"), tone: 'info' }
   }
   if (!task.enabled) {
-    return { label: '已停用', tone: 'warning' }
+    return { label: translate("已停用"), tone: 'warning' }
   }
   if (run === null) {
-    return { label: '待运行', tone: 'neutral' }
+    return { label: translate("待运行"), tone: 'neutral' }
   }
   if (run.conclusion.validity === 'valid') {
-    return { label: '已启用', tone: 'success' }
+    return { label: translate("已启用"), tone: 'success' }
   }
   if (run.conclusion.validity === 'degraded') {
-    return { label: '最近测量降级', tone: 'warning' }
+    return { label: translate("最近测量降级"), tone: 'warning' }
   }
-  return { label: '最近测量异常', tone: 'danger' }
+  return { label: translate("最近测量异常"), tone: 'danger' }
 }
 
 function taskLossUnavailableTitle(task: TestTaskView, metricLabel: string): string {
   const run = task.lastRun
-  if (run === null) return `任务尚未运行，没有可用的${metricLabel}；不会回退到历史运行`
+  if (run === null) return translate("任务尚未运行，没有可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
   if (isRunActive(run.status)) {
-    return `最近一次运行尚未完成，等待可用的${metricLabel}；不会回退到历史运行`
+    return translate("最近一次运行尚未完成，等待可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
   }
   const reason = conclusionReasonText(run.conclusion)
   return reason === null
-    ? `最近一次测量没有形成可用的${metricLabel}；不会回退到历史运行`
-    : `最近一次测量异常：${reason}；不会回退到历史运行`
+    ? translate("最近一次测量没有形成可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
+    : translate("最近一次测量异常：{value0}；不会回退到历史运行", { value0: (reason) })
 }
 
 function TaskMobileItem(props: TaskMobileItemProps) {
@@ -135,7 +136,7 @@ function TaskMobileItem(props: TaskMobileItemProps) {
               {task.name}
             </h3>
             {task.builtIn ? (
-              <span className="text-ui-2xs text-muted-foreground">内置</span>
+              <span className="text-ui-2xs text-muted-foreground">{translate("内置")}</span>
             ) : null}
           </div>
           <p className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
@@ -159,7 +160,7 @@ function TaskMobileItem(props: TaskMobileItemProps) {
         </span>
         <ProtocolReference
           iconOnly
-          ariaLabel={`查看任务 ${task.name} 使用的协议：${protocolLabel}`}
+          ariaLabel={translate("查看任务 {value0} 使用的协议：{value1}", { value0: (task.name), value1: (protocolLabel) })}
           protocol={endpoint.protocol}
           label={props.protocolTitle}
           iconKey={props.protocolIconKey}
@@ -170,7 +171,7 @@ function TaskMobileItem(props: TaskMobileItemProps) {
         items={[
           {
             key: 'latency-loss',
-            label: '延迟损失',
+            label: translate("延迟损失"),
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
@@ -178,19 +179,19 @@ function TaskMobileItem(props: TaskMobileItemProps) {
           },
           {
             key: 'generation-speed-loss',
-            label: GENERATION_SPEED_LOSS_LABEL,
+            label: generationSpeedLossLabel(),
             value: formatSignedRatio(generationSpeedLoss?.estimate),
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
-            label: THROUGHPUT_SPEED_LOSS_LABEL,
+            label: throughputSpeedLossLabel(),
             value: formatSignedRatio(throughputSpeedLoss?.estimate),
             mono: true,
           },
           {
             key: 'failure-rate',
-            label: '失败率',
+            label: translate("失败率"),
             value: formatPercent(failureRate),
             mono: true,
           },
@@ -202,10 +203,10 @@ function TaskMobileItem(props: TaskMobileItemProps) {
           {timingLabel ?? ''}
         </span>
         <TableRowActions
-          menuLabel={`更多任务操作：${task.name}`}
+          menuLabel={translate("更多任务操作：{value0}", { value0: (task.name) })}
           primary={{
             icon: <PlayIcon />,
-            label: runningTaskId === task.id ? '运行中' : '运行',
+            label: runningTaskId === task.id ? translate("运行中") : translate("运行"),
             disabled: runningTaskId === task.id,
             onClick: () => props.onRun(task),
           }}
@@ -213,20 +214,20 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             {
               key: 'copy',
               icon: <CopyIcon />,
-              label: '复制',
+              label: translate("复制"),
               onClick: () => props.onCopy(task),
             },
             ...(task.builtIn ? [] : [
               {
                 key: 'edit',
                 icon: <PencilIcon />,
-                label: '编辑',
+                label: translate("编辑"),
                 onClick: () => props.onEdit(task),
               },
               {
                 key: 'delete',
                 icon: <Trash2Icon />,
-                label: '删除',
+                label: translate("删除"),
                 tone: 'danger' as const,
                 onClick: () => props.onDelete(task),
               },
@@ -258,21 +259,21 @@ export function TaskTable(props: TaskTableProps) {
   const columns: readonly DataTableColumn<TestTaskView>[] = [
     {
       key: 'task',
-      header: '任务',
+      header: translate("任务"),
       minWidth: 144,
       sortValue: (row) => row.name,
       cell: (row) => (
         <div className="flex min-w-0 max-w-[180px] items-center gap-1.5">
           <span className="min-w-0 truncate font-medium" title={row.name}>{row.name}</span>
           {row.builtIn ? (
-            <span className="shrink-0 text-ui-2xs text-muted-foreground">内置</span>
+            <span className="shrink-0 text-ui-2xs text-muted-foreground">{translate("内置")}</span>
           ) : null}
         </div>
       ),
     },
     {
       key: 'gateway',
-      header: '网关',
+      header: translate("网关"),
       minWidth: 130,
       sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayName,
       cell: (row) => {
@@ -289,7 +290,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'protocol',
-      header: '协议',
+      header: translate("协议"),
       minWidth: 68,
       sortValue: (row) => (
         protocolById.get(row.experimentSpecification.gatewayEndpoint.protocol)?.title
@@ -302,7 +303,7 @@ export function TaskTable(props: TaskTableProps) {
         return (
           <ProtocolReference
             iconOnly
-            ariaLabel={`查看任务 ${row.name} 使用的协议：${protocolLabel}`}
+            ariaLabel={translate("查看任务 {value0} 使用的协议：{value1}", { value0: (row.name), value1: (protocolLabel) })}
             protocol={endpoint.protocol}
             label={protocol?.title}
             iconKey={protocol?.iconKey}
@@ -312,7 +313,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'state',
-      header: '状态',
+      header: translate("状态"),
       minWidth: 84,
       sortValue: (row) => taskState(row).label,
       cell: (row) => {
@@ -329,7 +330,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'trigger',
-      header: '触发',
+      header: translate("触发"),
       minWidth: 56,
       sortValue: (row) => row.mode,
       cell: (row) => (
@@ -343,7 +344,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'latencyLoss',
-      header: '延迟损失',
+      header: translate("延迟损失"),
       align: 'right',
       minWidth: 84,
       sortValue: (row) => (
@@ -359,14 +360,14 @@ export function TaskTable(props: TaskTableProps) {
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
-          ? taskLossUnavailableTitle(row, '延迟损失')
-          : `最近一次运行的${gatewayLossLabel(gatewayName)}：${value}；${latencyIntervalDetail(latency)}；${gatewayLatencyLossExplanation(gatewayName)}`
+          ? taskLossUnavailableTitle(row, translate("延迟损失"))
+          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(latency)), value3: (gatewayLatencyLossExplanation(gatewayName)) })
         return <TableMetricCell value={value} title={title} />
       },
     },
     {
       key: 'generationSpeedLoss',
-      header: GENERATION_SPEED_LOSS_LABEL,
+      header: generationSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
@@ -379,14 +380,14 @@ export function TaskTable(props: TaskTableProps) {
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
         const title = generation === null
-          ? taskLossUnavailableTitle(row, GENERATION_SPEED_LOSS_LABEL)
-          : speedLossEstimateTitle(GENERATION_SPEED_LOSS_LABEL, generation)
+          ? taskLossUnavailableTitle(row, generationSpeedLossLabel())
+          : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
         return <TableMetricCell value={value} title={title} />
       },
     },
     {
       key: 'throughputSpeedLoss',
-      header: THROUGHPUT_SPEED_LOSS_LABEL,
+      header: throughputSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
@@ -399,14 +400,14 @@ export function TaskTable(props: TaskTableProps) {
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
         const title = throughput === null
-          ? taskLossUnavailableTitle(row, THROUGHPUT_SPEED_LOSS_LABEL)
-          : speedLossEstimateTitle(THROUGHPUT_SPEED_LOSS_LABEL, throughput)
+          ? taskLossUnavailableTitle(row, throughputSpeedLossLabel())
+          : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
         return <TableMetricCell value={value} title={title} />
       },
     },
     {
       key: 'nextRun',
-      header: '下次运行',
+      header: translate("下次运行"),
       minWidth: 132,
       sortValue: (row) => row.nextRunTime ?? '',
       cell: (row) => (
@@ -420,11 +421,11 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'definition',
-      header: '请求定义',
+      header: translate("请求定义"),
       minWidth: 180,
       defaultHidden: true,
       sortValue: (row) => (
-        row.experimentSpecification.datasetRevision?.datasetName ?? '通用 Prompt'
+        row.experimentSpecification.datasetRevision?.datasetName ?? translate("通用 Prompt")
       ),
       cell: (row) => {
         const specification = row.experimentSpecification
@@ -434,7 +435,7 @@ export function TaskTable(props: TaskTableProps) {
         const protocol = protocolById.get(endpoint.protocol)
         return (
           <RequestDefinitionReference
-            ariaLabel={`查看任务 ${row.name} 的完整请求定义`}
+            ariaLabel={translate("查看任务 {value0} 的完整请求定义", { value0: (row.name) })}
             gatewayName={endpoint.gatewayName}
             gatewayId={endpoint.gatewayId}
             protocol={endpoint.protocol}
@@ -453,7 +454,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'load',
-      header: '负载与探测',
+      header: translate("负载与探测"),
       minWidth: 190,
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.executionConfiguration.concurrency,
@@ -463,15 +464,14 @@ export function TaskTable(props: TaskTableProps) {
           <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5 text-ui-xs">
             <span className="truncate">{taskLoadLabel(row)}</span>
             <span className="truncate text-ui-2xs text-muted-foreground">
-              每批双探测 · 启动预检 {measurement.startupComparisonGroupCount} 组
-            </span>
+              {' '}{translate("每批双探测 · 启动预检")}{' '}{measurement.startupComparisonGroupCount} {' '}{translate("组")}{' '}</span>
           </div>
         )
       },
     },
     {
       key: 'id',
-      header: '任务 ID',
+      header: translate("任务 ID"),
       minWidth: 150,
       defaultHidden: true,
       sortValue: (row) => row.id,
@@ -479,7 +479,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'gatewayId',
-      header: '网关标识',
+      header: translate("网关标识"),
       minWidth: 150,
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayId,
@@ -487,7 +487,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'model',
-      header: '模型',
+      header: translate("模型"),
       minWidth: 140,
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.requestConfiguration.model,
@@ -502,7 +502,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'path',
-      header: '请求路径',
+      header: translate("请求路径"),
       minWidth: 200,
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.resolvedPath,
@@ -517,19 +517,19 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'streaming',
-      header: '响应方式',
+      header: translate("响应方式"),
       minWidth: 104,
       defaultHidden: true,
       sortValue: (row) => row.experimentSpecification.requestConfiguration.streaming ? '1' : '0',
       cell: (row) => (
         <span className="text-ui-xs">
-          {row.experimentSpecification.requestConfiguration.streaming ? 'SSE 流式' : 'JSON 非流式'}
+          {row.experimentSpecification.requestConfiguration.streaming ? translate("SSE 流式") : translate("JSON 非流式")}
         </span>
       ),
     },
     {
       key: 'timeout',
-      header: '超时',
+      header: translate("超时"),
       align: 'right',
       minWidth: 84,
       defaultHidden: true,
@@ -552,7 +552,7 @@ export function TaskTable(props: TaskTableProps) {
     },
     {
       key: 'actions',
-      header: '操作',
+      header: translate("操作"),
       align: 'right',
       minWidth: 88,
       canHide: false,
@@ -560,10 +560,10 @@ export function TaskTable(props: TaskTableProps) {
       pinRight: true,
       cell: (row) => (
         <TableRowActions
-          menuLabel={`更多任务操作：${row.name}`}
+          menuLabel={translate("更多任务操作：{value0}", { value0: (row.name) })}
           primary={{
             icon: <PlayIcon />,
-            label: runningTaskId === row.id ? '运行中' : '运行',
+            label: runningTaskId === row.id ? translate("运行中") : translate("运行"),
             disabled: runningTaskId === row.id,
             onClick: () => onRun(row),
           }}
@@ -571,7 +571,7 @@ export function TaskTable(props: TaskTableProps) {
             {
               key: 'copy',
               icon: <CopyIcon />,
-              label: '复制',
+              label: translate("复制"),
               onClick: () => onCopy(row),
             },
             ...(row.builtIn
@@ -580,13 +580,13 @@ export function TaskTable(props: TaskTableProps) {
                   {
                     key: 'edit',
                     icon: <PencilIcon />,
-                    label: '编辑',
+                    label: translate("编辑"),
                     onClick: () => onEdit(row),
                   },
                   {
                     key: 'delete',
                     icon: <Trash2Icon />,
-                    label: '删除',
+                    label: translate("删除"),
                     tone: 'danger' as const,
                     onClick: () => onDelete(row),
                   },
@@ -605,7 +605,7 @@ export function TaskTable(props: TaskTableProps) {
       rows={tasks}
       rowKey={(row) => row.id}
       mobile={{
-        label: '测试任务列表',
+        label: translate("测试任务列表"),
         renderItem: (task) => {
           const protocol = protocolById.get(
             task.experimentSpecification.gatewayEndpoint.protocol,
@@ -627,13 +627,13 @@ export function TaskTable(props: TaskTableProps) {
       loading={loading}
       summaryTotal={totalCount}
       empty={filtering && totalCount > 0 ? (
-        <FilteredEmpty entity="测试任务" onClearFilters={onClearFilters} />
+        <FilteredEmpty entity={translate("测试任务")} onClearFilters={onClearFilters} />
       ) : (
         <Empty
           icon={<ListChecksIcon />}
-          title="还没有测试任务"
-          description="创建任务并指定目标网关，按模拟基准延迟与生成速度发起测试请求。"
-          action={{ label: '新建任务', onClick: onCreate }}
+          title={translate("还没有测试任务")}
+          description={translate("创建任务并指定目标网关，按模拟基准延迟与生成速度发起测试请求。")}
+          action={{ label: translate("新建任务"), onClick: onCreate }}
         />
       )}
     />

@@ -1,5 +1,7 @@
 # MimicAI
 
+简体中文 | [English](README.en.md)
+
 [![CI](https://github.com/taicode-labs/mimicai/actions/workflows/ci.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/ci.yml)
 [![Build Docker Image](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml)
 [![Release Image](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml)
@@ -15,6 +17,18 @@ MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳�
 - 吞吐速度损失。
 
 MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
+
+## 界面预览
+
+| 概览 | 实时监控详情 |
+| --- | --- |
+| ![MimicAI 概览](docs/screenshots/zh/overview.png) | ![MimicAI 实时监控详情](docs/screenshots/zh/monitor-detail.png) |
+
+| 测试报告详情 | 测试任务 |
+| --- | --- |
+| ![MimicAI 测试报告详情](docs/screenshots/zh/report-detail.png) | ![MimicAI 测试任务](docs/screenshots/zh/tasks.png) |
+
+![MimicAI 测试数据](docs/screenshots/zh/datasets.png)
 
 ## 快速开始
 
@@ -183,6 +197,8 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 4. 在「测试数据」安装需要的官方数据集。
 5. 在「网关」登记目标网关与协议入口。
 6. 创建测试任务或实时监控，开始测量目标网关损耗。
+
+控制台支持简体中文与 English，可在导航栏或侧栏的语言入口切换。语言会写入 URL 前缀（`/zh-CN/...` 或 `/en-US/...`），刷新或分享页面后会保持当前语言。
 
 控制台主要页面：
 
@@ -445,6 +461,7 @@ docker-compose.yml    本地与自托管运行编排
 
 ## 文档
 
+- [`README.en.md`](README.en.md)：English documentation；
 - [`docs/positioning.md`](docs/positioning.md)：产品目标、测量模型与边界；
 - [`docs/architecture.md`](docs/architecture.md)：当前系统架构、数据模型与控制台规范；
 - [`docs/roadmap.md`](docs/roadmap.md)：尚未完成的工作；

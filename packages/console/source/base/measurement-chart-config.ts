@@ -4,11 +4,12 @@ import type {
 } from '@taicode/common-web/ui'
 
 import {
-  MIMICAI_SELF_BENCHMARK_LABEL,
   gatewayEmptyLossLabel,
   gatewayLossLabel,
   gatewayPayloadLossLabel,
+  mimicaiSelfBenchmarkLabel,
 } from '@root/measurement'
+import { translate } from '@root/locale'
 
 export function latencyLossChartConfig(gatewayName: string): ChartConfig {
   return {
@@ -31,7 +32,7 @@ export function latencyLossChartConfig(gatewayName: string): ChartConfig {
       fractionDigits: 1,
     },
     mimicaiServiceLatencyMilliseconds: {
-      label: MIMICAI_SELF_BENCHMARK_LABEL,
+      label: mimicaiSelfBenchmarkLabel(),
       color: 'var(--chart-cat-4)',
       unit: 'ms',
       fractionDigits: 1,
@@ -54,13 +55,13 @@ export const LATENCY_LOSS_DEFAULT_HIDDEN_KEYS = [
 
 export const SPEED_LOSS_CHART_CONFIG = {
   generationSpeedLossPercent: {
-    label: '生成速度损失',
+    get label() { return translate("生成速度损失") },
     color: 'var(--chart-cat-1)',
     unit: '%',
     fractionDigits: 2,
   },
   throughputSpeedLossPercent: {
-    label: '吞吐速度损失',
+    get label() { return translate("吞吐速度损失") },
     color: 'var(--chart-cat-5)',
     unit: '%',
     fractionDigits: 2,

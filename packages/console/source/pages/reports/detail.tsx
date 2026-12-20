@@ -22,7 +22,6 @@ import {
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type DefaultSearch,
   type WebRouteComponentProps,
@@ -98,6 +97,7 @@ import {
 } from './widgets/use-report-formal-requests'
 
 import type { RunSummary, TestRunDetail } from '@root/services/mimicai'
+import { joinSentences, translate, useLocaleNavigate } from '@root/locale'
 
 const POLL_INTERVAL_MILLISECONDS = 2_000
 const MIN_REFRESH_FEEDBACK_MILLISECONDS = 400
@@ -141,7 +141,7 @@ function formalFailureGroups(requests: readonly ReportFormalRequest[]): FailureG
   for (const request of requests) {
     if (request.phase !== 'formal' || request.succeeded) continue
     const code = request.errorCode
-      ?? (request.statusCode === null ? '未知错误' : `HTTP ${request.statusCode}`)
+      ?? (request.statusCode === null ? translate("未知错误") : `HTTP ${request.statusCode}`)
     counts.set(code, (counts.get(code) ?? 0) + 1)
   }
   return [...counts.entries()]
@@ -154,16 +154,23 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
   const status = detail.status.toLowerCase()
 
   if (isRunActive(detail.status)) {
-    let copy = '正在准备测量，启动预检或首批请求结果写入后会自动更新。'
+    let copy = translate("正在准备测量，启动预检或首批请求结果写入后会自动更新。")
     if (detail.requestCount > 0 && summary.total === 0) {
-      copy = '正在建立测试基线并准备第一批正式请求。'
+      copy = translate("正在建立测试基线并准备第一批正式请求。")
     } else if (summary.total > 0) {
-      copy = `已收到 ${summary.total} 条正式请求，${summary.success} 条成功${
-        summary.failed > 0 ? `，${summary.failed} 条失败` : ''
-      }。数据会持续刷新。`
+      copy = summary.failed > 0
+        ? translate("已收到 {value0} 条正式请求，{value1} 条成功，{value2} 条失败。数据会持续刷新。", {
+            value0: summary.total,
+            value1: summary.success,
+            value2: summary.failed,
+          })
+        : translate("已收到 {value0} 条正式请求，{value1} 条成功。数据会持续刷新。", {
+            value0: summary.total,
+            value1: summary.success,
+          })
     }
     return {
-      title: status === 'pending' ? '等待开始' : '正在测量',
+      title: status === 'pending' ? translate("等待开始") : translate("正在测量"),
       summary: copy,
       tone: 'info',
       icon: status === 'pending' ? Clock3Icon : ActivityIcon,
@@ -172,12 +179,19 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
 
   if (status === 'cancelled') {
     const copy = summary.total === 0
-      ? '任务在产生正式请求前被取消，未形成可用的延迟与速度结论。'
-      : `任务已取消，取消前记录到 ${summary.total} 条正式请求，${summary.success} 条成功${
-        summary.failed > 0 ? `，${summary.failed} 条失败` : ''
-      }。`
+      ? translate("任务在产生正式请求前被取消，未形成可用的延迟与速度结论。")
+      : summary.failed > 0
+        ? translate("任务已取消，取消前记录到 {value0} 条正式请求，{value1} 条成功，{value2} 条失败。", {
+            value0: summary.total,
+            value1: summary.success,
+            value2: summary.failed,
+          })
+        : translate("任务已取消，取消前记录到 {value0} 条正式请求，{value1} 条成功。", {
+            value0: summary.total,
+            value1: summary.success,
+          })
     return {
-      title: '测量已取消',
+      title: translate("测量已取消"),
       summary: copy,
       tone: 'warning',
       icon: CircleSlash2Icon,
@@ -186,11 +200,11 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
 
   if (summary.failed > 0) {
     const copy = summary.success === 0
-      ? `已记录 ${summary.total} 条正式请求，均未成功。`
-      : `已记录 ${summary.total} 条正式请求，其中 ${summary.failed} 条失败，失败率 ${formatPercent(summary.errorRate)}。`
+      ? translate("已记录 {value0} 条正式请求，均未成功。", { value0: (summary.total) })
+      : translate("已记录 {value0} 条正式请求，其中 {value1} 条失败，失败率 {value2}。", { value0: (summary.total), value1: (summary.failed), value2: (formatPercent(summary.errorRate)) })
     return {
-      title: summary.success === 0 ? '未获得有效样本' : '发现失败请求',
-      summary: `${copy}错误类型见下方错误分布，失败请求不参与延迟与速度损失测算。`,
+      title: summary.success === 0 ? translate("未获得有效样本") : translate("发现失败请求"),
+      summary: translate("{value0}错误类型见下方错误分布，失败请求不参与延迟与速度损失测算。", { value0: (copy) }),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
@@ -198,8 +212,8 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
 
   if (status === 'failed') {
     return {
-      title: '测量已中断',
-      summary: detail.errorMessage ?? '任务在完成前中断，未形成完整测量结果。',
+      title: translate("测量已中断"),
+      summary: detail.errorMessage ?? translate("任务在完成前中断，未形成完整测量结果。"),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
@@ -211,18 +225,16 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
   ))
   if (instrumentReasons.some((reason) => reason.severity === 'error')) {
     return {
-      title: '测量环境异常，当前结论不可信',
-      summary: instrumentReasons
-        .map((reason) => reason.message)
-        .join('；'),
+      title: translate("测量环境异常，当前结论不可信"),
+      summary: joinSentences(instrumentReasons.map((reason) => reason.message)),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
   }
   if (instrumentReasons.length > 0) {
     return {
-      title: '测量环境已降级',
-      summary: `${instrumentReasons.map((reason) => reason.message).join('；')}。结果仍保留，但可信度已降低。`,
+      title: translate("测量环境已降级"),
+      summary: translate("{value0}。结果仍保留，但可信度已降低。", { value0: joinSentences(instrumentReasons.map((reason) => reason.message)) }),
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
@@ -230,8 +242,8 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
 
   if (summary.total === 0) {
     return {
-      title: '没有正式样本',
-      summary: '正式请求阶段未写入样本，无法计算延迟损失与速度损失。',
+      title: translate("没有正式样本"),
+      summary: translate("正式请求阶段未写入样本，无法计算延迟损失与速度损失。"),
       tone: 'warning',
       icon: Clock3Icon,
     }
@@ -240,28 +252,28 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
   const attributionReasons = summary.attribution.validityReasons
   if (summary.attribution.validity === 'invalid') {
     return {
-      title: '测量已完成，部分损失结果不可用',
+      title: translate("测量已完成，部分损失结果不可用"),
       summary: attributionReasons.length === 0
-        ? '正式请求已经写入，但缺少完整的批前对照：同批需要同时具备经目标网关空任务探测与 MimicAI 自测探测。'
-        : attributionReasons.map((reason) => reason.message).join('；'),
+        ? translate("正式请求已经写入，但缺少完整的批前对照：同批需要同时具备经目标网关空任务探测与 MimicAI 自测探测。")
+        : joinSentences(attributionReasons.map((reason) => reason.message)),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
   }
   if (summary.attribution.validity === 'degraded') {
     return {
-      title: '测量已完成，结果精度下降',
+      title: translate("测量已完成，结果精度下降"),
       summary: attributionReasons.length === 0
-        ? '部分样本未形成完整测算，已写入的样本仍会保留，展开完整测量数据可查看测量范围。'
-        : `${attributionReasons.map((reason) => reason.message).join('；')}。已写入的样本仍会保留，展开完整测量数据可查看测量范围。`,
+        ? translate("部分样本未形成完整测算，已写入的样本仍会保留，展开完整测量数据可查看测量范围。")
+        : translate("{value0}。已写入的样本仍会保留，展开完整测量数据可查看测量范围。", { value0: joinSentences(attributionReasons.map((reason) => reason.message)) }),
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
   }
 
   return {
-    title: '测量有效',
-    summary: `已完成 ${summary.total} 条正式请求采样，同批批前对照完整，核心损失结果可用。`,
+    title: translate("测量有效"),
+    summary: translate("已完成 {value0} 条正式请求采样，同批批前对照完整，核心损失结果可用。", { value0: (summary.total) }),
     tone: 'neutral',
     icon: ActivityIcon,
   }
@@ -307,42 +319,42 @@ function ReportConclusion(props: ReportConclusionProps) {
   const showOutcome = reportOutcomeNeedsAttention(detail)
   const execution = detail.experimentSpecification.executionConfiguration
   const timeField = detail.finishedTime !== null
-    ? { label: '完成时间', value: formatOptionalDateTime(detail.finishedTime) }
+    ? { label: translate("完成时间"), value: formatOptionalDateTime(detail.finishedTime) }
     : detail.startedTime !== null
-      ? { label: '开始时间', value: formatOptionalDateTime(detail.startedTime) }
-      : { label: '运行时间', value: '—' }
+      ? { label: translate("开始时间"), value: formatOptionalDateTime(detail.startedTime) }
+      : { label: translate("运行时间"), value: '—' }
   const items: readonly DescriptionListItem[] = [
     {
       key: 'gateway',
-      label: '被测网关',
+      label: translate("被测网关"),
       value: (
         <GatewayReference
           name={detail.environment.gatewayName}
           fields={[
-            { label: '网关标识', value: detail.environment.gatewayId, mono: true },
-            { label: '网关地址', value: detail.environment.gatewayBaseUrl, mono: true },
+            { label: translate("网关标识"), value: detail.environment.gatewayId, mono: true },
+            { label: translate("网关地址"), value: detail.environment.gatewayBaseUrl, mono: true },
           ]}
         />
       ),
     },
     {
       key: 'protocol',
-      label: '协议',
+      label: translate("协议"),
       value: (
         <ProtocolReference
           protocol={detail.environment.protocol}
           label={props.protocolTitle}
           fields={[
             {
-              label: '请求路径',
+              label: translate("请求路径"),
               value: detail.experimentSpecification.resolvedPath,
               mono: true,
             },
             {
-              label: '响应方式',
+              label: translate("响应方式"),
               value: detail.experimentSpecification.requestConfiguration.streaming
-                ? 'SSE 流式'
-                : 'JSON 非流式',
+                ? translate("SSE 流式")
+                : translate("JSON 非流式"),
             },
           ]}
         />
@@ -350,15 +362,15 @@ function ReportConclusion(props: ReportConclusionProps) {
     },
     {
       key: 'trigger',
-      label: '调度方式',
+      label: translate("调度方式"),
       value: runTriggerLabel(detail.trigger),
     },
     {
       key: 'load',
-      label: '负载',
+      label: translate("负载"),
       value: execution.turbo
-        ? `Turbo 阶梯，起始 ${execution.concurrency} 并发`
-        : `${execution.concurrency} 并发 · ${execution.requestsPerStage} 次请求`,
+        ? translate("Turbo 阶梯，起始 {value0} 并发", { value0: (execution.concurrency) })
+        : translate("{value0} 并发 · {value1} 次请求", { value0: (execution.concurrency), value1: (execution.requestsPerStage) }),
     },
     {
       key: 'time',
@@ -367,15 +379,15 @@ function ReportConclusion(props: ReportConclusionProps) {
     },
     {
       key: 'run-id',
-      label: '运行 ID',
+      label: translate("运行 ID"),
       value: <IdCell value={detail.id} />,
     },
   ]
 
   return (
     <SurfaceCard
-      title="测试概览"
-      description="测试目标、负载与运行信息"
+      title={translate("测试概览")}
+      description={translate("测试目标、负载与运行信息")}
       bodyClassName="p-4"
     >
       {showOutcome ? (
@@ -416,12 +428,12 @@ function ReportMetricBand(props: ReportMetricBandProps) {
   const throughput = summary.attribution.throughputSpeedLoss
 
   return (
-    <section aria-label="报告核心概览" className="min-w-0">
+    <section aria-label={translate("报告核心概览")} className="min-w-0">
       <MetricBand
         items={[
           {
             key: 'latency',
-            label: `${gatewayLossLabel(gatewayName)} · 均值`,
+            label: translate("{value0} · 均值", { value0: (gatewayLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(latency.averageMilliseconds),
             accent: 'var(--chart-cat-2)',
             icon: TimerIcon,
@@ -433,7 +445,7 @@ function ReportMetricBand(props: ReportMetricBandProps) {
           },
           {
             key: 'generation',
-            label: '生成速度损失 · 均值',
+            label: translate("生成速度损失 · 均值"),
             value: formatSignedRatio(generation.average),
             accent: 'var(--chart-cat-1)',
             icon: ZapIcon,
@@ -445,7 +457,7 @@ function ReportMetricBand(props: ReportMetricBandProps) {
           },
           {
             key: 'throughput',
-            label: '吞吐速度损失 · 均值',
+            label: translate("吞吐速度损失 · 均值"),
             value: formatSignedRatio(throughput.average),
             accent: 'var(--chart-cat-5)',
             icon: GaugeIcon,
@@ -470,14 +482,13 @@ function ErrorDistributionPanel(props: ErrorDistributionPanelProps) {
   const maximum = Math.max(1, ...props.failures.map((item) => item.count))
   return (
     <SurfaceCard
-      title="错误分布"
-      description={`本次运行正式请求 ${props.detail.summary.total} 条：成功 ${props.detail.summary.success}，失败 ${props.detail.summary.failed}`}
+      title={translate("错误分布")}
+      description={translate("本次运行正式请求 {value0} 条：成功 {value1}，失败 {value2}", { value0: (props.detail.summary.total), value1: (props.detail.summary.success), value2: (props.detail.summary.failed) })}
       bodyClassName="px-4 py-2"
     >
       {props.failures.length === 0 ? (
         <div className="flex min-h-9 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-xs text-muted-foreground">
-          本次运行没有失败请求
-        </div>
+          {' '}{translate("本次运行没有失败请求")}{' '}</div>
       ) : (
         <ul className="divide-y divide-border">
           {props.failures.map((item) => (
@@ -491,11 +502,10 @@ function ErrorDistributionPanel(props: ErrorDistributionPanelProps) {
               <Progress
                 value={(item.count / maximum) * 100}
                 className="h-1.5"
-                aria-label={`${item.code} 占最高错误数的比例`}
+                aria-label={translate("{value0} 占最高错误数的比例", { value0: (item.code) })}
               />
               <span className="text-right font-mono text-ui-xs text-muted-foreground">
-                {item.count} 次
-              </span>
+                {item.count} {' '}{translate("次")}{' '}</span>
             </li>
           ))}
         </ul>
@@ -514,27 +524,27 @@ function TurboSection(props: TurboSectionProps) {
 
   return (
     <SurfaceCard
-      title="Turbo 最大负载"
-      description="逐级增加并发，连续两级吞吐 P50 下降、出现失败请求或达到并发上限时停止"
+      title={translate("Turbo 最大负载")}
+      description={translate("逐级增加并发，连续两级吞吐 P50 下降、出现失败请求或达到并发上限时停止")}
       bodyClassName="p-0"
     >
       <div className="p-4">
         <StatGroup columns={3}>
           <Stat
-            label="最大稳定并发"
+            label={translate("最大稳定并发")}
             value={turbo.maxStableConcurrency ?? '—'}
-            hint="吞吐未下降且没有失败的最高并发级别"
+            hint={translate("吞吐未下降且没有失败的最高并发级别")}
           />
           <Stat
-            label="峰值吞吐"
+            label={translate("峰值吞吐")}
             value={displayCompactSpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
-            hint="稳定级别中的最高吞吐速度 P50"
+            hint={translate("稳定级别中的最高吞吐速度 P50")}
             icon={ZapIcon}
           />
           <Stat
-            label="停止原因"
+            label={translate("停止原因")}
             value={turboStopReasonLabel(turbo.stopReason)}
-            hint={`共 ${turbo.stages.length} 个并发级别`}
+            hint={translate("共 {value0} 个并发级别", { value0: (turbo.stages.length) })}
           />
         </StatGroup>
       </div>
@@ -545,19 +555,18 @@ function TurboSection(props: TurboSectionProps) {
       >
         <TableHeader>
           <TableRow>
-            <TableHead scope="col">并发</TableHead>
-            <TableHead scope="col" className="text-right">失败率</TableHead>
-            <TableHead scope="col" className="text-right">吞吐 P50</TableHead>
-            <TableHead scope="col" className="text-right">请求吞吐</TableHead>
-            <TableHead scope="col" className="text-right">阶段</TableHead>
+            <TableHead scope="col">{translate("并发")}</TableHead>
+            <TableHead scope="col" className="text-right">{translate("失败率")}</TableHead>
+            <TableHead scope="col" className="text-right">{translate("吞吐 P50")}</TableHead>
+            <TableHead scope="col" className="text-right">{translate("请求吞吐")}</TableHead>
+            <TableHead scope="col" className="text-right">{translate("阶段")}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {turbo.stages.length === 0 ? (
             <TableRow>
               <TableCell colSpan={5} className="h-20 text-center text-muted-foreground">
-                尚未产生并发阶段结果
-              </TableCell>
+                {' '}{translate("尚未产生并发阶段结果")}{' '}</TableCell>
             </TableRow>
           ) : turbo.stages.map((stage) => (
             <TableRow key={stage.concurrency} className="border-b border-(--cf-line) last:border-0">
@@ -572,7 +581,7 @@ function TurboSection(props: TurboSectionProps) {
               </TableCell>
               <TableCell
                 className="text-right font-mono tabular-nums"
-                title={`阶段平均 ${displaySpeed(stage.throughputSpeedAverage, labels.speedUnit)}`}
+                title={translate("阶段平均 {value0}", { value0: (displaySpeed(stage.throughputSpeedAverage, labels.speedUnit)) })}
               >
                 {displaySpeed(stage.throughputSpeedP50, labels.speedUnit)}
               </TableCell>
@@ -581,11 +590,11 @@ function TurboSection(props: TurboSectionProps) {
               </TableCell>
               <TableCell className="text-right">
                 {!stage.complete ? (
-                  <StatusText tone="info" size="xs">运行中</StatusText>
+                  <StatusText tone="info" size="xs">{translate("运行中")}</StatusText>
                 ) : stage.failed > 0 ? (
-                  <StatusText tone="danger" size="xs">含失败</StatusText>
+                  <StatusText tone="danger" size="xs">{translate("含失败")}</StatusText>
                 ) : (
-                  <StatusText tone="neutral" size="xs">完成</StatusText>
+                  <StatusText tone="neutral" size="xs">{translate("完成")}</StatusText>
                 )}
               </TableCell>
             </TableRow>
@@ -679,72 +688,72 @@ function DetailedMetrics(props: DetailedMetricsProps) {
   return (
     <div className="grid gap-x-8 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
       <MetricGroup
-        title="原始测量"
+        title={translate("原始测量")}
         rows={[
-          { label: `${labels.latencyLabel}平均`, value: displayMilliseconds(summary.latencyAverageMilliseconds) },
+          { label: translate("{value0}平均", { value0: (labels.latencyLabel) }), value: displayMilliseconds(summary.latencyAverageMilliseconds) },
           { label: `${labels.latencyLabel} P50`, value: displayMilliseconds(summary.latencyP50Milliseconds) },
           { label: `${labels.latencyLabel} P90`, value: displayMilliseconds(summary.latencyP90Milliseconds) },
           { label: `${labels.latencyLabel} P95`, value: displayMilliseconds(summary.latencyP95Milliseconds) },
           { label: `${labels.latencyLabel} P99`, value: displayMilliseconds(summary.latencyP99Milliseconds) },
-          { label: '最大值', value: displayMilliseconds(summary.latencyMaxMilliseconds) },
-          { label: '端到端 P50', value: displayMilliseconds(summary.totalDurationP50Milliseconds) },
-          { label: '端到端 P95', value: displayMilliseconds(summary.totalDurationP95Milliseconds) },
-          { label: '端到端 P99', value: displayMilliseconds(summary.totalDurationP99Milliseconds) },
-          { label: '生成速度平均', value: displaySpeed(summary.generationSpeedAverage, labels.speedUnit) },
-          { label: '生成速度 P50', value: displaySpeed(summary.generationSpeedP50, labels.speedUnit) },
-          { label: '吞吐速度平均', value: displaySpeed(summary.throughputSpeedAverage, labels.speedUnit) },
-          { label: '吞吐速度 P50', value: displaySpeed(summary.throughputSpeedP50, labels.speedUnit) },
-          { label: '请求吞吐', value: `${formatNumber(summary.requestsPerSecond, 2)} req/s` },
+          { label: translate("最大值"), value: displayMilliseconds(summary.latencyMaxMilliseconds) },
+          { label: translate("端到端 P50"), value: displayMilliseconds(summary.totalDurationP50Milliseconds) },
+          { label: translate("端到端 P95"), value: displayMilliseconds(summary.totalDurationP95Milliseconds) },
+          { label: translate("端到端 P99"), value: displayMilliseconds(summary.totalDurationP99Milliseconds) },
+          { label: translate("生成速度平均"), value: displaySpeed(summary.generationSpeedAverage, labels.speedUnit) },
+          { label: translate("生成速度 P50"), value: displaySpeed(summary.generationSpeedP50, labels.speedUnit) },
+          { label: translate("吞吐速度平均"), value: displaySpeed(summary.throughputSpeedAverage, labels.speedUnit) },
+          { label: translate("吞吐速度 P50"), value: displaySpeed(summary.throughputSpeedP50, labels.speedUnit) },
+          { label: translate("请求吞吐"), value: `${formatNumber(summary.requestsPerSecond, 2)} req/s` },
         ]}
       />
       <MetricGroup
-        title="模拟基准与探测"
+        title={translate("模拟基准与探测")}
         rows={[
-          { label: '模拟基准延迟', value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
+          { label: translate("模拟基准延迟"), value: displayMilliseconds(attribution.plan.latencyAverageMilliseconds) },
           {
-            label: '模拟基准生成速度',
+            label: translate("模拟基准生成速度"),
             value: displaySpeed(attribution.plan.generationSpeedAverage, labels.speedUnit),
           },
           {
-            label: '模拟基准吞吐速度',
+            label: translate("模拟基准吞吐速度"),
             value: displaySpeed(attribution.plan.throughputSpeedAverage, labels.speedUnit),
           },
           {
-            label: 'MimicAI 自测基准均值',
+            label: translate("MimicAI 自测基准均值"),
             value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
-            title: 'MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线',
+            title: translate("MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"),
           },
           {
-            label: `${gatewayEmptyLossLabel(gatewayName)}均值`,
+            label: translate("{value0}均值", { value0: (gatewayEmptyLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
-            title: '经目标网关空任务探测耗时 - MimicAI 自测基准耗时',
+            title: translate("经目标网关空任务探测耗时 - MimicAI 自测基准耗时"),
           },
           {
-            label: `${gatewayPayloadLossLabel(gatewayName)}均值`,
+            label: translate("{value0}均值", { value0: (gatewayPayloadLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
-            title: '正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时',
+            title: translate("正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时"),
           },
           {
-            label: '完整批前对照（正式请求）',
+            label: translate("完整批前对照（正式请求）"),
             value: `${attribution.comparisons.complete} / ${attribution.comparisons.total}`,
-            title: '具备同批经目标网关空任务探测与 MimicAI 自测探测，并形成损失测算的正式请求数 / 正式请求总数',
+            title: translate("具备同批经目标网关空任务探测与 MimicAI 自测探测，并形成损失测算的正式请求数 / 正式请求总数"),
           },
           {
-            label: '经目标网关批前探测',
+            label: translate("经目标网关批前探测"),
             value: `${attribution.probes.gatewaySuccessful} / ${attribution.probes.gatewayTotal}`,
-            title: '参与正式请求损失测算的经目标网关空任务探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
+            title: translate("参与正式请求损失测算的经目标网关空任务探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入"),
           },
           {
-            label: 'MimicAI 自测探测',
+            label: translate("MimicAI 自测探测"),
             value: `${attribution.probes.mimicaiSuccessful} / ${attribution.probes.mimicaiTotal}`,
-            title: '参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入',
+            title: translate("参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入"),
           },
         ]}
       />
       <MetricGroup
-        title="运行统计"
+        title={translate("运行统计")}
         rows={[
-          { label: '执行耗时', value: formatDuration(summary.durationMilliseconds) },
+          { label: translate("执行耗时"), value: formatDuration(summary.durationMilliseconds) },
           { label: labels.inputLabel, value: formatNumber(summary.inputUnits, 0) },
           { label: labels.outputLabel, value: formatNumber(summary.outputUnits, 0) },
           { label: labels.totalLabel, value: formatNumber(summary.totalUnits, 0) },
@@ -762,8 +771,8 @@ interface SupplementalDataProps {
 function SupplementalData(props: SupplementalDataProps) {
   return (
     <CollapsibleSurface
-      title="测量明细"
-      description="原始读数、模拟基准与探测数量"
+      title={translate("测量明细")}
+      description={translate("原始读数、模拟基准与探测数量")}
     >
       <DetailedMetrics
         summary={props.detail.summary}
@@ -778,7 +787,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   const { data, params } = props
   const { runId } = params
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
   const [detail, setDetail] = useState<TestRunDetail | null>(data)
@@ -872,7 +881,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
     setCancelling(true)
     try {
       const cancelled = await mimicaiService.cancelRun(detail.id)
-      toaster.success(cancelled ? '已取消测试运行' : '任务已结束，无需取消')
+      toaster.success(cancelled ? translate("已取消测试运行") : translate("任务已结束，无需取消"))
       await refresh(false)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -886,7 +895,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
     try {
       const file = await mimicaiService.exportRun(runId, format)
       downloadTextFile(file.filename, file.content, file.contentType)
-      toaster.success(format === 'markdown' ? '已导出 Markdown 报告' : '已导出 CSV')
+      toaster.success(format === 'markdown' ? translate("已导出 Markdown 报告") : translate("已导出 CSV"))
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
@@ -916,17 +925,17 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
 
   return (
     <ManageContent
-      title={detail?.taskName ?? '测试报告'}
+      title={detail?.taskName ?? translate("测试报告")}
       description={detail === null
-        ? '读取运行状态、测量结果、请求记录与实时聚合指标。'
-        : `${runTriggerLabel(detail.trigger)} · ${detail.requestCount} 条请求记录 · ${detail.formalRequestCount} 条正式请求`}
+        ? translate("读取运行状态、测量结果、请求记录与实时聚合指标。")
+        : translate("{value0} · {value1} 条请求记录 · {value2} 条正式请求", { value0: (runTriggerLabel(detail.trigger)), value1: (detail.requestCount), value2: (detail.formalRequestCount) })}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <ResponsiveActionButton
             type="button"
             variant="outline"
             icon={<ArrowLeftIcon />}
-            label="返回列表"
+            label={translate("返回列表")}
             onClick={() => navigate({ to: '/reports' })}
           />
           {detail === null ? null : (
@@ -934,7 +943,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="outline" size="sm" disabled={exporting !== null}>
                   <DownloadIcon />
-                  {exporting === null ? '导出报告' : '正在导出…'}
+                  {exporting === null ? translate("导出报告") : translate("正在导出…")}
                   <ChevronDownIcon className="text-muted-foreground" />
                 </Button>
               </DropdownMenuTrigger>
@@ -957,7 +966,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
             </DropdownMenu>
           )}
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={refreshing}
             onClick={() => { void refresh(false, MIN_REFRESH_FEEDBACK_MILLISECONDS) }}
           />
@@ -968,28 +977,26 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
               variant="destructive"
               size="sm"
               loading={cancelling}
-              loadingText="正在取消…"
+              loadingText={translate("正在取消…")}
               onClick={() => { void cancel() }}
             >
-              取消运行
-            </LoadingButton>
+              {' '}{translate("取消运行")}{' '}</LoadingButton>
           ) : null}
         </div>
       )}
     >
       {loading && detail === null ? (
         <LoadingState
-          title="正在加载报告"
-          description="读取运行状态、逐请求记录和实时聚合指标。"
+          title={translate("正在加载报告")}
+          description={translate("读取运行状态、逐请求记录和实时聚合指标。")}
         />
       ) : error !== null && detail === null ? (
         <ErrorDetails
           error={error}
-          title="测试报告加载失败"
+          title={translate("测试报告加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void refresh(true) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       ) : detail === null ? null : (
@@ -997,8 +1004,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           {error === null ? null : (
             <Alert variant="destructive">
               <AlertDescription>
-                状态刷新失败：{getErrorMessage(error)}。页面会继续自动重试。
-              </AlertDescription>
+                {' '}{translate("状态刷新失败：")}{getErrorMessage(error)}{translate("。页面会继续自动重试。")}{' '}</AlertDescription>
             </Alert>
           )}
 

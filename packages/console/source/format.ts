@@ -1,6 +1,7 @@
 import { formatDate, formatDateTime } from '@taicode/common-base/datetime'
 
 import { taskModeLabel as scheduleModeLabel } from '@root/base/schedule-modes'
+import { translate } from '@root/locale'
 
 export const MISSING_VALUE = '—'
 
@@ -46,15 +47,15 @@ export function statusTone(status: string): 'success' | 'danger' | 'warning' | '
 export function runStatusLabel(status: string): string {
   switch (status.toLowerCase()) {
     case 'pending':
-      return '等待中'
+      return translate("等待中")
     case 'running':
-      return '运行中'
+      return translate("运行中")
     case 'success':
-      return '已完成'
+      return translate("已完成")
     case 'failed':
-      return '失败'
+      return translate("失败")
     case 'cancelled':
-      return '已取消'
+      return translate("已取消")
     default:
       return status
   }
@@ -63,9 +64,9 @@ export function runStatusLabel(status: string): string {
 export function runTriggerLabel(trigger: string): string {
   switch (trigger.toLowerCase()) {
     case 'manual':
-      return '手动'
+      return translate("手动")
     case 'schedule':
-      return '定时'
+      return translate("定时")
     default:
       return trigger
   }
@@ -81,15 +82,15 @@ export function taskModeLabel(mode: string): string {
 }
 
 export function monitorStatusLabel(status: string | null, enabled: boolean): string {
-  if (!enabled) return '已停用'
-  if (status === null) return '等待采样'
+  if (!enabled) return translate("已停用")
+  if (status === null) return translate("等待采样")
   switch (status.toLowerCase()) {
     case 'success':
-      return '采样正常'
+      return translate("采样正常")
     case 'failed':
-      return '采样失败'
+      return translate("采样失败")
     case 'error':
-      return '目标异常'
+      return translate("目标异常")
     default:
       return status
   }

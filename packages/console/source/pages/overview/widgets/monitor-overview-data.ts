@@ -14,6 +14,7 @@ import type {
   MonitorDetail,
   MonitorView,
 } from '@root/services/mimicai'
+import { getActiveLocale, translate } from '@root/locale'
 
 export const OVERVIEW_WINDOW_DAYS = 7
 
@@ -115,14 +116,14 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
 }
 
 export function formatRelativeTime(value: string | null): string {
-  if (value === null) return '尚未采样'
-  return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
+  if (value === null) return translate("尚未采样")
+  return formatRelativeTimeLabel(value, { locale: getActiveLocale() })
 }
 
 export function formatTrendTime(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', {
+  return date.toLocaleString(getActiveLocale(), {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',

@@ -34,6 +34,7 @@ import type {
   GatewayVerificationState,
   VerificationCheck,
 } from '../gateway-access-model'
+import { translate } from '@root/locale'
 
 interface GatewayVerificationSheetProps {
   readonly open: boolean
@@ -62,10 +63,10 @@ function checkIcon(check: VerificationCheck) {
 }
 
 function checkStatusLabel(status: VerificationCheck['status']): string {
-  if (status === 'passed') return '通过'
-  if (status === 'failed') return '未通过'
-  if (status === 'active') return '进行中'
-  return '等待'
+  if (status === 'passed') return translate("通过")
+  if (status === 'failed') return translate("未通过")
+  if (status === 'active') return translate("进行中")
+  return translate("等待")
 }
 
 function checkStatusClass(status: VerificationCheck['status']): string {
@@ -85,18 +86,18 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
   const summaryItems: readonly DescriptionListItem[] = [
     {
       key: 'gateway',
-      label: '目标网关',
-      value: props.gatewayName.trim() || '未命名网关',
+      label: translate("目标网关"),
+      value: props.gatewayName.trim() || translate("未命名网关"),
     },
     {
       key: 'protocols',
-      label: '协议入口',
-      value: props.protocolTitles.length === 0 ? '未选择' : props.protocolTitles.join(' / '),
+      label: translate("协议入口"),
+      value: props.protocolTitles.length === 0 ? translate("未选择") : props.protocolTitles.join(' / '),
     },
     {
       key: 'acknowledged',
-      label: '目标网关上游',
-      value: props.acknowledged ? '已确认配置' : '尚未确认',
+      label: translate("目标网关上游"),
+      value: props.acknowledged ? translate("已确认配置") : translate("尚未确认"),
       span: 'full',
     },
   ]
@@ -119,19 +120,17 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
             <div className="min-w-0">
               <div className="mb-1 flex items-center gap-1.5 text-ui-xs font-semibold text-primary">
                 <ShieldCheckIcon className="size-3.5" />
-                动态验证
-              </div>
-              <SheetTitle>验证接入</SheetTitle>
+                {' '}{translate("动态验证")}{' '}</div>
+              <SheetTitle>{translate("验证接入")}</SheetTitle>
               <SheetDescription>
-                配置到任何一步都可以验证当前链路，不必等到最后。
-              </SheetDescription>
+                {' '}{translate("配置到任何一步都可以验证当前链路，不必等到最后。")}{' '}</SheetDescription>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
               disabled={testing}
-              aria-label="关闭验证"
+              aria-label={translate("关闭验证")}
               onClick={() => handleOpenChange(false)}
             >
               <XIcon />
@@ -144,7 +143,7 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
             <ActivityIcon className="size-3.5 text-muted-foreground" />
             <span>MimicAI</span>
             <ArrowRightIcon className="size-3.5 text-muted-foreground" />
-            <span>目标网关</span>
+            <span>{translate("目标网关")}</span>
             <ArrowRightIcon className="size-3.5 text-muted-foreground" />
             <span>MimicAI</span>
           </div>
@@ -159,20 +158,19 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
           <section className="mt-4 overflow-hidden rounded-(--radius-ui-md) border border-border">
             <header className="flex items-center justify-between gap-3 border-b border-border bg-(--cf-surface-recessed)/35 px-3.5 py-2.5">
               <div>
-                <h3 className="text-ui-sm font-semibold text-foreground">当前链路检查</h3>
+                <h3 className="text-ui-sm font-semibold text-foreground">{translate("当前链路检查")}</h3>
                 <p className="text-ui-xs text-muted-foreground">
-                  同时验证地址、鉴权、上游配置与协议响应。
-                </p>
+                  {' '}{translate("同时验证地址、鉴权、上游配置与协议响应。")}{' '}</p>
               </div>
               <span className="text-ui-xs text-muted-foreground">
-                {testing ? '验证中' : passed ? '全部通过' : failed ? '存在失败项' : '等待验证'}
+                {testing ? translate("验证中") : passed ? translate("全部通过") : failed ? translate("存在失败项") : translate("等待验证")}
               </span>
             </header>
             <ol className="divide-y divide-border">
               {verification.checks.length === 0 ? (
                 <li className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 px-3.5 py-4 text-ui-xs text-muted-foreground">
                   <CircleIcon className="size-4" />
-                  <span>还没有开始验证。点击下方按钮检查当前配置。</span>
+                  <span>{translate("还没有开始验证。点击下方按钮检查当前配置。")}</span>
                 </li>
               ) : verification.checks.map((check) => (
                 <li
@@ -199,40 +197,36 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
           {passed ? (
             <Alert className="mt-4">
               <PartyPopperIcon className="text-(--cf-success)" />
-              <AlertTitle>双向链路已接通</AlertTitle>
+              <AlertTitle>{translate("双向链路已接通")}</AlertTitle>
               <AlertDescription>
-                目标网关已经能把请求转发到 MimicAI，MimicAI 也能通过目标网关收到合法模拟响应。
-              </AlertDescription>
+                {' '}{translate("目标网关已经能把请求转发到 MimicAI，MimicAI 也能通过目标网关收到合法模拟响应。")}{' '}</AlertDescription>
             </Alert>
           ) : null}
 
           {failed ? (
             <Alert variant="destructive" className="mt-4">
               <TriangleAlertIcon />
-              <AlertTitle>当前配置还存在问题</AlertTitle>
+              <AlertTitle>{translate("当前配置还存在问题")}</AlertTitle>
               <AlertDescription>
-                请根据上面失败检查项的提示修正配置，然后重新验证。
-              </AlertDescription>
+                {' '}{translate("请根据上面失败检查项的提示修正配置，然后重新验证。")}{' '}</AlertDescription>
             </Alert>
           ) : null}
 
           {stale ? (
             <Alert variant="muted" className="mt-4">
               <TriangleAlertIcon />
-              <AlertTitle>配置已经变化</AlertTitle>
+              <AlertTitle>{translate("配置已经变化")}</AlertTitle>
               <AlertDescription>
-                上一次验证结果已经失效，请重新验证当前配置。
-              </AlertDescription>
+                {' '}{translate("上一次验证结果已经失效，请重新验证当前配置。")}{' '}</AlertDescription>
             </Alert>
           ) : null}
 
           {verification.status === 'idle' ? (
             <Alert variant="muted" className="mt-4">
               <ShieldCheckIcon />
-              <AlertTitle>可以随时验证</AlertTitle>
+              <AlertTitle>{translate("可以随时验证")}</AlertTitle>
               <AlertDescription>
-                缺失的配置不会阻止测试开始，结果会在对应检查处说明原因。
-              </AlertDescription>
+                {' '}{translate("缺失的配置不会阻止测试开始，结果会在对应检查处说明原因。")}{' '}</AlertDescription>
             </Alert>
           ) : null}
         </div>
@@ -240,29 +234,24 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
         <SheetFooter className="border-t border-(--cf-line-overlay) bg-(--cf-surface-recessed)/35 px-5 py-3.5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-ui-xs text-muted-foreground">
-              验证只发送最小合法请求，不产生真实模型调用。
-            </span>
+              {' '}{translate("验证只发送最小合法请求，不产生真实模型调用。")}{' '}</span>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {testing ? (
                 <Button type="button" disabled>
                   <LoaderCircleIcon className="animate-spin" />
-                  验证中…
-                </Button>
+                  {' '}{translate("验证中…")}{' '}</Button>
               ) : passed ? (
                 <>
                   <Button type="button" variant="outline" onClick={props.onRun}>
                     <RotateCcwIcon />
-                    重新验证
-                  </Button>
+                    {' '}{translate("重新验证")}{' '}</Button>
                   {props.canFinish ? (
                     <Button type="button" onClick={props.onFinish}>
-                      完成接入
-                      <CircleCheckIcon />
+                      {' '}{translate("完成接入")}{' '}<CircleCheckIcon />
                     </Button>
                   ) : (
                     <Button type="button" onClick={props.onContinueRegister}>
-                      继续登记网关
-                      <ArrowRightIcon />
+                      {' '}{translate("继续登记网关")}{' '}<ArrowRightIcon />
                     </Button>
                   )}
                 </>
@@ -273,11 +262,10 @@ export function GatewayVerificationSheet(props: GatewayVerificationSheetProps) {
                     variant="ghost"
                     onClick={() => handleOpenChange(false)}
                   >
-                    暂不验证
-                  </Button>
+                    {' '}{translate("暂不验证")}{' '}</Button>
                   <Button type="button" onClick={props.onRun}>
                     <PlayIcon />
-                    {failed || stale ? '重新验证' : '开始验证'}
+                    {failed || stale ? translate("重新验证") : translate("开始验证")}
                   </Button>
                 </>
               )}

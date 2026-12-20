@@ -24,6 +24,7 @@ import { TimingPresetFormDialog } from './widgets/timing-preset-form-dialog'
 import { TimingPresetTable } from './widgets/timing-preset-table'
 
 import type { TimingPreset, UpsertTimingPresetInput } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 export function TimingPresetsPage(
   props: WebRouteComponentProps<'timing-presets', TimingPresetsListSearch>,
@@ -67,7 +68,7 @@ export function TimingPresetsPage(
     setSaving(true)
     try {
       await mimicaiService.saveTimingPreset(body)
-      toaster.success('时延预设已保存')
+      toaster.success(translate("时延预设已保存"))
       setFormOpen(false)
       setEditing(null)
     } catch (cause) {
@@ -82,7 +83,7 @@ export function TimingPresetsPage(
     setDeleteLoading(true)
     try {
       await mimicaiService.removeTimingPreset(deleting.name)
-      toaster.success('时延预设已删除')
+      toaster.success(translate("时延预设已删除"))
       setDeleting(null)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -94,12 +95,12 @@ export function TimingPresetsPage(
   const fields = [
     createTextFilterField({
       key: 'keyword',
-      label: '名称或描述',
+      label: translate("名称或描述"),
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
       },
-      inputPlaceholder: '搜索时延预设',
+      inputPlaceholder: translate("搜索时延预设"),
       defaultActive: true,
       editorWidth: 300,
       debounceMs: 400,
@@ -108,8 +109,8 @@ export function TimingPresetsPage(
 
   return (
     <ManageContent
-      title="时延预设"
-      description="保存可复用的模拟基准延迟与生成速度组合，在测试任务、实时监控和网关测试中引用。"
+      title={translate("时延预设")}
+      description={translate("保存可复用的模拟基准延迟与生成速度组合，在测试任务、实时监控和网关测试中引用。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -122,22 +123,21 @@ export function TimingPresetsPage(
               onClick={clearFilters}
             >
               <XIcon />
-              清除筛选
-            </Button>
+              {' '}{translate("清除筛选")}{' '}</Button>
           )}
         />
       )}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={timingPresets.loading}
             onClick={() => { void mimicaiService.loadTimingPresets().catch(() => {}) }}
           />
           <ResponsiveActionButton
             type="button"
             icon={<PlusIcon />}
-            label="新建预设"
+            label={translate("新建预设")}
             onClick={openCreate}
           />
         </div>
@@ -146,11 +146,10 @@ export function TimingPresetsPage(
       {timingPresets.error === null ? null : (
         <ErrorDetails
           error={timingPresets.error}
-          title="时延预设加载失败"
+          title={translate("时延预设加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadTimingPresets().catch(() => {}) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
@@ -180,12 +179,12 @@ export function TimingPresetsPage(
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => { if (!open) setDeleting(null) }}
-        title="删除时延预设"
-        description={`确认删除「${deleting?.name ?? ''}」？`}
-        confirmText="删除"
+        title={translate("删除时延预设")}
+        description={translate("确认删除「{value0}」？", { value0: (deleting?.name ?? '') })}
+        confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>已保存的任务和监控保留其规格快照；后续编辑时需要重新选择时延预设。</span>}
+        impact={<span>{translate("已保存的任务和监控保留其规格快照；后续编辑时需要重新选择时延预设。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

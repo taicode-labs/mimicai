@@ -13,6 +13,7 @@ import { SurfaceCard } from '@taicode/common-web/components/surface-card'
 import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
 import { SearchXIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { translate } from '@root/locale'
 
 export type {
   DataTableColumn,
@@ -66,7 +67,7 @@ export function DataTable<T>(props: MimicaiDataTableProps<T>) {
       {showSkeleton ? (
         <SkeletonList
           rows={skeletonRows}
-          label={`正在加载${mobile.label}`}
+          label={translate("正在加载{value0}", { value0: (mobile.label) })}
           className="py-1"
         />
       ) : showEmpty ? (
@@ -102,11 +103,11 @@ export function FilteredEmpty(props: FilteredEmptyProps) {
   return (
     <Empty
       icon={<SearchXIcon />}
-      title={`没有匹配的${props.entity}`}
-      description="当前关键词或筛选条件没有结果，调整条件或清除筛选后再试。"
+      title={translate("没有匹配的{value0}", { value0: (props.entity) })}
+      description={translate("当前关键词或筛选条件没有结果，调整条件或清除筛选后再试。")}
       action={{
         icon: <XIcon />,
-        label: '清除筛选',
+        label: translate("清除筛选"),
         variant: 'outline',
         onClick: props.onClearFilters,
       }}

@@ -13,6 +13,7 @@ import type {
   DatasetProtocol,
   DatasetRevisionSummary,
 } from '@root/services/mimicai'
+import { joinList, translate } from '@root/locale'
 
 export interface RequestContentContext {
   readonly datasetRevision: DatasetRevisionSummary | null
@@ -78,40 +79,40 @@ function bytesRangeLabel(range: LoadRange): string {
 
 function compactPrompt(value: string): string {
   const normalized = value.trim().replace(/\s+/g, ' ')
-  if (normalized === '') return '协议默认内容'
+  if (normalized === '') return translate("协议默认内容")
   return normalized.length > 42 ? `${normalized.slice(0, 42)}…` : normalized
 }
 
 function datasetModelLabel(datasetRevision: DatasetRevisionSummary): string {
   return datasetRevision.models.length === 0
-    ? '未标注'
-    : datasetRevision.models.join('、')
+    ? translate("未标注")
+    : joinList(datasetRevision.models)
 }
 
 function datasetMetrics(context: RequestContentContext, datasetRevision: DatasetRevisionSummary): readonly RequestContentMetric[] {
   const shape = datasetRevision.loadShape
-  const usageLabel = context.protocol?.measurement.usageLabel ?? '计量'
+  const usageLabel = context.protocol?.measurement.usageLabel ?? translate("计量")
   return [
     {
-      label: '模型',
+      label: translate("模型"),
       value: datasetModelLabel(datasetRevision),
       mono: true,
     },
     {
-      label: '可回放记录',
-      value: `${datasetRevision.entryCount} 条`,
+      label: translate("可回放记录"),
+      value: translate("{value0} 条", { value0: (datasetRevision.entryCount) }),
       detail: datasetRevision.requestPath ?? undefined,
       mono: true,
     },
     {
-      label: `输入 / 输出（${usageLabel}）`,
+      label: translate("输入 / 输出（{value0}）", { value0: (usageLabel) }),
       value: shape === null
         ? '—'
         : `${numberRangeLabel(shape.inputUnits)} / ${numberRangeLabel(shape.outputUnits)}`,
       mono: true,
     },
     {
-      label: '请求 / 响应体',
+      label: translate("请求 / 响应体"),
       value: shape === null
         ? '—'
         : `${bytesRangeLabel(shape.requestBytes)} / ${bytesRangeLabel(shape.responseBytes)}`,
@@ -130,7 +131,7 @@ function datasetDescription(context: RequestContentContext, fallback: string): s
   const protocolTitle = context.protocol?.title ?? context.datasetRevision?.protocol
   return protocolTitle === undefined
     ? fallback
-    : `${protocolTitle} 数据集，${fallback}`
+    : translate("{value0} 数据集，{value1}", { value0: (protocolTitle), value1: (fallback) })
 }
 
 function datasetResolution(context: RequestContentContext, input: DatasetResolutionText): RequestContentResolution {
@@ -149,28 +150,28 @@ function datasetResolution(context: RequestContentContext, input: DatasetResolut
 }
 
 function syntheticResolution(context: RequestContentContext): RequestContentResolution {
-  const protocolTitle = context.protocol?.title ?? '当前协议'
+  const protocolTitle = context.protocol?.title ?? translate("当前协议")
   const requestPath = context.protocol?.requestPaths[0]
     ?? context.protocol?.endpointPathTemplate
-    ?? '由协议决定'
+    ?? translate("由协议决定")
   return {
     title: protocolTitle,
-    description: `按 ${protocolTitle} 自动构造请求与合法响应，不依赖录制数据。`,
-    badge: '协议合成',
+    description: translate("按 {value0} 自动构造请求与合法响应，不依赖录制数据。", { value0: (protocolTitle) }),
+    badge: translate("协议合成"),
     badgeVariant: 'info',
     icon: BracesIcon,
     metrics: [
       {
-        label: '模型',
-        value: context.model ?? '未配置',
+        label: translate("模型"),
+        value: context.model ?? translate("未配置"),
         mono: true,
       },
       {
-        label: '响应方式',
-        value: context.streaming ? 'SSE 流式' : 'JSON 非流式',
+        label: translate("响应方式"),
+        value: context.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
       },
       {
-        label: '请求路径',
+        label: translate("请求路径"),
         value: requestPath,
         mono: true,
       },
@@ -201,9 +202,9 @@ export const REQUEST_CONTENT_TYPE_DEFINITIONS: readonly RequestContentTypeDefini
       return modes !== null && modes.streaming > 0 && modes.nonStreaming === 0
     },
     resolve: (context) => datasetResolution(context, {
-      badge: '流式回放',
+      badge: translate("流式回放"),
       badgeVariant: 'info',
-      description: '循环回放录制的 SSE 流式请求与响应。',
+      description: translate("循环回放录制的 SSE 流式请求与响应。"),
       icon: RadioIcon,
     }),
   },
@@ -214,9 +215,9 @@ export const REQUEST_CONTENT_TYPE_DEFINITIONS: readonly RequestContentTypeDefini
       return modes !== null && modes.streaming === 0 && modes.nonStreaming > 0
     },
     resolve: (context) => datasetResolution(context, {
-      badge: '非流式回放',
+      badge: translate("非流式回放"),
       badgeVariant: 'outline',
-      description: '循环回放录制的非流式请求与完整 JSON 响应。',
+      description: translate("循环回放录制的非流式请求与完整 JSON 响应。"),
       icon: FileJsonIcon,
     }),
   },
@@ -227,9 +228,9 @@ export const REQUEST_CONTENT_TYPE_DEFINITIONS: readonly RequestContentTypeDefini
       return modes !== null && modes.streaming > 0 && modes.nonStreaming > 0
     },
     resolve: (context) => datasetResolution(context, {
-      badge: '混合回放',
+      badge: translate("混合回放"),
       badgeVariant: 'default',
-      description: '按记录顺序混合回放流式与非流式请求。',
+      description: translate("按记录顺序混合回放流式与非流式请求。"),
       icon: Layers3Icon,
     }),
   },
@@ -237,9 +238,9 @@ export const REQUEST_CONTENT_TYPE_DEFINITIONS: readonly RequestContentTypeDefini
     key: 'recorded-unknown',
     matches: (context) => context.datasetRevision !== null,
     resolve: (context) => datasetResolution(context, {
-      badge: '录制回放',
+      badge: translate("录制回放"),
       badgeVariant: 'outline',
-      description: '循环回放录制请求，响应方式以每条记录为准。',
+      description: translate("循环回放录制请求，响应方式以每条记录为准。"),
       icon: DatabaseIcon,
     }),
   },

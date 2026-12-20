@@ -10,52 +10,51 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { useNavigate } from '@taicode/common-web/core'
-
 import type { CommandPaletteAction } from '@taicode/common-web/components/command-palette'
 import type { NavigationGroup } from '@taicode/common-web/components/manage-sidebar-navigation'
+import { translate, useLocaleNavigate, useTranslation } from '@root/locale'
 
-export const navigationGroups: readonly NavigationGroup[] = [
-  {
-    key: 'run',
-    title: '运行',
-    items: [
-      { title: '概览', url: '/overview', icon: LayoutDashboard },
-      { title: '实时监控', url: '/monitors', icon: RadioTower },
-      { title: '测试任务', url: '/tasks', icon: ListChecks },
-      { title: '测试报告', url: '/reports', icon: BarChart3 },
-    ],
-  },
-  {
-    key: 'configure',
-    title: '配置',
-    items: [
-      { title: '网关', url: '/gateways', icon: Network },
-      { title: '测试数据', url: '/datasets', icon: Database },
-      { title: '时延预设', url: '/timing-presets', icon: Gauge },
-    ],
-  },
-]
-
-const COMMAND_NAVIGATION_GROUPS: readonly NavigationGroup[] = [
-  ...navigationGroups,
-]
+export function useNavigationGroups(): readonly NavigationGroup[] {
+  const { locale } = useTranslation()
+  return useMemo(() => [
+    {
+      key: 'run',
+      title: translate('运行'),
+      items: [
+        { title: translate('概览'), url: '/overview', icon: LayoutDashboard },
+        { title: translate('实时监控'), url: '/monitors', icon: RadioTower },
+        { title: translate('测试任务'), url: '/tasks', icon: ListChecks },
+        { title: translate('测试报告'), url: '/reports', icon: BarChart3 },
+      ],
+    },
+    {
+      key: 'configure',
+      title: translate('配置'),
+      items: [
+        { title: translate('网关'), url: '/gateways', icon: Network },
+        { title: translate('测试数据'), url: '/datasets', icon: Database },
+        { title: translate('时延预设'), url: '/timing-presets', icon: Gauge },
+      ],
+    },
+  ], [locale])
+}
 
 export function useNavigationCommands(): readonly CommandPaletteAction[] {
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
+  const navigationGroups = useNavigationGroups()
 
-  return useMemo(() => COMMAND_NAVIGATION_GROUPS.flatMap((group) => (
+  return useMemo(() => navigationGroups.flatMap((group) => (
     group.items.map((item) => {
       const icon = item.icon as LucideIcon | undefined
       return {
         id: `navigate:${item.url}`,
         title: item.title,
-        description: group.title ?? '其他',
-        group: '页面',
+        description: group.title ?? translate("其他"),
+        group: translate('页面'),
         icon,
-        keywords: [item.url, '打开', '前往', '导航', 'navigate'],
+        keywords: [item.url, translate('打开'), translate('前往'), translate('导航'), 'navigate'],
         run: () => navigate({ to: item.url }),
       }
     })
-  )), [navigate])
+  )), [navigate, navigationGroups])
 }

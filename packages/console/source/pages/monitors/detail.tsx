@@ -13,7 +13,6 @@ import {
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
   type WebRouteComponentProps,
 } from '@taicode/common-web/core'
@@ -65,13 +64,14 @@ import { MonitorCharts } from './widgets/monitor-charts'
 import { MonitorSampleTable } from './widgets/monitor-sample-table'
 
 import type { MonitorDetail } from '@root/services/mimicai'
+import { translate, useLocaleNavigate } from '@root/locale'
 
 const POLL_INTERVAL_MILLISECONDS = 2_000
 const WINDOW_OPTIONS = [
-  { value: 1, label: '当天' },
-  { value: 7, label: '7 天' },
-  { value: 30, label: '30 天' },
-  { value: 90, label: '90 天' },
+  { value: 1, get label() { return translate("当天") } },
+  { value: 7, get label() { return translate("7 天") } },
+  { value: 30, get label() { return translate("30 天") } },
+  { value: 90, get label() { return translate("90 天") } },
 ] as const
 
 interface ErrorDistributionProps {
@@ -84,14 +84,13 @@ function ErrorDistribution(props: ErrorDistributionProps) {
 
   return (
     <SurfaceCard
-      title="错误分布"
-      description={`最近 ${props.detail.analysisWindowDays} 天正式样本 ${props.detail.summary.total} 条：成功 ${props.detail.summary.success}，失败 ${props.detail.summary.failed}`}
+      title={translate("错误分布")}
+      description={translate("最近 {value0} 天正式样本 {value1} 条：成功 {value2}，失败 {value3}", { value0: (props.detail.analysisWindowDays), value1: (props.detail.summary.total), value2: (props.detail.summary.success), value3: (props.detail.summary.failed) })}
       bodyClassName="px-4 py-2"
     >
       {errors.length === 0 ? (
         <div className="flex min-h-9 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-xs text-muted-foreground">
-          当前统计窗口内没有失败样本
-        </div>
+          {' '}{translate("当前统计窗口内没有失败样本")}{' '}</div>
       ) : (
         <ul className="divide-y divide-border">
           {errors.map((item) => (
@@ -102,11 +101,10 @@ function ErrorDistribution(props: ErrorDistributionProps) {
               <Progress
                 value={(item.count / maximum) * 100}
                 className="h-1.5"
-                aria-label={`${item.code} 占最高错误数的比例`}
+                aria-label={translate("{value0} 占最高错误数的比例", { value0: (item.code) })}
               />
               <span className="text-right font-mono text-ui-xs text-muted-foreground">
-                {item.count} 次
-              </span>
+                {item.count} {' '}{translate("次")}{' '}</span>
             </li>
           ))}
         </ul>
@@ -136,12 +134,12 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
   const availabilityRate = availabilityRateOf(detail.summary.availability)
   const availability = availabilityRate === null
     ? ''
-    : `当前窗口目标网关可用性 ${formatPercent(availabilityRate)}。`
+    : translate("当前窗口目标网关可用性 {value0}。", { value0: (formatPercent(availabilityRate)) })
 
   if (!detail.enabled) {
     return {
-      title: '监控已停用',
-      summary: `${availability}当前不会继续按间隔采样，历史样本仍保留到留存期结束。`,
+      title: translate("监控已停用"),
+      summary: translate("{value0}当前不会继续按间隔采样，历史样本仍保留到留存期结束。", { value0: (availability) }),
       tone: 'neutral',
       icon: CircleSlash2Icon,
     }
@@ -149,8 +147,8 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
 
   if (detail.lastStatus === null) {
     return {
-      title: '等待首次采样',
-      summary: '监控已启用，将按固定网格开始采样。',
+      title: translate("等待首次采样"),
+      summary: translate("监控已启用，将按固定网格开始采样。"),
       tone: 'info',
       icon: Clock3Icon,
     }
@@ -158,8 +156,8 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
 
   if (detail.lastStatus === 'Success') {
     return {
-      title: '监控运行正常',
-      summary: `最近一次采样成功，${availability}按每 ${formatDuration(detail.intervalMilliseconds)} 自动采样。`,
+      title: translate("监控运行正常"),
+      summary: translate("最近一次采样成功，{value0}按每 {value1} 自动采样。", { value0: (availability), value1: (formatDuration(detail.intervalMilliseconds)) }),
       tone: 'success',
       icon: ActivityIcon,
     }
@@ -167,16 +165,26 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
 
   if (detail.lastStatus === 'Failed') {
     return {
-      title: '最近采样发现网关失败',
-      summary: `${detail.lastErrorCode === null ? '最近一次网关请求失败' : `错误 ${detail.lastErrorCode}`}，${availability}监控会按固定网格继续采样。`,
+      title: translate("最近采样发现网关失败"),
+      summary: translate("{value0}，{value1}监控会按固定网格继续采样。", {
+        value0: detail.lastErrorCode === null
+          ? translate("最近一次网关请求失败")
+          : translate("错误 {value0}", { value0: detail.lastErrorCode }),
+        value1: availability,
+      }),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
   }
 
   return {
-    title: '最近采样异常',
-    summary: `${detail.lastErrorCode === null ? '最近一次采样未正常完成' : `错误 ${detail.lastErrorCode}`}，该样本不会判定为目标网关失败；${availability}监控会继续自动采样。`,
+    title: translate("最近采样异常"),
+    summary: translate("{value0}，该样本不会判定为目标网关失败；{value1}监控会继续自动采样。", {
+      value0: detail.lastErrorCode === null
+        ? translate("最近一次采样未正常完成")
+        : translate("错误 {value0}", { value0: detail.lastErrorCode }),
+      value1: availability,
+    }),
     tone: 'warning',
     icon: TriangleAlertIcon,
   }
@@ -205,26 +213,26 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
   const items: readonly DescriptionListItem[] = [
     {
       key: 'gateway',
-      label: '被测网关',
+      label: translate("被测网关"),
       value: (
         <GatewayReference
           name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
           fields={[
             {
-              label: '网关标识',
+              label: translate("网关标识"),
               value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
               mono: true,
             },
             ...(detail.description === null
               ? []
-              : [{ label: '监控说明', value: detail.description }]),
+              : [{ label: translate("监控说明"), value: detail.description }]),
           ]}
         />
       ),
     },
     {
       key: 'protocol',
-      label: '协议',
+      label: translate("协议"),
       value: (
         <ProtocolReference
           protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
@@ -232,15 +240,15 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
           iconKey={props.protocolIconKey}
           fields={[
             {
-              label: '请求路径',
+              label: translate("请求路径"),
               value: detail.experimentSpecification.resolvedPath,
               mono: true,
             },
             {
-              label: '响应方式',
+              label: translate("响应方式"),
               value: detail.experimentSpecification.requestConfiguration.streaming
-                ? 'SSE 流式'
-                : 'JSON 非流式',
+                ? translate("SSE 流式")
+                : translate("JSON 非流式"),
             },
           ]}
         />
@@ -248,47 +256,47 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
     },
     {
       key: 'window',
-      label: '统计窗口',
-      value: `最近 ${detail.analysisWindowDays} 天`,
+      label: translate("统计窗口"),
+      value: translate("最近 {value0} 天", { value0: (detail.analysisWindowDays) }),
     },
     {
       key: 'cadence',
-      label: '采样节奏',
-      value: `每 ${formatDuration(detail.intervalMilliseconds)}`,
+      label: translate("采样节奏"),
+      value: translate("每 {value0}", { value0: (formatDuration(detail.intervalMilliseconds)) }),
     },
     {
       key: 'availability',
-      label: '目标网关可用性',
+      label: translate("目标网关可用性"),
       value: (
         <span style={{ color: availabilityColorOf(availabilityLevel) }}>
-          {availabilityRate === null ? '无数据' : formatPercent(availabilityRate)}
+          {availabilityRate === null ? translate("无数据") : formatPercent(availabilityRate)}
         </span>
       ),
       mono: true,
     },
     {
       key: 'last-sample',
-      label: '最近采样',
+      label: translate("最近采样"),
       value: formatOptionalDateTime(detail.lastSampleTime),
       mono: true,
     },
     {
       key: 'next-sample',
-      label: '下次采样',
-      value: detail.enabled ? formatOptionalDateTime(detail.nextSampleTime) : '已停用',
+      label: translate("下次采样"),
+      value: detail.enabled ? formatOptionalDateTime(detail.nextSampleTime) : translate("已停用"),
       mono: detail.enabled,
     },
     {
       key: 'monitor-id',
-      label: '监控 ID',
+      label: translate("监控 ID"),
       value: <IdCell value={detail.id} />,
     },
   ]
 
   return (
     <SurfaceCard
-      title="监控概览"
-      description="监控目标、采样节奏与运行信息"
+      title={translate("监控概览")}
+      description={translate("监控目标、采样节奏与运行信息")}
       bodyClassName="p-4"
     >
       {showOutcome ? (
@@ -325,7 +333,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const { monitorId } = params
   const windowDays = search.days
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
   const [detail, setDetail] = useState<MonitorDetail | null>(data)
@@ -409,12 +417,12 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     try {
       const started = await mimicaiService.sampleMonitor(monitorId)
       if (started) {
-        toaster.success('已开始一次采样，结果写入后会自动出现在当前页面')
+        toaster.success(translate("已开始一次采样，结果写入后会自动出现在当前页面"))
         if (!pollingEnabled) {
           window.setTimeout(() => { void refresh(false) }, 1_200)
         }
       } else {
-        toaster.info('已有采样正在执行，请稍后刷新')
+        toaster.info(translate("已有采样正在执行，请稍后刷新"))
       }
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -440,7 +448,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     ? availableWindowOptions
     : [
         ...availableWindowOptions,
-        { value: configuredWindow, label: `${configuredWindow} 天` },
+        { value: configuredWindow, label: translate("{value0} 天", { value0: (configuredWindow) }) },
       ].sort((left, right) => left.value - right.value)
 
   const gatewayName = detail?.experimentSpecification.gatewayEndpoint.gatewayName
@@ -450,25 +458,25 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const configurationItems: readonly DescriptionListItem[] = detail === null ? [] : [
     {
       key: 'content',
-      label: '请求内容',
+      label: translate("请求内容"),
       value: (
         <>
-          {detail.experimentSpecification.datasetRevision?.datasetName ?? '通用 Prompt'}
+          {detail.experimentSpecification.datasetRevision?.datasetName ?? translate("通用 Prompt")}
           {' · '}
           {detail.experimentSpecification.requestConfiguration.streaming
-            ? 'SSE 流式'
-            : 'JSON 非流式'}
+            ? translate("SSE 流式")
+            : translate("JSON 非流式")}
         </>
       ),
     },
     {
       key: 'baseline',
-      label: '模拟基准',
+      label: translate("模拟基准"),
       value: (
         <>
-          {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? '自定义'}
+          {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? translate("自定义")}
           {' · '}
-          模拟基准延迟{' '}
+          {' '}{translate("模拟基准延迟")}{' '}
           {formatMs(
             detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
           )}{' '}
@@ -477,7 +485,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
           )}
           {' / '}
-          模拟基准生成速度{' '}
+          {' '}{translate("模拟基准生成速度")}{' '}
           {formatSpeed(
             detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
             labels.speedUnit,
@@ -491,25 +499,23 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     },
     {
       key: 'timeout',
-      label: '超时时间',
+      label: translate("超时时间"),
       value: formatMs(detail.experimentSpecification.executionConfiguration.timeoutMilliseconds),
       mono: true,
     },
     {
       key: 'probes',
-      label: '批前双探测',
+      label: translate("批前双探测"),
       value: (
         <>
-          每次采样前 2 条
-          {' · '}
-          参与损耗测算 经目标网关{' '}
+          {' '}{translate("每次采样前 2 条")}{' '}{' · '}
+          {' '}{translate("参与损耗测算 经目标网关")}{' '}
           {detail.summary.attribution.probes.gatewaySuccessful}/{detail.summary.attribution.probes.gatewayTotal}
           {' · '}
-          MimicAI 自测探测{' '}
+          {' '}{translate("MimicAI 自测探测")}{' '}
           {detail.summary.attribution.probes.mimicaiSuccessful}/{detail.summary.attribution.probes.mimicaiTotal}
           <span className="mt-0.5 block font-normal text-muted-foreground">
-            窗口内记录 {detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} 条物理探测；启动预检只确认链路，不计入损耗测算。
-          </span>
+            {' '}{translate("窗口内记录")}{' '}{detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} {' '}{translate("条物理探测；启动预检只确认链路，不计入损耗测算。")}{' '}</span>
         </>
       ),
     },
@@ -517,14 +523,14 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
   return (
     <ManageContent
-      title={detail?.name ?? '实时监控'}
+      title={detail?.name ?? translate("实时监控")}
       toolbar={(
         <div className="flex flex-wrap shrink-0 items-center gap-2">
           <ResponsiveActionButton
             type="button"
             variant="outline"
             icon={<ArrowLeftIcon />}
-            label="返回列表"
+            label={translate("返回列表")}
             onClick={() => navigate({ to: '/monitors' })}
           />
           {detail === null ? null : (
@@ -532,7 +538,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               type="button"
               variant="outline"
               icon={<PlayIcon />}
-              label={sampling ? '采样中' : '立即采样'}
+              label={sampling ? translate("采样中") : translate("立即采样")}
               disabled={sampling}
               onClick={() => { void sampleNow() }}
             />
@@ -542,11 +548,11 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               value={configuredWindow}
               options={windowOptions}
               onChange={(value) => { void changeWindow(value) }}
-              ariaLabel="统计窗口"
+              ariaLabel={translate("统计窗口")}
             />
           )}
           <RefreshButton
-            label="刷新"
+            label={translate("刷新")}
             loading={refreshing}
             onClick={() => { void refresh(false) }}
           />
@@ -555,17 +561,16 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     >
       {loading && detail === null ? (
         <LoadingState
-          title="正在加载实时监控"
-          description="读取监控配置、最近 n 天摘要、趋势时间桶与样本记录。"
+          title={translate("正在加载实时监控")}
+          description={translate("读取监控配置、最近 n 天摘要、趋势时间桶与样本记录。")}
         />
       ) : error !== null && detail === null ? (
         <ErrorDetails
           error={error}
-          title="实时监控加载失败"
+          title={translate("实时监控加载失败")}
           action={(
             <Button variant="outline" size="sm" onClick={() => { void refresh(true) }}>
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           )}
         />
       ) : detail === null ? null : (
@@ -573,8 +578,9 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           {error === null ? null : (
             <Alert variant="destructive">
               <AlertDescription>
-                状态刷新失败：{getErrorMessage(error)}
-                {detail.enabled ? '。页面会继续自动重试。' : '。'}
+                {detail.enabled
+                  ? translate("状态刷新失败：{value0}。页面会继续自动重试。", { value0: getErrorMessage(error) })
+                  : translate("状态刷新失败：{value0}。", { value0: getErrorMessage(error) })}
               </AlertDescription>
             </Alert>
           )}
@@ -588,12 +594,12 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             protocolIconKey={selectedProtocol?.iconKey}
           />
 
-          <section aria-label="监控核心概览">
+          <section aria-label={translate("监控核心概览")}>
             <MetricBand
               items={[
                 {
                   key: 'latency',
-                  label: `${gatewayLossLabel(gatewayName)} · 均值`,
+                  label: translate("{value0} · 均值", { value0: (gatewayLossLabel(gatewayName)) }),
                   value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds ?? null),
                   accent: 'var(--chart-cat-2)',
                   icon: TimerIcon,
@@ -614,7 +620,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'generation',
-                  label: '生成速度损失 · 均值',
+                  label: translate("生成速度损失 · 均值"),
                   value: formatSignedRatio(generationSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
@@ -631,7 +637,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'throughput',
-                  label: '吞吐速度损失 · 均值',
+                  label: translate("吞吐速度损失 · 均值"),
                   value: formatSignedRatio(throughputSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-5)',
                   icon: GaugeIcon,
@@ -663,8 +669,8 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           />
 
           <SurfaceCard
-            title="采样配置"
-            description="请求内容、模拟基准、超时与批前探测策略"
+            title={translate("采样配置")}
+            description={translate("请求内容、模拟基准、超时与批前探测策略")}
             bodyClassName="p-4"
           >
             <DescriptionList

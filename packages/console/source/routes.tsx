@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { defineRoute, useNavigate } from '@taicode/common-web/core'
+import { defineRoute } from '@taicode/common-web/core'
 
 import {
   DatasetsPage,
@@ -23,6 +23,7 @@ import {
   tasksListSearch,
   timingPresetsListSearch,
 } from '@root/base/route-search'
+import { translate, useLocaleNavigate } from '@root/locale'
 import { mimicai } from '@root/services/mimicai'
 
 import type { ReactNode } from 'react'
@@ -36,7 +37,7 @@ function ManageRouteLayout(props: ManageRouteLayoutProps) {
 }
 
 function IndexRedirect() {
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
 
   useEffect(() => {
     navigate({ to: '/overview', replace: true })
@@ -81,7 +82,7 @@ export const routes = [
       }),
       defineRoute({
         path: 'monitors/:monitorId',
-        title: ({ data }) => data?.name || '实时监控详情',
+        title: ({ data }) => data?.name || translate("实时监控详情"),
         search: monitorDetailSearch,
         loader: {
           uses: [mimicai],
@@ -99,7 +100,7 @@ export const routes = [
       }),
       defineRoute({
         path: 'reports/:runId',
-        title: ({ data }) => data?.taskName || '测试报告详情',
+        title: ({ data }) => data?.taskName || translate("测试报告详情"),
         loader: {
           uses: [mimicai],
           load: ({ params, services }) => (

@@ -14,9 +14,10 @@ import { Empty, IdCell } from '@taicode/common-web/components'
 import { formatDate } from '@taicode/common-base/datetime'
 import { formatMs, formatPercent } from '@taicode/common-base/format'
 
-import { NEUTRAL_SPEED_UNIT } from '@root/measurement'
+import { neutralSpeedUnit } from '@root/measurement'
 
 import type { TimingPreset } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 interface TimingPresetTableProps {
   readonly timingPresets: readonly TimingPreset[]
@@ -37,7 +38,7 @@ interface TimingPresetMobileItemProps {
 
 function TimingPresetMobileItem(props: TimingPresetMobileItemProps) {
   const { timingPreset } = props
-  const speed = `${timingPreset.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`
+  const speed = `${timingPreset.generationSpeed.toFixed(1)} ${neutralSpeedUnit()}`
 
   return (
     <article className="min-w-0 space-y-3">
@@ -56,16 +57,16 @@ function TimingPresetMobileItem(props: TimingPresetMobileItemProps) {
         items={[
           {
             key: 'latency',
-            label: '模拟基准延迟',
+            label: translate("模拟基准延迟"),
             value: formatMs(timingPreset.latencyMilliseconds),
-            detail: `抖动 ${formatPercent(timingPreset.latencyJitter)}`,
+            detail: translate("抖动 {value0}", { value0: (formatPercent(timingPreset.latencyJitter)) }),
             mono: true,
           },
           {
             key: 'speed',
-            label: '模拟基准生成速度',
+            label: translate("模拟基准生成速度"),
             value: speed,
-            detail: `速度抖动 ${formatPercent(timingPreset.generationSpeedJitter)}`,
+            detail: translate("速度抖动 {value0}", { value0: (formatPercent(timingPreset.generationSpeedJitter)) }),
             mono: true,
           },
         ]}
@@ -73,20 +74,20 @@ function TimingPresetMobileItem(props: TimingPresetMobileItemProps) {
 
       <MobileListFooter>
         <span className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground">
-          更新于 {formatDate(timingPreset.updatedTime)}
+          {' '}{translate("更新于")}{' '}{formatDate(timingPreset.updatedTime)}
         </span>
         <TableRowActions
-          menuLabel={`更多预设操作：${timingPreset.name}`}
+          menuLabel={translate("更多预设操作：{value0}", { value0: (timingPreset.name) })}
           primary={{
             icon: <PencilIcon />,
-            label: '编辑',
+            label: translate("编辑"),
             onClick: () => props.onEdit(timingPreset),
           }}
           actions={[
             {
               key: 'delete',
               icon: <Trash2Icon />,
-              label: '删除',
+              label: translate("删除"),
               tone: 'danger',
               onClick: () => props.onDelete(timingPreset),
             },
@@ -112,21 +113,21 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
   const columns: readonly DataTableColumn<TimingPreset>[] = [
     {
       key: 'name',
-      header: '时延预设',
+      header: translate("时延预设"),
       minWidth: 220,
       sortValue: (row) => row.name,
       cell: (row) => (
         <div className="flex min-w-0 max-w-[220px] flex-col items-start gap-0.5">
           <TimingPresetReference
             name={row.name}
-            description={row.description ?? '固定模拟基准延迟与生成速度预设'}
+            description={row.description ?? translate("固定模拟基准延迟与生成速度预设")}
             fields={[
-              ...(row.description ? [{ label: '说明', value: row.description }] : []),
-              { label: '模拟基准延迟', value: formatMs(row.latencyMilliseconds) },
-              { label: '模拟基准生成速度', value: `${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`, mono: true },
-              { label: '模拟基准延迟抖动', value: formatPercent(row.latencyJitter) },
-              { label: '生成速度抖动', value: formatPercent(row.generationSpeedJitter) },
-              { label: '更新时间', value: formatDate(row.updatedTime) },
+              ...(row.description ? [{ label: translate("说明"), value: row.description }] : []),
+              { label: translate("模拟基准延迟"), value: formatMs(row.latencyMilliseconds) },
+              { label: translate("模拟基准生成速度"), value: `${row.generationSpeed.toFixed(1)} ${neutralSpeedUnit()}`, mono: true },
+              { label: translate("模拟基准延迟抖动"), value: formatPercent(row.latencyJitter) },
+              { label: translate("生成速度抖动"), value: formatPercent(row.generationSpeedJitter) },
+              { label: translate("更新时间"), value: formatDate(row.updatedTime) },
             ]}
           />
           {row.description === null || row.description.trim() === '' ? null : (
@@ -142,33 +143,33 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
     },
     {
       key: 'latency',
-      header: '模拟基准延迟',
+      header: translate("模拟基准延迟"),
       align: 'right',
       minWidth: 148,
       sortValue: (row) => row.latencyMilliseconds,
       cell: (row) => (
         <TableMetricCell
           value={formatMs(row.latencyMilliseconds)}
-          detail={`抖动 ${formatPercent(row.latencyJitter)}`}
+          detail={translate("抖动 {value0}", { value0: (formatPercent(row.latencyJitter)) })}
         />
       ),
     },
     {
       key: 'speed',
-      header: '模拟基准生成速度',
+      header: translate("模拟基准生成速度"),
       align: 'right',
       minWidth: 164,
       sortValue: (row) => row.generationSpeed,
       cell: (row) => (
         <TableMetricCell
-          value={`${row.generationSpeed.toFixed(1)} ${NEUTRAL_SPEED_UNIT}`}
-          detail={`速度抖动 ${formatPercent(row.generationSpeedJitter)}`}
+          value={`${row.generationSpeed.toFixed(1)} ${neutralSpeedUnit()}`}
+          detail={translate("速度抖动 {value0}", { value0: (formatPercent(row.generationSpeedJitter)) })}
         />
       ),
     },
     {
       key: 'updated',
-      header: '更新时间',
+      header: translate("更新时间"),
       minWidth: 124,
       defaultHidden: true,
       sortValue: (row) => new Date(row.updatedTime).getTime(),
@@ -180,7 +181,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
     },
     {
       key: 'id',
-      header: '预设 ID',
+      header: translate("预设 ID"),
       minWidth: 150,
       defaultHidden: true,
       sortValue: (row) => row.id,
@@ -188,7 +189,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
     },
     {
       key: 'actions',
-      header: '操作',
+      header: translate("操作"),
       align: 'right',
       minWidth: 88,
       canHide: false,
@@ -196,17 +197,17 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
       pinRight: true,
       cell: (row) => (
         <TableRowActions
-          menuLabel={`更多预设操作：${row.name}`}
+          menuLabel={translate("更多预设操作：{value0}", { value0: (row.name) })}
           primary={{
             icon: <PencilIcon />,
-            label: '编辑',
+            label: translate("编辑"),
             onClick: () => onEdit(row),
           }}
           actions={[
             {
               key: 'delete',
               icon: <Trash2Icon />,
-              label: '删除',
+              label: translate("删除"),
               tone: 'danger',
               onClick: () => onDelete(row),
             },
@@ -224,7 +225,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
       rows={timingPresets}
       rowKey={(row) => row.id}
       mobile={{
-        label: '时延预设列表',
+        label: translate("时延预设列表"),
         renderItem: (timingPreset) => (
           <TimingPresetMobileItem
             timingPreset={timingPreset}
@@ -236,13 +237,13 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
       loading={loading}
       summaryTotal={totalCount}
       empty={filtering && totalCount > 0 ? (
-        <FilteredEmpty entity="时延预设" onClearFilters={onClearFilters} />
+        <FilteredEmpty entity={translate("时延预设")} onClearFilters={onClearFilters} />
       ) : (
         <Empty
           icon={<GaugeIcon />}
-          title="还没有时延预设"
-          description="新建一组固定的模拟基准延迟与生成速度，便于在测试任务中重复使用。"
-          action={{ label: '新建时延预设', onClick: onCreate }}
+          title={translate("还没有时延预设")}
+          description={translate("新建一组固定的模拟基准延迟与生成速度，便于在测试任务中重复使用。")}
+          action={{ label: translate("新建时延预设"), onClick: onCreate }}
         />
       )}
     />

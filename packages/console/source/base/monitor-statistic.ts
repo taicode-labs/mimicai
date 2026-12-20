@@ -1,5 +1,7 @@
+import { translate } from '@root/locale'
+
 export const STATISTIC_OPTIONS = [
-  { value: 'average', label: '均值' },
+  { value: 'average', get label() { return translate("均值") } },
   { value: 'p90', label: 'P90' },
   { value: 'p95', label: 'P95' },
   { value: 'p99', label: 'P99' },
@@ -12,7 +14,7 @@ const STATISTIC_VALUES = new Set<string>(
 )
 
 export const STATISTIC_LABELS: Record<MetricStatistic, string> = {
-  average: '均值',
+  get average() { return translate("均值") },
   p90: 'P90',
   p95: 'P95',
   p99: 'P99',

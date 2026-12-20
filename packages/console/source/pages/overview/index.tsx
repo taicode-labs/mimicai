@@ -11,7 +11,6 @@ import {
 
 import {
   useCore,
-  useNavigate,
   useServiceState,
 } from '@taicode/common-web/core'
 import {
@@ -21,7 +20,6 @@ import {
 } from '@taicode/common-web/components'
 import { RefreshButton } from '@taicode/common-web/components/list-actions'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
-import { RouterNavigationLink } from '@taicode/common-web/components/navigation-link'
 import { Alert, AlertDescription, AlertTitle, Button } from '@taicode/common-web/ui'
 import {
   formatRelativeTime as formatRelativeTimeLabel,
@@ -35,8 +33,8 @@ import {
   statusTone,
 } from '@root/format'
 import {
-  GENERATION_SPEED_LOSS_LABEL,
-  THROUGHPUT_SPEED_LOSS_LABEL,
+  generationSpeedLossLabel,
+  throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
   trustedPrimaryUnit,
@@ -47,10 +45,11 @@ import type { TestRunView } from '@root/services/mimicai'
 
 import { GatewayTestTopology } from './widgets/test-topology'
 import { MonitorOverviewSection } from './widgets/monitor-overview-section'
+import { getActiveLocale, joinList, LocaleLink, translate, useLocaleNavigate } from '@root/locale'
 
 function formatRelativeTime(value: string | null | undefined): string {
-  if (!value) return '尚未采样'
-  return formatRelativeTimeLabel(value, { locale: 'zh-CN' })
+  if (!value) return translate("尚未采样")
+  return formatRelativeTimeLabel(value, { locale: getActiveLocale() })
 }
 
 interface SectionLinkProps {
@@ -61,10 +60,10 @@ interface SectionLinkProps {
 function SectionLink(props: SectionLinkProps) {
   return (
     <Button asChild variant="ghost" size="xs">
-      <RouterNavigationLink to={props.to}>
+      <LocaleLink to={props.to}>
         {props.children}
         <ArrowUpRightIcon aria-hidden="true" />
-      </RouterNavigationLink>
+      </LocaleLink>
     </Button>
   )
 }
@@ -77,10 +76,10 @@ interface PrimaryLinkProps {
 function PrimaryLink(props: PrimaryLinkProps) {
   return (
     <Button asChild size="sm" className="w-full sm:w-auto min-[1340px]:w-full">
-      <RouterNavigationLink to={props.to}>
+      <LocaleLink to={props.to}>
         {props.children}
         <ArrowUpRightIcon aria-hidden="true" />
-      </RouterNavigationLink>
+      </LocaleLink>
     </Button>
   )
 }
@@ -100,17 +99,17 @@ function FlowResultStrip(props: FlowResultStripProps) {
 
   if (report === null) {
     const emptyMessage = props.failed
-      ? '测试报告读取失败，请刷新后重试'
+      ? translate("测试报告读取失败，请刷新后重试")
       : props.loaded
         ? props.selfTestAvailable
-          ? '尚未运行测试，可从上方启动内置自测'
-          : '尚未运行测试'
-        : '正在读取测试结果'
+          ? translate("尚未运行测试，可从上方启动内置自测")
+          : translate("尚未运行测试")
+        : translate("正在读取测试结果")
 
     return (
-      <RouterNavigationLink
+      <LocaleLink
         to="/reports"
-        aria-label="查看测试报告"
+        aria-label={translate("查看测试报告")}
         className="group flex min-w-0 items-center gap-3 border-t border-(--cf-line) bg-card px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         <span
@@ -120,7 +119,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
           <ActivityIcon className="size-3" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-ui-xs font-medium text-foreground">最近测试</span>
+          <span className="block truncate text-ui-xs font-medium text-foreground">{translate("最近测试")}</span>
           <span
             className="mt-0.5 block truncate text-ui-2xs text-muted-foreground"
             title={emptyMessage}
@@ -132,7 +131,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
           className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
-      </RouterNavigationLink>
+      </LocaleLink>
     )
   }
 
@@ -141,9 +140,9 @@ function FlowResultStrip(props: FlowResultStripProps) {
   )}`
 
   return (
-    <RouterNavigationLink
+    <LocaleLink
       to={`/reports/${encodeURIComponent(report.id)}`}
-      aria-label={`查看最近测试报告：${report.taskName}`}
+      aria-label={translate("查看最近测试报告：{value0}", { value0: (report.taskName) })}
       className="group grid min-w-0 grid-cols-3 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1.35fr)_repeat(3,minmax(92px,0.5fr))_32px]"
     >
       <div className="col-span-3 flex min-w-0 items-center gap-2.5 border-b border-(--cf-line) px-4 py-3 sm:col-span-1 sm:border-b-0 sm:border-r">
@@ -174,14 +173,14 @@ function FlowResultStrip(props: FlowResultStripProps) {
         <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestLatency}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">延迟损失</div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">{translate("延迟损失")}</div>
       </div>
       <div className="min-w-0 border-r border-(--cf-line) px-3 py-3">
         <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestGenerationSpeedLoss}
         </div>
         <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
-          {GENERATION_SPEED_LOSS_LABEL}
+          {generationSpeedLossLabel()}
         </div>
       </div>
       <div className="min-w-0 px-3 py-3 sm:border-r sm:border-(--cf-line)">
@@ -189,7 +188,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
           {props.latestThroughputSpeedLoss}
         </div>
         <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
-          {THROUGHPUT_SPEED_LOSS_LABEL}
+          {throughputSpeedLossLabel()}
         </div>
       </div>
       <div className="hidden items-center justify-center sm:flex">
@@ -198,7 +197,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
           aria-hidden="true"
         />
       </div>
-    </RouterNavigationLink>
+    </LocaleLink>
   )
 }
 
@@ -214,7 +213,7 @@ interface AccessStepProps {
 function AccessStep(props: AccessStepProps) {
   return (
     <li>
-      <RouterNavigationLink
+      <LocaleLink
         to={props.to}
         className="group flex min-h-[58px] min-w-0 items-center gap-2.5 px-4 py-3 outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
@@ -245,7 +244,7 @@ function AccessStep(props: AccessStepProps) {
           className="size-3.5 shrink-0 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"
           aria-hidden="true"
         />
-      </RouterNavigationLink>
+      </LocaleLink>
     </li>
   )
 }
@@ -278,75 +277,76 @@ function AccessCard(props: AccessCardProps) {
   const nextStep = !props.gatewayReady
     ? {
         to: '/gateways',
-        label: props.gatewaysFailed ? '检查被测网关' : '配置被测网关',
+        label: props.gatewaysFailed ? translate("检查被测网关") : translate("配置被测网关"),
       }
     : !props.dataReady
       ? {
           to: '/datasets',
-          label: props.datasetsFailed ? '检查测试数据' : '准备测试数据',
+          label: props.datasetsFailed ? translate("检查测试数据") : translate("准备测试数据"),
         }
       : !props.monitoringReady
         ? {
             to: '/monitors',
-            label: props.monitorsFailed ? '检查实时监控' : '设置实时监控',
+            label: props.monitorsFailed ? translate("检查实时监控") : translate("设置实时监控"),
           }
-        : { to: '/monitors', label: '管理实时监控' }
+        : { to: '/monitors', label: translate("管理实时监控") }
 
   return (
     <SurfaceCard
-      title="接入"
-      description="准备网关、测试数据与实时监控"
+      title={translate("接入")}
+      description={translate("准备网关、测试数据与实时监控")}
       actions={(
         <StatusText
           tone={hasFailure ? 'danger' : allComplete ? 'success' : 'neutral'}
           size="xs"
         >
-          {hasFailure ? '读取失败' : allComplete ? '已就绪' : `${completedCount} / 3`}
+          {hasFailure ? translate("读取失败") : allComplete ? translate("已就绪") : `${completedCount} / 3`}
         </StatusText>
       )}
       bodyClassName="flex min-h-0 flex-1 flex-col p-0"
+      headerClassName="[&>div:first-child>h2]:shrink-0"
       className="h-full"
     >
       <ol className="flex flex-col divide-y divide-(--cf-line)">
         <AccessStep
           icon={<ServerIcon className="size-3.5" />}
-          title="被测网关"
+          title={translate("被测网关")}
           meta={!props.gatewaysLoaded
-            ? props.gatewaysFailed ? '未能读取网关配置' : '正在读取配置'
+            ? props.gatewaysFailed ? translate("未能读取网关配置") : translate("正在读取配置")
             : props.gatewayCount === 0
-              ? '尚未添加网关'
-              : `${props.gatewayCount} 个网关 · ${props.endpointCount} 个协议入口`}
+              ? translate("尚未添加网关")
+              : translate("{value0} 个网关 · {value1} 个协议入口", { value0: (props.gatewayCount), value1: (props.endpointCount) })}
           statusLabel={props.gatewaysFailed
-            ? '读取失败'
-            : props.gatewayReady ? '已就绪' : props.gatewaysLoaded ? '待配置' : '读取中'}
+            ? translate("读取失败")
+            : props.gatewayReady ? translate("已就绪") : props.gatewaysLoaded ? translate("待配置") : translate("读取中")}
           statusTone={props.gatewaysFailed ? 'danger' : props.gatewayReady ? 'success' : 'neutral'}
           to="/gateways"
         />
         <AccessStep
           icon={<DatabaseIcon className="size-3.5" />}
-          title="测试数据"
+          title={translate("测试数据")}
           meta={!props.datasetsLoaded
-            ? props.datasetsFailed ? '未能读取测试数据' : '正在读取数据'
+            ? props.datasetsFailed ? translate("未能读取测试数据") : translate("正在读取数据")
             : props.datasetCount === 0
-              ? '尚未安装测试数据'
-              : `${props.datasetCount} 套测试数据`}
+              ? translate("尚未安装测试数据")
+              : translate("{value0} 套测试数据", { value0: (props.datasetCount) })}
           statusLabel={props.datasetsFailed
-            ? '读取失败'
-            : props.dataReady ? '已安装' : props.datasetsLoaded ? '待安装' : '读取中'}
+            ? translate("读取失败")
+            : props.dataReady ? translate("已安装") : props.datasetsLoaded ? translate("待安装") : translate("读取中")}
           statusTone={props.datasetsFailed ? 'danger' : props.dataReady ? 'success' : 'neutral'}
           to="/datasets"
         />
         <AccessStep
           icon={<RadioTowerIcon className="size-3.5" />}
-          title="实时监控"
+          title={translate("实时监控")}
           meta={!props.monitorsLoaded
-            ? props.monitorsFailed ? '未能读取监控配置' : '正在读取监控'
+            ? props.monitorsFailed ? translate("未能读取监控配置") : translate("正在读取监控")
             : props.monitorCount === 0
-              ? '尚未创建监控'
-              : `${props.enabledMonitorCount} / ${props.monitorCount} 运行中`}
+              ? translate("尚未创建监控")
+              : translate("{value0} / {value1} 运行中", { value0: (props.enabledMonitorCount), value1: (props.monitorCount) })}
           statusLabel={props.monitorsFailed
-            ? '读取失败'
-            : props.monitoringReady ? '已启用' : props.monitorsLoaded ? '未启用' : '读取中'}
+            ? translate("读取失败")
+            : props.monitoringReady ? translate("已启用") : props.monitorsLoaded ? translate("未启用") : translate("读取中")}
           statusTone={props.monitorsFailed ? 'danger' : props.monitoringReady ? 'success' : 'neutral'}
           to="/monitors"
         />
@@ -360,7 +360,7 @@ function AccessCard(props: AccessCardProps) {
 
 export function OverviewPage() {
   const { toaster } = useCore()
-  const navigate = useNavigate()
+  const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const {
     monitors,
@@ -409,7 +409,7 @@ export function OverviewPage() {
     setSelfTestRunning(true)
     try {
       const result = await mimicaiService.runTask(builtInTask.id)
-      toaster.success('内置自测已开始，正在打开测试报告')
+      toaster.success(translate("内置自测已开始，正在打开测试报告"))
       navigate({
         to: '/reports/:runId',
         params: { runId: result.runId },
@@ -443,12 +443,12 @@ export function OverviewPage() {
   const latestThroughputLoss = latestReportUnit?.throughputSpeedLoss?.estimate ?? null
 
   const failedSections = [
-    monitors.error === null ? null : '实时监控',
-    gateways.error === null ? null : '网关',
-    tasks.error === null ? null : '测试任务',
-    reports.error === null ? null : '测试报告',
-    datasets.error === null ? null : '测试数据',
-    timingPresets.error === null ? null : '时延预设',
+    monitors.error === null ? null : translate("实时监控"),
+    gateways.error === null ? null : translate("网关"),
+    tasks.error === null ? null : translate("测试任务"),
+    reports.error === null ? null : translate("测试报告"),
+    datasets.error === null ? null : translate("测试数据"),
+    timingPresets.error === null ? null : translate("时延预设"),
   ].filter((section): section is string => section !== null)
   const hasPartialError = failedSections.length > 0
   const monitorsFailed = monitors.error !== null && !monitors.loaded
@@ -462,36 +462,36 @@ export function OverviewPage() {
   const enabledMonitorCount = activeMonitors.length
   const monitoringReady = monitors.loaded && enabledMonitorCount > 0
   const selfTestAvailable = tasks.loaded && builtInTask !== null
-  let flowDescription = '请求经过被测网关进入模拟上游，响应返回后用于计算网关损耗。'
+  let flowDescription = translate("请求经过被测网关进入模拟上游，响应返回后用于计算网关损耗。")
   if (gatewaysFailed) {
-    flowDescription = '网关配置读取失败，请刷新后重试。'
+    flowDescription = translate("网关配置读取失败，请刷新后重试。")
   } else if (!gateways.loaded) {
-    flowDescription = '正在读取网关设置。'
+    flowDescription = translate("正在读取网关设置。")
   } else if (gatewayCount === 0) {
-    flowDescription = '先在「网关」接入被测网关。'
+    flowDescription = translate("先在「网关」接入被测网关。")
   } else if (endpointCount === 0) {
-    flowDescription = '网关已添加，还需配置至少 1 个协议入口。'
+    flowDescription = translate("网关已添加，还需配置至少 1 个协议入口。")
   } else if (datasetsFailed) {
-    flowDescription = '测试数据读取失败，请刷新后重试。'
+    flowDescription = translate("测试数据读取失败，请刷新后重试。")
   } else if (!datasets.loaded) {
-    flowDescription = '网关已就绪，正在读取测试数据。'
+    flowDescription = translate("网关已就绪，正在读取测试数据。")
   } else if (datasetCount === 0) {
-    flowDescription = '网关已就绪，选择或上传测试数据后即可开始测试。'
+    flowDescription = translate("网关已就绪，选择或上传测试数据后即可开始测试。")
   } else if (timingPresetsFailed) {
-    flowDescription = '时延预设读取失败，请刷新后重试。'
+    flowDescription = translate("时延预设读取失败，请刷新后重试。")
   } else if (!timingPresets.loaded) {
-    flowDescription = '网关与测试数据已就绪，正在读取时延预设。'
+    flowDescription = translate("网关与测试数据已就绪，正在读取时延预设。")
   } else if (timingPresetCount === 0) {
-    flowDescription = '网关与测试数据已就绪，还需配置时延预设。'
+    flowDescription = translate("网关与测试数据已就绪，还需配置时延预设。")
   }
 
   return (
     <ManageContent
-      title="概览"
-      description="实时掌握网关损耗，检查测试链路与接入状态。"
+      title={translate("概览")}
+      description={translate("实时掌握网关损耗，检查测试链路与接入状态。")}
       toolbar={(
         <RefreshButton
-          label="刷新"
+          label={translate("刷新")}
           loading={refreshing}
           onClick={() => { void refresh() }}
         />
@@ -501,12 +501,11 @@ export function OverviewPage() {
         <Alert variant="destructive">
           <AlertTitle>
             {failedSections.length === 1
-              ? `${failedSections[0]}加载失败`
-              : '部分概览数据加载失败'}
+              ? translate("{value0}加载失败", { value0: (failedSections[0]) })
+              : translate("部分概览数据加载失败")}
           </AlertTitle>
           <AlertDescription>
-            未能加载：{failedSections.join('、')}。请点击右上角的刷新按钮重试。
-          </AlertDescription>
+            {' '}{translate("未能加载：{value0}。请点击右上角的刷新按钮重试。", { value0: joinList(failedSections) })}{' '}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -520,8 +519,8 @@ export function OverviewPage() {
 
       <div className="grid min-w-0 gap-3 min-[1340px]:grid-cols-[minmax(0,1fr)_320px] min-[1600px]:grid-cols-[minmax(0,1fr)_360px]">
         <SurfaceCard
-          aria-label="测试链路"
-          title="测试链路"
+          aria-label={translate("测试链路")}
+          title={translate("测试链路")}
           description={flowDescription}
           actions={(
             <>
@@ -531,15 +530,14 @@ export function OverviewPage() {
                 variant="ghost"
                 size="xs"
                 loading={selfTestRunning}
-                loadingText="启动中..."
+                loadingText={translate("启动中...")}
                 disabled={!selfTestAvailable}
-                title={selfTestAvailable ? undefined : '内置自测任务尚未就绪'}
+                title={selfTestAvailable ? undefined : translate("内置自测任务尚未就绪")}
                 onClick={() => { void runSelfTest() }}
               >
                 <PlayIcon aria-hidden="true" />
-                运行自测
-              </LoadingButton>
-              <SectionLink to="/reports">全部报告</SectionLink>
+                {' '}{translate("运行自测")}{' '}</LoadingButton>
+              <SectionLink to="/reports">{translate("全部报告")}</SectionLink>
             </>
           )}
           headerClassName="[&>div:first-child>h2]:shrink-0 [&>div:first-child>p]:hidden lg:[&>div:first-child>p]:block"

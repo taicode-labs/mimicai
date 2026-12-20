@@ -6,6 +6,7 @@ import {
   taskScheduleMode,
   type TaskMode,
 } from '@root/base/schedule-modes'
+import { translate } from '@root/locale'
 
 interface TaskScheduleModeSelectorProps {
   readonly mode: TaskMode
@@ -16,7 +17,7 @@ export function TaskScheduleModeSelector(props: TaskScheduleModeSelectorProps) {
   return (
     <div
       role="radiogroup"
-      aria-label="调度方式"
+      aria-label={translate("调度方式")}
       className="grid gap-2 sm:grid-cols-3"
     >
       {TASK_SCHEDULE_MODES.map((definition) => {

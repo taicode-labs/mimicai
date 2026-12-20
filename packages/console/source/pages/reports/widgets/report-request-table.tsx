@@ -31,6 +31,7 @@ import type {
   QueryRunRequestsInput,
   RunRequestSummary,
 } from '@root/services/mimicai'
+import { translate } from '@root/locale'
 
 const PAGE_SIZE = 20
 const DEFAULT_SORT: DataTableSort = { key: 'startedTime', order: 'desc' }
@@ -56,42 +57,42 @@ type RequestResultFilter = NonNullable<QueryRunRequestsInput['filter']['result']
 type RequestAttributionFilter = NonNullable<QueryRunRequestsInput['filter']['attribution']>
 
 const PHASE_OPTIONS = [
-  { value: 'formal', label: '正式请求' },
-  { value: 'probe', label: '空任务探测' },
+  { value: 'formal', get label() { return translate("正式请求") } },
+  { value: 'probe', get label() { return translate("空任务探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestPhaseFilter
   readonly label: string
 }>
 
 const PROBE_ENDPOINT_OPTIONS = [
-  { value: 'gateway', label: '经目标网关空任务' },
-  { value: 'mimicai', label: 'MimicAI 自测探测' },
+  { value: 'gateway', get label() { return translate("经目标网关空任务") } },
+  { value: 'mimicai', get label() { return translate("MimicAI 自测探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestProbeEndpointFilter
   readonly label: string
 }>
 
 const PROBE_PURPOSE_OPTIONS = [
-  { value: 'startup', label: '启动预检' },
-  { value: 'measurement', label: '批前探测' },
+  { value: 'startup', get label() { return translate("启动预检") } },
+  { value: 'measurement', get label() { return translate("批前探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestProbePurposeFilter
   readonly label: string
 }>
 
 const RESULT_OPTIONS = [
-  { value: 'succeeded', label: '成功' },
-  { value: 'failed', label: '失败' },
+  { value: 'succeeded', get label() { return translate("成功") } },
+  { value: 'failed', get label() { return translate("失败") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestResultFilter
   readonly label: string
 }>
 
 const ATTRIBUTION_OPTIONS = [
-  { value: 'valid', label: '损失可用' },
-  { value: 'degraded', label: '测量降级' },
-  { value: 'invalid', label: '测量异常' },
-  { value: 'unavailable', label: '暂无可比损失' },
+  { value: 'valid', get label() { return translate("损失可用") } },
+  { value: 'degraded', get label() { return translate("测量降级") } },
+  { value: 'invalid', get label() { return translate("测量异常") } },
+  { value: 'unavailable', get label() { return translate("暂无可比损失") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestAttributionFilter
   readonly label: string
@@ -216,91 +217,91 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
   const fields = [
     createTextFilterField({
       key: 'keyword',
-      label: '关键词',
+      label: translate("关键词"),
       value: keyword,
       onChange: (value) => {
         setKeyword(value)
         setPageIndex(1)
       },
-      inputPlaceholder: '搜索 #序号、用途、阶段、链路、错误码或模型',
+      inputPlaceholder: translate("搜索 #序号、用途、阶段、链路、错误码或模型"),
       defaultActive: true,
       editorWidth: 340,
       debounceMs: 400,
     }),
     createSelectFilterField<RequestPhaseFilter>({
       key: 'phase',
-      label: '请求类型',
+      label: translate("请求类型"),
       value: phaseFilter,
       options: PHASE_OPTIONS,
       onChange: (value) => {
         setPhaseFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部请求',
+      allLabel: translate("全部请求"),
       editorWidth: 180,
     }),
     createSelectFilterField<RequestProbeEndpointFilter>({
       key: 'probeEndpoint',
-      label: '探测链路',
+      label: translate("探测链路"),
       value: probeEndpointFilter,
       options: PROBE_ENDPOINT_OPTIONS,
       onChange: (value) => {
         setProbeEndpointFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部探测链路',
+      allLabel: translate("全部探测链路"),
       editorWidth: 190,
     }),
     createSelectFilterField<RequestProbePurposeFilter>({
       key: 'probePurpose',
-      label: '探测用途',
+      label: translate("探测用途"),
       value: probePurposeFilter,
       options: PROBE_PURPOSE_OPTIONS,
       onChange: (value) => {
         setProbePurposeFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部探测用途',
+      allLabel: translate("全部探测用途"),
       editorWidth: 180,
     }),
     createSelectFilterField<RequestResultFilter>({
       key: 'result',
-      label: '结果',
+      label: translate("结果"),
       value: resultFilter,
       options: RESULT_OPTIONS,
       onChange: (value) => {
         setResultFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部结果',
+      allLabel: translate("全部结果"),
       editorWidth: 180,
     }),
     createSelectFilterField<RequestAttributionFilter>({
       key: 'attribution',
-      label: '测量状态',
+      label: translate("测量状态"),
       value: attributionFilter,
       options: ATTRIBUTION_OPTIONS,
       onChange: (value) => {
         setAttributionFilter(value)
         setPageIndex(1)
       },
-      allLabel: '全部测量状态',
+      allLabel: translate("全部测量状态"),
       editorWidth: 200,
     }),
     ...(props.concurrencyOptions.length > 1 ? [
       createSelectFilterField<string>({
         key: 'concurrency',
-        label: '并发',
+        label: translate("并发"),
         value: concurrencyFilter === undefined ? undefined : String(concurrencyFilter),
         options: props.concurrencyOptions.map((value) => ({
           value: String(value),
-          label: `${value} 并发`,
+          label: translate("{value0} 并发", { value0: (value) }),
         })),
         onChange: (value) => {
           setConcurrencyFilter(value === undefined ? undefined : Number(value))
           setPageIndex(1)
         },
-        allLabel: '全部并发',
+        allLabel: translate("全部并发"),
         editorWidth: 180,
       }),
     ] : []),
@@ -310,10 +311,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
     <div className="space-y-3">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
-          <h3 className="text-ui-sm font-semibold text-foreground">请求证据</h3>
+          <h3 className="text-ui-sm font-semibold text-foreground">{translate("请求证据")}</h3>
           <p className="mt-0.5 text-ui-xs text-muted-foreground">
-            本次运行的全部正式请求、批前探测与启动预检。点击任意一行查看完整证据。
-          </p>
+            {' '}{translate("本次运行的全部正式请求、批前探测与启动预检。点击任意一行查看完整证据。")}{' '}</p>
         </div>
         <div className="flex min-w-0 justify-end xl:flex-1">
           <FilterBar
@@ -328,8 +328,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
                 onClick={clearFilters}
               >
                 <XIcon />
-                清除筛选
-              </Button>
+                {' '}{translate("清除筛选")}{' '}</Button>
             ) : undefined}
           />
         </div>
@@ -338,7 +337,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       {error === null ? null : (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>请求证据加载失败：{getErrorMessage(error)}</span>
+            <span>{translate("请求证据加载失败：")}{getErrorMessage(error)}</span>
             <Button
               type="button"
               variant="outline"
@@ -346,8 +345,7 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
               onClick={() => { setRetryVersion((current) => current + 1) }}
             >
               <RotateCwIcon />
-              重试
-            </Button>
+              {' '}{translate("重试")}{' '}</Button>
           </AlertDescription>
         </Alert>
       )}
@@ -363,9 +361,9 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
           protocolTitle={props.protocolTitle}
           protocolIconKey={props.protocolIconKey}
           gatewayName={props.gatewayName}
-          mobileLabel="测试请求与探测证据"
-          emptyTitle="还没有请求证据"
-          emptyDescription="任务开始后会记录启动预检；每批正式请求发送前会先并发保存经目标网关空任务探测与 MimicAI 自测探测。"
+          mobileLabel={translate("测试请求与探测证据")}
+          emptyTitle={translate("还没有请求证据")}
+          emptyDescription={translate("任务开始后会记录启动预检；每批正式请求发送前会先并发保存经目标网关空任务探测与 MimicAI 自测探测。")}
           showConcurrency={props.showConcurrency}
           filtering={filtering}
           onClearFilters={clearFilters}

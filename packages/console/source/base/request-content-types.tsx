@@ -10,6 +10,7 @@ import {
   type RequestContentContext,
   type RequestContentTypeDefinition,
 } from '@root/base/request-content-registry'
+import { translate } from '@root/locale'
 
 interface RequestContentPreviewProps {
   readonly context: RequestContentContext
@@ -27,7 +28,10 @@ export function RequestContentPreview(props: RequestContentPreviewProps) {
     label: metric.label,
     title: metric.detail === undefined
       ? `${metric.label} ${metric.value}`
-      : `${metric.label} ${metric.value}，${metric.detail}`,
+      : translate("{value0}，{value1}", {
+          value0: `${metric.label} ${metric.value}`,
+          value1: metric.detail,
+        }),
     mono: metric.mono,
     value: (
       <>
@@ -46,7 +50,7 @@ export function RequestContentPreview(props: RequestContentPreviewProps) {
 
   return (
     <section
-      aria-label="请求内容预览"
+      aria-label={translate("请求内容预览")}
       className="overflow-hidden rounded-(--radius-ui-lg) border border-(--cf-line-overlay-strong) bg-card"
     >
       <div className="flex min-w-0 items-start gap-3 px-3.5 py-3">
