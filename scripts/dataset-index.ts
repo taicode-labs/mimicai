@@ -5,7 +5,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { summarizeDatasetLoadShape } from '../packages/server/source/helpers/load-shape.ts'
+import { summarizeDatasetLoadShape } from '../packages/server/source/modules/dataset-revision/load-shape.ts'
 import { getProtocolAdapter, listBuiltinProtocols } from '../packages/server/source/protocols/index.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
