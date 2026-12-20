@@ -269,14 +269,18 @@ export function createReportService(db: Database) {
       probe: facts.filter((row) => row.phase === 'Probe'),
       formal: facts.filter((row) => row.phase === 'Formal'),
     }
-    const rows = sortRequestViews([
-      ...sources.probe.map((row) => requestView(row, 'probe', null)),
-      ...sources.formal.map((row) => requestView(
-        row,
-        'formal',
-        analysis.observations.get(row.id) ?? null,
-      )),
-    ])
+    const rows = [
+      ...sortRequestViews(
+        sources.probe.map((row) => requestView(row, 'probe', null)),
+      ),
+      ...sortRequestViews(
+        sources.formal.map((row) => requestView(
+          row,
+          'formal',
+          analysis.observations.get(row.id) ?? null,
+        )),
+      ),
+    ]
     const metrics = metricRowsByRun([
       ...sources.probe,
       ...sources.formal,
