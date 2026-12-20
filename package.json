@@ -1,6 +1,6 @@
 {
   "name": "mimicai",
-  "version": "0.0.1-beta.13",
+  "version": "0.0.1-beta.14",
   "description": "MimicAI - AI gateway end-to-end performance measurement platform",
   "private": true,
   "scripts": {
