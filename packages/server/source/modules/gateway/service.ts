@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { performance } from 'node:perf_hooks'
 
 import { UserError } from '@errors'
-import type { ExecutionPlanCoordinator } from '@modules/execution'
+import {
+  createFreshConnectionDispatcher,
+  type ExecutionPlanCoordinator,
+  freshConnectionRequest,
+} from '@modules/execution'
 import { replayService } from '@modules/replay/service'
 import type { Prisma } from '@prisma/generated/client'
 import {
@@ -186,6 +190,7 @@ function toView(row: GatewayRow): GatewayView {
 
 export function createGatewayService(db: Database, planCoordinator: ExecutionPlanCoordinator) {
   const secrets = createSecretBox()
+  const dispatcher = createFreshConnectionDispatcher()
 
   async function ensureNameAvailable(name: string, exceptId?: string): Promise<void> {
     const duplicate = await db.gateway.findFirst({
@@ -409,22 +414,25 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
     const statusUrl = statusUrlFor(body.mimicaiBaseUrl)
     const started = performance.now()
     try {
-      const response = await fetch(statusUrl, {
+      const response = await freshConnectionRequest(statusUrl, {
         method: 'GET',
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(8_000),
+        dispatcher,
       })
-      const text = await response.text()
+      const text = await response.body.text()
+      const statusCode = response.statusCode
+      const ok = statusCode >= 200 && statusCode < 300
       const durationMilliseconds = Math.max(0, performance.now() - started)
-      if (!response.ok) {
+      if (!ok) {
         const detail = safeBodyExcerpt(text)
         return {
           succeeded: false,
-          statusCode: response.status,
+          statusCode,
           durationMilliseconds,
           message: detail === ''
-            ? `MimicAI 地址返回 HTTP ${response.status}`
-            : `MimicAI 地址返回 HTTP ${response.status}：${detail}`,
+            ? `MimicAI 地址返回 HTTP ${statusCode}`
+            : `MimicAI 地址返回 HTTP ${statusCode}：${detail}`,
         }
       }
 
@@ -440,7 +448,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       if (payload?.status !== 'SUCCESS') {
         return {
           succeeded: false,
-          statusCode: response.status,
+          statusCode,
           durationMilliseconds,
           message: '地址已响应，但返回内容不是 MimicAI 状态信息',
         }
@@ -458,14 +466,14 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       if (!supportsProtocol) {
         return {
           succeeded: false,
-          statusCode: response.status,
+          statusCode,
           durationMilliseconds,
           message: `MimicAI 已就绪，但未注册协议「${body.protocol}」`,
         }
       }
       return {
         succeeded: true,
-        statusCode: response.status,
+        statusCode,
         durationMilliseconds,
         message: 'MimicAI 地址可访问，协议已就绪',
       }
@@ -552,16 +560,19 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
     const url = `${normalizeBaseUrl(body.baseUrl)}${controlled.path}`
     const started = performance.now()
     try {
-      const response = await fetch(url, {
+      const response = await freshConnectionRequest(url, {
         method: 'POST',
         headers: controlled.headers,
         body: JSON.stringify(controlled.body),
         signal: AbortSignal.timeout(10_000),
+        dispatcher,
       })
-      const text = await response.text()
+      const text = await response.body.text()
+      const statusCode = response.statusCode
+      const ok = statusCode >= 200 && statusCode < 300
       const durationMilliseconds = Math.max(0, performance.now() - started)
       let mimicaiDetected = false
-      if (response.ok) {
+      if (ok) {
         try {
           const observation = parseProtocolResponse(body.protocol, {
             streaming: false,
@@ -573,22 +584,22 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
         }
       }
 
-      if (!response.ok) {
+      if (!ok) {
         const detail = safeBodyExcerpt(text)
         return {
           succeeded: false,
-          statusCode: response.status,
+          statusCode,
           durationMilliseconds,
           mimicaiDetected,
           message: detail === ''
-            ? `目标网关返回 HTTP ${response.status}`
-            : `目标网关返回 HTTP ${response.status}：${detail}`,
+            ? `目标网关返回 HTTP ${statusCode}`
+            : `目标网关返回 HTTP ${statusCode}：${detail}`,
         }
       }
       if (!mimicaiDetected) {
         return {
           succeeded: false,
-          statusCode: response.status,
+          statusCode,
           durationMilliseconds,
           mimicaiDetected: false,
           message: '目标网关已响应，但未检测到 MimicAI 回放特征，请确认网关上游地址',
@@ -596,7 +607,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       }
       return {
         succeeded: true,
-        statusCode: response.status,
+        statusCode,
         durationMilliseconds,
         mimicaiDetected: true,
         message: `网关已通过 ${adapter.descriptor.title} 接入 MimicAI`,
@@ -660,7 +671,9 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
     resolveEndpointConnection,
     testConnection,
     testMimicaiAddress,
-    async dispose() {},
+    async dispose() {
+      await dispatcher.close()
+    },
   }
 }
 

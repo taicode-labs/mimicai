@@ -82,7 +82,7 @@ describe('unified observation persistence', () => {
         turbo: false,
         requestsPerStage: 3,
         timeoutMilliseconds: 120_000,
-        connectionMode: 'shared-agent',
+        connectionMode: 'fresh-connection',
       },
       measurementConfiguration: {
         timingPresetId: null,
@@ -128,7 +128,7 @@ describe('unified observation persistence', () => {
         batchId: input.batchId,
         stage: 'fixed',
         concurrency: 1,
-        connectionMode: 'shared-agent',
+        connectionMode: 'fresh-connection',
       },
       protocol: 'openai-chat-completions',
       path: '/v1/chat/completions',

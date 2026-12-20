@@ -24,7 +24,6 @@ import { drainCompleteSseEvents, parseSseText } from '@shared/sse'
 import type { ReplayEntry } from '@shared/types'
 import { estimateUnits } from '@shared/usage'
 import type { Dispatcher } from 'undici'
-import { request } from 'undici'
 
 import { endpointRequestUrl } from './configuration'
 import {
@@ -47,6 +46,7 @@ import {
   usageOfResponse,
   validateEmptyTaskResponse,
 } from './request'
+import { freshConnectionRequest } from './transport'
 import type {
   ExecutedObservationContext,
   ExecutedRequest,
@@ -320,7 +320,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
   let responseHeadersMilliseconds: number | null = null
 
   try {
-    const response = await request(url, {
+    const response = await freshConnectionRequest(url, {
       method: 'POST',
       headers: controlled.headers,
       body: actualBody,
@@ -768,7 +768,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
   }
 
   try {
-    const response = await request(url, {
+    const response = await freshConnectionRequest(url, {
       method: 'POST',
       headers: controlled.headers,
       body: serialized,

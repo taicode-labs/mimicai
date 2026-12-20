@@ -112,6 +112,7 @@ describe('immutable experiment specifications', () => {
       },
       executionConfiguration: {
         concurrency: 2,
+        connectionMode: 'fresh-connection',
       },
     })
 

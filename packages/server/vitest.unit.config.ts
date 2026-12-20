@@ -8,6 +8,7 @@ export default defineConfig({
       'prisma/schema.test.ts',
       'source/architecture.test.ts',
       'source/modules/execution/executor.test.ts',
+      'source/modules/execution/transport.test.ts',
       'source/modules/instrumentation/service.test.ts',
       'source/modules/measurement/analysis.test.ts',
       'source/modules/measurement/gateway-availability.test.ts',

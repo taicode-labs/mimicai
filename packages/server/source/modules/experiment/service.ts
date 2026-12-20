@@ -33,7 +33,7 @@ const DEFAULT_EXECUTION_CONFIGURATION: ExperimentExecutionConfiguration = {
   turbo: false,
   requestsPerStage: 10,
   timeoutMilliseconds: 120_000,
-  connectionMode: 'shared-agent',
+  connectionMode: 'fresh-connection',
 }
 
 const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {

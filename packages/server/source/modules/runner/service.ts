@@ -12,6 +12,7 @@ import type {
 import {
   annotateTargetResults,
   capturePostWitness as capturePostWitnessRequest,
+  createFreshConnectionDispatcher,
   executeFormalRequest,
   executeProbeRequest,
 } from '@modules/execution'
@@ -42,7 +43,6 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
 import { defineService } from '@taicode/common-server'
-import { Agent } from 'undici'
 
 import {
   type RunnerTaskSnapshot,
@@ -56,11 +56,7 @@ function errorText(error: unknown): string {
 }
 
 export function createRunnerService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
-  const dispatcher = new Agent({
-    keepAliveTimeout: 60_000,
-    keepAliveMaxTimeout: 60_000,
-    connect: { timeout: 10_000 },
-  })
+  const dispatcher = createFreshConnectionDispatcher()
   const clock = createSystemMonotonicClock()
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()

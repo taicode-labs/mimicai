@@ -30,7 +30,7 @@ const observationContext: ObservationContextFact = {
   batchId: 'batch-fixed',
   stage: 'fixed',
   concurrency: 4,
-  connectionMode: 'shared-agent',
+  connectionMode: 'fresh-connection',
   protocol: 'openai-chat-completions',
   method: 'POST',
   path: '/v1/chat/completions',
@@ -130,7 +130,7 @@ function executedRequest(sequence: number): ExecutedRequest {
     batchId: observationContext.batchId,
     stage: observationContext.stage,
     concurrency: observationContext.concurrency,
-    connectionMode: 'shared-agent',
+    connectionMode: 'fresh-connection',
     protocol: observationContext.protocol,
     method: 'POST',
     path: observationContext.path,
@@ -362,14 +362,14 @@ describe('instrumentation service', () => {
     run.setContext({
       stage: 'turbo',
       concurrency: 16,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
       unitKey: 'unit-turbo',
     })
     run.end()
     const monitor = service.beginMonitor('monitor-1', {
       stage: 'monitor',
       concurrency: 1,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
     })
     monitor.end()
 
@@ -411,7 +411,7 @@ describe('instrumentation service', () => {
     const monitor = service.beginMonitor('monitor-periodic', {
       stage: 'monitor',
       concurrency: 1,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
     })
 
     await new Promise((resolve) => setTimeout(resolve, 55))
@@ -448,7 +448,7 @@ describe('instrumentation service', () => {
     const monitor = service.beginMonitor('monitor-fallback', {
       stage: 'monitor',
       concurrency: 1,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
     })
     service.capture({ monitorId: 'monitor-fallback' })
     monitor.end()
@@ -461,7 +461,7 @@ describe('instrumentation service', () => {
     expect(monitorSamples[1]?.metadata).toMatchObject({
       stage: 'monitor',
       concurrency: 1,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
     })
   })
 
@@ -484,7 +484,7 @@ describe('instrumentation service', () => {
     const run = service.beginRun('run-overflow', {
       stage: 'fixed',
       concurrency: 4,
-      connectionMode: 'shared-agent',
+      connectionMode: 'fresh-connection',
     })
     for (let index = 0; index < 4; index += 1) {
       service.capture({ runId: 'run-overflow' })

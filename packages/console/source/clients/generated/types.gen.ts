@@ -1443,7 +1443,7 @@ export type ListMonitorResponses = {
                         turbo: boolean;
                         requestsPerStage: number;
                         timeoutMilliseconds: number;
-                        connectionMode: 'shared-agent';
+                        connectionMode: 'fresh-connection';
                     };
                     measurementConfiguration: {
                         timingPresetId: string | null;
@@ -2037,7 +2037,7 @@ export type GetMonitorResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;
@@ -2879,7 +2879,7 @@ export type CreateMonitorData = {
                 turbo?: boolean;
                 requestsPerStage?: number;
                 timeoutMilliseconds?: number;
-                connectionMode?: 'shared-agent';
+                connectionMode?: 'fresh-connection';
             };
             measurementConfiguration?: {
                 timingPresetId?: string | null;
@@ -2954,7 +2954,7 @@ export type CreateMonitorResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;
@@ -3008,7 +3008,7 @@ export type UpdateMonitorData = {
                 turbo?: boolean;
                 requestsPerStage?: number;
                 timeoutMilliseconds?: number;
-                connectionMode?: 'shared-agent';
+                connectionMode?: 'fresh-connection';
             };
             measurementConfiguration?: {
                 timingPresetId?: string | null;
@@ -3085,7 +3085,7 @@ export type UpdateMonitorResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;
@@ -3721,7 +3721,7 @@ export type GetTestRunResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;
@@ -4656,7 +4656,7 @@ export type ListTestTaskResponses = {
                         turbo: boolean;
                         requestsPerStage: number;
                         timeoutMilliseconds: number;
-                        connectionMode: 'shared-agent';
+                        connectionMode: 'fresh-connection';
                     };
                     measurementConfiguration: {
                         timingPresetId: string | null;
@@ -4711,7 +4711,7 @@ export type CreateTestTaskData = {
                 turbo?: boolean;
                 requestsPerStage?: number;
                 timeoutMilliseconds?: number;
-                connectionMode?: 'shared-agent';
+                connectionMode?: 'fresh-connection';
             };
             measurementConfiguration?: {
                 timingPresetId?: string | null;
@@ -4909,7 +4909,7 @@ export type CreateTestTaskResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;
@@ -4963,7 +4963,7 @@ export type UpdateTestTaskData = {
                 turbo?: boolean;
                 requestsPerStage?: number;
                 timeoutMilliseconds?: number;
-                connectionMode?: 'shared-agent';
+                connectionMode?: 'fresh-connection';
             };
             measurementConfiguration?: {
                 timingPresetId?: string | null;
@@ -5163,7 +5163,7 @@ export type UpdateTestTaskResponses = {
                     turbo: boolean;
                     requestsPerStage: number;
                     timeoutMilliseconds: number;
-                    connectionMode: 'shared-agent';
+                    connectionMode: 'fresh-connection';
                 };
                 measurementConfiguration: {
                     timingPresetId: string | null;

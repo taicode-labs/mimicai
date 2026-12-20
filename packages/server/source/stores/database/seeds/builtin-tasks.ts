@@ -45,7 +45,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         turbo: false,
         requestsPerStage: 20,
         timeoutMilliseconds: 120_000,
-        connectionMode: 'shared-agent' as const,
+        connectionMode: 'fresh-connection' as const,
       },
       measurementConfiguration: {
         timingPresetId: timingPreset.id,

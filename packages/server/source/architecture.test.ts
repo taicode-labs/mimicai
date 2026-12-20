@@ -81,6 +81,26 @@ describe('source architecture boundaries', () => {
     expect(violations).toEqual([])
   })
 
+  it('routes measured outbound traffic through fresh connections only', () => {
+    const transportPath = join(sourceRoot, 'modules', 'execution', 'transport.ts')
+    const violations = productionTypescriptFilesUnder(join(sourceRoot, 'modules'))
+      .filter((path) => path !== transportPath)
+      .flatMap((path) => {
+        const source = readFileSync(path, 'utf8')
+        const relativePath = path.slice(sourceRoot.length + 1)
+        return [
+          ...(/^import (?!type\b)[^\n]+from ['"]undici['"]/gm.test(source)
+            ? [`${relativePath} imports runtime undici directly`]
+            : []),
+          ...(/new Agent\(/u.test(source)
+            ? [`${relativePath} constructs an Agent outside fresh-connection transport`]
+            : []),
+        ]
+      })
+
+    expect(violations).toEqual([])
+  })
+
   it('does not recreate the generic helpers dumping ground', () => {
     expect(existsSync(join(sourceRoot, 'helpers'))).toBe(false)
   })

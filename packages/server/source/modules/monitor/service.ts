@@ -58,7 +58,7 @@ const MONITOR_EXECUTION_CONFIGURATION = {
   concurrency: 1,
   turbo: false,
   requestsPerStage: 1,
-  connectionMode: 'shared-agent',
+  connectionMode: 'fresh-connection',
 } as const
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }

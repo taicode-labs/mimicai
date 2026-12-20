@@ -210,7 +210,7 @@ describe('realtime report and export', () => {
     phase: 'formal',
     stage: 'fixed',
     concurrency: 2,
-    connectionMode: 'shared-agent',
+    connectionMode: 'fresh-connection',
     protocol: 'openai-chat-completions',
     method: 'POST',
     path: '/v1/chat/completions',
@@ -272,7 +272,7 @@ describe('realtime report and export', () => {
         turbo: false,
         requestsPerStage: 10,
         timeoutMilliseconds: 120_000,
-        connectionMode: 'shared-agent',
+        connectionMode: 'fresh-connection',
       },
       measurementConfiguration: {
         timingPresetId: null,

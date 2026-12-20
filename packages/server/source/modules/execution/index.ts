@@ -25,6 +25,10 @@ export {
   type ExecutionTrigger,
   ExecutionTriggerSchema,
 } from './schema'
+export {
+  createFreshConnectionDispatcher,
+  freshConnectionRequest,
+} from './transport'
 export type {
   ConnectionMode,
   ExecutedObservationContext,

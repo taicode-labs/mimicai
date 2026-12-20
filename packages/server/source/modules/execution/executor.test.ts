@@ -53,7 +53,7 @@ const EXECUTION_CONTEXT: ObservationContext = {
   batchId: 'batch-1',
   stage: 'fixed',
   concurrency: 1,
-  connectionMode: 'shared-agent',
+  connectionMode: 'fresh-connection',
 }
 
 interface PlannedRequesterInput {

@@ -341,7 +341,7 @@ function observationContext(input: SampleInput) {
     batchId: `monitor-batch-${input.sequence}`,
     stage: 'monitor',
     concurrency: 1,
-    connectionMode: 'shared-agent',
+    connectionMode: 'fresh-connection',
     protocol: 'openai-chat-completions',
     method: 'POST',
     path: '/v1/chat/completions',

@@ -12,7 +12,7 @@ import type { SimulationTiming } from '@shared/types'
 
 export type ObservationPhase = 'formal' | 'monitor'
 
-export type ConnectionMode = 'shared-agent'
+export type ConnectionMode = 'fresh-connection'
 
 export type ProbeEndpoint = 'gateway' | 'mimicai'
 

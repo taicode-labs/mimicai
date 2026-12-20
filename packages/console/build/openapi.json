@@ -4918,7 +4918,7 @@
                                       "connectionMode": {
                                         "type": "string",
                                         "enum": [
-                                          "shared-agent"
+                                          "fresh-connection"
                                         ]
                                       }
                                     },
@@ -8003,7 +8003,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },
@@ -12588,7 +12588,7 @@
                           "connectionMode": {
                             "type": "string",
                             "enum": [
-                              "shared-agent"
+                              "fresh-connection"
                             ]
                           }
                         },
@@ -12797,7 +12797,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },
@@ -13136,7 +13136,7 @@
                           "connectionMode": {
                             "type": "string",
                             "enum": [
-                              "shared-agent"
+                              "fresh-connection"
                             ]
                           }
                         },
@@ -13337,7 +13337,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },
@@ -15618,7 +15618,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },
@@ -20070,7 +20070,7 @@
                                       "connectionMode": {
                                         "type": "string",
                                         "enum": [
-                                          "shared-agent"
+                                          "fresh-connection"
                                         ]
                                       }
                                     },
@@ -20409,7 +20409,7 @@
                           "connectionMode": {
                             "type": "string",
                             "enum": [
-                              "shared-agent"
+                              "fresh-connection"
                             ]
                           }
                         },
@@ -21313,7 +21313,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },
@@ -21651,7 +21651,7 @@
                           "connectionMode": {
                             "type": "string",
                             "enum": [
-                              "shared-agent"
+                              "fresh-connection"
                             ]
                           }
                         },
@@ -22547,7 +22547,7 @@
                                 "connectionMode": {
                                   "type": "string",
                                   "enum": [
-                                    "shared-agent"
+                                    "fresh-connection"
                                   ]
                                 }
                               },

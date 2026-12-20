@@ -11,6 +11,7 @@ import type {
 import {
   annotateTargetResults,
   capturePostWitness as capturePostWitnessRequest,
+  createFreshConnectionDispatcher,
   executeFormalRequest,
   executeProbeRequest,
   executionRequestIdentity,
@@ -25,7 +26,6 @@ import {
 import type { MonitorSamplePhase } from '@modules/monitor/stats'
 import type { ObservationPipeline } from '@modules/observation'
 import type { Database } from '@root/stores/database'
-import { Agent } from 'undici'
 
 import {
   monitorInclude,
@@ -63,11 +63,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
     instrumentation,
     planCoordinator,
   } = dependencies
-  const dispatcher = new Agent({
-    keepAliveTimeout: 60_000,
-    keepAliveMaxTimeout: 60_000,
-    connect: { timeout: 10_000 },
-  })
+  const dispatcher = createFreshConnectionDispatcher()
   const clock = createSystemMonotonicClock()
 
   async function nextSequence(monitorId: string, phase: MonitorSamplePhase): Promise<number> {

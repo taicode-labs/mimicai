@@ -63,7 +63,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
           turbo: false,
           requestsPerStage: 1,
           timeoutMilliseconds: 120_000,
-          connectionMode: 'shared-agent' as const,
+          connectionMode: 'fresh-connection' as const,
         },
         measurementConfiguration: {
           ...measurement,

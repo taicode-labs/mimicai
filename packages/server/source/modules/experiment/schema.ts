@@ -22,7 +22,7 @@ export const ExperimentExecutionConfigurationSchema = z.object({
   turbo: z.boolean(),
   requestsPerStage: z.number().int().min(1).max(20_000),
   timeoutMilliseconds: z.number().int().min(1000).max(600_000),
-  connectionMode: z.literal('shared-agent'),
+  connectionMode: z.literal('fresh-connection'),
 }).strict()
 
 export type ExperimentExecutionConfiguration = z.infer<typeof ExperimentExecutionConfigurationSchema>
