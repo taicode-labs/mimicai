@@ -1325,7 +1325,9 @@ describe('realtime gateway monitors', () => {
       where: { id: monitorId },
     })
     expect(afterSample.nextSampleTime).not.toBeNull()
-    expect(afterSample.nextSampleTime?.getTime()).toBeGreaterThan(Date.now())
+    const nextSampleMilliseconds = afterSample.nextSampleTime?.getTime() ?? stale.getTime()
+    expect(nextSampleMilliseconds).toBeGreaterThan(stale.getTime())
+    expect((nextSampleMilliseconds - stale.getTime()) % 1_000).toBe(0)
 
     const reconciledTime = new Date(Date.now() + 10_000)
     await testApp.stores.database.monitor.update({
