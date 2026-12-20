@@ -2834,127 +2834,252 @@ export type GetMonitorResponses = {
                 code: string;
                 count: number;
             }>;
-            monitorSamples: Array<{
-                id: string;
-                monitorId: string;
-                phase: 'probe' | 'monitor';
-                stage: string;
-                trigger: 'manual' | 'schedule';
-                sequence: number;
-                scheduledTime: string;
-                startedTime: string;
-                finishedTime: string;
-                method: string;
-                path: string;
-                requestProtocol: string;
-                responseSource: 'generated' | 'sample' | 'emptyTask';
-                expectedResponseProtocol: string | null;
-                responseProtocol: string | null;
-                model: string;
-                streaming: boolean;
-                comparisonGroupId: string | null;
-                probeEndpoint: 'gateway' | 'mimicai';
-                probePurpose: 'startup' | 'measurement';
-                requestBytes: number;
-                responseBytes: number;
-                statusCode: number | null;
-                succeeded: boolean;
-                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
-                latencyMilliseconds: number | null;
-                totalDurationMilliseconds: number;
-                inputUnits: number | null;
-                outputUnits: number | null;
-                generationSpeed: number | null;
-                throughputSpeed: number | null;
-                errorCode: string | null;
-                attribution: {
-                    unitKey: string;
-                    comparisonGroupId: string | null;
-                    plannedLatencyMilliseconds: number | null;
-                    plannedGenerationSpeed: number | null;
-                    plannedThroughputSpeed: number | null;
-                    mimicaiServiceLatencyMilliseconds: number | null;
-                    gatewayEmptyLatencyMilliseconds: number | null;
-                    gatewayPayloadLatencyMilliseconds: number | null;
-                    gatewayLatencyMilliseconds: number | null;
-                    generationSpeedLoss: number | null;
-                    throughputSpeedLoss: number | null;
-                    planAssociationValid: boolean;
-                    validity: 'valid' | 'degraded' | 'invalid';
-                    readonly validityReasons: Array<{
-                        code: string;
-                        severity: 'warning' | 'error';
-                        message: string;
-                    }>;
-                    methodologyVersion: string;
-                } | null;
-                details: {
-                    [key: string]: unknown;
-                } | null;
-            }>;
-            probeSamples: Array<{
-                id: string;
-                monitorId: string;
-                phase: 'probe' | 'monitor';
-                stage: string;
-                trigger: 'manual' | 'schedule';
-                sequence: number;
-                scheduledTime: string;
-                startedTime: string;
-                finishedTime: string;
-                method: string;
-                path: string;
-                requestProtocol: string;
-                responseSource: 'generated' | 'sample' | 'emptyTask';
-                expectedResponseProtocol: string | null;
-                responseProtocol: string | null;
-                model: string;
-                streaming: boolean;
-                comparisonGroupId: string | null;
-                probeEndpoint: 'gateway' | 'mimicai';
-                probePurpose: 'startup' | 'measurement';
-                requestBytes: number;
-                responseBytes: number;
-                statusCode: number | null;
-                succeeded: boolean;
-                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
-                latencyMilliseconds: number | null;
-                totalDurationMilliseconds: number;
-                inputUnits: number | null;
-                outputUnits: number | null;
-                generationSpeed: number | null;
-                throughputSpeed: number | null;
-                errorCode: string | null;
-                attribution: {
-                    unitKey: string;
-                    comparisonGroupId: string | null;
-                    plannedLatencyMilliseconds: number | null;
-                    plannedGenerationSpeed: number | null;
-                    plannedThroughputSpeed: number | null;
-                    mimicaiServiceLatencyMilliseconds: number | null;
-                    gatewayEmptyLatencyMilliseconds: number | null;
-                    gatewayPayloadLatencyMilliseconds: number | null;
-                    gatewayLatencyMilliseconds: number | null;
-                    generationSpeedLoss: number | null;
-                    throughputSpeedLoss: number | null;
-                    planAssociationValid: boolean;
-                    validity: 'valid' | 'degraded' | 'invalid';
-                    readonly validityReasons: Array<{
-                        code: string;
-                        severity: 'warning' | 'error';
-                        message: string;
-                    }>;
-                    methodologyVersion: string;
-                } | null;
-                details: {
-                    [key: string]: unknown;
-                } | null;
-            }>;
         };
     };
 };
 
 export type GetMonitorResponse = GetMonitorResponses[keyof GetMonitorResponses];
+
+export type QueryMonitorSampleData = {
+    body: {
+        /**
+         * 过滤条件
+         */
+        filter: {
+            keyword?: string;
+            phases?: Array<'probe' | 'monitor'>;
+            probeEndpoint?: 'gateway' | 'mimicai';
+            probePurpose?: 'startup' | 'measurement';
+            result?: 'succeeded' | 'failed';
+            attribution?: 'valid' | 'degraded' | 'invalid' | 'unavailable';
+        };
+        /**
+         * 分页参数
+         */
+        paging: {
+            /**
+             * 每页数据量，最大100条
+             */
+            size: number;
+            /**
+             * 页面索引，从1开始
+             */
+            index: number;
+        };
+        /**
+         * 排序条件
+         */
+        sort?: Array<{
+            /**
+             * 排序字段
+             */
+            key: 'startedTime' | 'sequence' | 'succeeded' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            /**
+             * 排序方向：ASC-升序，DESC-降序
+             */
+            order: 'ASC' | 'DESC';
+        }>;
+    };
+    path: {
+        monitorId: string;
+    };
+    query?: {
+        windowDays?: number;
+    };
+    url: '/test/monitor/sample/query/{monitorId}';
+};
+
+export type QueryMonitorSampleErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type QueryMonitorSampleError = QueryMonitorSampleErrors[keyof QueryMonitorSampleErrors];
+
+export type QueryMonitorSampleResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            /**
+             * 数据总数
+             */
+            total: number;
+            /**
+             * 数据列表
+             */
+            list: Array<{
+                id: string;
+                monitorId: string;
+                phase: 'probe' | 'monitor';
+                stage: string;
+                trigger: 'manual' | 'schedule';
+                sequence: number;
+                sampleSequence: number | null;
+                scheduledTime: string;
+                startedTime: string;
+                finishedTime: string;
+                method: string;
+                path: string;
+                requestProtocol: string;
+                responseSource: 'generated' | 'sample' | 'emptyTask';
+                expectedResponseProtocol: string | null;
+                responseProtocol: string | null;
+                model: string;
+                streaming: boolean;
+                comparisonGroupId: string | null;
+                probeEndpoint: 'gateway' | 'mimicai';
+                probePurpose: 'startup' | 'measurement';
+                requestBytes: number;
+                responseBytes: number;
+                statusCode: number | null;
+                succeeded: boolean;
+                gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
+                latencyMilliseconds: number | null;
+                totalDurationMilliseconds: number;
+                inputUnits: number | null;
+                outputUnits: number | null;
+                generationSpeed: number | null;
+                throughputSpeed: number | null;
+                errorCode: string | null;
+                attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
+                mimicaiServiceLatencyMilliseconds: number | null;
+                gatewayEmptyLatencyMilliseconds: number | null;
+                gatewayPayloadLatencyMilliseconds: number | null;
+                gatewayLatencyMilliseconds: number | null;
+                generationSpeedLoss: number | null;
+                throughputSpeedLoss: number | null;
+            }>;
+        };
+    };
+};
+
+export type QueryMonitorSampleResponse = QueryMonitorSampleResponses[keyof QueryMonitorSampleResponses];
+
+export type GetMonitorSampleData = {
+    body?: never;
+    path: {
+        observationId: string;
+    };
+    query?: never;
+    url: '/test/monitor/sample/get/{observationId}';
+};
+
+export type GetMonitorSampleErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type GetMonitorSampleError = GetMonitorSampleErrors[keyof GetMonitorSampleErrors];
+
+export type GetMonitorSampleResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            id: string;
+            monitorId: string;
+            phase: 'probe' | 'monitor';
+            stage: string;
+            trigger: 'manual' | 'schedule';
+            sequence: number;
+            sampleSequence: number | null;
+            scheduledTime: string;
+            startedTime: string;
+            finishedTime: string;
+            method: string;
+            path: string;
+            requestProtocol: string;
+            responseSource: 'generated' | 'sample' | 'emptyTask';
+            expectedResponseProtocol: string | null;
+            responseProtocol: string | null;
+            model: string;
+            streaming: boolean;
+            comparisonGroupId: string | null;
+            probeEndpoint: 'gateway' | 'mimicai';
+            probePurpose: 'startup' | 'measurement';
+            requestBytes: number;
+            responseBytes: number;
+            statusCode: number | null;
+            succeeded: boolean;
+            gatewayAvailability: 'available' | 'gateway_failed' | 'simulator_unavailable' | 'measurement_invalid' | 'not_sent' | 'interrupted' | 'inconclusive' | 'not_applicable';
+            latencyMilliseconds: number | null;
+            totalDurationMilliseconds: number;
+            inputUnits: number | null;
+            outputUnits: number | null;
+            generationSpeed: number | null;
+            throughputSpeed: number | null;
+            errorCode: string | null;
+            attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable';
+            mimicaiServiceLatencyMilliseconds: number | null;
+            gatewayEmptyLatencyMilliseconds: number | null;
+            gatewayPayloadLatencyMilliseconds: number | null;
+            gatewayLatencyMilliseconds: number | null;
+            generationSpeedLoss: number | null;
+            throughputSpeedLoss: number | null;
+            attribution: {
+                unitKey: string;
+                comparisonGroupId: string | null;
+                plannedLatencyMilliseconds: number | null;
+                plannedGenerationSpeed: number | null;
+                plannedThroughputSpeed: number | null;
+                mimicaiServiceLatencyMilliseconds: number | null;
+                gatewayEmptyLatencyMilliseconds: number | null;
+                gatewayPayloadLatencyMilliseconds: number | null;
+                gatewayLatencyMilliseconds: number | null;
+                generationSpeedLoss: number | null;
+                throughputSpeedLoss: number | null;
+                planAssociationValid: boolean;
+                validity: 'valid' | 'degraded' | 'invalid';
+                readonly validityReasons: Array<{
+                    code: string;
+                    severity: 'warning' | 'error';
+                    message: string;
+                }>;
+                methodologyVersion: string;
+            } | null;
+            details: {
+                [key: string]: unknown;
+            } | null;
+        };
+    };
+};
+
+export type GetMonitorSampleResponse = GetMonitorSampleResponses[keyof GetMonitorSampleResponses];
 
 export type CreateMonitorData = {
     body: {
@@ -3566,6 +3691,7 @@ export type QueryTestRunData = {
             taskId?: string;
             gatewayId?: string;
             status?: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
+            keyword?: string;
         };
         /**
          * 分页参数
@@ -3587,7 +3713,7 @@ export type QueryTestRunData = {
             /**
              * 排序字段
              */
-            key: 'createdTime' | 'startedTime' | 'finishedTime' | 'status';
+            key: 'id' | 'createdTime' | 'startedTime' | 'finishedTime' | 'status' | 'taskName' | 'trigger' | 'requestCount';
             /**
              * 排序方向：ASC-升序，DESC-降序
              */
@@ -4371,7 +4497,7 @@ export type QueryTestRunRequestData = {
             /**
              * 排序字段
              */
-            key: 'startedTime' | 'sequence' | 'concurrency' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            key: 'startedTime' | 'sequence' | 'succeeded' | 'concurrency' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
             /**
              * 排序方向：ASC-升序，DESC-降序
              */

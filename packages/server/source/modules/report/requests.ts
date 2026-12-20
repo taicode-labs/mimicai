@@ -318,6 +318,8 @@ function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSort
       return item.startedEpochMilliseconds
     case 'sequence':
       return item.summary.sequence
+    case 'succeeded':
+      return item.summary.succeeded ? 1 : 0
     case 'concurrency':
       return item.summary.concurrency
     case 'latencyMilliseconds':

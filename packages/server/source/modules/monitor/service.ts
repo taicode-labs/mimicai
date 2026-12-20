@@ -8,7 +8,10 @@ import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
-import { analyzeObservations } from '@modules/measurement'
+import {
+  analyzeObservations,
+  type AttributedObservation,
+} from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
 import {
   observationAnalysisRow,
@@ -32,12 +35,16 @@ import {
   monitorListProjectionOf,
   refreshMonitorListProjection,
 } from './projection'
+import { queryMonitorSamples as queryMonitorSampleFacts } from './sample-list'
 import { createMonitorSampler } from './sampler'
 import type {
   CreateMonitorBody,
   MonitorDetail,
   MonitorListItem,
+  MonitorSampleSummary,
+  MonitorSampleView,
   MonitorView,
+  QueryMonitorSampleBody,
   UpdateMonitorBody,
 } from './schema'
 import {
@@ -52,7 +59,6 @@ import {
 export type MonitorService = ReturnType<typeof createMonitorService>
 
 const DAY_MILLISECONDS = 86_400_000
-const SAMPLE_PREVIEW_LIMIT = 20
 const MONITOR_MAX_CONCURRENT_SAMPLES = 8
 
 const MONITOR_EXECUTION_CONFIGURATION = {
@@ -130,59 +136,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
-    const { start, end, summary, buckets, errors } = await loadMonitorWindow(
+    const { summary, buckets, errors } = await loadMonitorWindow(
       db,
       monitorId,
       analysisWindowDays,
       now,
     )
-    const [monitorRows, probeRows] = await Promise.all([
-      db.observation.findMany({
-        where: {
-          monitorId,
-          phase: 'Monitor',
-          startedTime: { gte: start, lte: end },
-        },
-        include: observationDetailsInclude,
-        orderBy: [{ startedTime: 'desc' }, { sequence: 'desc' }],
-        take: SAMPLE_PREVIEW_LIMIT,
-      }),
-      db.observation.findMany({
-        where: {
-          monitorId,
-          phase: 'Probe',
-          startedTime: { gte: start, lte: end },
-        },
-        include: observationDetailsInclude,
-        orderBy: [{ startedTime: 'desc' }, { sequence: 'desc' }],
-        take: SAMPLE_PREVIEW_LIMIT,
-      }),
-    ])
-    const comparisonGroupIds = monitorRows.flatMap((row) => (
-      row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
-    ))
-    const comparisonProbes = comparisonGroupIds.length === 0
-      ? []
-      : await db.observation.findMany({
-          where: {
-            monitorId,
-            phase: 'Probe',
-            comparisonGroupId: { in: comparisonGroupIds },
-          },
-          include: observationDetailsInclude,
-        })
-    const analysisRows = [...monitorRows, ...comparisonProbes].flatMap((row) => {
-      const analysisRow = observationAnalysisRow(row)
-      return analysisRow === null ? [] : [analysisRow]
-    })
-    const analysis = analyzeObservations(analysisRows)
-    const monitorSamples = monitorRows.map((row) => toSampleView(
-      row,
-      analysis.observations.get(row.id) ?? null,
-    ))
-    const probeSamples = [...probeRows]
-      .reverse()
-      .map((row) => toSampleView(row, null))
     return {
       ...toView(monitor),
       analysisWindowDays,
@@ -190,9 +149,60 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       summary,
       buckets: [...buckets],
       errors: [...errors],
-      monitorSamples,
-      probeSamples,
     }
+  }
+
+  async function queryMonitorSamples(monitorId: string, requestedWindowDays: number | undefined, options: QueryMonitorSampleBody): Promise<{ total: number; list: MonitorSampleSummary[] }> {
+    const monitor = await requireMonitor(monitorId)
+    const analysisWindowDays = Math.min(
+      Math.max(1, requestedWindowDays ?? monitor.windowDays),
+      MONITOR_RETENTION_DAYS,
+    )
+    const end = new Date()
+    const start = new Date(end.getTime() - analysisWindowDays * DAY_MILLISECONDS)
+    return queryMonitorSampleFacts(db, monitorId, start, end, options)
+  }
+
+  async function getMonitorSample(observationId: string): Promise<MonitorSampleView> {
+    const row = await db.observation.findUnique({
+      where: { id: observationId },
+      include: observationDetailsInclude,
+    })
+    if (
+      row === null
+      || row.monitorId === null
+      || (row.phase !== 'Monitor' && row.phase !== 'Probe')
+    ) {
+      throw new UserError('MONITOR_SAMPLE_NOT_FOUND', { observationId }, '监控样本不存在')
+    }
+    let sampleSequence: number | null = row.phase === 'Monitor' ? row.sequence : null
+    let attribution: AttributedObservation | null = null
+    if (row.phase === 'Monitor' && row.comparisonGroupId !== null) {
+      const groupRows = await db.observation.findMany({
+        where: {
+          monitorId: row.monitorId,
+          comparisonGroupId: row.comparisonGroupId,
+        },
+        include: observationDetailsInclude,
+      })
+      const analysis = analyzeObservations(groupRows.flatMap((groupRow) => {
+        const analysisRow = observationAnalysisRow(groupRow)
+        return analysisRow === null ? [] : [analysisRow]
+      }))
+      attribution = analysis.observations.get(row.id) ?? null
+    } else if (row.phase === 'Probe' && row.comparisonGroupId !== null) {
+      const paired = await db.observation.findFirst({
+        where: {
+          monitorId: row.monitorId,
+          comparisonGroupId: row.comparisonGroupId,
+          phase: 'Monitor',
+        },
+        orderBy: { sequence: 'asc' },
+        select: { sequence: true },
+      })
+      sampleSequence = paired?.sequence ?? null
+    }
+    return toSampleView(row, attribution, sampleSequence)
   }
 
   async function createMonitor(body: CreateMonitorBody): Promise<MonitorView> {
@@ -573,6 +583,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   return {
     listMonitors,
     getMonitor,
+    queryMonitorSamples,
+    getMonitorSample,
     createMonitor,
     updateMonitor,
     removeMonitor,

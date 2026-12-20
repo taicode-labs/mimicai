@@ -1,11 +1,14 @@
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { defineRouter, listResultSchema, queryResultSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
   CreateMonitorBodySchema,
   MonitorDetailSchema,
   MonitorListItemSchema,
+  MonitorSampleSummarySchema,
+  MonitorSampleViewSchema,
   MonitorViewSchema,
+  QueryMonitorSampleBodySchema,
   UpdateMonitorBodySchema,
 } from './schema'
 import { monitorService } from './service'
@@ -17,6 +20,10 @@ const MonitorIdParamsSchema = z.object({
 const MonitorGetQuerySchema = z.object({
   windowDays: z.coerce.number().int().min(1).max(365).optional(),
 }).strict()
+
+const MonitorSampleIdParamsSchema = z.object({
+  observationId: z.string().trim().min(1),
+})
 
 export const monitorRoutes = [
   defineRouter({
@@ -49,6 +56,46 @@ export const monitorRoutes = [
     response: MonitorDetailSchema,
     handler(request, ctx) {
       return ctx.services.monitor.getMonitor(request.params.monitorId, request.query.windowDays)
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/monitor/sample/query/:monitorId',
+    operationId: 'queryMonitorSample',
+    summary: '实时监控样本分页查询',
+    description: '按阶段、探测用途与链路、结果、损耗状态与关键词筛选监控窗口内的样本和探测证据。',
+    tags: ['实时监控'],
+    access: 'public',
+    uses: [monitorService] as const,
+    request: {
+      params: MonitorIdParamsSchema,
+      query: MonitorGetQuerySchema,
+      body: QueryMonitorSampleBodySchema,
+    },
+    response: queryResultSchema(MonitorSampleSummarySchema),
+    handler(request, ctx) {
+      return ctx.services.monitor.queryMonitorSamples(
+        request.params.monitorId,
+        request.query.windowDays,
+        request.body,
+      )
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/monitor/sample/get/:observationId',
+    operationId: 'getMonitorSample',
+    summary: '单条实时监控样本详情',
+    description: '返回单条监控样本或探测的完整观测、模拟基准、测算依据与附加详情。',
+    tags: ['实时监控'],
+    access: 'public',
+    uses: [monitorService] as const,
+    request: { params: MonitorSampleIdParamsSchema },
+    response: MonitorSampleViewSchema,
+    handler(request, ctx) {
+      return ctx.services.monitor.getMonitorSample(request.params.observationId)
     },
   }),
 

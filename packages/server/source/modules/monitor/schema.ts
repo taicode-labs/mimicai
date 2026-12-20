@@ -16,6 +16,7 @@ import {
 } from '@modules/monitor/stats'
 import { ProbePurposeSchema } from '@modules/observation'
 import { ProtocolIdSchema } from '@root/protocols'
+import { queryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 const MonitorEditableShape = {
@@ -154,13 +155,23 @@ export const MonitorErrorCountSchema = z.object({
 })
 export type MonitorErrorCount = z.infer<typeof MonitorErrorCountSchema>
 
-export const MonitorSampleViewSchema = z.object({
+export const MonitorSampleAttributionStatusSchema = z.enum([
+  'valid',
+  'degraded',
+  'invalid',
+  'unavailable',
+  'not_applicable',
+])
+export type MonitorSampleAttributionStatus = z.infer<typeof MonitorSampleAttributionStatusSchema>
+
+export const MonitorSampleSummarySchema = z.object({
   id: z.string(),
   monitorId: z.string(),
   phase: z.enum(MONITOR_SAMPLE_PHASES),
   stage: z.string(),
   trigger: ExecutionTriggerSchema,
   sequence: z.number().int(),
+  sampleSequence: z.number().int().nullable(),
   scheduledTime: z.iso.datetime(),
   startedTime: z.iso.datetime(),
   finishedTime: z.iso.datetime(),
@@ -187,10 +198,53 @@ export const MonitorSampleViewSchema = z.object({
   generationSpeed: z.number().nullable(),
   throughputSpeed: z.number().nullable(),
   errorCode: z.string().nullable(),
+  attributionStatus: MonitorSampleAttributionStatusSchema,
+  mimicaiServiceLatencyMilliseconds: z.number().nullable(),
+  gatewayEmptyLatencyMilliseconds: z.number().nullable(),
+  gatewayPayloadLatencyMilliseconds: z.number().nullable(),
+  gatewayLatencyMilliseconds: z.number().nullable(),
+  generationSpeedLoss: z.number().nullable(),
+  throughputSpeedLoss: z.number().nullable(),
+})
+export type MonitorSampleSummary = z.infer<typeof MonitorSampleSummarySchema>
+
+export const MonitorSampleViewSchema = MonitorSampleSummarySchema.extend({
   attribution: AttributedObservationSchema.nullable(),
   details: z.record(z.string(), z.unknown()).nullable(),
 })
 export type MonitorSampleView = z.infer<typeof MonitorSampleViewSchema>
+
+export const MonitorSampleFilterSchema = z.object({
+  keyword: z.string().trim().min(1).optional(),
+  phases: z.array(z.enum(MONITOR_SAMPLE_PHASES)).min(1).max(2).optional(),
+  probeEndpoint: z.enum(['gateway', 'mimicai']).optional(),
+  probePurpose: ProbePurposeSchema.optional(),
+  result: z.enum(['succeeded', 'failed']).optional(),
+  attribution: z.enum(['valid', 'degraded', 'invalid', 'unavailable']).optional(),
+}).strict()
+
+export const MonitorSampleSortKeySchema = z.enum([
+  'startedTime',
+  'sequence',
+  'succeeded',
+  'latencyMilliseconds',
+  'latencyOrProbeDurationMilliseconds',
+  'mimicaiServiceLatencyMilliseconds',
+  'gatewayEmptyLatencyMilliseconds',
+  'gatewayPayloadLatencyMilliseconds',
+  'gatewayLatencyMilliseconds',
+  'speedLoss',
+  'generationSpeedLoss',
+  'throughputSpeedLoss',
+])
+export type MonitorSampleSortKey = z.infer<typeof MonitorSampleSortKeySchema>
+
+export const QueryMonitorSampleBodySchema = queryParamsSchema(
+  MonitorSampleFilterSchema,
+  MonitorSampleSortKeySchema,
+  { sort: 'optional' },
+).strict()
+export type QueryMonitorSampleBody = z.infer<typeof QueryMonitorSampleBodySchema>
 
 export const MonitorDetailSchema = MonitorViewSchema.extend({
   analysisWindowDays: z.number().int(),
@@ -198,7 +252,5 @@ export const MonitorDetailSchema = MonitorViewSchema.extend({
   summary: MonitorWindowSummarySchema,
   buckets: z.array(MonitorBucketSchema),
   errors: z.array(MonitorErrorCountSchema),
-  monitorSamples: z.array(MonitorSampleViewSchema),
-  probeSamples: z.array(MonitorSampleViewSchema),
 })
 export type MonitorDetail = z.infer<typeof MonitorDetailSchema>

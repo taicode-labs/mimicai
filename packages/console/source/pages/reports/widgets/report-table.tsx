@@ -6,10 +6,16 @@ import {
   MobileMetricList,
   TableMetricCell,
   type DataTableColumn,
+  type DataTableSort,
 } from '@root/base/data-table'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import {
+  Empty,
+  IdCell,
+  Pagination,
+  StatusText,
+} from '@taicode/common-web/components'
 import { formatDateTime, formatRelativeTime } from '@taicode/common-base/datetime'
 import { formatPercent } from '@taicode/common-base/format'
 
@@ -42,9 +48,14 @@ interface ReportTableProps {
   readonly runs: readonly TestRunView[]
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
+  readonly pageIndex: number
+  readonly pageSize: number
+  readonly sort: DataTableSort | null
   readonly loading: boolean
   readonly filtering: boolean
   readonly onClearFilters: () => void
+  readonly onPageChange: (page: number) => void
+  readonly onSortChange: (sort: DataTableSort | null) => void
   readonly cancellingId: string | null
   readonly onView: (run: TestRunView) => void
   readonly onCancel: (run: TestRunView) => void
@@ -179,9 +190,14 @@ export function ReportTable(props: ReportTableProps) {
     runs,
     protocols,
     totalCount,
+    pageIndex,
+    pageSize,
+    sort,
     loading,
     filtering,
     onClearFilters,
+    onPageChange,
+    onSortChange,
     cancellingId,
     onView,
     onCancel,
@@ -193,7 +209,8 @@ export function ReportTable(props: ReportTableProps) {
       key: 'report',
       header: translate("报告"),
       minWidth: 150,
-      sortValue: (row) => row.taskName,
+      sortKey: 'startedTime',
+      sortValue: (row) => Date.parse(row.startedTime ?? row.createdTime),
       cell: (row) => {
         const time = row.startedTime ?? row.createdTime
         const exactTime = formatDateTime(time)
@@ -225,6 +242,7 @@ export function ReportTable(props: ReportTableProps) {
       key: 'trigger',
       header: translate("触发"),
       minWidth: 56,
+      sortKey: 'trigger',
       sortValue: (row) => row.trigger,
       cell: (row) => (
         <span className="text-ui-xs text-foreground">{runTriggerLabel(row.trigger)}</span>
@@ -234,7 +252,6 @@ export function ReportTable(props: ReportTableProps) {
       key: 'gateway',
       header: translate("网关"),
       minWidth: 130,
-      sortValue: (row) => row.gatewayName,
       cell: (row) => (
         <span
           className="block max-w-[190px] truncate text-ui-xs text-foreground"
@@ -248,7 +265,6 @@ export function ReportTable(props: ReportTableProps) {
       key: 'protocol',
       header: translate("协议"),
       minWidth: 60,
-      sortValue: (row) => protocolById.get(row.requestProtocol)?.title ?? row.requestProtocol,
       cell: (row) => {
         const protocol = protocolById.get(row.requestProtocol)
         const protocolLabel = protocol?.title ?? row.requestProtocol
@@ -267,7 +283,6 @@ export function ReportTable(props: ReportTableProps) {
       key: 'validity',
       header: translate("测量状态"),
       minWidth: 92,
-      sortValue: (row) => row.conclusion.validity,
       cell: (row) => {
         const measuring = isRunActive(row.status)
         const reason = measuring ? null : conclusionReasonText(row.conclusion)
@@ -297,7 +312,6 @@ export function ReportTable(props: ReportTableProps) {
       header: translate("延迟损失"),
       align: 'right',
       minWidth: 84,
-      sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null,
       cell: (row) => {
         const unit = trustedPrimaryUnit(row.conclusion)
         const latency = unit?.gatewayLatency ?? null
@@ -327,9 +341,6 @@ export function ReportTable(props: ReportTableProps) {
       header: generationSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
-      sortValue: (row) => (
-        trustedPrimaryUnit(row.conclusion)?.generationSpeedLoss?.estimate ?? null
-      ),
       cell: (row) => {
         const unit = trustedPrimaryUnit(row.conclusion)
         const generation = unit?.generationSpeedLoss ?? null
@@ -352,9 +363,6 @@ export function ReportTable(props: ReportTableProps) {
       header: throughputSpeedLossLabel(),
       align: 'right',
       minWidth: 108,
-      sortValue: (row) => (
-        trustedPrimaryUnit(row.conclusion)?.throughputSpeedLoss?.estimate ?? null
-      ),
       cell: (row) => {
         const unit = trustedPrimaryUnit(row.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
@@ -377,7 +385,6 @@ export function ReportTable(props: ReportTableProps) {
       header: translate("失败率"),
       align: 'right',
       minWidth: 72,
-      sortValue: (row) => row.conclusion.formal.failureRate,
       cell: (row) => {
         const formal = row.conclusion.formal
         const value = formal.failureRate === null
@@ -399,7 +406,6 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 180,
       defaultHidden: true,
-      sortValue: (row) => trustedPrimaryUnit(row.conclusion)?.gatewayLatency?.sampleSize ?? null,
       cell: (row) => {
         const latency = trustedPrimaryUnit(row.conclusion)?.gatewayLatency ?? null
         return (
@@ -418,7 +424,6 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
-      sortValue: (row) => row.turbo?.maxStableConcurrency ?? null,
       cell: (row) => row.turbo === null ? (
         <span className="text-ui-xs text-muted-foreground">—</span>
       ) : (
@@ -437,6 +442,7 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
+      sortKey: 'requestCount',
       sortValue: (row) => row.requestCount,
       cell: (row) => (
         <TableMetricCell
@@ -450,6 +456,7 @@ export function ReportTable(props: ReportTableProps) {
       header: translate("报告编号"),
       minWidth: 160,
       defaultHidden: true,
+      sortKey: 'id',
       sortValue: (row) => row.id,
       cell: (row) => <IdCell value={row.id} />,
     },
@@ -458,7 +465,6 @@ export function ReportTable(props: ReportTableProps) {
       header: translate("网关标识"),
       minWidth: 160,
       defaultHidden: true,
-      sortValue: (row) => row.gatewayId,
       cell: (row) => <IdCell value={row.gatewayId} />,
     },
     {
@@ -499,6 +505,8 @@ export function ReportTable(props: ReportTableProps) {
     <DataTable
       storageKey="test-reports-v9"
       filterMode="external"
+      sort={sort}
+      onSortChange={onSortChange}
       columns={columns}
       rows={runs}
       rowKey={(row) => row.id}
@@ -520,7 +528,16 @@ export function ReportTable(props: ReportTableProps) {
       }}
       loading={loading}
       summaryTotal={totalCount}
-      empty={filtering && totalCount > 0 ? (
+      footer={(
+        <Pagination
+          variant="full"
+          currentPage={pageIndex}
+          pageSize={pageSize}
+          total={totalCount}
+          onPageChange={onPageChange}
+        />
+      )}
+      empty={filtering ? (
         <FilteredEmpty entity={translate("测试报告")} onClearFilters={onClearFilters} />
       ) : (
         <Empty

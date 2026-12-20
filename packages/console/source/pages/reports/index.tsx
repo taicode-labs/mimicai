@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { XIcon } from 'lucide-react'
 
 import {
@@ -16,6 +16,7 @@ import { RefreshButton } from '@taicode/common-web/components/list-actions'
 import { getErrorMessage } from '@taicode/common-base/error'
 import { Button } from '@taicode/common-web/ui'
 
+import type { DataTableSort } from '@root/base/data-table'
 import { ManageContent } from '@root/base/layout/manage/layout'
 import type { ReportsListSearch } from '@root/base/route-search'
 import { isRunActive } from '@root/format'
@@ -23,57 +24,103 @@ import { useServices } from '@root/services/core'
 
 import { ReportTable } from './widgets/report-table'
 
-import type { TestRunView } from '@root/services/mimicai'
+import type {
+  QueryReportsInput,
+  TestRunView,
+} from '@root/services/mimicai'
 import { translate, useLocaleNavigate } from '@root/locale'
+
+const PAGE_SIZE = 20
+const DEFAULT_SORT: DataTableSort = { key: 'startedTime', order: 'desc' }
+type ReportSortKey = NonNullable<QueryReportsInput['sort']>[number]['key']
 
 export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
-  const { gateways, reports, tasks } = useServiceState(mimicaiService)
+  const { gateways, tasks } = useServiceState(mimicaiService)
   const keyword = search.keyword
   const gatewayId = search.gateway
   const status = search.status
+  const [runs, setRuns] = useState<readonly TestRunView[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
+  const [pageIndex, setPageIndex] = useState(1)
+  const [sort, setSort] = useState<DataTableSort | null>(DEFAULT_SORT)
+  const [refreshVersion, setRefreshVersion] = useState(0)
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const queryId = useRef(0)
 
   useEffect(() => {
     void Promise.all([
-      mimicaiService.loadReports(),
       mimicaiService.loadGateways(),
       mimicaiService.loadTasks(),
     ]).catch(() => {})
   }, [mimicaiService])
 
-  const hasActiveRun = reports.runs.some((run) => isRunActive(run.status))
+  useEffect(() => {
+    const current = ++queryId.current
+    setLoading(true)
+    setError(null)
+
+    const filter: QueryReportsInput['filter'] = {
+      ...(gatewayId === undefined ? {} : { gatewayId }),
+      ...(status === undefined ? {} : { status }),
+      ...(keyword.trim() === '' ? {} : { keyword: keyword.trim() }),
+    }
+    const sortParameters = sort === null
+      ? undefined
+      : [{
+          key: sort.key as ReportSortKey,
+          order: sort.order === 'asc' ? 'ASC' as const : 'DESC' as const,
+        }]
+
+    void mimicaiService.queryReports({
+      filter,
+      paging: { index: pageIndex, size: PAGE_SIZE },
+      ...(sortParameters === undefined ? {} : { sort: sortParameters }),
+    }).then((response) => {
+      if (current !== queryId.current) return
+      const lastPage = Math.max(1, Math.ceil(response.total / PAGE_SIZE))
+      if (pageIndex > lastPage) {
+        setPageIndex(lastPage)
+        return
+      }
+      setRuns(response.list)
+      setTotal(response.total)
+      setLoading(false)
+    }).catch((cause: unknown) => {
+      if (current !== queryId.current) return
+      setRuns([])
+      setTotal(0)
+      setLoading(false)
+      setError(cause)
+    })
+
+    return () => {
+      queryId.current += 1
+    }
+  }, [
+    gatewayId,
+    keyword,
+    mimicaiService,
+    pageIndex,
+    refreshVersion,
+    sort,
+    status,
+  ])
+
+  const hasActiveRun = runs.some((run) => isRunActive(run.status))
 
   useEffect(() => {
     if (!hasActiveRun) return
     const timer = window.setInterval(() => {
-      void mimicaiService.loadReports({ silent: true }).catch(() => {})
+      setRefreshVersion((version) => version + 1)
     }, 8_000)
     return () => window.clearInterval(timer)
-  }, [hasActiveRun, mimicaiService])
-
-  const filtered = useMemo(() => {
-    const needle = keyword.trim().toLocaleLowerCase()
-    return reports.runs.filter((run) => {
-      if (gatewayId !== undefined && run.gatewayId !== gatewayId) return false
-      if (status !== undefined && run.status.toLocaleLowerCase() !== status.toLocaleLowerCase()) return false
-      if (needle === '') return true
-      const protocolTitle = tasks.protocols.find((protocol) => protocol.id === run.requestProtocol)?.title ?? ''
-      return [
-        run.taskName,
-        run.id,
-        run.trigger,
-        run.status,
-        run.gatewayName,
-        run.requestProtocol,
-        protocolTitle,
-      ]
-        .some((value) => value.toLocaleLowerCase().includes(needle))
-    })
-  }, [gatewayId, keyword, reports.runs, status, tasks.protocols])
+  }, [hasActiveRun])
 
   const filtering = keyword.trim() !== '' || gatewayId !== undefined || status !== undefined
   const clearFilters = () => {
@@ -82,6 +129,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       status: undefined,
       keyword: '',
     }, { replace: true })
+    setPageIndex(1)
   }
 
   async function cancelRun(run: TestRunView) {
@@ -89,6 +137,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
     try {
       const cancelled = await mimicaiService.cancelRun(run.id)
       toaster.success(cancelled ? translate("已取消测试运行") : translate("任务已结束，无需取消"))
+      setRefreshVersion((version) => version + 1)
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
@@ -107,6 +156,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       })),
       onChange: (value) => {
         updateSearch({ gateway: value as string | undefined }, { replace: true })
+        setPageIndex(1)
       },
       allLabel: translate("全部网关"),
       defaultActive: true,
@@ -125,6 +175,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       ],
       onChange: (value) => {
         updateSearch({ status: value as ReportsListSearch['status'] }, { replace: true })
+        setPageIndex(1)
       },
       allLabel: translate("全部状态"),
       defaultActive: true,
@@ -136,6 +187,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       value: keyword,
       onChange: (value) => {
         updateSearch({ keyword: value }, { replace: true })
+        setPageIndex(1)
       },
       inputPlaceholder: translate("搜索任务、网关、报告编号或触发模式"),
       defaultActive: true,
@@ -167,35 +219,47 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       toolbar={(
         <RefreshButton
           label={translate("刷新")}
-          loading={reports.loading}
+          loading={loading}
           onClick={() => {
             void Promise.all([
-              mimicaiService.loadReports(),
               mimicaiService.loadGateways(),
               mimicaiService.loadTasks(),
             ]).catch(() => {})
+            setRefreshVersion((version) => version + 1)
           }}
         />
       )}
     >
-      {reports.error === null ? null : (
+      {error === null ? null : (
         <ErrorDetails
-          error={reports.error}
+          error={error}
           title={translate("测试报告加载失败")}
           action={(
-            <Button variant="outline" size="sm" onClick={() => { void mimicaiService.loadReports().catch(() => {}) }}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => { setRefreshVersion((version) => version + 1) }}
+            >
               {' '}{translate("重试")}{' '}</Button>
           )}
         />
       )}
 
       <ReportTable
-        runs={filtered}
+        runs={runs}
         protocols={tasks.protocols}
-        totalCount={reports.runs.length}
-        loading={reports.loading}
+        totalCount={total}
+        pageIndex={pageIndex}
+        pageSize={PAGE_SIZE}
+        sort={sort}
+        loading={loading}
         filtering={filtering}
         onClearFilters={clearFilters}
+        onPageChange={setPageIndex}
+        onSortChange={(next) => {
+          setSort(next)
+          setPageIndex(1)
+        }}
         cancellingId={cancellingId}
         onView={(run) => {
           navigate({

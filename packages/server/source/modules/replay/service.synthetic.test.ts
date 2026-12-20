@@ -36,13 +36,6 @@ interface MonitorDetail {
     mimicaiProbeCount: number
     mimicaiProbeSuccess: number
   }
-  monitorSamples: Array<{
-    phase: 'monitor'
-    succeeded: boolean
-    statusCode: number | null
-    outputUnits: number | null
-    generationSpeed: number | null
-  }>
 }
 
 const PROTOCOLS = [
@@ -309,7 +302,26 @@ describe('generic prompt synthetic replay', () => {
         mimicaiProbeCount: 2,
         mimicaiProbeSuccess: 2,
       })
-      const sample = detail.monitorSamples[0]
+      const samplesResponse = await testApp.app.inject({
+        method: 'POST',
+        url: `/test/monitor/sample/query/${monitor.id}`,
+        payload: {
+          filter: { phases: ['monitor'] },
+          paging: { index: 1, size: 20 },
+          sort: [{ key: 'startedTime', order: 'DESC' }],
+        },
+      })
+      expect(samplesResponse.statusCode).toBe(200)
+      const sample = samplesResponse.json<{
+        data: {
+          list: Array<{
+            succeeded: boolean
+            statusCode: number | null
+            outputUnits: number | null
+            generationSpeed: number | null
+          }>
+        }
+      }>().data.list[0]
       expect(sample).toMatchObject({
         succeeded: true,
         statusCode: 200,

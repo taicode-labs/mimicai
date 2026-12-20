@@ -56,6 +56,7 @@ export const UserError = BaseUserError.define({
 
   // 实时监控
   'MONITOR_NOT_FOUND': {} as { monitorId: string },
+  'MONITOR_SAMPLE_NOT_FOUND': {} as { observationId: string },
   'BUILT_IN_MONITOR_READ_ONLY': {} as { monitorId: string },
   'MONITOR_NAME_EXISTS': {} as { name: string },
 

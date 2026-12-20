@@ -12120,658 +12120,6 @@
                             ],
                             "additionalProperties": false
                           }
-                        },
-                        "monitorSamples": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "monitorId": {
-                                "type": "string"
-                              },
-                              "phase": {
-                                "type": "string",
-                                "enum": [
-                                  "probe",
-                                  "monitor"
-                                ]
-                              },
-                              "stage": {
-                                "type": "string"
-                              },
-                              "trigger": {
-                                "type": "string",
-                                "enum": [
-                                  "manual",
-                                  "schedule"
-                                ]
-                              },
-                              "sequence": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "scheduledTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "startedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "finishedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "method": {
-                                "type": "string"
-                              },
-                              "path": {
-                                "type": "string"
-                              },
-                              "requestProtocol": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "responseSource": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "generated",
-                                  "sample",
-                                  "emptyTask"
-                                ]
-                              },
-                              "expectedResponseProtocol": {
-                                "nullable": true,
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "responseProtocol": {
-                                "nullable": true,
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "streaming": {
-                                "type": "boolean"
-                              },
-                              "comparisonGroupId": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "probeEndpoint": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "gateway",
-                                  "mimicai"
-                                ]
-                              },
-                              "probePurpose": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "startup",
-                                  "measurement"
-                                ]
-                              },
-                              "requestBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "responseBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "statusCode": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "succeeded": {
-                                "type": "boolean"
-                              },
-                              "gatewayAvailability": {
-                                "type": "string",
-                                "enum": [
-                                  "available",
-                                  "gateway_failed",
-                                  "simulator_unavailable",
-                                  "measurement_invalid",
-                                  "not_sent",
-                                  "interrupted",
-                                  "inconclusive",
-                                  "not_applicable"
-                                ]
-                              },
-                              "latencyMilliseconds": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "totalDurationMilliseconds": {
-                                "type": "number"
-                              },
-                              "inputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "outputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "generationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "throughputSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "errorCode": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "attribution": {
-                                "nullable": true,
-                                "type": "object",
-                                "properties": {
-                                  "unitKey": {
-                                    "type": "string"
-                                  },
-                                  "comparisonGroupId": {
-                                    "nullable": true,
-                                    "type": "string"
-                                  },
-                                  "plannedLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedGenerationSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedThroughputSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "mimicaiServiceLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayEmptyLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayPayloadLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "generationSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "throughputSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "planAssociationValid": {
-                                    "type": "boolean"
-                                  },
-                                  "validity": {
-                                    "type": "string",
-                                    "enum": [
-                                      "valid",
-                                      "degraded",
-                                      "invalid"
-                                    ]
-                                  },
-                                  "validityReasons": {
-                                    "readOnly": true,
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "code": {
-                                          "type": "string"
-                                        },
-                                        "severity": {
-                                          "type": "string",
-                                          "enum": [
-                                            "warning",
-                                            "error"
-                                          ]
-                                        },
-                                        "message": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": [
-                                        "code",
-                                        "severity",
-                                        "message"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "methodologyVersion": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "unitKey",
-                                  "comparisonGroupId",
-                                  "plannedLatencyMilliseconds",
-                                  "plannedGenerationSpeed",
-                                  "plannedThroughputSpeed",
-                                  "mimicaiServiceLatencyMilliseconds",
-                                  "gatewayEmptyLatencyMilliseconds",
-                                  "gatewayPayloadLatencyMilliseconds",
-                                  "gatewayLatencyMilliseconds",
-                                  "generationSpeedLoss",
-                                  "throughputSpeedLoss",
-                                  "planAssociationValid",
-                                  "validity",
-                                  "validityReasons",
-                                  "methodologyVersion"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "details": {
-                                "nullable": true,
-                                "type": "object",
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "monitorId",
-                              "phase",
-                              "stage",
-                              "trigger",
-                              "sequence",
-                              "scheduledTime",
-                              "startedTime",
-                              "finishedTime",
-                              "method",
-                              "path",
-                              "requestProtocol",
-                              "responseSource",
-                              "expectedResponseProtocol",
-                              "responseProtocol",
-                              "model",
-                              "streaming",
-                              "comparisonGroupId",
-                              "probeEndpoint",
-                              "probePurpose",
-                              "requestBytes",
-                              "responseBytes",
-                              "statusCode",
-                              "succeeded",
-                              "gatewayAvailability",
-                              "latencyMilliseconds",
-                              "totalDurationMilliseconds",
-                              "inputUnits",
-                              "outputUnits",
-                              "generationSpeed",
-                              "throughputSpeed",
-                              "errorCode",
-                              "attribution",
-                              "details"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "probeSamples": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "id": {
-                                "type": "string"
-                              },
-                              "monitorId": {
-                                "type": "string"
-                              },
-                              "phase": {
-                                "type": "string",
-                                "enum": [
-                                  "probe",
-                                  "monitor"
-                                ]
-                              },
-                              "stage": {
-                                "type": "string"
-                              },
-                              "trigger": {
-                                "type": "string",
-                                "enum": [
-                                  "manual",
-                                  "schedule"
-                                ]
-                              },
-                              "sequence": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "scheduledTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "startedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "finishedTime": {
-                                "type": "string",
-                                "format": "date-time",
-                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                              },
-                              "method": {
-                                "type": "string"
-                              },
-                              "path": {
-                                "type": "string"
-                              },
-                              "requestProtocol": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "responseSource": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "generated",
-                                  "sample",
-                                  "emptyTask"
-                                ]
-                              },
-                              "expectedResponseProtocol": {
-                                "nullable": true,
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "responseProtocol": {
-                                "nullable": true,
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 80,
-                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "streaming": {
-                                "type": "boolean"
-                              },
-                              "comparisonGroupId": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "probeEndpoint": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "gateway",
-                                  "mimicai"
-                                ]
-                              },
-                              "probePurpose": {
-                                "nullable": true,
-                                "type": "string",
-                                "enum": [
-                                  "startup",
-                                  "measurement"
-                                ]
-                              },
-                              "requestBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "responseBytes": {
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "statusCode": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "succeeded": {
-                                "type": "boolean"
-                              },
-                              "gatewayAvailability": {
-                                "type": "string",
-                                "enum": [
-                                  "available",
-                                  "gateway_failed",
-                                  "simulator_unavailable",
-                                  "measurement_invalid",
-                                  "not_sent",
-                                  "interrupted",
-                                  "inconclusive",
-                                  "not_applicable"
-                                ]
-                              },
-                              "latencyMilliseconds": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "totalDurationMilliseconds": {
-                                "type": "number"
-                              },
-                              "inputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "outputUnits": {
-                                "nullable": true,
-                                "type": "integer",
-                                "minimum": -9007199254740991,
-                                "maximum": 9007199254740991
-                              },
-                              "generationSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "throughputSpeed": {
-                                "nullable": true,
-                                "type": "number"
-                              },
-                              "errorCode": {
-                                "nullable": true,
-                                "type": "string"
-                              },
-                              "attribution": {
-                                "nullable": true,
-                                "type": "object",
-                                "properties": {
-                                  "unitKey": {
-                                    "type": "string"
-                                  },
-                                  "comparisonGroupId": {
-                                    "nullable": true,
-                                    "type": "string"
-                                  },
-                                  "plannedLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedGenerationSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "plannedThroughputSpeed": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "mimicaiServiceLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayEmptyLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayPayloadLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "gatewayLatencyMilliseconds": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "generationSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "throughputSpeedLoss": {
-                                    "nullable": true,
-                                    "type": "number"
-                                  },
-                                  "planAssociationValid": {
-                                    "type": "boolean"
-                                  },
-                                  "validity": {
-                                    "type": "string",
-                                    "enum": [
-                                      "valid",
-                                      "degraded",
-                                      "invalid"
-                                    ]
-                                  },
-                                  "validityReasons": {
-                                    "readOnly": true,
-                                    "type": "array",
-                                    "items": {
-                                      "type": "object",
-                                      "properties": {
-                                        "code": {
-                                          "type": "string"
-                                        },
-                                        "severity": {
-                                          "type": "string",
-                                          "enum": [
-                                            "warning",
-                                            "error"
-                                          ]
-                                        },
-                                        "message": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": [
-                                        "code",
-                                        "severity",
-                                        "message"
-                                      ],
-                                      "additionalProperties": false
-                                    }
-                                  },
-                                  "methodologyVersion": {
-                                    "type": "string"
-                                  }
-                                },
-                                "required": [
-                                  "unitKey",
-                                  "comparisonGroupId",
-                                  "plannedLatencyMilliseconds",
-                                  "plannedGenerationSpeed",
-                                  "plannedThroughputSpeed",
-                                  "mimicaiServiceLatencyMilliseconds",
-                                  "gatewayEmptyLatencyMilliseconds",
-                                  "gatewayPayloadLatencyMilliseconds",
-                                  "gatewayLatencyMilliseconds",
-                                  "generationSpeedLoss",
-                                  "throughputSpeedLoss",
-                                  "planAssociationValid",
-                                  "validity",
-                                  "validityReasons",
-                                  "methodologyVersion"
-                                ],
-                                "additionalProperties": false
-                              },
-                              "details": {
-                                "nullable": true,
-                                "type": "object",
-                                "additionalProperties": {}
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "monitorId",
-                              "phase",
-                              "stage",
-                              "trigger",
-                              "sequence",
-                              "scheduledTime",
-                              "startedTime",
-                              "finishedTime",
-                              "method",
-                              "path",
-                              "requestProtocol",
-                              "responseSource",
-                              "expectedResponseProtocol",
-                              "responseProtocol",
-                              "model",
-                              "streaming",
-                              "comparisonGroupId",
-                              "probeEndpoint",
-                              "probePurpose",
-                              "requestBytes",
-                              "responseBytes",
-                              "statusCode",
-                              "succeeded",
-                              "gatewayAvailability",
-                              "latencyMilliseconds",
-                              "totalDurationMilliseconds",
-                              "inputUnits",
-                              "outputUnits",
-                              "generationSpeed",
-                              "throughputSpeed",
-                              "errorCode",
-                              "attribution",
-                              "details"
-                            ],
-                            "additionalProperties": false
-                          }
                         }
                       },
                       "required": [
@@ -12793,9 +12141,1001 @@
                         "retentionDays",
                         "summary",
                         "buckets",
-                        "errors",
-                        "monitorSamples",
-                        "probeSamples"
+                        "errors"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test/monitor/sample/query/{monitorId}": {
+      "post": {
+        "operationId": "queryMonitorSample",
+        "summary": "实时监控样本分页查询",
+        "description": "按阶段、探测用途与链路、结果、损耗状态与关键词筛选监控窗口内的样本和探测证据。",
+        "tags": [
+          "实时监控"
+        ],
+        "x-roles": [],
+        "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "monitorId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "windowDays",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "filter": {
+                    "type": "object",
+                    "properties": {
+                      "keyword": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "phases": {
+                        "minItems": 1,
+                        "maxItems": 2,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "probe",
+                            "monitor"
+                          ]
+                        }
+                      },
+                      "probeEndpoint": {
+                        "type": "string",
+                        "enum": [
+                          "gateway",
+                          "mimicai"
+                        ]
+                      },
+                      "probePurpose": {
+                        "type": "string",
+                        "enum": [
+                          "startup",
+                          "measurement"
+                        ]
+                      },
+                      "result": {
+                        "type": "string",
+                        "enum": [
+                          "succeeded",
+                          "failed"
+                        ]
+                      },
+                      "attribution": {
+                        "type": "string",
+                        "enum": [
+                          "valid",
+                          "degraded",
+                          "invalid",
+                          "unavailable"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false,
+                    "description": "过滤条件"
+                  },
+                  "paging": {
+                    "type": "object",
+                    "properties": {
+                      "size": {
+                        "type": "number",
+                        "maximum": 100,
+                        "description": "每页数据量，最大100条"
+                      },
+                      "index": {
+                        "type": "number",
+                        "minimum": 1,
+                        "description": "页面索引，从1开始"
+                      }
+                    },
+                    "required": [
+                      "size",
+                      "index"
+                    ],
+                    "description": "分页参数"
+                  },
+                  "sort": {
+                    "description": "排序条件",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "enum": [
+                            "startedTime",
+                            "sequence",
+                            "succeeded",
+                            "latencyMilliseconds",
+                            "latencyOrProbeDurationMilliseconds",
+                            "mimicaiServiceLatencyMilliseconds",
+                            "gatewayEmptyLatencyMilliseconds",
+                            "gatewayPayloadLatencyMilliseconds",
+                            "gatewayLatencyMilliseconds",
+                            "speedLoss",
+                            "generationSpeedLoss",
+                            "throughputSpeedLoss"
+                          ],
+                          "description": "排序字段"
+                        },
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "ASC",
+                            "DESC"
+                          ],
+                          "description": "排序方向：ASC-升序，DESC-降序"
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "order"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "filter",
+                  "paging"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "number",
+                          "description": "数据总数"
+                        },
+                        "list": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "monitorId": {
+                                "type": "string"
+                              },
+                              "phase": {
+                                "type": "string",
+                                "enum": [
+                                  "probe",
+                                  "monitor"
+                                ]
+                              },
+                              "stage": {
+                                "type": "string"
+                              },
+                              "trigger": {
+                                "type": "string",
+                                "enum": [
+                                  "manual",
+                                  "schedule"
+                                ]
+                              },
+                              "sequence": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "sampleSequence": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "scheduledTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "startedTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "finishedTime": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "method": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "requestProtocol": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseSource": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "generated",
+                                  "sample",
+                                  "emptyTask"
+                                ]
+                              },
+                              "expectedResponseProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "responseProtocol": {
+                                "nullable": true,
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80,
+                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                              },
+                              "model": {
+                                "type": "string"
+                              },
+                              "streaming": {
+                                "type": "boolean"
+                              },
+                              "comparisonGroupId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "probeEndpoint": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "gateway",
+                                  "mimicai"
+                                ]
+                              },
+                              "probePurpose": {
+                                "nullable": true,
+                                "type": "string",
+                                "enum": [
+                                  "startup",
+                                  "measurement"
+                                ]
+                              },
+                              "requestBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "responseBytes": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "statusCode": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "succeeded": {
+                                "type": "boolean"
+                              },
+                              "gatewayAvailability": {
+                                "type": "string",
+                                "enum": [
+                                  "available",
+                                  "gateway_failed",
+                                  "simulator_unavailable",
+                                  "measurement_invalid",
+                                  "not_sent",
+                                  "interrupted",
+                                  "inconclusive",
+                                  "not_applicable"
+                                ]
+                              },
+                              "latencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "totalDurationMilliseconds": {
+                                "type": "number"
+                              },
+                              "inputUnits": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "outputUnits": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "generationSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "throughputSpeed": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "errorCode": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "attributionStatus": {
+                                "type": "string",
+                                "enum": [
+                                  "valid",
+                                  "degraded",
+                                  "invalid",
+                                  "unavailable",
+                                  "not_applicable"
+                                ]
+                              },
+                              "mimicaiServiceLatencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "gatewayEmptyLatencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "gatewayPayloadLatencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "gatewayLatencyMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "generationSpeedLoss": {
+                                "nullable": true,
+                                "type": "number"
+                              },
+                              "throughputSpeedLoss": {
+                                "nullable": true,
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "monitorId",
+                              "phase",
+                              "stage",
+                              "trigger",
+                              "sequence",
+                              "sampleSequence",
+                              "scheduledTime",
+                              "startedTime",
+                              "finishedTime",
+                              "method",
+                              "path",
+                              "requestProtocol",
+                              "responseSource",
+                              "expectedResponseProtocol",
+                              "responseProtocol",
+                              "model",
+                              "streaming",
+                              "comparisonGroupId",
+                              "probeEndpoint",
+                              "probePurpose",
+                              "requestBytes",
+                              "responseBytes",
+                              "statusCode",
+                              "succeeded",
+                              "gatewayAvailability",
+                              "latencyMilliseconds",
+                              "totalDurationMilliseconds",
+                              "inputUnits",
+                              "outputUnits",
+                              "generationSpeed",
+                              "throughputSpeed",
+                              "errorCode",
+                              "attributionStatus",
+                              "mimicaiServiceLatencyMilliseconds",
+                              "gatewayEmptyLatencyMilliseconds",
+                              "gatewayPayloadLatencyMilliseconds",
+                              "gatewayLatencyMilliseconds",
+                              "generationSpeedLoss",
+                              "throughputSpeedLoss"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "数据列表"
+                        }
+                      },
+                      "required": [
+                        "total",
+                        "list"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/test/monitor/sample/get/{observationId}": {
+      "post": {
+        "operationId": "getMonitorSample",
+        "summary": "单条实时监控样本详情",
+        "description": "返回单条监控样本或探测的完整观测、模拟基准、测算依据与附加详情。",
+        "tags": [
+          "实时监控"
+        ],
+        "x-roles": [],
+        "security": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "observationId",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "SUCCESS"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "monitorId": {
+                          "type": "string"
+                        },
+                        "phase": {
+                          "type": "string",
+                          "enum": [
+                            "probe",
+                            "monitor"
+                          ]
+                        },
+                        "stage": {
+                          "type": "string"
+                        },
+                        "trigger": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "schedule"
+                          ]
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sampleSequence": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "scheduledTime": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "startedTime": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "finishedTime": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "requestProtocol": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "responseSource": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "generated",
+                            "sample",
+                            "emptyTask"
+                          ]
+                        },
+                        "expectedResponseProtocol": {
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "responseProtocol": {
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80,
+                          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "streaming": {
+                          "type": "boolean"
+                        },
+                        "comparisonGroupId": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "probeEndpoint": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "gateway",
+                            "mimicai"
+                          ]
+                        },
+                        "probePurpose": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "startup",
+                            "measurement"
+                          ]
+                        },
+                        "requestBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "responseBytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "statusCode": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "succeeded": {
+                          "type": "boolean"
+                        },
+                        "gatewayAvailability": {
+                          "type": "string",
+                          "enum": [
+                            "available",
+                            "gateway_failed",
+                            "simulator_unavailable",
+                            "measurement_invalid",
+                            "not_sent",
+                            "interrupted",
+                            "inconclusive",
+                            "not_applicable"
+                          ]
+                        },
+                        "latencyMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "totalDurationMilliseconds": {
+                          "type": "number"
+                        },
+                        "inputUnits": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "outputUnits": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "generationSpeed": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "throughputSpeed": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "errorCode": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "attributionStatus": {
+                          "type": "string",
+                          "enum": [
+                            "valid",
+                            "degraded",
+                            "invalid",
+                            "unavailable",
+                            "not_applicable"
+                          ]
+                        },
+                        "mimicaiServiceLatencyMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "gatewayEmptyLatencyMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "gatewayPayloadLatencyMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "gatewayLatencyMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "generationSpeedLoss": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "throughputSpeedLoss": {
+                          "nullable": true,
+                          "type": "number"
+                        },
+                        "attribution": {
+                          "nullable": true,
+                          "type": "object",
+                          "properties": {
+                            "unitKey": {
+                              "type": "string"
+                            },
+                            "comparisonGroupId": {
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "plannedLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "plannedGenerationSpeed": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "plannedThroughputSpeed": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "mimicaiServiceLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayEmptyLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayPayloadLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "generationSpeedLoss": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "throughputSpeedLoss": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "planAssociationValid": {
+                              "type": "boolean"
+                            },
+                            "validity": {
+                              "type": "string",
+                              "enum": [
+                                "valid",
+                                "degraded",
+                                "invalid"
+                              ]
+                            },
+                            "validityReasons": {
+                              "readOnly": true,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "severity": {
+                                    "type": "string",
+                                    "enum": [
+                                      "warning",
+                                      "error"
+                                    ]
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "code",
+                                  "severity",
+                                  "message"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "methodologyVersion": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "unitKey",
+                            "comparisonGroupId",
+                            "plannedLatencyMilliseconds",
+                            "plannedGenerationSpeed",
+                            "plannedThroughputSpeed",
+                            "mimicaiServiceLatencyMilliseconds",
+                            "gatewayEmptyLatencyMilliseconds",
+                            "gatewayPayloadLatencyMilliseconds",
+                            "gatewayLatencyMilliseconds",
+                            "generationSpeedLoss",
+                            "throughputSpeedLoss",
+                            "planAssociationValid",
+                            "validity",
+                            "validityReasons",
+                            "methodologyVersion"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "details": {
+                          "nullable": true,
+                          "type": "object",
+                          "additionalProperties": {}
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "monitorId",
+                        "phase",
+                        "stage",
+                        "trigger",
+                        "sequence",
+                        "sampleSequence",
+                        "scheduledTime",
+                        "startedTime",
+                        "finishedTime",
+                        "method",
+                        "path",
+                        "requestProtocol",
+                        "responseSource",
+                        "expectedResponseProtocol",
+                        "responseProtocol",
+                        "model",
+                        "streaming",
+                        "comparisonGroupId",
+                        "probeEndpoint",
+                        "probePurpose",
+                        "requestBytes",
+                        "responseBytes",
+                        "statusCode",
+                        "succeeded",
+                        "gatewayAvailability",
+                        "latencyMilliseconds",
+                        "totalDurationMilliseconds",
+                        "inputUnits",
+                        "outputUnits",
+                        "generationSpeed",
+                        "throughputSpeed",
+                        "errorCode",
+                        "attributionStatus",
+                        "mimicaiServiceLatencyMilliseconds",
+                        "gatewayEmptyLatencyMilliseconds",
+                        "gatewayPayloadLatencyMilliseconds",
+                        "gatewayLatencyMilliseconds",
+                        "generationSpeedLoss",
+                        "throughputSpeedLoss",
+                        "attribution",
+                        "details"
                       ],
                       "additionalProperties": false
                     }
@@ -14992,8 +15332,8 @@
     "/test/run/query": {
       "post": {
         "operationId": "queryTestRun",
-        "summary": "压测运行分页查询",
-        "description": "压测运行分页查询",
+        "summary": "测试报告分页查询",
+        "description": "测试报告分页查询",
         "tags": [
           "测试报告"
         ],
@@ -15026,6 +15366,10 @@
                           "Failed",
                           "Cancelled"
                         ]
+                      },
+                      "keyword": {
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "additionalProperties": false,
@@ -15060,10 +15404,14 @@
                         "key": {
                           "type": "string",
                           "enum": [
+                            "id",
                             "createdTime",
                             "startedTime",
                             "finishedTime",
-                            "status"
+                            "status",
+                            "taskName",
+                            "trigger",
+                            "requestCount"
                           ],
                           "description": "排序字段"
                         },
@@ -18967,6 +19315,7 @@
                           "enum": [
                             "startedTime",
                             "sequence",
+                            "succeeded",
                             "concurrency",
                             "latencyMilliseconds",
                             "latencyOrProbeDurationMilliseconds",

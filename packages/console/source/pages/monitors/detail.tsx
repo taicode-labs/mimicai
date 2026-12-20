@@ -333,6 +333,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const [detail, setDetail] = useState<MonitorDetail | null>(data)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
+  const [detailVersion, setDetailVersion] = useState(0)
   const [sampling, setSampling] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const requestId = useRef(0)
@@ -349,6 +350,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       const next = await mimicaiService.getMonitor(monitorId, requestedWindowDays)
       if (current !== requestId.current) return
       setDetail(next)
+      setDetailVersion((version) => version + 1)
       setError(null)
     } catch (cause) {
       if (current === requestId.current) setError(cause)
@@ -383,6 +385,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           .then((next) => {
             if (disposed) return
             setDetail(next)
+            setDetailVersion((version) => version + 1)
             setError(null)
             if (next.enabled) schedule()
           })
@@ -671,7 +674,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
           <MonitorSampleTable
             detail={detail}
             labels={labels}
-            refreshing={loading || refreshing}
+            refreshVersion={detailVersion}
             protocolTitle={selectedProtocol?.title}
             protocolIconKey={selectedProtocol?.iconKey}
           />

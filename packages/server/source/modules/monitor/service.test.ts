@@ -6,10 +6,9 @@ import {
   observationFixture,
 } from '@modules/observation/observation.fixtures'
 import {
-  extractMimicaiRequestControl,
   inferProtocolFromPath,
   inspectProtocolRequest,
-  stripMimicaiRequestControl,
+  requireProtocolAdapter,
 } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -138,31 +137,49 @@ interface MonitorDetailResponse {
       }
     }>
     errors: Array<{ code: string; count: number }>
-    monitorSamples: Array<{
-      phase: 'monitor'
+  }
+}
+
+interface MonitorSampleSummaryResponse {
+  data: {
+    total: number
+    list: Array<{
+      id: string
+      phase: 'monitor' | 'probe'
       trigger: 'manual' | 'schedule'
       sequence: number
+      sampleSequence: number | null
       scheduledTime: string
       succeeded: boolean
       latencyMilliseconds: number | null
       totalDurationMilliseconds: number
-      attribution: {
-        mimicaiServiceLatencyMilliseconds: number | null
-        gatewayEmptyLatencyMilliseconds: number | null
-        gatewayPayloadLatencyMilliseconds: number | null
-        gatewayLatencyMilliseconds: number | null
-        validity: 'valid' | 'degraded' | 'invalid'
-      } | null
+      requestProtocol: string
+      responseSource: 'generated' | 'sample' | 'emptyTask' | null
+      expectedResponseProtocol: string | null
+      responseProtocol: string | null
+      attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable'
+      gatewayLatencyMilliseconds: number | null
+      mimicaiServiceLatencyMilliseconds: number | null
+      gatewayEmptyLatencyMilliseconds: number | null
+      gatewayPayloadLatencyMilliseconds: number | null
       outputUnits: number | null
-      details: Record<string, unknown> | null
-    }>
-    probeSamples: Array<{
-      phase: 'probe'
-      sequence: number
       comparisonGroupId: string | null
       probeEndpoint: 'gateway' | 'mimicai' | null
       probePurpose: 'startup' | 'measurement' | null
     }>
+  }
+}
+
+interface MonitorSampleDetailResponse {
+  data: MonitorSampleSummaryResponse['data']['list'][number] & {
+    attribution: {
+      mimicaiServiceLatencyMilliseconds: number | null
+      gatewayEmptyLatencyMilliseconds: number | null
+      gatewayPayloadLatencyMilliseconds: number | null
+      gatewayLatencyMilliseconds: number | null
+      validity: 'valid' | 'degraded' | 'invalid'
+    } | null
+    details: Record<string, unknown> | null
   }
 }
 
@@ -213,15 +230,19 @@ function startTargetServer(upstreamUrl: string): Promise<{
     }
     const requestControl = protocol === null
       ? null
-      : extractMimicaiRequestControl({ headers: request.headers })
-    const semanticRequest = protocol === null
-      ? null
-      : stripMimicaiRequestControl({
+      : requireProtocolAdapter(protocol.id).inspectRequestControl({
           path,
           body,
           headers: request.headers,
         })
-    const emptyTask = requestControl !== null
+    const semanticRequest = protocol === null
+      ? null
+      : requireProtocolAdapter(protocol.id).stripRequestControl({
+          path,
+          body,
+          headers: request.headers,
+        })
+    const emptyTask = requestControl?.state === 'resolved'
       && protocol !== null
       && semanticRequest !== null
       && inspectProtocolRequest(protocol.id, semanticRequest).lastUserText === 'ping'
@@ -535,6 +556,16 @@ describe('realtime gateway monitors', () => {
     }
   }
 
+  async function querySamples(monitorId: string, payload: Record<string, unknown>): Promise<MonitorSampleSummaryResponse['data']> {
+    const response = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/sample/query/${monitorId}`,
+      payload,
+    })
+    expect(response.statusCode).toBe(200)
+    return response.json<MonitorSampleSummaryResponse>().data
+  }
+
   beforeAll(async () => {
     testApp = await createTestApp()
     await testApp.app.listen({ port: 0, host: '127.0.0.1' })
@@ -838,20 +869,53 @@ describe('realtime gateway monitors', () => {
       where: { monitorId, phase: 'Monitor' },
     })).toBe(5)
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
-    expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
+    const samples = await querySamples(monitorId, {
+      filter: { phases: ['monitor'] },
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(samples.total).toBe(4)
+    expect(samples.list).toHaveLength(4)
+    expect(samples.list.map((sample) => sample.sequence)).toEqual([0, 1, 2, 3])
+    expect(samples.list.map((sample) => sample.gatewayLatencyMilliseconds)).toEqual([
+      25,
+      25,
+      25,
       null,
-      25,
-      25,
-      25,
     ])
-    expect(detail.monitorSamples[1]?.attribution?.validity).toBe('valid')
-    expect(detail.monitorSamples[1]).toMatchObject({
+    expect(samples.list[1]).toMatchObject({
+      attributionStatus: 'valid',
       requestProtocol: 'openai-chat-completions',
       responseSource: 'generated',
       expectedResponseProtocol: null,
       responseProtocol: 'openai-chat-completions',
     })
-    expect(detail.monitorSamples).toHaveLength(4)
+    const secondPage = await querySamples(monitorId, {
+      filter: { phases: ['monitor'], result: 'succeeded', attribution: 'valid' },
+      paging: { index: 2, size: 2 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(secondPage.total).toBe(3)
+    expect(secondPage.list.map((sample) => sample.sequence)).toEqual([2])
+    const keyword = await querySamples(monitorId, {
+      filter: { phases: ['monitor'], keyword: '#2' },
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(keyword.total).toBe(1)
+    expect(keyword.list[0]?.sequence).toBe(1)
+    const sampleDetailResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/sample/get/${samples.list[1]!.id}`,
+    })
+    expect(sampleDetailResponse.statusCode).toBe(200)
+    expect(sampleDetailResponse.json<MonitorSampleDetailResponse>().data).toMatchObject({
+      attributionStatus: 'valid',
+      attribution: {
+        gatewayLatencyMilliseconds: 25,
+        validity: 'valid',
+      },
+    })
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
       bucket.total === 0
@@ -1106,13 +1170,32 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.gatewayProbeSuccess).toBe(5)
     expect(detail.summary.mimicaiProbeCount).toBe(5)
     expect(detail.summary.mimicaiProbeSuccess).toBe(5)
-    expect(detail.probeSamples).toHaveLength(10)
-    expect(detail.probeSamples[0]?.sequence).toBe(0)
-    expect(detail.probeSamples.at(-1)?.sequence).toBe(9)
-    expect(detail.probeSamples.every((sample) => sample.comparisonGroupId !== null)).toBe(true)
-    expect(detail.probeSamples.every((sample) => sample.probeEndpoint !== null)).toBe(true)
-    expect(detail.probeSamples.filter((sample) => sample.probePurpose === 'startup')).toHaveLength(4)
-    expect(detail.probeSamples.filter((sample) => sample.probePurpose === 'measurement')).toHaveLength(6)
+    const probeQuery = await querySamples(monitorId, {
+      filter: { phases: ['probe'] },
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(probeQuery.total).toBe(10)
+    expect(probeQuery.list).toHaveLength(10)
+    expect(probeQuery.list[0]?.sequence).toBe(0)
+    expect(probeQuery.list.at(-1)?.sequence).toBe(9)
+    expect(probeQuery.list.every((sample) => sample.comparisonGroupId !== null)).toBe(true)
+    expect(probeQuery.list.every((sample) => sample.probeEndpoint !== null)).toBe(true)
+    const startupProbes = probeQuery.list.filter((sample) => sample.probePurpose === 'startup')
+    const measurementProbes = probeQuery.list.filter((sample) => sample.probePurpose === 'measurement')
+    expect(startupProbes).toHaveLength(4)
+    expect(measurementProbes).toHaveLength(6)
+    expect(startupProbes.every((sample) => sample.sampleSequence === null)).toBe(true)
+    expect(new Set(measurementProbes.map((sample) => sample.sampleSequence))).toEqual(
+      new Set([0, 1, 2]),
+    )
+    const allSamples = await querySamples(monitorId, {
+      filter: {},
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'startedTime', order: 'DESC' }],
+    })
+    expect(allSamples.total).toBe(13)
+    expect(allSamples.list).toHaveLength(13)
     expect(detail.summary.attribution.units).toHaveLength(1)
     expect(detail.summary.attribution.units[0]?.result.validity).toBe('valid')
     expect(detail.summary.attribution.probes).toEqual({
@@ -1157,22 +1240,34 @@ describe('realtime gateway monitors', () => {
         .toBeLessThanOrEqual(formal[0]!.startedTime.getTime())
     }
 
-    const formal = [...detail.monitorSamples]
-      .sort((left, right) => left.sequence - right.sequence)
-    expect(formal).toHaveLength(3)
-    expect(formal.every((sample) => (
+    const formal = await querySamples(monitorId, {
+      filter: { phases: ['monitor'] },
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(formal.total).toBe(3)
+    expect(formal.list).toHaveLength(3)
+    const formalDetails = await Promise.all(formal.list.map(async (sample) => {
+      const detailResponse = await testApp.app.inject({
+        method: 'POST',
+        url: `/test/monitor/sample/get/${sample.id}`,
+      })
+      expect(detailResponse.statusCode).toBe(200)
+      return detailResponse.json<MonitorSampleDetailResponse>().data
+    }))
+    expect(formal.list.every((sample) => (
       sample.succeeded
       && sample.outputUnits === 8
       && sample.totalDurationMilliseconds > 0
-      && sample.attribution !== null
-      && sample.attribution.validity === 'valid'
-      && sample.attribution.gatewayLatencyMilliseconds !== null
-      && sample.attribution.mimicaiServiceLatencyMilliseconds !== null
-      && sample.attribution.gatewayEmptyLatencyMilliseconds !== null
-      && sample.attribution.gatewayPayloadLatencyMilliseconds !== null
-      && sample.details?.planAssociationValid === true
+      && sample.attributionStatus === 'valid'
+      && sample.gatewayLatencyMilliseconds !== null
+      && sample.mimicaiServiceLatencyMilliseconds !== null
+      && sample.gatewayEmptyLatencyMilliseconds !== null
+      && sample.gatewayPayloadLatencyMilliseconds !== null
     ))).toBe(true)
-    for (const sample of formal) {
+    for (const sample of formalDetails) {
+      expect(sample.attribution?.validity).toBe('valid')
+      expect(sample.details?.planAssociationValid).toBe(true)
       expect(sample.details).toMatchObject({
         startupState: 'refreshed',
         startupComparisonGroupCount: 2,
@@ -1207,9 +1302,18 @@ describe('realtime gateway monitors', () => {
         stream?: boolean
         messages?: Array<{ content?: string }>
       }
-      return body.model === 'mimicai-demo'
-        && body.stream === true
-        && body.messages?.[0]?.content === 'ping'
+      const semanticBody = requireProtocolAdapter('openai-chat-completions').stripRequestControl({
+        path: request.url,
+        body,
+        headers: {},
+      }).body as {
+        model?: string
+        stream?: boolean
+        messages?: Array<{ content?: string }>
+      }
+      return semanticBody.model === 'mimicai-demo'
+        && semanticBody.stream === true
+        && semanticBody.messages?.[0]?.content === 'ping'
     })).toBe(true)
     expect(formalRequests.every((request) => request.body.includes('stable monitor probe'))).toBe(true)
     expect(new Set([
@@ -1292,7 +1396,12 @@ describe('realtime gateway monitors', () => {
     })
     const detail = detailResponse.json<MonitorDetailResponse>().data
     expect(detail.summary.attribution.units).toHaveLength(1)
-    expect(detail.monitorSamples.map((sample) => sample.trigger).sort()).toEqual(['manual', 'schedule'])
+    const samples = await querySamples(monitorId, {
+      filter: { phases: ['monitor'] },
+      paging: { index: 1, size: 20 },
+      sort: [{ key: 'startedTime', order: 'ASC' }],
+    })
+    expect(samples.list.map((sample) => sample.trigger).sort()).toEqual(['manual', 'schedule'])
 
     const listResponse = await testApp.app.inject({
       method: 'POST',

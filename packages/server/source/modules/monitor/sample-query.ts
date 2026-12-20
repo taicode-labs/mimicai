@@ -33,7 +33,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
   } = scope
 
   return Prisma.sql`
-    WITH formal_base AS (
+    formal_base AS (
       SELECT
         observation.id,
         observation."monitorId" AS monitor_id,
@@ -427,6 +427,9 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.stage,
         prepared.method,
         prepared.protocol,
+        prepared.plan_source AS "responseSource",
+        prepared.plan_expected_response_protocol AS "expectedResponseProtocol",
+        prepared.plan_response_protocol AS "responseProtocol",
         prepared.streaming,
         prepared.concurrency,
         prepared.request_digest AS "requestDigest",

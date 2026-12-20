@@ -200,14 +200,20 @@ export const TestRunFilterSchema = z.object({
   taskId: z.string().trim().min(1).optional(),
   gatewayId: z.string().trim().min(1).optional(),
   status: RunStatusSchema.optional(),
+  keyword: z.string().trim().min(1).optional(),
 }).strict()
 
 export const TestRunSortKeySchema = z.enum([
+  'id',
   'createdTime',
   'startedTime',
   'finishedTime',
   'status',
+  'taskName',
+  'trigger',
+  'requestCount',
 ])
+export type TestRunSortKey = z.infer<typeof TestRunSortKeySchema>
 
 export const QueryTestRunBodySchema = queryParamsSchema(
   TestRunFilterSchema,
@@ -230,6 +236,7 @@ export const TestRunRequestFilterSchema = z.object({
 export const TestRunRequestSortKeySchema = z.enum([
   'startedTime',
   'sequence',
+  'succeeded',
   'concurrency',
   'latencyMilliseconds',
   'latencyOrProbeDurationMilliseconds',

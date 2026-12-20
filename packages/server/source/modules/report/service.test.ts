@@ -1068,6 +1068,94 @@ describe('realtime report and export', () => {
       data: { list: Array<{ id: string; requestCount: number }> }
     }>().data.list.find((item) => item.id === runId)
     expect(secondItem?.requestCount).toBe(12)
+
+    const sourceRun = await testApp.stores.database.experimentRun.findUniqueOrThrow({
+      where: { id: runId },
+    })
+    const secondaryEnvironment = {
+      ...(sourceRun.environment as Record<string, unknown>),
+      gatewayId: 'gateway-report-secondary',
+      gatewayName: '备用报告网关',
+    }
+    const secondaryRun = await testApp.stores.database.experimentRun.create({
+      data: {
+        id: 'report-secondary',
+        taskName: '定时巡检报告',
+        experimentSpecificationId: sourceRun.experimentSpecificationId,
+        environment: secondaryEnvironment,
+        environmentFingerprint: digestJson(secondaryEnvironment),
+        trigger: 'schedule',
+        status: 'Success',
+        startedTime: new Date('2026-12-16T08:00:00.000Z'),
+        finishedTime: new Date('2026-12-16T08:00:02.000Z'),
+      },
+    })
+
+    const sortedResponse = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: {
+        filter: {},
+        paging: { index: 1, size: 20 },
+        sort: [{ key: 'requestCount', order: 'DESC' }],
+      },
+    })
+    expect(sortedResponse.statusCode).toBe(200)
+    const sorted = sortedResponse.json<{
+      data: { total: number; list: Array<{ id: string; requestCount: number }> }
+    }>().data
+    expect(sorted.total).toBe(2)
+    expect(sorted.list.map((item) => item.id)).toEqual([runId, secondaryRun.id])
+    expect(sorted.list.map((item) => item.requestCount)).toEqual([12, 0])
+
+    const pagedResponse = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: {
+        filter: {},
+        paging: { index: 2, size: 1 },
+        sort: [{ key: 'requestCount', order: 'ASC' }],
+      },
+    })
+    expect(pagedResponse.statusCode).toBe(200)
+    const paged = pagedResponse.json<{
+      data: { total: number; list: Array<{ id: string }> }
+    }>().data
+    expect(paged.total).toBe(2)
+    expect(paged.list.map((item) => item.id)).toEqual([runId])
+
+    const gatewayFilterResponse = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: {
+        filter: { gatewayId: secondaryEnvironment.gatewayId },
+        paging: { index: 1, size: 20 },
+      },
+    })
+    expect(gatewayFilterResponse.statusCode).toBe(200)
+    const gatewayFilter = gatewayFilterResponse.json<{
+      data: { total: number; list: Array<{ id: string; taskName: string }> }
+    }>().data
+    expect(gatewayFilter.total).toBe(1)
+    expect(gatewayFilter.list[0]).toMatchObject({
+      id: secondaryRun.id,
+      taskName: '定时巡检报告',
+    })
+
+    const keywordFilterResponse = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: {
+        filter: { keyword: '备用报告网关' },
+        paging: { index: 1, size: 20 },
+      },
+    })
+    expect(keywordFilterResponse.statusCode).toBe(200)
+    const keywordFilter = keywordFilterResponse.json<{
+      data: { total: number; list: Array<{ id: string }> }
+    }>().data
+    expect(keywordFilter.total).toBe(1)
+    expect(keywordFilter.list[0]?.id).toBe(secondaryRun.id)
   })
 
   it('exports a Markdown report and a complete escaped CSV of every request', async () => {

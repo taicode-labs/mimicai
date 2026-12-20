@@ -13,6 +13,7 @@ import {
   getConfig,
   getDatasetSource,
   getMonitor,
+  getMonitorSample,
   getTestRun,
   getTestRunRequest,
   installDataset,
@@ -24,6 +25,7 @@ import {
   listProtocol,
   listTestTask,
   listTimingPreset,
+  queryMonitorSample,
   queryTestRun,
   queryTestRunRequest,
   refreshDataset,
@@ -51,6 +53,7 @@ import type {
   GetConfigResponse,
   GetDatasetSourceResponse,
   GetMonitorResponse,
+  GetMonitorSampleResponse,
   GetTestRunResponse,
   GetTestRunRequestResponse,
   ListDatasetResponse,
@@ -61,6 +64,9 @@ import type {
   ListProtocolResponse,
   ListTestTaskResponse,
   ListTimingPresetResponse,
+  QueryMonitorSampleData,
+  QueryMonitorSampleResponse,
+  QueryTestRunData,
   QueryTestRunResponse,
   QueryTestRunRequestData,
   QueryTestRunRequestResponse,
@@ -95,7 +101,8 @@ export interface DatasetsView {
 export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
 export type MonitorDetail = ApiData<GetMonitorResponse>
 export type MonitorList = ApiData<ListMonitorResponse>
-export type MonitorSample = MonitorDetail['monitorSamples'][number]
+export type MonitorSampleSummary = ApiData<QueryMonitorSampleResponse>['list'][number]
+export type MonitorSample = ApiData<GetMonitorSampleResponse>
 export type MonitorView = MonitorList['list'][number]
 export type RunSample = TestRunDetail['requests'][number]
 export type RunRequestDetail = ApiData<GetTestRunRequestResponse>
@@ -122,6 +129,8 @@ export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingPresetInput = UpsertTimingPresetData['body'] & { name: string }
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type RunExportResult = ApiData<ExportTestRunResponse>
+export type QueryMonitorSamplesInput = QueryMonitorSampleData['body']
+export type QueryReportsInput = QueryTestRunData['body']
 export type QueryRunRequestsInput = QueryTestRunRequestData['body']
 
 export interface MonitorsState {
@@ -595,6 +604,15 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
   }
 
+  async queryReports(body: QueryReportsInput): Promise<ApiData<QueryTestRunResponse>> {
+    const response = await queryTestRun({
+      client: this.mimicai,
+      body,
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
   async getRun(runId: string): Promise<TestRunDetail> {
     const response = await getTestRun({
       client: this.mimicai,
@@ -609,6 +627,26 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       client: this.mimicai,
       path: { runId },
       body,
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async queryMonitorSamples(monitorId: string, windowDays: number | undefined, body: QueryMonitorSamplesInput): Promise<ApiData<QueryMonitorSampleResponse>> {
+    const response = await queryMonitorSample({
+      client: this.mimicai,
+      path: { monitorId },
+      ...(windowDays === undefined ? {} : { query: { windowDays } }),
+      body,
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async getMonitorSample(observationId: string): Promise<MonitorSample> {
+    const response = await getMonitorSample({
+      client: this.mimicai,
+      path: { observationId },
       throwOnError: true,
     })
     return response.data.data

@@ -26,7 +26,7 @@ export const reportRoutes = [
     method: 'POST',
     path: '/test/run/query',
     operationId: 'queryTestRun',
-    summary: '压测运行分页查询',
+    summary: '测试报告分页查询',
     tags: ['测试报告'],
     access: 'public',
     uses: [reportService] as const,

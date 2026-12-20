@@ -38,18 +38,31 @@ export function toView(row: MonitorRow): MonitorView {
   }
 }
 
-export function toSampleView(row: ObservationDetailsRow, attribution: AttributedObservation | null): MonitorSampleView {
+function attributionStatusOf(phase: MonitorSampleView['phase'], succeeded: boolean, attribution: AttributedObservation | null): MonitorSampleView['attributionStatus'] {
+  if (phase === 'probe') return 'not_applicable'
+  if (!succeeded || attribution === null) return 'unavailable'
+  if (!attribution.planAssociationValid || attribution.validity === 'invalid') {
+    return 'invalid'
+  }
+  return attribution.validity
+}
+
+export function toSampleView(row: ObservationDetailsRow, attribution: AttributedObservation | null, sampleSequence: number | null): MonitorSampleView {
   if (row.monitorId === null) {
     throw new Error('Monitor observation is missing monitorId')
   }
   const responseSource = row.plan?.source
+  const phase = monitorSamplePhaseOf(row.phase)
+  const attributionStatus = attributionStatusOf(phase, row.succeeded, attribution)
+  const attributed = attributionStatus === 'valid' || attributionStatus === 'degraded'
   return {
     id: row.id,
     monitorId: row.monitorId,
-    phase: monitorSamplePhaseOf(row.phase),
+    phase,
     stage: row.stage,
     trigger: row.trigger,
     sequence: row.sequence,
+    sampleSequence,
     scheduledTime: (row.scheduledTime ?? row.startedTime).toISOString(),
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
@@ -84,6 +97,25 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     generationSpeed: row.usage?.generationSpeed ?? null,
     throughputSpeed: row.usage?.throughputSpeed ?? null,
     errorCode: row.errorCode,
+    attributionStatus,
+    mimicaiServiceLatencyMilliseconds: attributed
+      ? attribution?.mimicaiServiceLatencyMilliseconds ?? null
+      : null,
+    gatewayEmptyLatencyMilliseconds: attributed
+      ? attribution?.gatewayEmptyLatencyMilliseconds ?? null
+      : null,
+    gatewayPayloadLatencyMilliseconds: attributed
+      ? attribution?.gatewayPayloadLatencyMilliseconds ?? null
+      : null,
+    gatewayLatencyMilliseconds: attributed
+      ? attribution?.gatewayLatencyMilliseconds ?? null
+      : null,
+    generationSpeedLoss: attributed
+      ? attribution?.generationSpeedLoss ?? null
+      : null,
+    throughputSpeedLoss: attributed
+      ? attribution?.throughputSpeedLoss ?? null
+      : null,
     attribution: row.phase === 'Probe' ? null : attribution,
     details: observationApiDetails(row),
   }

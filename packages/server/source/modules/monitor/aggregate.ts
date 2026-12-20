@@ -878,7 +878,7 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
   const cursor = firstWindow.startTime
   const bucketMilliseconds = firstWindow.endTime.getTime() - firstWindow.startTime.getTime()
   const rows = await db.$queryRaw<SampleAggregatePayloadRow[]>(Prisma.sql`
-    ${monitorSampleCtes({
+    WITH ${monitorSampleCtes({
       monitorId,
       windowStart,
       windowEnd,

@@ -1,0 +1,359 @@
+import {
+  DEFAULT_ATTRIBUTION_POLICY,
+  storedGatewayAvailabilityOf,
+} from '@modules/measurement'
+import { Prisma } from '@prisma/generated/client'
+import type { Database } from '@root/stores/database'
+
+import { monitorSampleCtes } from './sample-query'
+import {
+  type MonitorSampleAttributionStatus,
+  type MonitorSampleSortKey,
+  MonitorSampleSummarySchema,
+  type QueryMonitorSampleBody,
+} from './schema'
+
+interface MonitorSampleQueryScope {
+  readonly monitorId: string
+  readonly windowStart: Date
+  readonly windowEnd: Date
+}
+
+interface MonitorSampleRow {
+  readonly id: string
+  readonly monitorId: string
+  readonly phase: 'monitor' | 'probe'
+  readonly stage: string
+  readonly trigger: string
+  readonly sequence: number
+  readonly sampleSequence: number | null
+  readonly scheduledTime: Date | string
+  readonly startedTime: Date | string
+  readonly finishedTime: Date | string
+  readonly method: string
+  readonly path: string
+  readonly requestProtocol: string
+  readonly responseSource: string | null
+  readonly expectedResponseProtocol: string | null
+  readonly responseProtocol: string | null
+  readonly model: string
+  readonly streaming: boolean
+  readonly comparisonGroupId: string | null
+  readonly probeEndpoint: string | null
+  readonly probePurpose: string | null
+  readonly requestBytes: number
+  readonly responseBytes: number
+  readonly statusCode: number | null
+  readonly succeeded: boolean
+  readonly gatewayAvailability: string
+  readonly latencyMilliseconds: number | null
+  readonly totalDurationMilliseconds: number
+  readonly inputUnits: number | null
+  readonly outputUnits: number | null
+  readonly generationSpeed: number | null
+  readonly throughputSpeed: number | null
+  readonly errorCode: string | null
+  readonly attributionStatus: MonitorSampleAttributionStatus
+  readonly mimicaiServiceLatencyMilliseconds: number | null
+  readonly gatewayEmptyLatencyMilliseconds: number | null
+  readonly gatewayPayloadLatencyMilliseconds: number | null
+  readonly gatewayLatencyMilliseconds: number | null
+  readonly generationSpeedLoss: number | null
+  readonly throughputSpeedLoss: number | null
+  readonly totalCount?: number
+}
+
+function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
+  return Prisma.sql`
+    sample_rows AS (
+      SELECT
+        sample.id,
+        sample."monitorId",
+        'monitor'::text AS phase,
+        sample.stage,
+        observation.trigger::text AS trigger,
+        observation.sequence,
+        observation.sequence AS "sampleSequence",
+        COALESCE(observation."scheduledTime", sample."startedTime") AS "scheduledTime",
+        sample."startedTime",
+        sample."finishedTime",
+        sample.method,
+        sample.path,
+        sample.protocol AS "requestProtocol",
+        sample."responseSource",
+        sample."expectedResponseProtocol",
+        sample."responseProtocol",
+        sample.model,
+        sample.streaming,
+        sample."comparisonGroupId",
+        NULL::text AS "probeEndpoint",
+        NULL::text AS "probePurpose",
+        sample."requestBytes",
+        sample."responseBytes",
+        observation."statusCode",
+        sample.succeeded,
+        sample."gatewayAvailability",
+        sample."latencyMilliseconds",
+        sample."totalDurationMilliseconds",
+        sample."inputUnits",
+        sample."outputUnits",
+        sample."generationSpeed",
+        sample."throughputSpeed",
+        sample."errorCode",
+        CASE
+          WHEN NOT sample.succeeded THEN 'unavailable'
+          WHEN sample."sampleValidity" = 'Valid' THEN 'valid'
+          WHEN sample."sampleValidity" = 'Degraded' THEN 'degraded'
+          ELSE 'invalid'
+        END AS "attributionStatus",
+        sample."mimicaiServiceLatencyMilliseconds",
+        sample."gatewayEmptyLatencyMilliseconds",
+        sample."gatewayPayloadLatencyMilliseconds",
+        sample."gatewayLatencyMilliseconds",
+        sample."generationSpeedLoss",
+        sample."throughputSpeedLoss"
+      FROM monitor_samples sample
+      JOIN "Observation" observation
+        ON observation.id = sample.id
+
+      UNION ALL
+
+      SELECT
+        observation.id,
+        observation."monitorId",
+        'probe'::text AS phase,
+        observation.stage,
+        observation.trigger::text AS trigger,
+        observation.sequence,
+        paired_monitor.sequence AS "sampleSequence",
+        COALESCE(observation."scheduledTime", observation."startedTime") AS "scheduledTime",
+        observation."startedTime",
+        observation."finishedTime",
+        observation.method,
+        observation.path,
+        observation.protocol AS "requestProtocol",
+        plan.source AS "responseSource",
+        plan."expectedResponseProtocol",
+        plan."responseProtocol",
+        observation.model,
+        observation.streaming,
+        observation."comparisonGroupId",
+        CASE observation."probeEndpoint"
+          WHEN 'TargetGateway' THEN 'gateway'
+          WHEN 'MimicaiService' THEN 'mimicai'
+          ELSE NULL
+        END AS "probeEndpoint",
+        LOWER(comparison_group.purpose::text) AS "probePurpose",
+        observation."requestBytes",
+        observation."responseBytes",
+        observation."statusCode",
+        observation.succeeded,
+        observation."gatewayAvailability"::text AS "gatewayAvailability",
+        timing."latencyMilliseconds",
+        COALESCE(timing."totalDurationMilliseconds", 0) AS "totalDurationMilliseconds",
+        usage."inputUnits",
+        usage."outputUnits",
+        usage."generationSpeed",
+        usage."throughputSpeed",
+        observation."errorCode",
+        'not_applicable'::text AS "attributionStatus",
+        NULL::double precision AS "mimicaiServiceLatencyMilliseconds",
+        NULL::double precision AS "gatewayEmptyLatencyMilliseconds",
+        NULL::double precision AS "gatewayPayloadLatencyMilliseconds",
+        NULL::double precision AS "gatewayLatencyMilliseconds",
+        NULL::double precision AS "generationSpeedLoss",
+        NULL::double precision AS "throughputSpeedLoss"
+      FROM "Observation" observation
+      LEFT JOIN "ObservationPlan" plan
+        ON plan."observationId" = observation.id
+      LEFT JOIN "ObservationTiming" timing
+        ON timing."observationId" = observation.id
+      LEFT JOIN "ObservationUsage" usage
+        ON usage."observationId" = observation.id
+      LEFT JOIN "ComparisonGroup" comparison_group
+        ON comparison_group.id = observation."comparisonGroupId"
+      LEFT JOIN LATERAL (
+        SELECT paired.sequence
+        FROM "Observation" paired
+        WHERE paired."comparisonGroupId" = observation."comparisonGroupId"
+          AND paired."monitorId" = observation."monitorId"
+          AND paired.phase = 'Monitor'
+        ORDER BY paired.sequence
+        LIMIT 1
+      ) paired_monitor ON true
+      WHERE observation."monitorId" = ${scope.monitorId}
+        AND observation.phase = 'Probe'
+        AND observation."startedTime" >= ${scope.windowStart}
+        AND observation."startedTime" <= ${scope.windowEnd}
+    )`
+}
+
+function filterSql(options: QueryMonitorSampleBody): Prisma.Sql {
+  const conditions: Prisma.Sql[] = []
+  const filter = options.filter
+  if (filter.keyword !== undefined) {
+    const keyword = `%${filter.keyword.toLocaleLowerCase()}%`
+    conditions.push(Prisma.sql`
+      LOWER(CONCAT_WS(
+        ' ',
+        f.id,
+        f.method,
+        f.path,
+        f.model,
+        f."requestProtocol",
+        f."responseSource",
+        f."expectedResponseProtocol",
+        f."responseProtocol",
+        f.stage,
+        f.phase,
+        f."probeEndpoint",
+        f."probePurpose",
+        f."gatewayAvailability",
+        f."errorCode",
+        COALESCE(f."statusCode"::text, ''),
+        CASE WHEN f.succeeded THEN '成功 succeeded success' ELSE '失败 failed failure' END,
+        CASE f.phase
+          WHEN 'monitor' THEN '实时监控采样 正式 monitor'
+          ELSE '空任务探测 probe'
+        END,
+        CASE f."probePurpose"
+          WHEN 'startup' THEN '启动预检 startup'
+          WHEN 'measurement' THEN '批前测量 measurement'
+          ELSE ''
+        END,
+        CASE f."probeEndpoint"
+          WHEN 'gateway' THEN '经目标网关空任务 gateway'
+          WHEN 'mimicai' THEN 'MimicAI 自测探测 mimicai'
+          ELSE ''
+        END,
+        '#' || (COALESCE(f."sampleSequence", f.sequence) + 1)::text,
+        '请求 ' || (COALESCE(f."sampleSequence", f.sequence) + 1)::text
+      )) LIKE ${keyword}
+    `)
+  }
+  if (filter.phases !== undefined) {
+    conditions.push(Prisma.sql`
+      f.phase IN (${Prisma.join(filter.phases.map((phase) => Prisma.sql`${phase}`))})
+    `)
+  }
+  if (filter.probeEndpoint !== undefined) {
+    conditions.push(Prisma.sql`f."probeEndpoint" = ${filter.probeEndpoint}`)
+  }
+  if (filter.probePurpose !== undefined) {
+    conditions.push(Prisma.sql`f."probePurpose" = ${filter.probePurpose}`)
+  }
+  if (filter.result !== undefined) {
+    conditions.push(Prisma.sql`f.succeeded = ${filter.result === 'succeeded'}`)
+  }
+  if (filter.attribution !== undefined) {
+    conditions.push(Prisma.sql`f."attributionStatus" = ${filter.attribution}`)
+  }
+  return conditions.length === 0
+    ? Prisma.empty
+    : Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+}
+
+function sortExpression(key: MonitorSampleSortKey): Prisma.Sql {
+  switch (key) {
+    case 'startedTime':
+      return Prisma.sql`f."startedTime"`
+    case 'sequence':
+      return Prisma.sql`f.sequence`
+    case 'succeeded':
+      return Prisma.sql`CASE WHEN f.succeeded THEN 1 ELSE 0 END`
+    case 'latencyMilliseconds':
+      return Prisma.sql`f."latencyMilliseconds"`
+    case 'latencyOrProbeDurationMilliseconds':
+      return Prisma.sql`
+        CASE
+          WHEN f.phase = 'probe'
+            THEN COALESCE(f."totalDurationMilliseconds", f."latencyMilliseconds")
+          ELSE f."gatewayLatencyMilliseconds"
+        END
+      `
+    case 'mimicaiServiceLatencyMilliseconds':
+      return Prisma.sql`f."mimicaiServiceLatencyMilliseconds"`
+    case 'gatewayEmptyLatencyMilliseconds':
+      return Prisma.sql`f."gatewayEmptyLatencyMilliseconds"`
+    case 'gatewayPayloadLatencyMilliseconds':
+      return Prisma.sql`f."gatewayPayloadLatencyMilliseconds"`
+    case 'gatewayLatencyMilliseconds':
+      return Prisma.sql`f."gatewayLatencyMilliseconds"`
+    case 'speedLoss':
+      return Prisma.sql`COALESCE(f."generationSpeedLoss", f."throughputSpeedLoss")`
+    case 'generationSpeedLoss':
+      return Prisma.sql`f."generationSpeedLoss"`
+    case 'throughputSpeedLoss':
+      return Prisma.sql`f."throughputSpeedLoss"`
+  }
+  throw new Error(`Unsupported monitor sample sort key: ${key satisfies never}`)
+}
+
+function sampleOf(row: MonitorSampleRow) {
+  const responseSource = row.responseSource === 'generated'
+    || row.responseSource === 'sample'
+    || row.responseSource === 'emptyTask'
+    ? row.responseSource
+    : null
+  const probeEndpoint = row.probeEndpoint === 'gateway' || row.probeEndpoint === 'mimicai'
+    ? row.probeEndpoint
+    : null
+  const probePurpose = row.probePurpose === 'startup' || row.probePurpose === 'measurement'
+    ? row.probePurpose
+    : null
+  return MonitorSampleSummarySchema.parse({
+    ...row,
+    scheduledTime: new Date(row.scheduledTime).toISOString(),
+    startedTime: new Date(row.startedTime).toISOString(),
+    finishedTime: new Date(row.finishedTime).toISOString(),
+    responseSource,
+    probeEndpoint,
+    probePurpose,
+    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
+  })
+}
+
+export async function queryMonitorSamples(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, options: QueryMonitorSampleBody): Promise<{ total: number; list: ReturnType<typeof sampleOf>[] }> {
+  const sort = options.sort?.[0] ?? { key: 'startedTime' as const, order: 'DESC' as const }
+  const direction = sort.order === 'ASC' ? Prisma.sql`ASC` : Prisma.sql`DESC`
+  const ctes = Prisma.sql`
+    ${monitorSampleCtes({
+      monitorId,
+      windowStart,
+      windowEnd,
+      methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
+    })},
+    ${sampleRowsCte({ monitorId, windowStart, windowEnd })},
+    filtered AS (
+      SELECT * FROM sample_rows f
+      ${filterSql(options)}
+    )
+  `
+  const skip = (options.paging.index - 1) * options.paging.size
+  const rows = await db.$queryRaw<MonitorSampleRow[]>(Prisma.sql`
+    WITH ${ctes}
+    SELECT
+      f.*,
+      COUNT(*) OVER()::int AS "totalCount"
+    FROM filtered f
+    ORDER BY ${sortExpression(sort.key)} ${direction} NULLS LAST,
+      f."startedTime" DESC,
+      f.sequence DESC,
+      f.id DESC
+    LIMIT ${options.paging.size}
+    OFFSET ${skip}
+  `)
+  if (rows.length > 0) {
+    return {
+      total: rows[0]?.totalCount ?? 0,
+      list: rows.map(sampleOf),
+    }
+  }
+  if (options.paging.index <= 1) return { total: 0, list: [] }
+  const [{ total }] = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+    WITH ${ctes}
+    SELECT COUNT(*)::int AS total
+    FROM filtered
+  `)
+  return { total: total ?? 0, list: [] }
+}

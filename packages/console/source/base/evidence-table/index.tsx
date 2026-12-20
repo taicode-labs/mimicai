@@ -1072,6 +1072,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
       key: 'result',
       header: translate("结果"),
       minWidth: 176,
+      sortKey: 'succeeded',
       sortValue: (row) => row.succeeded ? `1:${row.statusCode ?? ''}` : `0:${row.errorCode ?? ''}`,
       filterValue: (row) => [
         row.succeeded ? translate("成功") : translate("失败"),
