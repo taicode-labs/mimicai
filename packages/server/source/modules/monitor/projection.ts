@@ -1,20 +1,19 @@
 import {
   AttributionConclusionSchema,
-  type ObservationAnalysis,
 } from '@modules/measurement'
 import {
-  observationDetailsInclude,
-  refreshMonitorAnalysis,
+  reconcileMonitorSampleFacts,
 } from '@modules/observation'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
+import { aggregateMonitorWindow } from './aggregate'
 import type {
-  MetricRow,
   MonitorListRow,
   MonitorRow,
 } from './model'
 import {
+  type MonitorBucket,
   type MonitorCoverage,
   MonitorCoverageSchema,
   type MonitorListItem,
@@ -23,11 +22,9 @@ import {
   MonitorWindowSummarySchema,
 } from './schema'
 import {
-  buildMonitorBuckets,
-  summarizeMonitorSamples,
+  type MonitorSummaryMetrics,
 } from './stats'
 import { expectedScheduledSlots } from './time'
-import { metricRowOf } from './view'
 
 export const MONITOR_RETENTION_DAYS = 90
 
@@ -36,9 +33,9 @@ const DAY_MILLISECONDS = 86_400_000
 export interface MonitorWindowData {
   readonly start: Date
   readonly end: Date
-  readonly rows: MetricRow[]
-  readonly analysis: ObservationAnalysis
-  readonly summary: ReturnType<typeof summarizeMonitorSamples>
+  readonly summary: MonitorSummaryMetrics
+  readonly buckets: readonly MonitorBucket[]
+  readonly errors: readonly { readonly code: string; readonly count: number }[]
 }
 
 export interface MonitorListProjectionData {
@@ -51,24 +48,36 @@ export interface MonitorListProjectionData {
 export async function loadMonitorWindow(db: Database, monitorId: string, windowDays: number, now = new Date()): Promise<MonitorWindowData> {
   const end = now
   const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
-  const [observations, analysis] = await Promise.all([
-    db.observation.findMany({
+  const [formalCount, factCount] = await Promise.all([
+    db.observation.count({
       where: {
         monitorId,
-        phase: { in: ['Probe', 'Monitor'] },
+        phase: 'Monitor',
         startedTime: { gte: start, lte: end },
       },
-      include: observationDetailsInclude,
     }),
-    refreshMonitorAnalysis(db, monitorId, windowDays, start, end),
+    db.monitorSampleFact.count({
+      where: {
+        monitorId,
+        startedTime: { gte: start, lte: end },
+      },
+    }),
   ])
-  const rows = observations.map(metricRowOf)
+  if (formalCount !== factCount) {
+    await reconcileMonitorSampleFacts(db, monitorId)
+  }
+  const { summary, buckets, errors } = await aggregateMonitorWindow(
+    db,
+    monitorId,
+    windowDays,
+    now,
+  )
   return {
     start,
     end,
-    rows,
-    analysis,
-    summary: summarizeMonitorSamples(rows, analysis),
+    summary,
+    buckets,
+    errors,
   }
 }
 
@@ -133,8 +142,8 @@ async function loadMonitorCoverage(db: Database, monitorId: string, windowStart:
   }
 }
 
-function monitorTrendOf(rows: readonly MetricRow[], windowStart: Date, windowEnd: Date): MonitorTrendBucket[] {
-  return buildMonitorBuckets(rows, windowStart, windowEnd).map((bucket) => {
+function monitorTrendOf(buckets: readonly MonitorBucket[]): MonitorTrendBucket[] {
+  return buckets.map((bucket) => {
     const conclusion = bucket.attribution.conclusion
     const primary = conclusion.primaryUnit
     const trusted = conclusion.validity !== 'invalid'
@@ -167,7 +176,7 @@ function monitorTrendOf(rows: readonly MetricRow[], windowStart: Date, windowEnd
 
 export async function refreshMonitorListProjection(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays'>, now = new Date()): Promise<MonitorListProjectionData> {
   const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
-  const { start, end, rows, summary } = await loadMonitorWindow(
+  const { start, end, summary, buckets } = await loadMonitorWindow(
     db,
     monitor.id,
     windowDays,
@@ -175,7 +184,7 @@ export async function refreshMonitorListProjection(db: Database, monitor: Pick<M
   )
   const [coverage, trend] = await Promise.all([
     loadMonitorCoverage(db, monitor.id, start, end),
-    Promise.resolve(monitorTrendOf(rows, start, end)),
+    Promise.resolve(monitorTrendOf(buckets)),
   ])
   const conclusion = summary.attribution.conclusion
   const computedTime = new Date()

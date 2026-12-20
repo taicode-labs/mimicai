@@ -16,6 +16,7 @@ import {
   elapsedMonotonic,
   experimentUnitKey,
   meanConfidenceInterval,
+  projectComparisonGroup,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 import { describe, expect, it } from 'vitest'
@@ -499,6 +500,33 @@ function signedObservationRows(): ObservationAnalysisRow[] {
     }),
   ]
 }
+
+describe('projected comparison group facts', () => {
+  it('projects the same paired attribution values persisted by monitor samples', () => {
+    const [formal, gateway, mimicai] = pairedRows({
+      index: 1,
+      formalLatency: 120,
+      gatewayProbe: 15,
+      mimicaiProbe: 10,
+      generationSpeed: 90,
+      throughputSpeed: 120,
+    })
+    const projected = projectComparisonGroup(formal!, gateway, mimicai)
+
+    expect(projected.formalUsable).toBe(true)
+    expect(projected.comparisonComplete).toBe(true)
+    expect(projected.planAssociationValid).toBe(true)
+    expect(projected.plannedLatencyMilliseconds).toBe(100)
+    expect(projected.attribution).toMatchObject({
+      mimicaiServiceLatencyMilliseconds: 10,
+      gatewayEmptyLatencyMilliseconds: 5,
+      gatewayPayloadLatencyMilliseconds: 5,
+      gatewayLatencyMilliseconds: 10,
+      validity: 'valid',
+    })
+    expect(projected.unitReasons).toEqual([])
+  })
+})
 
 describe('observation attribution analysis', () => {
   it('builds stable unit keys from batch-independent semantic request digests', () => {

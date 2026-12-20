@@ -24,9 +24,11 @@ import type { Database } from '@root/stores/database'
 import { digestJson as digestOf } from '@shared/canonical-json'
 
 import { issuesOf } from './facts'
-import { observationDetailsInclude } from './view'
+import { loadObservationDetails } from './query'
+import type { ObservationDetailsRow } from './view'
 
 const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v3'
+const ANALYSIS_WRITE_CHUNK_SIZE = 100
 
 interface RunAnalysisSnapshot {
   readonly facts: readonly ObservationFactRow[]
@@ -44,11 +46,7 @@ interface RunAnalysisFlight {
 
 const runAnalysisInFlight = new WeakMap<Database, Map<string, RunAnalysisFlight>>()
 
-const observationFactInclude = observationDetailsInclude
-
-export type ObservationFactRow = Prisma.ObservationGetPayload<{
-  include: typeof observationFactInclude
-}>
+export type ObservationFactRow = ObservationDetailsRow
 
 interface InstrumentSampleRow {
   readonly role: string
@@ -314,7 +312,7 @@ function issueSeverityOf(severity: 'warning' | 'error'): IssueSeverity {
   return severity === 'error' ? 'Error' : 'Warning'
 }
 
-async function persistAnalysisResults(db: Database, stored: readonly StoredAnalysisInput[]): Promise<void> {
+async function persistAnalysisResultChunk(db: Database, stored: readonly StoredAnalysisInput[]): Promise<void> {
   if (stored.length === 0) return
   await db.$transaction(async (tx) => {
     await tx.analysisResult.createMany({
@@ -502,6 +500,15 @@ async function persistAnalysisResults(db: Database, stored: readonly StoredAnaly
   })
 }
 
+async function persistAnalysisResults(db: Database, stored: readonly StoredAnalysisInput[]): Promise<void> {
+  for (let offset = 0; offset < stored.length; offset += ANALYSIS_WRITE_CHUNK_SIZE) {
+    await persistAnalysisResultChunk(
+      db,
+      stored.slice(offset, offset + ANALYSIS_WRITE_CHUNK_SIZE),
+    )
+  }
+}
+
 function runAnalysisSnapshotDigest(snapshot: RunAnalysisSnapshot): string {
   return digestOf({
     units: [...snapshot.units]
@@ -587,12 +594,9 @@ async function computeAndPersistRunAnalysis(db: Database, runId: string, snapsho
 }
 
 export async function loadRunObservationFacts(db: Database, runId: string): Promise<ObservationFactRow[]> {
-  return db.observation.findMany({
-    where: {
-      runId,
-      phase: { in: ['Probe', 'Formal'] },
-    },
-    include: observationFactInclude,
+  return loadObservationDetails(db, {
+    runId,
+    phase: { in: ['Probe', 'Formal'] },
   })
 }
 
@@ -626,49 +630,4 @@ export async function refreshRunAnalysisFromFacts(db: Database, runId: string, f
 export async function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
   const facts = await loadRunObservationFacts(db, runId)
   return refreshRunAnalysisFromFacts(db, runId, facts)
-}
-
-export async function refreshMonitorAnalysis(db: Database, monitorId: string, windowDays: number, windowStart: Date, windowEnd: Date): Promise<ObservationAnalysis> {
-  const [facts, instrumentRows] = await Promise.all([
-    db.observation.findMany({
-      where: {
-        monitorId,
-        phase: { in: ['Probe', 'Monitor'] },
-        startedTime: { gte: windowStart, lte: windowEnd },
-      },
-      include: observationFactInclude,
-    }),
-    db.instrumentSample.findMany({
-      where: {
-        monitorId,
-        recordedTime: { gte: windowStart, lte: windowEnd },
-      },
-    }),
-  ])
-  const rows = analysisRowsOf(facts)
-  const instrumentSamples = instrumentRows.map(instrumentFactsOf)
-  const analysis = analyzeObservations(rows, { instrumentSamples })
-  const methodologyVersion = analysis.units[0]?.result.methodologyVersion
-    ?? DEFAULT_METHODOLOGY_VERSION
-  const subject = {
-    subjectKind: 'MonitorWindow' as const,
-    subjectId: monitorId,
-    runId: null,
-    unitId: null,
-    monitorId,
-    windowDays,
-    windowStart,
-    windowEnd,
-    inputDigest: inputDigestOf(
-      'MonitorWindow',
-      monitorId,
-      methodologyVersion,
-      rows,
-      instrumentSamples,
-    ),
-  }
-  const stored = aggregateInput(subject, analysis)
-
-  await persistAnalysisResults(db, [stored])
-  return analysis
 }

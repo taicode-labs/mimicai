@@ -820,53 +820,50 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(0.4, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(0.4, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(0.4, 10)
-    const storedWindow = await testApp.stores.database.analysisResult.findFirstOrThrow({
+    expect(await testApp.stores.database.analysisResult.count({
       where: { monitorId, subjectKind: 'MonitorWindow' },
-      include: {
-        mimicaiServiceLatency: true,
-        gatewayEmptyLatency: true,
-        gatewayPayloadLatency: true,
-        gatewayLatency: true,
-        generationSpeedLoss: true,
-        throughputSpeedLoss: true,
-        validityReasons: true,
+    })).toBe(0)
+    const storedFacts = await testApp.stores.database.monitorSampleFact.findMany({
+      where: { monitorId },
+    })
+    expect(storedFacts).toHaveLength(4)
+    const completeFacts = storedFacts
+      .filter((fact) => fact.comparisonComplete)
+      .sort((left, right) => left.startedTime.getTime() - right.startedTime.getTime())
+    expect(completeFacts).toHaveLength(3)
+    expect(completeFacts.map((fact) => ({
+      methodologyVersion: fact.methodologyVersion,
+      mimicaiServiceLatencyMilliseconds: fact.mimicaiServiceLatencyMilliseconds,
+      gatewayEmptyLatencyMilliseconds: fact.gatewayEmptyLatencyMilliseconds,
+      gatewayPayloadLatencyMilliseconds: fact.gatewayPayloadLatencyMilliseconds,
+      gatewayLatencyMilliseconds: fact.gatewayLatencyMilliseconds,
+    }))).toEqual([
+      {
+        methodologyVersion: 'mimicai-attribution-v3',
+        mimicaiServiceLatencyMilliseconds: 10,
+        gatewayEmptyLatencyMilliseconds: 5,
+        gatewayPayloadLatencyMilliseconds: 20,
+        gatewayLatencyMilliseconds: 25,
       },
-    })
-    expect(storedWindow).toMatchObject({
-      validity: 'Valid',
-      methodologyVersion: 'mimicai-attribution-v3',
-      result: {
-        validity: 'valid',
-        gatewayLatency: {
-          sampleSize: 3,
-          averageMilliseconds: 25,
-        },
-        plan: {
-          sampleSize: 3,
-          latencyAverageMilliseconds: 25,
-          generationSpeedAverage: 20,
-          throughputSpeedAverage: 20,
-        },
+      {
+        methodologyVersion: 'mimicai-attribution-v3',
+        mimicaiServiceLatencyMilliseconds: 11,
+        gatewayEmptyLatencyMilliseconds: 5,
+        gatewayPayloadLatencyMilliseconds: 20,
+        gatewayLatencyMilliseconds: 25,
       },
-    })
-    expect(storedWindow.mimicaiServiceLatency).toMatchObject({
-      estimateMilliseconds: 11,
-      sampleSize: 3,
-    })
-    expect(storedWindow.gatewayEmptyLatency).toMatchObject({
-      estimateMilliseconds: 5,
-      sampleSize: 3,
-    })
-    expect(storedWindow.gatewayPayloadLatency).toMatchObject({
-      estimateMilliseconds: 20,
-      sampleSize: 3,
-    })
-    expect(storedWindow.gatewayLatency).toMatchObject({
-      estimateMilliseconds: 25,
-      sampleSize: 3,
-    })
-    expect(storedWindow.generationSpeedLoss?.estimateRatio).toBeCloseTo(0.25, 10)
-    expect(storedWindow.throughputSpeedLoss?.estimateRatio).toBeCloseTo(0.4, 10)
+      {
+        methodologyVersion: 'mimicai-attribution-v3',
+        mimicaiServiceLatencyMilliseconds: 12,
+        gatewayEmptyLatencyMilliseconds: 5,
+        gatewayPayloadLatencyMilliseconds: 20,
+        gatewayLatencyMilliseconds: 25,
+      },
+    ])
+    expect(completeFacts.every((fact) => (
+      Math.abs((fact.generationSpeedLoss ?? 0) - 0.25) < 1e-10
+      && Math.abs((fact.throughputSpeedLoss ?? 0) - 0.4) < 1e-10
+    ))).toBe(true)
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([
       null,

@@ -8,18 +8,21 @@ export type {
   ObservationContextFact,
   ObservationPlanFact,
   ObservationPlanTiming,
+  ProjectedComparisonGroup,
 } from './analysis'
 export {
   analysisValidityOf,
   analyzeObservations,
   experimentUnitDigest,
   experimentUnitKey,
+  projectComparisonGroup,
   projectObservationAttribution,
   selectAttributionUnit,
   summarizeObservationAnalysis,
 } from './analysis'
 export {
   attributeMeasurement,
+  comparisonGroupLocalReasons,
   DEFAULT_ATTRIBUTION_POLICY,
 } from './attribution'
 export {

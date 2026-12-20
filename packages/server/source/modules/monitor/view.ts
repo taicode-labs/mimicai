@@ -4,13 +4,12 @@ import {
   storedGatewayAvailabilityOf,
 } from '@modules/measurement'
 import {
-  observationAnalysisRow,
   observationApiDetails,
   type ObservationDetailsRow,
   probePurposeOf,
 } from '@modules/observation'
 
-import type { MetricRow, MonitorRow } from './model'
+import type { MonitorRow } from './model'
 import type { MonitorSampleView, MonitorView } from './schema'
 import type { MonitorSamplePhase } from './stats'
 
@@ -79,41 +78,5 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     errorCode: row.errorCode,
     attribution: row.phase === 'Probe' ? null : attribution,
     details: observationApiDetails(row),
-  }
-}
-
-export function metricRowOf(row: ObservationDetailsRow): MetricRow {
-  const analysis = observationAnalysisRow(row)
-  return {
-    id: row.id,
-    phase: monitorSamplePhaseOf(row.phase),
-    comparisonGroupId: analysis?.comparisonGroupId ?? row.comparisonGroupId,
-    probeEndpoint: analysis?.probeEndpoint ?? (
-      row.probeEndpoint === 'TargetGateway'
-        ? 'gateway'
-        : row.probeEndpoint === 'MimicaiService'
-          ? 'mimicai'
-          : null
-    ),
-    protocol: row.protocol,
-    model: row.model,
-    streaming: row.streaming,
-    succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
-    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
-    inputUnits: row.usage?.inputUnits ?? null,
-    outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
-    requestBytes: row.requestBytes,
-    responseBytes: row.responseBytes,
-    errorCode: row.errorCode,
-    startedTime: row.startedTime,
-    finishedTime: row.finishedTime,
-    context: analysis?.context ?? null,
-    plan: analysis?.plan ?? null,
-    issues: analysis?.issues ?? [],
-    observation: row,
   }
 }

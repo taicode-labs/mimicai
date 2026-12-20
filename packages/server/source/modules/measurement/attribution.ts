@@ -227,6 +227,16 @@ function completeComparisonGroup(group: ComparisonGroupObservation, reasons: Rea
 }
 
 /**
+ * 收集单个正式样本在单元分析中会贡献的局部原因，不附加样本数量门槛等汇总原因。
+ * 写入监控读模型时用它保留与整窗归因一致的口径，而不必在查询时回扫原始关系。
+ */
+export function comparisonGroupLocalReasons(group: ComparisonGroupObservation): ValidityReason[] {
+  const reasons = createReasonCollector()
+  completeComparisonGroup(group, reasons)
+  return reasons.values()
+}
+
+/**
  * 只使用同一批对照的正式请求、经目标网关空任务探测和 MimicAI 自测探测。
  *
  * 每批正式请求发送前先并发完成两条探测，并共享这组当下基线：

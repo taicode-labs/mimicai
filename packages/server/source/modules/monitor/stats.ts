@@ -74,6 +74,19 @@ export interface MonitorSummaryMetrics {
 
 export type MonitorAvailabilityMetrics = GatewayAvailabilityCounts
 
+export interface MonitorProbeMetrics {
+  readonly gatewayProbeCount: number
+  readonly gatewayProbeSuccess: number
+  readonly mimicaiProbeCount: number
+  readonly mimicaiProbeSuccess: number
+  readonly availability?: GatewayAvailabilityCounts
+}
+
+export interface MonitorBucketWindow {
+  readonly startTime: Date
+  readonly endTime: Date
+}
+
 export interface MonitorBucketMetrics {
   startTime: string
   endTime: string
@@ -138,7 +151,37 @@ function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
   return analyzeObservations(observations)
 }
 
-export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[], analysis?: ObservationAnalysis): MonitorSummaryMetrics {
+export function mergeAvailabilityCounts(left: GatewayAvailabilityCounts, right: GatewayAvailabilityCounts): GatewayAvailabilityCounts {
+  const evaluated = left.evaluated + right.evaluated
+  const success = left.success + right.success
+  const failed = left.failed + right.failed
+  const simulatorUnavailable = left.excludedByOutcome.simulatorUnavailable
+    + right.excludedByOutcome.simulatorUnavailable
+  const measurementInvalid = left.excludedByOutcome.measurementInvalid
+    + right.excludedByOutcome.measurementInvalid
+  const notSent = left.excludedByOutcome.notSent + right.excludedByOutcome.notSent
+  const interrupted = left.excludedByOutcome.interrupted
+    + right.excludedByOutcome.interrupted
+  const inconclusive = left.excludedByOutcome.inconclusive
+    + right.excludedByOutcome.inconclusive
+  return {
+    total: left.total + right.total,
+    evaluated,
+    success,
+    failed,
+    excluded: left.excluded + right.excluded,
+    successRate: evaluated === 0 ? null : success / evaluated,
+    excludedByOutcome: {
+      simulatorUnavailable,
+      measurementInvalid,
+      notSent,
+      interrupted,
+      inconclusive,
+    },
+  }
+}
+
+export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[], analysis?: ObservationAnalysis, probeMetrics?: MonitorProbeMetrics): MonitorSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'monitor')
   const gatewayProbes = rows.filter((row) => (
     row.phase === 'probe' && row.probeEndpoint === 'gateway'
@@ -158,6 +201,9 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     row.phase === 'monitor'
     || (row.phase === 'probe' && row.probeEndpoint === 'gateway')
   ))
+  const formalAvailability = summarizeGatewayAvailability(
+    formal.map((row) => row.gatewayAvailability),
+  )
   const inputUnits = successful.reduce((sum, row) => sum + (row.inputUnits ?? 0), 0)
   const outputUnits = successful.reduce((sum, row) => sum + (row.outputUnits ?? 0), 0)
   const resolvedAnalysis = analysis ?? analysisOf(rows)
@@ -167,13 +213,15 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     success: successful.length,
     failed,
     successRate: formal.length === 0 ? 0 : successful.length / formal.length,
-    availability: summarizeGatewayAvailability(
-      gatewayRequests.map((row) => row.gatewayAvailability),
-    ),
-    gatewayProbeCount: gatewayProbes.length,
-    gatewayProbeSuccess: successfulGatewayProbes.length,
-    mimicaiProbeCount: mimicaiProbes.length,
-    mimicaiProbeSuccess: successfulMimicaiProbes.length,
+    availability: probeMetrics?.availability === undefined
+      ? summarizeGatewayAvailability(
+          gatewayRequests.map((row) => row.gatewayAvailability),
+        )
+      : mergeAvailabilityCounts(formalAvailability, probeMetrics.availability),
+    gatewayProbeCount: probeMetrics?.gatewayProbeCount ?? gatewayProbes.length,
+    gatewayProbeSuccess: probeMetrics?.gatewayProbeSuccess ?? successfulGatewayProbes.length,
+    mimicaiProbeCount: probeMetrics?.mimicaiProbeCount ?? mimicaiProbes.length,
+    mimicaiProbeSuccess: probeMetrics?.mimicaiProbeSuccess ?? successfulMimicaiProbes.length,
     latencyAverageMilliseconds: average(latencies),
     latencyP50Milliseconds: percentile(latencies, 0.5),
     latencyP95Milliseconds: percentile(latencies, 0.95),
@@ -201,7 +249,7 @@ export function monitorBucketSizeMilliseconds(windowMilliseconds: number): numbe
   return BUCKET_SIZES.find((size) => size >= targetSize) ?? BUCKET_SIZES[BUCKET_SIZES.length - 1]
 }
 
-export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], windowStart: Date, windowEnd: Date): MonitorBucketMetrics[] {
+export function monitorBucketWindows(windowStart: Date, windowEnd: Date): MonitorBucketWindow[] {
   const windowMilliseconds = Math.max(1, windowEnd.getTime() - windowStart.getTime())
   const bucketMilliseconds = monitorBucketSizeMilliseconds(windowMilliseconds)
   let cursor = Math.floor(windowStart.getTime() / bucketMilliseconds) * bucketMilliseconds
@@ -209,27 +257,40 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
     MAX_BUCKET_COUNT,
     Math.ceil((windowEnd.getTime() - cursor) / bucketMilliseconds),
   )
+  return Array.from({ length: bucketCount }, () => {
+    const startTime = new Date(cursor)
+    const endTime = new Date(Math.min(cursor + bucketMilliseconds, windowEnd.getTime()))
+    cursor += bucketMilliseconds
+    return { startTime, endTime }
+  })
+}
+
+export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], windowStart: Date, windowEnd: Date): MonitorBucketMetrics[] {
+  const windowMilliseconds = Math.max(1, windowEnd.getTime() - windowStart.getTime())
+  const bucketMilliseconds = monitorBucketSizeMilliseconds(windowMilliseconds)
+  const windows = monitorBucketWindows(windowStart, windowEnd)
+  const cursor = windows[0]?.startTime.getTime()
+    ?? windowStart.getTime()
   const rowsByBucket: MonitorSampleMetricRow[][] = Array.from(
-    { length: bucketCount },
+    { length: windows.length },
     () => [],
   )
 
   for (const row of rows) {
     const time = row.startedTime.getTime()
     const index = Math.floor((time - cursor) / bucketMilliseconds)
-    if (index < 0 || index >= bucketCount || time >= windowEnd.getTime()) continue
+    if (index < 0 || index >= windows.length || time >= windowEnd.getTime()) continue
     rowsByBucket[index]?.push(row)
   }
 
   const buckets: MonitorBucketMetrics[] = []
-  for (let index = 0; index < bucketCount; index += 1) {
-    const bucketStart = cursor
-    const bucketEnd = Math.min(cursor + bucketMilliseconds, windowEnd.getTime())
+  for (let index = 0; index < windows.length; index += 1) {
+    const window = windows[index]!
     const bucketRows = rowsByBucket[index] ?? []
     const summary = summarizeMonitorSamples(bucketRows)
     buckets.push({
-      startTime: new Date(bucketStart).toISOString(),
-      endTime: new Date(bucketEnd).toISOString(),
+      startTime: window.startTime.toISOString(),
+      endTime: window.endTime.toISOString(),
       total: summary.total,
       success: summary.success,
       failed: summary.failed,
@@ -244,7 +305,6 @@ export function buildMonitorBuckets(rows: readonly MonitorSampleMetricRow[], win
       throughputSpeedAverage: summary.throughputSpeedAverage,
       attribution: summary.attribution,
     })
-    cursor += bucketMilliseconds
   }
 
   return buckets

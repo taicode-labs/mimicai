@@ -8,10 +8,10 @@ import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
-import { buildMonitorBuckets } from '@modules/monitor/stats'
 import type { ObservationPipeline } from '@modules/observation'
 import {
   observationDetailsInclude,
+  reconcileMonitorSampleFacts,
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
@@ -19,6 +19,7 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
+import { attributedObservationOfFact } from './aggregate'
 import {
   monitorInclude,
   monitorListInclude,
@@ -129,18 +130,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
-    const { start, end, rows, analysis, summary } = await loadMonitorWindow(
+    const { start, end, summary, buckets, errors } = await loadMonitorWindow(
       db,
       monitorId,
       analysisWindowDays,
       now,
     )
-    const errorCounts = new Map<string, number>()
-    for (const row of rows) {
-      if (row.phase !== 'monitor' || row.succeeded) continue
-      const code = row.errorCode ?? 'UNKNOWN'
-      errorCounts.set(code, (errorCounts.get(code) ?? 0) + 1)
-    }
     const [monitorRows, probeRows] = await Promise.all([
       db.observation.findMany({
         where: {
@@ -163,9 +158,20 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         take: SAMPLE_PREVIEW_LIMIT,
       }),
     ])
+    const monitorFacts = monitorRows.length === 0
+      ? []
+      : await db.monitorSampleFact.findMany({
+          where: {
+            monitorId,
+            id: { in: monitorRows.map((row) => row.id) },
+          },
+        })
+    const factsById = new Map(monitorFacts.map((fact) => [fact.id, fact]))
     const monitorSamples = monitorRows.map((row) => toSampleView(
       row,
-      analysis.observations.get(row.id) ?? null,
+      factsById.has(row.id)
+        ? attributedObservationOfFact(factsById.get(row.id)!)
+        : null,
     ))
     const probeSamples = [...probeRows]
       .reverse()
@@ -175,10 +181,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       analysisWindowDays,
       retentionDays: MONITOR_RETENTION_DAYS,
       summary,
-      buckets: buildMonitorBuckets(rows, start, end),
-      errors: [...errorCounts.entries()]
-        .map(([code, count]) => ({ code, count }))
-        .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code)),
+      buckets: [...buckets],
+      errors: [...errors],
       monitorSamples,
       probeSamples,
     }
@@ -571,6 +575,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     reconcileSchedules,
     cleanupExpired,
     flush,
+    reconcileFacts: () => reconcileMonitorSampleFacts(db),
     async dispose() {
       for (const controller of controllers.values()) controller.abort()
       await flush()
@@ -603,6 +608,7 @@ export const monitorService = defineService({
     },
   ),
   async init(service) {
+    await service.reconcileFacts()
     await service.scheduleEnabledMonitors()
     await service.reconcileSchedules()
     await service.cleanupExpired()

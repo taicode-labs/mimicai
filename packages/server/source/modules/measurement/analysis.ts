@@ -1,6 +1,9 @@
 import { digestJson } from '@shared/canonical-json'
 
-import { attributeMeasurement } from './attribution'
+import {
+  attributeMeasurement,
+  comparisonGroupLocalReasons,
+} from './attribution'
 import {
   DEFAULT_INSTRUMENT_HEALTH_POLICY,
   evaluateInstrumentHealth,
@@ -129,6 +132,19 @@ export interface ObservationAnalysis {
   readonly units: readonly ObservationAttributionUnit[]
   readonly observations: ReadonlyMap<string, AttributedObservation>
   readonly probes: AttributionProbeCounts
+}
+
+export interface ProjectedComparisonGroup {
+  readonly attribution: AttributedObservation
+  readonly formalUsable: boolean
+  readonly comparisonComplete: boolean
+  readonly planAssociationValid: boolean
+  readonly requiresGenerationSpeed: boolean
+  readonly requiresThroughputSpeed: boolean
+  readonly plannedLatencyMilliseconds: number | null
+  readonly plannedGenerationSpeed: number | null
+  readonly plannedThroughputSpeed: number | null
+  readonly unitReasons: readonly ValidityReason[]
 }
 
 interface PreparedFormalObservation {
@@ -509,6 +525,67 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
       : 'invalid',
     validityReasons: localReasons,
     methodologyVersion: result.methodologyVersion,
+  }
+}
+
+/**
+ * 将一个正式监控样本收紧为可持久化测量事实。
+ *
+ * 数值口径直接复用归因实现，避免写入端与查询端各自复制公式。
+ */
+export function projectComparisonGroup(formal: ObservationAnalysisRow, gatewayProbe: ObservationAnalysisRow | undefined, mimicaiProbe: ObservationAnalysisRow | undefined): ProjectedComparisonGroup {
+  if (formal.kind !== 'formal') {
+    throw new Error('Monitor sample fact requires a formal observation')
+  }
+  const prepared = prepareFormalObservation(formal)
+  const group: ComparisonGroupObservation = {
+    id: formal.comparisonGroupId ?? `ungrouped:${formal.id}`,
+    formal: prepared.input,
+    gatewayProbe: probeOf(gatewayProbe, formal),
+    mimicaiProbe: probeOf(mimicaiProbe, formal),
+  }
+  const unitKey = formal.context === null
+    ? `unscoped:formal:${formal.id}`
+    : experimentUnitKey(contextOf(formal.context))
+  const result = attributeMeasurement({ groups: [group] })
+  const attribution = projectObservationAttribution(
+    formal,
+    unitKey,
+    result,
+    gatewayProbe,
+    mimicaiProbe,
+  )
+  if (attribution === null) {
+    throw new Error(`Formal observation ${formal.id} could not be attributed`)
+  }
+
+  const gatewayProbeMilliseconds = usableProbeDuration(gatewayProbe, formal)
+  const mimicaiProbeMilliseconds = usableProbeDuration(mimicaiProbe, formal)
+  const observedLatencyMilliseconds = formal.succeeded
+    ? formal.latencyMilliseconds
+    : null
+  const formalUsable = prepared.input.validPlan
+    && formal.succeeded
+    && !(prepared.input.issues ?? []).some((item) => item.severity === 'error')
+    && observedLatencyMilliseconds !== null
+    && prepared.plannedLatencyMilliseconds !== null
+  const comparisonComplete = formalUsable
+    && gatewayProbeMilliseconds !== null
+    && mimicaiProbeMilliseconds !== null
+
+  return {
+    attribution,
+    formalUsable,
+    comparisonComplete,
+    planAssociationValid: attribution.planAssociationValid,
+    requiresGenerationSpeed: prepared.input.validPlan
+      && prepared.plannedGenerationSpeed !== null,
+    requiresThroughputSpeed: prepared.input.validPlan
+      && prepared.plannedThroughputSpeed !== null,
+    plannedLatencyMilliseconds: prepared.plannedLatencyMilliseconds,
+    plannedGenerationSpeed: prepared.plannedGenerationSpeed,
+    plannedThroughputSpeed: prepared.plannedThroughputSpeed,
+    unitReasons: comparisonGroupLocalReasons(group),
   }
 }
 

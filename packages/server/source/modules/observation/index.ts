@@ -2,7 +2,6 @@ export type { ObservationFactRow } from './analysis'
 export {
   loadRunObservationFacts,
   observationAnalysisRow,
-  refreshMonitorAnalysis,
   refreshRunAnalysis,
   refreshRunAnalysisFromFacts,
 } from './analysis'
@@ -19,6 +18,10 @@ export {
   observationPlanFacts,
   observationResponseHeadersMilliseconds,
 } from './facts'
+export {
+  reconcileMonitorSampleFacts,
+  syncMonitorSampleFacts,
+} from './monitor-facts'
 export type {
   ObservationWriteRecord,
   PersistComparisonGroupInput,
@@ -48,6 +51,7 @@ export {
   probePurposeOf,
   ProbePurposeSchema,
 } from './probe-purpose'
+export { loadObservationDetails } from './query'
 export type { ObservationDetailsRow } from './view'
 export {
   observationApiDetails,

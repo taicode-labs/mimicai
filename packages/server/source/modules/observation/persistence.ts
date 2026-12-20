@@ -20,6 +20,9 @@ import {
   observationPlanFacts,
   observationResponseHeadersMilliseconds,
 } from './facts'
+import { syncMonitorSampleFacts } from './monitor-facts'
+
+const MAX_OBSERVATION_BATCH_SIZE = 1_000
 
 export interface PersistObservationInput {
   readonly source: PrismaObservationSource
@@ -153,10 +156,13 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
   if (records.length === 0) {
     return { observations: [], eventCount: 0, unitCount: 0 }
   }
+  if (records.length > MAX_OBSERVATION_BATCH_SIZE) {
+    throw new RangeError(`观测批量写入不能超过 ${MAX_OBSERVATION_BATCH_SIZE} 条`)
+  }
 
   for (const record of records) ownerIdOf(record.input)
 
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const comparisonGroups = new Map<string, PrismaTypes.ComparisonGroupCreateManyInput>()
     for (const record of records) {
       const input = record.input
@@ -366,6 +372,24 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
       unitCount: unitIds.size,
     }
   })
+
+  const monitorRecords = records.filter((record) => record.input.source === 'Monitor')
+  if (monitorRecords.length > 0) {
+    await syncMonitorSampleFacts(db, {
+      comparisonGroupIds: monitorRecords.flatMap((record) => (
+        record.input.comparisonGroup === undefined
+          ? []
+          : [record.input.comparisonGroup.id]
+      )),
+      ungroupedFormalObservationIds: monitorRecords.flatMap((record) => (
+        record.input.phase === 'Monitor'
+        && record.input.comparisonGroup === undefined
+          ? [record.id]
+          : []
+      )),
+    })
+  }
+  return result
 }
 
 export async function persistObservation(db: Database, input: PersistObservationInput): Promise<PersistedObservation> {

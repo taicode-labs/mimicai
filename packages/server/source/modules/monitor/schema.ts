@@ -146,11 +146,13 @@ export const MonitorBucketSchema = z.object({
   throughputSpeedAverage: z.number().nullable(),
   attribution: AttributionSummarySchema,
 })
+export type MonitorBucket = z.infer<typeof MonitorBucketSchema>
 
 export const MonitorErrorCountSchema = z.object({
   code: z.string(),
   count: z.number().int(),
 })
+export type MonitorErrorCount = z.infer<typeof MonitorErrorCountSchema>
 
 export const MonitorSampleViewSchema = z.object({
   id: z.string(),
