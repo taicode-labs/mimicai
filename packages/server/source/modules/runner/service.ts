@@ -550,7 +550,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     const environment = snapshot.environment
     const run = await db.$transaction(async (tx) => {
       // 同一任务的 busy 检查与创建必须原子完成，否则手动触发和调度可能同时创建运行。
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-run:${task.id}`}))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-run:${task.id}`}))::text`
       const running = await tx.experimentRun.findFirst({
         where: { taskId: task.id, status: { in: ['Pending', 'Running'] } },
         select: { id: true },
