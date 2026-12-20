@@ -318,7 +318,6 @@ model Monitor {
   listProjection    MonitorListProjection?
   comparisonGroups  ComparisonGroup[]
   scheduleIntervals MonitorScheduleInterval[]
-  sampleMeasurements MonitorSampleMeasurement[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([experimentSpecificationId], name: "monitorExperimentSpecificationIndex")
@@ -524,88 +523,19 @@ model Observation {
   events ObservationEvent[]
   issues ObservationIssue[]
   timing ObservationTiming?
-  sampleMeasurement MonitorSampleMeasurement?
 
   @@unique([comparisonGroupId, probeEndpoint], name: "observationComparisonGroupProbeEndpointKey")
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
   @@unique([runId, phase, sequence], name: "observationRunPhaseSequenceKey")
   @@index([comparisonGroupId], name: "observationComparisonGroupIndex")
   @@index([monitorId, phase, contextDigest, startedTime], name: "observationMonitorContextIndex")
+  @@index([monitorId, phase, startedTime], name: "observationMonitorPhaseStartedIndex")
   @@index([monitorId, phase, trigger, startedTime], name: "observationMonitorPhaseTriggerIndex")
   @@index([monitorId, startedTime], name: "observationMonitorStartedIndex")
   @@index([runId, startedTime], name: "observationRunStartedIndex")
   @@index([source, phase], name: "observationSourcePhaseIndex")
   @@index([gatewayAvailability, startedTime], name: "observationGatewayAvailabilityStartedIndex")
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")
-}
-
-/// 监控正式样本的紧凑测量结果；窗口查询只读取本表，不再展开原始观测关系图
-model MonitorSampleMeasurement {
-  id                String  @id
-  trigger           ExecutionTrigger
-  unitKey           String
-  monitorId         String
-  comparisonGroupId String?
-
-  path              String
-  model             String
-  stage             String
-  method            String
-  protocol          String
-  streaming         Boolean
-  concurrency       Int?
-  requestDigest     String
-  connectionMode    String
-
-  errorCode             String?
-  succeeded             Boolean
-  inputUnits            Int?
-  outputUnits           Int?
-  requestBytes          Int
-  responseBytes         Int
-  generationSpeed       Float?
-  throughputSpeed       Float?
-  gatewayAvailability   GatewayAvailability
-  latencyMilliseconds   Float?
-  totalDurationMilliseconds Float
-
-  gatewayProbeId           String?
-  mimicaiProbeId           String?
-  gatewayProbeSucceeded    Boolean?
-  mimicaiProbeSucceeded    Boolean?
-
-  formalUsable              Boolean
-  comparisonComplete        Boolean
-  planAssociationValid      Boolean
-  requiresGenerationSpeed   Boolean
-  requiresThroughputSpeed   Boolean
-
-  sampleValidity AnalysisValidity
-  methodologyVersion String
-
-  generationSpeedLoss           Float?
-  throughputSpeedLoss           Float?
-  plannedGenerationSpeed        Float?
-  plannedThroughputSpeed        Float?
-  gatewayLatencyMilliseconds    Float?
-  plannedLatencyMilliseconds    Float?
-  gatewayEmptyLatencyMilliseconds Float?
-  gatewayPayloadLatencyMilliseconds Float?
-  mimicaiServiceLatencyMilliseconds Float?
-
-  unitReasons           Json
-  sampleValidityReasons Json
-
-  startedTime  DateTime @db.Timestamptz(3)
-  computedTime DateTime @db.Timestamptz(3)
-  finishedTime DateTime @db.Timestamptz(3)
-
-  monitor     Monitor     @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  observation Observation @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: Cascade)
-
-  @@unique([monitorId, comparisonGroupId], name: "monitorSampleMeasurementGroupKey")
-  @@index([monitorId, startedTime], name: "monitorSampleMeasurementMonitorStartedIndex")
-  @@index([monitorId, unitKey, startedTime], name: "monitorSampleMeasurementMonitorUnitStartedIndex")
 }
 
 /// 请求实际关联到的不可变模拟计划；正式请求、监控样本和空任务探测都会写入

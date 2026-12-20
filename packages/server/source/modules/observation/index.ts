@@ -18,10 +18,6 @@ export {
   observationPlanFacts,
   observationResponseHeadersMilliseconds,
 } from './facts'
-export {
-  reconcileMonitorSampleMeasurements,
-  syncMonitorSampleMeasurements,
-} from './monitor-measurements'
 export type {
   ObservationWriteRecord,
   PersistComparisonGroupInput,

@@ -1,5 +1,4 @@
 import {
-  type AttributedObservation,
   type AttributionComparisonCounts,
   type AttributionConclusion,
   type AttributionProbeCounts,
@@ -9,32 +8,27 @@ import {
   type DurationDistribution,
   type DurationEstimate,
   evaluateInstrumentHealth,
-  type ExperimentUnitContext,
   type GatewayAvailabilityCounts,
   type InstrumentHealthResult,
   type InstrumentSampleFacts,
-  instrumentSamplesForScope,
   meanConfidenceInterval,
   type MeasurementIssue,
   type MeasurementValidity,
-  type ObservationAnalysis,
   type ObservationAttributionUnit,
   type RatioDistribution,
   type RatioEstimate,
   selectAttributionUnit,
   storedGatewayAvailabilityOf,
   type StoredGatewayAvailabilityOutcome,
-  summarizeSamples,
   type ValidityReason,
-  ValidityReasonSchema,
 } from '@modules/measurement'
-import type {
-  AnalysisValidity,
-  GatewayAvailability as PrismaGatewayAvailability,
-  MonitorSampleMeasurement,
+import {
+  type GatewayAvailability as PrismaGatewayAvailability,
+  Prisma,
 } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
+import { monitorSampleCtes } from './sample-query'
 import type { MonitorErrorCount } from './schema'
 import {
   mergeAvailabilityCounts,
@@ -226,6 +220,17 @@ interface InstrumentAggregateRow {
   readonly cpuPercent: number | null
 }
 
+interface SampleAggregatePayloadRow {
+  readonly kind: 'metric' | 'unit' | 'reason'
+  readonly payload: unknown
+}
+
+interface SampleAggregates {
+  readonly metrics: MetricAggregateRow[]
+  readonly units: UnitAggregateRow[]
+  readonly reasons: ReasonAggregateRow[]
+}
+
 export interface MonitorWindowAggregate {
   readonly summary: MonitorSummaryMetrics
   readonly buckets: readonly MonitorBucketMetrics[]
@@ -339,56 +344,6 @@ function probeMetricsOf(rows: readonly ProbeMetricEntry[]): MonitorProbeMetrics 
   }
 }
 
-function numericValues(values: readonly (number | null)[]): number[] {
-  return values.filter((value): value is number => value !== null && Number.isFinite(value))
-}
-
-function durationEstimate(values: readonly (number | null)[]): DurationEstimate | null {
-  const samples = numericValues(values)
-  const summary = summarizeSamples(samples)
-  if (summary.mean === null) return null
-  const interval = meanConfidenceInterval(
-    summary.mean,
-    summary.sampleVariance === null
-      ? []
-      : [{ sampleSize: summary.count, sampleVariance: summary.sampleVariance }],
-  )
-  return {
-    estimateMilliseconds: summary.mean,
-    lowerMilliseconds: interval?.lower ?? null,
-    upperMilliseconds: interval?.upper ?? null,
-    standardErrorMilliseconds: interval?.standardError ?? null,
-    confidenceLevel: CONFIDENCE_LEVEL,
-    sampleSize: summary.count,
-    degreesOfFreedom: interval?.degreesOfFreedom ?? null,
-  }
-}
-
-function ratioEstimate(values: readonly (number | null)[]): RatioEstimate | null {
-  const samples = numericValues(values)
-  const summary = summarizeSamples(samples)
-  if (summary.mean === null) return null
-  const interval = meanConfidenceInterval(
-    summary.mean,
-    summary.sampleVariance === null
-      ? []
-      : [{ sampleSize: summary.count, sampleVariance: summary.sampleVariance }],
-  )
-  return {
-    estimate: summary.mean,
-    lower: interval?.lower ?? null,
-    upper: interval?.upper ?? null,
-    standardError: interval?.standardError ?? null,
-    confidenceLevel: CONFIDENCE_LEVEL,
-    sampleSize: summary.count,
-    degreesOfFreedom: interval?.degreesOfFreedom ?? null,
-  }
-}
-
-function reasonsOf(value: unknown): ValidityReason[] {
-  return ValidityReasonSchema.array().parse(value)
-}
-
 function deduplicateReasons(reasons: readonly MeasurementIssue[]): ValidityReason[] {
   const unique = new Map<string, ValidityReason>()
   for (const reason of reasons) {
@@ -403,12 +358,6 @@ function deduplicateReasons(reasons: readonly MeasurementIssue[]): ValidityReaso
     || left.code.localeCompare(right.code)
     || left.message.localeCompare(right.message)
   ))
-}
-
-function measurementValidityOf(value: AnalysisValidity): MeasurementValidity {
-  if (value === 'Valid') return 'valid'
-  if (value === 'Degraded') return 'degraded'
-  return 'invalid'
 }
 
 function instrumentGroupMatchesUnit(row: InstrumentAggregateRow, aggregate: UnitAggregateRow): boolean {
@@ -458,143 +407,6 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
   return {
     ...evaluateInstrumentHealth(synthetic),
     sampleCount,
-  }
-}
-
-function instrumentHealthOf(unitKey: string, measurements: readonly MonitorSampleMeasurement[], samples: readonly InstrumentSampleFacts[]): InstrumentHealthResult {
-  const first = measurements[0]
-  let startedTimeMilliseconds = Number.POSITIVE_INFINITY
-  let finishedTimeMilliseconds = Number.NEGATIVE_INFINITY
-  for (const measurement of measurements) {
-    startedTimeMilliseconds = Math.min(startedTimeMilliseconds, measurement.startedTime.getTime())
-    finishedTimeMilliseconds = Math.max(finishedTimeMilliseconds, measurement.finishedTime.getTime())
-  }
-  return evaluateInstrumentHealth(instrumentSamplesForScope(samples, {
-    unitKey,
-    stage: first?.stage ?? null,
-    concurrency: first?.concurrency ?? null,
-    connectionMode: first?.connectionMode ?? null,
-    startedTimeMilliseconds: Number.isFinite(startedTimeMilliseconds)
-      ? startedTimeMilliseconds
-      : null,
-    finishedTimeMilliseconds: Number.isFinite(finishedTimeMilliseconds)
-      ? finishedTimeMilliseconds
-      : null,
-  }))
-}
-
-function attributionResultOf(measurements: readonly MonitorSampleMeasurement[], instrumentHealth: InstrumentHealthResult): AttributionResult {
-  const reasons: MeasurementIssue[] = []
-  for (const measurement of measurements) reasons.push(...reasonsOf(measurement.unitReasons))
-  reasons.push(...instrumentHealth.issues)
-
-  const formalTotal = measurements.length
-  const formalSuccessful = measurements.filter((measurement) => measurement.succeeded).length
-  const formalUsable = measurements.filter((measurement) => measurement.formalUsable).length
-  const comparisonComplete = measurements.filter((measurement) => measurement.comparisonComplete).length
-  const gatewayProbes = measurements.filter((measurement) => measurement.gatewayProbeId !== null)
-  const mimicaiProbes = measurements.filter((measurement) => measurement.mimicaiProbeId !== null)
-  const generationSpeedLoss = measurements.flatMap((measurement) => (
-    measurement.formalUsable && measurement.generationSpeedLoss !== null
-      ? [measurement.generationSpeedLoss]
-      : []
-  ))
-  const throughputSpeedLoss = measurements.flatMap((measurement) => (
-    measurement.formalUsable && measurement.throughputSpeedLoss !== null
-      ? [measurement.throughputSpeedLoss]
-      : []
-  ))
-
-  if (formalUsable < MINIMUM_FORMAL_SAMPLES) {
-    reasons.push({
-      code: 'INSUFFICIENT_FORMAL_SAMPLES',
-      severity: 'error',
-      message: `可用于延迟损耗测算的正式样本不足，至少需要 ${MINIMUM_FORMAL_SAMPLES} 条`,
-    })
-  }
-  if (comparisonComplete < MINIMUM_COMPARISON_GROUPS) {
-    reasons.push({
-      code: 'INSUFFICIENT_COMPARISON_GROUPS',
-      severity: 'error',
-      message: `完整批前对照不足，至少需要 ${MINIMUM_COMPARISON_GROUPS} 条同时成功且具备同批双探测的正式请求`,
-    })
-  } else if (comparisonComplete < formalSuccessful) {
-    reasons.push({
-      code: 'INCOMPLETE_COMPARISON_GROUPS',
-      severity: 'warning',
-      message: `${formalSuccessful - comparisonComplete} 条正式请求缺少完整批前对照，仅使用 ${comparisonComplete} 条完整样本计算损耗`,
-    })
-  }
-  if (
-    measurements.some((measurement) => measurement.requiresGenerationSpeed)
-    && generationSpeedLoss.length < MINIMUM_FORMAL_SAMPLES
-  ) {
-    reasons.push({
-      code: 'INSUFFICIENT_GENERATION_SPEED_SAMPLES',
-      severity: 'error',
-      message: `可用于生成速度损耗测算的样本不足，至少需要 ${MINIMUM_FORMAL_SAMPLES} 条`,
-    })
-  }
-  if (
-    measurements.some((measurement) => measurement.requiresThroughputSpeed)
-    && throughputSpeedLoss.length < MINIMUM_FORMAL_SAMPLES
-  ) {
-    reasons.push({
-      code: 'INSUFFICIENT_THROUGHPUT_SPEED_SAMPLES',
-      severity: 'error',
-      message: `可用于吞吐速度损耗测算的样本不足，至少需要 ${MINIMUM_FORMAL_SAMPLES} 条`,
-    })
-  }
-
-  const validityReasons = deduplicateReasons(reasons)
-  const validity: MeasurementValidity = validityReasons.some((reason) => reason.severity === 'error')
-    ? 'invalid'
-    : validityReasons.some((reason) => reason.severity === 'warning')
-      ? 'degraded'
-      : 'valid'
-  return {
-    validity,
-    validityReasons,
-    methodologyVersion: measurements[0]?.methodologyVersion ?? DEFAULT_ATTRIBUTION_POLICY.version,
-    computedTime: new Date().toISOString(),
-    counts: {
-      formalTotal,
-      formalSuccessful,
-      formalFailed: formalTotal - formalSuccessful,
-      formalUsable,
-      comparisonTotal: formalTotal,
-      comparisonComplete,
-      gatewayProbeTotal: gatewayProbes.length,
-      gatewayProbeSuccessful: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded).length,
-      gatewayProbeFailed: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded === false).length,
-      mimicaiProbeTotal: mimicaiProbes.length,
-      mimicaiProbeSuccessful: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded).length,
-      mimicaiProbeFailed: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded === false).length,
-    },
-    mimicaiServiceLatency: durationEstimate(
-      measurements
-        .filter((measurement) => measurement.comparisonComplete)
-        .map((measurement) => measurement.mimicaiServiceLatencyMilliseconds),
-    ),
-    gatewayEmptyLatency: durationEstimate(
-      measurements
-        .filter((measurement) => measurement.comparisonComplete)
-        .map((measurement) => measurement.gatewayEmptyLatencyMilliseconds),
-    ),
-    gatewayPayloadLatency: durationEstimate(
-      measurements
-        .filter((measurement) => measurement.comparisonComplete)
-        .map((measurement) => measurement.gatewayPayloadLatencyMilliseconds),
-    ),
-    gatewayLatency: durationEstimate(
-      measurements
-        .filter((measurement) => measurement.comparisonComplete)
-        .map((measurement) => measurement.gatewayLatencyMilliseconds),
-    ),
-    speedLoss: {
-      generation: ratioEstimate(generationSpeedLoss),
-      throughput: ratioEstimate(throughputSpeedLoss),
-    },
   }
 }
 
@@ -761,78 +573,6 @@ function unitOfAggregate(aggregate: UnitAggregateRow, reasons: readonly ReasonAg
   }
 }
 
-function contextOf(measurement: MonitorSampleMeasurement): ExperimentUnitContext {
-  return {
-    phase: 'monitor',
-    stage: measurement.stage,
-    concurrency: measurement.concurrency,
-    connectionMode: measurement.connectionMode,
-    protocol: measurement.protocol,
-    method: measurement.method,
-    path: measurement.path,
-    streaming: measurement.streaming,
-    requestDigest: measurement.requestDigest,
-  }
-}
-
-export function attributedObservationOfMeasurement(measurement: MonitorSampleMeasurement): AttributedObservation {
-  return {
-    unitKey: measurement.unitKey,
-    comparisonGroupId: measurement.comparisonGroupId,
-    plannedLatencyMilliseconds: measurement.plannedLatencyMilliseconds,
-    plannedGenerationSpeed: measurement.plannedGenerationSpeed,
-    plannedThroughputSpeed: measurement.plannedThroughputSpeed,
-    mimicaiServiceLatencyMilliseconds: measurement.mimicaiServiceLatencyMilliseconds,
-    gatewayEmptyLatencyMilliseconds: measurement.gatewayEmptyLatencyMilliseconds,
-    gatewayPayloadLatencyMilliseconds: measurement.gatewayPayloadLatencyMilliseconds,
-    gatewayLatencyMilliseconds: measurement.gatewayLatencyMilliseconds,
-    generationSpeedLoss: measurement.generationSpeedLoss,
-    throughputSpeedLoss: measurement.throughputSpeedLoss,
-    planAssociationValid: measurement.planAssociationValid,
-    validity: measurementValidityOf(measurement.sampleValidity),
-    validityReasons: reasonsOf(measurement.sampleValidityReasons),
-    methodologyVersion: measurement.methodologyVersion,
-  }
-}
-
-export function analyzeMonitorMeasurements(measurements: readonly MonitorSampleMeasurement[], instrumentSamples: readonly InstrumentSampleFacts[] = []): ObservationAnalysis {
-  const byUnit = new Map<string, MonitorSampleMeasurement[]>()
-  for (const measurement of measurements) {
-    const group = byUnit.get(measurement.unitKey)
-    if (group === undefined) byUnit.set(measurement.unitKey, [measurement])
-    else group.push(measurement)
-  }
-
-  const units: ObservationAttributionUnit[] = []
-  for (const [unitKey, unitMeasurements] of byUnit) {
-    const instrumentHealth = instrumentHealthOf(unitKey, unitMeasurements, instrumentSamples)
-    units.push({
-      key: unitKey,
-      context: contextOf(unitMeasurements[0]!),
-      result: attributionResultOf(unitMeasurements, instrumentHealth),
-      instrumentHealth,
-    })
-  }
-
-  const gatewayProbes = measurements.filter((measurement) => measurement.gatewayProbeId !== null)
-  const mimicaiProbes = measurements.filter((measurement) => measurement.mimicaiProbeId !== null)
-  return {
-    units,
-    observations: new Map(measurements.map((measurement) => [
-      measurement.id,
-      attributedObservationOfMeasurement(measurement),
-    ])),
-    probes: {
-      gatewayTotal: gatewayProbes.length,
-      gatewaySuccessful: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded).length,
-      gatewayFailed: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded === false).length,
-      mimicaiTotal: mimicaiProbes.length,
-      mimicaiSuccessful: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded).length,
-      mimicaiFailed: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded === false).length,
-    },
-  }
-}
-
 async function loadProbeMetrics(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorProbeMetrics> {
   const rows = await db.observation.groupBy({
     by: ['probeEndpoint', 'succeeded', 'gatewayAvailability'],
@@ -891,24 +631,9 @@ async function loadBucketProbeMetrics(db: Database, monitorId: string, windowSta
   ]))
 }
 
-async function loadMetricAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, windows: ReturnType<typeof monitorBucketWindows>): Promise<MetricAggregateRow[]> {
-  const firstWindow = windows[0]
-  if (firstWindow === undefined) return []
-  const cursor = firstWindow.startTime
-  const bucketMilliseconds = firstWindow.endTime.getTime() - firstWindow.startTime.getTime()
-  return db.$queryRaw<MetricAggregateRow[]>`
-    WITH bucketed AS (
-      SELECT
-        FLOOR(
-          EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
-        )::int AS bucket_index,
-        "MonitorSampleMeasurement".*
-      FROM "MonitorSampleMeasurement"
-      WHERE "monitorId" = ${monitorId}
-        AND "startedTime" >= ${windowStart}
-        AND "startedTime" <= ${windowEnd}
-    ),
-    aggregates AS (
+function metricAggregateCte(): Prisma.Sql {
+  return Prisma.sql`
+    metric_aggregates AS (
       SELECT
         CASE WHEN GROUPING(bucket_index) = 1 THEN -1 ELSE bucket_index END AS "bucketIndex",
         COUNT(*)::int AS "formalTotal",
@@ -1026,27 +751,12 @@ async function loadMetricAggregates(db: Database, monitorId: string, windowStart
       FROM bucketed
       GROUP BY GROUPING SETS ((bucket_index), ())
     )
-    SELECT * FROM aggregates ORDER BY "bucketIndex"
   `
 }
 
-async function loadUnitAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, windows: ReturnType<typeof monitorBucketWindows>): Promise<UnitAggregateRow[]> {
-  const firstWindow = windows[0]
-  if (firstWindow === undefined) return []
-  const cursor = firstWindow.startTime
-  const bucketMilliseconds = firstWindow.endTime.getTime() - firstWindow.startTime.getTime()
-  return db.$queryRaw<UnitAggregateRow[]>`
-    WITH bucketed AS (
-      SELECT
-        FLOOR(
-          EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
-        )::int AS bucket_index,
-        "MonitorSampleMeasurement".*
-      FROM "MonitorSampleMeasurement"
-      WHERE "monitorId" = ${monitorId}
-        AND "startedTime" >= ${windowStart}
-        AND "startedTime" <= ${windowEnd}
-    )
+function unitAggregateCte(): Prisma.Sql {
+  return Prisma.sql`
+    unit_aggregates AS (
     SELECT
       CASE WHEN GROUPING(bucket_index) = 1 THEN -1 ELSE bucket_index END AS "bucketIndex",
       "unitKey",
@@ -1115,52 +825,131 @@ async function loadUnitAggregates(db: Database, monitorId: string, windowStart: 
       BOOL_OR("requiresThroughputSpeed") AS "requiresThroughputSpeed"
     FROM bucketed
     GROUP BY GROUPING SETS ((bucket_index, "unitKey"), ("unitKey"))
-    ORDER BY "bucketIndex", "unitKey"
+    )
   `
 }
 
-async function loadReasonAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, windows: ReturnType<typeof monitorBucketWindows>): Promise<ReasonAggregateRow[]> {
-  const firstWindow = windows[0]
-  if (firstWindow === undefined) return []
-  const cursor = firstWindow.startTime
-  const bucketMilliseconds = firstWindow.endTime.getTime() - firstWindow.startTime.getTime()
-  return db.$queryRaw<ReasonAggregateRow[]>`
-    WITH bucketed AS (
+function reasonAggregateCte(cursor: Date, bucketMilliseconds: number): Prisma.Sql {
+  return Prisma.sql`
+    reason_bucketed AS (
       SELECT
         FLOOR(
-          EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
+          EXTRACT(EPOCH FROM (reason_row.started_time - ${cursor})) * 1000 / ${bucketMilliseconds}
         )::int AS bucket_index,
-        "unitKey",
-        "unitReasons"
-      FROM "MonitorSampleMeasurement"
-      WHERE "monitorId" = ${monitorId}
-        AND "startedTime" >= ${windowStart}
-        AND "startedTime" <= ${windowEnd}
+        reason_row.unit_key AS "unitKey",
+        reason_row.code,
+        reason_row.severity,
+        reason_row.message
+      FROM monitor_unit_reason_rows reason_row
     ),
-    reasons AS (
-      SELECT
-        bucket_index,
-        "unitKey",
-        reason->>'code' AS code,
-        reason->>'severity' AS severity,
-        reason->>'message' AS message
-      FROM bucketed
-      CROSS JOIN LATERAL jsonb_array_elements("unitReasons") AS reason
-    )
+    reason_aggregates AS (
     SELECT DISTINCT
       CASE WHEN GROUPING(bucket_index) = 1 THEN -1 ELSE bucket_index END AS "bucketIndex",
       "unitKey",
       code,
       severity,
       message
-    FROM reasons
+    FROM reason_bucketed
     WHERE code IS NOT NULL
       AND severity IN ('warning', 'error')
     GROUP BY GROUPING SETS (
       (bucket_index, "unitKey", code, severity, message),
       ("unitKey", code, severity, message)
     )
+    )
   `
+}
+
+function dateFromJson(value: unknown, field: string): Date {
+  const date = value instanceof Date
+    ? value
+    : new Date(String(value))
+  if (!Number.isFinite(date.getTime())) {
+    throw new Error(`Monitor aggregate ${field} is not a valid timestamp: ${String(value)}`)
+  }
+  return date
+}
+
+async function loadSampleAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, windows: ReturnType<typeof monitorBucketWindows>): Promise<SampleAggregates> {
+  const firstWindow = windows[0]
+  if (firstWindow === undefined) {
+    return { metrics: [], units: [], reasons: [] }
+  }
+  const cursor = firstWindow.startTime
+  const bucketMilliseconds = firstWindow.endTime.getTime() - firstWindow.startTime.getTime()
+  const rows = await db.$queryRaw<SampleAggregatePayloadRow[]>(Prisma.sql`
+    ${monitorSampleCtes({
+      monitorId,
+      windowStart,
+      windowEnd,
+      methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
+    })},
+    bucketed AS (
+      SELECT
+        FLOOR(
+          EXTRACT(EPOCH FROM (facts."startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
+        )::int AS bucket_index,
+        facts.*
+      FROM monitor_sample_facts facts
+    ),
+    ${metricAggregateCte()},
+    ${unitAggregateCte()},
+    ${reasonAggregateCte(cursor, bucketMilliseconds)},
+    metric_payload AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          to_jsonb(metric_row)
+          ORDER BY metric_row."bucketIndex"
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM metric_aggregates metric_row
+    ),
+    unit_payload AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          to_jsonb(unit_row)
+          ORDER BY unit_row."bucketIndex", unit_row."unitKey"
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM unit_aggregates unit_row
+    ),
+    reason_payload AS (
+      SELECT COALESCE(
+        jsonb_agg(
+          to_jsonb(reason_row)
+          ORDER BY reason_row."bucketIndex", reason_row."unitKey", reason_row.code
+        ),
+        '[]'::jsonb
+      ) AS payload
+      FROM reason_aggregates reason_row
+    )
+    SELECT 'metric' AS kind, payload FROM metric_payload
+    UNION ALL
+    SELECT 'unit' AS kind, payload FROM unit_payload
+    UNION ALL
+    SELECT 'reason' AS kind, payload FROM reason_payload
+  `)
+
+  const payloadOf = (kind: SampleAggregatePayloadRow['kind']): unknown => (
+    rows.find((row) => row.kind === kind)?.payload ?? []
+  )
+  const serializedUnits = payloadOf('unit') as Array<
+    Omit<UnitAggregateRow, 'startedTime' | 'finishedTime'> & {
+      readonly startedTime: unknown
+      readonly finishedTime: unknown
+    }
+  >
+  return {
+    metrics: payloadOf('metric') as MetricAggregateRow[],
+    units: serializedUnits.map((unit) => ({
+      ...unit,
+      startedTime: dateFromJson(unit.startedTime, 'startedTime'),
+      finishedTime: dateFromJson(unit.finishedTime, 'finishedTime'),
+    })),
+    reasons: payloadOf('reason') as ReasonAggregateRow[],
+  }
 }
 
 async function loadInstrumentAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<InstrumentAggregateRow[]> {
@@ -1555,10 +1344,11 @@ function summaryMetricsOf(metrics: MetricAggregateRow, units: readonly Observati
 }
 
 async function loadMonitorErrors(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorErrorCount[]> {
-  const rows = await db.monitorSampleMeasurement.groupBy({
+  const rows = await db.observation.groupBy({
     by: ['errorCode'],
     where: {
       monitorId,
+      phase: 'Monitor',
       succeeded: false,
       startedTime: { gte: windowStart, lte: windowEnd },
     },
@@ -1577,33 +1367,29 @@ export async function aggregateMonitorWindow(db: Database, monitorId: string, wi
   const start = new Date(end.getTime() - windowDays * 86_400_000)
   const windows = monitorBucketWindows(start, end)
   const [
-    metricRows,
-    unitRows,
-    reasonRows,
+    aggregates,
     instrumentGroups,
     probeMetrics,
     bucketProbeMetrics,
     errors,
   ] = await Promise.all([
-    loadMetricAggregates(db, monitorId, start, end, windows),
-    loadUnitAggregates(db, monitorId, start, end, windows),
-    loadReasonAggregates(db, monitorId, start, end, windows),
+    loadSampleAggregates(db, monitorId, start, end, windows),
     loadInstrumentAggregates(db, monitorId, start, end),
     loadProbeMetrics(db, monitorId, start, end),
     loadBucketProbeMetrics(db, monitorId, start, end, windows),
     loadMonitorErrors(db, monitorId, start, end),
   ])
 
-  const metricsByBucket = new Map(metricRows.map((row) => [Number(row.bucketIndex), row]))
+  const metricsByBucket = new Map(aggregates.metrics.map((row) => [Number(row.bucketIndex), row]))
   const unitAggregatesByBucket = new Map<number, UnitAggregateRow[]>()
-  for (const row of unitRows) {
+  for (const row of aggregates.units) {
     const bucketIndex = Number(row.bucketIndex)
     const rows = unitAggregatesByBucket.get(bucketIndex) ?? []
     rows.push(row)
     unitAggregatesByBucket.set(bucketIndex, rows)
   }
   const reasonsByBucket = new Map<number, ReasonAggregateRow[]>()
-  for (const row of reasonRows) {
+  for (const row of aggregates.reasons) {
     const bucketIndex = Number(row.bucketIndex)
     const rows = reasonsByBucket.get(bucketIndex) ?? []
     rows.push(row)

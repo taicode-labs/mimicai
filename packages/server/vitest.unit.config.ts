@@ -12,7 +12,6 @@ export default defineConfig({
       'source/modules/instrumentation/service.test.ts',
       'source/modules/measurement/analysis.test.ts',
       'source/modules/measurement/gateway-availability.test.ts',
-      'source/modules/monitor/aggregate.test.ts',
       'source/modules/monitor/stats.test.ts',
       'source/modules/replay/service.test.ts',
       'source/modules/runner/benchmark.test.ts',

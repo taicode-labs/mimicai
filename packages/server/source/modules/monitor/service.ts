@@ -8,10 +8,11 @@ import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
+import { analyzeObservations } from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
 import {
+  observationAnalysisRow,
   observationDetailsInclude,
-  reconcileMonitorSampleMeasurements,
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
@@ -19,7 +20,6 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
-import { attributedObservationOfMeasurement } from './aggregate'
 import {
   monitorInclude,
   monitorListInclude,
@@ -158,22 +158,27 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         take: SAMPLE_PREVIEW_LIMIT,
       }),
     ])
-    const monitorMeasurements = monitorRows.length === 0
+    const comparisonGroupIds = monitorRows.flatMap((row) => (
+      row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
+    ))
+    const comparisonProbes = comparisonGroupIds.length === 0
       ? []
-      : await db.monitorSampleMeasurement.findMany({
+      : await db.observation.findMany({
           where: {
             monitorId,
-            id: { in: monitorRows.map((row) => row.id) },
+            phase: 'Probe',
+            comparisonGroupId: { in: comparisonGroupIds },
           },
+          include: observationDetailsInclude,
         })
-    const measurementsById = new Map(
-      monitorMeasurements.map((measurement) => [measurement.id, measurement]),
-    )
+    const analysisRows = [...monitorRows, ...comparisonProbes].flatMap((row) => {
+      const analysisRow = observationAnalysisRow(row)
+      return analysisRow === null ? [] : [analysisRow]
+    })
+    const analysis = analyzeObservations(analysisRows)
     const monitorSamples = monitorRows.map((row) => toSampleView(
       row,
-      measurementsById.has(row.id)
-        ? attributedObservationOfMeasurement(measurementsById.get(row.id)!)
-        : null,
+      analysis.observations.get(row.id) ?? null,
     ))
     const probeSamples = [...probeRows]
       .reverse()
@@ -577,7 +582,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     reconcileSchedules,
     cleanupExpired,
     flush,
-    reconcileMeasurements: () => reconcileMonitorSampleMeasurements(db),
     async dispose() {
       for (const controller of controllers.values()) controller.abort()
       await flush()
@@ -610,7 +614,6 @@ export const monitorService = defineService({
     },
   ),
   async init(service) {
-    await service.reconcileMeasurements()
     await service.scheduleEnabledMonitors()
     await service.reconcileSchedules()
     await service.cleanupExpired()
