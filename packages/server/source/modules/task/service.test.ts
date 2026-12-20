@@ -7,9 +7,8 @@ import {
   inspectProtocolRequest,
   stripMimicaiRequestControl,
 } from '@root/protocols'
+import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 interface CapturedRequest {
   readonly method: string

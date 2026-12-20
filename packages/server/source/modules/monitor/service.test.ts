@@ -2,18 +2,17 @@ import { createServer, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import {
+  createObservationFixtures,
+  observationFixture,
+} from '@modules/observation/observation.fixtures'
+import {
   extractMimicaiRequestControl,
   inferProtocolFromPath,
   inspectProtocolRequest,
   stripMimicaiRequestControl,
 } from '@root/protocols'
+import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
-import {
-  createObservationFixtures,
-  observationFixture,
-} from './support/observation-fixtures'
 
 interface MonitorDetailResponse {
   data: {

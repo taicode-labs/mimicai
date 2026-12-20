@@ -4,9 +4,8 @@ import { join } from 'node:path'
 
 import { resolveDataDirectory } from '@modules/dataset/data-directory'
 import { createDatasetService } from '@modules/dataset/service'
+import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-
-import { createTestApp } from './app'
 
 describe('dataset management', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>

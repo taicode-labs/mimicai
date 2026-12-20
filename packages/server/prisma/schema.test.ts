@@ -26,7 +26,7 @@ function modelFieldBlocks(source: string): FieldBlock[] {
 
 describe('Prisma schema conventions', () => {
   it('orders each model field block by length, then alphabetically', () => {
-    const source = readFileSync(new URL('../../prisma/schema.prisma', import.meta.url), 'utf8')
+    const source = readFileSync(new URL('./schema.prisma', import.meta.url), 'utf8')
     const violations: string[] = []
 
     for (const block of modelFieldBlocks(source)) {

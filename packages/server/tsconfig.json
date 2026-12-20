@@ -12,11 +12,10 @@
     "paths": {
       "@root/*": ["./source/*"],
       "@errors": ["./source/errors"],
-      "@test/*": ["./source/test/*"],
       "@modules/*": ["./source/modules/*"],
       "@shared/*": ["./source/shared/*"],
       "@prisma/generated/*": ["./prisma/generated/*"]
     }
   },
-  "include": ["source", "prisma/generated"]
+  "include": ["source", "prisma/generated", "prisma/*.ts"]
 }

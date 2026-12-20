@@ -2,11 +2,10 @@ import type { AddressInfo } from 'node:net'
 
 import { verifySimulationPlan } from '@modules/simulation'
 import { applyMimicaiRequestControl } from '@root/protocols'
+import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 const DATASET_NAME = 'planned-replay-test'
 const TASK_ID = 'task-planned-replay'

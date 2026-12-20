@@ -78,13 +78,14 @@ packages/server/source/
 
 服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、投影、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
 
-静态边界由 [`architecture.test.ts`](../packages/server/source/test/architecture.test.ts) 约束：
+静态边界由 [`architecture.test.ts`](../packages/server/source/architecture.test.ts) 约束：
 
 - `shared/` 只能保存跨领域基础设施，不得反向依赖业务模块或组合根；
 - `protocols/` 只实现协议适配，不得依赖业务服务、HTTP 插件或服务器入口；
 - `modules/` 不得依赖 `server.ts`、`services/`、`plugins/` 或 `index.ts` 等组合根；
 - `modules/` 之间通过显式服务接口或公共模块入口协作，不通过路由注册和插件装配传递业务状态；
 - 不再建立 `helpers/` 一类跨领域杂项目录，纯函数进入对应领域或 `shared/`。
+- 测试与目标文件同目录，使用 `<name>.test.ts` 命名；不建立集中存放单元测试的 `test/` 目录。
 
 ## 3. 统一请求执行与模拟计划
 

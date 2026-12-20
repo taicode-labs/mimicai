@@ -1,13 +1,12 @@
 import { ensureExperimentSpecification } from '@modules/experiment/persistence'
-import { digestJson } from '@shared/canonical-json'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 import {
   createObservationFixtures,
   experimentUnitFixture,
   observationFixture,
-} from './support/observation-fixtures'
+} from '@modules/observation/observation.fixtures'
+import { createTestApp } from '@root/server.test-support'
+import { digestJson } from '@shared/canonical-json'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 interface ReportResponse {
   data: {

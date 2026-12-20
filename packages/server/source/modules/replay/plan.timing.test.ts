@@ -4,14 +4,13 @@ import { performance } from 'node:perf_hooks'
 
 import { scheduleEvents } from '@modules/replay/plan'
 import { applyMimicaiRequestControl, getProtocolAdapter } from '@root/protocols'
+import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest } from '@shared/request-identity'
 import { drainCompleteSseEvents, parseSseText } from '@shared/sse'
 import { resolveTiming } from '@shared/timing'
 import type { SseEvent, TimingResolution } from '@shared/types'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 const TIMING: TimingResolution = {
   latencyMilliseconds: 50,

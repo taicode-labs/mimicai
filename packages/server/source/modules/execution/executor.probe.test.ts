@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
 
 import { applyMimicaiRequestControl } from '@root/protocols'
+import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 const TASK_ID = 'task-probe'
 

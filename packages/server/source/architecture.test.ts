@@ -4,19 +4,27 @@ import {
   readFileSync,
   statSync,
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { describe, expect, it } from 'vitest'
 
-const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const sourceRoot = dirname(fileURLToPath(import.meta.url))
 
-function typescriptFilesUnder(directory: string): string[] {
+const nonProductionSuffixes = [
+  '.fixtures.ts',
+  '.test-support.ts',
+  '.test.ts',
+]
+
+function productionTypescriptFilesUnder(directory: string): string[] {
   return readdirSync(directory).flatMap((name) => {
     const path = join(directory, name)
     return statSync(path).isDirectory()
-      ? typescriptFilesUnder(path)
-      : path.endsWith('.ts') ? [path] : []
+      ? productionTypescriptFilesUnder(path)
+      : path.endsWith('.ts') && !nonProductionSuffixes.some((suffix) => path.endsWith(suffix))
+        ? [path]
+        : []
   })
 }
 
@@ -29,7 +37,7 @@ function importsOf(path: string): string[] {
 
 describe('source architecture boundaries', () => {
   it('keeps the shared kernel independent from feature modules and root wiring', () => {
-    const violations = typescriptFilesUnder(join(sourceRoot, 'shared')).flatMap((path) => (
+    const violations = productionTypescriptFilesUnder(join(sourceRoot, 'shared')).flatMap((path) => (
       importsOf(path)
         .filter((specifier) => (
           specifier.startsWith('@modules/')
@@ -43,7 +51,7 @@ describe('source architecture boundaries', () => {
   })
 
   it('keeps protocol adapters independent from feature modules and root wiring', () => {
-    const violations = typescriptFilesUnder(join(sourceRoot, 'protocols')).flatMap((path) => (
+    const violations = productionTypescriptFilesUnder(join(sourceRoot, 'protocols')).flatMap((path) => (
       importsOf(path)
         .filter((specifier) => (
           specifier.startsWith('@modules/')
@@ -64,7 +72,7 @@ describe('source architecture boundaries', () => {
       '@root/server',
       '@root/services',
     ]
-    const violations = typescriptFilesUnder(join(sourceRoot, 'modules')).flatMap((path) => (
+    const violations = productionTypescriptFilesUnder(join(sourceRoot, 'modules')).flatMap((path) => (
       importsOf(path)
         .filter((specifier) => forbiddenRoots.some((root) => specifier === root || specifier.startsWith(`${root}/`)))
         .map((specifier) => `${path.slice(sourceRoot.length + 1)} -> ${specifier}`)
@@ -75,5 +83,9 @@ describe('source architecture boundaries', () => {
 
   it('does not recreate the generic helpers dumping ground', () => {
     expect(existsSync(join(sourceRoot, 'helpers'))).toBe(false)
+  })
+
+  it('keeps tests beside their targets instead of centralizing them', () => {
+    expect(existsSync(join(sourceRoot, 'test'))).toBe(false)
   })
 })

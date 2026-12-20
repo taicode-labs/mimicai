@@ -1,6 +1,5 @@
+import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 interface PublicConfigResponse {
   readonly data: {

@@ -13,12 +13,11 @@ import {
   refreshRunAnalysisFromFacts,
 } from '@modules/observation'
 import { createSimulationPlan } from '@modules/simulation'
+import { createTestApp } from '@root/server.test-support'
 import type { Database } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest } from '@shared/request-identity'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 const FORBIDDEN_OBSERVATION_FIELDS = [
   'gatewayLatencyMilliseconds',

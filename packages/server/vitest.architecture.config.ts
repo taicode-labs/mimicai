@@ -4,6 +4,6 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   plugins: [tsconfigPaths()],
   test: {
-    include: ['source/test/architecture.test.ts'],
+    include: ['source/architecture.test.ts'],
   },
 })

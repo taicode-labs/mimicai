@@ -1,8 +1,7 @@
 import type { AddressInfo } from 'node:net'
 
+import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 interface TestRunDetail {
   readonly data: {

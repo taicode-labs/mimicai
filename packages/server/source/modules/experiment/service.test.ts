@@ -1,7 +1,6 @@
+import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-
-import { createTestApp } from './app'
 
 interface GatewayCreateResponse {
   readonly data: {
