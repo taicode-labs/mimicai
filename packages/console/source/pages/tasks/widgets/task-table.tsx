@@ -441,7 +441,7 @@ export function TaskTable(props: TaskTableProps) {
             protocol={endpoint.protocol}
             protocolTitle={protocol?.title}
             model={request.model}
-            streaming={request.streaming}
+            streaming
             path={specification.resolvedPath}
             prompt={request.prompt}
             datasetRevisionName={specification.datasetRevision?.datasetName ?? null}
@@ -514,18 +514,6 @@ export function TaskTable(props: TaskTableProps) {
           </span>
         )
       },
-    },
-    {
-      key: 'streaming',
-      header: translate("响应方式"),
-      minWidth: 104,
-      defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.requestConfiguration.streaming ? '1' : '0',
-      cell: (row) => (
-        <span className="text-ui-xs">
-          {row.experimentSpecification.requestConfiguration.streaming ? translate("SSE 流式") : translate("JSON 非流式")}
-        </span>
-      ),
     },
     {
       key: 'timeout',

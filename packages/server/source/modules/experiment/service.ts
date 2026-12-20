@@ -94,9 +94,6 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
       prompt: input.requestConfiguration?.prompt !== undefined
         ? input.requestConfiguration.prompt
         : current?.requestConfiguration.prompt ?? null,
-      streaming: input.requestConfiguration?.streaming
-        ?? current?.requestConfiguration.streaming
-        ?? true,
     }
     if (requestConfiguration.model.trim() === '') {
       throw new UserError(
@@ -107,7 +104,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     }
     resolveExecutionPath(endpoint.protocol, {
       model: requestConfiguration.model,
-      streaming: requestConfiguration.streaming,
+      streaming: true,
       recordedPath: datasetRevision?.requestPath ?? null,
     })
 

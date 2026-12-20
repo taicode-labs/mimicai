@@ -101,7 +101,8 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       prompt: definition.requestConfiguration.prompt,
       datasetRevisionId: experimentSpecification.datasetRevisionId,
       datasetName: experimentSpecification.datasetRevision?.dataset.name ?? null,
-      streaming: definition.requestConfiguration.streaming,
+      timingPresetId: definition.measurementConfiguration.timingPresetId,
+      streaming: true,
       timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
       timing: {
         latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,
@@ -294,7 +295,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
             protocol: true,
             stage: true,
             path: true,
-            streaming: true,
             concurrency: true,
             connectionMode: true,
           },
@@ -305,7 +305,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       observation.protocol === target.protocol
       && observation.stage === context.stage
       && observation.path === requestIdentity.path
-      && observation.streaming === target.streaming
       && observation.concurrency === context.concurrency
       && observation.connectionMode === context.connectionMode
     )

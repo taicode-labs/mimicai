@@ -56,7 +56,6 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
         requestConfiguration: {
           model: 'mimicai-demo',
           prompt: null,
-          streaming: true,
         },
         executionConfiguration: {
           concurrency: 1,

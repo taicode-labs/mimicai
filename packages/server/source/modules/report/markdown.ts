@@ -159,9 +159,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
   const measurementConfiguration = specification.measurementConfiguration
   const gateway = `${environment.gatewayName} (${environment.gatewayBaseUrl})`
   const measurement = measurementOf(environment.protocol)
-  const latencyLabel = request.streaming
-    ? measurement.streamingLatencyLabel
-    : measurement.latencyLabel
+  const latencyLabel = measurement.streamingLatencyLabel
   const attribution = summary.attribution
   const units = attribution.units
   const gatewayName = environment.gatewayName
@@ -202,7 +200,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
     markdownRow(execution.turbo ? '起始并发' : '并发', execution.concurrency),
     ...(execution.turbo ? [markdownRow('每级请求数', execution.requestsPerStage)] : []),
     markdownRow('启动预检组', measurementConfiguration.startupComparisonGroupCount),
-    markdownRow('响应方式', request.streaming ? 'SSE 流式' : 'JSON 非流式'),
+    markdownRow('响应方式', 'SSE 流式'),
     '',
     '## 网关损耗测算',
     '',

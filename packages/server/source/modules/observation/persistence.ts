@@ -305,7 +305,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
             totalDurationMilliseconds: plan.totalDurationMilliseconds,
             inputUnits: plan.inputUnits,
             outputUnits: plan.outputUnits,
-            expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
+            expireTime: plan.expireTime,
           })
         }
         for (const [index, issue] of observationIssues(result).entries()) {

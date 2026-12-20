@@ -67,7 +67,7 @@ export function experimentSpecificationViewOf(
   const definition = experimentSpecificationDefinitionOf(row)
   const resolvedPath = resolveExecutionPath(row.gatewayEndpoint.protocol, {
     model: definition.requestConfiguration.model,
-    streaming: definition.requestConfiguration.streaming,
+    streaming: true,
     recordedPath: row.datasetRevision?.requestPath ?? null,
   })
   return {

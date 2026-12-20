@@ -96,7 +96,6 @@ export interface TaskFormValues {
   readonly mode: TaskMode
   readonly cronExpression: string
   readonly runTime: string
-  readonly streaming: boolean
   readonly enabled: boolean
 }
 
@@ -125,7 +124,6 @@ const EMPTY_TASK: TaskFormValues = {
   mode: 'manual',
   cronExpression: '*/30 * * * *',
   runTime: '',
-  streaming: true,
   enabled: true,
 }
 
@@ -141,9 +139,8 @@ const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
     key: 'request',
     get label() { return translate("请求") },
     get title() { return translate("测试请求与模拟基准") },
-    get description() { return translate("选择请求数据、响应方式与模拟节奏。") },
+    get description() { return translate("选择请求数据与模拟节奏。") },
     fields: [
-      'streaming',
       'datasetRevisionId',
       'prompt',
       'timingPresetId',
@@ -235,7 +232,6 @@ function toFormValues(task: TestTaskView): TaskFormValues {
     mode: task.mode === 'once' || task.mode === 'cron' ? task.mode : 'manual',
     cronExpression: task.cronExpression ?? '*/30 * * * *',
     runTime: task.mode === 'once' ? toDateTimeLocal(task.runTime) : '',
-    streaming: specification.requestConfiguration.streaming,
     enabled: task.enabled,
   }
 }
@@ -327,7 +323,6 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
       requestConfiguration: {
         model: normalizedModel,
         prompt,
-        streaming: form.streaming,
       },
       executionConfiguration: {
         concurrency,
@@ -485,7 +480,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     ? undefined
     : protocolById.get(selectedEndpoint.protocol)
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
-  const labels = measurementLabels(selectedProtocol, values.streaming)
+  const labels = measurementLabels(selectedProtocol, true)
   const selectedDatasetRevision = datasetRevisions.find(
     (item) => item.id === values.datasetRevisionId,
   )
@@ -572,7 +567,6 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     values.datasetRevisionId === ''
       ? translate("通用 Prompt")
       : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
-    values.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
   ].join(' · ')
   const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined

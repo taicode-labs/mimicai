@@ -73,17 +73,11 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     impact: '基线不可信，相关正式请求不参与损耗测算。',
     action: '重新运行测试；若持续出现，记录报告编号并检查 MimicAI 服务端日志。',
   },
-  PLAN_CONTEXT_MISMATCH: {
-    title: '模拟基准与请求条件不一致',
-    meaning: '实际执行的模拟基准与正式请求的协议或流式方式不一致。',
-    impact: '模拟计划无法代表这条请求，损耗结果不可用。',
-    action: '使用固定配置重新运行；若持续出现，记录报告编号并检查协议契约版本。',
-  },
   PLAN_PROTOCOL_MISMATCH: {
     title: '模拟基准协议不匹配',
-    meaning: '模拟计划的协议与正式请求记录的协议不一致。',
-    impact: '不同协议的计时和响应语义不能混用，当前请求的损耗结果不可用。',
-    action: '确认任务协议、网关入口和 MimicAI 模拟计划使用同一协议后重测。',
+    meaning: '实际请求路由对应的协议与不可变模拟计划记录的协议不一致。',
+    impact: '不同协议的响应语义不能混用，当前请求的损耗结果不可用。',
+    action: '确认任务协议、目标网关入口路由和 MimicAI 模拟计划指向同一协议后重新运行。',
   },
   PLAN_NOT_FOUND: {
     title: '模拟基准不存在',
@@ -102,12 +96,6 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     meaning: '同一个模拟计划只能执行一次，本次请求对应的计划已经被其他请求认领。',
     impact: '无法确认当前响应来自这份计划，损耗结果不可用。',
     action: '重新运行测试；若持续出现，检查是否有重复请求、重试或并发关联异常。',
-  },
-  PLAN_BINDING_MISMATCH: {
-    title: '请求内容与模拟基准不一致',
-    meaning: '网关实际转发的请求内容与模拟计划创建时绑定的请求内容不一致。',
-    impact: '模拟计划不能代表当前请求，响应和损耗结果均不可用。',
-    action: '检查网关是否改写了请求体、模型或路径，修正后重新测试。',
   },
   PLAN_INVALIDATED: {
     title: '模拟基准已失效',

@@ -44,6 +44,7 @@ export interface ExecutionTarget {
   readonly prompt: string | null
   readonly datasetRevisionId: string | null
   readonly datasetName: string | null
+  readonly timingPresetId: string | null
   readonly streaming: boolean
   readonly timeoutMilliseconds: number
   readonly timing: SimulationTiming
@@ -64,6 +65,7 @@ export interface PrepareExecutionPlanInput {
   readonly datasetName: string | null
   readonly datasetRevisionId: string | null
   readonly datasetEntryId?: string | null
+  readonly timingPresetId: string | null
   readonly timing: SimulationTiming
   readonly timeToLiveMilliseconds?: number
 }
@@ -77,7 +79,7 @@ export type PrepareExecutionPlanResult =
       readonly source: SimulationSource
       readonly streaming: boolean
       readonly timing: SimulationPlanTiming
-      readonly expiresTimeMilliseconds: number
+      readonly expireTime: string
     }
   | {
       readonly succeeded: false
@@ -97,7 +99,7 @@ export interface ExecutedSimulationPlan {
   readonly source: SimulationSource
   readonly streaming: boolean
   readonly timing: SimulationPlanTiming
-  readonly expiresTimeMilliseconds: number
+  readonly expireTime: string
   readonly associationValid: boolean
   readonly immutablePlan: SimulationPlan<unknown>
 }

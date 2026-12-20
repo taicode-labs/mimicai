@@ -14,7 +14,6 @@ const MIMICAI_PROBE_FAILED_MESSAGE = 'MimicAI 自测探测失败，该批正式�
 const PROBE_CONTEXT_MISMATCH_MESSAGE = '空任务探测与正式请求的实验上下文不一致'
 const PROBE_DURATION_INVALID_MESSAGE = '空任务探测总耗时不是有效的非负数'
 const PLAN_ASSOCIATION_INVALID_MESSAGE = '请求未关联到不可变模拟基准，无法计算损耗'
-const PLAN_CONTEXT_MISMATCH_MESSAGE = '不可变模拟计划的协议或流式方式与观测上下文不一致'
 const PLAN_PROTOCOL_MISMATCH_MESSAGE = '不可变模拟计划的协议与请求观测不一致'
 
 /**
@@ -175,20 +174,12 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         ) AS original_association_issue_present,
         (
           base.plan_id IS NOT NULL
-          AND (
-            base.plan_protocol IS DISTINCT FROM base.protocol
-            OR base.plan_streaming IS DISTINCT FROM base.streaming
-          )
-        ) AS plan_context_mismatch,
-        (
-          base.plan_id IS NOT NULL
           AND base.plan_protocol IS DISTINCT FROM base.protocol
         ) AS plan_protocol_mismatch,
         (
           base.plan_id IS NOT NULL
           AND COALESCE(base.plan_association_valid, false)
           AND base.plan_protocol IS NOT DISTINCT FROM base.protocol
-          AND base.plan_streaming IS NOT DISTINCT FROM base.streaming
         ) AS valid_plan,
         CASE
           WHEN base.plan_id IS NULL THEN NULL
@@ -225,7 +216,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         assessed.*,
         (
           assessed.original_formal_has_error
-          OR assessed.plan_context_mismatch
           OR assessed.plan_protocol_mismatch
         ) AS prepared_formal_errors,
         (
@@ -233,7 +223,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.valid_plan
           AND NOT (
             assessed.original_formal_has_error
-            OR assessed.plan_context_mismatch
             OR assessed.plan_protocol_mismatch
           )
         ) AS formal_probe_assessable,
@@ -242,7 +231,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.succeeded
           AND NOT (
             assessed.original_formal_has_error
-            OR assessed.plan_context_mismatch
             OR assessed.plan_protocol_mismatch
           )
           AND assessed.observed_latency_milliseconds IS NOT NULL
@@ -257,8 +245,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.gateway_probe_protocol IS NOT DISTINCT FROM assessed.protocol
           AND assessed.gateway_probe_model IS NOT DISTINCT FROM assessed.model
           AND assessed.gateway_probe_method IS NOT DISTINCT FROM assessed.method
-          AND assessed.gateway_probe_path IS NOT DISTINCT FROM assessed.path
-          AND assessed.gateway_probe_streaming IS NOT DISTINCT FROM assessed.streaming,
+          AND assessed.gateway_probe_path IS NOT DISTINCT FROM assessed.path,
           false
         ) AS gateway_probe_context_matches,
         EXISTS (
@@ -277,7 +264,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.gateway_probe_model IS NOT DISTINCT FROM assessed.model
           AND assessed.gateway_probe_method IS NOT DISTINCT FROM assessed.method
           AND assessed.gateway_probe_path IS NOT DISTINCT FROM assessed.path
-          AND assessed.gateway_probe_streaming IS NOT DISTINCT FROM assessed.streaming
           AND NOT EXISTS (
             SELECT 1
             FROM jsonb_array_elements(assessed.gateway_probe_issues) AS issue
@@ -298,8 +284,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.mimicai_probe_protocol IS NOT DISTINCT FROM assessed.protocol
           AND assessed.mimicai_probe_model IS NOT DISTINCT FROM assessed.model
           AND assessed.mimicai_probe_method IS NOT DISTINCT FROM assessed.method
-          AND assessed.mimicai_probe_path IS NOT DISTINCT FROM assessed.path
-          AND assessed.mimicai_probe_streaming IS NOT DISTINCT FROM assessed.streaming,
+          AND assessed.mimicai_probe_path IS NOT DISTINCT FROM assessed.path,
           false
         ) AS mimicai_probe_context_matches,
         EXISTS (
@@ -318,7 +303,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.mimicai_probe_model IS NOT DISTINCT FROM assessed.model
           AND assessed.mimicai_probe_method IS NOT DISTINCT FROM assessed.method
           AND assessed.mimicai_probe_path IS NOT DISTINCT FROM assessed.path
-          AND assessed.mimicai_probe_streaming IS NOT DISTINCT FROM assessed.streaming
           AND NOT EXISTS (
             SELECT 1
             FROM jsonb_array_elements(assessed.mimicai_probe_issues) AS issue
@@ -343,7 +327,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
               AND assessed.gateway_probe_model IS NOT DISTINCT FROM assessed.model
               AND assessed.gateway_probe_method IS NOT DISTINCT FROM assessed.method
               AND assessed.gateway_probe_path IS NOT DISTINCT FROM assessed.path
-              AND assessed.gateway_probe_streaming IS NOT DISTINCT FROM assessed.streaming
             ), false)
             OR jsonb_array_length(assessed.gateway_probe_issues) > 0
             OR assessed.gateway_probe_total_duration_milliseconds IS NULL
@@ -365,7 +348,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
               AND assessed.gateway_probe_model IS NOT DISTINCT FROM assessed.model
               AND assessed.gateway_probe_method IS NOT DISTINCT FROM assessed.method
               AND assessed.gateway_probe_path IS NOT DISTINCT FROM assessed.path
-              AND assessed.gateway_probe_streaming IS NOT DISTINCT FROM assessed.streaming
             ), false)
             OR EXISTS (
               SELECT 1
@@ -387,7 +369,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
               AND assessed.mimicai_probe_model IS NOT DISTINCT FROM assessed.model
               AND assessed.mimicai_probe_method IS NOT DISTINCT FROM assessed.method
               AND assessed.mimicai_probe_path IS NOT DISTINCT FROM assessed.path
-              AND assessed.mimicai_probe_streaming IS NOT DISTINCT FROM assessed.streaming
             ), false)
             OR jsonb_array_length(assessed.mimicai_probe_issues) > 0
             OR assessed.mimicai_probe_total_duration_milliseconds IS NULL
@@ -409,7 +390,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
               AND assessed.mimicai_probe_model IS NOT DISTINCT FROM assessed.model
               AND assessed.mimicai_probe_method IS NOT DISTINCT FROM assessed.method
               AND assessed.mimicai_probe_path IS NOT DISTINCT FROM assessed.path
-              AND assessed.mimicai_probe_streaming IS NOT DISTINCT FROM assessed.streaming
             ), false)
             OR EXISTS (
               SELECT 1
@@ -473,8 +453,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
             OR prepared.mimicai_probe_comparison_error
             THEN 'Invalid'
           WHEN prepared.original_formal_has_issue
-            OR prepared.plan_context_mismatch
-            OR prepared.plan_protocol_mismatch
             OR (NOT prepared.valid_plan AND NOT prepared.original_association_issue_present)
             OR prepared.gateway_probe_comparison_reason
             OR prepared.mimicai_probe_comparison_reason
@@ -566,12 +544,13 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.id,
         prepared.unit_key,
         prepared.started_time,
-        'PLAN_CONTEXT_MISMATCH',
+        'PLAN_ASSOCIATION_INVALID',
         'error',
-        ${PLAN_CONTEXT_MISMATCH_MESSAGE}
+        ${PLAN_ASSOCIATION_INVALID_MESSAGE}
       FROM sample_prepared prepared
       WHERE prepared.succeeded
-        AND prepared.plan_context_mismatch
+        AND NOT prepared.valid_plan
+        AND NOT prepared.original_association_issue_present
 
       UNION ALL
 
@@ -585,20 +564,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
       FROM sample_prepared prepared
       WHERE prepared.succeeded
         AND prepared.plan_protocol_mismatch
-
-      UNION ALL
-
-      SELECT
-        prepared.id,
-        prepared.unit_key,
-        prepared.started_time,
-        'PLAN_ASSOCIATION_INVALID',
-        'error',
-        ${PLAN_ASSOCIATION_INVALID_MESSAGE}
-      FROM sample_prepared prepared
-      WHERE prepared.succeeded
-        AND NOT prepared.valid_plan
-        AND NOT prepared.original_association_issue_present
 
       UNION ALL
 

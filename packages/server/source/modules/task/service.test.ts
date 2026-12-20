@@ -110,7 +110,6 @@ interface TestRunDetailResponse {
 interface TaskSpecificationOptions {
   model?: string
   prompt?: string
-  streaming?: boolean
   concurrency?: number
   turbo?: boolean
   requestsPerStage?: number
@@ -130,7 +129,6 @@ function taskCreatePayload(name: string, gatewayEndpointId: string, options: Tas
       requestConfiguration: {
         model: options.model ?? 'mimicai-test',
         ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
-        ...(options.streaming === undefined ? {} : { streaming: options.streaming }),
       },
       executionConfiguration: {
         ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),

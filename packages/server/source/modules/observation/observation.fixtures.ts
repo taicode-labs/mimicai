@@ -125,7 +125,7 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
             totalDurationMilliseconds: plan.timing.totalDurationMilliseconds,
             inputUnits: plan.timing.inputUnits,
             outputUnits: plan.timing.outputUnits,
-            expiresTimeMilliseconds: 0,
+            expireTime: new Date(0),
           },
         },
     startedTime: input.startedTime,

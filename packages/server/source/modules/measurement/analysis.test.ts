@@ -751,6 +751,10 @@ describe('observation attribution analysis', () => {
       ...firstExecution,
       requestDigest: 'sha256-other-request',
     })).not.toBe(observationContextDigest(firstExecution))
+    expect(experimentUnitKey({
+      ...experimentContext,
+      streaming: false,
+    })).toBe(experimentUnitKey(experimentContext))
   })
 
   it('isolates experiment units by concurrency and stage', () => {
@@ -795,48 +799,49 @@ describe('observation attribution analysis', () => {
       .not.toBe(analysis.observations.get('formal-7')?.unitKey)
   })
 
-  it('invalidates mismatched or missing plans and withholds per-request costs', () => {
-    const mismatchContext = {
-      ...experimentContext,
-      requestDigest: 'sha256-mismatched-request',
-    }
-    const mismatchedPlan: ObservationPlanFact = {
+  it('requires matching plan protocol without treating the transport mode as identity', () => {
+    const differentTransportPlan: ObservationPlanFact = {
       ...simulationPlan,
-      protocol: 'anthropic-messages',
+      streaming: false,
     }
-    const rows = [
-      ...signedObservationRows(),
-      ...pairedRows({
-        index: 4,
+    const transportAnalysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 4,
         formalLatency: 125,
         gatewayProbe: 18,
         mimicaiProbe: 10,
-        context: mismatchContext,
-        plan: mismatchedPlan,
-      }),
-    ]
-
-    const analysis = analyzeObservations(rows)
-    const mismatchedUnit = analysis.units.find(
-      (unit) => unit.key === analysis.observations.get('formal-4')?.unitKey,
+        plan: differentTransportPlan,
+      })).flat(),
     )
+    const transportUnit = transportAnalysis.units[0]!
 
-    expect(mismatchedUnit?.result.validity).toBe('invalid')
-    expect(mismatchedUnit?.result.validityReasons.map((reason) => reason.code)).toEqual(
-      expect.arrayContaining([
-        'PLAN_ASSOCIATION_INVALID',
-        'PLAN_PROTOCOL_MISMATCH',
-        'INSUFFICIENT_COMPARISON_GROUPS',
-        'INSUFFICIENT_FORMAL_SAMPLES',
-      ]),
+    expect(transportUnit.result.validity).toBe('valid')
+    expect(transportAnalysis.observations.get('formal-4')).toMatchObject({
+      planAssociationValid: true,
+      validity: 'valid',
+    })
+
+    const mismatchedProtocolPlan: ObservationPlanFact = {
+      ...simulationPlan,
+      protocol: 'anthropic-messages',
+    }
+    const protocolAnalysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 7,
+        formalLatency: 125,
+        gatewayProbe: 18,
+        mimicaiProbe: 10,
+        plan: mismatchedProtocolPlan,
+      })).flat(),
     )
-    expect(analysis.observations.get('formal-4')).toMatchObject({
+    expect(protocolAnalysis.units[0]?.result.validity).toBe('invalid')
+    expect(protocolAnalysis.units[0]?.result.validityReasons.map((reason) => reason.code))
+      .toContain('PLAN_PROTOCOL_MISMATCH')
+    expect(protocolAnalysis.observations.get('formal-7')).toMatchObject({
       planAssociationValid: false,
-      gatewayLatencyMilliseconds: null,
-      generationSpeedLoss: null,
-      throughputSpeedLoss: null,
       validity: 'invalid',
     })
+    expect(protocolAnalysis.observations.get('formal-7')?.gatewayLatencyMilliseconds).toBeNull()
 
     const missingPlanContext = {
       ...experimentContext,
@@ -858,6 +863,31 @@ describe('observation attribution analysis', () => {
     expect(
       missingPlanAnalysis.observations.get('formal-10')?.gatewayLatencyMilliseconds,
     ).toBeNull()
+  })
+
+  it('does not use response transport mode to match comparison probes', () => {
+    const rows = Array.from({ length: 3 }, (_, index) => pairedRows({
+      index: index + 13,
+      formalLatency: 120,
+      gatewayProbe: 18,
+      mimicaiProbe: 10,
+    })).flat().map((row) => (
+      row.kind === 'probe' && row.context !== null
+        ? {
+            ...row,
+            streaming: false,
+            context: { ...row.context, streaming: false },
+          }
+        : row
+    ))
+
+    const analysis = analyzeObservations(rows)
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds)
+      .toBeCloseTo(10, 10)
+    expect(analysis.observations.get('formal-13')?.gatewayLatencyMilliseconds)
+      .toBeCloseTo(10, 10)
   })
 
   it('reduces complete groups instead of filling missing probes from unit averages', () => {

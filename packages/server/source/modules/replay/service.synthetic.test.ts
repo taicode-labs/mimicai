@@ -169,7 +169,6 @@ describe('generic prompt synthetic replay', () => {
             requestConfiguration: {
               model: item.model,
               prompt: `mimicai generic prompt ${item.protocol}`,
-              streaming: true,
             },
             executionConfiguration: {
               concurrency: 1,
@@ -264,7 +263,6 @@ describe('generic prompt synthetic replay', () => {
             requestConfiguration: {
               model: item.model,
               prompt: `mimicai monitor prompt ${item.protocol}`,
-              streaming: true,
             },
             measurementConfiguration: {
               expectedLatencyMilliseconds: 20,

@@ -6,7 +6,6 @@ import type {
   CreateSimulationPlanInput,
   SimulationPlan,
   SimulationPlanTiming,
-  SimulationRequestBinding,
 } from './types'
 
 const SHA256_HEX = /^[a-f0-9]{64}$/
@@ -29,11 +28,12 @@ function assertFiniteNumber(value: number, label: string): void {
   }
 }
 
-function validateBinding(binding: SimulationRequestBinding): void {
-  assertNonEmptyString(binding.protocol, '协议')
-  assertNonEmptyString(binding.method, '请求方法')
-  assertNonEmptyString(binding.path, '请求路径')
-  assertSha256(binding.requestDigest, '请求摘要')
+function assertTimestamp(value: string, label: string): number {
+  const milliseconds = Date.parse(value)
+  if (!Number.isFinite(milliseconds)) {
+    throw new RangeError(`${label}必须是有效的 ISO 时间`)
+  }
+  return milliseconds
 }
 
 function validateTiming(timing: SimulationPlanTiming): void {
@@ -91,13 +91,19 @@ export function createSimulationPlan<TPayload>(
   if (taskId.length > 500) {
     throw new RangeError('任务 ID 长度不能超过 500')
   }
+  assertNonEmptyString(input.protocol, '协议')
+  if (input.datasetEntryId !== undefined && input.datasetEntryId !== null) {
+    assertNonEmptyString(input.datasetEntryId, '数据集条目 ID')
+  }
+  if (input.timingPresetId !== undefined && input.timingPresetId !== null) {
+    assertNonEmptyString(input.timingPresetId, '时延预设 ID')
+  }
   assertSha256(input.specificationDigest, '运行规格摘要')
-  validateBinding(input.binding)
   validateTiming(input.timing)
   assertNonEmptyString(input.seed, '随机种子')
-  assertFiniteNumber(input.createdTimeMilliseconds, '计划创建时间')
-  assertFiniteNumber(input.expiresTimeMilliseconds, '计划过期时间')
-  if (input.expiresTimeMilliseconds <= input.createdTimeMilliseconds) {
+  const createdEpochMilliseconds = assertTimestamp(input.createdTime, '计划创建时间')
+  const expireEpochMilliseconds = assertTimestamp(input.expireTime, '计划过期时间')
+  if (expireEpochMilliseconds <= createdEpochMilliseconds) {
     throw new RangeError('计划过期时间必须晚于创建时间')
   }
 
@@ -108,13 +114,15 @@ export function createSimulationPlan<TPayload>(
     schemaVersion: 1 as const,
     id: input.id,
     taskId: taskId === '' ? null : taskId,
+    protocol: input.protocol,
+    datasetEntryId: input.datasetEntryId ?? null,
+    timingPresetId: input.timingPresetId ?? null,
     specificationDigest: input.specificationDigest,
-    binding: deepFreeze(structuredClone(input.binding)),
     timing: deepFreeze(structuredClone(input.timing)),
     payload: immutablePayload,
     seed: input.seed,
-    createdTimeMilliseconds: input.createdTimeMilliseconds,
-    expiresTimeMilliseconds: input.expiresTimeMilliseconds,
+    createdTime: input.createdTime,
+    expireTime: input.expireTime,
   }
   const integrity = computeIntegrity(content)
   return deepFreeze({ ...content, integrity })

@@ -76,7 +76,6 @@ export interface MonitorFormValues {
   readonly windowDays: string
   readonly timeoutMilliseconds: string
   readonly startupComparisonGroupCount: string
-  readonly streaming: boolean
   readonly enabled: boolean
 }
 
@@ -101,7 +100,6 @@ const EMPTY_MONITOR: MonitorFormValues = {
   windowDays: '7',
   timeoutMilliseconds: '120000',
   startupComparisonGroupCount: '100',
-  streaming: true,
   enabled: true,
 }
 
@@ -119,7 +117,6 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     get title() { return translate("测试请求与模拟基准") },
     get description() { return translate("固定请求数据与模拟节奏，保证长期趋势具有可比性。") },
     fields: [
-      'streaming',
       'datasetRevisionId',
       'prompt',
       'timingPresetId',
@@ -194,7 +191,6 @@ function toFormValues(monitor: MonitorView): MonitorFormValues {
     startupComparisonGroupCount: String(
       specification.measurementConfiguration.startupComparisonGroupCount,
     ),
-    streaming: specification.requestConfiguration.streaming,
     enabled: monitor.enabled,
   }
 }
@@ -278,7 +274,6 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
       requestConfiguration: {
         model: normalizedModel,
         prompt: prompt || null,
-        streaming: form.streaming,
       },
       executionConfiguration: {
         timeoutMilliseconds,
@@ -437,7 +432,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     ? undefined
     : protocolById.get(selectedEndpoint.protocol)
   const selectedGatewayModel = gatewayDefaultModel(selectedGateway)
-  const labels = measurementLabels(selectedProtocol, values.streaming)
+  const labels = measurementLabels(selectedProtocol, true)
   const selectedDatasetRevision = datasetRevisions.find(
     (item) => item.id === values.datasetRevisionId,
   )
@@ -518,7 +513,6 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     values.datasetRevisionId === ''
       ? translate("通用 Prompt")
       : translate("测试数据 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.datasetRevisionId) }),
-    values.streaming ? translate("SSE 流式") : translate("JSON 非流式"),
   ].join(' · ')
   const customTimingSummary = translate("延迟 {value0} · 速度 {value1}", { value0: (formatMs(Number(values.expectedLatencyMilliseconds))), value1: (formatSpeed(Number(values.expectedGenerationSpeed), labels.speedUnit)) })
   const timingSummary = selectedTimingPreset !== undefined

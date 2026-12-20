@@ -265,7 +265,6 @@ describe('realtime report and export', () => {
       requestConfiguration: {
         model: 'mimicai-demo',
         prompt: null,
-        streaming: true,
       },
       executionConfiguration: {
         concurrency: 2,

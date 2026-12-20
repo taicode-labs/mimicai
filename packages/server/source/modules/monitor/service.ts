@@ -260,7 +260,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       || definition.datasetRevisionId !== currentDefinition.datasetRevisionId
       || definition.requestConfiguration.model !== currentDefinition.requestConfiguration.model
       || definition.requestConfiguration.prompt !== currentDefinition.requestConfiguration.prompt
-      || definition.requestConfiguration.streaming !== currentDefinition.requestConfiguration.streaming
     const restartSchedule = enabled && (enabledNow || intervalChanged)
     const now = new Date()
     const nextSampleTime = !enabled

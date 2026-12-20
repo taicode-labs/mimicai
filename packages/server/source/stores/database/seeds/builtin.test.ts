@@ -176,7 +176,6 @@ describe('built-in self-test', () => {
             datasetRevision: { id: string; datasetName: string } | null
             requestConfiguration: {
               model: string
-              streaming: boolean
             }
             executionConfiguration: {
               concurrency: number
@@ -209,7 +208,6 @@ describe('built-in self-test', () => {
         },
         requestConfiguration: {
           model: 'mimicai-demo',
-          streaming: true,
         },
         executionConfiguration: {
           concurrency: 1,

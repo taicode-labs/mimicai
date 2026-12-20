@@ -24,7 +24,7 @@ export interface ObservationPlanFacts {
   readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
   readonly outputUnits: number
-  readonly expiresTimeMilliseconds: number
+  readonly expireTime: Date
 }
 
 interface ObservationEventInput {
@@ -83,7 +83,7 @@ export function observationPlanFacts(result: ExecutedRequest): ObservationPlanFa
     totalDurationMilliseconds: timing.totalDurationMilliseconds,
     inputUnits: timing.inputUnits,
     outputUnits: timing.outputUnits,
-    expiresTimeMilliseconds: result.plan.expiresTimeMilliseconds,
+    expireTime: new Date(result.plan.expireTime),
   }
 }
 

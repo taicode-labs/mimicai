@@ -75,7 +75,6 @@ describe('unified observation persistence', () => {
       requestConfiguration: {
         model: 'mimicai-demo',
         prompt: null,
-        streaming: true,
       },
       executionConfiguration: {
         concurrency: 1,
@@ -139,14 +138,10 @@ describe('unified observation persistence', () => {
       ? null
       : createSimulationPlan({
           id: `plan:${input.id}`,
+          protocol: 'openai-chat-completions',
+          datasetEntryId: 'dataset-entry-1',
+          timingPresetId: 'timing-preset-1',
           specificationDigest: digestJson({ experimentSpecification: 'observation-test' }),
-          binding: {
-            protocol: 'openai-chat-completions',
-            method: 'POST',
-            path: '/v1/chat/completions',
-            streaming: true,
-            requestDigest: requestDigestValue,
-          },
           timing: {
             latencyMilliseconds: 100.25,
             generationSpeed: 100.025,
@@ -157,8 +152,8 @@ describe('unified observation persistence', () => {
           },
           payload: { source: 'synthetic' },
           seed: input.id,
-          createdTimeMilliseconds: 1_000,
-          expiresTimeMilliseconds: 120_000,
+          createdTime: '1970-01-01T00:00:01.000Z',
+          expireTime: '1970-01-01T00:02:00.000Z',
         })
     const totalDurationMilliseconds = input.totalDurationMilliseconds ?? (
       input.kind === 'probe'
@@ -201,7 +196,7 @@ describe('unified observation persistence', () => {
             source: 'datasetRevision',
             streaming: true,
             timing: plan.timing,
-            expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
+            expireTime: plan.expireTime,
             associationValid: true,
             immutablePlan: plan,
           },

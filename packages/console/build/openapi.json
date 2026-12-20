@@ -4882,15 +4882,11 @@
                                         "nullable": true,
                                         "type": "string",
                                         "maxLength": 20000
-                                      },
-                                      "streaming": {
-                                        "type": "boolean"
                                       }
                                     },
                                     "required": [
                                       "model",
-                                      "prompt",
-                                      "streaming"
+                                      "prompt"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -7967,15 +7963,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },
@@ -12554,9 +12546,6 @@
                             "nullable": true,
                             "type": "string",
                             "maxLength": 20000
-                          },
-                          "streaming": {
-                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -12761,15 +12750,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },
@@ -13105,9 +13090,6 @@
                             "nullable": true,
                             "type": "string",
                             "maxLength": 20000
-                          },
-                          "streaming": {
-                            "type": "boolean"
                           }
                         },
                         "additionalProperties": false
@@ -13301,15 +13283,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },
@@ -15582,15 +15560,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },
@@ -20034,15 +20008,11 @@
                                         "nullable": true,
                                         "type": "string",
                                         "maxLength": 20000
-                                      },
-                                      "streaming": {
-                                        "type": "boolean"
                                       }
                                     },
                                     "required": [
                                       "model",
-                                      "prompt",
-                                      "streaming"
+                                      "prompt"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -20375,9 +20345,6 @@
                             "nullable": true,
                             "type": "string",
                             "maxLength": 20000
-                          },
-                          "streaming": {
-                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -21277,15 +21244,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },
@@ -21620,9 +21583,6 @@
                             "nullable": true,
                             "type": "string",
                             "maxLength": 20000
-                          },
-                          "streaming": {
-                            "type": "boolean"
                           }
                         },
                         "additionalProperties": false
@@ -22511,15 +22471,11 @@
                                   "nullable": true,
                                   "type": "string",
                                   "maxLength": 20000
-                                },
-                                "streaming": {
-                                  "type": "boolean"
                                 }
                               },
                               "required": [
                                 "model",
-                                "prompt",
-                                "streaming"
+                                "prompt"
                               ],
                               "additionalProperties": false
                             },

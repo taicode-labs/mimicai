@@ -9,7 +9,6 @@ import type {
   SimulationPlanRegistryOptions,
   SimulationPlanState,
   SimulationPlanStatus,
-  SimulationRequestBinding,
 } from './types'
 
 const DEFAULT_TIME_TO_LIVE_MILLISECONDS = 30_000
@@ -18,8 +17,8 @@ const DEFAULT_RETENTION_MILLISECONDS = 300_000
 interface RegistryEntry<TPayload> {
   readonly plan: SimulationPlan<TPayload>
   state: SimulationPlanState
-  claimedTimeMilliseconds: number | null
-  completedTimeMilliseconds: number | null
+  claimedTime: string | null
+  completedTime: string | null
   failureCode: string | null
 }
 
@@ -31,24 +30,17 @@ export interface SimulationPlanRegistry {
   status(id: string): SimulationPlanStatus | null
   claim<TPayload = unknown>(
     id: string,
-    binding: SimulationRequestBinding,
+    protocol: string,
     taskId?: string | null,
   ): SimulationPlanClaimResult<TPayload>
   complete(input: {
     readonly id: string
     readonly succeeded: boolean
-    readonly completedTimeMilliseconds?: number
+    readonly completedTime?: string
     readonly failureCode?: string
   }): boolean
   invalidate(id: string, reason: string): boolean
   prune(nowMilliseconds?: number): number
-}
-
-function bindingMatches(expected: SimulationRequestBinding, actual: SimulationRequestBinding): boolean {
-  return expected.protocol === actual.protocol
-    && expected.method === actual.method
-    && expected.path === actual.path
-    && expected.streaming === actual.streaming
 }
 
 export function createSimulationPlanRegistry(
@@ -75,7 +67,7 @@ export function createSimulationPlanRegistry(
     for (const [id, entry] of entries) {
       if (
         currentMilliseconds
-        > entry.plan.expiresTimeMilliseconds + retentionMilliseconds
+        > Date.parse(entry.plan.expireTime) + retentionMilliseconds
       ) {
         entries.delete(id)
         removed += 1
@@ -90,7 +82,7 @@ export function createSimulationPlanRegistry(
       if (entries.has(input.id)) {
         return { succeeded: false, code: 'DUPLICATE_PLAN_ID' }
       }
-      const createdTimeMilliseconds = nowMilliseconds()
+      const createdEpochMilliseconds = nowMilliseconds()
       const timeToLiveMilliseconds = input.timeToLiveMilliseconds
         ?? defaultTimeToLiveMilliseconds
       if (!Number.isFinite(timeToLiveMilliseconds) || timeToLiveMilliseconds <= 0) {
@@ -98,14 +90,14 @@ export function createSimulationPlanRegistry(
       }
       const plan = createSimulationPlan({
         ...input,
-        createdTimeMilliseconds,
-        expiresTimeMilliseconds: createdTimeMilliseconds + timeToLiveMilliseconds,
+        createdTime: new Date(createdEpochMilliseconds).toISOString(),
+        expireTime: new Date(createdEpochMilliseconds + timeToLiveMilliseconds).toISOString(),
       })
       entries.set(input.id, {
         plan,
         state: 'prepared',
-        claimedTimeMilliseconds: null,
-        completedTimeMilliseconds: null,
+        claimedTime: null,
+        completedTime: null,
         failureCode: null,
       })
       return { succeeded: true, plan }
@@ -122,13 +114,13 @@ export function createSimulationPlanRegistry(
       if (entry === undefined) return null
       return {
         state: entry.state,
-        claimedTimeMilliseconds: entry.claimedTimeMilliseconds,
-        completedTimeMilliseconds: entry.completedTimeMilliseconds,
+        claimedTime: entry.claimedTime,
+        completedTime: entry.completedTime,
         failureCode: entry.failureCode,
       }
     },
 
-    claim<TPayload = unknown>(id: string, binding: SimulationRequestBinding, taskId?: string | null): SimulationPlanClaimResult<TPayload> {
+    claim<TPayload = unknown>(id: string, protocol: string, taskId?: string | null): SimulationPlanClaimResult<TPayload> {
       const entry = entries.get(id)
       if (entry === undefined) return { succeeded: false, code: 'PLAN_NOT_FOUND' }
       if (!verifySimulationPlan(entry.plan)) {
@@ -140,25 +132,26 @@ export function createSimulationPlanRegistry(
         return { succeeded: false, code: 'PLAN_INVALIDATED' }
       }
       const currentMilliseconds = nowMilliseconds()
-      if (currentMilliseconds > entry.plan.expiresTimeMilliseconds) {
+      if (currentMilliseconds > Date.parse(entry.plan.expireTime)) {
         entry.state = 'expired'
         return { succeeded: false, code: 'PLAN_EXPIRED' }
       }
       if (entry.plan.taskId !== (taskId?.trim() || null)) {
         return { succeeded: false, code: 'PLAN_TASK_MISMATCH' }
       }
-      if (!bindingMatches(entry.plan.binding, binding)) {
-        return { succeeded: false, code: 'PLAN_BINDING_MISMATCH' }
+      if (entry.plan.protocol !== protocol) {
+        return { succeeded: false, code: 'PLAN_PROTOCOL_MISMATCH' }
       }
       if (entry.state !== 'prepared') {
         return { succeeded: false, code: 'PLAN_ALREADY_USED' }
       }
       entry.state = 'claimed'
-      entry.claimedTimeMilliseconds = currentMilliseconds
+      const claimedTime = new Date(currentMilliseconds).toISOString()
+      entry.claimedTime = claimedTime
       return {
         succeeded: true,
         plan: entry.plan as SimulationPlan<TPayload>,
-        claimedTimeMilliseconds: currentMilliseconds,
+        claimedTime,
       }
     },
 
@@ -166,8 +159,8 @@ export function createSimulationPlanRegistry(
       const entry = entries.get(input.id)
       if (entry === undefined || entry.state !== 'claimed') return false
       entry.state = input.succeeded ? 'executed' : 'failed'
-      entry.completedTimeMilliseconds = input.completedTimeMilliseconds
-        ?? nowMilliseconds()
+      entry.completedTime = input.completedTime
+        ?? new Date(nowMilliseconds()).toISOString()
       entry.failureCode = input.succeeded
         ? null
         : input.failureCode ?? 'PLAN_EXECUTION_FAILED'

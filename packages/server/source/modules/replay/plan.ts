@@ -25,6 +25,7 @@ export interface ReplayPlanPayload extends ReplayPlan {
   readonly model: string | null
   readonly inputUnits: number | null
   readonly outputUnits: number
+  readonly usage: Usage | null
 }
 
 export type ReplayPlanSource =
@@ -223,5 +224,6 @@ export function toReplayPlanPayload(input: ReplayPlanPayloadInput): ReplayPlanPa
     model: input.model,
     inputUnits: input.usage?.inputUnits ?? null,
     outputUnits: input.timing.outputUnits,
+    usage: input.usage,
   }
 }

@@ -190,6 +190,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       datasetName,
       datasetRevisionId,
       datasetEntryId: payload.entry?.id ?? null,
+      timingPresetId: target.timingPresetId,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
     })
@@ -451,7 +452,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }
@@ -527,7 +528,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }
@@ -650,6 +651,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       source: 'emptyTask',
       datasetName: null,
       datasetRevisionId: null,
+      timingPresetId: target.timingPresetId,
       timing: target.timing,
       timeToLiveMilliseconds: target.timeoutMilliseconds + 30_000,
     })
@@ -836,7 +838,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }
@@ -913,7 +915,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       source: prepared.source,
       streaming: prepared.streaming,
       timing: prepared.plan.timing,
-      expiresTimeMilliseconds: prepared.plan.expiresTimeMilliseconds,
+      expireTime: prepared.plan.expireTime,
       associationValid: planAssociation.valid,
       immutablePlan: prepared.plan,
     }

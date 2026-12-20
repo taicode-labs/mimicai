@@ -93,6 +93,7 @@ function targetFor(port: number, overrides: Partial<ExecutionTarget> = {}): Exec
     prompt: null,
     datasetRevisionId: null,
     datasetName: null,
+    timingPresetId: null,
     streaming: true,
     timeoutMilliseconds: 5000,
     timing: {
@@ -122,18 +123,14 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const generationSpeed = input.generationSpeed ?? request.timing.generationSpeed
       const generationDurationMilliseconds = outputUnits / generationSpeed * 1000
       const protocol = request.protocol
-      const createdTimeMilliseconds = Date.now()
+      const createdTime = new Date().toISOString()
       const plan = createSimulationPlan({
         id: request.planId,
         taskId: request.taskId,
+        protocol,
+        datasetEntryId: request.datasetEntryId ?? null,
+        timingPresetId: request.timingPresetId,
         specificationDigest: request.specificationDigest,
-        binding: {
-          protocol,
-          method: request.method,
-          path: request.path,
-          streaming,
-          requestDigest: request.requestDigest,
-        },
         timing: {
           latencyMilliseconds,
           generationSpeed,
@@ -148,14 +145,14 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           streaming,
         },
         seed: request.seed,
-        createdTimeMilliseconds,
-        expiresTimeMilliseconds: createdTimeMilliseconds + 60_000,
+        createdTime,
+        expireTime: new Date(Date.parse(createdTime) + 60_000).toISOString(),
       })
       const claimedImmediately = input.claimImmediately ?? true
       statuses.set(request.planId, {
         state: claimedImmediately ? 'claimed' : 'prepared',
-        claimedTimeMilliseconds: claimedImmediately ? createdTimeMilliseconds : null,
-        completedTimeMilliseconds: null,
+        claimedTime: claimedImmediately ? createdTime : null,
+        completedTime: null,
         failureCode: null,
       })
       return {
@@ -173,7 +170,7 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
           inputUnits,
           outputUnits,
         },
-        expiresTimeMilliseconds: plan.expiresTimeMilliseconds,
+        expireTime: plan.expireTime,
       }
     },
     planStatus(planId) {
@@ -234,6 +231,7 @@ async function executeBaselineWithResponse(input: ExecuteBaselineWithResponseInp
         prompt: null,
         datasetRevisionId: null,
         datasetName: null,
+        timingPresetId: null,
         streaming: input.streaming ?? false,
         timeoutMilliseconds: 3000,
         timing: {
@@ -438,10 +436,10 @@ describe('formal request execution against immutable plans', () => {
       expect(result.plan?.immutablePlan.id).toBe(result.plan?.id)
       expect(verifySimulationPlan(result.plan!.immutablePlan)).toBe(true)
       expect(Object.isFrozen(result.plan?.immutablePlan)).toBe(true)
-      expect(result.plan?.immutablePlan.binding).toMatchObject({
+      expect(result.plan?.immutablePlan).toMatchObject({
         protocol: 'openai-responses',
-        method: 'POST',
-        streaming: true,
+        datasetEntryId: null,
+        timingPresetId: null,
       })
       expect(result.issues).toEqual([])
       expect(receivedHeaders).toHaveLength(1)
@@ -723,7 +721,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.details).toMatchObject({
         planAssociationValid: false,
         planRegistryState: 'prepared',
-        planRegistryClaimedTimeMilliseconds: null,
+        planRegistryClaimedTime: null,
       })
     } finally {
       await dispatcher.close()

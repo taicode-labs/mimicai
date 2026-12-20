@@ -15,6 +15,10 @@ const REQUEST_BODY = {
   stream: true,
   messages: [{ role: 'user', content: 'plan this response' }],
 }
+const NON_STREAM_REQUEST_BODY = {
+  ...REQUEST_BODY,
+  stream: false,
+}
 
 const DATASET = {
   datasetName: DATASET_NAME,
@@ -63,6 +67,20 @@ const TIMING = {
   generationSpeedJitter: 0,
 } as const
 
+interface PrepareRequestInput {
+  readonly body: unknown
+  readonly path?: string
+  readonly headers: Record<string, string>
+  readonly timeToLiveMilliseconds?: number
+}
+
+interface SendPlannedInput {
+  readonly body?: unknown
+  readonly path?: string
+  readonly headers?: Record<string, string>
+  readonly query?: Record<string, string>
+}
+
 describe('planned replay data plane', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
   let baseUrl = ''
@@ -87,7 +105,7 @@ describe('planned replay data plane', () => {
     await testApp.app.close()
   })
 
-  function prepare(planId: string, timeToLiveMilliseconds?: number) {
+  function prepareRequest(planId: string, input: PrepareRequestInput) {
     return testApp.services.replay.prepare({
       planId,
       taskId: TASK_ID,
@@ -95,35 +113,47 @@ describe('planned replay data plane', () => {
       specificationDigest: digestJson({ task: 'planned-replay', planId }),
       seed: `seed:${planId}`,
       method: 'POST',
-      path: REQUEST_PATH,
-      body: REQUEST_BODY,
-      requestDigest: requestDigest(REQUEST_BODY),
-      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      path: input.path ?? REQUEST_PATH,
+      body: input.body,
+      requestDigest: requestDigest(input.body),
+      headers: input.headers,
       source: 'datasetRevision',
       datasetName: DATASET_NAME,
       datasetRevisionId: null,
+      timingPresetId: 'timing-planned',
       timing: TIMING,
+      ...(input.timeToLiveMilliseconds === undefined
+        ? {}
+        : { timeToLiveMilliseconds: input.timeToLiveMilliseconds }),
+    })
+  }
+
+  function prepare(planId: string, timeToLiveMilliseconds?: number) {
+    return prepareRequest(planId, {
+      body: REQUEST_BODY,
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
       ...(timeToLiveMilliseconds === undefined ? {} : { timeToLiveMilliseconds }),
     })
   }
 
-  async function sendPlanned(planId: string, body: unknown = REQUEST_BODY, query: Record<string, string> = {}) {
+  async function sendPlanned(planId: string, input: SendPlannedInput = {}) {
+    const path = input.path ?? REQUEST_PATH
+    const body = input.body ?? REQUEST_BODY
     const controlled = applyMimicaiRequestControl({
-      path: REQUEST_PATH,
+      path,
       body,
-      headers: {},
+      headers: input.headers ?? {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
     }, {
       taskId: TASK_ID,
       planId,
     })
-    const search = new URLSearchParams({ dataset_name: DATASET_NAME, ...query })
-    return await fetch(`${baseUrl}${REQUEST_PATH}?${search.toString()}`, {
+    const search = new URLSearchParams({ dataset_name: DATASET_NAME, ...input.query })
+    return await fetch(`${baseUrl}${path}?${search.toString()}`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'text/event-stream',
-        ...controlled.headers,
-      },
+      headers: controlled.headers,
       body: JSON.stringify(controlled.body),
     })
   }
@@ -149,12 +179,9 @@ describe('planned replay data plane', () => {
     expect(prepared.plan).toMatchObject({
       id: 'plan-once',
       seed: 'seed:plan-once',
-      binding: {
-        protocol: 'openai-chat-completions',
-        method: 'POST',
-        path: REQUEST_PATH,
-        streaming: true,
-      },
+      protocol: 'openai-chat-completions',
+      datasetEntryId: expect.any(String),
+      timingPresetId: 'timing-planned',
       payload: {
         protocol: 'openai-chat-completions',
         source: 'datasetRevision',
@@ -166,9 +193,11 @@ describe('planned replay data plane', () => {
     expect(Object.isFrozen(prepared.plan.payload)).toBe(true)
     expect(testApp.services.replay.planStatus('plan-once')?.state).toBe('prepared')
 
-    const response = await sendPlanned('plan-once', REQUEST_BODY, {
-      latency_milliseconds: '999',
-      generation_speed: '1',
+    const response = await sendPlanned('plan-once', {
+      query: {
+        latency_milliseconds: '999',
+        generation_speed: '1',
+      },
     })
     expect(response.status).toBe(200)
     expect(response.headers.get('x-mimicai-planned')).toBeNull()
@@ -193,9 +222,11 @@ describe('planned replay data plane', () => {
     expect(prepared.succeeded).toBe(true)
 
     const mismatched = await sendPlanned('plan-binding', {
-      ...REQUEST_BODY,
-      model: 'gateway-mapped-model',
-      messages: [{ role: 'user', content: 'different request' }],
+      body: {
+        ...REQUEST_BODY,
+        model: 'gateway-mapped-model',
+        messages: [{ role: 'user', content: 'different request' }],
+      },
     })
     expect(mismatched.status).toBe(200)
     expect(await mismatched.text()).toContain('planned pong')
@@ -207,8 +238,10 @@ describe('planned replay data plane', () => {
     expect(prepared.succeeded).toBe(true)
 
     const response = await sendPlanned('plan-transport-fields', {
-      ...REQUEST_BODY,
-      stream_options: { include_usage: true },
+      body: {
+        ...REQUEST_BODY,
+        stream_options: { include_usage: true },
+      },
     })
     expect(response.status).toBe(200)
     expect(response.headers.get('x-mimicai-planned')).toBeNull()
@@ -218,6 +251,70 @@ describe('planned replay data plane', () => {
       state: 'executed',
       failureCode: null,
     })
+  })
+
+  it('rejects a non-streaming request without consuming the streaming plan', async () => {
+    const prepared = await prepare('plan-stream-only')
+    expect(prepared.succeeded).toBe(true)
+
+    const response = await sendPlanned('plan-stream-only', {
+      body: NON_STREAM_REQUEST_BODY,
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+    })
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error: { code: 'UNSUPPORTED_RESPONSE_MODE' },
+    })
+    expect(testApp.services.replay.planStatus('plan-stream-only')).toMatchObject({
+      state: 'prepared',
+      failureCode: null,
+    })
+
+    const retried = await sendPlanned('plan-stream-only')
+    expect(retried.status).toBe(200)
+    expect(retried.headers.get('content-type')).toContain('text/event-stream')
+    expect(await retried.text()).toContain('planned pong')
+  })
+
+  it('rejects a different protocol without consuming the plan', async () => {
+    const prepared = await prepare('plan-protocol')
+    expect(prepared.succeeded).toBe(true)
+
+    const response = await sendPlanned('plan-protocol', {
+      path: '/v1/responses',
+      body: {
+        model: 'gateway-mapped-model',
+        stream: true,
+        input: 'gateway replaced the original request',
+      },
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    })
+    expect(response.status).toBe(409)
+    expect(await response.json()).toMatchObject({
+      error: { code: 'PLAN_PROTOCOL_MISMATCH' },
+    })
+    expect(testApp.services.replay.planStatus('plan-protocol')).toMatchObject({
+      state: 'prepared',
+      failureCode: null,
+    })
+
+    const retried = await sendPlanned('plan-protocol')
+    expect(retried.status).toBe(200)
+    expect(await retried.text()).toContain('planned pong')
+    expect(testApp.services.replay.planStatus('plan-protocol')).toMatchObject({
+      state: 'executed',
+    })
+  })
+
+  it('ignores path-only changes while retaining the planned response', async () => {
+    const prepared = await prepare('plan-normalized-path')
+    expect(prepared.succeeded).toBe(true)
+
+    const response = await sendPlanned('plan-normalized-path', {
+      path: '/v1/chat/completions/gateway-normalized',
+    })
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('planned pong')
   })
 
   it('returns an explicit error for an expired plan', async () => {

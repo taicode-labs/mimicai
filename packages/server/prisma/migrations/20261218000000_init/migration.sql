@@ -358,7 +358,7 @@ CREATE TABLE "ObservationPlan" (
     "associationValid" BOOLEAN NOT NULL,
     "latencyMilliseconds" DOUBLE PRECISION NOT NULL,
     "simulationPlanDigest" TEXT NOT NULL,
-    "expiresTimeMilliseconds" DOUBLE PRECISION NOT NULL,
+    "expireTime" TIMESTAMPTZ(3) NOT NULL,
     "totalDurationMilliseconds" DOUBLE PRECISION NOT NULL,
     "generationDurationMilliseconds" DOUBLE PRECISION NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,

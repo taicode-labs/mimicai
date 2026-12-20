@@ -28,8 +28,8 @@ export interface InstrumentHealthScope {
   readonly stage?: string | null
   readonly concurrency?: number | null
   readonly connectionMode?: string | null
-  readonly startedTimeMilliseconds?: number | null
-  readonly finishedTimeMilliseconds?: number | null
+  readonly startedEpochMilliseconds?: number | null
+  readonly finishedEpochMilliseconds?: number | null
 }
 
 export interface InstrumentHealthMetrics {
@@ -120,14 +120,14 @@ export function instrumentSampleMatchesScope(sample: InstrumentSampleFacts, scop
   const declared = matchesDeclaredScope(sample, scope)
   if (declared !== null) return declared
 
-  const startedTimeMilliseconds = scope.startedTimeMilliseconds ?? null
-  const finishedTimeMilliseconds = scope.finishedTimeMilliseconds ?? null
-  if (startedTimeMilliseconds === null && finishedTimeMilliseconds === null) return true
+  const startedEpochMilliseconds = scope.startedEpochMilliseconds ?? null
+  const finishedEpochMilliseconds = scope.finishedEpochMilliseconds ?? null
+  if (startedEpochMilliseconds === null && finishedEpochMilliseconds === null) return true
 
   const recordedMilliseconds = sample.recordedTime.getTime()
   if (!Number.isFinite(recordedMilliseconds)) return false
-  if (startedTimeMilliseconds !== null && recordedMilliseconds < startedTimeMilliseconds) return false
-  if (finishedTimeMilliseconds !== null && recordedMilliseconds > finishedTimeMilliseconds) return false
+  if (startedEpochMilliseconds !== null && recordedMilliseconds < startedEpochMilliseconds) return false
+  if (finishedEpochMilliseconds !== null && recordedMilliseconds > finishedEpochMilliseconds) return false
   return true
 }
 

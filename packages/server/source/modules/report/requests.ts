@@ -68,7 +68,7 @@ export interface RequestFactRow {
 
 interface IndexedRequestSummary {
   readonly summary: TestRunRequestSummary
-  readonly startedTimeMilliseconds: number
+  readonly startedEpochMilliseconds: number
   readonly phaseOrder: number
   readonly searchText: string
   readonly identifiers: readonly string[]
@@ -315,7 +315,7 @@ function matchesRequestKeywordToken(item: IndexedRequestSummary, token: string):
 function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSortKey): number | null {
   switch (key) {
     case 'startedTime':
-      return item.startedTimeMilliseconds
+      return item.startedEpochMilliseconds
     case 'sequence':
       return item.summary.sequence
     case 'concurrency':
@@ -366,7 +366,7 @@ export function queryRequestSummaries(rows: readonly ObservationFactRow[], obser
     const summary = requestSummaryOf(row, phase, attribution)
     indexed.push({
       summary,
-      startedTimeMilliseconds: row.startedTime.getTime(),
+      startedEpochMilliseconds: row.startedTime.getTime(),
       phaseOrder: REQUEST_PHASE_ORDER[phase],
       searchText: requestSearchTextOf(row, phase, summary, attribution),
       identifiers: requestIdentifiersOf(row),
@@ -433,7 +433,7 @@ export function queryRequestSummaries(rows: readonly ObservationFactRow[], obser
       if (comparison !== 0) return comparison
     }
     return (
-      left.startedTimeMilliseconds - right.startedTimeMilliseconds
+      left.startedEpochMilliseconds - right.startedEpochMilliseconds
       || left.phaseOrder - right.phaseOrder
       || left.summary.sequence - right.summary.sequence
       || left.summary.id.localeCompare(right.summary.id)

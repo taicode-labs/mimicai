@@ -24,6 +24,30 @@ function replayService() {
   return createReplayService({ onMiss: 'error', matchThreshold: 0.8 }, datasets)
 }
 
+function prepareSyntheticPlan(service: ReturnType<typeof replayService>, planId: string, taskId = 'task-owner') {
+  return service.prepare({
+    planId,
+    taskId,
+    protocol: 'openai-chat-completions',
+    specificationDigest: 'a'.repeat(64),
+    seed: `seed:${planId}`,
+    method: 'POST',
+    path: '/v1/chat/completions',
+    body: BODY,
+    requestDigest: requestDigest(BODY),
+    headers: HEADERS,
+    source: 'synthetic',
+    datasetName: null,
+    datasetRevisionId: null,
+    timing: {
+      latencyMilliseconds: 1,
+      generationSpeed: 100,
+      latencyJitter: 0,
+      generationSpeedJitter: 0,
+    },
+  })
+}
+
 describe('protocol default responses', () => {
   it('serves an unplanned request without consulting task or monitor configuration', async () => {
     const service = replayService()
@@ -282,6 +306,105 @@ describe('protocol default responses', () => {
       succeeded: true,
       protocol: 'openai-chat-completions',
       simulationPlanId: planId,
+    })
+  })
+
+  it('rejects a different protocol without consuming the plan', async () => {
+    const service = replayService()
+    const planId = 'plan-protocol-bound'
+    expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
+
+    const mismatched = applyMimicaiRequestControl({
+      path: '/v1/responses',
+      body: {
+        model: 'gateway-mapped-model',
+        stream: true,
+        input: 'different protocol',
+      },
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    expect(await service.begin({
+      method: 'POST',
+      path: mismatched.path,
+      body: mismatched.body,
+      headers: mismatched.headers,
+    })).toMatchObject({
+      succeeded: false,
+      status: 409,
+      code: 'PLAN_PROTOCOL_MISMATCH',
+    })
+    expect(service.planStatus(planId)?.state).toBe('prepared')
+
+    const matched = applyMimicaiRequestControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    expect(await service.begin({
+      method: 'POST',
+      path: matched.path,
+      body: matched.body,
+      headers: matched.headers,
+    })).toMatchObject({
+      succeeded: true,
+      protocol: 'openai-chat-completions',
+    })
+  })
+
+  it('rejects a non-streaming request without consuming the streaming plan', async () => {
+    const service = replayService()
+    const planId = 'plan-stream-only'
+    expect((await prepareSyntheticPlan(service, planId)).succeeded).toBe(true)
+
+    const nonStreaming = applyMimicaiRequestControl({
+      path: '/v1/chat/completions',
+      body: {
+        ...BODY,
+        stream: false,
+      },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    expect(await service.begin({
+      method: 'POST',
+      path: nonStreaming.path,
+      body: nonStreaming.body,
+      headers: nonStreaming.headers,
+    })).toMatchObject({
+      succeeded: false,
+      status: 400,
+      code: 'UNSUPPORTED_RESPONSE_MODE',
+      streaming: false,
+    })
+    expect(service.planStatus(planId)?.state).toBe('prepared')
+
+    const streaming = applyMimicaiRequestControl({
+      path: '/v1/chat/completions',
+      body: BODY,
+      headers: HEADERS,
+    }, {
+      taskId: 'task-owner',
+      planId,
+    })
+    expect(await service.begin({
+      method: 'POST',
+      path: streaming.path,
+      body: streaming.body,
+      headers: streaming.headers,
+    })).toMatchObject({
+      succeeded: true,
+      streaming: true,
     })
   })
 })

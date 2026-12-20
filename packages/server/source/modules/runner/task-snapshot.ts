@@ -37,7 +37,7 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
   }
   const path = resolveExecutionPath(connection.protocol, {
     model: definition.requestConfiguration.model,
-    streaming: definition.requestConfiguration.streaming,
+    streaming: true,
     recordedPath: experimentSpecification.datasetRevision?.requestPath ?? null,
   })
   if (path.trim() === '') {
@@ -77,7 +77,8 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
       prompt: definition.requestConfiguration.prompt,
       datasetRevisionId: experimentSpecification.datasetRevisionId,
       datasetName,
-      streaming: definition.requestConfiguration.streaming,
+      timingPresetId: definition.measurementConfiguration.timingPresetId,
+      streaming: true,
       timeoutMilliseconds: definition.executionConfiguration.timeoutMilliseconds,
       timing: {
         latencyMilliseconds: definition.measurementConfiguration.expectedLatencyMilliseconds,

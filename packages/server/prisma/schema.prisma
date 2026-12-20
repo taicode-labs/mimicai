@@ -548,13 +548,13 @@ model ObservationPlan {
   protocol  String
   streaming Boolean
 
+  expireTime                     DateTime @db.Timestamptz(3)
   inputUnits                     Int?
   outputUnits                    Int
   generationSpeed                Float
   associationValid               Boolean
   latencyMilliseconds            Float
   simulationPlanDigest           String
-  expiresTimeMilliseconds        Float
   totalDurationMilliseconds      Float
   generationDurationMilliseconds Float
 

@@ -10,8 +10,8 @@ import type {
 export interface PlanAssociationCheck {
   readonly valid: boolean
   readonly state: string | null
-  readonly claimedTimeMilliseconds: number | null
-  readonly completedTimeMilliseconds: number | null
+  readonly claimedTime: string | null
+  readonly completedTime: string | null
   readonly failureCode: string | null
   readonly queryErrorMessage: string | null
 }
@@ -38,10 +38,10 @@ export function checkPlanAssociation(planId: string, planCoordinator: ExecutionP
   try {
     const status = planCoordinator.planStatus(planId)
     return {
-      valid: status !== null && status.claimedTimeMilliseconds !== null,
+      valid: status !== null && status.claimedTime !== null,
       state: status?.state ?? null,
-      claimedTimeMilliseconds: status?.claimedTimeMilliseconds ?? null,
-      completedTimeMilliseconds: status?.completedTimeMilliseconds ?? null,
+      claimedTime: status?.claimedTime ?? null,
+      completedTime: status?.completedTime ?? null,
       failureCode: status?.failureCode ?? null,
       queryErrorMessage: null,
     }
@@ -49,8 +49,8 @@ export function checkPlanAssociation(planId: string, planCoordinator: ExecutionP
     return {
       valid: false,
       state: null,
-      claimedTimeMilliseconds: null,
-      completedTimeMilliseconds: null,
+      claimedTime: null,
+      completedTime: null,
       failureCode: null,
       queryErrorMessage: errorInfo(error, false).message,
     }
@@ -69,8 +69,8 @@ export function planAssociationIssue(planId: string, association: PlanAssociatio
 export function planAssociationDetails(association: PlanAssociationCheck): Record<string, unknown> {
   return {
     planRegistryState: association.state,
-    planRegistryClaimedTimeMilliseconds: association.claimedTimeMilliseconds,
-    planRegistryCompletedTimeMilliseconds: association.completedTimeMilliseconds,
+    planRegistryClaimedTime: association.claimedTime,
+    planRegistryCompletedTime: association.completedTime,
     planRegistryFailureCode: association.failureCode,
     planRegistryQueryErrorMessage: association.queryErrorMessage,
   }

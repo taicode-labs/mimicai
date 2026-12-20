@@ -350,12 +350,6 @@ function ReportConclusion(props: ReportConclusionProps) {
               value: detail.experimentSpecification.resolvedPath,
               mono: true,
             },
-            {
-              label: translate("响应方式"),
-              value: detail.experimentSpecification.requestConfiguration.streaming
-                ? translate("SSE 流式")
-                : translate("JSON 非流式"),
-            },
           ]}
         />
       ),
@@ -908,7 +902,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   ))
   const labels = measurementLabels(
     selectedProtocol,
-    detail?.experimentSpecification.requestConfiguration.streaming ?? true,
+    true,
   )
   const protocolTitle = selectedProtocol?.title
     ?? (detail === null

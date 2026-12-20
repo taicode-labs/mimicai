@@ -180,7 +180,6 @@ export function experimentUnitDigest(context: ExperimentUnitContext): string {
     protocol: context.protocol,
     method: context.method,
     path: context.path,
-    streaming: context.streaming,
     requestDigest: context.requestDigest,
   })
 }
@@ -203,19 +202,23 @@ function plannedThroughput(plan: ObservationPlanFact): number | null {
 }
 
 function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
-  let startedTimeMilliseconds: number | null = null
-  let finishedTimeMilliseconds: number | null = null
+  let startedEpochMilliseconds: number | null = null
+  let finishedEpochMilliseconds: number | null = null
   for (const row of [...group.probeRows, ...group.formalRows]) {
     if (row.startedTime !== undefined) {
       const value = row.startedTime.getTime()
       if (Number.isFinite(value)) {
-        startedTimeMilliseconds = startedTimeMilliseconds === null ? value : Math.min(startedTimeMilliseconds, value)
+        startedEpochMilliseconds = startedEpochMilliseconds === null
+          ? value
+          : Math.min(startedEpochMilliseconds, value)
       }
     }
     if (row.finishedTime !== undefined) {
       const value = row.finishedTime.getTime()
       if (Number.isFinite(value)) {
-        finishedTimeMilliseconds = finishedTimeMilliseconds === null ? value : Math.max(finishedTimeMilliseconds, value)
+        finishedEpochMilliseconds = finishedEpochMilliseconds === null
+          ? value
+          : Math.max(finishedEpochMilliseconds, value)
       }
     }
   }
@@ -224,8 +227,8 @@ function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
     stage: group.context?.stage ?? null,
     concurrency: group.context?.concurrency ?? null,
     connectionMode: group.context?.connectionMode ?? null,
-    startedTimeMilliseconds,
-    finishedTimeMilliseconds,
+    startedEpochMilliseconds,
+    finishedEpochMilliseconds,
   }
 }
 
@@ -264,20 +267,13 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
   const issues: MeasurementIssue[] = [...row.issues]
   let validPlan = plan !== null && plan.associationValid
 
-  if (plan !== null && row.context !== null) {
-    if (
-      plan.protocol !== row.context.protocol
-      || plan.streaming !== row.context.streaming
-      || row.streaming !== row.context.streaming
-    ) {
-      validPlan = false
-      issues.push(issue(
-        'PLAN_CONTEXT_MISMATCH',
-        '不可变模拟计划的协议或流式方式与观测上下文不一致',
-      ))
-    }
-  }
-  if (plan !== null && row.protocol !== null && plan.protocol !== row.protocol) {
+  if (
+    plan !== null
+    && (
+      plan.protocol !== row.protocol
+      || (row.context !== null && plan.protocol !== row.context.protocol)
+    )
+  ) {
     validPlan = false
     issues.push(issue(
       'PLAN_PROTOCOL_MISMATCH',
@@ -344,7 +340,6 @@ function sameComparisonContext(probe: ObservationAnalysisRow, formal: Observatio
     && probe.model === formal.model
     && probeContext.method === formalContext.method
     && probeContext.path === formalContext.path
-    && probeContext.streaming === formalContext.streaming
 }
 
 function probeOf(row: ObservationAnalysisRow | undefined, formal: ObservationAnalysisRow): ProbeObservation | null {

@@ -1436,7 +1436,6 @@ export type ListMonitorResponses = {
                     requestConfiguration: {
                         model: string;
                         prompt: string | null;
-                        streaming: boolean;
                     };
                     executionConfiguration: {
                         concurrency: number;
@@ -2030,7 +2029,6 @@ export type GetMonitorResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;
@@ -2872,7 +2870,6 @@ export type CreateMonitorData = {
             requestConfiguration: {
                 model: string;
                 prompt?: string | null;
-                streaming?: boolean;
             };
             executionConfiguration?: {
                 concurrency?: number;
@@ -2947,7 +2944,6 @@ export type CreateMonitorResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;
@@ -3001,7 +2997,6 @@ export type UpdateMonitorData = {
             requestConfiguration?: {
                 model?: string;
                 prompt?: string | null;
-                streaming?: boolean;
             };
             executionConfiguration?: {
                 concurrency?: number;
@@ -3078,7 +3073,6 @@ export type UpdateMonitorResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;
@@ -3714,7 +3708,6 @@ export type GetTestRunResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;
@@ -4649,7 +4642,6 @@ export type ListTestTaskResponses = {
                     requestConfiguration: {
                         model: string;
                         prompt: string | null;
-                        streaming: boolean;
                     };
                     executionConfiguration: {
                         concurrency: number;
@@ -4704,7 +4696,6 @@ export type CreateTestTaskData = {
             requestConfiguration: {
                 model: string;
                 prompt?: string | null;
-                streaming?: boolean;
             };
             executionConfiguration?: {
                 concurrency?: number;
@@ -4902,7 +4893,6 @@ export type CreateTestTaskResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;
@@ -4956,7 +4946,6 @@ export type UpdateTestTaskData = {
             requestConfiguration?: {
                 model?: string;
                 prompt?: string | null;
-                streaming?: boolean;
             };
             executionConfiguration?: {
                 concurrency?: number;
@@ -5156,7 +5145,6 @@ export type UpdateTestTaskResponses = {
                 requestConfiguration: {
                     model: string;
                     prompt: string | null;
-                    streaming: boolean;
                 };
                 executionConfiguration: {
                     concurrency: number;

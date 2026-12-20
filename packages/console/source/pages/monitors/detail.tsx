@@ -244,12 +244,6 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
               value: detail.experimentSpecification.resolvedPath,
               mono: true,
             },
-            {
-              label: translate("响应方式"),
-              value: detail.experimentSpecification.requestConfiguration.streaming
-                ? translate("SSE 流式")
-                : translate("JSON 非流式"),
-            },
           ]}
         />
       ),
@@ -436,7 +430,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   ))
   const labels = measurementLabels(
     selectedProtocol,
-    detail?.experimentSpecification.requestConfiguration.streaming ?? true,
+    true,
   )
   const configuredWindow = detail?.analysisWindowDays ?? windowDays ?? 7
   const availableWindowOptions = WINDOW_OPTIONS.filter((option) => (
@@ -462,10 +456,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       value: (
         <>
           {detail.experimentSpecification.datasetRevision?.datasetName ?? translate("通用 Prompt")}
-          {' · '}
-          {detail.experimentSpecification.requestConfiguration.streaming
-            ? translate("SSE 流式")
-            : translate("JSON 非流式")}
         </>
       ),
     },

@@ -9,7 +9,6 @@ export const DEFAULT_STARTUP_COMPARISON_GROUP_COUNT = RECOMMENDED_STARTUP_COMPAR
 export const ExperimentRequestConfigurationSchema = z.object({
   model: z.string().trim().min(1).max(200),
   prompt: z.string().max(20_000).nullable(),
-  streaming: z.boolean(),
 }).strict()
 
 export type ExperimentRequestConfiguration = z.infer<typeof ExperimentRequestConfigurationSchema>
@@ -56,7 +55,6 @@ export type ExperimentSpecificationDefinition = z.infer<typeof ExperimentSpecifi
 export const ExperimentRequestConfigurationInputSchema = z.object({
   model: z.string().trim().min(1).max(200),
   prompt: z.string().max(20_000).nullable().optional(),
-  streaming: z.boolean().optional(),
 }).strict()
 
 export const ExperimentExecutionConfigurationInputSchema = ExperimentExecutionConfigurationSchema
@@ -85,7 +83,6 @@ export type ExperimentSpecificationInput = z.infer<typeof ExperimentSpecificatio
 export const ExperimentRequestConfigurationPatchSchema = z.object({
   model: z.string().trim().min(1).max(200).optional(),
   prompt: z.string().max(20_000).nullable().optional(),
-  streaming: z.boolean().optional(),
 }).strict()
 
 export const ExperimentSpecificationPatchSchema = z.object({

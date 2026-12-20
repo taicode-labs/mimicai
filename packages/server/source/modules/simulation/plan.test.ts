@@ -14,13 +14,7 @@ const BODY = {
   messages: [{ role: 'user', content: 'ping' }],
 }
 
-const BINDING = {
-  protocol: 'openai-chat-completions',
-  method: 'POST',
-  path: '/v1/chat/completions',
-  streaming: true,
-  requestDigest: requestDigest(BODY),
-} as const
+const PROTOCOL = 'openai-chat-completions'
 
 const TIMING = {
   latencyMilliseconds: 40,
@@ -31,11 +25,14 @@ const TIMING = {
   outputUnits: 8,
 } as const
 
-function planInput(id = 'request-1') {
+function planInput(id = 'request-1', taskId: string | null = null) {
   return {
     id,
+    taskId,
+    protocol: PROTOCOL,
+    datasetEntryId: 'dataset-entry-1',
+    timingPresetId: 'timing-preset-1',
     specificationDigest: digestJson({ name: 'test-experiment-specification' }),
-    binding: BINDING,
     timing: TIMING,
     payload: {
       source: 'synthetic',
@@ -161,16 +158,20 @@ describe('immutable simulation plan', () => {
     const input = planInput()
     const plan = createSimulationPlan({
       ...input,
-      createdTimeMilliseconds: 1_000,
-      expiresTimeMilliseconds: 31_000,
+      createdTime: '1970-01-01T00:00:01.000Z',
+      expireTime: '1970-01-01T00:00:31.000Z',
     })
 
     input.payload.events[0]!.frame = 'tampered'
     expect(plan.payload.events[0]?.frame).toBe('data: first\n\n')
     expect(Object.isFrozen(plan)).toBe(true)
-    expect(Object.isFrozen(plan.binding)).toBe(true)
     expect(Object.isFrozen(plan.timing)).toBe(true)
     expect(Object.isFrozen(plan.payload)).toBe(true)
+    expect(plan).toMatchObject({
+      protocol: PROTOCOL,
+      datasetEntryId: 'dataset-entry-1',
+      timingPresetId: 'timing-preset-1',
+    })
     expect(verifySimulationPlan(plan)).toBe(true)
     expect(verifySimulationPlan({
       ...plan,
@@ -204,58 +205,57 @@ describe('simulation plan registry', () => {
     expect(registry.get(prepared.plan.id)).toEqual(prepared.plan)
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
 
-    const claimed = registry.claim(prepared.plan.id, BINDING)
+    const claimed = registry.claim(prepared.plan.id, PROTOCOL)
     expect(claimed.succeeded).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'claimed',
-      claimedTimeMilliseconds: 10_000,
-      completedTimeMilliseconds: null,
+      claimedTime: '1970-01-01T00:00:10.000Z',
+      completedTime: null,
       failureCode: null,
     })
-    expect(registry.claim(prepared.plan.id, BINDING)).toEqual({
+    expect(registry.claim(prepared.plan.id, PROTOCOL)).toEqual({
       succeeded: false,
       code: 'PLAN_ALREADY_USED',
     })
     expect(registry.complete({
       id: prepared.plan.id,
       succeeded: true,
-      completedTimeMilliseconds: 10_140,
+      completedTime: '1970-01-01T00:00:10.140Z',
     })).toBe(true)
     expect(registry.status(prepared.plan.id)).toEqual({
       state: 'executed',
-      claimedTimeMilliseconds: 10_000,
-      completedTimeMilliseconds: 10_140,
+      claimedTime: '1970-01-01T00:00:10.000Z',
+      completedTime: '1970-01-01T00:00:10.140Z',
       failureCode: null,
     })
   })
 
-  it('rejects mismatched bindings without consuming the plan', () => {
+  it('associates a plan with its task ID without consuming it on mismatch', () => {
     const { registry } = registryWithClock()
-    const prepared = registry.prepare(planInput())
+    const prepared = registry.prepare(planInput('task-bound-request', 'task-owner'))
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) return
 
-    expect(registry.claim(prepared.plan.id, {
-      ...BINDING,
-      path: '/v1/responses',
-    })).toEqual({
+    expect(registry.claim(prepared.plan.id, PROTOCOL, 'task-other')).toEqual({
       succeeded: false,
-      code: 'PLAN_BINDING_MISMATCH',
+      code: 'PLAN_TASK_MISMATCH',
     })
     expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
-    expect(registry.claim(prepared.plan.id, BINDING).succeeded).toBe(true)
+    expect(registry.claim(prepared.plan.id, PROTOCOL, 'task-owner').succeeded).toBe(true)
   })
 
-  it('accepts a gateway-normalized request body for the same protocol binding', () => {
+  it('associates a plan with its protocol without consuming it on mismatch', () => {
     const { registry } = registryWithClock()
-    const prepared = registry.prepare(planInput())
+    const prepared = registry.prepare(planInput('protocol-bound-request'))
     expect(prepared.succeeded).toBe(true)
     if (!prepared.succeeded) return
 
-    expect(registry.claim(prepared.plan.id, {
-      ...BINDING,
-      requestDigest: requestDigest({ ...BODY, model: 'gateway-mapped-model' }),
-    }).succeeded).toBe(true)
+    expect(registry.claim(prepared.plan.id, 'anthropic-messages')).toEqual({
+      succeeded: false,
+      code: 'PLAN_PROTOCOL_MISMATCH',
+    })
+    expect(registry.status(prepared.plan.id)?.state).toBe('prepared')
+    expect(registry.claim(prepared.plan.id, PROTOCOL).succeeded).toBe(true)
   })
 
   it('expires plans before execution and invalidates claimed plans on demand', () => {
@@ -266,7 +266,7 @@ describe('simulation plan registry', () => {
     expect(invalidated.succeeded).toBe(true)
     if (!expired.succeeded || !invalidated.succeeded) return
 
-    expect(registry.claim(invalidated.plan.id, BINDING).succeeded).toBe(true)
+    expect(registry.claim(invalidated.plan.id, PROTOCOL).succeeded).toBe(true)
     expect(registry.invalidate(invalidated.plan.id, 'TARGET_ABORTED')).toBe(true)
     expect(registry.status(invalidated.plan.id)).toMatchObject({
       state: 'invalidated',
@@ -275,7 +275,7 @@ describe('simulation plan registry', () => {
     expect(registry.complete({ id: invalidated.plan.id, succeeded: true })).toBe(false)
 
     advance(5_001)
-    expect(registry.claim(expired.plan.id, BINDING)).toEqual({
+    expect(registry.claim(expired.plan.id, PROTOCOL)).toEqual({
       succeeded: false,
       code: 'PLAN_EXPIRED',
     })

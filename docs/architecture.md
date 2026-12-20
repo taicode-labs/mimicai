@@ -106,13 +106,14 @@ interface ExecutionTarget {
   prompt: string | null
   datasetRevisionId: string | null
   datasetName: string | null
+  timingPresetId: string | null
   streaming: boolean
   timeoutMilliseconds: number
   timing: SimulationTiming
 }
 ```
 
-`apiKey` 只在执行期内存中存在，不进入运行快照、观测、报告、日志或导出。协议路径与请求体由 `ProtocolAdapter` 根据入口、模型和流式方式生成，任务与监控不保存自由路径。
+`apiKey` 只在执行期内存中存在，不进入运行快照、观测、报告、日志或导出。协议路径与请求体由 `ProtocolAdapter` 根据入口、模型和当前响应能力生成，任务与监控不保存自由路径或全局响应方式。当前正式请求、批前探测、健康见证和监控采样统一使用流式请求，因此任务与监控配置不再保存 `streaming` 字段；`ExecutionTarget.streaming` 只作为内部能力边界保留。
 
 ### 3.2 不可变 SimulationPlan
 
@@ -124,7 +125,29 @@ interface ExecutionTarget {
 4. 模拟数据面按该计划执行，并将其标记为 `claimed`；
 5. 执行器结束后查询内部计划注册表，确认计划确实被认领且上下文一致。
 
-所有协议统一使用两个定位请求头：`mimicai-task-id` 与 `mimicai-plan-id`。目标网关必须原样转发它们，但不需要理解其内容。计划中同时冻结任务 ID 与协议绑定，数据面会校验任务、协议、方法、路径与流式方式；目标网关对模型或请求体的合法改写不会阻断计划执行。数据来源、数据集版本、时延、抖动、生成速度和空任务语义全部留在内部 `SimulationPlan`，不会写进业务请求，也没有查询参数或请求体覆盖入口。
+计划身份只冻结任务、协议、数据集条目和时延预设：
+
+```ts
+interface SimulationPlan {
+  id: string
+  taskId: string | null
+  protocol: string
+  datasetEntryId: string | null
+  timingPresetId: string | null
+  createdTime: string // ISO 8601
+  expireTime: string // ISO 8601
+  // 完整性摘要与已经解析的执行快照
+  specificationDigest: string
+  timing: SimulationPlanTiming
+  payload: unknown
+  seed: string
+  integrity: string
+}
+```
+
+所有协议统一使用两个定位请求头：`mimicai-task-id` 与 `mimicai-plan-id`。目标网关必须原样转发它们，但不需要理解其内容。HTTP 头名称按规范大小写不敏感，统一使用标准中划线格式。
+
+数据面通过路由解析本次实际协议，再原子校验计划存在、完整、未过期、任务 ID 一致且路由协议与计划顶层 `protocol` 一致。方法、具体路径、模型、请求体摘要、字段规范化以及流式方式都不参与计划身份匹配。目标网关对模型、路径或请求体的合法改写不会阻断计划执行。数据集条目、时延预设、解析后的时延、抖动、生成速度和响应内容全部留在内部 `SimulationPlan`，不会写进业务请求，也没有查询参数或请求体覆盖入口。
 
 报告与监控只读取实际执行计划，不读取任务配置中的期望值。计划关联以内部注册表的认领状态为准，不依赖目标网关回传任何私有响应头。未认领、重复使用或上下文不匹配时，请求记录 `PLAN_ASSOCIATION_INVALID` 且不参与损耗测算。
 
@@ -139,6 +162,8 @@ interface ExecutionTarget {
 | `emptyTask` | 任务和监控的双探针 | 立即返回冻结在计划内的协议最小合法响应 |
 
 计划创建时已经决定数据来源，数据面不再读取“合成”“空任务”等请求标记。两个定位请求头只允许关联已有计划，不能携带或覆盖回放模式；查询参数和请求体中的字段同样不参与回放模式判断。每个 `ProtocolAdapter` 都提供该协议的默认合法响应；未携带定位请求头的请求使用服务端固定的快速响应策略生成临时计划，因此目标网关默认探活不会报错，同时请求端仍无法控制数据集、时延或速度。只携带一个定位头会返回 `INVALID_REQUEST_CONTROL`，携带伪造或不存在的计划 ID 时不会降级到默认响应，而是直接拒绝。
+
+当前版本的计划执行链路只支持流式响应。受控请求如果在到达 MimicAI 时要求非流式，会在认领计划前返回 `UNSUPPORTED_RESPONSE_MODE`，且不会消费计划。这个限制只位于协议适配器的响应能力边界：`ProtocolAdapter` 继续保留流式与非流式接口，未来支持非流式时补充对应渲染实现即可，不需要修改任务、监控、控制头或计划身份模型。无定位请求头的协议默认响应仍保持各协议自身的正常响应能力，以兼容网关接入探活。
 
 ### 3.4 执行流水
 
@@ -177,7 +202,7 @@ interface ExecutionTarget {
 - 正式批次和监控采样使用 `ComparisonGroupPurpose.Measurement`；
 - 一组测量包含一条经目标网关空任务探测、一条 MimicAI 自测探测以及共享该基线的一批正式请求。
 
-探测不占用正式请求并发额度。探测与正式请求保持同协议、模型、方法、路径、流式方式、阶段上下文、并发和连接模式，但不要求相同的 `requestDigest`。
+探测不占用正式请求并发额度。探测与正式请求保持同协议、模型、方法、路径、阶段上下文、并发和连接模式，但不要求相同的 `requestDigest`。当前执行器统一使用流式请求，因此流式方式不再承担比较上下文或计划有效性的职责。
 
 ### 4.2 批前双探测
 
@@ -253,6 +278,7 @@ observedThroughputSpeed =
 约束：
 
 - 对外核心结果为延迟损失、生成速度损失和吞吐速度损失；
+- 计划关联只要求协议一致，响应传输方式不作为身份、关联或有效性条件；
 - 三项延迟拆分用于解释延迟来源，不替代核心结果；
 - 所有估计保留正负号，不以 `max(0, ...)` 截断；
 - 至少需要 3 条完整对照的正式请求；

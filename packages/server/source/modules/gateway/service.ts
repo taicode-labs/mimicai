@@ -493,17 +493,17 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
     }
     const payload = buildTaskRequest(body.protocol, {
       model: body.model,
-      streaming: false,
+      streaming: true,
       prompt: 'MimicAI connection check',
       sourceBody: null,
     })
     const semanticHeaders: Record<string, string> = {
       'content-type': 'application/json',
-      accept: 'application/json',
+      accept: 'text/event-stream',
       'user-agent': 'mimicai-connection-test/0.1',
       ...buildProtocolHeaders(body.protocol, {
         apiKey,
-        streaming: false,
+        streaming: true,
       }),
     }
     const planId = randomUUID()
@@ -531,6 +531,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       source: 'emptyTask',
       datasetName: null,
       datasetRevisionId: null,
+      timingPresetId: null,
       timing: {
         latencyMilliseconds: 0,
         generationSpeed: 10_000,
@@ -580,7 +581,7 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
           const status = planCoordinator.planStatus(planId)
           mimicaiDetected = observation.text.trim() === 'ok'
             && status !== null
-            && status.claimedTimeMilliseconds !== null
+            && status.claimedTime !== null
         } catch {
           mimicaiDetected = false
         }

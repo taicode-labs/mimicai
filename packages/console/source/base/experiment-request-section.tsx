@@ -1,8 +1,4 @@
 import type { FieldErrors, UseFormRegister, UseFormReturn, UseFormSetValue } from 'react-hook-form'
-import {
-  FileJsonIcon,
-  RadioIcon,
-} from 'lucide-react'
 
 import {
   formatBytes,
@@ -19,8 +15,6 @@ import {
   NativeSelect,
   NativeSelectOption,
   Textarea,
-  ToggleGroup,
-  ToggleGroupItem,
 } from '@taicode/common-web/ui'
 
 import { formatSpeed } from '@root/format'
@@ -43,7 +37,6 @@ export interface ExperimentRequestFormValues {
   readonly expectedLatencyJitter: string
   readonly expectedGenerationSpeed: string
   readonly expectedGenerationSpeedJitter: string
-  readonly streaming: boolean
 }
 
 interface ExperimentRequestSectionProps<TValues extends ExperimentRequestFormValues> {
@@ -63,7 +56,7 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
   const errors = props.form.formState.errors as FieldErrors<ExperimentRequestFormValues>
   const register = props.form.register as unknown as UseFormRegister<ExperimentRequestFormValues>
   const setValue = props.form.setValue as unknown as UseFormSetValue<ExperimentRequestFormValues>
-  const labels = measurementLabels(props.protocol, values.streaming)
+  const labels = measurementLabels(props.protocol, true)
   const compatibleDatasetRevisions = props.protocol === undefined
     ? []
     : props.datasetRevisions.filter((item) => item.protocol === props.protocol?.id)
@@ -78,14 +71,6 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
   const missingTimingPreset = values.timingPresetId !== ''
     && selectedTimingPreset === undefined
   const customTiming = values.timingPresetId === ''
-
-  function changeStreaming(next: string): void {
-    if (next === '') return
-    setValue('streaming', next === 'streaming', {
-      shouldDirty: true,
-      shouldValidate: true,
-    })
-  }
 
   function changeDatasetRevision(value: string): void {
     setValue('datasetRevisionId', value, {
@@ -122,29 +107,6 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
   return (
     <div className="space-y-5">
       <Field>
-        <Label>{translate("响应方式")}</Label>
-        <ToggleGroup
-          type="single"
-          value={values.streaming ? 'streaming' : 'json'}
-          variant="outline"
-          className="w-full"
-          onValueChange={changeStreaming}
-        >
-          <ToggleGroupItem value="streaming" className="flex-1">
-            <RadioIcon />
-            {' '}{translate("SSE 流式")}{' '}</ToggleGroupItem>
-          <ToggleGroupItem value="json" className="flex-1">
-            <FileJsonIcon />
-            {' '}{translate("JSON 非流式")}{' '}</ToggleGroupItem>
-        </ToggleGroup>
-        <p className="text-ui-xs text-muted-foreground">
-          {values.streaming
-            ? translate("按首个内容单元计算响应延迟，并观察生成速度。")
-            : translate("按完整响应计算延迟；不计算生成速度。")}
-        </p>
-      </Field>
-
-      <Field>
         <Label htmlFor={`${props.idPrefix}-dataset-revision`}>{translate("测试数据")}</Label>
         <NativeSelect
           id={`${props.idPrefix}-dataset-revision`}
@@ -177,7 +139,7 @@ export function ExperimentRequestSection<TValues extends ExperimentRequestFormVa
             protocol: props.protocol ?? null,
             model: props.gatewayModel,
             prompt: values.prompt,
-            streaming: values.streaming,
+            streaming: true,
           }}
         />
       )}
