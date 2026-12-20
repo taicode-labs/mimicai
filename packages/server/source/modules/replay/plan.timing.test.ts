@@ -448,8 +448,7 @@ describe('configured replay timing stability', () => {
     expect(measuredSpeed).toBeLessThan(65)
   })
 
-  it('keeps the non-streaming duration at response latency plus generation time', async () => {
-    const started = performance.now()
+  it('rejects controlled non-streaming requests before response scheduling', async () => {
     const path = '/v1/chat/completions'
     const planned = await plannedBody(
       'openai-chat-completions',
@@ -470,11 +469,11 @@ describe('configured replay timing stability', () => {
         body: JSON.stringify(planned.body),
       },
     )
-    expect(response.status).toBe(200)
-    await response.json()
-    const elapsed = performance.now() - started
-
-    expect(elapsed).toBeGreaterThanOrEqual(125)
-    expect(elapsed).toBeLessThan(210)
+    expect(response.status).toBe(400)
+    expect(await response.json()).toMatchObject({
+      error: {
+        code: 'UNSUPPORTED_RESPONSE_MODE',
+      },
+    })
   })
 })

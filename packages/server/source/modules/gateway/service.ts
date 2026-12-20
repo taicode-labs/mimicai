@@ -20,6 +20,7 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
 import { requestDigest } from '@shared/request-identity'
+import { parseSseText } from '@shared/sse'
 import { defineService } from '@taicode/common-server'
 
 import { createSecretBox } from './crypto'
@@ -575,8 +576,8 @@ export function createGatewayService(db: Database, planCoordinator: ExecutionPla
       if (ok) {
         try {
           const observation = parseProtocolResponse(body.protocol, {
-            streaming: false,
-            body: JSON.parse(text) as unknown,
+            streaming: true,
+            stream: parseSseText(text.trim()),
           })
           const status = planCoordinator.planStatus(planId)
           mimicaiDetected = observation.text.trim() === 'ok'

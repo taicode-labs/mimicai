@@ -59,13 +59,13 @@ describe('planned protocol baseline probe', () => {
     }
   }
 
-  it('serves a minimal Chat Completions JSON response through an emptyTask plan', async () => {
+  it('serves a minimal Chat Completions SSE response through an emptyTask plan', async () => {
     const path = '/v1/chat/completions'
     const planned = await plannedEmptyTask('openai-chat-completions', path, {
       model: 'baseline-model',
-      stream: false,
+      stream: true,
       messages: [{ role: 'user', content: 'ping' }],
-    })
+    }, { accept: 'text/event-stream' })
     const response = await testApp.app.inject({
       method: 'POST',
       url: path,
@@ -75,13 +75,10 @@ describe('planned protocol baseline probe', () => {
 
     expect(response.statusCode).toBe(200)
     expect(response.headers['x-mimicai-empty-task']).toBeUndefined()
-    expect(response.headers['content-type']).toContain('application/json')
-    expect(response.json()).toMatchObject({
-      object: 'chat.completion',
-      model: 'baseline-model',
-      choices: [{ finish_reason: 'stop', message: { content: 'ok' } }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    })
+    expect(response.headers['content-type']).toContain('text/event-stream')
+    expect(response.body).toContain('"content":"ok"')
+    expect(response.body).toContain('"total_tokens":2')
+    expect(response.body).toContain('[DONE]')
   })
 
   it('serves minimal SSE for OpenAI Responses and Anthropic Messages through plans', async () => {
@@ -126,13 +123,13 @@ describe('planned protocol baseline probe', () => {
     expect(anthropic.body).toContain('message_stop')
   })
 
-  it('serves planned minimal Gemini JSON and removes the old standalone nop route', async () => {
-    const geminiPath = '/v1beta/models/gemini-baseline:generateContent'
+  it('serves planned minimal Gemini SSE and removes the old standalone nop route', async () => {
+    const geminiPath = '/v1beta/models/gemini-baseline:streamGenerateContent'
     const geminiPlanned = await plannedEmptyTask(
       'google-gemini',
       geminiPath,
       { contents: [{ role: 'user', parts: [{ text: 'ping' }] }] },
-      { accept: 'application/json' },
+      { accept: 'text/event-stream' },
     )
     const gemini = await testApp.app.inject({
       method: 'POST',
@@ -141,11 +138,9 @@ describe('planned protocol baseline probe', () => {
       payload: geminiPlanned.body,
     })
     expect(gemini.statusCode).toBe(200)
-    expect(gemini.json()).toMatchObject({
-      modelVersion: 'gemini-baseline',
-      candidates: [{ finishReason: 'STOP' }],
-      usageMetadata: { totalTokenCount: 2 },
-    })
+    expect(gemini.headers['content-type']).toContain('text/event-stream')
+    expect(gemini.body).toContain('"text":"ok"')
+    expect(gemini.body).toContain('"totalTokenCount":2')
 
     const removed = await testApp.app.inject({ method: 'GET', url: '/nop' })
     expect(removed.statusCode).toBe(404)
