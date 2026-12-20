@@ -2,7 +2,7 @@ import {
   AttributionConclusionSchema,
 } from '@modules/measurement'
 import {
-  reconcileMonitorSampleFacts,
+  reconcileMonitorSampleMeasurements,
 } from '@modules/observation'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
@@ -48,7 +48,7 @@ export interface MonitorListProjectionData {
 export async function loadMonitorWindow(db: Database, monitorId: string, windowDays: number, now = new Date()): Promise<MonitorWindowData> {
   const end = now
   const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
-  const [formalCount, factCount] = await Promise.all([
+  const [formalCount, measurementCount] = await Promise.all([
     db.observation.count({
       where: {
         monitorId,
@@ -56,15 +56,15 @@ export async function loadMonitorWindow(db: Database, monitorId: string, windowD
         startedTime: { gte: start, lte: end },
       },
     }),
-    db.monitorSampleFact.count({
+    db.monitorSampleMeasurement.count({
       where: {
         monitorId,
         startedTime: { gte: start, lte: end },
       },
     }),
   ])
-  if (formalCount !== factCount) {
-    await reconcileMonitorSampleFacts(db, monitorId)
+  if (formalCount !== measurementCount) {
+    await reconcileMonitorSampleMeasurements(db, monitorId)
   }
   const { summary, buckets, errors } = await aggregateMonitorWindow(
     db,

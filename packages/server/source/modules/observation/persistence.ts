@@ -20,7 +20,7 @@ import {
   observationPlanFacts,
   observationResponseHeadersMilliseconds,
 } from './facts'
-import { syncMonitorSampleFacts } from './monitor-facts'
+import { syncMonitorSampleMeasurements } from './monitor-measurements'
 
 const MAX_OBSERVATION_BATCH_SIZE = 1_000
 
@@ -375,7 +375,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
 
   const monitorRecords = records.filter((record) => record.input.source === 'Monitor')
   if (monitorRecords.length > 0) {
-    await syncMonitorSampleFacts(db, {
+    await syncMonitorSampleMeasurements(db, {
       comparisonGroupIds: monitorRecords.flatMap((record) => (
         record.input.comparisonGroup === undefined
           ? []

@@ -31,7 +31,7 @@ import {
 import type {
   AnalysisValidity,
   GatewayAvailability as PrismaGatewayAvailability,
-  MonitorSampleFact,
+  MonitorSampleMeasurement,
 } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
@@ -461,13 +461,13 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
   }
 }
 
-function instrumentHealthOf(unitKey: string, facts: readonly MonitorSampleFact[], samples: readonly InstrumentSampleFacts[]): InstrumentHealthResult {
-  const first = facts[0]
+function instrumentHealthOf(unitKey: string, measurements: readonly MonitorSampleMeasurement[], samples: readonly InstrumentSampleFacts[]): InstrumentHealthResult {
+  const first = measurements[0]
   let startedTimeMilliseconds = Number.POSITIVE_INFINITY
   let finishedTimeMilliseconds = Number.NEGATIVE_INFINITY
-  for (const fact of facts) {
-    startedTimeMilliseconds = Math.min(startedTimeMilliseconds, fact.startedTime.getTime())
-    finishedTimeMilliseconds = Math.max(finishedTimeMilliseconds, fact.finishedTime.getTime())
+  for (const measurement of measurements) {
+    startedTimeMilliseconds = Math.min(startedTimeMilliseconds, measurement.startedTime.getTime())
+    finishedTimeMilliseconds = Math.max(finishedTimeMilliseconds, measurement.finishedTime.getTime())
   }
   return evaluateInstrumentHealth(instrumentSamplesForScope(samples, {
     unitKey,
@@ -483,25 +483,25 @@ function instrumentHealthOf(unitKey: string, facts: readonly MonitorSampleFact[]
   }))
 }
 
-function attributionResultOf(facts: readonly MonitorSampleFact[], instrumentHealth: InstrumentHealthResult): AttributionResult {
+function attributionResultOf(measurements: readonly MonitorSampleMeasurement[], instrumentHealth: InstrumentHealthResult): AttributionResult {
   const reasons: MeasurementIssue[] = []
-  for (const fact of facts) reasons.push(...reasonsOf(fact.unitReasons))
+  for (const measurement of measurements) reasons.push(...reasonsOf(measurement.unitReasons))
   reasons.push(...instrumentHealth.issues)
 
-  const formalTotal = facts.length
-  const formalSuccessful = facts.filter((fact) => fact.succeeded).length
-  const formalUsable = facts.filter((fact) => fact.formalUsable).length
-  const comparisonComplete = facts.filter((fact) => fact.comparisonComplete).length
-  const gatewayProbes = facts.filter((fact) => fact.gatewayProbeId !== null)
-  const mimicaiProbes = facts.filter((fact) => fact.mimicaiProbeId !== null)
-  const generationSpeedLoss = facts.flatMap((fact) => (
-    fact.formalUsable && fact.generationSpeedLoss !== null
-      ? [fact.generationSpeedLoss]
+  const formalTotal = measurements.length
+  const formalSuccessful = measurements.filter((measurement) => measurement.succeeded).length
+  const formalUsable = measurements.filter((measurement) => measurement.formalUsable).length
+  const comparisonComplete = measurements.filter((measurement) => measurement.comparisonComplete).length
+  const gatewayProbes = measurements.filter((measurement) => measurement.gatewayProbeId !== null)
+  const mimicaiProbes = measurements.filter((measurement) => measurement.mimicaiProbeId !== null)
+  const generationSpeedLoss = measurements.flatMap((measurement) => (
+    measurement.formalUsable && measurement.generationSpeedLoss !== null
+      ? [measurement.generationSpeedLoss]
       : []
   ))
-  const throughputSpeedLoss = facts.flatMap((fact) => (
-    fact.formalUsable && fact.throughputSpeedLoss !== null
-      ? [fact.throughputSpeedLoss]
+  const throughputSpeedLoss = measurements.flatMap((measurement) => (
+    measurement.formalUsable && measurement.throughputSpeedLoss !== null
+      ? [measurement.throughputSpeedLoss]
       : []
   ))
 
@@ -526,7 +526,7 @@ function attributionResultOf(facts: readonly MonitorSampleFact[], instrumentHeal
     })
   }
   if (
-    facts.some((fact) => fact.requiresGenerationSpeed)
+    measurements.some((measurement) => measurement.requiresGenerationSpeed)
     && generationSpeedLoss.length < MINIMUM_FORMAL_SAMPLES
   ) {
     reasons.push({
@@ -536,7 +536,7 @@ function attributionResultOf(facts: readonly MonitorSampleFact[], instrumentHeal
     })
   }
   if (
-    facts.some((fact) => fact.requiresThroughputSpeed)
+    measurements.some((measurement) => measurement.requiresThroughputSpeed)
     && throughputSpeedLoss.length < MINIMUM_FORMAL_SAMPLES
   ) {
     reasons.push({
@@ -555,7 +555,7 @@ function attributionResultOf(facts: readonly MonitorSampleFact[], instrumentHeal
   return {
     validity,
     validityReasons,
-    methodologyVersion: facts[0]?.methodologyVersion ?? DEFAULT_ATTRIBUTION_POLICY.version,
+    methodologyVersion: measurements[0]?.methodologyVersion ?? DEFAULT_ATTRIBUTION_POLICY.version,
     computedTime: new Date().toISOString(),
     counts: {
       formalTotal,
@@ -565,31 +565,31 @@ function attributionResultOf(facts: readonly MonitorSampleFact[], instrumentHeal
       comparisonTotal: formalTotal,
       comparisonComplete,
       gatewayProbeTotal: gatewayProbes.length,
-      gatewayProbeSuccessful: gatewayProbes.filter((fact) => fact.gatewayProbeSucceeded).length,
-      gatewayProbeFailed: gatewayProbes.filter((fact) => fact.gatewayProbeSucceeded === false).length,
+      gatewayProbeSuccessful: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded).length,
+      gatewayProbeFailed: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded === false).length,
       mimicaiProbeTotal: mimicaiProbes.length,
-      mimicaiProbeSuccessful: mimicaiProbes.filter((fact) => fact.mimicaiProbeSucceeded).length,
-      mimicaiProbeFailed: mimicaiProbes.filter((fact) => fact.mimicaiProbeSucceeded === false).length,
+      mimicaiProbeSuccessful: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded).length,
+      mimicaiProbeFailed: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded === false).length,
     },
     mimicaiServiceLatency: durationEstimate(
-      facts
-        .filter((fact) => fact.comparisonComplete)
-        .map((fact) => fact.mimicaiServiceLatencyMilliseconds),
+      measurements
+        .filter((measurement) => measurement.comparisonComplete)
+        .map((measurement) => measurement.mimicaiServiceLatencyMilliseconds),
     ),
     gatewayEmptyLatency: durationEstimate(
-      facts
-        .filter((fact) => fact.comparisonComplete)
-        .map((fact) => fact.gatewayEmptyLatencyMilliseconds),
+      measurements
+        .filter((measurement) => measurement.comparisonComplete)
+        .map((measurement) => measurement.gatewayEmptyLatencyMilliseconds),
     ),
     gatewayPayloadLatency: durationEstimate(
-      facts
-        .filter((fact) => fact.comparisonComplete)
-        .map((fact) => fact.gatewayPayloadLatencyMilliseconds),
+      measurements
+        .filter((measurement) => measurement.comparisonComplete)
+        .map((measurement) => measurement.gatewayPayloadLatencyMilliseconds),
     ),
     gatewayLatency: durationEstimate(
-      facts
-        .filter((fact) => fact.comparisonComplete)
-        .map((fact) => fact.gatewayLatencyMilliseconds),
+      measurements
+        .filter((measurement) => measurement.comparisonComplete)
+        .map((measurement) => measurement.gatewayLatencyMilliseconds),
     ),
     speedLoss: {
       generation: ratioEstimate(generationSpeedLoss),
@@ -761,71 +761,74 @@ function unitOfAggregate(aggregate: UnitAggregateRow, reasons: readonly ReasonAg
   }
 }
 
-function contextOf(fact: MonitorSampleFact): ExperimentUnitContext {
+function contextOf(measurement: MonitorSampleMeasurement): ExperimentUnitContext {
   return {
     phase: 'monitor',
-    stage: fact.stage,
-    concurrency: fact.concurrency,
-    connectionMode: fact.connectionMode,
-    protocol: fact.protocol,
-    method: fact.method,
-    path: fact.path,
-    streaming: fact.streaming,
-    requestDigest: fact.requestDigest,
+    stage: measurement.stage,
+    concurrency: measurement.concurrency,
+    connectionMode: measurement.connectionMode,
+    protocol: measurement.protocol,
+    method: measurement.method,
+    path: measurement.path,
+    streaming: measurement.streaming,
+    requestDigest: measurement.requestDigest,
   }
 }
 
-export function attributedObservationOfFact(fact: MonitorSampleFact): AttributedObservation {
+export function attributedObservationOfMeasurement(measurement: MonitorSampleMeasurement): AttributedObservation {
   return {
-    unitKey: fact.unitKey,
-    comparisonGroupId: fact.comparisonGroupId,
-    plannedLatencyMilliseconds: fact.plannedLatencyMilliseconds,
-    plannedGenerationSpeed: fact.plannedGenerationSpeed,
-    plannedThroughputSpeed: fact.plannedThroughputSpeed,
-    mimicaiServiceLatencyMilliseconds: fact.mimicaiServiceLatencyMilliseconds,
-    gatewayEmptyLatencyMilliseconds: fact.gatewayEmptyLatencyMilliseconds,
-    gatewayPayloadLatencyMilliseconds: fact.gatewayPayloadLatencyMilliseconds,
-    gatewayLatencyMilliseconds: fact.gatewayLatencyMilliseconds,
-    generationSpeedLoss: fact.generationSpeedLoss,
-    throughputSpeedLoss: fact.throughputSpeedLoss,
-    planAssociationValid: fact.planAssociationValid,
-    validity: measurementValidityOf(fact.sampleValidity),
-    validityReasons: reasonsOf(fact.sampleValidityReasons),
-    methodologyVersion: fact.methodologyVersion,
+    unitKey: measurement.unitKey,
+    comparisonGroupId: measurement.comparisonGroupId,
+    plannedLatencyMilliseconds: measurement.plannedLatencyMilliseconds,
+    plannedGenerationSpeed: measurement.plannedGenerationSpeed,
+    plannedThroughputSpeed: measurement.plannedThroughputSpeed,
+    mimicaiServiceLatencyMilliseconds: measurement.mimicaiServiceLatencyMilliseconds,
+    gatewayEmptyLatencyMilliseconds: measurement.gatewayEmptyLatencyMilliseconds,
+    gatewayPayloadLatencyMilliseconds: measurement.gatewayPayloadLatencyMilliseconds,
+    gatewayLatencyMilliseconds: measurement.gatewayLatencyMilliseconds,
+    generationSpeedLoss: measurement.generationSpeedLoss,
+    throughputSpeedLoss: measurement.throughputSpeedLoss,
+    planAssociationValid: measurement.planAssociationValid,
+    validity: measurementValidityOf(measurement.sampleValidity),
+    validityReasons: reasonsOf(measurement.sampleValidityReasons),
+    methodologyVersion: measurement.methodologyVersion,
   }
 }
 
-export function analyzeMonitorFactRows(facts: readonly MonitorSampleFact[], instrumentSamples: readonly InstrumentSampleFacts[] = []): ObservationAnalysis {
-  const byUnit = new Map<string, MonitorSampleFact[]>()
-  for (const fact of facts) {
-    const group = byUnit.get(fact.unitKey)
-    if (group === undefined) byUnit.set(fact.unitKey, [fact])
-    else group.push(fact)
+export function analyzeMonitorMeasurements(measurements: readonly MonitorSampleMeasurement[], instrumentSamples: readonly InstrumentSampleFacts[] = []): ObservationAnalysis {
+  const byUnit = new Map<string, MonitorSampleMeasurement[]>()
+  for (const measurement of measurements) {
+    const group = byUnit.get(measurement.unitKey)
+    if (group === undefined) byUnit.set(measurement.unitKey, [measurement])
+    else group.push(measurement)
   }
 
   const units: ObservationAttributionUnit[] = []
-  for (const [unitKey, unitFacts] of byUnit) {
-    const instrumentHealth = instrumentHealthOf(unitKey, unitFacts, instrumentSamples)
+  for (const [unitKey, unitMeasurements] of byUnit) {
+    const instrumentHealth = instrumentHealthOf(unitKey, unitMeasurements, instrumentSamples)
     units.push({
       key: unitKey,
-      context: contextOf(unitFacts[0]!),
-      result: attributionResultOf(unitFacts, instrumentHealth),
+      context: contextOf(unitMeasurements[0]!),
+      result: attributionResultOf(unitMeasurements, instrumentHealth),
       instrumentHealth,
     })
   }
 
-  const gatewayProbes = facts.filter((fact) => fact.gatewayProbeId !== null)
-  const mimicaiProbes = facts.filter((fact) => fact.mimicaiProbeId !== null)
+  const gatewayProbes = measurements.filter((measurement) => measurement.gatewayProbeId !== null)
+  const mimicaiProbes = measurements.filter((measurement) => measurement.mimicaiProbeId !== null)
   return {
     units,
-    observations: new Map(facts.map((fact) => [fact.id, attributedObservationOfFact(fact)])),
+    observations: new Map(measurements.map((measurement) => [
+      measurement.id,
+      attributedObservationOfMeasurement(measurement),
+    ])),
     probes: {
       gatewayTotal: gatewayProbes.length,
-      gatewaySuccessful: gatewayProbes.filter((fact) => fact.gatewayProbeSucceeded).length,
-      gatewayFailed: gatewayProbes.filter((fact) => fact.gatewayProbeSucceeded === false).length,
+      gatewaySuccessful: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded).length,
+      gatewayFailed: gatewayProbes.filter((measurement) => measurement.gatewayProbeSucceeded === false).length,
       mimicaiTotal: mimicaiProbes.length,
-      mimicaiSuccessful: mimicaiProbes.filter((fact) => fact.mimicaiProbeSucceeded).length,
-      mimicaiFailed: mimicaiProbes.filter((fact) => fact.mimicaiProbeSucceeded === false).length,
+      mimicaiSuccessful: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded).length,
+      mimicaiFailed: mimicaiProbes.filter((measurement) => measurement.mimicaiProbeSucceeded === false).length,
     },
   }
 }
@@ -899,8 +902,8 @@ async function loadMetricAggregates(db: Database, monitorId: string, windowStart
         FLOOR(
           EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
         )::int AS bucket_index,
-        "MonitorSampleFact".*
-      FROM "MonitorSampleFact"
+        "MonitorSampleMeasurement".*
+      FROM "MonitorSampleMeasurement"
       WHERE "monitorId" = ${monitorId}
         AND "startedTime" >= ${windowStart}
         AND "startedTime" <= ${windowEnd}
@@ -1038,8 +1041,8 @@ async function loadUnitAggregates(db: Database, monitorId: string, windowStart: 
         FLOOR(
           EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
         )::int AS bucket_index,
-        "MonitorSampleFact".*
-      FROM "MonitorSampleFact"
+        "MonitorSampleMeasurement".*
+      FROM "MonitorSampleMeasurement"
       WHERE "monitorId" = ${monitorId}
         AND "startedTime" >= ${windowStart}
         AND "startedTime" <= ${windowEnd}
@@ -1129,7 +1132,7 @@ async function loadReasonAggregates(db: Database, monitorId: string, windowStart
         )::int AS bucket_index,
         "unitKey",
         "unitReasons"
-      FROM "MonitorSampleFact"
+      FROM "MonitorSampleMeasurement"
       WHERE "monitorId" = ${monitorId}
         AND "startedTime" >= ${windowStart}
         AND "startedTime" <= ${windowEnd}
@@ -1552,7 +1555,7 @@ function summaryMetricsOf(metrics: MetricAggregateRow, units: readonly Observati
 }
 
 async function loadMonitorErrors(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorErrorCount[]> {
-  const rows = await db.monitorSampleFact.groupBy({
+  const rows = await db.monitorSampleMeasurement.groupBy({
     by: ['errorCode'],
     where: {
       monitorId,

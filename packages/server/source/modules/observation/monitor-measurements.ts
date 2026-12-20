@@ -13,7 +13,7 @@ import { observationAnalysisRow } from './analysis'
 import { loadObservationDetails } from './query'
 import type { ObservationDetailsRow } from './view'
 
-const FACT_SYNC_CHUNK_SIZE = 100
+const MEASUREMENT_SYNC_CHUNK_SIZE = 100
 
 function analysisValidityOf(validity: MeasurementValidity): AnalysisValidity {
   if (validity === 'valid') return 'Valid'
@@ -21,7 +21,7 @@ function analysisValidityOf(validity: MeasurementValidity): AnalysisValidity {
   return 'Invalid'
 }
 
-function factOfGroup(formal: ObservationDetailsRow, gatewayProbe: ObservationDetailsRow | undefined, mimicaiProbe: ObservationDetailsRow | undefined): Prisma.MonitorSampleFactUncheckedCreateInput {
+function measurementOfGroup(formal: ObservationDetailsRow, gatewayProbe: ObservationDetailsRow | undefined, mimicaiProbe: ObservationDetailsRow | undefined): Prisma.MonitorSampleMeasurementUncheckedCreateInput {
   const formalAnalysis = observationAnalysisRow(formal)
   const gatewayAnalysis = gatewayProbe === undefined
     ? undefined
@@ -98,7 +98,7 @@ function factOfGroup(formal: ObservationDetailsRow, gatewayProbe: ObservationDet
   }
 }
 
-function factsOfObservations(rows: readonly ObservationDetailsRow[]): Prisma.MonitorSampleFactUncheckedCreateInput[] {
+function measurementsOfObservations(rows: readonly ObservationDetailsRow[]): Prisma.MonitorSampleMeasurementUncheckedCreateInput[] {
   const groups = new Map<string, {
     formal?: ObservationDetailsRow
     gateway?: ObservationDetailsRow
@@ -123,9 +123,9 @@ function factsOfObservations(rows: readonly ObservationDetailsRow[]): Prisma.Mon
     ...[...groups.values()].flatMap((group) => (
       group.formal === undefined
         ? []
-        : [factOfGroup(group.formal, group.gateway, group.mimicai)]
+        : [measurementOfGroup(group.formal, group.gateway, group.mimicai)]
     )),
-    ...ungroupedFormal.map((formal) => factOfGroup(formal, undefined, undefined)),
+    ...ungroupedFormal.map((formal) => measurementOfGroup(formal, undefined, undefined)),
   ]
 }
 
@@ -135,16 +135,16 @@ async function syncGroupChunk(db: Database, comparisonGroupIds: readonly string[
     comparisonGroupId: { in: [...comparisonGroupIds] },
     phase: { in: ['Probe', 'Monitor'] },
   })
-  const facts = factsOfObservations(rows)
-  if (facts.length === 0) return 0
-  await db.$transaction(facts.map((fact) => (
-    db.monitorSampleFact.upsert({
-      where: { id: fact.id },
-      create: fact,
-      update: fact,
+  const measurements = measurementsOfObservations(rows)
+  if (measurements.length === 0) return 0
+  await db.$transaction(measurements.map((measurement) => (
+    db.monitorSampleMeasurement.upsert({
+      where: { id: measurement.id },
+      create: measurement,
+      update: measurement,
     })
   )))
-  return facts.length
+  return measurements.length
 }
 
 async function syncUngroupedFormalObservations(db: Database, observationIds: readonly string[]): Promise<number> {
@@ -154,52 +154,52 @@ async function syncUngroupedFormalObservations(db: Database, observationIds: rea
     monitorId: { not: null },
     phase: 'Monitor',
   })
-  const facts = rows.map((formal) => factOfGroup(formal, undefined, undefined))
-  if (facts.length === 0) return 0
-  await db.$transaction(facts.map((fact) => (
-    db.monitorSampleFact.upsert({
-      where: { id: fact.id },
-      create: fact,
-      update: fact,
+  const measurements = rows.map((formal) => measurementOfGroup(formal, undefined, undefined))
+  if (measurements.length === 0) return 0
+  await db.$transaction(measurements.map((measurement) => (
+    db.monitorSampleMeasurement.upsert({
+      where: { id: measurement.id },
+      create: measurement,
+      update: measurement,
     })
   )))
-  return facts.length
+  return measurements.length
 }
 
-export interface MonitorFactSyncTargets {
+export interface MonitorMeasurementSyncTargets {
   readonly comparisonGroupIds?: readonly string[]
   readonly ungroupedFormalObservationIds?: readonly string[]
 }
 
-export async function syncMonitorSampleFacts(db: Database, targets: MonitorFactSyncTargets): Promise<number> {
+export async function syncMonitorSampleMeasurements(db: Database, targets: MonitorMeasurementSyncTargets): Promise<number> {
   const groupIds = [...new Set(targets.comparisonGroupIds ?? [])]
   let synced = 0
-  for (let offset = 0; offset < groupIds.length; offset += FACT_SYNC_CHUNK_SIZE) {
+  for (let offset = 0; offset < groupIds.length; offset += MEASUREMENT_SYNC_CHUNK_SIZE) {
     synced += await syncGroupChunk(
       db,
-      groupIds.slice(offset, offset + FACT_SYNC_CHUNK_SIZE),
+      groupIds.slice(offset, offset + MEASUREMENT_SYNC_CHUNK_SIZE),
     )
   }
   const observationIds = [...new Set(targets.ungroupedFormalObservationIds ?? [])]
-  for (let offset = 0; offset < observationIds.length; offset += FACT_SYNC_CHUNK_SIZE) {
+  for (let offset = 0; offset < observationIds.length; offset += MEASUREMENT_SYNC_CHUNK_SIZE) {
     synced += await syncUngroupedFormalObservations(
       db,
-      observationIds.slice(offset, offset + FACT_SYNC_CHUNK_SIZE),
+      observationIds.slice(offset, offset + MEASUREMENT_SYNC_CHUNK_SIZE),
     )
   }
   return synced
 }
 
-export async function reconcileMonitorSampleFacts(db: Database, monitorId?: string): Promise<number> {
+export async function reconcileMonitorSampleMeasurements(db: Database, monitorId?: string): Promise<number> {
   let synced = 0
 
-  // 缺失事实必须循环补齐；每轮只带入有界组批次，避免关系加载再次撞上绑定参数上限。
+  // 缺失测量必须循环补齐；每轮只带入有界组批次，避免关系加载再次撞上绑定参数上限。
   while (true) {
     const missing = await db.observation.findMany({
       where: {
         monitorId: monitorId ?? { not: null },
         phase: 'Monitor',
-        sampleFact: { is: null },
+        sampleMeasurement: { is: null },
       },
       select: {
         id: true,
@@ -209,7 +209,7 @@ export async function reconcileMonitorSampleFacts(db: Database, monitorId?: stri
       take: 500,
     })
     if (missing.length === 0) break
-    const chunkSynced = await syncMonitorSampleFacts(db, {
+    const chunkSynced = await syncMonitorSampleMeasurements(db, {
       comparisonGroupIds: missing.flatMap((row) => (
         row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
       )),
@@ -221,10 +221,10 @@ export async function reconcileMonitorSampleFacts(db: Database, monitorId?: stri
     if (chunkSynced === 0) break
   }
 
-  // 算法升级后重建旧版本事实；按游标分页，保证每一行在一次校准中最多处理一次。
+  // 算法升级后重建旧版本测量；按游标分页，保证每一行在一次校准中最多处理一次。
   let outdatedCursor: string | undefined
   while (true) {
-    const outdated = await db.monitorSampleFact.findMany({
+    const outdated = await db.monitorSampleMeasurement.findMany({
       where: {
         ...(monitorId === undefined ? {} : { monitorId }),
         methodologyVersion: { not: DEFAULT_ATTRIBUTION_POLICY.version },
@@ -238,7 +238,7 @@ export async function reconcileMonitorSampleFacts(db: Database, monitorId?: stri
       take: 500,
     })
     if (outdated.length === 0) break
-    synced += await syncMonitorSampleFacts(db, {
+    synced += await syncMonitorSampleMeasurements(db, {
       comparisonGroupIds: outdated.flatMap((row) => (
         row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
       )),
@@ -253,7 +253,7 @@ export async function reconcileMonitorSampleFacts(db: Database, monitorId?: stri
   // 缺探测链路可能无法补齐，按游标尝试一次即可，避免同一残缺组无限循环。
   let incompleteCursor: string | undefined
   while (true) {
-    const incomplete = await db.monitorSampleFact.findMany({
+    const incomplete = await db.monitorSampleMeasurement.findMany({
       where: {
         ...(monitorId === undefined ? {} : { monitorId }),
         comparisonGroupId: { not: null },
@@ -271,7 +271,7 @@ export async function reconcileMonitorSampleFacts(db: Database, monitorId?: stri
       take: 500,
     })
     if (incomplete.length === 0) break
-    synced += await syncMonitorSampleFacts(db, {
+    synced += await syncMonitorSampleMeasurements(db, {
       comparisonGroupIds: incomplete.flatMap((row) => (
         row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
       )),

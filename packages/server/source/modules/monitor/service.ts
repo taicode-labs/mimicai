@@ -11,7 +11,7 @@ import { instrumentationService } from '@modules/instrumentation'
 import type { ObservationPipeline } from '@modules/observation'
 import {
   observationDetailsInclude,
-  reconcileMonitorSampleFacts,
+  reconcileMonitorSampleMeasurements,
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
@@ -19,7 +19,7 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
-import { attributedObservationOfFact } from './aggregate'
+import { attributedObservationOfMeasurement } from './aggregate'
 import {
   monitorInclude,
   monitorListInclude,
@@ -158,19 +158,21 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         take: SAMPLE_PREVIEW_LIMIT,
       }),
     ])
-    const monitorFacts = monitorRows.length === 0
+    const monitorMeasurements = monitorRows.length === 0
       ? []
-      : await db.monitorSampleFact.findMany({
+      : await db.monitorSampleMeasurement.findMany({
           where: {
             monitorId,
             id: { in: monitorRows.map((row) => row.id) },
           },
         })
-    const factsById = new Map(monitorFacts.map((fact) => [fact.id, fact]))
+    const measurementsById = new Map(
+      monitorMeasurements.map((measurement) => [measurement.id, measurement]),
+    )
     const monitorSamples = monitorRows.map((row) => toSampleView(
       row,
-      factsById.has(row.id)
-        ? attributedObservationOfFact(factsById.get(row.id)!)
+      measurementsById.has(row.id)
+        ? attributedObservationOfMeasurement(measurementsById.get(row.id)!)
         : null,
     ))
     const probeSamples = [...probeRows]
@@ -575,7 +577,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     reconcileSchedules,
     cleanupExpired,
     flush,
-    reconcileFacts: () => reconcileMonitorSampleFacts(db),
+    reconcileMeasurements: () => reconcileMonitorSampleMeasurements(db),
     async dispose() {
       for (const controller of controllers.values()) controller.abort()
       await flush()
@@ -608,7 +610,7 @@ export const monitorService = defineService({
     },
   ),
   async init(service) {
-    await service.reconcileFacts()
+    await service.reconcileMeasurements()
     await service.scheduleEnabledMonitors()
     await service.reconcileSchedules()
     await service.cleanupExpired()

@@ -1,17 +1,17 @@
 import {
   summarizeObservationAnalysis,
 } from '@modules/measurement'
-import type { MonitorSampleFact } from '@prisma/generated/client'
+import type { MonitorSampleMeasurement } from '@prisma/generated/client'
 import { describe, expect, it } from 'vitest'
 
 import {
-  analyzeMonitorFactRows,
-  attributedObservationOfFact,
+  analyzeMonitorMeasurements,
+  attributedObservationOfMeasurement,
 } from './aggregate'
 
 const BASE_TIME = new Date('2026-12-20T01:00:00.000Z')
 
-function sampleFact(index: number, overrides: Partial<MonitorSampleFact> = {}): MonitorSampleFact {
+function sampleMeasurement(index: number, overrides: Partial<MonitorSampleMeasurement> = {}): MonitorSampleMeasurement {
   const startedTime = new Date(BASE_TIME.getTime() + index * 60_000)
   return {
     id: `formal-${index}`,
@@ -68,10 +68,10 @@ function sampleFact(index: number, overrides: Partial<MonitorSampleFact> = {}): 
   }
 }
 
-describe('monitor sample fact analysis', () => {
+describe('monitor sample measurement analysis', () => {
   it('reconstructs one valid attribution unit without raw observation relations', () => {
-    const facts = [0, 1, 2].map((index) => sampleFact(index))
-    const analysis = analyzeMonitorFactRows(facts)
+    const measurements = [0, 1, 2].map((index) => sampleMeasurement(index))
+    const analysis = analyzeMonitorMeasurements(measurements)
     const unit = analysis.units[0]
     const summary = summarizeObservationAnalysis(analysis)
 
@@ -94,7 +94,7 @@ describe('monitor sample fact analysis', () => {
     })
     expect(summary.gatewayLatency.sampleSize).toBe(3)
     expect(summary.comparisons).toEqual({ total: 3, complete: 3 })
-    expect(attributedObservationOfFact(facts[0]!)).toMatchObject({
+    expect(attributedObservationOfMeasurement(measurements[0]!)).toMatchObject({
       unitKey: 'unit:monitor',
       comparisonGroupId: 'group-0',
       gatewayLatencyMilliseconds: 10,
@@ -106,8 +106,8 @@ describe('monitor sample fact analysis', () => {
   })
 
   it('derives insufficient-sample validity from compact counts', () => {
-    const facts = [0, 1].map((index) => sampleFact(index))
-    const unit = analyzeMonitorFactRows(facts).units[0]
+    const measurements = [0, 1].map((index) => sampleMeasurement(index))
+    const unit = analyzeMonitorMeasurements(measurements).units[0]
 
     expect(unit?.result.validity).toBe('invalid')
     expect(unit?.result.validityReasons.map((reason) => reason.code)).toEqual(
@@ -119,9 +119,9 @@ describe('monitor sample fact analysis', () => {
   })
 
   it('keeps per-sample local reasons and availability outcomes intact', () => {
-    const facts = [
-      sampleFact(0),
-      sampleFact(1, {
+    const measurements = [
+      sampleMeasurement(0),
+      sampleMeasurement(1, {
         gatewayProbeSucceeded: false,
         comparisonComplete: false,
         sampleValidity: 'Degraded',
@@ -136,10 +136,10 @@ describe('monitor sample fact analysis', () => {
         gatewayPayloadLatencyMilliseconds: null,
         mimicaiServiceLatencyMilliseconds: null,
       }),
-      sampleFact(2),
-      sampleFact(3),
+      sampleMeasurement(2),
+      sampleMeasurement(3),
     ]
-    const unit = analyzeMonitorFactRows(facts).units[0]
+    const unit = analyzeMonitorMeasurements(measurements).units[0]
 
     expect(unit?.result.counts.gatewayProbeFailed).toBe(1)
     expect(unit?.result.counts.comparisonComplete).toBe(3)

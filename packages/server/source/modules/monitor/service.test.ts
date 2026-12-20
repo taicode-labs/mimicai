@@ -823,20 +823,20 @@ describe('realtime gateway monitors', () => {
     expect(await testApp.stores.database.analysisResult.count({
       where: { monitorId, subjectKind: 'MonitorWindow' },
     })).toBe(0)
-    const storedFacts = await testApp.stores.database.monitorSampleFact.findMany({
+    const storedMeasurements = await testApp.stores.database.monitorSampleMeasurement.findMany({
       where: { monitorId },
     })
-    expect(storedFacts).toHaveLength(4)
-    const completeFacts = storedFacts
-      .filter((fact) => fact.comparisonComplete)
+    expect(storedMeasurements).toHaveLength(4)
+    const completeMeasurements = storedMeasurements
+      .filter((measurement) => measurement.comparisonComplete)
       .sort((left, right) => left.startedTime.getTime() - right.startedTime.getTime())
-    expect(completeFacts).toHaveLength(3)
-    expect(completeFacts.map((fact) => ({
-      methodologyVersion: fact.methodologyVersion,
-      mimicaiServiceLatencyMilliseconds: fact.mimicaiServiceLatencyMilliseconds,
-      gatewayEmptyLatencyMilliseconds: fact.gatewayEmptyLatencyMilliseconds,
-      gatewayPayloadLatencyMilliseconds: fact.gatewayPayloadLatencyMilliseconds,
-      gatewayLatencyMilliseconds: fact.gatewayLatencyMilliseconds,
+    expect(completeMeasurements).toHaveLength(3)
+    expect(completeMeasurements.map((measurement) => ({
+      methodologyVersion: measurement.methodologyVersion,
+      mimicaiServiceLatencyMilliseconds: measurement.mimicaiServiceLatencyMilliseconds,
+      gatewayEmptyLatencyMilliseconds: measurement.gatewayEmptyLatencyMilliseconds,
+      gatewayPayloadLatencyMilliseconds: measurement.gatewayPayloadLatencyMilliseconds,
+      gatewayLatencyMilliseconds: measurement.gatewayLatencyMilliseconds,
     }))).toEqual([
       {
         methodologyVersion: 'mimicai-attribution-v3',
@@ -860,9 +860,9 @@ describe('realtime gateway monitors', () => {
         gatewayLatencyMilliseconds: 25,
       },
     ])
-    expect(completeFacts.every((fact) => (
-      Math.abs((fact.generationSpeedLoss ?? 0) - 0.25) < 1e-10
-      && Math.abs((fact.throughputSpeedLoss ?? 0) - 0.4) < 1e-10
+    expect(completeMeasurements.every((measurement) => (
+      Math.abs((measurement.generationSpeedLoss ?? 0) - 0.25) < 1e-10
+      && Math.abs((measurement.throughputSpeedLoss ?? 0) - 0.4) < 1e-10
     ))).toBe(true)
     expect(detail.errors).toEqual([{ code: 'HTTP_502', count: 1 }])
     expect(detail.monitorSamples.map((sample) => sample.attribution?.gatewayLatencyMilliseconds)).toEqual([

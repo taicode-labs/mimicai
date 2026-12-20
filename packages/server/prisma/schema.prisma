@@ -314,11 +314,11 @@ model Monitor {
 
   gaps              MonitorGap[]
   analyses          AnalysisResult[]
-  sampleFacts       MonitorSampleFact[]
   observations      Observation[]
   listProjection    MonitorListProjection?
   comparisonGroups  ComparisonGroup[]
   scheduleIntervals MonitorScheduleInterval[]
+  sampleMeasurements MonitorSampleMeasurement[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([experimentSpecificationId], name: "monitorExperimentSpecificationIndex")
@@ -524,7 +524,7 @@ model Observation {
   events ObservationEvent[]
   issues ObservationIssue[]
   timing ObservationTiming?
-  sampleFact MonitorSampleFact?
+  sampleMeasurement MonitorSampleMeasurement?
 
   @@unique([comparisonGroupId, probeEndpoint], name: "observationComparisonGroupProbeEndpointKey")
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
@@ -539,8 +539,8 @@ model Observation {
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")
 }
 
-/// 监控正式样本的紧凑测量事实；窗口查询只读取本表，不再展开原始观测关系图
-model MonitorSampleFact {
+/// 监控正式样本的紧凑测量结果；窗口查询只读取本表，不再展开原始观测关系图
+model MonitorSampleMeasurement {
   id                String  @id
   trigger           ExecutionTrigger
   unitKey           String
@@ -603,9 +603,9 @@ model MonitorSampleFact {
   monitor     Monitor     @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   observation Observation @relation(fields: [id], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  @@unique([monitorId, comparisonGroupId], name: "monitorSampleFactGroupKey")
-  @@index([monitorId, startedTime], name: "monitorSampleFactMonitorStartedIndex")
-  @@index([monitorId, unitKey, startedTime], name: "monitorSampleFactMonitorUnitStartedIndex")
+  @@unique([monitorId, comparisonGroupId], name: "monitorSampleMeasurementGroupKey")
+  @@index([monitorId, startedTime], name: "monitorSampleMeasurementMonitorStartedIndex")
+  @@index([monitorId, unitKey, startedTime], name: "monitorSampleMeasurementMonitorUnitStartedIndex")
 }
 
 /// 请求实际关联到的不可变模拟计划；正式请求、监控样本和空任务探测都会写入

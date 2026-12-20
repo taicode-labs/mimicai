@@ -19,9 +19,9 @@ export {
   observationResponseHeadersMilliseconds,
 } from './facts'
 export {
-  reconcileMonitorSampleFacts,
-  syncMonitorSampleFacts,
-} from './monitor-facts'
+  reconcileMonitorSampleMeasurements,
+  syncMonitorSampleMeasurements,
+} from './monitor-measurements'
 export type {
   ObservationWriteRecord,
   PersistComparisonGroupInput,
