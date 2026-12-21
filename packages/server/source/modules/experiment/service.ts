@@ -27,6 +27,7 @@ import type {
   ExperimentSpecificationPatch,
   ResponseSource,
 } from './schema'
+import { DEFAULT_STARTUP_COMPARISON_GROUP_COUNT } from './schema'
 
 export type ExperimentSpecificationService = ReturnType<typeof createExperimentSpecificationService>
 
@@ -45,7 +46,7 @@ const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {
   expectedLatencyJitter: 0,
   expectedGenerationSpeed: 150,
   expectedGenerationSpeedJitter: 0,
-  startupComparisonGroupCount: 100,
+  startupComparisonGroupCount: DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
 }
 
 type ExperimentSpecificationResolutionInput =

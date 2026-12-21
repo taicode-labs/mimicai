@@ -162,6 +162,22 @@ export function conclusionReasonText(conclusion: MeasurementConclusion): string 
   return joinSentences(reasons.map((reason) => reason.message))
 }
 
+export function mimicaiMeasurementFailureLabel(conclusion: MeasurementConclusion): string | null {
+  const reasons = conclusion.validityReasons.length > 0
+    ? conclusion.validityReasons
+    : conclusion.overallValidityReasons
+  if (reasons.some((reason) => (
+    reason.code === 'INSTRUMENT_QUEUE_OVERFLOW'
+    || reason.code === 'INSTRUMENT_BUFFER_OVERFLOW'
+  ))) {
+    return translate("MimicAI 观测过载")
+  }
+  if (reasons.some((reason) => reason.code === 'OBSERVATION_WRITE_FAILED')) {
+    return translate("MimicAI 存储异常")
+  }
+  return null
+}
+
 export function formatSignedMilliseconds(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   if (value === 0) return '0ms'

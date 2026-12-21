@@ -128,7 +128,7 @@ const EMPTY_TASK: TaskFormValues = {
   turbo: false,
   requestsPerStage: '20',
   timeoutMilliseconds: '120000',
-  startupComparisonGroupCount: '100',
+  startupComparisonGroupCount: '3',
   mode: 'manual',
   cronExpression: '*/30 * * * *',
   runTime: '',

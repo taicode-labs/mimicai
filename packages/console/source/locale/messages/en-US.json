@@ -1002,6 +1002,8 @@
   "JSON 文件": "JSON file",
   "MimicAI → 目标网关 → MimicAI 完整闭环通过": "MimicAI → target gateway → MimicAI loop passed",
   "MimicAI 不可用或进程已切换，该样本不计入目标网关成功率": "MimicAI was unavailable or restarted; this sample is excluded from target-gateway availability",
+  "MimicAI 存储异常": "MimicAI storage error",
+  "MimicAI 观测过载": "MimicAI instrumentation overloaded",
   "MimicAI 地址可访问": "MimicAI URL reachable",
   "MimicAI 访问目标网关的根地址": "Root URL MimicAI uses to reach the target gateway",
   "MimicAI 访问目标网关时的 API Key": "API Key MimicAI uses to access the target gateway",

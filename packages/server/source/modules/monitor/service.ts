@@ -60,7 +60,9 @@ import {
 export type MonitorService = ReturnType<typeof createMonitorService>
 
 const DAY_MILLISECONDS = 86_400_000
-const MONITOR_MAX_CONCURRENT_SAMPLES = 8
+const MONITOR_MAX_CONCURRENT_SAMPLES = 4
+const MONITOR_QUEUE_RESERVED_OBSERVATIONS = 256
+const MONITOR_PRESSURE_WARNING_INTERVAL_MILLISECONDS = 10_000
 
 const MONITOR_EXECUTION_CONFIGURATION = {
   concurrency: 1,
@@ -84,6 +86,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
   const removingMonitorIds = new Set<string>()
+  let lastPressureWarningTime = 0
 
   async function requireMonitor(monitorId: string): Promise<MonitorRow> {
     const row = await db.monitor.findUnique({
@@ -373,6 +376,14 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       jobs.has(monitorId)
       || jobs.size >= MONITOR_MAX_CONCURRENT_SAMPLES
     ) {
+      return false
+    }
+    if (!pipeline.canAdmit(MONITOR_QUEUE_RESERVED_OBSERVATIONS)) {
+      const now = Date.now()
+      if (now - lastPressureWarningTime >= MONITOR_PRESSURE_WARNING_INTERVAL_MILLISECONDS) {
+        lastPressureWarningTime = now
+        console.warn('[monitor] observation queue pressure guard paused sampling', pipeline.stats())
+      }
       return false
     }
     const controller = new AbortController()

@@ -2,7 +2,10 @@ import {
   ensureExperimentSpecification,
   pruneExperimentSpecificationLineage,
 } from '@modules/experiment/persistence'
-import { ExperimentSpecificationDefinitionSchema } from '@modules/experiment/schema'
+import {
+  DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
+  ExperimentSpecificationDefinitionSchema,
+} from '@modules/experiment/schema'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
@@ -71,32 +74,38 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
         },
         measurementConfiguration: {
           ...measurement,
-          startupComparisonGroupCount: 100,
+          startupComparisonGroupCount: DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
         },
       }),
     } as const
 
     const now = new Date()
     await db.$transaction(async (tx) => {
-      const current = await tx.monitor.findUnique({
-        where: { id: monitor.id },
-        select: { id: true, builtIn: true },
-      })
-      if (current !== null) {
-        if (!current.builtIn) {
-          await tx.monitor.update({
-            where: { id: monitor.id },
-            data: { builtIn: true },
-          })
-        }
-        return
-      }
-
       const experimentSpecification = await ensureExperimentSpecification(
         tx,
         monitor.definition,
         { lineageId: monitor.lineageId },
       )
+      const current = await tx.monitor.findUnique({
+        where: { id: monitor.id },
+        select: { id: true, builtIn: true },
+      })
+      if (current !== null) {
+        await tx.monitor.update({
+          where: { id: monitor.id },
+          data: {
+            name: monitor.name,
+            description: monitor.description,
+            builtIn: true,
+            experimentSpecificationId: experimentSpecification.id,
+            intervalMilliseconds: BUILTIN_MONITOR_INTERVAL_MILLISECONDS,
+            windowDays: BUILTIN_MONITOR_WINDOW_DAYS,
+          },
+        })
+        await pruneExperimentSpecificationLineage(tx, monitor.lineageId)
+        return
+      }
+
       await tx.monitor.create({
         data: {
           id: monitor.id,

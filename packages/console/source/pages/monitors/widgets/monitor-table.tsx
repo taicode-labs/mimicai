@@ -90,7 +90,7 @@ function monitorMetricUnavailableTitle(monitor: MonitorView, metricLabel: string
   if (!monitor.enabled) return translate("监控已停用，暂无{value0}结论", { value0: (metricLabel) })
   if (monitorWaitingForSamples(monitor)) return translate("等待首批正式样本，暂无{value0}结论", { value0: (metricLabel) })
   const reason = monitorStateDetail(monitor)
-  const state = monitor.conclusion.validity === 'degraded' ? translate("最近测量降级") : translate("最近测量异常")
+  const state = monitorState(monitor).label
   return reason === null
     ? translate("暂无可展示的{value0}结论", { value0: (metricLabel) })
     : translate("{value0}：{value1}", { value0: state, value1: reason })

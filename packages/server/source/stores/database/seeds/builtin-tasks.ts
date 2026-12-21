@@ -2,7 +2,10 @@ import {
   ensureExperimentSpecification,
   pruneExperimentSpecificationLineage,
 } from '@modules/experiment/persistence'
-import { ExperimentSpecificationDefinitionSchema } from '@modules/experiment/schema'
+import {
+  DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
+  ExperimentSpecificationDefinitionSchema,
+} from '@modules/experiment/schema'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
@@ -58,7 +61,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         expectedLatencyJitter: timingPreset.latencyJitter,
         expectedGenerationSpeed: timingPreset.generationSpeed,
         expectedGenerationSpeedJitter: timingPreset.generationSpeedJitter,
-        startupComparisonGroupCount: 100,
+        startupComparisonGroupCount: DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
       },
     })
 

@@ -107,7 +107,7 @@ const EMPTY_MONITOR: MonitorFormValues = {
   intervalMilliseconds: '60000',
   windowDays: '7',
   timeoutMilliseconds: '120000',
-  startupComparisonGroupCount: '100',
+  startupComparisonGroupCount: '3',
   enabled: true,
 }
 

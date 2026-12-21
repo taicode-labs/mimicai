@@ -230,7 +230,7 @@ describe('built-in self-test', () => {
         measurementConfiguration: {
           timingPresetId: selfTest?.experimentSpecification.measurementConfiguration.timingPresetId,
           timingPresetName: 'fast',
-          startupComparisonGroupCount: 100,
+          startupComparisonGroupCount: 3,
         },
       },
     })

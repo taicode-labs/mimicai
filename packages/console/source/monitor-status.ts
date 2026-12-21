@@ -1,6 +1,9 @@
 import type { StatusTone } from '@taicode/common-web/components'
 
-import { conclusionReasonText } from '@root/measurement'
+import {
+  conclusionReasonText,
+  mimicaiMeasurementFailureLabel,
+} from '@root/measurement'
 import type { MonitorView } from '@root/services/mimicai'
 import { joinSentences, translate } from '@root/locale'
 
@@ -28,6 +31,10 @@ export function monitorState(monitor: MonitorView): MonitorState {
   }
   if (monitorWaitingForSamples(monitor)) {
     return { label: translate("等待样本"), tone: 'info' }
+  }
+  const mimicaiFailure = mimicaiMeasurementFailureLabel(monitor.conclusion)
+  if (mimicaiFailure !== null) {
+    return { label: mimicaiFailure, tone: 'danger' }
   }
   if (monitor.conclusion.validity === 'valid') {
     return { label: translate("运行正常"), tone: 'success' }

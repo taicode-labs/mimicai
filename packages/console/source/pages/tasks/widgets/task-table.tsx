@@ -31,6 +31,7 @@ import {
   gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
   latencyIntervalDetail,
+  mimicaiMeasurementFailureLabel,
   speedLossEstimateTitle,
   trustedPrimaryUnit,
 } from '@root/measurement'
@@ -94,6 +95,10 @@ function taskState(task: TestTaskView): TaskStateView {
   }
   if (run === null) {
     return { label: translate("待运行"), tone: 'neutral' }
+  }
+  const mimicaiFailure = mimicaiMeasurementFailureLabel(run.conclusion)
+  if (mimicaiFailure !== null) {
+    return { label: mimicaiFailure, tone: 'danger' }
   }
   if (run.conclusion.validity === 'valid') {
     return { label: translate("已启用"), tone: 'success' }

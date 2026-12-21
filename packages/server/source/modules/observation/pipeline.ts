@@ -22,6 +22,7 @@ export interface ObservationPipelineOptions {
   readonly capacity: number
   readonly batchSize: number
   readonly flushIntervalMilliseconds: number
+  readonly pressureRatio?: number
   readonly maxWriteAttempts?: number
   readonly writer?: (
     db: Database,
@@ -60,9 +61,14 @@ const DEFAULT_OBSERVATION_PIPELINE_OPTIONS = {
   capacity: 10_000,
   batchSize: 100,
   flushIntervalMilliseconds: 50,
+  pressureRatio: 0.8,
 } as const
 
 export type ObservationPipeline = ReturnType<typeof createObservationPipeline>
+
+export function observationQueueCanAdmit(queueDepth: number, capacity: number, reserve: number, pressureRatio: number): boolean {
+  return queueDepth + reserve <= Math.floor(capacity * pressureRatio)
+}
 
 interface QueuedObservation extends ObservationWriteRecord {
   readonly scope: InstrumentCaptureScope
@@ -162,6 +168,10 @@ export function createObservationPipeline(db: Database, instrumentation: Instrum
   if (!Number.isInteger(options.flushIntervalMilliseconds) || options.flushIntervalMilliseconds < 10) {
     throw new RangeError('观测自动刷新间隔不能小于 10ms')
   }
+  const pressureRatio = options.pressureRatio ?? DEFAULT_OBSERVATION_PIPELINE_OPTIONS.pressureRatio
+  if (!Number.isFinite(pressureRatio) || pressureRatio <= 0 || pressureRatio >= 1) {
+    throw new RangeError('观测队列压力阈值必须在 0 和 1 之间')
+  }
 
   const writer = options.writer ?? persistObservationBatch
   const maxWriteAttempts = options.maxWriteAttempts ?? 3
@@ -189,6 +199,18 @@ export function createObservationPipeline(db: Database, instrumentation: Instrum
       })
     }, delayMilliseconds)
     autoFlushTimer.unref()
+  }
+
+  function canAdmit(reserve = 1): boolean {
+    if (!Number.isInteger(reserve) || reserve <= 0) {
+      throw new RangeError('观测队列预留容量必须为正整数')
+    }
+    return observationQueueCanAdmit(
+      queue.depth(),
+      queue.capacity,
+      reserve,
+      pressureRatio,
+    )
   }
 
   function recordOverflow(scope: InstrumentCaptureScope, scopeKey: string): void {
@@ -373,6 +395,7 @@ export function createObservationPipeline(db: Database, instrumentation: Instrum
     capacity: options.capacity,
     batchSize: options.batchSize,
     flushIntervalMilliseconds: options.flushIntervalMilliseconds,
+    canAdmit,
     enqueue,
     flush,
     dispose,
