@@ -53,6 +53,9 @@ export interface MonitorSamplerDependencies {
 
 export type MonitorSampler = ReturnType<typeof createMonitorSampler>
 
+// 监控样本必须复用同一请求条目，才能在时间轴上归入同一实验单元进行比较。
+const MONITOR_REQUEST_ENTRY_INDEX = 0
+
 export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
   const {
     db,
@@ -281,7 +284,11 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       concurrency: 1,
       connectionMode: configuration.connectionMode,
     }
-    const requestIdentity = executionRequestIdentity(target, entries, monitorSequence)
+    const requestIdentity = executionRequestIdentity(
+      target,
+      entries,
+      MONITOR_REQUEST_ENTRY_INDEX,
+    )
     const startupGroups = await db.comparisonGroup.findMany({
       where: {
         monitorId: monitor.id,
@@ -495,7 +502,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         target,
         entries,
         executionId,
-        index: monitorSequence,
+        index: MONITOR_REQUEST_ENTRY_INDEX,
         requestKey: `sample:${monitorSequence}`,
         context,
         signal,

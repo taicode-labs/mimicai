@@ -10,10 +10,15 @@ export interface MonitorState {
 }
 
 export function monitorWaitingForSamples(monitor: MonitorView): boolean {
+  if (!monitor.enabled || monitor.lastErrorCode !== null) return false
+  if (monitor.conclusion.formal.total === 0) return true
+  if (monitor.conclusion.formal.failed > 0) return false
   return (
-    monitor.enabled
-    && monitor.conclusion.formal.total === 0
-    && monitor.lastErrorCode === null
+    monitor.conclusion.validity === 'invalid'
+    && monitor.conclusion.validityReasons.length > 0
+    && monitor.conclusion.validityReasons.every((reason) => (
+      reason.code.startsWith('INSUFFICIENT_')
+    ))
   )
 }
 

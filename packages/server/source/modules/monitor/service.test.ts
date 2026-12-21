@@ -1370,6 +1370,109 @@ describe('realtime gateway monitors', () => {
     expect(gateway.lastUsedTime).not.toBeNull()
   })
 
+  it('keeps monitor samples on one fixed dataset entry across sequences', async () => {
+    const imported = await testApp.app.inject({
+      method: 'POST',
+      url: '/dataset/revision/import',
+      payload: {
+        datasetName: 'monitor-fixed-request-entry',
+        protocol: 'openai-chat-completions',
+        version: '1.0.0',
+        entries: [0, 1, 2].map((index) => ({
+          request: {
+            method: 'POST',
+            path: '/v1/chat/completions',
+            body: {
+              model: 'mimicai-demo',
+              stream: true,
+              messages: [{ role: 'user', content: `monitor-entry-${index}` }],
+            },
+          },
+          response: {
+            status: 200,
+            body: {
+              id: `chatcmpl-monitor-entry-${index}`,
+              object: 'chat.completion',
+              created: 1,
+              model: 'mimicai-demo',
+              choices: [{
+                index: 0,
+                message: { role: 'assistant', content: `response-${index}` },
+                finish_reason: 'stop',
+              }],
+              usage: { prompt_tokens: 2, completion_tokens: 8, total_tokens: 10 },
+            },
+          },
+          usage: { inputUnits: 2, outputUnits: 8 },
+        })),
+      },
+    })
+    expect(imported.statusCode).toBe(200)
+    const revisionId = imported.json<{ data: { id: string } }>().data.id
+
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('固定请求条目', openaiEndpointId, {
+          requestDatasetRevisionId: revisionId,
+          responseSource: 'generated',
+          responseSampleId: null,
+          expectedLatencyMilliseconds: 25,
+          expectedGenerationSpeed: 20,
+          startupComparisonGroupCount: 1,
+        }),
+        intervalMilliseconds: 60_000,
+        enabled: false,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+
+    for (let run = 0; run < 3; run += 1) {
+      expect(await testApp.services.monitor.sampleNow(monitorId)).toEqual({ started: true })
+      await testApp.services.monitor.flush()
+    }
+
+    const response = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    expect(response.statusCode).toBe(200)
+    const detail = response.json<MonitorDetailResponse>().data
+    expect(detail.summary.total).toBe(3)
+    expect(detail.summary.attribution.units).toHaveLength(1)
+    expect(detail.summary.attribution.units[0]?.result.validity).toBe('valid')
+    expect(detail.summary.attribution.units[0]?.result.counts).toMatchObject({
+      formalTotal: 3,
+      comparisonTotal: 3,
+      comparisonComplete: 3,
+    })
+
+    const formal = await querySamples(monitorId, {
+      filter: { phases: ['monitor'] },
+      paging: { index: 1, size: 10 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(formal.list).toHaveLength(3)
+    const sampleDetails = await Promise.all(formal.list.map(async (sample) => {
+      const detailResponse = await testApp.app.inject({
+        method: 'POST',
+        url: `/test/monitor/sample/get/${sample.id}`,
+      })
+      expect(detailResponse.statusCode).toBe(200)
+      return detailResponse.json<MonitorSampleDetailResponse>().data
+    }))
+    const entryIds = sampleDetails.map((sample) => sample.details?.requestDatasetEntryId)
+    expect(new Set(entryIds).size).toBe(1)
+    expect(entryIds[0]).toBeTypeOf('string')
+
+    const formalRequests = target.requests.filter((request) => !request.emptyTask)
+    expect(formalRequests).toHaveLength(3)
+    expect(formalRequests.every((request) => request.body.includes('monitor-entry-0'))).toBe(true)
+    expect(formalRequests.some((request) => request.body.includes('monitor-entry-1'))).toBe(false)
+  })
+
   it('shares one measurement unit across scheduled and manual samples while keeping triggers distinct', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
