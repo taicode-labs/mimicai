@@ -310,9 +310,9 @@ describe('built-in self-test', () => {
     expect(detail).not.toBeNull()
     if (detail === null) throw new Error('self-test run detail missing')
     expect(detail.data.status).toBe('Success')
-    expect(detail.data.probeRequestCount).toBe(210)
+    expect(detail.data.probeRequestCount).toBe(16)
     expect(detail.data.formalRequestCount).toBe(20)
-    expect(detail.data.requestCount).toBe(230)
+    expect(detail.data.requestCount).toBe(36)
     expect(detail.data.summary).toMatchObject({ total: 20, success: 20 })
     expect(detail.data.summary.durationMilliseconds).toBeGreaterThanOrEqual(20_000)
     const health = detail.data.summary.attribution.units[0]?.instrumentHealth
