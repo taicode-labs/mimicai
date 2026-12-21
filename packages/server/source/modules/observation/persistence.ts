@@ -162,8 +162,39 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
   for (const record of records) ownerIdOf(record.input)
 
   const result = await db.$transaction(async (tx) => {
+    const monitorIds = [...new Set(records.flatMap((record) => (
+      record.input.monitorId === undefined ? [] : [record.input.monitorId]
+    )))]
+    const runIds = [...new Set(records.flatMap((record) => (
+      record.input.runId === undefined ? [] : [record.input.runId]
+    )))]
+    const [existingMonitors, existingRuns] = await Promise.all([
+      monitorIds.length === 0
+        ? []
+        : tx.monitor.findMany({
+            where: { id: { in: monitorIds } },
+            select: { id: true },
+          }),
+      runIds.length === 0
+        ? []
+        : tx.experimentRun.findMany({
+            where: { id: { in: runIds } },
+            select: { id: true },
+          }),
+    ])
+    const existingMonitorIds = new Set(existingMonitors.map((row) => row.id))
+    const existingRunIds = new Set(existingRuns.map((row) => row.id))
+    const persistableRecords = records.filter((record) => (
+      record.input.monitorId === undefined
+        ? existingRunIds.has(record.input.runId ?? '')
+        : existingMonitorIds.has(record.input.monitorId)
+    ))
+    if (persistableRecords.length === 0) {
+      return { observations: [], eventCount: 0, unitCount: 0 }
+    }
+
     const comparisonGroups = new Map<string, PrismaTypes.ComparisonGroupCreateManyInput>()
-    for (const record of records) {
+    for (const record of persistableRecords) {
       const input = record.input
       if (input.comparisonGroup === undefined) continue
       ownerIdOf(input)
@@ -187,7 +218,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     }
 
     const unitIds = new Map<string, string>()
-    for (const record of records) {
+    for (const record of persistableRecords) {
       const input = record.input
       // 空任务探测通过 comparisonGroupId 参与测算，不占用正式实验单元。
       if (input.runId === undefined || input.phase === 'Probe') continue
@@ -219,7 +250,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
       unitIds.set(key, unit.id)
     }
 
-    const observationData = records.map((record) => {
+    const observationData = persistableRecords.map((record) => {
       const input = record.input
       const unitId = input.runId === undefined || input.phase === 'Probe'
         ? null
@@ -231,8 +262,8 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
       skipDuplicates: true,
     })
 
-    const scopeKeys = records.map((record) => observationScopeKey(record.input))
-    const requestIds = records.map((record) => record.input.result.requestId)
+    const scopeKeys = persistableRecords.map((record) => observationScopeKey(record.input))
+    const requestIds = persistableRecords.map((record) => record.input.result.requestId)
     const stored = await tx.observation.findMany({
       where: {
         OR: [
@@ -256,7 +287,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const issueData: PrismaTypes.ObservationIssueCreateManyInput[] = []
     const eventData: PrismaTypes.ObservationEventCreateManyInput[] = []
     const observations: PersistedObservation[] = []
-    for (const record of records) {
+    for (const record of persistableRecords) {
       const scopeKey = observationScopeKey(record.input)
       const storedRow = byScope.get(scopeKey)
         ?? byRequest.get(record.input.result.requestId)

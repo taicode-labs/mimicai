@@ -82,6 +82,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   })
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
+  const removingMonitorIds = new Set<string>()
 
   async function requireMonitor(monitorId: string): Promise<MonitorRow> {
     const row = await db.monitor.findUnique({
@@ -326,6 +327,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   async function removeMonitor(monitorId: string): Promise<boolean> {
+    if (removingMonitorIds.has(monitorId)) return false
     const monitor = await requireMonitor(monitorId)
     if (monitor.builtIn) {
       throw new UserError(
@@ -334,13 +336,20 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         '内置实时监控不可删除',
       )
     }
-    const controller = controllers.get(monitorId)
-    controller?.abort()
-    await db.$transaction(async (tx) => {
-      await tx.monitor.delete({ where: { id: monitorId } })
-      await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
-    })
-    return true
+    removingMonitorIds.add(monitorId)
+    try {
+      const controller = controllers.get(monitorId)
+      controller?.abort()
+      const job = jobs.get(monitorId)
+      if (job !== undefined) await job
+      await db.$transaction(async (tx) => {
+        await tx.monitor.delete({ where: { id: monitorId } })
+        await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
+      })
+      return true
+    } finally {
+      removingMonitorIds.delete(monitorId)
+    }
   }
 
   async function listDueMonitors(now = new Date()): Promise<MonitorRow[]> {
@@ -357,6 +366,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   function launch(monitorId: string, scheduledTime: Date, scheduled: boolean): boolean {
     if (
+      removingMonitorIds.has(monitorId)
+      ||
       jobs.has(monitorId)
       || jobs.size >= MONITOR_MAX_CONCURRENT_SAMPLES
     ) {

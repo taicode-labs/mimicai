@@ -1824,6 +1824,49 @@ describe('realtime gateway monitors', () => {
     expect(await testApp.stores.database.monitor.count({ where: { id: monitorId } })).toBe(1)
   })
 
+  it('waits for an active sample before deleting a monitor without poisoning later samples', async () => {
+    const [deleted, survivor] = await Promise.all([
+      testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/create',
+        payload: monitorCreatePayload('删除中的监控', openaiEndpointId, {
+          prompt: 'deleted monitor sample',
+          startupComparisonGroupCount: 0,
+        }),
+      }),
+      testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/create',
+        payload: monitorCreatePayload('后续监控', openaiEndpointId, {
+          prompt: 'survivor monitor sample',
+          startupComparisonGroupCount: 0,
+        }),
+      }),
+    ])
+    expect(deleted.statusCode).toBe(200)
+    expect(survivor.statusCode).toBe(200)
+    const deletedId = deleted.json<{ data: { id: string } }>().data.id
+    const survivorId = survivor.json<{ data: { id: string } }>().data.id
+
+    expect(await testApp.services.monitor.sampleNow(deletedId)).toEqual({ started: true })
+    const removed = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/delete/${deletedId}`,
+    })
+    expect(removed.statusCode).toBe(200)
+    expect(await testApp.stores.database.monitor.count({ where: { id: deletedId } })).toBe(0)
+
+    expect(await testApp.services.monitor.sampleNow(survivorId)).toEqual({ started: true })
+    await testApp.services.monitor.flush()
+    const survivorSamples = await querySamples(survivorId, {
+      filter: { phases: ['monitor'] },
+      paging: { index: 1, size: 10 },
+      sort: [{ key: 'sequence', order: 'ASC' }],
+    })
+    expect(survivorSamples.list).toHaveLength(1)
+    expect(survivorSamples.list[0]?.succeeded).toBe(true)
+  })
+
   it('purges samples beyond the configured retention period', async () => {
     const created = await testApp.app.inject({
       method: 'POST',

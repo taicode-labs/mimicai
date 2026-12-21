@@ -407,6 +407,65 @@ describe('unified observation persistence', () => {
     expect(await database.experimentUnit.count({ where: { runId: run.id } })).toBe(1)
   })
 
+  it('drops queued observations whose monitor was deleted before persistence', async () => {
+    const database = testApp.stores.database
+    const run = await seedRun()
+    const started = new Date('2026-12-15T01:00:00.000Z')
+    const deletedMonitorId = 'deleted-monitor'
+    const deletedComparisonGroupId = 'deleted-monitor-group'
+    const records: ObservationWriteRecord[] = [
+      {
+        id: 'stale-monitor-observation',
+        input: {
+          source: 'Monitor',
+          phase: 'Monitor',
+          trigger: 'manual',
+          monitorId: deletedMonitorId,
+          sequence: 0,
+          result: executedRequest({
+            id: 'monitor-formal-0',
+            batchId: 'deleted-monitor-batch',
+            startedTime: started,
+            kind: 'formal',
+          }),
+          comparisonGroup: {
+            id: deletedComparisonGroupId,
+            purpose: 'measurement',
+            sequence: 0,
+            batchId: 'deleted-monitor-batch',
+            startedTime: started,
+          },
+        },
+      },
+      {
+        id: 'valid-run-observation',
+        input: {
+          source: 'Experiment',
+          phase: 'Formal',
+          trigger: 'manual',
+          runId: run.id,
+          sequence: 0,
+          result: executedRequest({
+            id: 'valid-run-formal-0',
+            batchId: 'valid-run-batch',
+            startedTime: new Date(started.getTime() + 1_000),
+            kind: 'formal',
+          }),
+        },
+      },
+    ]
+
+    const persisted = await persistObservationBatch(database, records)
+    expect(persisted.observations.map((row) => row.observationId)).toEqual([
+      'valid-run-observation',
+    ])
+    expect(await database.observation.count({ where: { runId: run.id } })).toBe(1)
+    expect(await database.observation.count({ where: { monitorId: deletedMonitorId } })).toBe(0)
+    expect(await database.comparisonGroup.count({
+      where: { id: deletedComparisonGroupId },
+    })).toBe(0)
+  })
+
   it('stores split attribution tables and appends a new snapshot when paired facts change', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
