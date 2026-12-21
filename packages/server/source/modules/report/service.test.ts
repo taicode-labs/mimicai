@@ -65,6 +65,12 @@ interface ReportResponse {
           p50Milliseconds: number | null
           p95Milliseconds: number | null
         }
+        gatewayDuration: {
+          sampleSize: number
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
+        }
         generationSpeedLoss: {
           sampleSize: number
           average: number | null
@@ -132,6 +138,12 @@ interface ReportResponse {
               upperMilliseconds: number | null
               sampleSize: number
             } | null
+            gatewayDuration: {
+              estimateMilliseconds: number
+              lowerMilliseconds: number | null
+              upperMilliseconds: number | null
+              sampleSize: number
+            } | null
             speedLoss: {
               generation: { estimate: number } | null
               throughput: { estimate: number } | null
@@ -160,6 +172,7 @@ interface ReportResponse {
         gatewayEmptyLatencyMilliseconds: number | null
         gatewayPayloadLatencyMilliseconds: number | null
         gatewayLatencyMilliseconds: number | null
+        gatewayDurationMilliseconds: number | null
         generationSpeedLoss: number | null
         throughputSpeedLoss: number | null
         validity: 'valid' | 'degraded' | 'invalid'
@@ -227,12 +240,15 @@ describe('realtime report and export', () => {
     timing: {
       latencyMilliseconds: 100,
       generationSpeed: 100,
-      generationDurationMilliseconds: 1000,
-      totalDurationMilliseconds: 1100,
+      generationDurationMilliseconds: 900,
+      totalDurationMilliseconds: 1000,
       inputUnits: 10,
       outputUnits: 90,
     },
   } as const
+  const firstFormalSpeedLoss = 1 - 1000 / 1050
+  const secondFormalSpeedLoss = 1 - 1000 / 1025
+  const formalSpeedLossAverage = (firstFormalSpeedLoss + secondFormalSpeedLoss) / 3
 
   beforeAll(async () => {
     testApp = await createTestApp()
@@ -503,8 +519,8 @@ describe('realtime report and export', () => {
       inputUnits: 30,
       outputUnits: 270,
       totalUnits: 300,
-      generationSpeedAverage: 115,
-      throughputSpeedAverage: 120,
+      generationSpeedAverage: (90 / 1.05 + 90 / 1.025 + 90) / 3,
+      throughputSpeedAverage: (100 / 1.05 + 100 / 1.025 + 100) / 3,
     })
     expect(report.availabilityBuckets.length).toBeGreaterThan(1)
     expect(report.availabilityBuckets).toHaveLength(8)
@@ -563,14 +579,18 @@ describe('realtime report and export', () => {
         estimateMilliseconds: -21,
         sampleSize: 3,
       },
+      gatewayDuration: {
+        estimateMilliseconds: 14,
+        sampleSize: 3,
+      },
     })
     expect(report.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
-      .toBeCloseTo(-0.15, 6)
+      .toBeCloseTo(formalSpeedLossAverage, 6)
     expect(report.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
-      .toBeCloseTo(-0.2, 6)
+      .toBeCloseTo(formalSpeedLossAverage, 6)
     expect(report.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v3',
+      methodologyVersion: 'mimicai-attribution-v4',
       comparisons: {
         total: 4,
         complete: 3,
@@ -601,6 +621,12 @@ describe('realtime report and export', () => {
         p50Milliseconds: -21,
         p95Milliseconds: -15,
       },
+      gatewayDuration: {
+        sampleSize: 3,
+        averageMilliseconds: 14,
+        p50Milliseconds: 14,
+        p95Milliseconds: 40,
+      },
       generationSpeedLoss: {
         sampleSize: 3,
       },
@@ -610,16 +636,16 @@ describe('realtime report and export', () => {
       plan: {
         sampleSize: 3,
         latencyAverageMilliseconds: 100,
-        generationSpeedAverage: 100,
+        generationSpeedAverage: 90,
         throughputSpeedAverage: 100,
       },
     })
-    expect(report.summary.attribution.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
-    expect(report.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
-    expect(report.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(-0.1, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(-0.2, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(-0.2, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
+    expect(report.summary.attribution.generationSpeedLoss.average).toBeCloseTo(formalSpeedLossAverage, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(secondFormalSpeedLoss, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(firstFormalSpeedLoss, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(formalSpeedLossAverage, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(secondFormalSpeedLoss, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(firstFormalSpeedLoss, 10)
     const formal = report.requests.filter((request) => request.phase === 'formal')
     expect(formal.map((request) => request.attribution?.gatewayLatencyMilliseconds)).toEqual([
       -15,
@@ -627,16 +653,23 @@ describe('realtime report and export', () => {
       -27,
       null,
     ])
+    expect(formal.map((request) => request.attribution?.gatewayDurationMilliseconds)).toEqual([
+      40,
+      14,
+      -12,
+      null,
+    ])
     expect(formal[0]?.attribution).toMatchObject({
       mimicaiServiceLatencyMilliseconds: 10,
       gatewayEmptyLatencyMilliseconds: 5,
       gatewayPayloadLatencyMilliseconds: -20,
+      gatewayDurationMilliseconds: 40,
       validity: 'valid',
     })
-    expect(formal[0]?.attribution?.generationSpeedLoss).toBeCloseTo(-0.2, 6)
-    expect(formal[0]?.attribution?.throughputSpeedLoss).toBeCloseTo(-0.1, 6)
-    expect(formal[1]?.attribution?.generationSpeedLoss).toBeCloseTo(-0.1, 6)
-    expect(formal[2]?.attribution?.throughputSpeedLoss).toBeCloseTo(-0.3, 6)
+    expect(formal[0]?.attribution?.generationSpeedLoss).toBeCloseTo(firstFormalSpeedLoss, 6)
+    expect(formal[0]?.attribution?.throughputSpeedLoss).toBeCloseTo(firstFormalSpeedLoss, 6)
+    expect(formal[1]?.attribution?.generationSpeedLoss).toBeCloseTo(secondFormalSpeedLoss, 6)
+    expect(formal[2]?.attribution?.throughputSpeedLoss).toBeCloseTo(0, 6)
   })
 
   it('queries lightweight request evidence with server-side search, filters, sorting and paging', async () => {
@@ -666,6 +699,7 @@ describe('realtime report and export', () => {
             latencyMilliseconds: number | null
             totalDurationMilliseconds: number | null
             gatewayLatencyMilliseconds: number | null
+            gatewayDurationMilliseconds: number | null
             generationSpeedLoss: number | null
             throughputSpeedLoss: number | null
           }>
@@ -713,6 +747,17 @@ describe('realtime report and export', () => {
       'valid',
       'unavailable',
     ])
+    const durationSorted = await query({
+      filter: { phases: ['formal'] },
+      paging: { index: 1, size: 4 },
+      sort: [{ key: 'gatewayDurationMilliseconds', order: 'ASC' }],
+    })
+    expect(durationSorted.list.map((item) => item.gatewayDurationMilliseconds)).toEqual([
+      -12,
+      14,
+      40,
+      null,
+    ])
 
     const mixedDurationSorted = await query({
       filter: {},
@@ -737,9 +782,9 @@ describe('realtime report and export', () => {
     const speedLosses = speedLossSorted.list.map((item) => (
       item.generationSpeedLoss ?? item.throughputSpeedLoss
     ))
-    expect(speedLosses[0]).toBeCloseTo(-0.2, 6)
-    expect(speedLosses[1]).toBeCloseTo(-0.15, 6)
-    expect(speedLosses[2]).toBeCloseTo(-0.1, 6)
+    expect(speedLosses[0]).toBeCloseTo(0, 6)
+    expect(speedLosses[1]).toBeCloseTo(secondFormalSpeedLoss, 6)
+    expect(speedLosses[2]).toBeCloseTo(firstFormalSpeedLoss, 6)
     expect(speedLosses[3]).toBeNull()
 
     const failed = await query({
@@ -759,6 +804,7 @@ describe('realtime report and export', () => {
       errorCode: 'HTTP_502',
       attributionStatus: 'unavailable',
       gatewayLatencyMilliseconds: null,
+      gatewayDurationMilliseconds: null,
       generationSpeedLoss: null,
       throughputSpeedLoss: null,
     })
@@ -979,11 +1025,13 @@ describe('realtime report and export', () => {
         totalDurationMilliseconds: number
         attributionStatus: string
         gatewayLatencyMilliseconds: number | null
+        gatewayDurationMilliseconds: number | null
         attribution: {
           plannedLatencyMilliseconds: number | null
           mimicaiServiceLatencyMilliseconds: number | null
           gatewayEmptyLatencyMilliseconds: number | null
           gatewayPayloadLatencyMilliseconds: number | null
+          gatewayDurationMilliseconds: number | null
           validity: string
         } | null
         details: Record<string, unknown> | null
@@ -996,11 +1044,13 @@ describe('realtime report and export', () => {
       totalDurationMilliseconds: 1_050,
       attributionStatus: 'valid',
       gatewayLatencyMilliseconds: -15,
+      gatewayDurationMilliseconds: 40,
       attribution: {
         plannedLatencyMilliseconds: 100,
         mimicaiServiceLatencyMilliseconds: 10,
         gatewayEmptyLatencyMilliseconds: 5,
         gatewayPayloadLatencyMilliseconds: -20,
+        gatewayDurationMilliseconds: 40,
         validity: 'valid',
       },
     })
@@ -1193,17 +1243,21 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('MimicAI 自测探测（参与测算） | 4 / 4')
     expect(markdownData.content).toContain('启动预检不进入以上统计，也不进入损耗公式。')
     expect(markdownData.content).toContain('-21.00 ms / -21.00 ms / -15.00 ms')
-    expect(markdownData.content).toContain('-15.00% / -15.00% / -10.00%')
-    expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 100.00 token/s')
-    expect(markdownData.content).toContain('mimicai-attribution-v3')
+    expect(markdownData.content).toContain('14.00 ms / 14.00 ms / 40.00 ms')
+    expect(markdownData.content).toContain('2.40% / 2.44% / 4.76%')
+    expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 90.00 token/s')
+    expect(markdownData.content).toContain('mimicai-attribution-v4')
     expect(markdownData.content).toContain('-21.00 ms')
     expect(markdownData.content).toContain('95% CI')
-    expect(markdownData.content).toContain('-15.00%')
-    expect(markdownData.content).toContain('-20.00%')
+    expect(markdownData.content).toContain('4.76%')
+    expect(markdownData.content).toContain('2.44%')
     expect(markdownData.content).toContain('### 请求执行')
     expect(markdownData.content).toContain('## 计算口径')
     expect(markdownData.content).toContain(
       '报告测试网关LatencyMilliseconds = observedLatencyMilliseconds - plannedLatencyMilliseconds - mimicaiServiceLatencyMilliseconds',
+    )
+    expect(markdownData.content).toContain(
+      '报告测试网关DurationMilliseconds = observedTotalDurationMilliseconds - plannedTotalDurationMilliseconds - mimicaiServiceLatencyMilliseconds',
     )
     expect(markdownData.content).toContain(
       'generationSpeedLoss = 1 - observedGenerationSpeed / plannedGenerationSpeed',
@@ -1211,6 +1265,16 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain(
       'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
     )
+    expect(markdownData.content).toContain(
+      'generationSpeed = outputUnits / (totalDurationMilliseconds / 1000)',
+    )
+    expect(markdownData.content).toContain(
+      'throughputSpeed = (inputUnits + outputUnits) / (totalDurationMilliseconds / 1000)',
+    )
+    expect(markdownData.content).toContain(
+      'plannedSpeed = protocolUnits / (plan.totalDurationMilliseconds / 1000)',
+    )
+    expect(markdownData.content).toContain('速度由完整请求耗时计算。')
     expect(markdownData.content).toContain(
       'mimicaiServiceLatencyMilliseconds = directMimicaiProbeDurationMilliseconds',
     )
@@ -1263,6 +1327,7 @@ describe('realtime report and export', () => {
       'gatewayEmptyLatencyMilliseconds',
       'gatewayPayloadLatencyMilliseconds',
       'gatewayLatencyMilliseconds',
+      'gatewayDurationMilliseconds',
       'generationSpeedLoss',
       'throughputSpeedLoss',
       'planAssociationValid',
@@ -1312,6 +1377,11 @@ describe('realtime report and export', () => {
     expect(rows[10]?.[gatewayLatencyIndex]).toBe('-21')
     expect(rows[11]?.[gatewayLatencyIndex]).toBe('-27')
     expect(rows[12]?.[gatewayLatencyIndex]).toBe('')
+    const gatewayDurationIndex = rows[0]?.indexOf('gatewayDurationMilliseconds') ?? -1
+    expect(rows[9]?.[gatewayDurationIndex]).toBe('40')
+    expect(rows[10]?.[gatewayDurationIndex]).toBe('14')
+    expect(rows[11]?.[gatewayDurationIndex]).toBe('-12')
+    expect(rows[12]?.[gatewayDurationIndex]).toBe('')
     const plannedLatencyIndex = rows[0]?.indexOf('plannedLatencyMilliseconds') ?? -1
     expect(rows[9]?.[plannedLatencyIndex]).toBe('100')
     const mimicaiServiceIndex = rows[0]?.indexOf('mimicaiServiceLatencyMilliseconds') ?? -1

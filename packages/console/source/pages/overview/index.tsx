@@ -33,6 +33,7 @@ import {
   statusTone,
 } from '@root/format'
 import {
+  gatewayDurationLossLabel,
   generationSpeedLossLabel,
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
@@ -90,6 +91,7 @@ interface FlowResultStripProps {
   readonly selfTestAvailable: boolean
   readonly latestReport: TestRunView | null
   readonly latestLatency: string
+  readonly latestDurationLoss: string
   readonly latestGenerationSpeedLoss: string
   readonly latestThroughputSpeedLoss: string
 }
@@ -143,9 +145,9 @@ function FlowResultStrip(props: FlowResultStripProps) {
     <LocaleLink
       to={`/reports/${encodeURIComponent(report.id)}`}
       aria-label={translate("查看最近测试报告：{value0}", { value0: (report.taskName) })}
-      className="group grid min-w-0 grid-cols-3 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1.35fr)_repeat(3,minmax(92px,0.5fr))_32px]"
+      className="group grid min-w-0 grid-cols-2 border-t border-(--cf-line) bg-card outline-none transition-colors hover:bg-(--cf-surface-hover) focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[minmax(0,1.35fr)_repeat(4,minmax(84px,0.5fr))_32px]"
     >
-      <div className="col-span-3 flex min-w-0 items-center gap-2.5 border-b border-(--cf-line) px-4 py-3 sm:col-span-1 sm:border-b-0 sm:border-r">
+      <div className="col-span-2 flex min-w-0 items-center gap-2.5 border-b border-(--cf-line) px-4 py-3 sm:col-span-1 sm:border-b-0 sm:border-r">
         <span
           className="grid size-7 shrink-0 place-items-center rounded-(--radius-ui-sm) border border-(--cf-line-overlay) bg-(--cf-surface-elevated) text-muted-foreground"
           aria-hidden="true"
@@ -169,17 +171,27 @@ function FlowResultStrip(props: FlowResultStripProps) {
           </span>
         </span>
       </div>
-      <div className="min-w-0 border-r border-(--cf-line) px-3 py-3">
+      <div className="min-w-0 border-b border-r border-(--cf-line) px-3 py-3 sm:border-b-0">
         <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestLatency}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">{translate("延迟损失")}</div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={translate("延迟损失")}>
+          {translate("延迟损失")}
+        </div>
+      </div>
+      <div className="min-w-0 border-b border-(--cf-line) px-3 py-3 sm:border-b-0 sm:border-r">
+        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
+          {props.latestDurationLoss}
+        </div>
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={gatewayDurationLossLabel()}>
+          {gatewayDurationLossLabel()}
+        </div>
       </div>
       <div className="min-w-0 border-r border-(--cf-line) px-3 py-3">
         <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestGenerationSpeedLoss}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={generationSpeedLossLabel()}>
           {generationSpeedLossLabel()}
         </div>
       </div>
@@ -187,7 +199,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
         <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
           {props.latestThroughputSpeedLoss}
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={throughputSpeedLossLabel()}>
           {throughputSpeedLossLabel()}
         </div>
       </div>
@@ -439,6 +451,7 @@ export function OverviewPage() {
   const latestReportUnit = latestReport === null
     ? null
     : trustedPrimaryUnit(latestReport.conclusion)
+  const latestDurationLoss = latestReportUnit?.gatewayDuration?.estimateMilliseconds ?? null
   const latestGenerationLoss = latestReportUnit?.generationSpeedLoss?.estimate ?? null
   const latestThroughputLoss = latestReportUnit?.throughputSpeedLoss?.estimate ?? null
 
@@ -569,6 +582,7 @@ export function OverviewPage() {
             latestLatency={formatSignedMilliseconds(
               latestReportUnit?.gatewayLatency?.estimateMilliseconds,
             )}
+            latestDurationLoss={formatSignedMilliseconds(latestDurationLoss)}
             latestGenerationSpeedLoss={formatSignedRatio(latestGenerationLoss)}
             latestThroughputSpeedLoss={formatSignedRatio(latestThroughputLoss)}
           />

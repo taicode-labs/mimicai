@@ -117,6 +117,7 @@ export const MonitorTrendBucketSchema = z.object({
   mimicaiServiceLatencyMilliseconds: z.number().nullable(),
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
+  gatewayDurationMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
 })
@@ -203,6 +204,7 @@ export const MonitorSampleSummarySchema = z.object({
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
   gatewayPayloadLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
+  gatewayDurationMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
 })
@@ -233,6 +235,7 @@ export const MonitorSampleSortKeySchema = z.enum([
   'gatewayEmptyLatencyMilliseconds',
   'gatewayPayloadLatencyMilliseconds',
   'gatewayLatencyMilliseconds',
+  'gatewayDurationMilliseconds',
   'speedLoss',
   'generationSpeedLoss',
   'throughputSpeedLoss',

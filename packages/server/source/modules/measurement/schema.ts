@@ -98,6 +98,7 @@ export const AttributionResultSchema = z.object({
   gatewayEmptyLatency: DurationEstimateSchema.nullable(),
   gatewayPayloadLatency: DurationEstimateSchema.nullable(),
   gatewayLatency: DurationEstimateSchema.nullable(),
+  gatewayDuration: DurationEstimateSchema.nullable(),
   speedLoss: z.object({
     generation: RatioEstimateSchema.nullable(),
     throughput: RatioEstimateSchema.nullable(),
@@ -156,6 +157,7 @@ export const AttributedObservationSchema = z.object({
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
   gatewayPayloadLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
+  gatewayDurationMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
   planAssociationValid: z.boolean(),
@@ -208,6 +210,7 @@ export const AttributionPrimaryUnitSchema = z.object({
   gatewayEmptyLatency: DurationEstimateSchema.nullable(),
   gatewayPayloadLatency: DurationEstimateSchema.nullable(),
   gatewayLatency: DurationEstimateSchema.nullable(),
+  gatewayDuration: DurationEstimateSchema.nullable(),
   generationSpeedLoss: RatioEstimateSchema.nullable(),
   throughputSpeedLoss: RatioEstimateSchema.nullable(),
 })
@@ -247,6 +250,7 @@ export const AttributionSummarySchema = z.object({
   gatewayEmptyLatency: DurationDistributionSchema,
   gatewayPayloadLatency: DurationDistributionSchema,
   gatewayLatency: DurationDistributionSchema,
+  gatewayDuration: DurationDistributionSchema,
   generationSpeedLoss: RatioDistributionSchema,
   throughputSpeedLoss: RatioDistributionSchema,
   plan: AttributionPlanSummarySchema,

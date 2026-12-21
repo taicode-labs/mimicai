@@ -199,7 +199,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
   return (
     <ManageContent
       title={translate("测试报告")}
-      description={translate("按运行查看网关造成的延迟损失与速度损失，再下钻到请求证据。")}
+      description={translate("按运行查看网关造成的延迟损失、耗时损失与速度损失，再下钻到请求证据。")}
       filters={(
         <FilterBar
           fields={fields}

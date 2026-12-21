@@ -70,6 +70,12 @@ interface MonitorDetailResponse {
           p50Milliseconds: number | null
           p95Milliseconds: number | null
         }
+        gatewayDuration: {
+          sampleSize: number
+          averageMilliseconds: number | null
+          p50Milliseconds: number | null
+          p95Milliseconds: number | null
+        }
         generationSpeedLoss: {
           sampleSize: number
           average: number | null
@@ -119,6 +125,10 @@ interface MonitorDetailResponse {
               estimateMilliseconds: number
               sampleSize: number
             } | null
+            gatewayDuration: {
+              estimateMilliseconds: number
+              sampleSize: number
+            } | null
             speedLoss: {
               generation: { estimate: number } | null
               throughput: { estimate: number } | null
@@ -132,6 +142,9 @@ interface MonitorDetailResponse {
       attribution: {
         validity: 'valid' | 'degraded' | 'invalid'
         gatewayLatency: {
+          sampleSize: number
+        }
+        gatewayDuration: {
           sampleSize: number
         }
       }
@@ -159,6 +172,7 @@ interface MonitorSampleSummaryResponse {
       responseProtocol: string | null
       attributionStatus: 'valid' | 'degraded' | 'invalid' | 'unavailable' | 'not_applicable'
       gatewayLatencyMilliseconds: number | null
+      gatewayDurationMilliseconds: number | null
       mimicaiServiceLatencyMilliseconds: number | null
       gatewayEmptyLatencyMilliseconds: number | null
       gatewayPayloadLatencyMilliseconds: number | null
@@ -177,6 +191,7 @@ interface MonitorSampleDetailResponse {
       gatewayEmptyLatencyMilliseconds: number | null
       gatewayPayloadLatencyMilliseconds: number | null
       gatewayLatencyMilliseconds: number | null
+      gatewayDurationMilliseconds: number | null
       validity: 'valid' | 'degraded' | 'invalid'
     } | null
     details: Record<string, unknown> | null
@@ -394,7 +409,7 @@ const monitoredPlan = {
     generationSpeed: 20,
     generationDurationMilliseconds: 500,
     totalDurationMilliseconds: 525,
-    inputUnits: 0,
+    inputUnits: 5,
     outputUnits: 10,
   },
 } as const
@@ -438,10 +453,10 @@ function testSampleData(
     usage: ok
       ? {
           create: {
-            inputUnits: 0,
-            outputUnits: 10,
-            generationSpeed: 15,
-            throughputSpeed: 12,
+            inputUnits: 5,
+            outputUnits: 8,
+            generationSpeed: 8 / 0.525,
+            throughputSpeed: 13 / 0.525,
           },
         }
       : undefined,
@@ -820,14 +835,18 @@ describe('realtime gateway monitors', () => {
         estimateMilliseconds: 25,
         sampleSize: 3,
       },
+      gatewayDuration: {
+        estimateMilliseconds: -11,
+        sampleSize: 3,
+      },
     })
     expect(detail.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
-      .toBeCloseTo(0.25, 6)
+      .toBeCloseTo(0.2, 6)
     expect(detail.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
-      .toBeCloseTo(0.4, 6)
+      .toBeCloseTo(2 / 15, 6)
     expect(detail.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v3',
+      methodologyVersion: 'mimicai-attribution-v4',
       mimicaiServiceLatency: {
         sampleSize: 3,
         averageMilliseconds: 11,
@@ -846,6 +865,12 @@ describe('realtime gateway monitors', () => {
         p50Milliseconds: 25,
         p95Milliseconds: 25,
       },
+      gatewayDuration: {
+        sampleSize: 3,
+        averageMilliseconds: -11,
+        p50Milliseconds: -11,
+        p95Milliseconds: -10,
+      },
       generationSpeedLoss: {
         sampleSize: 3,
       },
@@ -855,16 +880,16 @@ describe('realtime gateway monitors', () => {
       plan: {
         sampleSize: 3,
         latencyAverageMilliseconds: 25,
-        generationSpeedAverage: 20,
-        throughputSpeedAverage: 20,
+        generationSpeedAverage: 10 / 0.525,
+        throughputSpeedAverage: 15 / 0.525,
       },
     })
-    expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.25, 10)
-    expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.25, 10)
-    expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.25, 10)
-    expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(0.4, 10)
-    expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(0.4, 10)
-    expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(0.4, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.2, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.2, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.2, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(2 / 15, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(2 / 15, 10)
+    expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(2 / 15, 10)
     expect(await testApp.stores.database.analysisResult.count({
       where: { monitorId, subjectKind: 'MonitorWindow' },
     })).toBe(0)
@@ -884,6 +909,12 @@ describe('realtime gateway monitors', () => {
       25,
       25,
       25,
+      null,
+    ])
+    expect(samples.list.map((sample) => sample.gatewayDurationMilliseconds)).toEqual([
+      -10,
+      -11,
+      -12,
       null,
     ])
     expect(samples.list[1]).toMatchObject({
@@ -916,6 +947,7 @@ describe('realtime gateway monitors', () => {
       attributionStatus: 'valid',
       attribution: {
         gatewayLatencyMilliseconds: 25,
+        gatewayDurationMilliseconds: -11,
         validity: 'valid',
       },
     })
@@ -925,6 +957,9 @@ describe('realtime gateway monitors', () => {
       && bucket.attribution.validity === 'invalid'
       && bucket.attribution.gatewayLatency.sampleSize === 0
     ))).toBe(true)
+    expect(detail.buckets
+      .filter((bucket) => bucket.attribution.gatewayLatency.sampleSize > 0)
+      .every((bucket) => bucket.attribution.gatewayDuration.sampleSize > 0)).toBe(true)
   })
 
   it('serves monitor lists from a compact projection with coverage, gaps, and trend', async () => {
@@ -1029,6 +1064,7 @@ describe('realtime gateway monitors', () => {
             }
             validity: string
             gatewayLatencyMilliseconds: number | null
+            gatewayDurationMilliseconds: number | null
             generationSpeedLoss: number | null
             throughputSpeedLoss: number | null
           }>
@@ -1071,6 +1107,9 @@ describe('realtime gateway monitors', () => {
     expect(firstItem?.coverage.rate).toBeGreaterThan(0)
     expect(firstItem?.trend.length).toBeGreaterThan(0)
     expect(firstItem?.trend.some((bucket) => bucket.total > 0)).toBe(true)
+    expect(firstItem?.trend.some((bucket) => (
+      bucket.gatewayDurationMilliseconds !== null
+    ))).toBe(true)
     expect(firstItem?.trend.some((bucket) => (
       bucket.availability.total > bucket.total
     ))).toBe(true)
@@ -1264,6 +1303,7 @@ describe('realtime gateway monitors', () => {
       && sample.totalDurationMilliseconds > 0
       && sample.attributionStatus === 'valid'
       && sample.gatewayLatencyMilliseconds !== null
+      && sample.gatewayDurationMilliseconds !== null
       && sample.mimicaiServiceLatencyMilliseconds !== null
       && sample.gatewayEmptyLatencyMilliseconds !== null
       && sample.gatewayPayloadLatencyMilliseconds !== null

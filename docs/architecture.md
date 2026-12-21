@@ -195,7 +195,7 @@ interface SimulationPlan {
 
 服务启动时，遗留的 `Pending` 或 `Running` 运行会被标记为失败并注明服务重启中断，避免永久占用任务。
 
-所有执行器出站请求固定使用 `fresh-connection`：传输层显式设置 `reset` 销毁请求完成后的底层 socket，并限制每个客户端连接最多承载一次请求。任务、监控、批前探测、健康见证与网关连接验证都不复用 TCP/TLS 连接，避免连接池预热和复用状态污染延迟与速度测量。
+所有执行器出站请求固定使用 `fresh-connection`：传输层显式设置 `reset` 销毁请求完成后的底层 socket，并限制每个客户端连接最多承载一次请求。任务、监控、批前探测、健康见证与网关连接验证都不复用 TCP/TLS 连接，避免连接池预热和复用状态污染延迟、耗时与速度测量。
 
 ## 4. 测量与分析
 
@@ -272,6 +272,11 @@ gatewayLatencyMilliseconds =
   - plannedLatencyMilliseconds
   - directMimicAIProbeDurationMilliseconds
 
+gatewayDurationMilliseconds =
+  observedTotalDurationMilliseconds
+  - plan.timing.totalDurationMilliseconds
+  - directMimicAIProbeDurationMilliseconds
+
 generationSpeedLoss =
   1 - observedGenerationSpeed / plannedGenerationSpeed
 
@@ -284,16 +289,24 @@ throughputSpeedLoss =
 ```text
 observedGenerationSpeed =
   outputUnits
-  / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)
+  / (totalDurationMilliseconds / 1000)
 
 observedThroughputSpeed =
   (inputUnits + outputUnits)
-  / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)
+  / (totalDurationMilliseconds / 1000)
+
+plannedGenerationSpeed =
+  plan.outputUnits
+  / (plan.totalDurationMilliseconds / 1000)
+
+plannedThroughputSpeed =
+  (plan.inputUnits + plan.outputUnits)
+  / (plan.totalDurationMilliseconds / 1000)
 ```
 
 约束：
 
-- 对外核心结果为延迟损失、生成速度损失和吞吐速度损失；
+- 对外核心结果为延迟损失、耗时损失、生成速度损失和吞吐速度损失；
 - 计划关联要求计划请求协议与客户端请求协议一致；指定样本还要求实际响应协议与样本协议一致，自动生成允许网关改变实际响应协议；
 - 三项延迟拆分用于解释延迟来源，不替代核心结果；
 - 所有估计保留正负号，不以 `max(0, ...)` 截断；
@@ -302,11 +315,13 @@ observedThroughputSpeed =
 - 结果同时保存 95% 置信区间、样本量、`methodologyVersion`、`validity` 与原因；
 - 批次级探测基线在汇总时按 `ComparisonGroup` 去重；
 - 流式 `latencyMilliseconds` 是首内容延迟，协议元数据帧不计入；
-- 非流式请求的延迟等于总耗时，没有独立生成阶段，因此没有生成速度与吞吐速度。
+- 非流式请求的延迟等于总耗时；
+- 耗时损失以完整请求耗时为观测端点，扣除不可变模拟计划的完整耗时与同批 MimicAI 自测耗时；
+- 成功请求无论流式还是非流式，都使用完整请求耗时计算生成速度与吞吐速度，不减去首内容延迟；极短或突发分片不会放大速度结果；
+- 时延预设控制模拟响应的调度：首内容等待 `latencyMilliseconds`，后续分片在 `generationDurationMilliseconds = outputUnits / generationSpeed` 内铺开，完整计划耗时为两段之和；预设生成速度表示模拟生成阶段速率，报告中的模拟基准速度统一按完整计划耗时折算；
 - 协议 `usage` 的单位缺失或归零时按实际请求/响应内容估算 `inputUnits` / `outputUnits`，不得把网关转换丢失 usage 当成零用量并据此判为速度样本不足。
-- 流式响应首内容到最后分片的生成阶段短到不可观测（例如整段缓冲后单分片或极短时间多分片返回，低于计划生成时长的 5% 且不超过 50ms）时，记录 `STREAM_BUFFERED` 降级原因，`generationSpeed` 与 `throughputSpeed` 置空；首内容延迟照常保留，供诊断网关缓冲带来的首内容等待。全部样本缓冲时速度损失留空；部分样本缓冲时用其余可测样本降级计算速度损失，不把整个实验单元判为无效。
 
-失败请求保留测试客户端从目标网关实际收到的状态码、错误码、大小、总耗时与诊断详情，不计算网关延迟和速度，也不要求目标网关透传上游状态码或错误体。
+失败请求保留测试客户端从目标网关实际收到的状态码、错误码、大小、总耗时与诊断详情，不计算网关延迟、耗时和速度，也不要求目标网关透传上游状态码或错误体。
 
 ### 4.5 仪器健康与有效性
 
@@ -390,8 +405,8 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 ### 6.4 监控查询与展示
 
 - 详情窗口支持当天、7 天、30 天与 90 天，上限受留存配置约束；
-- 详情顶部与测试报告保持一致：监控概览展示目标、协议、统计窗口、采样节奏、可用性、最近/下次采样与监控 ID；三张指标卡统一展示延迟损失、生成速度损失与吞吐速度损失的均值及 P50 / P95 / P99；
-- 默认图表聚焦目标网关延迟损失、生成速度损失与吞吐速度损失；
+- 详情顶部与测试报告保持一致：监控概览展示目标、协议、统计窗口、采样节奏、可用性、最近/下次采样与监控 ID；指标带统一展示延迟损失、耗时损失、生成速度损失与吞吐速度损失的均值及 P50 / P95 / P99；
+- 默认图表聚焦目标网关延迟损失、耗时损失、生成速度损失与吞吐速度损失；
 - MimicAI 自测基准、网关空任务损失和网关实际任务损失作为可展开诊断；
 - 最近样本区最多返回 20 条正式样本；
 - 列表使用 `MonitorListProjection`，不随样本量线性扫描历史事实。
@@ -403,8 +418,8 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 运行报告可实时查看，控制台轮询刷新状态与数据。报告按以下顺序组织：
 
 - 测试概览与运行信息；异常、降级、运行中或取消时额外展示必要的结论说明；
-- 延迟损失、生成速度损失与吞吐速度损失；
-- 目标网关可用性等量分段趋势，以及延迟与速度的逐请求趋势；
+- 延迟损失、耗时损失、生成速度损失与吞吐速度损失；
+- 目标网关可用性等量分段趋势，以及延迟、耗时与速度的逐请求趋势；
 - 默认收起的延迟拆分诊断：空任务损失、实际任务损失与 MimicAI 自测基准；
 - 正式请求错误分布；
 - 请求证据的分页筛选结果与单条详情；
@@ -512,7 +527,7 @@ pnpm run data:check
 | `InstrumentSample` | 仪器健康与自校准事实 |
 | `AnalysisResult`、`AnalysisValidityReason` | 版本化分析主体与有效性原因 |
 | `MimicaiServiceLatencyAnalysis`、`GatewayEmptyLatencyAnalysis`、`GatewayPayloadLatencyAnalysis` | 延迟拆分诊断 |
-| `GatewayLatencyAnalysis`、`GenerationSpeedLossAnalysis`、`ThroughputSpeedLossAnalysis` | 三项核心结果 |
+| `GatewayLatencyAnalysis`、`GatewayDurationAnalysis`、`GenerationSpeedLossAnalysis`、`ThroughputSpeedLossAnalysis` | 四项核心结果 |
 
 `AnalysisResult` 以 `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一约束保存派生结果。原始事实不保存损耗派生字段，算法升级后可重新计算。
 
@@ -567,7 +582,7 @@ pnpm run data:check
 
 - 默认列只回答“是否要打开这条记录”，优先展示对象、状态、近期核心结果和主动作；
 - 任务与报告列表展示最关心的测什么、触发方式、状态和最近损耗，不堆叠全部配置；
-- 延迟损失、生成速度损失和吞吐速度损失在列表与详情中使用同一名称，不用“速度损失”代称两类结果；
+- 延迟损失、耗时损失、生成速度损失和吞吐速度损失在列表与详情中使用同一名称，不用“延迟损失”代称耗时损失，也不用“速度损失”代称两类结果；
 - 触发方式独立成列，不合并进状态文案；
 - 模型、完整协议列表、完整请求配置和原始标识进入点击展开或详情；
 - 网关协议列默认显示协议 logo 组与数量，点击查看完整协议列表；
@@ -591,7 +606,7 @@ pnpm run data:check
 
 ### 11.4 图表与提示
 
-- 延迟与速度分开表达；生成速度损失与吞吐速度损失不合并为单值；
+- 延迟、完整请求耗时与速度分开表达；生成速度损失与吞吐速度损失不合并为单值；
 - 核心结果位于主要层级，拆分诊断默认收起或按需显示；
 - 图表 tooltip 必须说明指标名称、单位与时间；
 - 图例需要清晰选中态并支持点击切换系列；
@@ -603,10 +618,10 @@ pnpm run data:check
 概览先展示每个网关的实时监控卡片：
 
 - 卡片第一部分显示网关名称、协议入口与运行状态；
-- 第二部分显示该网关近 7 天延迟损失和速度损失微型趋势；
+- 第二部分显示该网关近 7 天可用性、延迟与耗时损失、速度损失微型趋势；
 - 卡片下方保留测试链路模块与接入模块，并提供内置自测和最近报告入口。
 
-测试报告是质量诊断报告，不显示“通过/不通过”或准入结论。顶部概览统一展示延迟损失均值、生成速度损失均值和吞吐速度损失均值，并同时给出 P50、P95、P99；目标网关可用性由下方等量分段柱状趋势完整表达，不再重复占用顶部指标卡。延迟拆分与原始测量放在下一层，详情页默认优先显示最新请求证据，而不是先展示启动预检；任务配置和底层仪器诊断不占用报告页面。
+测试报告是质量诊断报告，不显示“通过/不通过”或准入结论。顶部概览统一展示延迟损失均值、耗时损失均值、生成速度损失均值和吞吐速度损失均值，并同时给出 P50、P95、P99；目标网关可用性由下方等量分段柱状趋势完整表达，不再重复占用顶部指标卡。延迟拆分与原始测量放在下一层，详情页默认优先显示最新请求证据，而不是先展示启动预检；任务配置和底层仪器诊断不占用报告页面。
 
 ## 12. 部署与发布
 

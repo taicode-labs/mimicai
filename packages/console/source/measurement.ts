@@ -39,6 +39,13 @@ export function throughputSpeedLossLabel(): string {
   return translate("吞吐速度损失")
 }
 
+export function gatewayDurationLossLabel(): string
+export function gatewayDurationLossLabel(gatewayName: string | null | undefined): string
+export function gatewayDurationLossLabel(gatewayName?: string | null): string {
+  if (gatewayName === undefined) return translate("耗时损失")
+  return translate("{value0}耗时损失", { value0: (gatewayNameText(gatewayName)) })
+}
+
 function neutralMeasurementLabels(): MeasurementLabels {
   return {
     usageUnit: 'unit',
@@ -86,8 +93,8 @@ function gatewayNameText(gatewayName: string | null | undefined): string {
   return name === undefined || name === '' ? translate("网关") : name
 }
 
-export function gatewayLossLabel(gatewayName: string | null | undefined): string {
-  return translate("{value0}损失", { value0: (gatewayNameText(gatewayName)) })
+export function gatewayLatencyLossLabel(gatewayName: string | null | undefined): string {
+  return translate("{value0}延迟损失", { value0: (gatewayNameText(gatewayName)) })
 }
 
 export function gatewayEmptyLossLabel(gatewayName: string | null | undefined): string {
@@ -104,11 +111,22 @@ export function gatewayPayloadLossLabel(gatewayName: string | null | undefined):
 export function gatewayLatencyLossExplanation(
   gatewayName: string | null | undefined,
 ): string {
-  const gatewayLoss = gatewayLossLabel(gatewayName)
+  const gatewayLoss = gatewayLatencyLossLabel(gatewayName)
   const emptyLoss = gatewayEmptyLossLabel(gatewayName)
   const payloadLoss = gatewayPayloadLossLabel(gatewayName)
   const selfBenchmark = mimicaiSelfBenchmarkLabel()
   return translate("{value0} = 正式请求延迟 - 模拟耗时 - 同批 {value1}耗时；其中{value2} = 经目标网关空任务探测耗时 - {value3}耗时，{value4} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLoss), value1: (selfBenchmark), value2: (emptyLoss), value3: (selfBenchmark), value4: (payloadLoss) })
+}
+
+export function gatewayDurationLossExplanation(
+  gatewayName: string | null | undefined,
+): string {
+  const gatewayLoss = gatewayDurationLossLabel(gatewayName)
+  const selfBenchmark = mimicaiSelfBenchmarkLabel()
+  return translate("{value0} = 正式请求完整耗时 - 模拟计划完整耗时 - 同批 {value1}耗时；正值表示增加完整请求耗时，负值表示快于同批参照；生成速度与吞吐速度均按完整请求耗时计算", {
+    value0: (gatewayLoss),
+    value1: (selfBenchmark),
+  })
 }
 
 /**

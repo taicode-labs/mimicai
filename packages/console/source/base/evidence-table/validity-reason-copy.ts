@@ -111,19 +111,19 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   },
   INSUFFICIENT_FORMAL_SAMPLES: {
     title: '可用于损耗计算的正式请求不足',
-    meaning: '至少需要 3 条成功且数据完整的正式请求，才能较稳定地计算延迟和速度损失。',
+    meaning: '至少需要 3 条成功且数据完整的正式请求，才能较稳定地计算延迟、耗时和速度损失。',
     impact: '样本不足时结果很容易被偶发波动影响，因此当前实验单元的损耗结果不可用。',
     action: '增加正式请求数量，并先排除请求失败或数据缺失的问题。',
   },
   INSUFFICIENT_GENERATION_SPEED_SAMPLES: {
     title: '可用于生成速度测算的样本不足',
-    meaning: '计算生成速度损失至少需要 3 条包含有效输出量和生成时长的正式请求。',
+    meaning: '计算生成速度损失至少需要 3 条包含有效输出量和完整请求耗时的正式请求。',
     impact: '当前无法稳定判断生成速度变化是否来自网关，因此生成速度损耗结果不可用。',
-    action: '确认响应包含有效的输出量和流式时长信息后重测。',
+    action: '确认响应包含有效的输出量和完整请求耗时后重测。',
   },
   INSUFFICIENT_THROUGHPUT_SPEED_SAMPLES: {
     title: '可用于吞吐速度测算的样本不足',
-    meaning: '计算吞吐速度损失至少需要 3 条包含有效输入、输出量和生成时长的正式请求。',
+    meaning: '计算吞吐速度损失至少需要 3 条包含有效输入、输出量和完整请求耗时的正式请求。',
     impact: '当前无法稳定判断吞吐速度变化是否来自网关，因此吞吐速度损耗结果不可用。',
     action: '确认响应包含有效的输入与输出量信息后重测。',
   },
@@ -142,7 +142,7 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   NO_FORMAL_OBSERVATIONS: {
     title: '没有正式请求数据',
     meaning: '本次运行还没有产生可用于分析的正式请求。',
-    impact: '没有测量样本，无法计算延迟损失和速度损失。',
+    impact: '没有测量样本，无法计算延迟损失、耗时损失和速度损失。',
     action: '确认任务已进入正式请求阶段，并检查请求是否成功发出。',
   },
   MIXED_METHODOLOGY_VERSIONS: {
@@ -154,7 +154,7 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   CLOCK_REGRESSED: {
     title: '测量时钟出现回退',
     meaning: '用于精确计算请求耗时的单调时钟出现了倒退，可能产生错误时长。',
-    impact: '无法保证延迟与速度计算准确，因此本次损耗结果不可用。',
+    impact: '无法保证延迟、耗时与速度计算准确，因此本次损耗结果不可用。',
     action: '重新运行测试；如果持续出现，检查虚拟化环境或宿主机的时钟稳定性。',
   },
   STREAM_CONTENT_LATENCY_FALLBACK: {
@@ -162,12 +162,6 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     meaning: '首内容延迟通常从第一个有效内容事件开始计算。这次没有识别到有效内容，只能改用首个数据分片或完整响应时间作为兜底。',
     impact: '这条请求的延迟口径可能与其他请求不完全一致，因此本次损耗精度下降。',
     action: '确认网关返回的是合法 SSE 流，并且模型确实输出了内容。',
-  },
-  STREAM_BUFFERED: {
-    title: '流式响应被整段缓冲',
-    meaning: '目标网关没有把上游的流式内容逐块转发，而是等完整响应结束后一次性返回。首内容和最后分片同时到达，没有可观测的增量生成阶段。',
-    impact: '首内容延迟会包含上游生成耗时，生成速度损失与吞吐速度损失无法测算，因此当前速度结果留空，结论标记为降级。',
-    action: '确认目标网关是否开启流式转发、关闭响应缓冲；如果网关必须缓冲，请只参考延迟损失，并把它视为缓冲带来的首内容等待。',
   },
   DURATION_INCONSISTENT: {
     title: '请求时长记录前后不一致',

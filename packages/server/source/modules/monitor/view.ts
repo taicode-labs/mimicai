@@ -110,6 +110,9 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     gatewayLatencyMilliseconds: attributed
       ? attribution?.gatewayLatencyMilliseconds ?? null
       : null,
+    gatewayDurationMilliseconds: attributed
+      ? attribution?.gatewayDurationMilliseconds ?? null
+      : null,
     generationSpeedLoss: attributed
       ? attribution?.generationSpeedLoss ?? null
       : null,

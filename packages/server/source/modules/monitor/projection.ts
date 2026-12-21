@@ -143,6 +143,9 @@ function monitorTrendOf(buckets: readonly MonitorBucket[]): MonitorTrendBucket[]
       gatewayLatencyMilliseconds: trusted
         ? primary?.gatewayLatency?.estimateMilliseconds ?? null
         : null,
+      gatewayDurationMilliseconds: trusted
+        ? primary?.gatewayDuration?.estimateMilliseconds ?? null
+        : null,
       generationSpeedLoss: trusted
         ? primary?.generationSpeedLoss?.estimate ?? null
         : null,

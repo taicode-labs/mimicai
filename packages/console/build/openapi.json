@@ -5925,6 +5925,52 @@
                                                   ],
                                                   "additionalProperties": false
                                                 },
+                                                "gatewayDuration": {
+                                                  "nullable": true,
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "estimateMilliseconds": {
+                                                      "type": "number"
+                                                    },
+                                                    "lowerMilliseconds": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "upperMilliseconds": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "standardErrorMilliseconds": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    },
+                                                    "confidenceLevel": {
+                                                      "type": "number",
+                                                      "enum": [
+                                                        0.95
+                                                      ]
+                                                    },
+                                                    "sampleSize": {
+                                                      "type": "integer",
+                                                      "minimum": -9007199254740991,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "degreesOfFreedom": {
+                                                      "nullable": true,
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "estimateMilliseconds",
+                                                    "lowerMilliseconds",
+                                                    "upperMilliseconds",
+                                                    "standardErrorMilliseconds",
+                                                    "confidenceLevel",
+                                                    "sampleSize",
+                                                    "degreesOfFreedom"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
                                                 "speedLoss": {
                                                   "type": "object",
                                                   "properties": {
@@ -6038,6 +6084,7 @@
                                                 "gatewayEmptyLatency",
                                                 "gatewayPayloadLatency",
                                                 "gatewayLatency",
+                                                "gatewayDuration",
                                                 "speedLoss"
                                               ],
                                               "additionalProperties": false
@@ -6587,6 +6634,52 @@
                                                 ],
                                                 "additionalProperties": false
                                               },
+                                              "gatewayDuration": {
+                                                "nullable": true,
+                                                "type": "object",
+                                                "properties": {
+                                                  "estimateMilliseconds": {
+                                                    "type": "number"
+                                                  },
+                                                  "lowerMilliseconds": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "upperMilliseconds": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "standardErrorMilliseconds": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  },
+                                                  "confidenceLevel": {
+                                                    "type": "number",
+                                                    "enum": [
+                                                      0.95
+                                                    ]
+                                                  },
+                                                  "sampleSize": {
+                                                    "type": "integer",
+                                                    "minimum": -9007199254740991,
+                                                    "maximum": 9007199254740991
+                                                  },
+                                                  "degreesOfFreedom": {
+                                                    "nullable": true,
+                                                    "type": "number"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "estimateMilliseconds",
+                                                  "lowerMilliseconds",
+                                                  "upperMilliseconds",
+                                                  "standardErrorMilliseconds",
+                                                  "confidenceLevel",
+                                                  "sampleSize",
+                                                  "degreesOfFreedom"
+                                                ],
+                                                "additionalProperties": false
+                                              },
                                               "generationSpeedLoss": {
                                                 "nullable": true,
                                                 "type": "object",
@@ -6691,6 +6784,7 @@
                                               "gatewayEmptyLatency",
                                               "gatewayPayloadLatency",
                                               "gatewayLatency",
+                                              "gatewayDuration",
                                               "generationSpeedLoss",
                                               "throughputSpeedLoss"
                                             ],
@@ -6999,6 +7093,45 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "gatewayDuration": {
+                                        "type": "object",
+                                        "properties": {
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "averageMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p50Milliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p90Milliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p95Milliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "p99Milliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "sampleSize",
+                                          "averageMilliseconds",
+                                          "p50Milliseconds",
+                                          "p90Milliseconds",
+                                          "p95Milliseconds",
+                                          "p99Milliseconds"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "generationSpeedLoss": {
                                         "type": "object",
                                         "properties": {
@@ -7119,6 +7252,7 @@
                                       "gatewayEmptyLatency",
                                       "gatewayPayloadLatency",
                                       "gatewayLatency",
+                                      "gatewayDuration",
                                       "generationSpeedLoss",
                                       "throughputSpeedLoss",
                                       "plan"
@@ -7561,6 +7695,52 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "gatewayDuration": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "estimateMilliseconds": {
+                                            "type": "number"
+                                          },
+                                          "lowerMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "upperMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "standardErrorMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "confidenceLevel": {
+                                            "type": "number",
+                                            "enum": [
+                                              0.95
+                                            ]
+                                          },
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "degreesOfFreedom": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "estimateMilliseconds",
+                                          "lowerMilliseconds",
+                                          "upperMilliseconds",
+                                          "standardErrorMilliseconds",
+                                          "confidenceLevel",
+                                          "sampleSize",
+                                          "degreesOfFreedom"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "generationSpeedLoss": {
                                         "nullable": true,
                                         "type": "object",
@@ -7665,6 +7845,7 @@
                                       "gatewayEmptyLatency",
                                       "gatewayPayloadLatency",
                                       "gatewayLatency",
+                                      "gatewayDuration",
                                       "generationSpeedLoss",
                                       "throughputSpeedLoss"
                                     ],
@@ -7955,6 +8136,10 @@
                                       "nullable": true,
                                       "type": "number"
                                     },
+                                    "gatewayDurationMilliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
                                     "generationSpeedLoss": {
                                       "nullable": true,
                                       "type": "number"
@@ -7975,6 +8160,7 @@
                                     "mimicaiServiceLatencyMilliseconds",
                                     "gatewayEmptyLatencyMilliseconds",
                                     "gatewayLatencyMilliseconds",
+                                    "gatewayDurationMilliseconds",
                                     "generationSpeedLoss",
                                     "throughputSpeedLoss"
                                   ],
@@ -9087,6 +9273,52 @@
                                             ],
                                             "additionalProperties": false
                                           },
+                                          "gatewayDuration": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMilliseconds": {
+                                                "type": "number"
+                                              },
+                                              "lowerMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMilliseconds",
+                                              "lowerMilliseconds",
+                                              "upperMilliseconds",
+                                              "standardErrorMilliseconds",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
                                           "speedLoss": {
                                             "type": "object",
                                             "properties": {
@@ -9200,6 +9432,7 @@
                                           "gatewayEmptyLatency",
                                           "gatewayPayloadLatency",
                                           "gatewayLatency",
+                                          "gatewayDuration",
                                           "speedLoss"
                                         ],
                                         "additionalProperties": false
@@ -9749,6 +9982,52 @@
                                           ],
                                           "additionalProperties": false
                                         },
+                                        "gatewayDuration": {
+                                          "nullable": true,
+                                          "type": "object",
+                                          "properties": {
+                                            "estimateMilliseconds": {
+                                              "type": "number"
+                                            },
+                                            "lowerMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "upperMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "standardErrorMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "confidenceLevel": {
+                                              "type": "number",
+                                              "enum": [
+                                                0.95
+                                              ]
+                                            },
+                                            "sampleSize": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "degreesOfFreedom": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "estimateMilliseconds",
+                                            "lowerMilliseconds",
+                                            "upperMilliseconds",
+                                            "standardErrorMilliseconds",
+                                            "confidenceLevel",
+                                            "sampleSize",
+                                            "degreesOfFreedom"
+                                          ],
+                                          "additionalProperties": false
+                                        },
                                         "generationSpeedLoss": {
                                           "nullable": true,
                                           "type": "object",
@@ -9853,6 +10132,7 @@
                                         "gatewayEmptyLatency",
                                         "gatewayPayloadLatency",
                                         "gatewayLatency",
+                                        "gatewayDuration",
                                         "generationSpeedLoss",
                                         "throughputSpeedLoss"
                                       ],
@@ -10161,6 +10441,45 @@
                                   ],
                                   "additionalProperties": false
                                 },
+                                "gatewayDuration": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "averageMilliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p90Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p99Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "averageMilliseconds",
+                                    "p50Milliseconds",
+                                    "p90Milliseconds",
+                                    "p95Milliseconds",
+                                    "p99Milliseconds"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "generationSpeedLoss": {
                                   "type": "object",
                                   "properties": {
@@ -10281,6 +10600,7 @@
                                 "gatewayEmptyLatency",
                                 "gatewayPayloadLatency",
                                 "gatewayLatency",
+                                "gatewayDuration",
                                 "generationSpeedLoss",
                                 "throughputSpeedLoss",
                                 "plan"
@@ -10879,6 +11199,52 @@
                                               ],
                                               "additionalProperties": false
                                             },
+                                            "gatewayDuration": {
+                                              "nullable": true,
+                                              "type": "object",
+                                              "properties": {
+                                                "estimateMilliseconds": {
+                                                  "type": "number"
+                                                },
+                                                "lowerMilliseconds": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "upperMilliseconds": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "standardErrorMilliseconds": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                },
+                                                "confidenceLevel": {
+                                                  "type": "number",
+                                                  "enum": [
+                                                    0.95
+                                                  ]
+                                                },
+                                                "sampleSize": {
+                                                  "type": "integer",
+                                                  "minimum": -9007199254740991,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "degreesOfFreedom": {
+                                                  "nullable": true,
+                                                  "type": "number"
+                                                }
+                                              },
+                                              "required": [
+                                                "estimateMilliseconds",
+                                                "lowerMilliseconds",
+                                                "upperMilliseconds",
+                                                "standardErrorMilliseconds",
+                                                "confidenceLevel",
+                                                "sampleSize",
+                                                "degreesOfFreedom"
+                                              ],
+                                              "additionalProperties": false
+                                            },
                                             "speedLoss": {
                                               "type": "object",
                                               "properties": {
@@ -10992,6 +11358,7 @@
                                             "gatewayEmptyLatency",
                                             "gatewayPayloadLatency",
                                             "gatewayLatency",
+                                            "gatewayDuration",
                                             "speedLoss"
                                           ],
                                           "additionalProperties": false
@@ -11541,6 +11908,52 @@
                                             ],
                                             "additionalProperties": false
                                           },
+                                          "gatewayDuration": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMilliseconds": {
+                                                "type": "number"
+                                              },
+                                              "lowerMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMilliseconds",
+                                              "lowerMilliseconds",
+                                              "upperMilliseconds",
+                                              "standardErrorMilliseconds",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
                                           "generationSpeedLoss": {
                                             "nullable": true,
                                             "type": "object",
@@ -11645,6 +12058,7 @@
                                           "gatewayEmptyLatency",
                                           "gatewayPayloadLatency",
                                           "gatewayLatency",
+                                          "gatewayDuration",
                                           "generationSpeedLoss",
                                           "throughputSpeedLoss"
                                         ],
@@ -11953,6 +12367,45 @@
                                     ],
                                     "additionalProperties": false
                                   },
+                                  "gatewayDuration": {
+                                    "type": "object",
+                                    "properties": {
+                                      "sampleSize": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      },
+                                      "averageMilliseconds": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p50Milliseconds": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p90Milliseconds": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p95Milliseconds": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      },
+                                      "p99Milliseconds": {
+                                        "nullable": true,
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "sampleSize",
+                                      "averageMilliseconds",
+                                      "p50Milliseconds",
+                                      "p90Milliseconds",
+                                      "p95Milliseconds",
+                                      "p99Milliseconds"
+                                    ],
+                                    "additionalProperties": false
+                                  },
                                   "generationSpeedLoss": {
                                     "type": "object",
                                     "properties": {
@@ -12073,6 +12526,7 @@
                                   "gatewayEmptyLatency",
                                   "gatewayPayloadLatency",
                                   "gatewayLatency",
+                                  "gatewayDuration",
                                   "generationSpeedLoss",
                                   "throughputSpeedLoss",
                                   "plan"
@@ -12341,6 +12795,7 @@
                             "gatewayEmptyLatencyMilliseconds",
                             "gatewayPayloadLatencyMilliseconds",
                             "gatewayLatencyMilliseconds",
+                            "gatewayDurationMilliseconds",
                             "speedLoss",
                             "generationSpeedLoss",
                             "throughputSpeedLoss"
@@ -12600,6 +13055,10 @@
                                 "nullable": true,
                                 "type": "number"
                               },
+                              "gatewayDurationMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
                               "generationSpeedLoss": {
                                 "nullable": true,
                                 "type": "number"
@@ -12648,6 +13107,7 @@
                               "gatewayEmptyLatencyMilliseconds",
                               "gatewayPayloadLatencyMilliseconds",
                               "gatewayLatencyMilliseconds",
+                              "gatewayDurationMilliseconds",
                               "generationSpeedLoss",
                               "throughputSpeedLoss"
                             ],
@@ -12970,6 +13430,10 @@
                           "nullable": true,
                           "type": "number"
                         },
+                        "gatewayDurationMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
                         "generationSpeedLoss": {
                           "nullable": true,
                           "type": "number"
@@ -13014,6 +13478,10 @@
                               "type": "number"
                             },
                             "gatewayLatencyMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
+                            "gatewayDurationMilliseconds": {
                               "nullable": true,
                               "type": "number"
                             },
@@ -13078,6 +13546,7 @@
                             "gatewayEmptyLatencyMilliseconds",
                             "gatewayPayloadLatencyMilliseconds",
                             "gatewayLatencyMilliseconds",
+                            "gatewayDurationMilliseconds",
                             "generationSpeedLoss",
                             "throughputSpeedLoss",
                             "planAssociationValid",
@@ -13132,6 +13601,7 @@
                         "gatewayEmptyLatencyMilliseconds",
                         "gatewayPayloadLatencyMilliseconds",
                         "gatewayLatencyMilliseconds",
+                        "gatewayDurationMilliseconds",
                         "generationSpeedLoss",
                         "throughputSpeedLoss",
                         "attribution",
@@ -15950,6 +16420,52 @@
                                         ],
                                         "additionalProperties": false
                                       },
+                                      "gatewayDuration": {
+                                        "nullable": true,
+                                        "type": "object",
+                                        "properties": {
+                                          "estimateMilliseconds": {
+                                            "type": "number"
+                                          },
+                                          "lowerMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "upperMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "standardErrorMilliseconds": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          },
+                                          "confidenceLevel": {
+                                            "type": "number",
+                                            "enum": [
+                                              0.95
+                                            ]
+                                          },
+                                          "sampleSize": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "degreesOfFreedom": {
+                                            "nullable": true,
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "estimateMilliseconds",
+                                          "lowerMilliseconds",
+                                          "upperMilliseconds",
+                                          "standardErrorMilliseconds",
+                                          "confidenceLevel",
+                                          "sampleSize",
+                                          "degreesOfFreedom"
+                                        ],
+                                        "additionalProperties": false
+                                      },
                                       "generationSpeedLoss": {
                                         "nullable": true,
                                         "type": "object",
@@ -16054,6 +16570,7 @@
                                       "gatewayEmptyLatency",
                                       "gatewayPayloadLatency",
                                       "gatewayLatency",
+                                      "gatewayDuration",
                                       "generationSpeedLoss",
                                       "throughputSpeedLoss"
                                     ],
@@ -17295,6 +17812,52 @@
                                             ],
                                             "additionalProperties": false
                                           },
+                                          "gatewayDuration": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMilliseconds": {
+                                                "type": "number"
+                                              },
+                                              "lowerMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMilliseconds",
+                                              "lowerMilliseconds",
+                                              "upperMilliseconds",
+                                              "standardErrorMilliseconds",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
                                           "speedLoss": {
                                             "type": "object",
                                             "properties": {
@@ -17408,6 +17971,7 @@
                                           "gatewayEmptyLatency",
                                           "gatewayPayloadLatency",
                                           "gatewayLatency",
+                                          "gatewayDuration",
                                           "speedLoss"
                                         ],
                                         "additionalProperties": false
@@ -17957,6 +18521,52 @@
                                           ],
                                           "additionalProperties": false
                                         },
+                                        "gatewayDuration": {
+                                          "nullable": true,
+                                          "type": "object",
+                                          "properties": {
+                                            "estimateMilliseconds": {
+                                              "type": "number"
+                                            },
+                                            "lowerMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "upperMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "standardErrorMilliseconds": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            },
+                                            "confidenceLevel": {
+                                              "type": "number",
+                                              "enum": [
+                                                0.95
+                                              ]
+                                            },
+                                            "sampleSize": {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            "degreesOfFreedom": {
+                                              "nullable": true,
+                                              "type": "number"
+                                            }
+                                          },
+                                          "required": [
+                                            "estimateMilliseconds",
+                                            "lowerMilliseconds",
+                                            "upperMilliseconds",
+                                            "standardErrorMilliseconds",
+                                            "confidenceLevel",
+                                            "sampleSize",
+                                            "degreesOfFreedom"
+                                          ],
+                                          "additionalProperties": false
+                                        },
                                         "generationSpeedLoss": {
                                           "nullable": true,
                                           "type": "object",
@@ -18061,6 +18671,7 @@
                                         "gatewayEmptyLatency",
                                         "gatewayPayloadLatency",
                                         "gatewayLatency",
+                                        "gatewayDuration",
                                         "generationSpeedLoss",
                                         "throughputSpeedLoss"
                                       ],
@@ -18369,6 +18980,45 @@
                                   ],
                                   "additionalProperties": false
                                 },
+                                "gatewayDuration": {
+                                  "type": "object",
+                                  "properties": {
+                                    "sampleSize": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "averageMilliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p50Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p90Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p95Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    },
+                                    "p99Milliseconds": {
+                                      "nullable": true,
+                                      "type": "number"
+                                    }
+                                  },
+                                  "required": [
+                                    "sampleSize",
+                                    "averageMilliseconds",
+                                    "p50Milliseconds",
+                                    "p90Milliseconds",
+                                    "p95Milliseconds",
+                                    "p99Milliseconds"
+                                  ],
+                                  "additionalProperties": false
+                                },
                                 "generationSpeedLoss": {
                                   "type": "object",
                                   "properties": {
@@ -18489,6 +19139,7 @@
                                 "gatewayEmptyLatency",
                                 "gatewayPayloadLatency",
                                 "gatewayLatency",
+                                "gatewayDuration",
                                 "generationSpeedLoss",
                                 "throughputSpeedLoss",
                                 "plan"
@@ -18755,6 +19406,10 @@
                                 "nullable": true,
                                 "type": "number"
                               },
+                              "gatewayDurationMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
                               "generationSpeedLoss": {
                                 "nullable": true,
                                 "type": "number"
@@ -18891,6 +19546,10 @@
                                     "nullable": true,
                                     "type": "number"
                                   },
+                                  "gatewayDurationMilliseconds": {
+                                    "nullable": true,
+                                    "type": "number"
+                                  },
                                   "generationSpeedLoss": {
                                     "nullable": true,
                                     "type": "number"
@@ -18952,6 +19611,7 @@
                                   "gatewayEmptyLatencyMilliseconds",
                                   "gatewayPayloadLatencyMilliseconds",
                                   "gatewayLatencyMilliseconds",
+                                  "gatewayDurationMilliseconds",
                                   "generationSpeedLoss",
                                   "throughputSpeedLoss",
                                   "planAssociationValid",
@@ -18987,6 +19647,7 @@
                               "gatewayEmptyLatencyMilliseconds",
                               "gatewayPayloadLatencyMilliseconds",
                               "gatewayLatencyMilliseconds",
+                              "gatewayDurationMilliseconds",
                               "generationSpeedLoss",
                               "throughputSpeedLoss",
                               "runId",
@@ -19323,6 +19984,7 @@
                             "gatewayEmptyLatencyMilliseconds",
                             "gatewayPayloadLatencyMilliseconds",
                             "gatewayLatencyMilliseconds",
+                            "gatewayDurationMilliseconds",
                             "speedLoss",
                             "generationSpeedLoss",
                             "throughputSpeedLoss"
@@ -19487,6 +20149,10 @@
                                 "nullable": true,
                                 "type": "number"
                               },
+                              "gatewayDurationMilliseconds": {
+                                "nullable": true,
+                                "type": "number"
+                              },
                               "generationSpeedLoss": {
                                 "nullable": true,
                                 "type": "number"
@@ -19516,6 +20182,7 @@
                               "gatewayEmptyLatencyMilliseconds",
                               "gatewayPayloadLatencyMilliseconds",
                               "gatewayLatencyMilliseconds",
+                              "gatewayDurationMilliseconds",
                               "generationSpeedLoss",
                               "throughputSpeedLoss"
                             ],
@@ -19742,6 +20409,10 @@
                           "nullable": true,
                           "type": "number"
                         },
+                        "gatewayDurationMilliseconds": {
+                          "nullable": true,
+                          "type": "number"
+                        },
                         "generationSpeedLoss": {
                           "nullable": true,
                           "type": "number"
@@ -19878,6 +20549,10 @@
                               "nullable": true,
                               "type": "number"
                             },
+                            "gatewayDurationMilliseconds": {
+                              "nullable": true,
+                              "type": "number"
+                            },
                             "generationSpeedLoss": {
                               "nullable": true,
                               "type": "number"
@@ -19939,6 +20614,7 @@
                             "gatewayEmptyLatencyMilliseconds",
                             "gatewayPayloadLatencyMilliseconds",
                             "gatewayLatencyMilliseconds",
+                            "gatewayDurationMilliseconds",
                             "generationSpeedLoss",
                             "throughputSpeedLoss",
                             "planAssociationValid",
@@ -19974,6 +20650,7 @@
                         "gatewayEmptyLatencyMilliseconds",
                         "gatewayPayloadLatencyMilliseconds",
                         "gatewayLatencyMilliseconds",
+                        "gatewayDurationMilliseconds",
                         "generationSpeedLoss",
                         "throughputSpeedLoss",
                         "runId",
@@ -20749,6 +21426,52 @@
                                             ],
                                             "additionalProperties": false
                                           },
+                                          "gatewayDuration": {
+                                            "nullable": true,
+                                            "type": "object",
+                                            "properties": {
+                                              "estimateMilliseconds": {
+                                                "type": "number"
+                                              },
+                                              "lowerMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "upperMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "standardErrorMilliseconds": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              },
+                                              "confidenceLevel": {
+                                                "type": "number",
+                                                "enum": [
+                                                  0.95
+                                                ]
+                                              },
+                                              "sampleSize": {
+                                                "type": "integer",
+                                                "minimum": -9007199254740991,
+                                                "maximum": 9007199254740991
+                                              },
+                                              "degreesOfFreedom": {
+                                                "nullable": true,
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "estimateMilliseconds",
+                                              "lowerMilliseconds",
+                                              "upperMilliseconds",
+                                              "standardErrorMilliseconds",
+                                              "confidenceLevel",
+                                              "sampleSize",
+                                              "degreesOfFreedom"
+                                            ],
+                                            "additionalProperties": false
+                                          },
                                           "generationSpeedLoss": {
                                             "nullable": true,
                                             "type": "object",
@@ -20853,6 +21576,7 @@
                                           "gatewayEmptyLatency",
                                           "gatewayPayloadLatency",
                                           "gatewayLatency",
+                                          "gatewayDuration",
                                           "generationSpeedLoss",
                                           "throughputSpeedLoss"
                                         ],
@@ -22068,6 +22792,52 @@
                                       ],
                                       "additionalProperties": false
                                     },
+                                    "gatewayDuration": {
+                                      "nullable": true,
+                                      "type": "object",
+                                      "properties": {
+                                        "estimateMilliseconds": {
+                                          "type": "number"
+                                        },
+                                        "lowerMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "upperMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "standardErrorMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "confidenceLevel": {
+                                          "type": "number",
+                                          "enum": [
+                                            0.95
+                                          ]
+                                        },
+                                        "sampleSize": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "degreesOfFreedom": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "estimateMilliseconds",
+                                        "lowerMilliseconds",
+                                        "upperMilliseconds",
+                                        "standardErrorMilliseconds",
+                                        "confidenceLevel",
+                                        "sampleSize",
+                                        "degreesOfFreedom"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "generationSpeedLoss": {
                                       "nullable": true,
                                       "type": "object",
@@ -22172,6 +22942,7 @@
                                     "gatewayEmptyLatency",
                                     "gatewayPayloadLatency",
                                     "gatewayLatency",
+                                    "gatewayDuration",
                                     "generationSpeedLoss",
                                     "throughputSpeedLoss"
                                   ],
@@ -23378,6 +24149,52 @@
                                       ],
                                       "additionalProperties": false
                                     },
+                                    "gatewayDuration": {
+                                      "nullable": true,
+                                      "type": "object",
+                                      "properties": {
+                                        "estimateMilliseconds": {
+                                          "type": "number"
+                                        },
+                                        "lowerMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "upperMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "standardErrorMilliseconds": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        },
+                                        "confidenceLevel": {
+                                          "type": "number",
+                                          "enum": [
+                                            0.95
+                                          ]
+                                        },
+                                        "sampleSize": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "degreesOfFreedom": {
+                                          "nullable": true,
+                                          "type": "number"
+                                        }
+                                      },
+                                      "required": [
+                                        "estimateMilliseconds",
+                                        "lowerMilliseconds",
+                                        "upperMilliseconds",
+                                        "standardErrorMilliseconds",
+                                        "confidenceLevel",
+                                        "sampleSize",
+                                        "degreesOfFreedom"
+                                      ],
+                                      "additionalProperties": false
+                                    },
                                     "generationSpeedLoss": {
                                       "nullable": true,
                                       "type": "object",
@@ -23482,6 +24299,7 @@
                                     "gatewayEmptyLatency",
                                     "gatewayPayloadLatency",
                                     "gatewayLatency",
+                                    "gatewayDuration",
                                     "generationSpeedLoss",
                                     "throughputSpeedLoss"
                                   ],

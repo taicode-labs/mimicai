@@ -1,5 +1,6 @@
 import {
   type AttributedObservation,
+  protocolSpeeds,
   storedGatewayAvailabilityOf,
   summarizeGatewayAvailability,
 } from '@modules/measurement'
@@ -242,6 +243,9 @@ export function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, at
     gatewayLatencyMilliseconds: attributed
       ? attribution?.gatewayLatencyMilliseconds ?? null
       : null,
+    gatewayDurationMilliseconds: attributed
+      ? attribution?.gatewayDurationMilliseconds ?? null
+      : null,
     generationSpeedLoss: attributed
       ? attribution?.generationSpeedLoss ?? null
       : null,
@@ -339,6 +343,8 @@ function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSort
       return item.summary.gatewayPayloadLatencyMilliseconds
     case 'gatewayLatencyMilliseconds':
       return item.summary.gatewayLatencyMilliseconds
+    case 'gatewayDurationMilliseconds':
+      return item.summary.gatewayDurationMilliseconds
     case 'speedLoss':
       return item.summary.generationSpeedLoss ?? item.summary.throughputSpeedLoss
     case 'generationSpeedLoss':
@@ -455,6 +461,15 @@ export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, 
     throw new Error('Run report observation is missing runId')
   }
   const responseSource = row.plan?.source
+  const inputUnits = row.usage?.inputUnits ?? null
+  const outputUnits = row.usage?.outputUnits ?? null
+  const speeds = row.succeeded
+    ? protocolSpeeds({
+        inputUnits,
+        outputUnits,
+        durationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+      })
+    : { generationSpeed: null, throughputSpeed: null }
   return {
     ...requestSummaryOf(row, phase, attribution),
     runId: row.runId,
@@ -476,10 +491,10 @@ export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, 
     requestBytes: row.requestBytes,
     responseBytes: row.responseBytes,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
-    inputUnits: row.usage?.inputUnits ?? null,
-    outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
+    inputUnits,
+    outputUnits,
+    generationSpeed: speeds.generationSpeed,
+    throughputSpeed: speeds.throughputSpeed,
     attribution: phase === 'formal' ? attribution : null,
     details: observationApiDetails(row),
   }

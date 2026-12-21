@@ -80,8 +80,9 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayDurationLossLabel,
   gatewayEmptyLossLabel,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   gatewayPayloadLossLabel,
   measurementLabels,
   turboStopReasonLabel,
@@ -179,7 +180,7 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
 
   if (status === 'cancelled') {
     const copy = summary.total === 0
-      ? translate("任务在产生正式请求前被取消，未形成可用的延迟与速度结论。")
+      ? translate("任务在产生正式请求前被取消，未形成可用的延迟、耗时与速度结论。")
       : summary.failed > 0
         ? translate("任务已取消，取消前记录到 {value0} 条正式请求，{value1} 条成功，{value2} 条失败。", {
             value0: summary.total,
@@ -204,7 +205,7 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
       : translate("已记录 {value0} 条正式请求，其中 {value1} 条失败，失败率 {value2}。", { value0: (summary.total), value1: (summary.failed), value2: (formatPercent(summary.errorRate)) })
     return {
       title: summary.success === 0 ? translate("未获得有效样本") : translate("发现失败请求"),
-      summary: translate("{value0}错误类型见下方错误分布，失败请求不参与延迟与速度损失测算。", { value0: (copy) }),
+      summary: translate("{value0}错误类型见下方错误分布，失败请求不参与延迟、耗时与速度损失测算。", { value0: (copy) }),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
@@ -243,7 +244,7 @@ function outcomeFor(detail: TestRunDetail): ReportOutcome {
   if (summary.total === 0) {
     return {
       title: translate("没有正式样本"),
-      summary: translate("正式请求阶段未写入样本，无法计算延迟损失与速度损失。"),
+      summary: translate("正式请求阶段未写入样本，无法计算延迟、耗时与速度损失。"),
       tone: 'warning',
       icon: Clock3Icon,
     }
@@ -436,6 +437,7 @@ function ReportMetricBand(props: ReportMetricBandProps) {
   const { summary } = props.detail
   const gatewayName = props.detail.environment.gatewayName
   const latency = summary.attribution.gatewayLatency
+  const duration = summary.attribution.gatewayDuration
   const generation = summary.attribution.generationSpeedLoss
   const throughput = summary.attribution.throughputSpeedLoss
 
@@ -445,7 +447,7 @@ function ReportMetricBand(props: ReportMetricBandProps) {
         items={[
           {
             key: 'latency',
-            label: translate("{value0} · 均值", { value0: (gatewayLossLabel(gatewayName)) }),
+            label: translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(latency.averageMilliseconds),
             accent: 'var(--chart-cat-2)',
             icon: TimerIcon,
@@ -453,6 +455,18 @@ function ReportMetricBand(props: ReportMetricBandProps) {
               { label: 'P50', value: displaySignedMilliseconds(latency.p50Milliseconds) },
               { label: 'P95', value: displaySignedMilliseconds(latency.p95Milliseconds) },
               { label: 'P99', value: displaySignedMilliseconds(latency.p99Milliseconds) },
+            ],
+          },
+          {
+            key: 'duration',
+            label: translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) }),
+            value: displaySignedMilliseconds(duration.averageMilliseconds),
+            accent: 'var(--chart-cat-5)',
+            icon: Clock3Icon,
+            details: [
+              { label: 'P50', value: displaySignedMilliseconds(duration.p50Milliseconds) },
+              { label: 'P95', value: displaySignedMilliseconds(duration.p95Milliseconds) },
+              { label: 'P99', value: displaySignedMilliseconds(duration.p99Milliseconds) },
             ],
           },
           {

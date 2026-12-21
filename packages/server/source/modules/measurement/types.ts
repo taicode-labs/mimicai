@@ -103,6 +103,7 @@ export interface AttributionResult {
   readonly gatewayEmptyLatency: DurationEstimate | null
   readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
+  readonly gatewayDuration: DurationEstimate | null
   readonly speedLoss: SpeedLossEstimates
 }
 
@@ -149,6 +150,7 @@ export interface AttributionPrimaryUnit {
   readonly gatewayEmptyLatency: DurationEstimate | null
   readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
+  readonly gatewayDuration: DurationEstimate | null
   readonly generationSpeedLoss: RatioEstimate | null
   readonly throughputSpeedLoss: RatioEstimate | null
 }
@@ -198,6 +200,8 @@ export interface FormalObservation {
   readonly validPlan: boolean
   readonly observedLatencyMilliseconds: number | null
   readonly plannedLatencyMilliseconds: number | null
+  readonly observedTotalDurationMilliseconds: number | null
+  readonly plannedTotalDurationMilliseconds: number | null
   readonly observedGenerationSpeed?: number | null
   readonly plannedGenerationSpeed?: number | null
   readonly observedThroughputSpeed?: number | null

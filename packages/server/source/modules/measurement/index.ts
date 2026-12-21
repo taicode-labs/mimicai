@@ -79,6 +79,11 @@ export {
   RatioEstimateSchema,
   ValidityReasonSchema,
 } from './schema'
+export type {
+  ProtocolSpeedInput,
+  ProtocolSpeeds,
+} from './speed'
+export { protocolSpeeds } from './speed'
 export {
   RECOMMENDED_STARTUP_COMPARISON_GROUPS,
   STARTUP_COMPARISON_GROUP_CONCURRENCY,

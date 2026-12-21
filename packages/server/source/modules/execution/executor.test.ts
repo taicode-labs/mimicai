@@ -449,6 +449,14 @@ describe('formal request execution against immutable plans', () => {
       expect(result.latencyMilliseconds!).toBeLessThan(190)
       expect(result.latencySource).toBe('first_content')
       expect(result.outputUnits).toBe(4)
+      expect(result.generationSpeed).toBeCloseTo(
+        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+      expect(result.throughputSpeed).toBeCloseTo(
+        (result.inputUnits! + result.outputUnits!) / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
       expect(result.plan).toMatchObject({
         requestProtocol: 'openai-responses',
         source: 'generated',
@@ -538,6 +546,14 @@ describe('formal request execution against immutable plans', () => {
       expect(result.latencyMilliseconds).toBe(result.totalDurationMilliseconds)
       expect(result.totalDurationMilliseconds).toBeGreaterThanOrEqual(70)
       expect(result.generationDurationMilliseconds).toBeNull()
+      expect(result.generationSpeed).toBeCloseTo(
+        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+      expect(result.throughputSpeed).toBeCloseTo(
+        (result.inputUnits! + result.outputUnits!) / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
       expect(result.plan?.associationValid).toBe(true)
       expect(result.outputUnits).toBe(4)
     } finally {
@@ -725,7 +741,7 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('does not depend on gateway response headers when the internal registry proves plan association', async () => {
+  it('calculates speed from total duration even when a single streaming chunk is returned', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
@@ -758,12 +774,16 @@ describe('formal request execution against immutable plans', () => {
 
       expect(result.succeeded).toBe(true)
       expect(result.plan?.associationValid).toBe(true)
-      expect(result.issues).toEqual([
-        expect.objectContaining({ code: 'STREAM_BUFFERED', severity: 'warning' }),
-      ])
-      expect(result.generationDurationMilliseconds).toBeNull()
-      expect(result.generationSpeed).toBeNull()
-      expect(result.throughputSpeed).toBeNull()
+      expect(result.issues).toEqual([])
+      expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
+      expect(result.generationSpeed).toBeCloseTo(
+        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+      expect(result.throughputSpeed).toBeCloseTo(
+        (result.inputUnits! + result.outputUnits!) / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
       expect(result.details).toMatchObject({
         planAssociationValid: true,
         planRegistryState: 'claimed',
@@ -779,7 +799,7 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('marks multi-chunk buffered streams with no observable generation phase', async () => {
+  it('calculates speed from total duration across a very short multi-chunk generation phase', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
@@ -827,12 +847,16 @@ describe('formal request execution against immutable plans', () => {
       })
 
       expect(result.succeeded).toBe(true)
-      expect(result.issues).toEqual([
-        expect.objectContaining({ code: 'STREAM_BUFFERED', severity: 'warning' }),
-      ])
-      expect(result.generationDurationMilliseconds).toBeNull()
-      expect(result.generationSpeed).toBeNull()
-      expect(result.throughputSpeed).toBeNull()
+      expect(result.issues).toEqual([])
+      expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
+      expect(result.generationSpeed).toBeCloseTo(
+        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+      expect(result.throughputSpeed).toBeCloseTo(
+        (result.inputUnits! + result.outputUnits!) / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {

@@ -13,6 +13,7 @@ export interface ReportFormalRequest {
   readonly statusCode: number | null
   readonly errorCode: string | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly mimicaiServiceLatencyMilliseconds: number | null

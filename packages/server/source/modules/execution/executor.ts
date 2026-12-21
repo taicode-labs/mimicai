@@ -6,6 +6,7 @@ import {
   epochMillisecondsToDate,
   type MeasurementIssue,
   type MonotonicClock,
+  protocolSpeeds,
 } from '@modules/measurement'
 import {
   MIMICAI_INSTANCE_HEADER,
@@ -58,7 +59,6 @@ import type {
 } from './types'
 
 const processClock = createSystemMonotonicClock()
-const STREAM_GENERATION_OBSERVATION_FLOOR_MILLISECONDS = 50
 
 interface EmptyRequestResultInput {
   readonly requestId: string
@@ -423,18 +423,6 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         ? usage.outputUnits
         : estimateUnits(fallbackText)
       : null
-    const plannedGenerationDurationMilliseconds = prepared.plan.timing.generationDurationMilliseconds
-    const generationObservationFloorMilliseconds = Math.min(
-      STREAM_GENERATION_OBSERVATION_FLOOR_MILLISECONDS,
-      Math.max(1, plannedGenerationDurationMilliseconds * 0.05),
-    )
-    const bufferedStream = succeeded
-      && planAssociation.valid
-      && target.streaming
-      && outputUnits !== null
-      && outputUnits > 0
-      && firstContentMilliseconds !== null
-      && lastChunkMilliseconds !== null
     let generationDurationMilliseconds: number | null = null
     if (target.streaming) {
       const duration = totalDurationMilliseconds - latencyMilliseconds
@@ -444,29 +432,17 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
           severity: 'error',
           message: '响应总时长小于已观测延迟',
         })
-      } else if (bufferedStream && duration < generationObservationFloorMilliseconds) {
-        issues.push({
-          code: 'STREAM_BUFFERED',
-          severity: 'warning',
-          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
-        })
       } else {
         generationDurationMilliseconds = duration
       }
     }
-    const generationSpeed = succeeded
-      && generationDurationMilliseconds !== null
-      && generationDurationMilliseconds > 0
-      && outputUnits !== null
-      ? outputUnits / (generationDurationMilliseconds / 1000)
-      : null
-    const throughputSpeed = succeeded
-      && generationDurationMilliseconds !== null
-      && generationDurationMilliseconds > 0
-      && inputUnits !== null
-      && outputUnits !== null
-      ? (inputUnits + outputUnits) / (generationDurationMilliseconds / 1000)
-      : null
+    const { generationSpeed, throughputSpeed } = succeeded
+      ? protocolSpeeds({
+          inputUnits,
+          outputUnits,
+          durationMilliseconds: totalDurationMilliseconds,
+        })
+      : { generationSpeed: null, throughputSpeed: null }
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
       requestProtocol: prepared.requestProtocol,

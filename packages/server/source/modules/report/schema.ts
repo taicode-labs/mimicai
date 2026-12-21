@@ -57,6 +57,7 @@ export const TestRunRequestSummarySchema = z.object({
   gatewayEmptyLatencyMilliseconds: z.number().nullable(),
   gatewayPayloadLatencyMilliseconds: z.number().nullable(),
   gatewayLatencyMilliseconds: z.number().nullable(),
+  gatewayDurationMilliseconds: z.number().nullable(),
   generationSpeedLoss: z.number().nullable(),
   throughputSpeedLoss: z.number().nullable(),
 })
@@ -244,6 +245,7 @@ export const TestRunRequestSortKeySchema = z.enum([
   'gatewayEmptyLatencyMilliseconds',
   'gatewayPayloadLatencyMilliseconds',
   'gatewayLatencyMilliseconds',
+  'gatewayDurationMilliseconds',
   'speedLoss',
   'generationSpeedLoss',
   'throughputSpeedLoss',

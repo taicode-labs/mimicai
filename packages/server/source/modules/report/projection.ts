@@ -7,6 +7,7 @@ import type {
   ObservationAnalysis,
 } from '@modules/measurement'
 import {
+  protocolSpeeds,
   storedGatewayAvailabilityOf,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
@@ -40,6 +41,15 @@ function runRequestPhaseOf(phase: ObservationFactRow['phase']): RunRequestPhase 
 }
 
 export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase): RunRequestMetricRow {
+  const inputUnits = row.usage?.inputUnits ?? null
+  const outputUnits = row.usage?.outputUnits ?? null
+  const speeds = row.succeeded
+    ? protocolSpeeds({
+        inputUnits,
+        outputUnits,
+        durationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+      })
+    : { generationSpeed: null, throughputSpeed: null }
   return {
     id: row.id,
     phase,
@@ -50,10 +60,10 @@ export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase):
     gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
-    inputUnits: row.usage?.inputUnits ?? null,
-    outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
+    inputUnits,
+    outputUnits,
+    generationSpeed: speeds.generationSpeed,
+    throughputSpeed: speeds.throughputSpeed,
     concurrency: row.concurrency,
     startedTime: row.startedTime,
     finishedTime: row.finishedTime,

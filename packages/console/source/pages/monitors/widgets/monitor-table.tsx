@@ -30,12 +30,14 @@ import {
   MISSING_VALUE,
 } from '@root/format'
 import {
+  gatewayDurationLossExplanation,
+  gatewayDurationLossLabel,
   generationSpeedLossLabel,
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   latencyIntervalDetail,
   speedLossEstimateTitle,
   trustedPrimaryUnit,
@@ -158,6 +160,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
   const state = monitorState(monitor)
   const unit = trustedPrimaryUnit(monitor.conclusion)
   const latency = unit?.gatewayLatency ?? null
+  const duration = unit?.gatewayDuration ?? null
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const availabilityRate = availabilityRateOf(monitor.summary.availability)
@@ -219,6 +222,14 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'duration-loss',
+            label: gatewayDurationLossLabel(),
+            value: duration === null
+              ? '—'
+              : formatSignedMilliseconds(duration.estimateMilliseconds),
             mono: true,
           },
           {
@@ -415,7 +426,28 @@ export function MonitorTable(props: MonitorTableProps) {
         const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? monitorMetricUnavailableTitle(row, translate("延迟损失"))
-          : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(latency)), value4: (coverageLabel(row)), value5: (gatewayLatencyLossExplanation(gatewayName)) })
+          : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayLatencyLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(latency)), value4: (coverageLabel(row)), value5: (gatewayLatencyLossExplanation(gatewayName)) })
+        return <TableMetricCell value={value} title={title} />
+      },
+    },
+    {
+      key: 'durationLoss',
+      header: gatewayDurationLossLabel(),
+      align: 'right',
+      minWidth: 96,
+      sortValue: (row) => (
+        trustedPrimaryUnit(row.conclusion)?.gatewayDuration?.estimateMilliseconds ?? null
+      ),
+      cell: (row) => {
+        const unit = trustedPrimaryUnit(row.conclusion)
+        const duration = unit?.gatewayDuration ?? null
+        const value = duration === null
+          ? '—'
+          : formatSignedMilliseconds(duration.estimateMilliseconds)
+        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const title = duration === null
+          ? monitorMetricUnavailableTitle(row, gatewayDurationLossLabel())
+          : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayDurationLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(duration)), value4: (coverageLabel(row)), value5: (gatewayDurationLossExplanation(gatewayName)) })
         return <TableMetricCell value={value} title={title} />
       },
     },
@@ -605,7 +637,7 @@ export function MonitorTable(props: MonitorTableProps) {
 
   return (
     <DataTable
-      storageKey="realtime-monitors-v8"
+      storageKey="realtime-monitors-v9"
       filterMode="external"
       columns={columns}
       rows={monitors}

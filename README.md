@@ -6,17 +6,18 @@
 [![Build Docker Image](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml)
 [![Release Image](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml)
 
-MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳定的模拟 AI 上游、主动发压执行器、实时监控和损耗测算报告，用来回答一个具体问题：**目标网关在真实协议链路上增加了多少延迟和速度损失。**
+MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳定的模拟 AI 上游、主动发压执行器、实时监控和损耗测算报告，用来回答一个具体问题：**目标网关在真实协议链路上增加了多少延迟、完整请求耗时和速度损失。**
 
 测试时，目标网关把上游指向 MimicAI，MimicAI 再主动向目标网关发送正式协议请求。请求经过目标网关到达可校准的模拟上游，并沿原路径返回，因此可以在不依赖真实模型服务的条件下测量网关损耗。
 
-核心结果固定为三项：
+核心结果固定为四项：
 
 - 目标网关延迟损失；
+- 目标网关耗时损失；
 - 生成速度损失；
 - 吞吐速度损失。
 
-MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
+延迟损失衡量首个内容到达前的额外成本，耗时损失衡量完整请求从发出到响应读取完成的额外成本。生成速度与吞吐速度都按完整请求耗时计算，不从总耗时中减去首内容延迟。MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
 
 ## 界面预览
 
@@ -209,7 +210,7 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 | 概览 | `/overview` | 实时监控卡片、测试链路、接入状态、最近测试 |
 | 实时监控 | `/monitors`、`/monitors/:monitorId` | 持续采样、趋势与最近样本 |
 | 测试任务 | `/tasks` | 手动、单次、Cron 与 Turbo 任务 |
-| 测试报告 | `/reports`、`/reports/:runId` | 延迟/速度损失结论、请求证据与导出 |
+| 测试报告 | `/reports`、`/reports/:runId` | 延迟/耗时/速度损失结论、请求证据与导出 |
 | 网关 | `/gateways` | 网关、加密凭据与协议入口 |
 | 测试数据 | `/datasets` | 官方数据安装、刷新、上传与版本管理 |
 | 时延预设 | `/timing-presets` | 延迟、生成速度与抖动配置 |
@@ -243,7 +244,7 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 
 ### 3. 创建任务或实时监控
 
-- **实时监控**是日常主入口：按固定间隔持续采样，观察最近一段时间内的延迟损失与速度损失漂移；
+- **实时监控**是日常主入口：按固定间隔持续采样，观察最近一段时间内的延迟损失、耗时损失与速度损失漂移；
 - **测试任务**用于固定请求数的验证、回归与 Turbo 阶梯压测；
 - **MimicAI 内置自测**用于确认部署、协议、执行、观测、报告与损耗测算链路正常。
 

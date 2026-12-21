@@ -93,6 +93,7 @@ interface TestRunDetailResponse {
       totalDurationMilliseconds: number
       attribution: {
         gatewayLatencyMilliseconds: number | null
+        gatewayDurationMilliseconds: number | null
         validity: 'valid' | 'degraded' | 'invalid'
       } | null
       inputUnits: number | null
@@ -552,16 +553,18 @@ describe('test task comparison groups and gateway latency attribution', () => {
       && request.attribution !== null
       && request.attribution.validity === 'valid'
       && request.attribution.gatewayLatencyMilliseconds !== null
+      && request.attribution.gatewayDurationMilliseconds !== null
       && request.inputUnits === 2
       && request.outputUnits === 8
       && request.concurrency === 1
     ))).toBe(true)
     for (const request of formal) {
-      const generationDurationMilliseconds = request.details?.generationDurationMilliseconds
-      expect(generationDurationMilliseconds).toBeTypeOf('number')
-      expect(generationDurationMilliseconds as number).toBeGreaterThan(0)
+      expect(request.generationSpeed).toBe(
+        (request.outputUnits ?? 0) / (request.totalDurationMilliseconds / 1000),
+      )
       expect(request.throughputSpeed).toBe(
-        ((request.inputUnits ?? 0) + (request.outputUnits ?? 0)) / ((generationDurationMilliseconds as number) / 1000),
+        ((request.inputUnits ?? 0) + (request.outputUnits ?? 0))
+          / (request.totalDurationMilliseconds / 1000),
       )
       expect(request.totalDurationMilliseconds).toBeCloseTo(request.details?.totalDurationMilliseconds as number, 10)
       expect(request.details).toMatchObject({

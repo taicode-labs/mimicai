@@ -50,7 +50,8 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
-  gatewayLossLabel,
+  gatewayDurationLossLabel,
+  gatewayLatencyLossLabel,
   measurementLabels,
 } from '@root/measurement'
 import {
@@ -450,6 +451,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
   const gatewayName = detail?.experimentSpecification.gatewayEndpoint.gatewayName
   const latencyLoss = detail?.summary.attribution.gatewayLatency
+  const durationLoss = detail?.summary.attribution.gatewayDuration
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
   const throughputSpeedLoss = detail?.summary.attribution.throughputSpeedLoss
   const configurationItems: readonly DescriptionListItem[] = detail === null ? [] : [
@@ -610,7 +612,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               items={[
                 {
                   key: 'latency',
-                  label: translate("{value0} · 均值", { value0: (gatewayLossLabel(gatewayName)) }),
+                  label: translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) }),
                   value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds ?? null),
                   accent: 'var(--chart-cat-2)',
                   icon: TimerIcon,
@@ -626,6 +628,27 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                     {
                       label: 'P99',
                       value: formatSignedMilliseconds(latencyLoss?.p99Milliseconds ?? null),
+                    },
+                  ],
+                },
+                {
+                  key: 'duration',
+                  label: translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) }),
+                  value: formatSignedMilliseconds(durationLoss?.averageMilliseconds ?? null),
+                  accent: 'var(--chart-cat-5)',
+                  icon: Clock3Icon,
+                  details: [
+                    {
+                      label: 'P50',
+                      value: formatSignedMilliseconds(durationLoss?.p50Milliseconds ?? null),
+                    },
+                    {
+                      label: 'P95',
+                      value: formatSignedMilliseconds(durationLoss?.p95Milliseconds ?? null),
+                    },
+                    {
+                      label: 'P99',
+                      value: formatSignedMilliseconds(durationLoss?.p99Milliseconds ?? null),
                     },
                   ],
                 },

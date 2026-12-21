@@ -644,7 +644,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       title={editing ? translate("编辑实时监控") : translate("新建实时监控")}
       description={editing
         ? translate("修改采样对象、请求内容与节奏。")
-        : translate("按固定间隔持续采样目标网关，观察可用性、延迟损失与速度损失。")}
+        : translate("按固定间隔持续采样目标网关，观察可用性、延迟损失、耗时损失与速度损失。")}
       size="2xl"
       className="max-h-[min(92dvh,56rem)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"

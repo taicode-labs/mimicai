@@ -701,6 +701,7 @@ model AnalysisResult {
   monitor Monitor?        @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   gatewayLatency        GatewayLatencyAnalysis?
+  gatewayDuration       GatewayDurationAnalysis?
   validityReasons       AnalysisValidityReason[]
   gatewayEmptyLatency   GatewayEmptyLatencyAnalysis?
   generationSpeedLoss   GenerationSpeedLossAnalysis?
@@ -789,6 +790,24 @@ model GatewayPayloadLatencyAnalysis {
 
 /// 网关总损失：正式请求延迟相对模拟基准与同批直连 MimicAI 探测的差额
 model GatewayLatencyAnalysis {
+  id               String @id @default(uuid())
+  analysisResultId String @unique
+
+  sampleSize                Int?
+  confidenceLevel           Float?
+  degreesOfFreedom          Float?
+  lowerMilliseconds         Float?
+  upperMilliseconds         Float?
+  estimateMilliseconds      Float
+  standardErrorMilliseconds Float?
+
+  createdTime DateTime @default(now()) @db.Timestamptz(3)
+
+  analysisResult AnalysisResult @relation(fields: [analysisResultId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+}
+
+/// 网关完整请求耗时损失：实际完整耗时相对模拟计划与同批直连 MimicAI 探测的差额
+model GatewayDurationAnalysis {
   id               String @id @default(uuid())
   analysisResultId String @unique
 

@@ -16,7 +16,7 @@ import type {
 } from './types'
 
 export const DEFAULT_ATTRIBUTION_POLICY: AttributionPolicy = Object.freeze({
-  version: 'mimicai-attribution-v3',
+  version: 'mimicai-attribution-v4',
   minimumFormalSamples: 3,
   minimumComparisonGroups: 3,
 })
@@ -36,6 +36,8 @@ interface CompleteComparisonGroup {
   readonly groupId: string
   readonly formalLatencyMilliseconds: number
   readonly plannedLatencyMilliseconds: number
+  readonly formalDurationMilliseconds: number | null
+  readonly plannedDurationMilliseconds: number | null
   readonly gatewayProbeMilliseconds: number
   readonly mimicaiProbeMilliseconds: number
 }
@@ -198,14 +200,6 @@ function speedLossValues(observations: readonly FormalObservation[], metric: Spe
   return values
 }
 
-function speedUnavailableBecauseBuffered(observation: FormalObservation, metric: SpeedMetric): boolean {
-  const observed = metric === 'generation'
-    ? observation.observedGenerationSpeed
-    : observation.observedThroughputSpeed
-  return (observed === undefined || observed === null)
-    && (observation.issues ?? []).some((issue) => issue.code === 'STREAM_BUFFERED')
-}
-
 function validityOf(reasons: readonly ValidityReason[]): MeasurementValidity {
   if (reasons.some((reason) => reason.severity === 'error')) return 'invalid'
   if (reasons.some((reason) => reason.severity === 'warning')) return 'degraded'
@@ -229,6 +223,8 @@ function completeComparisonGroup(group: ComparisonGroupObservation, reasons: Rea
     groupId: group.id,
     formalLatencyMilliseconds: formal.observedLatencyMilliseconds,
     plannedLatencyMilliseconds: formal.plannedLatencyMilliseconds,
+    formalDurationMilliseconds: formal.observedTotalDurationMilliseconds,
+    plannedDurationMilliseconds: formal.plannedTotalDurationMilliseconds,
     gatewayProbeMilliseconds: gatewayProbe.totalDurationMilliseconds,
     mimicaiProbeMilliseconds: mimicaiProbe.totalDurationMilliseconds,
   }
@@ -314,21 +310,11 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
       ? generationSpeedLoss.length
       : throughputSpeedLoss.length
     if (count < policy.minimumFormalSamples) {
-      // 整段缓冲的流式响应没有可观测的增量生成阶段。所有可用样本都因
-      // STREAM_BUFFERED 缺少该速度时，保留延迟结论并用其余可测样本降级
-      // 计算，而不是把整个实验单元判为无效。其他原因的样本不足仍按错误处理。
-      const bufferedUnavailable = formalValues.filter((observation) => (
-        speedUnavailableBecauseBuffered(observation, metric)
-      )).length
-      const explainedByBufferedStream = bufferedUnavailable > 0
-        && count + bufferedUnavailable >= policy.minimumFormalSamples
-      if (!explainedByBufferedStream) {
-        reasons.add({
-          code: `INSUFFICIENT_${metric.toUpperCase()}_SPEED_SAMPLES`,
-          severity: 'error',
-          message: `可用于${metric === 'generation' ? '生成' : '吞吐'}速度损耗测算的样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
-        })
-      }
+      reasons.add({
+        code: `INSUFFICIENT_${metric.toUpperCase()}_SPEED_SAMPLES`,
+        severity: 'error',
+        message: `可用于${metric === 'generation' ? '生成' : '吞吐'}速度损耗测算的样本不足，至少需要 ${policy.minimumFormalSamples} 条`,
+      })
     }
   }
 
@@ -351,6 +337,16 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
       - group.plannedLatencyMilliseconds
       - group.mimicaiProbeMilliseconds,
   )
+  const gatewayDurationValues = completed.flatMap((group) => (
+    group.formalDurationMilliseconds === null
+    || group.plannedDurationMilliseconds === null
+      ? []
+      : [
+          group.formalDurationMilliseconds
+            - group.plannedDurationMilliseconds
+            - group.mimicaiProbeMilliseconds,
+        ]
+  ))
 
   const speedLoss: SpeedLossEstimates = {
     generation: createRatioEstimate(generationSpeedLoss),
@@ -381,6 +377,7 @@ export function attributeMeasurement(input: AttributionInput): AttributionResult
     gatewayEmptyLatency: createDurationEstimate(gatewayEmptyLatencyValues),
     gatewayPayloadLatency: createDurationEstimate(gatewayPayloadLatencyValues),
     gatewayLatency: createDurationEstimate(gatewayLatencyValues),
+    gatewayDuration: createDurationEstimate(gatewayDurationValues),
     speedLoss,
   }
 }

@@ -41,6 +41,7 @@ export type EvidenceQuerySortKey =
   | 'gatewayEmptyLatencyMilliseconds'
   | 'gatewayPayloadLatencyMilliseconds'
   | 'gatewayLatencyMilliseconds'
+  | 'gatewayDurationMilliseconds'
   | 'speedLoss'
   | 'generationSpeedLoss'
   | 'throughputSpeedLoss'

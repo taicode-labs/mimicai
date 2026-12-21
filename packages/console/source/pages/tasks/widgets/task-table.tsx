@@ -21,13 +21,15 @@ import {
   taskModeLabel,
 } from '@root/format'
 import {
+  gatewayDurationLossExplanation,
+  gatewayDurationLossLabel,
   generationSpeedLossLabel,
   throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   latencyIntervalDetail,
   speedLossEstimateTitle,
   trustedPrimaryUnit,
@@ -121,6 +123,7 @@ function TaskMobileItem(props: TaskMobileItemProps) {
   const state = taskState(task)
   const unit = task.lastRun === null ? null : trustedPrimaryUnit(task.lastRun.conclusion)
   const latency = unit?.gatewayLatency ?? null
+  const duration = unit?.gatewayDuration ?? null
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const failureRate = task.lastRun?.conclusion.formal.failureRate ?? null
@@ -175,6 +178,14 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'duration-loss',
+            label: gatewayDurationLossLabel(),
+            value: duration === null
+              ? '—'
+              : formatSignedMilliseconds(duration.estimateMilliseconds),
             mono: true,
           },
           {
@@ -361,7 +372,30 @@ export function TaskTable(props: TaskTableProps) {
         const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? taskLossUnavailableTitle(row, translate("延迟损失"))
-          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(latency)), value3: (gatewayLatencyLossExplanation(gatewayName)) })
+          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayLatencyLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(latency)), value3: (gatewayLatencyLossExplanation(gatewayName)) })
+        return <TableMetricCell value={value} title={title} />
+      },
+    },
+    {
+      key: 'durationLoss',
+      header: gatewayDurationLossLabel(),
+      align: 'right',
+      minWidth: 96,
+      sortValue: (row) => (
+        row.lastRun === null
+          ? null
+          : trustedPrimaryUnit(row.lastRun.conclusion)?.gatewayDuration?.estimateMilliseconds ?? null
+      ),
+      cell: (row) => {
+        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
+        const duration = unit?.gatewayDuration ?? null
+        const value = duration === null
+          ? '—'
+          : formatSignedMilliseconds(duration.estimateMilliseconds)
+        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const title = duration === null
+          ? taskLossUnavailableTitle(row, gatewayDurationLossLabel())
+          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayDurationLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(duration)), value3: (gatewayDurationLossExplanation(gatewayName)) })
         return <TableMetricCell value={value} title={title} />
       },
     },
@@ -597,7 +631,7 @@ export function TaskTable(props: TaskTableProps) {
 
   return (
     <DataTable
-      storageKey="test-tasks-v9"
+      storageKey="test-tasks-v10"
       filterMode="external"
       columns={columns}
       rows={tasks}

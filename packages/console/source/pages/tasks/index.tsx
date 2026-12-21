@@ -183,7 +183,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
   return (
     <ManageContent
       title={translate("测试任务")}
-      description={translate("需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失与速度损失。")}
+      description={translate("需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失、耗时损失与速度损失。")}
       filters={(
         <FilterBar
           fields={fields}

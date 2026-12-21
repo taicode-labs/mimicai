@@ -140,8 +140,6 @@ function analysisOf(rows: readonly MonitorSampleMetricRow[]) {
     streaming: row.streaming,
     latencyMilliseconds: row.latencyMilliseconds,
     totalDurationMilliseconds: row.totalDurationMilliseconds,
-    generationSpeed: row.generationSpeed,
-    throughputSpeed: row.throughputSpeed,
     inputUnits: row.inputUnits,
     outputUnits: row.outputUnits,
     context: row.context,

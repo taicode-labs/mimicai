@@ -26,13 +26,15 @@ import {
   statusTone,
 } from '@root/format'
 import {
+  gatewayDurationLossExplanation,
+  gatewayDurationLossLabel,
   generationSpeedLossLabel,
   throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   latencyIntervalDetail,
   speedLossEstimateTitle,
   trustedPrimaryUnit,
@@ -76,6 +78,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
   const measuring = isRunActive(run.status)
   const unit = trustedPrimaryUnit(run.conclusion)
   const latency = unit?.gatewayLatency ?? null
+  const duration = unit?.gatewayDuration ?? null
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const failure = run.conclusion.formal
@@ -138,6 +141,14 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'duration-loss',
+            label: gatewayDurationLossLabel(),
+            value: duration === null
+              ? '—'
+              : formatSignedMilliseconds(duration.estimateMilliseconds),
             mono: true,
           },
           {
@@ -323,10 +334,39 @@ export function ReportTable(props: ReportTableProps) {
             ? translate("运行中，等待可用的延迟损失结论")
             : translate("没有可展示的可信延迟损失结论")
           : translate("{value0}：{value1}；{value2}；{value3}", {
-              value0: gatewayLossLabel(row.gatewayName),
+              value0: gatewayLatencyLossLabel(row.gatewayName),
               value1: value,
               value2: latencyIntervalDetail(latency),
               value3: gatewayLatencyLossExplanation(row.gatewayName),
+            })
+        return (
+          <TableMetricCell
+            value={value}
+            title={title}
+          />
+        )
+      },
+    },
+    {
+      key: 'durationLoss',
+      header: gatewayDurationLossLabel(),
+      align: 'right',
+      minWidth: 96,
+      cell: (row) => {
+        const unit = trustedPrimaryUnit(row.conclusion)
+        const duration = unit?.gatewayDuration ?? null
+        const value = duration === null
+          ? '—'
+          : formatSignedMilliseconds(duration.estimateMilliseconds)
+        const title = duration === null
+          ? isRunActive(row.status)
+            ? translate("运行中，等待可用的{value0}结论", { value0: (gatewayDurationLossLabel()) })
+            : translate("没有可展示的可信{value0}结论", { value0: (gatewayDurationLossLabel()) })
+          : translate("{value0}：{value1}；{value2}；{value3}", {
+              value0: gatewayDurationLossLabel(row.gatewayName),
+              value1: value,
+              value2: latencyIntervalDetail(duration),
+              value3: gatewayDurationLossExplanation(row.gatewayName),
             })
         return (
           <TableMetricCell
@@ -503,7 +543,7 @@ export function ReportTable(props: ReportTableProps) {
 
   return (
     <DataTable
-      storageKey="test-reports-v9"
+      storageKey="test-reports-v10"
       filterMode="external"
       sort={sort}
       onSortChange={onSortChange}
@@ -543,7 +583,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title={translate("还没有测试报告")}
-          description={translate("运行测试任务后，这里会按测量状态汇总延迟损失与速度损失。")}
+          description={translate("运行测试任务后，这里会按测量状态汇总延迟损失、耗时损失与速度损失。")}
         />
       )}
     />

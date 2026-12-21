@@ -45,11 +45,14 @@ import { getActiveLocale, translate } from '@root/locale'
 
 const LATENCY_DIAGNOSTIC_SERIES = LATENCY_LOSS_SERIES.filter((item) => (
   item.key !== 'gatewayLatencyMilliseconds'
+  && item.key !== 'gatewayDurationMilliseconds'
 ))
+const PRIMARY_LATENCY_SERIES = LATENCY_LOSS_SERIES.slice(0, 2)
 
 interface LatencyChartDatum {
   readonly startTime: string
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly mimicaiServiceLatencyMilliseconds: number | null
@@ -326,6 +329,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const [speedStatistic, setSpeedStatistic] = useState<MetricStatistic>('average')
   const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
   const latencyChartConfig = latencyLossChartConfig(gatewayName)
+  const latencyVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
     SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
   )
@@ -333,6 +337,10 @@ export function MonitorCharts(props: MonitorChartsProps) {
     startTime: bucket.startTime,
     gatewayLatencyMilliseconds: durationValue(
       bucket.attribution.gatewayLatency,
+      latencyStatistic,
+    ),
+    gatewayDurationMilliseconds: durationValue(
+      bucket.attribution.gatewayDuration,
       latencyStatistic,
     ),
     gatewayEmptyLatencyMilliseconds: durationValue(
@@ -358,16 +366,17 @@ export function MonitorCharts(props: MonitorChartsProps) {
   }))
 
   const hasLatency = hasSeriesValues(data, 'gatewayLatencyMilliseconds')
+    || hasSeriesValues(data, 'gatewayDurationMilliseconds')
   const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
     || hasSeriesValues(data, 'throughputSpeedLossPercent')
   const latencyScope = translate("最近 {value0} 天，{value1} 个时间桶，{value2}", { value0: (detail.analysisWindowDays), value1: (data.length), value2: (STATISTIC_LABELS[latencyStatistic]) })
   const speedScope = translate("最近 {value0} 天，{value1} 个时间桶，{value2}", { value0: (detail.analysisWindowDays), value1: (data.length), value2: (STATISTIC_LABELS[speedStatistic]) })
   const latencyChartLabel = describeVisibleChartSeries({
-    title: translate("延迟损失图"),
+    title: translate("延迟与耗时损失图"),
     scope: latencyScope,
-    series: [LATENCY_LOSS_SERIES[0]],
+    series: PRIMARY_LATENCY_SERIES,
     config: latencyChartConfig,
-    isVisible: () => true,
+    isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
     title: translate("速度损失图"),
@@ -376,7 +385,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
     config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
-  const latencyDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；正值表示增加延迟，负值表示快于同批参照", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[latencyStatistic]) })
+  const latencyDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；延迟损失按首内容计算，耗时损失按完整请求计算，速度也按完整请求耗时计算", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[latencyStatistic]) })
   const speedDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；正值表示变慢，负值表示变快", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[speedStatistic]) })
 
   return (
@@ -385,7 +394,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <ChartCard
-          title={translate("延迟损失")}
+          title={translate("延迟与耗时损失")}
           description={(
             <span title={latencyDescription}>{translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}</span>
           )}
@@ -400,6 +409,12 @@ export function MonitorCharts(props: MonitorChartsProps) {
         >
           {hasLatency ? (
             <ChartProvider config={latencyChartConfig}>
+              <ChartLegendContent
+                verticalAlign="top"
+                series={PRIMARY_LATENCY_SERIES}
+                hiddenKeys={latencyVisibility.hiddenKeys}
+                onToggle={latencyVisibility.toggle}
+              />
               <ChartContainer
                 config={latencyChartConfig}
                 className="aspect-auto h-[248px] w-full"
@@ -437,23 +452,40 @@ export function MonitorCharts(props: MonitorChartsProps) {
                       />
                     )}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="gatewayLatencyMilliseconds"
-                    stroke="var(--color-gatewayLatencyMilliseconds)"
-                    strokeWidth={2.1}
-                    dot={pointDotForSeries(
-                      data,
-                      'gatewayLatencyMilliseconds',
-                      'var(--color-gatewayLatencyMilliseconds)',
-                    )}
-                    connectNulls={false}
-                    activeDot={{ r: 2.5, strokeWidth: 0 }}
-                  />
+                  {latencyVisibility.isVisible('gatewayLatencyMilliseconds') ? (
+                    <Line
+                      type="monotone"
+                      dataKey="gatewayLatencyMilliseconds"
+                      stroke="var(--color-gatewayLatencyMilliseconds)"
+                      strokeWidth={2.1}
+                      dot={pointDotForSeries(
+                        data,
+                        'gatewayLatencyMilliseconds',
+                        'var(--color-gatewayLatencyMilliseconds)',
+                      )}
+                      connectNulls={false}
+                      activeDot={{ r: 2.5, strokeWidth: 0 }}
+                    />
+                  ) : null}
+                  {latencyVisibility.isVisible('gatewayDurationMilliseconds') ? (
+                    <Line
+                      type="monotone"
+                      dataKey="gatewayDurationMilliseconds"
+                      stroke="var(--color-gatewayDurationMilliseconds)"
+                      strokeWidth={1.9}
+                      dot={pointDotForSeries(
+                        data,
+                        'gatewayDurationMilliseconds',
+                        'var(--color-gatewayDurationMilliseconds)',
+                      )}
+                      connectNulls={false}
+                      activeDot={{ r: 2.5, strokeWidth: 0 }}
+                    />
+                  ) : null}
                 </LineChart>
               </ChartContainer>
             </ChartProvider>
-          ) : <ChartEmpty label={translate("当前窗口暂无延迟损失样本")} />}
+          ) : <ChartEmpty label={translate("当前窗口暂无延迟与耗时损失样本")} />}
         </ChartCard>
 
         <ChartCard

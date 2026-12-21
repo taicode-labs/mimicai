@@ -57,8 +57,9 @@ import {
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayDurationLossLabel,
   gatewayEmptyLossLabel,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   gatewayPayloadLossLabel,
   validityLabel,
   validityTone,
@@ -81,6 +82,7 @@ export interface EvidenceAttribution {
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
   readonly planAssociationValid: boolean
@@ -129,6 +131,7 @@ export interface EvidenceRecord {
   readonly gatewayEmptyLatencyMilliseconds?: number | null
   readonly gatewayPayloadLatencyMilliseconds?: number | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
   readonly startedTime?: string
@@ -405,7 +408,7 @@ function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: stri
   return (
     <TableMetricCell
       value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-      title={translate("{value0} = {value1} + {value2}；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLossLabel(gatewayName)), value1: (gatewayEmptyLossLabel(gatewayName)), value2: (gatewayPayloadLossLabel(gatewayName)) })}
+      title={translate("{value0} = {value1} + {value2}；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLatencyLossLabel(gatewayName)), value1: (gatewayEmptyLossLabel(gatewayName)), value2: (gatewayPayloadLossLabel(gatewayName)) })}
     />
   )
 }
@@ -478,8 +481,14 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
           : [
               {
                 key: 'latency-loss',
-                label: gatewayLossLabel(gatewayName),
+                label: gatewayLatencyLossLabel(gatewayName),
                 value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
+                mono: true,
+              },
+              {
+                key: 'gateway-duration-loss',
+                label: gatewayDurationLossLabel(gatewayName),
+                value: formatSignedMilliseconds(row.gatewayDurationMilliseconds),
                 mono: true,
               },
               {
@@ -549,8 +558,14 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       ? [
           {
             key: 'gateway-loss',
-            label: gatewayLossLabel(gatewayName),
+            label: gatewayLatencyLossLabel(gatewayName),
             value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
+            mono: true,
+          },
+          {
+            key: 'gateway-duration-loss',
+            label: gatewayDurationLossLabel(gatewayName),
+            value: formatSignedMilliseconds(row.gatewayDurationMilliseconds),
             mono: true,
           },
           {
@@ -765,8 +780,14 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                 },
                 {
                   key: 'gateway-loss',
-                  label: gatewayLossLabel(gatewayName),
+                  label: gatewayLatencyLossLabel(gatewayName),
                   value: formatSignedMilliseconds(rawAttribution.gatewayLatencyMilliseconds),
+                  mono: true,
+                },
+                {
+                  key: 'gateway-duration-loss',
+                  label: gatewayDurationLossLabel(gatewayName),
+                  value: formatSignedMilliseconds(rawAttribution.gatewayDurationMilliseconds),
                   mono: true,
                 },
                 {
@@ -1120,7 +1141,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
     },
     {
       key: 'latency',
-      header: probeMode ? translate("探测总耗时") : translate("耗时 / 延迟损失"),
+      header: probeMode ? translate("探测总耗时") : translate("延迟损失"),
       align: 'right',
       minWidth: 136,
       sortKey: 'latencyOrProbeDurationMilliseconds',
@@ -1134,6 +1155,21 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
   ]
 
   if (!probeMode) {
+    columns.push({
+      key: 'gatewayDurationLoss',
+      header: gatewayDurationLossLabel(),
+      align: 'right',
+      minWidth: 112,
+      sortKey: 'gatewayDurationMilliseconds',
+      sortValue: (row) => row.gatewayDurationMilliseconds,
+      filterValue: (row) => formatSignedMilliseconds(row.gatewayDurationMilliseconds),
+      cell: (row) => (
+        <TableMetricCell
+          value={formatSignedMilliseconds(row.gatewayDurationMilliseconds)}
+          title={translate("正式请求完整耗时 - 模拟计划完整耗时 - 同批 MimicAI 自测耗时；正值表示增加完整请求耗时")}
+        />
+      ),
+    })
     columns.push({
       key: 'generationSpeedLoss',
       header: generationSpeedLossLabel(),

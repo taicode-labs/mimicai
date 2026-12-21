@@ -25,6 +25,7 @@ export interface OverviewTrendBucket {
   readonly availabilitySuccess: number
   readonly availabilityRate: number | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly generationSpeedLossPercent: number | null
   readonly throughputSpeedLossPercent: number | null
 }
@@ -36,6 +37,7 @@ export interface OverviewMonitorTrend {
   readonly availabilitySuccess: number
   readonly availabilityRate: number | null
   readonly latencyAverageMilliseconds: number | null
+  readonly durationAverageMilliseconds: number | null
   readonly generationSpeedLossAverage: number | null
   readonly throughputSpeedLossAverage: number | null
 }
@@ -62,6 +64,7 @@ export function trendFromMonitor(monitor: MonitorView): OverviewMonitorTrend {
       availabilitySuccess: bucket.availability.success,
       availabilityRate: bucket.availability.successRate,
       gatewayLatencyMilliseconds: bucket.gatewayLatencyMilliseconds,
+      gatewayDurationMilliseconds: bucket.gatewayDurationMilliseconds,
       generationSpeedLossPercent: ratioPercent(bucket.generationSpeedLoss),
       throughputSpeedLossPercent: ratioPercent(bucket.throughputSpeedLoss),
     })),
@@ -70,6 +73,7 @@ export function trendFromMonitor(monitor: MonitorView): OverviewMonitorTrend {
     availabilitySuccess: monitor.summary.availability.success,
     availabilityRate: monitor.summary.availability.successRate,
     latencyAverageMilliseconds: unit?.gatewayLatency?.estimateMilliseconds ?? null,
+    durationAverageMilliseconds: unit?.gatewayDuration?.estimateMilliseconds ?? null,
     generationSpeedLossAverage: unit?.generationSpeedLoss?.estimate ?? null,
     throughputSpeedLossAverage: unit?.throughputSpeedLoss?.estimate ?? null,
   }
@@ -91,6 +95,7 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
         availabilitySuccess: bucket.availability.success,
         availabilityRate: bucket.availability.successRate,
         gatewayLatencyMilliseconds: primary?.gatewayLatency?.estimateMilliseconds ?? null,
+        gatewayDurationMilliseconds: primary?.gatewayDuration?.estimateMilliseconds ?? null,
         generationSpeedLossPercent: ratioPercent(
           primary?.generationSpeedLoss?.estimate ?? null,
         ),
@@ -105,6 +110,9 @@ export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
     availabilityRate: detail.summary.availability.successRate,
     latencyAverageMilliseconds: trusted
       ? attribution.gatewayLatency.averageMilliseconds
+      : null,
+    durationAverageMilliseconds: trusted
+      ? attribution.gatewayDuration.averageMilliseconds
       : null,
     generationSpeedLossAverage: trusted
       ? attribution.generationSpeedLoss.average

@@ -10,6 +10,7 @@ import {
   type InstrumentSampleFacts,
   instrumentSamplesForScope,
 } from './instrument-health'
+import { protocolSpeeds } from './speed'
 import { average, percentile } from './statistics'
 import type {
   AttributionComparisonCounts,
@@ -75,8 +76,6 @@ export interface ObservationAnalysisRow {
   readonly streaming: boolean
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number | null
-  readonly generationSpeed: number | null
-  readonly throughputSpeed: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number | null
   readonly context: ObservationContextFact | null
@@ -96,6 +95,7 @@ export interface AttributedObservation {
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
   readonly planAssociationValid: boolean
@@ -123,6 +123,7 @@ export interface AttributionSummary {
   readonly gatewayEmptyLatency: DurationDistribution
   readonly gatewayPayloadLatency: DurationDistribution
   readonly gatewayLatency: DurationDistribution
+  readonly gatewayDuration: DurationDistribution
   readonly generationSpeedLoss: RatioDistribution
   readonly throughputSpeedLoss: RatioDistribution
   readonly plan: AttributionPlanSummary
@@ -189,19 +190,6 @@ export function experimentUnitDigest(context: ExperimentUnitContext): string {
 
 export function experimentUnitKey(context: ExperimentUnitContext): string {
   return `unit:${experimentUnitDigest(context)}`
-}
-
-function plannedThroughput(plan: ObservationPlanFact): number | null {
-  if (
-    !plan.streaming
-    || plan.timing.inputUnits === null
-    || plan.timing.generationDurationMilliseconds <= 0
-    || plan.timing.outputUnits <= 0
-  ) {
-    return null
-  }
-  return (plan.timing.inputUnits + plan.timing.outputUnits)
-    / (plan.timing.generationDurationMilliseconds / 1000)
 }
 
 function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
@@ -300,12 +288,23 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
     : plan.streaming
       ? plan.timing.latencyMilliseconds
       : plan.timing.totalDurationMilliseconds
-  const plannedGenerationSpeed = plan !== null && plan.streaming
-    && plan.timing.generationDurationMilliseconds > 0
-    && plan.timing.outputUnits > 0
-    ? plan.timing.generationSpeed
-    : null
-  const plannedThroughputSpeed = plan === null ? null : plannedThroughput(plan)
+  const plannedTotalDurationMilliseconds = plan?.timing.totalDurationMilliseconds ?? null
+  const plannedSpeeds = plan === null
+    ? { generationSpeed: null, throughputSpeed: null }
+    : protocolSpeeds({
+        inputUnits: plan.timing.inputUnits,
+        outputUnits: plan.timing.outputUnits,
+        durationMilliseconds: plan.timing.totalDurationMilliseconds,
+      })
+  const plannedGenerationSpeed = plannedSpeeds.generationSpeed
+  const plannedThroughputSpeed = plannedSpeeds.throughputSpeed
+  const observedSpeeds = row.succeeded
+    ? protocolSpeeds({
+        inputUnits: row.inputUnits,
+        outputUnits: row.outputUnits,
+        durationMilliseconds: row.totalDurationMilliseconds,
+      })
+    : { generationSpeed: null, throughputSpeed: null }
 
   return {
     row,
@@ -315,9 +314,11 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
       validPlan,
       observedLatencyMilliseconds: row.succeeded ? row.latencyMilliseconds : null,
       plannedLatencyMilliseconds: validPlan ? plannedLatencyMilliseconds : null,
-      observedGenerationSpeed: row.streaming ? row.generationSpeed : null,
+      observedTotalDurationMilliseconds: row.succeeded ? row.totalDurationMilliseconds : null,
+      plannedTotalDurationMilliseconds: validPlan ? plannedTotalDurationMilliseconds : null,
+      observedGenerationSpeed: observedSpeeds.generationSpeed,
       plannedGenerationSpeed: validPlan ? plannedGenerationSpeed : null,
-      observedThroughputSpeed: row.streaming ? row.throughputSpeed : null,
+      observedThroughputSpeed: observedSpeeds.throughputSpeed,
       plannedThroughputSpeed: validPlan ? plannedThroughputSpeed : null,
       issues,
     },
@@ -517,6 +518,17 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
       - prepared.plannedLatencyMilliseconds
       - mimicaiProbeMilliseconds
     : null
+  const observedTotalDurationMilliseconds = prepared.row.succeeded
+    ? prepared.row.totalDurationMilliseconds
+    : null
+  const gatewayDurationMilliseconds = complete
+    && observedTotalDurationMilliseconds !== null
+    && prepared.input.plannedTotalDurationMilliseconds !== null
+    && mimicaiProbeMilliseconds !== null
+    ? observedTotalDurationMilliseconds
+      - prepared.input.plannedTotalDurationMilliseconds
+      - mimicaiProbeMilliseconds
+    : null
   const localReasons = prepared.row.succeeded
     ? deduplicatedReasons([
         ...formalObservationIssues(prepared),
@@ -536,11 +548,12 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
     gatewayEmptyLatencyMilliseconds,
     gatewayPayloadLatencyMilliseconds,
     gatewayLatencyMilliseconds,
+    gatewayDurationMilliseconds,
     generationSpeedLoss: prepared.input.validPlan
-      ? speedLoss(prepared.row.generationSpeed, prepared.plannedGenerationSpeed)
+      ? speedLoss(prepared.input.observedGenerationSpeed ?? null, prepared.plannedGenerationSpeed)
       : null,
     throughputSpeedLoss: prepared.input.validPlan
-      ? speedLoss(prepared.row.throughputSpeed, prepared.plannedThroughputSpeed)
+      ? speedLoss(prepared.input.observedThroughputSpeed ?? null, prepared.plannedThroughputSpeed)
       : null,
     planAssociationValid: prepared.planAssociationValid,
     validity: prepared.row.succeeded
@@ -822,6 +835,7 @@ function conclusionOf(analysis: ObservationAnalysis, validity: MeasurementValidi
           gatewayEmptyLatency: primary.result.gatewayEmptyLatency,
           gatewayPayloadLatency: primary.result.gatewayPayloadLatency,
           gatewayLatency: primary.result.gatewayLatency,
+          gatewayDuration: primary.result.gatewayDuration,
           generationSpeedLoss: primary.result.speedLoss.generation,
           throughputSpeedLoss: primary.result.speedLoss.throughput,
         },
@@ -924,6 +938,9 @@ export function summarizeObservationAnalysis(analysis: ObservationAnalysis): Att
     ),
     gatewayLatency: durationDistribution(
       comparableObservations.map((item) => item.gatewayLatencyMilliseconds),
+    ),
+    gatewayDuration: durationDistribution(
+      comparableObservations.map((item) => item.gatewayDurationMilliseconds),
     ),
     generationSpeedLoss: ratioDistribution(
       comparableObservations.map((item) => item.generationSpeedLoss),

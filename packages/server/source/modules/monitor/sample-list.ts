@@ -58,6 +58,7 @@ interface MonitorSampleRow {
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly generationSpeedLoss: number | null
   readonly throughputSpeedLoss: number | null
   readonly totalCount?: number
@@ -110,6 +111,7 @@ function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
         sample."gatewayEmptyLatencyMilliseconds",
         sample."gatewayPayloadLatencyMilliseconds",
         sample."gatewayLatencyMilliseconds",
+        sample."gatewayDurationMilliseconds",
         sample."generationSpeedLoss",
         sample."throughputSpeedLoss"
       FROM monitor_samples sample
@@ -153,14 +155,31 @@ function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
         COALESCE(timing."totalDurationMilliseconds", 0) AS "totalDurationMilliseconds",
         usage."inputUnits",
         usage."outputUnits",
-        usage."generationSpeed",
-        usage."throughputSpeed",
+        CASE
+          WHEN observation.succeeded
+            AND timing."totalDurationMilliseconds" > 0
+            AND usage."outputUnits" > 0
+            THEN usage."outputUnits"
+              / (timing."totalDurationMilliseconds" / 1000.0)
+          ELSE NULL
+        END AS "generationSpeed",
+        CASE
+          WHEN observation.succeeded
+            AND timing."totalDurationMilliseconds" > 0
+            AND usage."inputUnits" IS NOT NULL
+            AND usage."outputUnits" IS NOT NULL
+            AND usage."inputUnits" + usage."outputUnits" > 0
+            THEN (usage."inputUnits" + usage."outputUnits")
+              / (timing."totalDurationMilliseconds" / 1000.0)
+          ELSE NULL
+        END AS "throughputSpeed",
         observation."errorCode",
         'not_applicable'::text AS "attributionStatus",
         NULL::double precision AS "mimicaiServiceLatencyMilliseconds",
         NULL::double precision AS "gatewayEmptyLatencyMilliseconds",
         NULL::double precision AS "gatewayPayloadLatencyMilliseconds",
         NULL::double precision AS "gatewayLatencyMilliseconds",
+        NULL::double precision AS "gatewayDurationMilliseconds",
         NULL::double precision AS "generationSpeedLoss",
         NULL::double precision AS "throughputSpeedLoss"
       FROM "Observation" observation
@@ -279,6 +298,8 @@ function sortExpression(key: MonitorSampleSortKey): Prisma.Sql {
       return Prisma.sql`f."gatewayPayloadLatencyMilliseconds"`
     case 'gatewayLatencyMilliseconds':
       return Prisma.sql`f."gatewayLatencyMilliseconds"`
+    case 'gatewayDurationMilliseconds':
+      return Prisma.sql`f."gatewayDurationMilliseconds"`
     case 'speedLoss':
       return Prisma.sql`COALESCE(f."generationSpeedLoss", f."throughputSpeedLoss")`
     case 'generationSpeedLoss':

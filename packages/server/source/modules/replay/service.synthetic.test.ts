@@ -220,9 +220,13 @@ describe('generic prompt synthetic replay', () => {
         expect(request.latencyMilliseconds!).toBeGreaterThanOrEqual(20)
         expect(request.latencyMilliseconds!).toBeLessThan(110)
         expect(request.generationSpeed).not.toBeNull()
-        expect(request.generationSpeed!).toBeGreaterThan(70)
-        expect(request.generationSpeed!).toBeLessThan(135)
         expect(request.totalDurationMilliseconds).toBeGreaterThan(0)
+        expect(request.generationSpeed!).toBeCloseTo(
+          8 / (request.totalDurationMilliseconds / 1000),
+          6,
+        )
+        expect(request.generationSpeed!).toBeGreaterThan(50)
+        expect(request.generationSpeed!).toBeLessThan(110)
         expect(request.attribution).toMatchObject({
           validity: 'valid',
         })

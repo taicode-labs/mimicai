@@ -1,6 +1,7 @@
 import {
   analyzeObservations,
   type AttributedObservation,
+  DEFAULT_ATTRIBUTION_POLICY,
   type DurationEstimate,
   experimentUnitKey,
   type InstrumentSampleFacts,
@@ -27,7 +28,7 @@ import { issuesOf } from './facts'
 import { loadObservationDetails } from './query'
 import type { ObservationDetailsRow } from './view'
 
-const DEFAULT_METHODOLOGY_VERSION = 'mimicai-attribution-v3'
+const DEFAULT_METHODOLOGY_VERSION = DEFAULT_ATTRIBUTION_POLICY.version
 const ANALYSIS_WRITE_CHUNK_SIZE = 100
 
 interface RunAnalysisSnapshot {
@@ -80,6 +81,7 @@ interface StoredAnalysisInput extends AnalysisSubject {
   readonly gatewayEmptyLatency: DurationEstimate | null
   readonly gatewayPayloadLatency: DurationEstimate | null
   readonly gatewayLatency: DurationEstimate | null
+  readonly gatewayDuration: DurationEstimate | null
   readonly generationSpeedLoss: RatioEstimate | null
   readonly throughputSpeedLoss: RatioEstimate | null
   readonly result: Prisma.InputJsonValue
@@ -151,8 +153,6 @@ export function observationAnalysisRow(row: ObservationFactRow): ObservationAnal
     streaming: row.streaming,
     latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,
     context: contextOf(row),
@@ -182,8 +182,6 @@ function analysisDigestRows(rows: readonly ObservationAnalysisRow[]) {
       streaming: row.streaming,
       latencyMilliseconds: row.latencyMilliseconds,
       totalDurationMilliseconds: row.totalDurationMilliseconds,
-      generationSpeed: row.generationSpeed,
-      throughputSpeed: row.throughputSpeed,
       inputUnits: row.inputUnits,
       outputUnits: row.outputUnits,
       context: row.context,
@@ -254,6 +252,7 @@ function resultInput(subject: AnalysisSubject, result: AttributionResultInput): 
     gatewayEmptyLatency: result.gatewayEmptyLatency,
     gatewayPayloadLatency: result.gatewayPayloadLatency,
     gatewayLatency: result.gatewayLatency,
+    gatewayDuration: result.gatewayDuration,
     generationSpeedLoss: result.speedLoss.generation,
     throughputSpeedLoss: result.speedLoss.throughput,
     result: result as unknown as Prisma.InputJsonValue,
@@ -271,6 +270,7 @@ function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis)
   const gatewayEmptyLatency = primary?.gatewayEmptyLatency ?? null
   const gatewayPayloadLatency = primary?.gatewayPayloadLatency ?? null
   const gatewayLatency = primary?.gatewayLatency ?? null
+  const gatewayDuration = primary?.gatewayDuration ?? null
   const generation = primary?.generationSpeedLoss ?? null
   const throughput = primary?.throughputSpeedLoss ?? null
   const methodologyVersion = summary.methodologyVersion ?? DEFAULT_METHODOLOGY_VERSION
@@ -283,6 +283,7 @@ function aggregateInput(subject: AnalysisSubject, analysis: ObservationAnalysis)
     gatewayEmptyLatency,
     gatewayPayloadLatency,
     gatewayLatency,
+    gatewayDuration,
     generationSpeedLoss: generation,
     throughputSpeedLoss: throughput,
     result: summary as unknown as Prisma.InputJsonValue,
@@ -361,6 +362,7 @@ async function persistAnalysisResultChunk(db: Database, stored: readonly StoredA
     const gatewayEmptyLatencyData: Prisma.GatewayEmptyLatencyAnalysisCreateManyInput[] = []
     const gatewayPayloadLatencyData: Prisma.GatewayPayloadLatencyAnalysisCreateManyInput[] = []
     const gatewayLatencyData: Prisma.GatewayLatencyAnalysisCreateManyInput[] = []
+    const gatewayDurationData: Prisma.GatewayDurationAnalysisCreateManyInput[] = []
     const generationSpeedLossData: Prisma.GenerationSpeedLossAnalysisCreateManyInput[] = []
     const throughputSpeedLossData: Prisma.ThroughputSpeedLossAnalysisCreateManyInput[] = []
 
@@ -430,6 +432,19 @@ async function persistAnalysisResultChunk(db: Database, stored: readonly StoredA
           degreesOfFreedom: latency.degreesOfFreedom,
         })
       }
+      if (input.gatewayDuration !== null) {
+        const duration = input.gatewayDuration
+        gatewayDurationData.push({
+          analysisResultId: analysisResult.id,
+          estimateMilliseconds: duration.estimateMilliseconds,
+          lowerMilliseconds: duration.lowerMilliseconds,
+          upperMilliseconds: duration.upperMilliseconds,
+          standardErrorMilliseconds: duration.standardErrorMilliseconds,
+          confidenceLevel: duration.confidenceLevel,
+          sampleSize: duration.sampleSize,
+          degreesOfFreedom: duration.degreesOfFreedom,
+        })
+      }
       if (input.generationSpeedLoss !== null) {
         const loss = input.generationSpeedLoss
         generationSpeedLossData.push({
@@ -467,6 +482,12 @@ async function persistAnalysisResultChunk(db: Database, stored: readonly StoredA
     if (gatewayLatencyData.length > 0) {
       await tx.gatewayLatencyAnalysis.createMany({
         data: gatewayLatencyData,
+        skipDuplicates: true,
+      })
+    }
+    if (gatewayDurationData.length > 0) {
+      await tx.gatewayDurationAnalysis.createMany({
+        data: gatewayDurationData,
         skipDuplicates: true,
       })
     }

@@ -34,6 +34,7 @@ import {
 } from '@root/base/measurement-chart-config'
 import {
   mimicaiSelfBenchmarkLabel,
+  gatewayDurationLossExplanation,
   gatewayEmptyLossLabel,
   gatewayLatencyLossExplanation,
   gatewayPayloadLossLabel,
@@ -46,6 +47,7 @@ import { getActiveLocale, translate } from '@root/locale'
 interface TrendRow {
   readonly label: string
   readonly gatewayLatencyMilliseconds: number | null
+  readonly gatewayDurationMilliseconds: number | null
   readonly gatewayEmptyLatencyMilliseconds: number | null
   readonly gatewayPayloadLatencyMilliseconds: number | null
   readonly mimicaiServiceLatencyMilliseconds: number | null
@@ -63,7 +65,9 @@ interface ReportTrendsProps {
 
 const DIAGNOSTIC_SERIES = LATENCY_LOSS_SERIES.filter((item) => (
   item.key !== 'gatewayLatencyMilliseconds'
+  && item.key !== 'gatewayDurationMilliseconds'
 ))
+const PRIMARY_LATENCY_SERIES = LATENCY_LOSS_SERIES.slice(0, 2)
 
 function ratioPercent(value: number | null | undefined): number | null {
   return value === null || value === undefined ? null : value * 100
@@ -96,6 +100,7 @@ function formatBucketTooltip(value: string): string {
 
 export function ReportTrends(props: ReportTrendsProps) {
   const latencyChartConfig = latencyLossChartConfig(props.gatewayName)
+  const latencyVisibility = useChartSeriesVisibility()
   const diagnosticVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
     SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
@@ -108,6 +113,7 @@ export function ReportTrends(props: ReportTrendsProps) {
     return {
       label: `#${sample.sequence + 1}`,
       gatewayLatencyMilliseconds: attributed ? sample.gatewayLatencyMilliseconds : null,
+      gatewayDurationMilliseconds: attributed ? sample.gatewayDurationMilliseconds : null,
       gatewayEmptyLatencyMilliseconds: attributed ? sample.gatewayEmptyLatencyMilliseconds : null,
       gatewayPayloadLatencyMilliseconds: attributed ? sample.gatewayPayloadLatencyMilliseconds : null,
       mimicaiServiceLatencyMilliseconds: attributed ? sample.mimicaiServiceLatencyMilliseconds : null,
@@ -117,19 +123,20 @@ export function ReportTrends(props: ReportTrendsProps) {
   })
   const { attribution } = props
   const hasLatency = hasSeriesValues(data, 'gatewayLatencyMilliseconds')
+    || hasSeriesValues(data, 'gatewayDurationMilliseconds')
   const hasSpeed = hasSeriesValues(data, 'generationSpeedLossPercent')
     || hasSeriesValues(data, 'throughputSpeedLossPercent')
   const hasDiagnostics = hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
     || hasSeriesValues(data, 'gatewayPayloadLatencyMilliseconds')
     || hasSeriesValues(data, 'mimicaiServiceLatencyMilliseconds')
   const scope = translate("{value0} 条正式请求", { value0: (formalRequests.length) })
-  const emptyLabel = props.active ? translate("等待正式请求写入") : translate("暂无可计算的延迟损失")
+  const emptyLabel = props.active ? translate("等待正式请求写入") : translate("暂无可计算的延迟与耗时损失")
   const latencyChartLabel = describeVisibleChartSeries({
-    title: translate("延迟损失图"),
+    title: translate("延迟与耗时损失图"),
     scope,
-    series: [LATENCY_LOSS_SERIES[0]],
+    series: PRIMARY_LATENCY_SERIES,
     config: latencyChartConfig,
-    isVisible: () => true,
+    isVisible: latencyVisibility.isVisible,
   })
   const speedChartLabel = describeVisibleChartSeries({
     title: translate("速度损失图"),
@@ -147,6 +154,7 @@ export function ReportTrends(props: ReportTrendsProps) {
   })
   const tooltipLabel = (value: unknown): string => translate("正式请求 {value0}", { value0: (String(value)) })
   const latencyDescription = gatewayLatencyLossExplanation(props.gatewayName)
+  const durationDescription = gatewayDurationLossExplanation(props.gatewayName)
   const speedDescription = translate("相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准")
   const availabilityDescription = translate("覆盖所有真正到达目标网关的正式请求、批前探测与启动预检；模拟器不可用、测量无效、未发送、中断和无法判定的样本会保留并计入已排除，不进入成功率分母。不包含直连 MimicAI 的自测探测。")
 
@@ -166,15 +174,21 @@ export function ReportTrends(props: ReportTrendsProps) {
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
         <ChartCard
-          title={translate("延迟损失")}
+          title={translate("延迟与耗时损失")}
           description={(
-            <span title={latencyDescription}>
+            <span title={`${latencyDescription}；${durationDescription}`}>
               {' '}{translate("逐请求 · 同批批前双探测")}{' '}</span>
           )}
           bodyClassName="p-4"
         >
           {hasLatency ? (
             <ChartProvider config={latencyChartConfig}>
+              <ChartLegendContent
+                verticalAlign="top"
+                series={PRIMARY_LATENCY_SERIES}
+                hiddenKeys={latencyVisibility.hiddenKeys}
+                onToggle={latencyVisibility.toggle}
+              />
               <ChartContainer
                 config={latencyChartConfig}
                 className="aspect-auto h-[248px] w-full"
@@ -208,19 +222,36 @@ export function ReportTrends(props: ReportTrendsProps) {
                       />
                     )}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="gatewayLatencyMilliseconds"
-                    stroke="var(--color-gatewayLatencyMilliseconds)"
-                    strokeWidth={2.1}
-                    dot={pointDotForSeries(
-                      data,
-                      'gatewayLatencyMilliseconds',
-                      'var(--color-gatewayLatencyMilliseconds)',
-                    )}
-                    connectNulls={false}
-                    activeDot={{ r: 2.75, strokeWidth: 0 }}
-                  />
+                  {latencyVisibility.isVisible('gatewayLatencyMilliseconds') ? (
+                    <Line
+                      type="monotone"
+                      dataKey="gatewayLatencyMilliseconds"
+                      stroke="var(--color-gatewayLatencyMilliseconds)"
+                      strokeWidth={2.1}
+                      dot={pointDotForSeries(
+                        data,
+                        'gatewayLatencyMilliseconds',
+                        'var(--color-gatewayLatencyMilliseconds)',
+                      )}
+                      connectNulls={false}
+                      activeDot={{ r: 2.75, strokeWidth: 0 }}
+                    />
+                  ) : null}
+                  {latencyVisibility.isVisible('gatewayDurationMilliseconds') ? (
+                    <Line
+                      type="monotone"
+                      dataKey="gatewayDurationMilliseconds"
+                      stroke="var(--color-gatewayDurationMilliseconds)"
+                      strokeWidth={1.9}
+                      dot={pointDotForSeries(
+                        data,
+                        'gatewayDurationMilliseconds',
+                        'var(--color-gatewayDurationMilliseconds)',
+                      )}
+                      connectNulls={false}
+                      activeDot={{ r: 2.75, strokeWidth: 0 }}
+                    />
+                  ) : null}
                 </LineChart>
               </ChartContainer>
             </ChartProvider>

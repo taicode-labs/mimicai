@@ -24,6 +24,7 @@ const FORBIDDEN_OBSERVATION_FIELDS = [
   'mimicaiServiceLatencyMilliseconds',
   'gatewayEmptyLatencyMilliseconds',
   'gatewayPayloadLatencyMilliseconds',
+  'gatewayDurationMilliseconds',
   'generationSpeedLoss',
   'throughputSpeedLoss',
   'plannedLatencyMilliseconds',
@@ -436,6 +437,7 @@ describe('unified observation persistence', () => {
         gatewayEmptyLatency: true,
         gatewayPayloadLatency: true,
         gatewayLatency: true,
+        gatewayDuration: true,
         generationSpeedLoss: true,
         throughputSpeedLoss: true,
         validityReasons: true,
@@ -457,12 +459,21 @@ describe('unified observation persistence', () => {
       estimateMilliseconds: 9.125,
       sampleSize: 3,
     })
+    expect(aggregate.gatewayDuration).toMatchObject({
+      estimateMilliseconds: -990.625,
+      sampleSize: 3,
+    })
+    const formalDurationsMilliseconds = [120.5, 121.75, 123]
+    const expectedSpeedLoss = formalDurationsMilliseconds.reduce(
+      (sum, duration) => sum + (1 - 1.1 / (duration / 1000)),
+      0,
+    ) / formalDurationsMilliseconds.length
     expect(aggregate.generationSpeedLoss?.estimateRatio).toBeCloseTo(
-      1 - 90.5 / 100.025,
+      expectedSpeedLoss,
       10,
     )
     expect(aggregate.throughputSpeedLoss?.estimateRatio).toBeCloseTo(
-      1 - 136.25 / (150 / (999.75 / 1000)),
+      expectedSpeedLoss,
       10,
     )
     expect(aggregate.validityReasons).toEqual([])
@@ -473,6 +484,12 @@ describe('unified observation persistence', () => {
       gatewayEmptyLatency: { sampleSize: number }
       gatewayPayloadLatency: { sampleSize: number }
       gatewayLatency: {
+        sampleSize: number
+        averageMilliseconds: number
+        p50Milliseconds: number
+        p95Milliseconds: number
+      }
+      gatewayDuration: {
         sampleSize: number
         averageMilliseconds: number
         p50Milliseconds: number
@@ -489,7 +506,7 @@ describe('unified observation persistence', () => {
     }
     expect(aggregateResult).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v3',
+      methodologyVersion: 'mimicai-attribution-v4',
       mimicaiServiceLatency: { sampleSize: 3 },
       gatewayEmptyLatency: { sampleSize: 3 },
       gatewayPayloadLatency: { sampleSize: 3 },
@@ -499,6 +516,12 @@ describe('unified observation persistence', () => {
         p50Milliseconds: 9.125,
         p95Milliseconds: 10.125,
       },
+      gatewayDuration: {
+        sampleSize: 3,
+        averageMilliseconds: -990.625,
+        p50Milliseconds: -990.625,
+        p95Milliseconds: -989.625,
+      },
       generationSpeedLoss: { sampleSize: 3 },
       throughputSpeedLoss: { sampleSize: 3 },
       plan: {
@@ -506,9 +529,9 @@ describe('unified observation persistence', () => {
         latencyAverageMilliseconds: 100.25,
       },
     })
-    expect(aggregateResult.plan.generationSpeedAverage).toBeCloseTo(100.025, 10)
+    expect(aggregateResult.plan.generationSpeedAverage).toBeCloseTo(100 / 1.1, 10)
     expect(aggregateResult.plan.throughputSpeedAverage).toBeCloseTo(
-      150 / (999.75 / 1000),
+      150 / 1.1,
       10,
     )
 

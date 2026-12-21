@@ -6,17 +6,18 @@ English | [简体中文](README.md)
 [![Build Docker Image](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/test-build-image.yml)
 [![Release Image](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml/badge.svg)](https://github.com/taicode-labs/mimicai/actions/workflows/release-image.yml)
 
-MimicAI is an open-source end-to-end performance testing platform for AI gateways. It provides a stable simulated AI upstream, an active load generator, real-time monitors, and loss measurement reports to answer one specific question: **how much latency and speed loss does the target gateway add on a real protocol path?**
+MimicAI is an open-source end-to-end performance testing platform for AI gateways. It provides a stable simulated AI upstream, an active load generator, real-time monitors, and loss measurement reports to answer one specific question: **how much latency, complete-request duration, and speed loss does the target gateway add on a real protocol path?**
 
 During testing, the target gateway points its upstream to MimicAI, and MimicAI actively sends formal protocol requests to the target gateway. Each request travels through the target gateway to the calibrated simulated upstream and returns along the same path. This makes it possible to measure gateway loss without depending on a real model service.
 
-The core results are always the same three metrics:
+The core results are always the same four metrics:
 
 - Target gateway latency loss;
+- Target gateway duration loss;
 - Generation speed loss;
 - Throughput speed loss.
 
-The MimicAI self-test baseline, gateway empty-task loss, and gateway actual-task loss are components used to calculate latency loss and explain where the latency comes from. See [`docs/positioning.md`](docs/positioning.md) for the complete measurement model and [`docs/architecture.md`](docs/architecture.md) for the current implementation.
+Latency loss measures the added cost before the first content unit arrives, while duration loss measures the added cost for the complete request through the end of the response. Generation speed and throughput speed both use complete request duration and never subtract first-content latency from total duration. The MimicAI self-test baseline, gateway empty-task loss, and gateway actual-task loss are components used to calculate latency loss and explain where the latency comes from. See [`docs/positioning.md`](docs/positioning.md) for the complete measurement model and [`docs/architecture.md`](docs/architecture.md) for the current implementation.
 
 ## UI Preview
 
@@ -207,7 +208,7 @@ Main console pages:
 | Overview | `/overview` | Monitor cards, test paths, integration status, and recent tests |
 | Monitors | `/monitors`, `/monitors/:monitorId` | Continuous sampling, trends, and recent samples |
 | Tests | `/tasks` | Manual, one-time, Cron, and Turbo tests |
-| Reports | `/reports`, `/reports/:runId` | Latency and speed loss results, request evidence, and exports |
+| Reports | `/reports`, `/reports/:runId` | Latency, duration, and speed loss results, request evidence, and exports |
 | Gateways | `/gateways` | Gateways, encrypted credentials, and protocol endpoints |
 | Datasets | `/datasets` | Official dataset installation, refresh, upload, and version management |
 | Timing Presets | `/timing-presets` | Latency, generation speed, and jitter configuration |
@@ -241,7 +242,7 @@ Protocol endpoints are addresses on the target gateway itself, for example `http
 
 ### 3. Create a Test or Monitor
 
-- **Monitors** are the primary day-to-day entry point. They sample continuously at a fixed interval to show latency and speed loss drift over a recent window;
+- **Monitors** are the primary day-to-day entry point. They sample continuously at a fixed interval to show latency, duration, and speed loss drift over a recent window;
 - **Tests** run a fixed number of requests for verification, regression testing, and stepped Turbo load tests;
 - **MimicAI Built-in Self-Test** verifies deployment, protocols, execution, observations, reports, and the loss measurement path.
 

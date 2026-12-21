@@ -27,6 +27,8 @@ function csvAttributionValue(row: TestRunRequestView, key: string): unknown {
       return attribution?.gatewayPayloadLatencyMilliseconds
     case 'gatewayLatencyMilliseconds':
       return attribution?.gatewayLatencyMilliseconds
+    case 'gatewayDurationMilliseconds':
+      return attribution?.gatewayDurationMilliseconds
     case 'generationSpeedLoss':
       return attribution?.generationSpeedLoss
     case 'throughputSpeedLoss':
@@ -122,6 +124,7 @@ export function createCsv(rows: readonly TestRunRequestView[], usageUnit: string
     'gatewayEmptyLatencyMilliseconds',
     'gatewayPayloadLatencyMilliseconds',
     'gatewayLatencyMilliseconds',
+    'gatewayDurationMilliseconds',
     'generationSpeedLoss',
     'throughputSpeedLoss',
     'planAssociationValid',

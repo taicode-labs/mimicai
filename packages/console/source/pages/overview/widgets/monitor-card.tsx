@@ -35,6 +35,7 @@ import {
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
+  gatewayDurationLossLabel,
   generationSpeedLossLabel,
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
@@ -102,8 +103,14 @@ interface MiniChartFrameProps {
 
 const LATENCY_MINI_CONFIG = {
   gatewayLatencyMilliseconds: {
-    get label() { return translate("目标网关延迟损失") },
+    get label() { return translate("延迟损失") },
     color: 'var(--chart-cat-1)',
+    unit: 'ms',
+    fractionDigits: 2,
+  },
+  gatewayDurationMilliseconds: {
+    get label() { return gatewayDurationLossLabel() },
+    color: 'var(--chart-cat-5)',
     unit: 'ms',
     fractionDigits: 2,
   },
@@ -125,6 +132,10 @@ const ZERO_INCLUSIVE_DOMAIN: [((minimum: number) => number), ((maximum: number) 
 
 function latencyValue(trend: OverviewMonitorTrend | null): string {
   return formatSignedMilliseconds(trend?.latencyAverageMilliseconds ?? null)
+}
+
+function durationValue(trend: OverviewMonitorTrend | null): string {
+  return formatSignedMilliseconds(trend?.durationAverageMilliseconds ?? null)
 }
 
 function availabilityValue(trend: OverviewMonitorTrend | null): string {
@@ -285,8 +296,11 @@ export function AvailabilitySpark(props: AvailabilitySparkProps) {
 
 function LatencyLossSpark(props: SparkProps) {
   const data = [...props.points]
-  if (!hasSeriesValues(data, 'gatewayLatencyMilliseconds')) {
-    return <MiniLinePlaceholder height={props.height} label={translate("暂无延迟曲线")} />
+  if (
+    !hasSeriesValues(data, 'gatewayLatencyMilliseconds')
+    && !hasSeriesValues(data, 'gatewayDurationMilliseconds')
+  ) {
+    return <MiniLinePlaceholder height={props.height} label={translate("暂无延迟和耗时曲线")} />
   }
 
   return (
@@ -295,7 +309,7 @@ function LatencyLossSpark(props: SparkProps) {
       className={`aspect-auto w-full ${props.className ?? ''}`}
       style={{ height: props.height }}
       role="img"
-      aria-label={translate("近 7 天目标网关延迟损失曲线趋势，正值表示增加延迟")}
+      aria-label={translate("近 7 天目标网关延迟损失与耗时损失曲线趋势，正值表示增加耗时")}
     >
       <LineChart data={data} margin={{ top: 3, right: 2, left: 2, bottom: 2 }}>
         <XAxis dataKey="startTime" hide />
@@ -313,6 +327,16 @@ function LatencyLossSpark(props: SparkProps) {
           type="monotone"
           stroke="var(--color-gatewayLatencyMilliseconds)"
           strokeWidth={1.75}
+          dot={false}
+          activeDot={{ r: 2.5, strokeWidth: 0 }}
+          connectNulls={false}
+          isAnimationActive={false}
+        />
+        <Line
+          dataKey="gatewayDurationMilliseconds"
+          type="monotone"
+          stroke="var(--color-gatewayDurationMilliseconds)"
+          strokeWidth={1.55}
           dot={false}
           activeDot={{ r: 2.5, strokeWidth: 0 }}
           connectNulls={false}
@@ -430,6 +454,12 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
             <div className="text-ui-2xs text-muted-foreground">{translate("延迟损失")}</div>
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {latencyValue(trend)}
+            </div>
+            <div className="mt-1.5 text-ui-2xs text-muted-foreground">
+              {gatewayDurationLossLabel()}
+            </div>
+            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+              {durationValue(trend)}
             </div>
           </div>
           <div className="min-w-0">

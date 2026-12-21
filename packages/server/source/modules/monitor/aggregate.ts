@@ -105,6 +105,9 @@ interface UnitAggregateRow {
   readonly gatewayLatencyCount: number
   readonly gatewayLatencyAverage: number | null
   readonly gatewayLatencyVariance: number | null
+  readonly gatewayDurationCount: number
+  readonly gatewayDurationAverage: number | null
+  readonly gatewayDurationVariance: number | null
   readonly generationSpeedCount: number
   readonly generationSpeedAverage: number | null
   readonly generationSpeedVariance: number | null
@@ -176,6 +179,12 @@ interface MetricAggregateRow {
   readonly gatewayLatencyP90: number | null
   readonly gatewayLatencyP95: number | null
   readonly gatewayLatencyP99: number | null
+  readonly gatewayDurationCount: number
+  readonly gatewayDurationAverage: number | null
+  readonly gatewayDurationP50: number | null
+  readonly gatewayDurationP90: number | null
+  readonly gatewayDurationP95: number | null
+  readonly gatewayDurationP99: number | null
   readonly generationLossCount: number
   readonly generationLossAverage: number | null
   readonly generationLossP50: number | null
@@ -535,6 +544,11 @@ function attributionResultOfAggregate(aggregate: UnitAggregateRow, localReasons:
       aggregate.gatewayLatencyAverage,
       aggregate.gatewayLatencyVariance,
     ),
+    gatewayDuration: estimateOfAggregate(
+      aggregate.gatewayDurationCount,
+      aggregate.gatewayDurationAverage,
+      aggregate.gatewayDurationVariance,
+    ),
     speedLoss: {
       generation: ratioEstimateOfAggregate(
         aggregate.generationSpeedCount,
@@ -717,6 +731,18 @@ function metricAggregateCte(): Prisma.Sql {
           FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayLatencyP95",
         PERCENTILE_DISC(0.99) WITHIN GROUP (ORDER BY "gatewayLatencyMilliseconds")
           FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayLatencyP99",
+        COUNT("gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid')::int AS "gatewayDurationCount",
+        AVG("gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayDurationAverage",
+        PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY "gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayDurationP50",
+        PERCENTILE_DISC(0.9) WITHIN GROUP (ORDER BY "gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayDurationP90",
+        PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY "gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayDurationP95",
+        PERCENTILE_DISC(0.99) WITHIN GROUP (ORDER BY "gatewayDurationMilliseconds")
+          FILTER (WHERE "sampleValidity" <> 'Invalid') AS "gatewayDurationP99",
         COUNT("generationSpeedLoss")
           FILTER (WHERE "sampleValidity" <> 'Invalid')::int AS "generationLossCount",
         AVG("generationSpeedLoss")
@@ -809,6 +835,12 @@ function unitAggregateCte(): Prisma.Sql {
         FILTER (WHERE "comparisonComplete") AS "gatewayLatencyAverage",
       VAR_SAMP("gatewayLatencyMilliseconds")
         FILTER (WHERE "comparisonComplete") AS "gatewayLatencyVariance",
+      COUNT("gatewayDurationMilliseconds")
+        FILTER (WHERE "comparisonComplete")::int AS "gatewayDurationCount",
+      AVG("gatewayDurationMilliseconds")
+        FILTER (WHERE "comparisonComplete") AS "gatewayDurationAverage",
+      VAR_SAMP("gatewayDurationMilliseconds")
+        FILTER (WHERE "comparisonComplete") AS "gatewayDurationVariance",
       COUNT("generationSpeedLoss")
         FILTER (WHERE "formalUsable")::int AS "generationSpeedCount",
       AVG("generationSpeedLoss")
@@ -1045,6 +1077,12 @@ function emptyMetricAggregate(bucketIndex: number): MetricAggregateRow {
     gatewayLatencyP90: null,
     gatewayLatencyP95: null,
     gatewayLatencyP99: null,
+    gatewayDurationCount: 0,
+    gatewayDurationAverage: null,
+    gatewayDurationP50: null,
+    gatewayDurationP90: null,
+    gatewayDurationP95: null,
+    gatewayDurationP99: null,
     generationLossCount: 0,
     generationLossAverage: null,
     generationLossP50: null,
@@ -1086,7 +1124,7 @@ function emptyRatioDistribution(): RatioDistribution {
   }
 }
 
-function durationDistributionOf(row: MetricAggregateRow, metric: 'mimicaiService' | 'gatewayEmpty' | 'gatewayPayload' | 'gatewayLatency'): DurationDistribution {
+function durationDistributionOf(row: MetricAggregateRow, metric: 'mimicaiService' | 'gatewayEmpty' | 'gatewayPayload' | 'gatewayLatency' | 'gatewayDuration'): DurationDistribution {
   switch (metric) {
     case 'mimicaiService':
       return {
@@ -1123,6 +1161,15 @@ function durationDistributionOf(row: MetricAggregateRow, metric: 'mimicaiService
         p90Milliseconds: row.gatewayLatencyP90,
         p95Milliseconds: row.gatewayLatencyP95,
         p99Milliseconds: row.gatewayLatencyP99,
+      }
+    case 'gatewayDuration':
+      return {
+        sampleSize: row.gatewayDurationCount,
+        averageMilliseconds: row.gatewayDurationAverage,
+        p50Milliseconds: row.gatewayDurationP50,
+        p90Milliseconds: row.gatewayDurationP90,
+        p95Milliseconds: row.gatewayDurationP95,
+        p99Milliseconds: row.gatewayDurationP99,
       }
   }
 }
@@ -1204,6 +1251,7 @@ function conclusionOfUnits(units: readonly ObservationAttributionUnit[], validit
           gatewayEmptyLatency: primary.result.gatewayEmptyLatency,
           gatewayPayloadLatency: primary.result.gatewayPayloadLatency,
           gatewayLatency: primary.result.gatewayLatency,
+          gatewayDuration: primary.result.gatewayDuration,
           generationSpeedLoss: primary.result.speedLoss.generation,
           throughputSpeedLoss: primary.result.speedLoss.throughput,
         },
@@ -1286,6 +1334,9 @@ function attributionSummaryOf(units: readonly ObservationAttributionUnit[], metr
     gatewayLatency: mixedMethodology
       ? emptyDurationDistribution()
       : durationDistributionOf(metrics, 'gatewayLatency'),
+    gatewayDuration: mixedMethodology
+      ? emptyDurationDistribution()
+      : durationDistributionOf(metrics, 'gatewayDuration'),
     generationSpeedLoss: mixedMethodology
       ? emptyRatioDistribution()
       : ratioDistributionOf(metrics, 'generation'),

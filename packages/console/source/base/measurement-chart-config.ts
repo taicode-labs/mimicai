@@ -4,8 +4,9 @@ import type {
 } from '@taicode/common-web/ui'
 
 import {
+  gatewayDurationLossLabel,
   gatewayEmptyLossLabel,
-  gatewayLossLabel,
+  gatewayLatencyLossLabel,
   gatewayPayloadLossLabel,
   mimicaiSelfBenchmarkLabel,
 } from '@root/measurement'
@@ -14,8 +15,14 @@ import { translate } from '@root/locale'
 export function latencyLossChartConfig(gatewayName: string): ChartConfig {
   return {
     gatewayLatencyMilliseconds: {
-      label: gatewayLossLabel(gatewayName),
+      label: gatewayLatencyLossLabel(gatewayName),
       color: 'var(--chart-cat-1)',
+      unit: 'ms',
+      fractionDigits: 1,
+    },
+    gatewayDurationMilliseconds: {
+      label: gatewayDurationLossLabel(gatewayName),
+      color: 'var(--chart-cat-5)',
       unit: 'ms',
       fractionDigits: 1,
     },
@@ -42,6 +49,7 @@ export function latencyLossChartConfig(gatewayName: string): ChartConfig {
 
 export const LATENCY_LOSS_SERIES = [
   { key: 'gatewayLatencyMilliseconds' },
+  { key: 'gatewayDurationMilliseconds' },
   { key: 'gatewayEmptyLatencyMilliseconds' },
   { key: 'gatewayPayloadLatencyMilliseconds' },
   { key: 'mimicaiServiceLatencyMilliseconds' },

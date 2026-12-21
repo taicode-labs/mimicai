@@ -1668,6 +1668,15 @@ export type ListMonitorResponses = {
                                     sampleSize: number;
                                     degreesOfFreedom: number | null;
                                 } | null;
+                                gatewayDuration: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
                                 speedLoss: {
                                     generation: {
                                         estimate: number;
@@ -1789,6 +1798,15 @@ export type ListMonitorResponses = {
                                     sampleSize: number;
                                     degreesOfFreedom: number | null;
                                 } | null;
+                                gatewayDuration: {
+                                    estimateMilliseconds: number;
+                                    lowerMilliseconds: number | null;
+                                    upperMilliseconds: number | null;
+                                    standardErrorMilliseconds: number | null;
+                                    confidenceLevel: 0.95;
+                                    sampleSize: number;
+                                    degreesOfFreedom: number | null;
+                                } | null;
                                 generationSpeedLoss: {
                                     estimate: number;
                                     lower: number | null;
@@ -1859,6 +1877,14 @@ export type ListMonitorResponses = {
                             p99Milliseconds: number | null;
                         };
                         gatewayLatency: {
+                            sampleSize: number;
+                            averageMilliseconds: number | null;
+                            p50Milliseconds: number | null;
+                            p90Milliseconds: number | null;
+                            p95Milliseconds: number | null;
+                            p99Milliseconds: number | null;
+                        };
+                        gatewayDuration: {
                             sampleSize: number;
                             averageMilliseconds: number | null;
                             p50Milliseconds: number | null;
@@ -1965,6 +1991,15 @@ export type ListMonitorResponses = {
                             sampleSize: number;
                             degreesOfFreedom: number | null;
                         } | null;
+                        gatewayDuration: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         generationSpeedLoss: {
                             estimate: number;
                             lower: number | null;
@@ -2036,6 +2071,7 @@ export type ListMonitorResponses = {
                     mimicaiServiceLatencyMilliseconds: number | null;
                     gatewayEmptyLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
+                    gatewayDurationMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
                 }>;
@@ -2277,6 +2313,15 @@ export type GetMonitorResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             speedLoss: {
                                 generation: {
                                     estimate: number;
@@ -2398,6 +2443,15 @@ export type GetMonitorResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             generationSpeedLoss: {
                                 estimate: number;
                                 lower: number | null;
@@ -2468,6 +2522,14 @@ export type GetMonitorResponses = {
                         p99Milliseconds: number | null;
                     };
                     gatewayLatency: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
+                    };
+                    gatewayDuration: {
                         sampleSize: number;
                         averageMilliseconds: number | null;
                         p50Milliseconds: number | null;
@@ -2608,6 +2670,15 @@ export type GetMonitorResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             speedLoss: {
                                 generation: {
                                     estimate: number;
@@ -2729,6 +2800,15 @@ export type GetMonitorResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             generationSpeedLoss: {
                                 estimate: number;
                                 lower: number | null;
@@ -2806,6 +2886,14 @@ export type GetMonitorResponses = {
                         p95Milliseconds: number | null;
                         p99Milliseconds: number | null;
                     };
+                    gatewayDuration: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
+                    };
                     generationSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
@@ -2873,7 +2961,7 @@ export type QueryMonitorSampleData = {
             /**
              * 排序字段
              */
-            key: 'startedTime' | 'sequence' | 'succeeded' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            key: 'startedTime' | 'sequence' | 'succeeded' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'gatewayDurationMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
             /**
              * 排序方向：ASC-升序，DESC-降序
              */
@@ -2964,6 +3052,7 @@ export type QueryMonitorSampleResponses = {
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
                 gatewayLatencyMilliseconds: number | null;
+                gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
             }>;
@@ -3049,6 +3138,7 @@ export type GetMonitorSampleResponses = {
             gatewayEmptyLatencyMilliseconds: number | null;
             gatewayPayloadLatencyMilliseconds: number | null;
             gatewayLatencyMilliseconds: number | null;
+            gatewayDurationMilliseconds: number | null;
             generationSpeedLoss: number | null;
             throughputSpeedLoss: number | null;
             attribution: {
@@ -3061,6 +3151,7 @@ export type GetMonitorSampleResponses = {
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
                 gatewayLatencyMilliseconds: number | null;
+                gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
                 planAssociationValid: boolean;
@@ -3852,6 +3943,15 @@ export type QueryTestRunResponses = {
                             sampleSize: number;
                             degreesOfFreedom: number | null;
                         } | null;
+                        gatewayDuration: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         generationSpeedLoss: {
                             estimate: number;
                             lower: number | null;
@@ -4130,6 +4230,15 @@ export type GetTestRunResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             speedLoss: {
                                 generation: {
                                     estimate: number;
@@ -4251,6 +4360,15 @@ export type GetTestRunResponses = {
                                 sampleSize: number;
                                 degreesOfFreedom: number | null;
                             } | null;
+                            gatewayDuration: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
                             generationSpeedLoss: {
                                 estimate: number;
                                 lower: number | null;
@@ -4328,6 +4446,14 @@ export type GetTestRunResponses = {
                         p95Milliseconds: number | null;
                         p99Milliseconds: number | null;
                     };
+                    gatewayDuration: {
+                        sampleSize: number;
+                        averageMilliseconds: number | null;
+                        p50Milliseconds: number | null;
+                        p90Milliseconds: number | null;
+                        p95Milliseconds: number | null;
+                        p99Milliseconds: number | null;
+                    };
                     generationSpeedLoss: {
                         sampleSize: number;
                         average: number | null;
@@ -4395,6 +4521,7 @@ export type GetTestRunResponses = {
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
                 gatewayLatencyMilliseconds: number | null;
+                gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
                 runId: string;
@@ -4425,6 +4552,7 @@ export type GetTestRunResponses = {
                     gatewayEmptyLatencyMilliseconds: number | null;
                     gatewayPayloadLatencyMilliseconds: number | null;
                     gatewayLatencyMilliseconds: number | null;
+                    gatewayDurationMilliseconds: number | null;
                     generationSpeedLoss: number | null;
                     throughputSpeedLoss: number | null;
                     planAssociationValid: boolean;
@@ -4497,7 +4625,7 @@ export type QueryTestRunRequestData = {
             /**
              * 排序字段
              */
-            key: 'startedTime' | 'sequence' | 'succeeded' | 'concurrency' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
+            key: 'startedTime' | 'sequence' | 'succeeded' | 'concurrency' | 'latencyMilliseconds' | 'latencyOrProbeDurationMilliseconds' | 'mimicaiServiceLatencyMilliseconds' | 'gatewayEmptyLatencyMilliseconds' | 'gatewayPayloadLatencyMilliseconds' | 'gatewayLatencyMilliseconds' | 'gatewayDurationMilliseconds' | 'speedLoss' | 'generationSpeedLoss' | 'throughputSpeedLoss';
             /**
              * 排序方向：ASC-升序，DESC-降序
              */
@@ -4567,6 +4695,7 @@ export type QueryTestRunRequestResponses = {
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
                 gatewayLatencyMilliseconds: number | null;
+                gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
             }>;
@@ -4633,6 +4762,7 @@ export type GetTestRunRequestResponses = {
             gatewayEmptyLatencyMilliseconds: number | null;
             gatewayPayloadLatencyMilliseconds: number | null;
             gatewayLatencyMilliseconds: number | null;
+            gatewayDurationMilliseconds: number | null;
             generationSpeedLoss: number | null;
             throughputSpeedLoss: number | null;
             runId: string;
@@ -4663,6 +4793,7 @@ export type GetTestRunRequestResponses = {
                 gatewayEmptyLatencyMilliseconds: number | null;
                 gatewayPayloadLatencyMilliseconds: number | null;
                 gatewayLatencyMilliseconds: number | null;
+                gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
                 planAssociationValid: boolean;
@@ -4861,6 +4992,15 @@ export type ListTestTaskResponses = {
                                 degreesOfFreedom: number | null;
                             } | null;
                             gatewayLatency: {
+                                estimateMilliseconds: number;
+                                lowerMilliseconds: number | null;
+                                upperMilliseconds: number | null;
+                                standardErrorMilliseconds: number | null;
+                                confidenceLevel: 0.95;
+                                sampleSize: number;
+                                degreesOfFreedom: number | null;
+                            } | null;
+                            gatewayDuration: {
                                 estimateMilliseconds: number;
                                 lowerMilliseconds: number | null;
                                 upperMilliseconds: number | null;
@@ -5136,6 +5276,15 @@ export type CreateTestTaskResponses = {
                             sampleSize: number;
                             degreesOfFreedom: number | null;
                         } | null;
+                        gatewayDuration: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
                         generationSpeedLoss: {
                             estimate: number;
                             lower: number | null;
@@ -5396,6 +5545,15 @@ export type UpdateTestTaskResponses = {
                             degreesOfFreedom: number | null;
                         } | null;
                         gatewayLatency: {
+                            estimateMilliseconds: number;
+                            lowerMilliseconds: number | null;
+                            upperMilliseconds: number | null;
+                            standardErrorMilliseconds: number | null;
+                            confidenceLevel: 0.95;
+                            sampleSize: number;
+                            degreesOfFreedom: number | null;
+                        } | null;
+                        gatewayDuration: {
                             estimateMilliseconds: number;
                             lowerMilliseconds: number | null;
                             upperMilliseconds: number | null;

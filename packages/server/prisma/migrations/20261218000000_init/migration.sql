@@ -549,6 +549,22 @@ CREATE TABLE "GatewayLatencyAnalysis" (
 );
 
 -- CreateTable
+CREATE TABLE "GatewayDurationAnalysis" (
+    "id" TEXT NOT NULL,
+    "analysisResultId" TEXT NOT NULL,
+    "sampleSize" INTEGER,
+    "confidenceLevel" DOUBLE PRECISION,
+    "degreesOfFreedom" DOUBLE PRECISION,
+    "lowerMilliseconds" DOUBLE PRECISION,
+    "upperMilliseconds" DOUBLE PRECISION,
+    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
+    "standardErrorMilliseconds" DOUBLE PRECISION,
+    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "GatewayDurationAnalysis_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "GenerationSpeedLossAnalysis" (
     "id" TEXT NOT NULL,
     "analysisResultId" TEXT NOT NULL,
@@ -803,6 +819,9 @@ CREATE UNIQUE INDEX "GatewayPayloadLatencyAnalysis_analysisResultId_key" ON "Gat
 CREATE UNIQUE INDEX "GatewayLatencyAnalysis_analysisResultId_key" ON "GatewayLatencyAnalysis"("analysisResultId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "GatewayDurationAnalysis_analysisResultId_key" ON "GatewayDurationAnalysis"("analysisResultId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "GenerationSpeedLossAnalysis_analysisResultId_key" ON "GenerationSpeedLossAnalysis"("analysisResultId");
 
 -- CreateIndex
@@ -912,6 +931,9 @@ ALTER TABLE "GatewayPayloadLatencyAnalysis" ADD CONSTRAINT "GatewayPayloadLatenc
 
 -- AddForeignKey
 ALTER TABLE "GatewayLatencyAnalysis" ADD CONSTRAINT "GatewayLatencyAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "GatewayDurationAnalysis" ADD CONSTRAINT "GatewayDurationAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "GenerationSpeedLossAnalysis" ADD CONSTRAINT "GenerationSpeedLossAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;

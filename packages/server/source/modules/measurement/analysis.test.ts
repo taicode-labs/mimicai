@@ -71,6 +71,8 @@ function probe(id: string, totalDurationMilliseconds: number, overrides: Partial
 interface ComparisonGroupInput {
   readonly formalObserved: number
   readonly formalPlanned?: number
+  readonly observedTotalDuration?: number
+  readonly plannedTotalDuration?: number
   readonly gatewayProbe: number | null
   readonly mimicaiProbe: number | null
   readonly observedGenerationSpeed?: number
@@ -89,6 +91,8 @@ function comparisonGroup(id: string, input: ComparisonGroupInput): ComparisonGro
       validPlan: true,
       observedLatencyMilliseconds: input.formalObserved,
       plannedLatencyMilliseconds: planned,
+      observedTotalDurationMilliseconds: input.observedTotalDuration ?? 1200,
+      plannedTotalDurationMilliseconds: input.plannedTotalDuration ?? 1000,
       observedGenerationSpeed: input.observedGenerationSpeed ?? 100,
       plannedGenerationSpeed: input.plannedGenerationSpeed ?? 100,
       observedThroughputSpeed: input.observedThroughputSpeed ?? 200,
@@ -138,7 +142,7 @@ describe('same-group concurrent latency attribution', () => {
     })
 
     expect(result.validity).toBe('valid')
-    expect(result.methodologyVersion).toBe('mimicai-attribution-v3')
+    expect(result.methodologyVersion).toBe('mimicai-attribution-v4')
     expect(result.counts).toMatchObject({
       formalTotal: 3,
       formalSuccessful: 3,
@@ -161,6 +165,7 @@ describe('same-group concurrent latency attribution', () => {
     expect(result.gatewayLatency!.upperMilliseconds).toBeGreaterThan(result.gatewayLatency!.estimateMilliseconds)
     expect(result.gatewayLatency!.sampleSize).toBe(3)
     expect(result.gatewayLatency!.confidenceLevel).toBe(0.95)
+    expect(result.gatewayDuration?.estimateMilliseconds).toBeCloseTo(189, 10)
     expect(result.speedLoss.generation!.estimate).toBeCloseTo(-0.15, 10)
     expect(result.speedLoss.generation!.upper).toBeLessThan(0)
     expect(result.speedLoss.throughput!.estimate).toBeCloseTo(-0.35 / 3, 10)
@@ -177,6 +182,8 @@ describe('same-group concurrent latency attribution', () => {
         validPlan: true,
         observedLatencyMilliseconds: 100 + index,
         plannedLatencyMilliseconds: 100,
+        observedTotalDurationMilliseconds: 1200,
+        plannedTotalDurationMilliseconds: 1000,
         observedGenerationSpeed: 100,
         plannedGenerationSpeed: 100,
         observedThroughputSpeed: 200,
@@ -335,64 +342,6 @@ describe('same-group concurrent latency attribution', () => {
     expect(invalid.validityReasons[0]?.code).toBe('INSTRUMENT_QUEUE_OVERFLOW')
   })
 
-  it('keeps buffered streaming latency usable and degrades instead of fabricating speed loss', () => {
-    const groups = signedGroups().map((group) => ({
-      ...group,
-      formal: {
-        ...group.formal,
-        observedGenerationSpeed: null,
-        observedThroughputSpeed: null,
-        issues: [{
-          code: 'STREAM_BUFFERED',
-          severity: 'warning' as const,
-          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
-        }],
-      },
-    }))
-
-    const result = attributeMeasurement({
-      groups,
-      requiredSpeedMetrics: ['generation', 'throughput'],
-    })
-
-    expect(result.validity).toBe('degraded')
-    expect(result.validityReasons.map((reason) => reason.code)).toContain('STREAM_BUFFERED')
-    expect(result.validityReasons.every((reason) => reason.severity === 'warning')).toBe(true)
-    expect(result.gatewayLatency?.sampleSize).toBe(3)
-    expect(result.gatewayLatency?.estimateMilliseconds).toBeCloseTo(-40 / 3, 10)
-    expect(result.speedLoss.generation).toBeNull()
-    expect(result.speedLoss.throughput).toBeNull()
-  })
-
-  it('degrades mixed buffered streams and computes speed loss from measurable samples', () => {
-    const groups = signedGroups()
-    groups[0] = {
-      ...groups[0]!,
-      formal: {
-        ...groups[0]!.formal,
-        observedGenerationSpeed: null,
-        observedThroughputSpeed: null,
-        issues: [{
-          code: 'STREAM_BUFFERED',
-          severity: 'warning',
-          message: '目标网关将流式响应整段缓冲后一次返回，没有可观测的增量生成阶段，无法测算生成速度与吞吐速度',
-        }],
-      },
-    }
-
-    const result = attributeMeasurement({
-      groups,
-      requiredSpeedMetrics: ['generation', 'throughput'],
-    })
-
-    expect(result.validity).toBe('degraded')
-    expect(result.validityReasons.every((reason) => reason.severity === 'warning')).toBe(true)
-    expect(result.validityReasons.some((reason) => reason.code === 'INSUFFICIENT_GENERATION_SPEED_SAMPLES')).toBe(false)
-    expect(result.validityReasons.some((reason) => reason.code === 'INSUFFICIENT_THROUGHPUT_SPEED_SAMPLES')).toBe(false)
-    expect(result.speedLoss.generation?.sampleSize).toBe(2)
-    expect(result.speedLoss.throughput?.sampleSize).toBe(2)
-  })
-
 })
 
 describe('confidence interval statistics', () => {
@@ -433,9 +382,9 @@ const simulationPlan: ObservationPlanFact = {
   associationValid: true,
   timing: {
     latencyMilliseconds: 100,
-    generationSpeed: 100,
-    generationDurationMilliseconds: 1000,
-    totalDurationMilliseconds: 1100,
+    generationSpeed: 1000 / 9,
+    generationDurationMilliseconds: 900,
+    totalDurationMilliseconds: 1000,
     inputUnits: 100,
     outputUnits: 100,
   },
@@ -453,8 +402,6 @@ function probeRow(id: string, comparisonGroupId: string, probeEndpoint: 'gateway
     streaming: context.streaming,
     latencyMilliseconds: totalDurationMilliseconds,
     totalDurationMilliseconds,
-    generationSpeed: null,
-    throughputSpeed: null,
     inputUnits: null,
     outputUnits: null,
     context,
@@ -463,7 +410,17 @@ function probeRow(id: string, comparisonGroupId: string, probeEndpoint: 'gateway
   }
 }
 
-function formalRow(id: string, comparisonGroupId: string, latencyMilliseconds: number, observedGenerationSpeed: number | null, observedThroughputSpeed: number | null, context: ObservationContextFact = experimentContext, plan: ObservationPlanFact | null = simulationPlan): ObservationAnalysisRow {
+interface FormalRowOptions {
+  readonly totalDurationMilliseconds?: number
+  readonly inputUnits?: number | null
+  readonly outputUnits?: number | null
+  readonly context?: ObservationContextFact
+  readonly plan?: ObservationPlanFact | null
+}
+
+function formalRow(id: string, comparisonGroupId: string, latencyMilliseconds: number, options: FormalRowOptions = {}): ObservationAnalysisRow {
+  const context = options.context ?? experimentContext
+  const plan = options.plan === undefined ? simulationPlan : options.plan
   return {
     id,
     kind: 'formal',
@@ -474,11 +431,9 @@ function formalRow(id: string, comparisonGroupId: string, latencyMilliseconds: n
     model: 'test-model',
     streaming: context.streaming,
     latencyMilliseconds,
-    totalDurationMilliseconds: 1200,
-    generationSpeed: observedGenerationSpeed,
-    throughputSpeed: observedThroughputSpeed,
-    inputUnits: 100,
-    outputUnits: 100,
+    totalDurationMilliseconds: options.totalDurationMilliseconds ?? 1000,
+    inputUnits: options.inputUnits === undefined ? 100 : options.inputUnits,
+    outputUnits: options.outputUnits === undefined ? 100 : options.outputUnits,
     context,
     plan,
     issues: [],
@@ -492,8 +447,9 @@ interface PairedRowsInput {
   readonly mimicaiProbe: number
   readonly context?: ObservationContextFact
   readonly plan?: ObservationPlanFact | null
-  readonly generationSpeed?: number | null
-  readonly throughputSpeed?: number | null
+  readonly totalDurationMilliseconds?: number
+  readonly inputUnits?: number | null
+  readonly outputUnits?: number | null
   readonly formalSucceeded?: boolean
   readonly gatewaySucceeded?: boolean
   readonly mimicaiSucceeded?: boolean
@@ -506,10 +462,13 @@ function pairedRows(input: PairedRowsInput): ObservationAnalysisRow[] {
     `formal-${input.index}`,
     groupId,
     input.formalLatency,
-    input.generationSpeed === undefined ? 100 : input.generationSpeed,
-    input.throughputSpeed === undefined ? 200 : input.throughputSpeed,
-    context,
-    input.plan === undefined ? simulationPlan : input.plan,
+    {
+      totalDurationMilliseconds: input.totalDurationMilliseconds,
+      inputUnits: input.inputUnits,
+      outputUnits: input.outputUnits,
+      context,
+      plan: input.plan,
+    },
   )
   return [
     input.formalSucceeded === false ? { ...formal, succeeded: false } : formal,
@@ -539,24 +498,27 @@ function signedObservationRows(): ObservationAnalysisRow[] {
       formalLatency: 100,
       gatewayProbe: 15,
       mimicaiProbe: 10,
-      generationSpeed: 120,
-      throughputSpeed: 220,
+      totalDurationMilliseconds: 1200,
+      inputUnits: 120,
+      outputUnits: 144,
     }),
     ...pairedRows({
       index: 2,
       formalLatency: 95,
       gatewayProbe: 17,
       mimicaiProbe: 11,
-      generationSpeed: 110,
-      throughputSpeed: 220,
+      totalDurationMilliseconds: 1200,
+      inputUnits: 132,
+      outputUnits: 132,
     }),
     ...pairedRows({
       index: 3,
       formalLatency: 98,
       gatewayProbe: 18,
       mimicaiProbe: 12,
-      generationSpeed: 115,
-      throughputSpeed: 230,
+      totalDurationMilliseconds: 1200,
+      inputUnits: 138,
+      outputUnits: 138,
     }),
   ]
 }
@@ -584,7 +546,7 @@ describe('observation attribution analysis', () => {
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v3')
+    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v4')
     expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
       .toBeCloseTo(11, 10)
     expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
@@ -603,9 +565,10 @@ describe('observation attribution analysis', () => {
       gatewayEmptyLatencyMilliseconds: 5,
       gatewayPayloadLatencyMilliseconds: -15,
       gatewayLatencyMilliseconds: -10,
+      gatewayDurationMilliseconds: 190,
       planAssociationValid: true,
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v3',
+      methodologyVersion: 'mimicai-attribution-v4',
     })
     expect(analysis.observations.get('formal-2')?.gatewayLatencyMilliseconds).toBe(-16)
     expect(analysis.observations.get('formal-3')?.gatewayLatencyMilliseconds).toBe(-14)
@@ -621,8 +584,6 @@ describe('observation attribution analysis', () => {
         `formal-shared-${index}`,
         'shared-batch',
         100 + index,
-        100,
-        200,
       )),
     ]
 
@@ -677,17 +638,13 @@ describe('observation attribution analysis', () => {
         `formal-a-${index}`,
         'shared-unit-batch',
         100 + index,
-        100,
-        200,
-        firstContext,
+        { context: firstContext },
       )),
       ...Array.from({ length: 3 }, (_, index) => formalRow(
         `formal-b-${index}`,
         'shared-unit-batch',
         110 + index,
-        100,
-        200,
-        secondContext,
+        { context: secondContext },
       )),
     ]
 
@@ -737,9 +694,7 @@ describe('observation attribution analysis', () => {
         `formal-turbo-two-${index}`,
         'turbo-stage-2-group',
         100 + index,
-        100,
-        200,
-        turboTwoContext,
+        { context: turboTwoContext },
       )),
       probeRow('turbo-four-gateway', 'turbo-stage-4-group', 'gateway', 18, turboFourContext),
       probeRow('turbo-four-mimicai', 'turbo-stage-4-group', 'mimicai', 11, turboFourContext),
@@ -747,9 +702,7 @@ describe('observation attribution analysis', () => {
         `formal-turbo-four-${index}`,
         'turbo-stage-4-group',
         104 + index,
-        100,
-        200,
-        turboFourContext,
+        { context: turboFourContext },
       )),
     ]
 
@@ -989,6 +942,39 @@ describe('observation attribution analysis', () => {
       .toBeCloseTo(10, 10)
   })
 
+  it('computes speed loss for non-streaming requests from total-duration speeds', () => {
+    const nonStreamingContext: ObservationContextFact = {
+      ...experimentContext,
+      streaming: false,
+      requestDigest: 'sha256-non-streaming-request',
+    }
+    const nonStreamingPlan: ObservationPlanFact = {
+      ...simulationPlan,
+      streaming: false,
+    }
+    const analysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 20,
+        formalLatency: 110,
+        gatewayProbe: 16,
+        mimicaiProbe: 10,
+        context: nonStreamingContext,
+        plan: nonStreamingPlan,
+      })).flat(),
+    )
+    const unit = analysis.units[0]!
+
+    expect(unit.result.validity).toBe('valid')
+    expect(unit.result.speedLoss.generation?.sampleSize).toBe(3)
+    expect(unit.result.speedLoss.throughput?.sampleSize).toBe(3)
+    expect(analysis.observations.get('formal-20')).toMatchObject({
+      plannedGenerationSpeed: 100,
+      plannedThroughputSpeed: 200,
+      generationSpeedLoss: 0,
+      throughputSpeedLoss: 0,
+    })
+  })
+
   it('reduces complete groups instead of filling missing probes from unit averages', () => {
     const rows = [
       ...signedObservationRows(),
@@ -1084,7 +1070,7 @@ describe('observation attribution analysis', () => {
         gatewayProbe: 16,
         mimicaiProbe: 10,
         plan: planWithoutInput,
-        throughputSpeed: null,
+        inputUnits: null,
       })).flat(),
     )
 
@@ -1102,7 +1088,7 @@ describe('observation attribution analysis', () => {
 
     expect(summary.validity).toBe('valid')
     expect(summary.validityReasons).toEqual([])
-    expect(summary.methodologyVersion).toBe('mimicai-attribution-v3')
+    expect(summary.methodologyVersion).toBe('mimicai-attribution-v4')
     expect(summary.mimicaiServiceLatency).toMatchObject({
       sampleSize: 3,
       averageMilliseconds: 11,
@@ -1123,6 +1109,8 @@ describe('observation attribution analysis', () => {
     expect(summary.gatewayLatency.p90Milliseconds).toBe(-10)
     expect(summary.gatewayLatency.p95Milliseconds).toBe(-10)
     expect(summary.gatewayLatency.p99Milliseconds).toBe(-10)
+    expect(summary.gatewayDuration.sampleSize).toBe(3)
+    expect(summary.gatewayDuration.averageMilliseconds).toBe(189)
     expect(summary.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
     expect(summary.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
     expect(summary.generationSpeedLoss.p90).toBeCloseTo(-0.1, 10)
@@ -1233,7 +1221,7 @@ describe('observation attribution analysis', () => {
           key: `${unit.key}:v4`,
           result: {
             ...unit.result,
-            methodologyVersion: 'mimicai-attribution-v4',
+            methodologyVersion: 'mimicai-attribution-v5',
           },
         },
       ],
