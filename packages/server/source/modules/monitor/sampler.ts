@@ -32,6 +32,7 @@ import {
   type MonitorRow,
 } from './model'
 import { refreshMonitorListProjection } from './projection'
+import { pruneStartupComparisonGroups } from './startup-groups'
 import {
   errorCode,
   GAP_REASON,
@@ -289,46 +290,20 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       entries,
       MONITOR_REQUEST_ENTRY_INDEX,
     )
-    const startupGroups = await db.comparisonGroup.findMany({
-      where: {
-        monitorId: monitor.id,
-        purpose: 'Startup',
-        startedTime: { gte: probeEpochStartTime },
-      },
-      select: {
-        id: true,
-        observations: {
-          select: {
-            succeeded: true,
-            probeEndpoint: true,
-            protocol: true,
-            stage: true,
-            path: true,
-            concurrency: true,
-            connectionMode: true,
-          },
-        },
+    const startupRetention = await pruneStartupComparisonGroups(db, {
+      monitorId: monitor.id,
+      configuredGroupCount: startupComparisonGroupCount,
+      probeEpochStartTime,
+      context: {
+        protocol: target.requestProtocol,
+        stage: context.stage,
+        path: requestIdentity.path,
+        concurrency: context.concurrency,
+        connectionMode: context.connectionMode,
       },
     })
-    const startupContextMatches = (observation: typeof startupGroups[number]['observations'][number]): boolean => (
-      observation.protocol === target.requestProtocol
-      && observation.stage === context.stage
-      && observation.path === requestIdentity.path
-      && observation.concurrency === context.concurrency
-      && observation.connectionMode === context.connectionMode
-    )
-    const retainedStartupGroupCount = startupGroups.filter((group) => {
-      const gateway = group.observations.find((item) => item.probeEndpoint === 'TargetGateway')
-      const mimicai = group.observations.find((item) => item.probeEndpoint === 'MimicaiService')
-      return gateway?.succeeded === true
-        && mimicai?.succeeded === true
-        && startupContextMatches(gateway)
-        && startupContextMatches(mimicai)
-    }).length
-    const startupRemainingCount = Math.max(
-      0,
-      startupComparisonGroupCount - retainedStartupGroupCount,
-    )
+    const retainedStartupGroupCount = startupRetention.retainedGroupCount
+    const startupRemainingCount = startupRetention.remainingGroupCount
     const startupMetadata = {
       startupComparisonGroupCount,
       startupProbeEpochStartTime: probeEpochStartTime.toISOString(),
@@ -608,8 +583,55 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
     })
   }
 
+  async function pruneStartupGroups(monitorId: string): Promise<void> {
+    const monitor = await db.monitor.findUnique({
+      where: { id: monitorId },
+      include: monitorInclude,
+    })
+    if (monitor === null) return
+    const openInterval = await db.monitorScheduleInterval.findFirst({
+      where: { monitorId, endTime: null },
+      orderBy: { startTime: 'desc' },
+      select: { startTime: true },
+    })
+    const probeEpochStartTime = openInterval?.startTime ?? monitor.createdTime
+    let target: ExecutionTarget
+    try {
+      target = await resolveTarget(monitor)
+    } catch {
+      return
+    }
+    const experimentSpecification = monitor.experimentSpecification
+    const definition = experiments.definitionOf(experimentSpecification)
+    const configuration = {
+      ...definition.executionConfiguration,
+      ...definition.measurementConfiguration,
+    }
+    const entries = experimentSpecification.requestDatasetRevisionId === null
+      ? []
+      : datasets.entriesOfDatasetRevisionId(experimentSpecification.requestDatasetRevisionId)
+    const requestIdentity = executionRequestIdentity(
+      target,
+      entries,
+      MONITOR_REQUEST_ENTRY_INDEX,
+    )
+    await pruneStartupComparisonGroups(db, {
+      monitorId,
+      configuredGroupCount: configuration.startupComparisonGroupCount,
+      probeEpochStartTime,
+      context: {
+        protocol: target.requestProtocol,
+        stage: 'monitor',
+        path: requestIdentity.path,
+        concurrency: 1,
+        connectionMode: configuration.connectionMode,
+      },
+    })
+  }
+
   return {
     executeSample,
+    pruneStartupGroups,
     recordSampleError,
     async dispose() {
       await dispatcher.close()

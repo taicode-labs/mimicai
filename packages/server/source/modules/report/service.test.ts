@@ -590,7 +590,7 @@ describe('realtime report and export', () => {
       .toBeCloseTo(formalSpeedLossAverage, 6)
     expect(report.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v4',
+      methodologyVersion: 'mimicai-attribution-v5',
       comparisons: {
         total: 4,
         complete: 3,
@@ -1246,7 +1246,7 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('14.00 ms / 14.00 ms / 40.00 ms')
     expect(markdownData.content).toContain('2.40% / 2.44% / 4.76%')
     expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 90.00 token/s')
-    expect(markdownData.content).toContain('mimicai-attribution-v4')
+    expect(markdownData.content).toContain('mimicai-attribution-v5')
     expect(markdownData.content).toContain('-21.00 ms')
     expect(markdownData.content).toContain('95% CI')
     expect(markdownData.content).toContain('4.76%')

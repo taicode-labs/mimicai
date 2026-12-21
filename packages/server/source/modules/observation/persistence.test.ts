@@ -565,7 +565,7 @@ describe('unified observation persistence', () => {
     }
     expect(aggregateResult).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v4',
+      methodologyVersion: 'mimicai-attribution-v5',
       mimicaiServiceLatency: { sampleSize: 3 },
       gatewayEmptyLatency: { sampleSize: 3 },
       gatewayPayloadLatency: { sampleSize: 3 },

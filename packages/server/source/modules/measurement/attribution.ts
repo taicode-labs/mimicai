@@ -16,7 +16,7 @@ import type {
 } from './types'
 
 export const DEFAULT_ATTRIBUTION_POLICY: AttributionPolicy = Object.freeze({
-  version: 'mimicai-attribution-v4',
+  version: 'mimicai-attribution-v5',
   minimumFormalSamples: 3,
   minimumComparisonGroups: 3,
 })

@@ -846,7 +846,7 @@ describe('realtime gateway monitors', () => {
       .toBeCloseTo(2 / 15, 6)
     expect(detail.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v4',
+      methodologyVersion: 'mimicai-attribution-v5',
       mimicaiServiceLatency: {
         sampleSize: 3,
         averageMilliseconds: 11,

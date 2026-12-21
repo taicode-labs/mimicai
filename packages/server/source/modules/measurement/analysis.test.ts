@@ -142,7 +142,7 @@ describe('same-group concurrent latency attribution', () => {
     })
 
     expect(result.validity).toBe('valid')
-    expect(result.methodologyVersion).toBe('mimicai-attribution-v4')
+    expect(result.methodologyVersion).toBe('mimicai-attribution-v5')
     expect(result.counts).toMatchObject({
       formalTotal: 3,
       formalSuccessful: 3,
@@ -546,7 +546,7 @@ describe('observation attribution analysis', () => {
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v4')
+    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v5')
     expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
       .toBeCloseTo(11, 10)
     expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
@@ -568,7 +568,7 @@ describe('observation attribution analysis', () => {
       gatewayDurationMilliseconds: 190,
       planAssociationValid: true,
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v4',
+      methodologyVersion: 'mimicai-attribution-v5',
     })
     expect(analysis.observations.get('formal-2')?.gatewayLatencyMilliseconds).toBe(-16)
     expect(analysis.observations.get('formal-3')?.gatewayLatencyMilliseconds).toBe(-14)
@@ -975,6 +975,56 @@ describe('observation attribution analysis', () => {
     })
   })
 
+  it('normalizes speed loss to planned workload when protocol conversion rewrites usage', () => {
+    const convertedContext: ObservationContextFact = {
+      ...experimentContext,
+      protocol: 'google-gemini',
+      path: '/v1beta/models/test:streamGenerateContent',
+      requestDigest: 'sha256-gemini-converted-request',
+    }
+    const convertedPlan: ObservationPlanFact = {
+      ...simulationPlan,
+      source: 'sample',
+      requestProtocol: 'google-gemini',
+      expectedResponseProtocol: 'openai-chat-completions',
+      responseProtocol: 'openai-chat-completions',
+      timing: {
+        latencyMilliseconds: 10_000,
+        generationSpeed: 150,
+        generationDurationMilliseconds: 6_826.666666666667,
+        totalDurationMilliseconds: 16_826.666666666668,
+        inputUnits: 16_503,
+        outputUnits: 1_024,
+      },
+    }
+    const observedTotalDuration = 17_034.412401
+    const analysis = analyzeObservations(
+      Array.from({ length: 3 }, (_, index) => pairedRows({
+        index: index + 30,
+        formalLatency: 17_034.24,
+        gatewayProbe: 93.4,
+        mimicaiProbe: 14.7,
+        totalDurationMilliseconds: observedTotalDuration,
+        inputUnits: 25,
+        outputUnits: 1_172,
+        context: convertedContext,
+        plan: convertedPlan,
+      })).flat(),
+    )
+    const unit = analysis.units[0]!
+    const observation = analysis.observations.get('formal-30')
+    const expectedLoss = 1
+      - convertedPlan.timing.totalDurationMilliseconds / observedTotalDuration
+
+    expect(unit.result.validity).toBe('valid')
+    expect(observation?.plannedGenerationSpeed)
+      .toBeCloseTo(1_024 / 16.826666666666668, 10)
+    expect(observation?.generationSpeedLoss).toBeCloseTo(expectedLoss, 10)
+    expect(observation?.throughputSpeedLoss).toBeCloseTo(expectedLoss, 10)
+    expect(unit.result.speedLoss.generation?.estimate).toBeCloseTo(expectedLoss, 10)
+    expect(unit.result.speedLoss.throughput?.estimate).toBeCloseTo(expectedLoss, 10)
+  })
+
   it('reduces complete groups instead of filling missing probes from unit averages', () => {
     const rows = [
       ...signedObservationRows(),
@@ -1088,7 +1138,7 @@ describe('observation attribution analysis', () => {
 
     expect(summary.validity).toBe('valid')
     expect(summary.validityReasons).toEqual([])
-    expect(summary.methodologyVersion).toBe('mimicai-attribution-v4')
+    expect(summary.methodologyVersion).toBe('mimicai-attribution-v5')
     expect(summary.mimicaiServiceLatency).toMatchObject({
       sampleSize: 3,
       averageMilliseconds: 11,
@@ -1218,10 +1268,10 @@ describe('observation attribution analysis', () => {
         unit,
         {
           ...unit,
-          key: `${unit.key}:v4`,
+          key: `${unit.key}:v5`,
           result: {
             ...unit.result,
-            methodologyVersion: 'mimicai-attribution-v5',
+            methodologyVersion: 'mimicai-attribution-v6',
           },
         },
       ],

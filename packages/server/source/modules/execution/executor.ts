@@ -6,7 +6,7 @@ import {
   epochMillisecondsToDate,
   type MeasurementIssue,
   type MonotonicClock,
-  protocolSpeeds,
+  observationSpeeds,
 } from '@modules/measurement'
 import {
   MIMICAI_INSTANCE_HEADER,
@@ -436,13 +436,22 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
         generationDurationMilliseconds = duration
       }
     }
-    const { generationSpeed, throughputSpeed } = succeeded
-      ? protocolSpeeds({
-          inputUnits,
-          outputUnits,
-          durationMilliseconds: totalDurationMilliseconds,
-        })
-      : { generationSpeed: null, throughputSpeed: null }
+    const { generationSpeed, throughputSpeed } = observationSpeeds({
+      protocol: target.requestProtocol,
+      succeeded,
+      totalDurationMilliseconds,
+      inputUnits,
+      outputUnits,
+      plan: {
+        source: prepared.responseSource,
+        requestProtocol: prepared.requestProtocol,
+        expectedResponseProtocol: prepared.expectedResponseProtocol,
+        responseProtocol: planAssociation.observedProtocol,
+        associationValid: planAssociation.valid,
+        inputUnits: prepared.plan.timing.inputUnits,
+        outputUnits: prepared.plan.timing.outputUnits,
+      },
+    })
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
       requestProtocol: prepared.requestProtocol,

@@ -1,6 +1,7 @@
 import { experimentSpecificationViewOf } from '@modules/experiment'
 import {
   type AttributedObservation,
+  observationSpeeds,
   storedGatewayAvailabilityOf,
 } from '@modules/measurement'
 import {
@@ -51,6 +52,24 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
   if (row.monitorId === null) {
     throw new Error('Monitor observation is missing monitorId')
   }
+  const speeds = observationSpeeds({
+    protocol: row.protocol,
+    succeeded: row.succeeded,
+    totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+    inputUnits: row.usage?.inputUnits ?? null,
+    outputUnits: row.usage?.outputUnits ?? null,
+    plan: row.plan === null
+      ? null
+      : {
+          source: row.plan.source,
+          requestProtocol: row.plan.requestProtocol,
+          expectedResponseProtocol: row.plan.expectedResponseProtocol,
+          responseProtocol: row.plan.responseProtocol,
+          associationValid: row.plan.associationValid,
+          inputUnits: row.plan.inputUnits,
+          outputUnits: row.plan.outputUnits,
+        },
+  })
   const responseSource = row.plan?.source
   const phase = monitorSamplePhaseOf(row.phase)
   const attributionStatus = attributionStatusOf(phase, row.succeeded, attribution)
@@ -94,8 +113,8 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,
-    generationSpeed: row.usage?.generationSpeed ?? null,
-    throughputSpeed: row.usage?.throughputSpeed ?? null,
+    generationSpeed: speeds.generationSpeed,
+    throughputSpeed: speeds.throughputSpeed,
     errorCode: row.errorCode,
     attributionStatus,
     mimicaiServiceLatencyMilliseconds: attributed

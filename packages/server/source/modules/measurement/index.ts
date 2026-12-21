@@ -80,10 +80,12 @@ export {
   ValidityReasonSchema,
 } from './schema'
 export type {
+  ObservationSpeedInput,
+  ObservationSpeedPlan,
   ProtocolSpeedInput,
   ProtocolSpeeds,
 } from './speed'
-export { protocolSpeeds } from './speed'
+export { observationSpeeds, protocolSpeeds } from './speed'
 export {
   RECOMMENDED_STARTUP_COMPARISON_GROUPS,
   STARTUP_COMPARISON_GROUP_CONCURRENCY,

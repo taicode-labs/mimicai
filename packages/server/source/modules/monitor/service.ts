@@ -327,6 +327,14 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       })
       return monitor
     })
+    if (!jobs.has(row.id)) {
+      await sampler.pruneStartupGroups(row.id).catch((error: unknown) => {
+        console.error('[monitor] failed to prune startup comparison groups', {
+          monitorId: row.id,
+          error,
+        })
+      })
+    }
     return toView(row)
   }
 

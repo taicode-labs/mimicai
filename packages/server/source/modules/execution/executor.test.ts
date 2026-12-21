@@ -64,6 +64,7 @@ interface PlannedRequesterInput {
   readonly latencyMilliseconds?: number
   readonly generationSpeed?: number
   readonly claimImmediately?: boolean
+  readonly observedProtocol?: string
 }
 
 interface TestPlanCoordinator {
@@ -160,7 +161,9 @@ function plannedCoordinator(input: PlannedRequesterInput = {}): TestPlanCoordina
       const claimedImmediately = input.claimImmediately ?? true
       statuses.set(request.planId, {
         state: claimedImmediately ? 'claimed' : 'prepared',
-        observedProtocol: claimedImmediately ? request.requestProtocol : null,
+        observedProtocol: claimedImmediately
+          ? input.observedProtocol ?? request.requestProtocol
+          : null,
         claimedTime: claimedImmediately ? createdTime : null,
         completedTime: null,
         failureCode: null,
@@ -614,6 +617,141 @@ describe('formal request execution against immutable plans', () => {
       expect(result.generationSpeed).toBeGreaterThan(0)
       expect(result.throughputSpeed).toBeGreaterThan(0)
       expect(result.issues).toEqual([])
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('parses the client-facing response with the requested protocol after upstream protocol conversion', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+      })
+      response.write(formatSseEvents({
+        data: JSON.stringify({
+          candidates: [{
+            content: { role: 'model', parts: [{ text: 'converted response' }] },
+          }],
+        }),
+      }))
+      response.end(formatSseEvents({
+        data: JSON.stringify({
+          candidates: [{
+            content: { role: 'model', parts: [] },
+            finishReason: 'STOP',
+          }],
+          usageMetadata: {
+            promptTokenCount: 25,
+            candidatesTokenCount: 1_172,
+            totalTokenCount: 1_197,
+          },
+        }),
+      }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, {
+          requestProtocol: 'google-gemini',
+          model: 'conversion-model',
+          responseSource: 'sample',
+          responseSampleId: 'openai-sample',
+        }),
+        entries: [],
+        executionId: 'execution-upstream-protocol-conversion',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planCoordinator: plannedCoordinator({
+          inputUnits: 16_503,
+          outputUnits: 1_024,
+          generationSpeed: 150,
+          observedProtocol: 'openai-chat-completions',
+        }).coordinator,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(result.protocol).toBe('google-gemini')
+      expect(result.plan?.responseProtocol).toBe('openai-chat-completions')
+      expect(result.inputUnits).toBe(25)
+      expect(result.outputUnits).toBe(1_172)
+      expect(result.generationSpeed).toBeCloseTo(
+        1_024 / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+      expect(result.throughputSpeed).toBeCloseTo(
+        (16_503 + 1_024) / (result.totalDurationMilliseconds / 1000),
+        10,
+      )
+    } finally {
+      await dispatcher.close()
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => error === undefined ? resolve() : reject(error))
+      })
+    }
+  })
+
+  it('does not reinterpret a non-standard downstream response as the upstream observed protocol', async () => {
+    const server = createServer((request, response) => {
+      request.resume()
+      response.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+      })
+      response.end(formatSseEvents({
+        data: JSON.stringify({
+          id: 'chatcmpl-wrong-downstream-protocol',
+          object: 'chat.completion.chunk',
+          choices: [{ index: 0, delta: { content: 'wrong protocol' }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 16_503, completion_tokens: 1_024, total_tokens: 17_527 },
+        }),
+      }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    const dispatcher = new Agent()
+
+    try {
+      const result = await executeFormalRequest({
+        target: targetFor(port, {
+          requestProtocol: 'google-gemini',
+          model: 'conversion-model',
+          responseSource: 'sample',
+          responseSampleId: 'openai-sample',
+        }),
+        entries: [],
+        executionId: 'execution-wrong-downstream-protocol',
+        index: 0,
+        requestKey: 'formal:0',
+        context: EXECUTION_CONTEXT,
+        signal: AbortSignal.timeout(3000),
+        dispatcher,
+        planCoordinator: plannedCoordinator({
+          inputUnits: 16_503,
+          outputUnits: 1_024,
+          observedProtocol: 'openai-chat-completions',
+        }).coordinator,
+      })
+
+      expect(result.succeeded).toBe(true)
+      expect(result.protocol).toBe('google-gemini')
+      expect(result.plan?.responseProtocol).toBe('openai-chat-completions')
+      expect(result.inputUnits).not.toBe(16_503)
+      expect(result.outputUnits).not.toBe(1_024)
+      expect(result.issues).toContainEqual(
+        expect.objectContaining({
+          code: 'STREAM_CONTENT_LATENCY_FALLBACK',
+          severity: 'warning',
+        }),
+      )
     } finally {
       await dispatcher.close()
       await new Promise<void>((resolve, reject) => {

@@ -59,24 +59,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         timing."totalDurationMilliseconds" AS total_duration_milliseconds,
         usage."inputUnits" AS input_units,
         usage."outputUnits" AS output_units,
-        CASE
-          WHEN observation.succeeded
-            AND timing."totalDurationMilliseconds" > 0
-            AND usage."outputUnits" > 0
-            THEN usage."outputUnits"
-              / (timing."totalDurationMilliseconds" / 1000.0)
-          ELSE NULL
-        END AS generation_speed,
-        CASE
-          WHEN observation.succeeded
-            AND timing."totalDurationMilliseconds" > 0
-            AND usage."inputUnits" IS NOT NULL
-            AND usage."outputUnits" IS NOT NULL
-            AND usage."inputUnits" + usage."outputUnits" > 0
-            THEN (usage."inputUnits" + usage."outputUnits")
-              / (timing."totalDurationMilliseconds" / 1000.0)
-          ELSE NULL
-        END AS throughput_speed,
         plan.id AS plan_id,
         plan.source AS plan_source,
         plan."requestProtocol" AS plan_request_protocol,
@@ -208,6 +190,17 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
             OR base.plan_expected_response_protocol IS NOT DISTINCT FROM base.plan_response_protocol
           )
         ) AS valid_plan,
+        (
+          base.plan_id IS NOT NULL
+          AND COALESCE(base.plan_association_valid, false)
+          AND base.plan_request_protocol IS NOT DISTINCT FROM base.protocol
+          AND (
+            base.plan_source <> 'sample'
+            OR base.plan_expected_response_protocol IS NOT DISTINCT FROM base.plan_response_protocol
+          )
+          AND base.plan_response_protocol IS NOT NULL
+          AND base.plan_response_protocol IS DISTINCT FROM base.plan_request_protocol
+        ) AS protocol_converted,
         CASE
           WHEN base.plan_id IS NULL THEN NULL
           WHEN base.plan_streaming
@@ -266,6 +259,44 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.observed_latency_milliseconds IS NOT NULL
           AND assessed.planned_latency_milliseconds IS NOT NULL
         ) AS formal_usable,
+        CASE
+          WHEN assessed.succeeded AND assessed.total_duration_milliseconds > 0 THEN
+            CASE
+              WHEN assessed.valid_plan AND assessed.protocol_converted THEN
+                CASE
+                  WHEN assessed.plan_output_units > 0
+                    THEN assessed.plan_output_units
+                      / (assessed.total_duration_milliseconds / 1000.0)
+                  ELSE NULL
+                END
+              WHEN assessed.output_units > 0
+                THEN assessed.output_units
+                  / (assessed.total_duration_milliseconds / 1000.0)
+              ELSE NULL
+            END
+          ELSE NULL
+        END AS comparable_generation_speed,
+        CASE
+          WHEN assessed.succeeded AND assessed.total_duration_milliseconds > 0 THEN
+            CASE
+              WHEN assessed.valid_plan AND assessed.protocol_converted THEN
+                CASE
+                  WHEN assessed.plan_input_units IS NOT NULL
+                    AND assessed.plan_output_units IS NOT NULL
+                    AND assessed.plan_input_units + assessed.plan_output_units > 0
+                    THEN (assessed.plan_input_units + assessed.plan_output_units)
+                      / (assessed.total_duration_milliseconds / 1000.0)
+                  ELSE NULL
+                END
+              WHEN assessed.input_units IS NOT NULL
+                AND assessed.output_units IS NOT NULL
+                AND assessed.input_units + assessed.output_units > 0
+                THEN (assessed.input_units + assessed.output_units)
+                  / (assessed.total_duration_milliseconds / 1000.0)
+              ELSE NULL
+            END
+          ELSE NULL
+        END AS comparable_throughput_speed,
         COALESCE(
           assessed.gateway_probe_id IS NOT NULL
           AND assessed.gateway_probe_monitor_id IS NOT NULL
@@ -454,8 +485,8 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.output_units AS "outputUnits",
         prepared.request_bytes AS "requestBytes",
         prepared.response_bytes AS "responseBytes",
-        prepared.generation_speed AS "generationSpeed",
-        prepared.throughput_speed AS "throughputSpeed",
+        prepared.comparable_generation_speed AS "generationSpeed",
+        prepared.comparable_throughput_speed AS "throughputSpeed",
         prepared.gateway_availability AS "gatewayAvailability",
         prepared.observed_latency_milliseconds AS "latencyMilliseconds",
         COALESCE(prepared.total_duration_milliseconds, 0) AS "totalDurationMilliseconds",
@@ -495,28 +526,28 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         ${methodologyVersion} AS "methodologyVersion",
         CASE
           WHEN prepared.valid_plan
-            AND prepared.generation_speed IS NOT NULL
+            AND prepared.comparable_generation_speed IS NOT NULL
             AND prepared.planned_generation_speed IS NOT NULL
-            AND prepared.generation_speed > 0
+            AND prepared.comparable_generation_speed > 0
             AND prepared.planned_generation_speed > 0
-            AND prepared.generation_speed <> 'NaN'::float8
-            AND abs(prepared.generation_speed) <> 'Infinity'::float8
+            AND prepared.comparable_generation_speed <> 'NaN'::float8
+            AND abs(prepared.comparable_generation_speed) <> 'Infinity'::float8
             AND prepared.planned_generation_speed <> 'NaN'::float8
             AND abs(prepared.planned_generation_speed) <> 'Infinity'::float8
-            THEN 1 - (prepared.generation_speed / prepared.planned_generation_speed)
+            THEN 1 - (prepared.comparable_generation_speed / prepared.planned_generation_speed)
           ELSE NULL
         END AS "generationSpeedLoss",
         CASE
           WHEN prepared.valid_plan
-            AND prepared.throughput_speed IS NOT NULL
+            AND prepared.comparable_throughput_speed IS NOT NULL
             AND prepared.planned_throughput_speed IS NOT NULL
-            AND prepared.throughput_speed > 0
+            AND prepared.comparable_throughput_speed > 0
             AND prepared.planned_throughput_speed > 0
-            AND prepared.throughput_speed <> 'NaN'::float8
-            AND abs(prepared.throughput_speed) <> 'Infinity'::float8
+            AND prepared.comparable_throughput_speed <> 'NaN'::float8
+            AND abs(prepared.comparable_throughput_speed) <> 'Infinity'::float8
             AND prepared.planned_throughput_speed <> 'NaN'::float8
             AND abs(prepared.planned_throughput_speed) <> 'Infinity'::float8
-            THEN 1 - (prepared.throughput_speed / prepared.planned_throughput_speed)
+            THEN 1 - (prepared.comparable_throughput_speed / prepared.planned_throughput_speed)
           ELSE NULL
         END AS "throughputSpeedLoss",
         prepared.planned_generation_speed AS "plannedGenerationSpeed",

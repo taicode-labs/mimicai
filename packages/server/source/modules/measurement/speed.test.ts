@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { protocolSpeeds } from './speed'
+import { observationSpeeds, protocolSpeeds } from './speed'
 
 describe('protocolSpeeds', () => {
   it('uses the complete request duration for generation and throughput speed', () => {
@@ -49,6 +49,84 @@ describe('protocolSpeeds', () => {
     })).toEqual({
       generationSpeed: null,
       throughputSpeed: 10,
+    })
+  })
+})
+
+describe('observationSpeeds', () => {
+  it('uses client-reported units for the same protocol', () => {
+    expect(observationSpeeds({
+      protocol: 'openai-chat-completions',
+      succeeded: true,
+      totalDurationMilliseconds: 2_000,
+      inputUnits: 25,
+      outputUnits: 100,
+      plan: {
+        source: 'generated',
+        requestProtocol: 'openai-chat-completions',
+        expectedResponseProtocol: null,
+        responseProtocol: 'openai-chat-completions',
+        associationValid: true,
+        inputUnits: 40,
+        outputUnits: 80,
+      },
+    })).toEqual({
+      generationSpeed: 50,
+      throughputSpeed: 62.5,
+    })
+  })
+
+  it('uses planned workload units when protocol conversion rewrites usage', () => {
+    const speeds = observationSpeeds({
+      protocol: 'google-gemini',
+      succeeded: true,
+      totalDurationMilliseconds: 17_034.412401,
+      inputUnits: 25,
+      outputUnits: 1172,
+      plan: {
+        source: 'sample',
+        requestProtocol: 'google-gemini',
+        expectedResponseProtocol: 'openai-chat-completions',
+        responseProtocol: 'openai-chat-completions',
+        associationValid: true,
+        inputUnits: 16_503,
+        outputUnits: 1_024,
+      },
+    })
+    expect(speeds.generationSpeed).toBeCloseTo(1_024 / 17.034412401, 10)
+    expect(speeds.throughputSpeed).toBeCloseTo(17_527 / 17.034412401, 10)
+  })
+
+  it('falls back to observed units when the simulation plan is invalid or request failed', () => {
+    expect(observationSpeeds({
+      protocol: 'google-gemini',
+      succeeded: true,
+      totalDurationMilliseconds: 2_000,
+      inputUnits: 25,
+      outputUnits: 100,
+      plan: {
+        source: 'sample',
+        requestProtocol: 'google-gemini',
+        expectedResponseProtocol: 'openai-chat-completions',
+        responseProtocol: 'openai-chat-completions',
+        associationValid: false,
+        inputUnits: 16_503,
+        outputUnits: 1_024,
+      },
+    })).toEqual({
+      generationSpeed: 50,
+      throughputSpeed: 62.5,
+    })
+    expect(observationSpeeds({
+      protocol: 'google-gemini',
+      succeeded: false,
+      totalDurationMilliseconds: 2_000,
+      inputUnits: 25,
+      outputUnits: 100,
+      plan: null,
+    })).toEqual({
+      generationSpeed: null,
+      throughputSpeed: null,
     })
   })
 })

@@ -13,6 +13,7 @@ export default defineConfig({
       'source/modules/measurement/analysis.test.ts',
       'source/modules/measurement/gateway-availability.test.ts',
       'source/modules/measurement/speed.test.ts',
+      'source/modules/monitor/startup-groups.test.ts',
       'source/modules/monitor/stats.test.ts',
       'source/modules/observation/pipeline.test.ts',
       'source/modules/replay/service.test.ts',

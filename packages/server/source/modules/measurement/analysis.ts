@@ -10,7 +10,7 @@ import {
   type InstrumentSampleFacts,
   instrumentSamplesForScope,
 } from './instrument-health'
-import { protocolSpeeds } from './speed'
+import { observationSpeeds, protocolSpeeds } from './speed'
 import { average, percentile } from './statistics'
 import type {
   AttributionComparisonCounts,
@@ -301,13 +301,24 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
       })
   const plannedGenerationSpeed = plannedSpeeds.generationSpeed
   const plannedThroughputSpeed = plannedSpeeds.throughputSpeed
-  const observedSpeeds = row.succeeded
-    ? protocolSpeeds({
-        inputUnits: row.inputUnits,
-        outputUnits: row.outputUnits,
-        durationMilliseconds: row.totalDurationMilliseconds,
-      })
-    : { generationSpeed: null, throughputSpeed: null }
+  const observedSpeeds = observationSpeeds({
+    protocol: row.protocol,
+    succeeded: row.succeeded,
+    totalDurationMilliseconds: row.totalDurationMilliseconds,
+    inputUnits: row.inputUnits,
+    outputUnits: row.outputUnits,
+    plan: plan === null
+      ? null
+      : {
+          source: plan.source,
+          requestProtocol: plan.requestProtocol,
+          expectedResponseProtocol: plan.expectedResponseProtocol,
+          responseProtocol: plan.responseProtocol,
+          associationValid: plan.associationValid,
+          inputUnits: plan.timing.inputUnits,
+          outputUnits: plan.timing.outputUnits,
+        },
+  })
 
   return {
     row,

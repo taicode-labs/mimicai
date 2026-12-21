@@ -17,7 +17,7 @@ The core results are always the same four metrics:
 - Generation speed loss;
 - Throughput speed loss.
 
-Latency loss measures the added cost before the first content unit arrives, while duration loss measures the added cost for the complete request through the end of the response. Generation speed and throughput speed both use complete request duration and never subtract first-content latency from total duration. The MimicAI self-test baseline, gateway empty-task loss, and gateway actual-task loss are components used to calculate latency loss and explain where the latency comes from. See [`docs/positioning.md`](docs/positioning.md) for the complete measurement model and [`docs/architecture.md`](docs/architecture.md) for the current implementation.
+Latency loss measures the added cost before the first content unit arrives, while duration loss measures the added cost for the complete request through the end of the response. Generation speed and throughput speed both use complete request duration and never subtract first-content latency from total duration. When a gateway converts protocols and rewrites usage counts, speed loss is normalized to the simulated plan's workload units over the observed duration so token accounting differences are not misreported as speed loss. The MimicAI self-test baseline, gateway empty-task loss, and gateway actual-task loss are components used to calculate latency loss and explain where the latency comes from. See [`docs/positioning.md`](docs/positioning.md) for the complete measurement model and [`docs/architecture.md`](docs/architecture.md) for the current implementation.
 
 ## UI Preview
 
@@ -268,7 +268,7 @@ Tests and monitors share the same executor, protocol adapters, simulation plans,
 | Statistical scope | A single run | Rolling window of the most recent selected days |
 | Trigger | Manual, one-time, or Cron | Automatic schedule, plus immediate sampling |
 
-Every run or monitor sampling cycle starts with a startup preflight. By default, startup preflight runs `100` groups with up to `8` groups advancing concurrently. It only verifies paths and does not enter the loss formula. Before each formal request batch, MimicAI sends two concurrent probes for the same protocol:
+Every run or monitor sampling cycle starts with a startup preflight. By default, startup preflight runs `3` groups with up to `8` groups advancing concurrently. It only verifies paths and does not enter the loss formula; monitors retain no more startup groups than configured and trim excess groups when the setting is lowered. Before each formal request batch, MimicAI sends two concurrent probes for the same protocol:
 
 1. An empty-task probe through the target gateway;
 2. A direct self-test probe to MimicAI.
@@ -326,6 +326,8 @@ Tests and monitors do not put the dataset, version, latency, jitter, generation 
 | Standalone user message | A reserved marker message placed at the front of the request message list | Works across gateways that drop custom headers or convert protocols |
 
 Both channels work across every registered protocol. The data plane resolves all surviving control evidence, verifies the task ID and plan ID together, and strips every synthetic marker before using the business request. Legal gateway rewrites of the model, message structure, or protocol do not block plan execution. Loss reports read the actual executed plan rather than expected values in the task configuration, and never accept overrides from the request side.
+
+The executor always parses the target gateway's response strictly according to the client-facing request protocol declared by the task. The protocol actually observed at MimicAI upstream is used only to generate valid responses and record the execution plan; it is never used to guess or accommodate a target gateway's invalid response format.
 
 Both IDs must appear as a header pair, and message markers must be complete and carry the same task and plan IDs. Any single complete channel can claim the plan; partial, malformed, or conflicting control evidence returns `INVALID_REQUEST_CONTROL`. Query parameters and ordinary request fields do not provide controls for dataset, version, latency, jitter, generation speed, or request type, and the synthetic marker does not carry those settings either. Every plan is a one-time credential. Reuse, forgery, expiration, a task mismatch, or a protocol-binding mismatch fails the request.
 
