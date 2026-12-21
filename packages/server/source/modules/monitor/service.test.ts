@@ -997,6 +997,20 @@ describe('realtime gateway monitors', () => {
         },
       },
     })
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `ungrouped-overflow-${monitorId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId,
+        recordedTime: new Date(startedTime),
+        metadata: {
+          queueCapacity: 10_000,
+          queueOverflowCount: 5_684,
+          queueDroppedCount: 5_684,
+        },
+      },
+    })
 
     const first = await testApp.app.inject({
       method: 'POST',

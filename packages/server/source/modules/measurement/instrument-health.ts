@@ -56,6 +56,14 @@ export interface InstrumentHealthResult {
   readonly metrics: InstrumentHealthMetrics
 }
 
+const DATA_LOSS_METADATA_KEYS = [
+  'queueOverflowCount',
+  'queueDroppedCount',
+  'writeFailureCount',
+  'instrumentBufferOverflowCount',
+  'instrumentBufferDroppedCount',
+] as const
+
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
@@ -75,13 +83,22 @@ function hasOwn(record: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(record, key)
 }
 
+function hasDataLossSignal(metadata: Record<string, unknown>): boolean {
+  return DATA_LOSS_METADATA_KEYS.some((key) => (nonNegative(metadata[key]) ?? 0) > 0)
+}
+
 function matchesDeclaredScope(sample: InstrumentSampleFacts, scope: InstrumentHealthScope): boolean | null {
   const metadata = sample.metadata
   if (metadata === null) return null
 
   if (scope.comparisonGroupIds !== undefined) {
-    return typeof metadata.comparisonGroupId === 'string'
-      && scope.comparisonGroupIds.includes(metadata.comparisonGroupId)
+    const comparisonGroupId = typeof metadata.comparisonGroupId === 'string'
+      ? metadata.comparisonGroupId
+      : null
+    if (comparisonGroupId !== null) {
+      return scope.comparisonGroupIds.includes(comparisonGroupId)
+    }
+    if (hasDataLossSignal(metadata)) return false
   }
 
   if (typeof metadata.unitKey === 'string') {

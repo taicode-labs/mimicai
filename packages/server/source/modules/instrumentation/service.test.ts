@@ -381,6 +381,53 @@ describe('instrument health attribution', () => {
     expect(analysis.units[0]?.result.validity).toBe('valid')
     expect(analysis.units[0]?.instrumentHealth.sampleCount).toBe(0)
   })
+
+  it('keeps process diagnostics without a comparison group', () => {
+    const sample = instrumentSample({
+      recordedTime: new Date(2_050),
+      eventLoopDelayMilliseconds: 250,
+      timerDriftMilliseconds: 120,
+      metadata: {
+        stage: observationContext.stage,
+        concurrency: observationContext.concurrency,
+        connectionMode: observationContext.connectionMode,
+        queueCapacity: 100,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [sample],
+    })
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.instrumentHealth).toMatchObject({
+      validity: 'valid',
+      sampleCount: 1,
+      metrics: {
+        eventLoopDelayMilliseconds: 250,
+        timerDriftMilliseconds: 120,
+      },
+    })
+  })
+
+  it('does not apply a data-loss signal without a comparison group', () => {
+    const sample = instrumentSample({
+      recordedTime: new Date(2_050),
+      metadata: {
+        stage: observationContext.stage,
+        concurrency: observationContext.concurrency,
+        connectionMode: observationContext.connectionMode,
+        queueCapacity: 100,
+        queueOverflowCount: 2,
+        queueDroppedCount: 2,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [sample],
+    })
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.instrumentHealth.sampleCount).toBe(0)
+  })
 })
 
 describe('instrumentation service', () => {
