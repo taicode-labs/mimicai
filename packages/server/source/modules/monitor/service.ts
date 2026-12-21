@@ -427,7 +427,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       },
     })
     for (const monitor of monitors) {
-      const open = monitor.scheduleIntervals[0]
+      const open = monitor.scheduleIntervals[0] ?? null
       let nextSampleTime = monitor.nextSampleTime
       const intervalChanged = open !== null
         && open.intervalMilliseconds !== monitor.intervalMilliseconds
@@ -521,7 +521,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           GAP_REASON.scheduleReconciled,
         )
       }
-      const open = monitor.scheduleIntervals[0]
+      const open = monitor.scheduleIntervals[0] ?? null
       if (
         open === null
         || open.intervalMilliseconds !== monitor.intervalMilliseconds

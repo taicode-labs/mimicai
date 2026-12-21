@@ -1813,6 +1813,39 @@ describe('realtime gateway monitors', () => {
     expect(gap.endTime.getTime()).toBe(resumed.nextSampleTime?.getTime())
   })
 
+  it('initializes a clean schedule when monitor history has been removed', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('清理历史后重建调度', openaiEndpointId),
+        enabled: true,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    await testApp.stores.database.monitorScheduleInterval.deleteMany({
+      where: { monitorId },
+    })
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: { nextSampleTime: null },
+    })
+
+    const now = new Date()
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(now)).toBe(1)
+    const [monitor, interval] = await Promise.all([
+      testApp.stores.database.monitor.findUniqueOrThrow({
+        where: { id: monitorId },
+      }),
+      testApp.stores.database.monitorScheduleInterval.findFirstOrThrow({
+        where: { monitorId, endTime: null },
+      }),
+    ])
+    expect(interval.startTime.getTime()).toBe(now.getTime())
+    expect(monitor.nextSampleTime?.getTime()).toBeGreaterThan(now.getTime())
+  })
+
   it('keeps startup comparison groups and schedule phase across service restart', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
