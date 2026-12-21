@@ -1299,5 +1299,11 @@
   "已解析 {value0}，共 {value1} 条记录{value2}{value3}。": "Parsed {value0} with {value1} records{value2}{value3}.",
   "状态刷新失败：{value0}。页面会继续自动重试。": "Failed to refresh status: {value0}. The page will keep retrying automatically.",
   "状态刷新失败：{value0}。": "Failed to refresh status: {value0}.",
-  "未能加载：{value0}。请点击右上角的刷新按钮重试。": "Failed to load: {value0}. Click Refresh in the top-right corner to try again."
+  "未能加载：{value0}。请点击右上角的刷新按钮重试。": "Failed to load: {value0}. Click Refresh in the top-right corner to try again.",
+  "延迟 / 耗时": "Latency / duration",
+  "生成 / 吞吐": "Generation / throughput",
+  "耗时": "duration",
+  "吞吐": "throughput",
+  "延迟损失：{value0}；耗时损失：{value1}": "Latency loss: {value0}; duration loss: {value1}",
+  "生成速度损失：{value0}；吞吐速度损失：{value1}": "Generation-speed loss: {value0}; throughput-speed loss: {value1}"
 }

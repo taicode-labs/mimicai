@@ -36,8 +36,6 @@ import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
   gatewayDurationLossLabel,
-  generationSpeedLossLabel,
-  throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
 } from '@root/measurement'
@@ -449,45 +447,69 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
       </div>
 
       <div className="border-t border-(--cf-line)">
-        <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
-          <div className="min-w-0">
-            <div className="text-ui-2xs text-muted-foreground">{translate("延迟损失")}</div>
+        <div className="grid min-w-0 grid-cols-[78px_88px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
+          <span
+            className="min-w-0 truncate text-ui-2xs text-muted-foreground"
+            title={translate("延迟 / 耗时")}
+          >
+            {translate("延迟 / 耗时")}
+          </span>
+          <div
+            className="min-w-0"
+            title={translate("延迟损失：{value0}；耗时损失：{value1}", {
+              value0: latencyValue(trend),
+              value1: durationValue(trend),
+            })}
+          >
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {latencyValue(trend)}
             </div>
-            <div className="mt-1.5 text-ui-2xs text-muted-foreground">
-              {gatewayDurationLossLabel()}
-            </div>
-            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
-              {durationValue(trend)}
+            <div className="flex min-w-0 items-baseline gap-1">
+              <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
+                {durationValue(trend)}
+              </span>
+              <span className="shrink-0 text-ui-2xs text-muted-foreground">
+                {translate("耗时")}
+              </span>
             </div>
           </div>
           <div className="min-w-0">
-            <LoadingOr loading={props.loading} failed={props.failed} height={30}>
-              <LatencyLossSpark points={points} height={30} />
+            <LoadingOr loading={props.loading} failed={props.failed} height={22}>
+              <LatencyLossSpark points={points} height={22} />
             </LoadingOr>
           </div>
         </div>
-        <div className="grid min-w-0 grid-cols-[92px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
-          <div className="min-w-0">
-            <div className="text-ui-2xs text-muted-foreground">
-              {generationSpeedLossLabel()}
-            </div>
+        <div className="grid min-w-0 grid-cols-[78px_88px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
+          <span
+            className="min-w-0 truncate text-ui-2xs text-muted-foreground"
+            title={translate("生成 / 吞吐")}
+          >
+            {translate("生成 / 吞吐")}
+          </span>
+          <div
+            className="min-w-0"
+            title={translate("生成速度损失：{value0}；吞吐速度损失：{value1}", {
+              value0: formatSignedRatio(trend?.generationSpeedLossAverage ?? null),
+              value1: formatSignedRatio(trend?.throughputSpeedLossAverage ?? null),
+            })}
+          >
             <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
               {formatSignedRatio(trend?.generationSpeedLossAverage ?? null)}
             </div>
-            <div className="mt-1.5 text-ui-2xs text-muted-foreground">
-              {throughputSpeedLossLabel()}
-            </div>
-            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
-              {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
+            <div className="flex min-w-0 items-baseline gap-1">
+              <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
+                {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
+              </span>
+              <span className="shrink-0 text-ui-2xs text-muted-foreground">
+                {translate("吞吐")}
+              </span>
             </div>
           </div>
           <div className="min-w-0">
-            <LoadingOr loading={props.loading} failed={props.failed} height={30}>
+            <LoadingOr loading={props.loading} failed={props.failed} height={22}>
               <SpeedLossSpark
                 points={points}
-                height={30}
+                height={22}
                 ariaLabel={speedAriaLabel()}
               />
             </LoadingOr>
