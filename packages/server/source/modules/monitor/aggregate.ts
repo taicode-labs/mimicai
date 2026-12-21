@@ -72,6 +72,7 @@ interface ProbeMetricEntry {
 interface UnitAggregateRow {
   readonly bucketIndex: number
   readonly unitKey: string
+  readonly comparisonGroupIds: string[]
   readonly stage: string
   readonly concurrency: number | null
   readonly connectionMode: string
@@ -204,17 +205,10 @@ interface MetricAggregateRow {
 }
 
 interface InstrumentAggregateRow {
-  readonly unitKey: string | null
-  readonly hasUnitKey: boolean
-  readonly stage: string | null
-  readonly hasStage: boolean
-  readonly concurrency: number | null
-  readonly hasConcurrency: boolean
-  readonly connectionMode: string | null
-  readonly hasConnectionMode: boolean
+  readonly comparisonGroupId: string | null
+  readonly hasComparisonGroupId: boolean
   readonly sampleCount: number
   readonly minimumRecordedTime: Date
-  readonly maximumRecordedTime: Date
   readonly eventLoopDelayMilliseconds: number | null
   readonly timerDriftMilliseconds: number | null
   readonly queueDepth: number | null
@@ -370,14 +364,9 @@ function deduplicateReasons(reasons: readonly MeasurementIssue[]): ValidityReaso
 }
 
 function instrumentGroupMatchesUnit(row: InstrumentAggregateRow, aggregate: UnitAggregateRow): boolean {
-  if (row.hasUnitKey) return row.unitKey === aggregate.unitKey
-  if (row.hasStage || row.hasConcurrency || row.hasConnectionMode) {
-    return (!row.hasStage || row.stage === aggregate.stage)
-      && (!row.hasConcurrency || row.concurrency === aggregate.concurrency)
-      && (!row.hasConnectionMode || row.connectionMode === aggregate.connectionMode)
-  }
-  return row.maximumRecordedTime.getTime() >= aggregate.startedTime.getTime()
-    && row.minimumRecordedTime.getTime() <= aggregate.finishedTime.getTime()
+  return row.hasComparisonGroupId
+    && row.comparisonGroupId !== null
+    && aggregate.comparisonGroupIds.includes(row.comparisonGroupId)
 }
 
 function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readonly InstrumentAggregateRow[]): InstrumentHealthResult {
@@ -399,10 +388,7 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
     queueDepth: group.queueDepth,
     writeLatencyMilliseconds: group.writeLatencyMilliseconds,
     metadata: {
-      ...(group.hasUnitKey ? { unitKey: group.unitKey } : {}),
-      ...(group.hasStage ? { stage: group.stage } : {}),
-      ...(group.hasConcurrency ? { concurrency: group.concurrency } : {}),
-      ...(group.hasConnectionMode ? { connectionMode: group.connectionMode } : {}),
+      ...(group.hasComparisonGroupId ? { comparisonGroupId: group.comparisonGroupId } : {}),
       queueCapacity: group.queueCapacity,
       queueOverflowCount: group.queueOverflowCount,
       queueDroppedCount: group.queueDroppedCount,
@@ -794,6 +780,11 @@ function unitAggregateCte(): Prisma.Sql {
       (ARRAY_AGG("path" ORDER BY "startedTime", "id"))[1] AS "path",
       (ARRAY_AGG("streaming" ORDER BY "startedTime", "id"))[1] AS "streaming",
       (ARRAY_AGG("requestDigest" ORDER BY "startedTime", "id"))[1] AS "requestDigest",
+      COALESCE(
+        ARRAY_AGG(DISTINCT "comparisonGroupId")
+          FILTER (WHERE "comparisonGroupId" IS NOT NULL),
+        ARRAY[]::text[]
+      ) AS "comparisonGroupIds",
       MIN("methodologyVersion") AS "methodologyVersion",
       MIN("startedTime") AS "startedTime",
       MAX("finishedTime") AS "finishedTime",
@@ -977,6 +968,9 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
     metrics: payloadOf('metric') as MetricAggregateRow[],
     units: serializedUnits.map((unit) => ({
       ...unit,
+      comparisonGroupIds: Array.isArray(unit.comparisonGroupIds)
+        ? unit.comparisonGroupIds.filter((value): value is string => typeof value === 'string')
+        : [],
       startedTime: dateFromJson(unit.startedTime, 'startedTime'),
       finishedTime: dateFromJson(unit.finishedTime, 'finishedTime'),
     })),
@@ -987,17 +981,10 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
 async function loadInstrumentAggregates(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<InstrumentAggregateRow[]> {
   return db.$queryRaw<InstrumentAggregateRow[]>`
     SELECT
-      NULLIF("metadata"->>'unitKey', '') AS "unitKey",
-      COALESCE(jsonb_typeof("metadata"->'unitKey') = 'string', false) AS "hasUnitKey",
-      NULLIF("metadata"->>'stage', '') AS "stage",
-      COALESCE("metadata" ? 'stage', false) AS "hasStage",
-      ("metadata"->>'concurrency')::int AS "concurrency",
-      COALESCE("metadata" ? 'concurrency', false) AS "hasConcurrency",
-      NULLIF("metadata"->>'connectionMode', '') AS "connectionMode",
-      COALESCE("metadata" ? 'connectionMode', false) AS "hasConnectionMode",
+      NULLIF("metadata"->>'comparisonGroupId', '') AS "comparisonGroupId",
+      COALESCE("metadata" ? 'comparisonGroupId', false) AS "hasComparisonGroupId",
       COUNT(*)::int AS "sampleCount",
       MIN("recordedTime") AS "minimumRecordedTime",
-      MAX("recordedTime") AS "maximumRecordedTime",
       MAX("eventLoopDelayMilliseconds") AS "eventLoopDelayMilliseconds",
       MAX("timerDriftMilliseconds") AS "timerDriftMilliseconds",
       MAX("queueDepth") AS "queueDepth",
@@ -1017,9 +1004,10 @@ async function loadInstrumentAggregates(db: Database, monitorId: string, windowS
       MAX(NULLIF("metadata"->>'cpuPercent', '')::double precision) AS "cpuPercent"
     FROM "InstrumentSample"
     WHERE "monitorId" = ${monitorId}
+      AND "metadata" ? 'comparisonGroupId'
       AND "recordedTime" >= ${windowStart}
       AND "recordedTime" <= ${windowEnd}
-    GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
+    GROUP BY 1, 2
   `
 }
 

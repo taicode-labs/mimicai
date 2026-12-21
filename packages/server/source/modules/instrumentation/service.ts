@@ -15,6 +15,8 @@ export interface InstrumentContext {
   readonly concurrency?: number | null
   readonly connectionMode?: string | null
   readonly unitKey?: string | null
+  readonly comparisonGroupId?: string | null
+  readonly comparisonGroupPurpose?: string | null
 }
 
 export interface InstrumentCaptureScope {
@@ -74,6 +76,8 @@ function scopeMetadata(scope: InstrumentCaptureScope): Record<string, unknown> {
     concurrency: context.concurrency,
     connectionMode: context.connectionMode,
     unitKey: context.unitKey,
+    comparisonGroupId: context.comparisonGroupId,
+    comparisonGroupPurpose: context.comparisonGroupPurpose,
   })
 }
 

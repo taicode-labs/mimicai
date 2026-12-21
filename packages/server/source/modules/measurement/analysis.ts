@@ -195,7 +195,9 @@ export function experimentUnitKey(context: ExperimentUnitContext): string {
 function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
   let startedEpochMilliseconds: number | null = null
   let finishedEpochMilliseconds: number | null = null
+  const comparisonGroupIds = new Set<string>()
   for (const row of [...group.probeRows, ...group.formalRows]) {
+    if (row.comparisonGroupId !== null) comparisonGroupIds.add(row.comparisonGroupId)
     if (row.startedTime !== undefined) {
       const value = row.startedTime.getTime()
       if (Number.isFinite(value)) {
@@ -215,6 +217,7 @@ function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
   }
   return {
     unitKey: group.key,
+    comparisonGroupIds: [...comparisonGroupIds],
     stage: group.context?.stage ?? null,
     concurrency: group.context?.concurrency ?? null,
     connectionMode: group.context?.connectionMode ?? null,

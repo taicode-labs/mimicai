@@ -25,6 +25,7 @@ export interface InstrumentSampleFacts {
 
 export interface InstrumentHealthScope {
   readonly unitKey?: string | null
+  readonly comparisonGroupIds?: readonly string[]
   readonly stage?: string | null
   readonly concurrency?: number | null
   readonly connectionMode?: string | null
@@ -77,6 +78,11 @@ function hasOwn(record: Record<string, unknown>, key: string): boolean {
 function matchesDeclaredScope(sample: InstrumentSampleFacts, scope: InstrumentHealthScope): boolean | null {
   const metadata = sample.metadata
   if (metadata === null) return null
+
+  if (scope.comparisonGroupIds !== undefined) {
+    return typeof metadata.comparisonGroupId === 'string'
+      && scope.comparisonGroupIds.includes(metadata.comparisonGroupId)
+  }
 
   if (typeof metadata.unitKey === 'string') {
     return scope.unitKey === undefined || scope.unitKey === null

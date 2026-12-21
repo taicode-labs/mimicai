@@ -962,6 +962,79 @@ describe('realtime gateway monitors', () => {
       .every((bucket) => bucket.attribution.gatewayDuration.sampleSize > 0)).toBe(true)
   })
 
+  it('attributes instrument health only to its comparison group', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: monitorCreatePayload('仪器异常归属', openaiEndpointId),
+    })
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const startedTime = Date.now() - 10_000
+    await Promise.all(Array.from({ length: 5 }, (_, sequence) => (
+      seedMeasurementGroup(testApp, {
+        monitorId,
+        sequence,
+        probeSequenceBase: sequence * 2,
+        startedTime: new Date(startedTime + sequence * 1_000),
+        formalLatencyMilliseconds: 60 + sequence,
+        gatewayProbeMilliseconds: 15,
+        mimicaiProbeMilliseconds: 10,
+      })
+    )))
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `unrelated-overflow-${monitorId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId,
+        recordedTime: new Date(startedTime),
+        metadata: {
+          comparisonGroupId: 'startup-group',
+          comparisonGroupPurpose: 'startup',
+          queueCapacity: 10_000,
+          queueOverflowCount: 5_684,
+          queueDroppedCount: 5_684,
+        },
+      },
+    })
+
+    const first = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const firstDetail = first.json<MonitorDetailResponse>().data
+    expect(firstDetail.summary.attribution.validity).toBe('valid')
+    expect(firstDetail.summary.attribution.validityReasons.map((reason) => reason.code))
+      .not.toContain('INSTRUMENT_QUEUE_OVERFLOW')
+    expect(firstDetail.summary.attribution.gatewayLatency.sampleSize).toBe(5)
+
+    const affectedGroupId = `monitor-group:${monitorId}:0`
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `measurement-overflow-${monitorId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId,
+        recordedTime: new Date(startedTime + 500),
+        metadata: {
+          comparisonGroupId: affectedGroupId,
+          comparisonGroupPurpose: 'measurement',
+          queueCapacity: 10_000,
+          queueOverflowCount: 1,
+          queueDroppedCount: 1,
+        },
+      },
+    })
+    const affected = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const affectedDetail = affected.json<MonitorDetailResponse>().data
+    expect(affectedDetail.summary.attribution.validity).toBe('invalid')
+    expect(affectedDetail.summary.attribution.validityReasons.map((reason) => reason.code))
+      .toContain('INSTRUMENT_QUEUE_OVERFLOW')
+  })
+
   it('serves monitor lists from a compact projection with coverage, gaps, and trend', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
@@ -1491,7 +1564,12 @@ describe('realtime gateway monitors', () => {
     const scheduledTime = new Date()
 
     expect(await testApp.services.monitor.scheduleEnabledMonitors(scheduledTime)).toBe(1)
-    expect(await testApp.services.monitor.dispatchDue(scheduledTime)).toBe(1)
+    const scheduledMonitor = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+      select: { nextSampleTime: true },
+    })
+    if (scheduledMonitor.nextSampleTime === null) throw new Error('scheduled time missing')
+    expect(await testApp.services.monitor.dispatchDue(scheduledMonitor.nextSampleTime)).toBe(1)
     await testApp.services.monitor.flush()
     expect(await testApp.services.monitor.sampleNow(monitorId)).toEqual({ started: true })
     await testApp.services.monitor.flush()
@@ -1686,7 +1764,7 @@ describe('realtime gateway monitors', () => {
     expect(intervals.every((interval) => interval.endTime !== null)).toBe(true)
   })
 
-  it('schedules an immediate sample for every enabled monitor on service startup', async () => {
+  it('resumes overdue monitors on the next grid slot without creating a startup burst', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -1698,22 +1776,30 @@ describe('realtime gateway monitors', () => {
       },
     })
     const monitorId = created.json<{ data: { id: string } }>().data.id
+    const startedTime = new Date()
+    const overdueTime = new Date(startedTime.getTime() - 1_234)
     await testApp.stores.database.monitor.update({
       where: { id: monitorId },
       data: {
-        nextSampleTime: new Date(Date.now() + 60_000),
+        nextSampleTime: overdueTime,
       },
     })
-    const startedTime = new Date()
 
     expect(await testApp.services.monitor.scheduleEnabledMonitors(startedTime)).toBe(1)
-    const reset = await testApp.stores.database.monitor.findUniqueOrThrow({
+    const resumed = await testApp.stores.database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
     })
-    expect(reset.nextSampleTime?.getTime()).toBe(startedTime.getTime())
+    expect(resumed.nextSampleTime).not.toBeNull()
+    expect(resumed.nextSampleTime?.getTime()).toBeGreaterThan(startedTime.getTime())
+    const gap = await testApp.stores.database.monitorGap.findFirstOrThrow({
+      where: { monitorId, reason: 'service_restart' },
+      orderBy: { startTime: 'desc' },
+    })
+    expect(gap.startTime.getTime()).toBe(overdueTime.getTime())
+    expect(gap.endTime.getTime()).toBe(resumed.nextSampleTime?.getTime())
   })
 
-  it('replenishes startup comparison groups after service restart', async () => {
+  it('keeps startup comparison groups and schedule phase across service restart', async () => {
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
@@ -1733,7 +1819,13 @@ describe('realtime gateway monitors', () => {
     const startedTime = new Date()
 
     expect(await testApp.services.monitor.scheduleEnabledMonitors(startedTime)).toBe(1)
-    expect(await testApp.services.monitor.dispatchDue(startedTime)).toBe(1)
+    const scheduled = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+      select: { nextSampleTime: true },
+    })
+    const firstScheduledTime = scheduled.nextSampleTime
+    if (firstScheduledTime === null) throw new Error('first schedule missing')
+    expect(await testApp.services.monitor.dispatchDue(firstScheduledTime)).toBe(1)
     await testApp.services.monitor.flush()
 
     const afterFirst = await testApp.stores.database.monitor.findUniqueOrThrow({
@@ -1749,7 +1841,16 @@ describe('realtime gateway monitors', () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     const restartedTime = new Date()
     expect(await testApp.services.monitor.scheduleEnabledMonitors(restartedTime)).toBe(1)
-    expect(await testApp.services.monitor.dispatchDue(restartedTime)).toBe(1)
+    const afterRestart = await testApp.stores.database.monitor.findUniqueOrThrow({
+      where: { id: monitorId },
+      select: { nextSampleTime: true },
+    })
+    const thirdScheduledTime = afterRestart.nextSampleTime
+    if (thirdScheduledTime === null) throw new Error('third schedule missing')
+    expect(thirdScheduledTime.getTime()).toBe(
+      secondScheduledTime.getTime() + 60_000,
+    )
+    expect(await testApp.services.monitor.dispatchDue(thirdScheduledTime)).toBe(1)
     await testApp.services.monitor.flush()
 
     const [probes, formal, groups] = await Promise.all([
@@ -1765,10 +1866,14 @@ describe('realtime gateway monitors', () => {
         where: { monitorId },
       }),
     ])
-    expect(probes).toHaveLength(14)
+    expect(probes).toHaveLength(10)
     expect(formal).toHaveLength(3)
-    expect(groups.filter((group) => group.purpose === 'Startup')).toHaveLength(4)
+    expect(groups.filter((group) => group.purpose === 'Startup')).toHaveLength(2)
     expect(groups.filter((group) => group.purpose === 'Measurement')).toHaveLength(3)
+    const openInterval = await testApp.stores.database.monitorScheduleInterval.findFirstOrThrow({
+      where: { monitorId, endTime: null },
+      orderBy: { startTime: 'desc' },
+    })
     const metadata = formal.map((row) => row.metadata as Record<string, unknown>)
     expect(metadata.map((item) => ({
       startupState: item.startupState,
@@ -1784,7 +1889,7 @@ describe('realtime gateway monitors', () => {
         startupProbeRetainedGroupCount: 0,
         startupProbeRemainingGroupCount: 2,
         startupProbeSuccessfulGroupCount: 2,
-        startupProbeEpochStartTime: startedTime.toISOString(),
+        startupProbeEpochStartTime: openInterval.startTime.toISOString(),
       },
       {
         startupState: 'refreshed',
@@ -1792,15 +1897,15 @@ describe('realtime gateway monitors', () => {
         startupProbeRetainedGroupCount: 2,
         startupProbeRemainingGroupCount: 0,
         startupProbeSuccessfulGroupCount: 0,
-        startupProbeEpochStartTime: startedTime.toISOString(),
+        startupProbeEpochStartTime: openInterval.startTime.toISOString(),
       },
       {
         startupState: 'refreshed',
         startupComparisonGroupCount: 2,
-        startupProbeRetainedGroupCount: 0,
-        startupProbeRemainingGroupCount: 2,
-        startupProbeSuccessfulGroupCount: 2,
-        startupProbeEpochStartTime: restartedTime.toISOString(),
+        startupProbeRetainedGroupCount: 2,
+        startupProbeRemainingGroupCount: 0,
+        startupProbeSuccessfulGroupCount: 0,
+        startupProbeEpochStartTime: openInterval.startTime.toISOString(),
       },
     ])
   })
@@ -1847,6 +1952,16 @@ describe('realtime gateway monitors', () => {
     expect(survivor.statusCode).toBe(200)
     const deletedId = deleted.json<{ data: { id: string } }>().data.id
     const survivorId = survivor.json<{ data: { id: string } }>().data.id
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `deleted-monitor-instrument-${deletedId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId: deletedId,
+        recordedTime: new Date(),
+        metadata: { comparisonGroupId: 'deleted-monitor-group' },
+      },
+    })
 
     expect(await testApp.services.monitor.sampleNow(deletedId)).toEqual({ started: true })
     const removed = await testApp.app.inject({
@@ -1855,6 +1970,9 @@ describe('realtime gateway monitors', () => {
     })
     expect(removed.statusCode).toBe(200)
     expect(await testApp.stores.database.monitor.count({ where: { id: deletedId } })).toBe(0)
+    expect(await testApp.stores.database.instrumentSample.count({
+      where: { monitorId: deletedId },
+    })).toBe(0)
 
     expect(await testApp.services.monitor.sampleNow(survivorId)).toEqual({ started: true })
     await testApp.services.monitor.flush()
@@ -1890,6 +2008,26 @@ describe('realtime gateway monitors', () => {
         }),
       ],
     )
+    await testApp.stores.database.instrumentSample.createMany({
+      data: [
+        {
+          id: `expired-instrument-${monitorId}`,
+          role: 'combined',
+          processId: 'test',
+          monitorId,
+          recordedTime: new Date(now.getTime() - 91 * 86_400_000),
+          metadata: { comparisonGroupId: 'expired-group' },
+        },
+        {
+          id: `retained-instrument-${monitorId}`,
+          role: 'combined',
+          processId: 'test',
+          monitorId,
+          recordedTime: new Date(now.getTime() - 89 * 86_400_000),
+          metadata: { comparisonGroupId: 'retained-group' },
+        },
+      ],
+    })
 
     expect(await testApp.services.monitor.cleanupExpired(now)).toBe(1)
     const remaining = await testApp.stores.database.observation.findMany({
@@ -1897,5 +2035,12 @@ describe('realtime gateway monitors', () => {
       select: { sequence: true },
     })
     expect(remaining.map((sample) => sample.sequence)).toEqual([1])
+    const remainingInstruments = await testApp.stores.database.instrumentSample.findMany({
+      where: { monitorId },
+      select: { id: true },
+    })
+    expect(remainingInstruments.map((sample) => sample.id)).toEqual([
+      `retained-instrument-${monitorId}`,
+    ])
   })
 })

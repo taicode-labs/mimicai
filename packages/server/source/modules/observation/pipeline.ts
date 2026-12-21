@@ -117,6 +117,12 @@ function scopeOf(input: PersistObservationInput): InstrumentCaptureScope {
       stage: context.stage,
       concurrency: context.concurrency,
       connectionMode: context.connectionMode,
+      ...(input.comparisonGroup === undefined
+        ? {}
+        : {
+            comparisonGroupId: input.comparisonGroup.id,
+            comparisonGroupPurpose: input.comparisonGroup.purpose,
+          }),
       ...(input.runId === undefined || input.phase === 'Probe'
         ? {}
         : { unitKey: experimentUnitKey(context) }),
@@ -134,6 +140,8 @@ function scopeIdentity(scope: InstrumentCaptureScope): string {
       : String(scope.context.concurrency),
     scope.context?.connectionMode ?? '',
     scope.context?.unitKey ?? '',
+    scope.context?.comparisonGroupId ?? '',
+    scope.context?.comparisonGroupPurpose ?? '',
   ].join('|')
 }
 

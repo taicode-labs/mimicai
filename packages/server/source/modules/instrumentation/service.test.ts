@@ -182,6 +182,24 @@ function observationInput(sequence: number): PersistObservationInput {
   }
 }
 
+function monitorObservationInput(sequence: number, comparisonGroupId: string, purpose: 'startup' | 'measurement'): PersistObservationInput {
+  const input = observationInput(sequence)
+  return {
+    ...input,
+    runId: undefined,
+    source: 'Monitor',
+    phase: purpose === 'startup' ? 'Probe' : 'Monitor',
+    monitorId: 'monitor-pipeline',
+    comparisonGroup: {
+      id: comparisonGroupId,
+      purpose,
+      sequence,
+      batchId: `monitor-batch-${sequence}`,
+      startedTime: input.result.startedTime,
+    },
+  }
+}
+
 function emptyBatch(records: readonly ObservationWriteRecord[]): PersistedObservationBatch {
   return {
     observations: records.map((record) => ({
@@ -298,6 +316,7 @@ describe('instrument health attribution', () => {
       timerDriftMilliseconds: 150,
       metadata: {
         unitKey,
+        comparisonGroupId: 'group-0',
         queueCapacity: 100,
         memoryUsedRatio: 0.2,
         cpuPercent: 20,
@@ -323,6 +342,7 @@ describe('instrument health attribution', () => {
     const sample = instrumentSample({
       metadata: {
         unitKey,
+        comparisonGroupId: 'group-0',
         queueCapacity: 100,
         queueOverflowCount: 2,
         queueDroppedCount: 2,
@@ -338,6 +358,28 @@ describe('instrument health attribution', () => {
     expect(analysis.units[0]?.result.validityReasons.map((reason) => reason.code))
       .toContain('INSTRUMENT_QUEUE_OVERFLOW')
     expect(summarizeObservationAnalysis(analysis).gatewayLatency.sampleSize).toBe(0)
+  })
+
+  it('does not apply a startup comparison group overflow to formal measurements', () => {
+    const unitKey = experimentUnitKey(observationContext)
+    const sample = instrumentSample({
+      metadata: {
+        comparisonGroupPurpose: 'startup',
+        comparisonGroupId: 'startup-group',
+        unitKey,
+        stage: observationContext.stage,
+        concurrency: observationContext.concurrency,
+        connectionMode: observationContext.connectionMode,
+        queueOverflowCount: 2,
+        queueDroppedCount: 2,
+      },
+    })
+    const analysis = analyzeObservations(analysisObservations(), {
+      instrumentSamples: [sample],
+    })
+
+    expect(analysis.units[0]?.result.validity).toBe('valid')
+    expect(analysis.units[0]?.instrumentHealth.sampleCount).toBe(0)
   })
 })
 
@@ -620,6 +662,31 @@ describe('bounded observation pipeline', () => {
       totalOverflowed: 1,
       totalDropped: 1,
     })
+  })
+
+  it('keeps queue overflow on the rejected comparison group instead of the measurement group', async () => {
+    const { pipeline, captures } = pipelineWith(
+      async (_db, records) => emptyBatch(records),
+      { capacity: 1, batchSize: 10 },
+    )
+
+    expect(pipeline.enqueue(
+      monitorObservationInput(0, 'measurement-group', 'measurement'),
+    ).accepted).toBe(true)
+    expect(pipeline.enqueue(
+      monitorObservationInput(1, 'startup-group', 'startup'),
+    ).accepted).toBe(false)
+    await pipeline.flush()
+
+    const measurementCapture = captures.find(
+      ({ scope }) => scope.context?.comparisonGroupId === 'measurement-group',
+    )
+    const startupCapture = captures.find(
+      ({ scope }) => scope.context?.comparisonGroupId === 'startup-group',
+    )
+    expect(measurementCapture?.overrides.queueOverflowCount).toBe(0)
+    expect(startupCapture?.overrides.queueOverflowCount).toBe(1)
+    expect(startupCapture?.scope.context?.comparisonGroupPurpose).toBe('startup')
   })
 
   it('keeps enqueueing requests while a tenfold slower observation writer is blocked', async () => {

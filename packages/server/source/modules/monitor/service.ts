@@ -49,6 +49,7 @@ import type {
 } from './schema'
 import {
   GAP_REASON,
+  nextGridTime,
   recordMonitorGap,
 } from './time'
 import {
@@ -343,6 +344,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       const job = jobs.get(monitorId)
       if (job !== undefined) await job
       await db.$transaction(async (tx) => {
+        await tx.instrumentSample.deleteMany({ where: { monitorId } })
         await tx.monitor.delete({ where: { id: monitorId } })
         await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
       })
@@ -426,42 +428,62 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     })
     for (const monitor of monitors) {
       const open = monitor.scheduleIntervals[0]
+      let nextSampleTime = monitor.nextSampleTime
+      const intervalChanged = open !== null
+        && open.intervalMilliseconds !== monitor.intervalMilliseconds
+      if (open === null || intervalChanged) {
+        await db.$transaction(async (tx) => {
+          if (open !== null) {
+            await tx.monitorScheduleInterval.updateMany({
+              where: { monitorId: monitor.id, endTime: null },
+              data: { endTime: now },
+            })
+          }
+          await tx.monitorScheduleInterval.create({
+            data: {
+              monitorId: monitor.id,
+              startTime: now,
+              intervalMilliseconds: monitor.intervalMilliseconds,
+            },
+          })
+        })
+        nextSampleTime = nextGridTime(now, now, monitor.intervalMilliseconds)
+      } else if (nextSampleTime === null) {
+        nextSampleTime = nextGridTime(now, now, monitor.intervalMilliseconds)
+      } else if (nextSampleTime.getTime() <= now.getTime()) {
+        const resumedAt = nextGridTime(
+          nextSampleTime,
+          now,
+          monitor.intervalMilliseconds,
+        )
+        await recordMonitorGap(
+          db,
+          monitor.id,
+          nextSampleTime,
+          resumedAt,
+          GAP_REASON.serviceRestart,
+        )
+        nextSampleTime = resumedAt
+      }
       if (
         monitor.nextSampleTime !== null
-        && now.getTime() - monitor.nextSampleTime.getTime() >= monitor.intervalMilliseconds
+        && intervalChanged
+        && nextSampleTime.getTime() > monitor.nextSampleTime.getTime()
       ) {
         await recordMonitorGap(
           db,
           monitor.id,
           monitor.nextSampleTime,
-          now,
+          nextSampleTime,
           GAP_REASON.serviceRestart,
         )
       }
-      // 进程启动即开启新的监控基线周期，首批样本会重新补足启动基线。
-      await db.$transaction(async (tx) => {
-        if (open !== null) {
-          await tx.monitorScheduleInterval.updateMany({
-            where: { monitorId: monitor.id, endTime: null },
-            data: { endTime: now },
-          })
-        }
-        await tx.monitorScheduleInterval.create({
-          data: {
-            monitorId: monitor.id,
-            startTime: now,
-            intervalMilliseconds: monitor.intervalMilliseconds,
-          },
-        })
+      await db.monitor.update({
+        where: { id: monitor.id },
+        data: { nextSampleTime },
       })
     }
-    const result = await db.monitor.updateMany({
-      where: { enabled: true },
-      data: {
-        nextSampleTime: now,
-      },
-    })
-    return result.count
+    return monitors.length
   }
 
   async function reconcileSchedules(now = new Date()): Promise<number> {
@@ -560,6 +582,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         where: {
           source: 'Monitor',
           startedTime: { lt: cutoff },
+        },
+      })
+      await tx.instrumentSample.deleteMany({
+        where: {
+          monitorId: { not: null },
+          recordedTime: { lt: cutoff },
         },
       })
       await tx.monitorScheduleInterval.deleteMany({

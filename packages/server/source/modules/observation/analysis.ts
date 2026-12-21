@@ -570,6 +570,9 @@ async function computeAndPersistRunAnalysis(db: Database, runId: string, snapsho
     ).values()]
     const unitSamples = instrumentSamplesForScope(instrumentSamples, {
       unitKey: unit.key,
+      comparisonGroupIds: [...new Set(unitRows.flatMap((row) => (
+        row.comparisonGroupId === null ? [] : [row.comparisonGroupId]
+      )))],
       stage: unit.context?.stage ?? null,
       concurrency: unit.context?.concurrency ?? null,
       connectionMode: unit.context?.connectionMode ?? null,

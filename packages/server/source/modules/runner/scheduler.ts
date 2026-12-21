@@ -6,12 +6,14 @@ import { runnerService } from './service'
 
 const TICK_MILLISECONDS = 1000
 const CLEANUP_INTERVAL_MILLISECONDS = 3_600_000
+const STARTUP_DELAY_MILLISECONDS = 1000
 
 export const schedulerService = defineService({
   name: 'scheduler',
   uses: [taskService, runnerService, monitorService] as const,
   create: (ctx) => {
     let timer: NodeJS.Timeout | null = null
+    let startupTimer: NodeJS.Timeout | null = null
     let ticking = false
     let nextCleanupTime = Date.now()
 
@@ -57,19 +59,27 @@ export const schedulerService = defineService({
     }
 
     return {
-      async start() {
-        await tick()
-        timer = setInterval(() => { void tick() }, TICK_MILLISECONDS)
-        timer.unref()
+      start() {
+        if (timer !== null || startupTimer !== null) return
+        // 首次调度必须晚于 HTTP 监听，否则自测监控会在服务尚不可达时发出首批请求。
+        startupTimer = setTimeout(() => {
+          startupTimer = null
+          void tick()
+          timer = setInterval(() => { void tick() }, TICK_MILLISECONDS)
+          timer.unref()
+        }, STARTUP_DELAY_MILLISECONDS)
+        startupTimer.unref()
       },
-      async stop() {
+      stop() {
+        if (startupTimer !== null) clearTimeout(startupTimer)
+        startupTimer = null
         if (timer !== null) clearInterval(timer)
         timer = null
       },
     }
   },
   async init(service) {
-    await service.start()
+    service.start()
   },
   async dispose(service) {
     await service.stop()
