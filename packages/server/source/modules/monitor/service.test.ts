@@ -1702,7 +1702,8 @@ describe('realtime gateway monitors', () => {
     const reconciled = await testApp.stores.database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
     })
-    expect(reconciled.nextSampleTime?.getTime()).toBe(reconciledTime.getTime())
+    const expectedResumedTime = new Date(reconciledTime.getTime() + 1_000)
+    expect(reconciled.nextSampleTime?.getTime()).toBe(expectedResumedTime.getTime())
     const gaps = await testApp.stores.database.monitorGap.findMany({
       where: { monitorId },
       orderBy: { startTime: 'asc' },
@@ -1713,7 +1714,7 @@ describe('realtime gateway monitors', () => {
       reason: 'schedule_reconciled',
     })
     expect(reconciledGaps[0]?.startTime.getTime()).toBe(reconciledTime.getTime() - 60_000)
-    expect(reconciledGaps[0]?.endTime.getTime()).toBe(reconciledTime.getTime())
+    expect(reconciledGaps[0]?.endTime.getTime()).toBe(expectedResumedTime.getTime())
     expect(gaps.some((gap) => gap.reason === 'sampling_overrun')).toBe(true)
   })
 
@@ -1811,6 +1812,40 @@ describe('realtime gateway monitors', () => {
     })
     expect(gap.startTime.getTime()).toBe(overdueTime.getTime())
     expect(gap.endTime.getTime()).toBe(resumed.nextSampleTime?.getTime())
+  })
+
+  it('staggers monitors that share the same schedule phase', async () => {
+    const monitorIds: string[] = []
+    for (const name of ['错峰调度 A', '错峰调度 B']) {
+      const created = await testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/create',
+        payload: {
+          ...monitorCreatePayload(name, openaiEndpointId),
+          intervalMilliseconds: 60_000,
+          enabled: true,
+        },
+      })
+      expect(created.statusCode).toBe(200)
+      monitorIds.push(created.json<{ data: { id: string } }>().data.id)
+    }
+    const now = new Date()
+    const sharedSampleTime = new Date(now.getTime() + 20_000)
+    await testApp.stores.database.monitor.updateMany({
+      where: { id: { in: monitorIds } },
+      data: { nextSampleTime: sharedSampleTime },
+    })
+
+    expect(await testApp.services.monitor.scheduleEnabledMonitors(now)).toBe(2)
+    const monitors = await testApp.stores.database.monitor.findMany({
+      where: { id: { in: monitorIds } },
+      select: { nextSampleTime: true },
+    })
+    const sampleTimes = monitors
+      .map((monitor) => monitor.nextSampleTime?.getTime() ?? 0)
+      .sort((left, right) => left - right)
+    expect(sampleTimes[0]).toBeGreaterThan(now.getTime())
+    expect((sampleTimes[1] ?? 0) - (sampleTimes[0] ?? 0)).toBeGreaterThanOrEqual(1_000)
   })
 
   it('initializes a clean schedule when monitor history has been removed', async () => {

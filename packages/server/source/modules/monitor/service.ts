@@ -50,7 +50,9 @@ import type {
 import {
   GAP_REASON,
   nextGridTime,
+  nextTimeAtPhase,
   recordMonitorGap,
+  staggeredNextSampleTime,
 } from './time'
 import {
   toSampleView,
@@ -70,6 +72,11 @@ const MONITOR_EXECUTION_CONFIGURATION = {
   requestsPerStage: 1,
   connectionMode: 'fresh-connection',
 } as const
+
+function phaseOf(time: Date, intervalMilliseconds: number): number {
+  const phase = time.getTime() % intervalMilliseconds
+  return phase < 0 ? phase + intervalMilliseconds : phase
+}
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
 
@@ -377,6 +384,56 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     })
   }
 
+  /**
+   * Monitors resumed from the same restart instant can share an identical
+   * phase. Spread every duplicate phase group evenly across its interval so
+   * the scheduler does not launch the whole set at once.
+   */
+  async function spreadAlignedSchedules(now: Date): Promise<void> {
+    const monitors = await db.monitor.findMany({
+      where: {
+        enabled: true,
+        nextSampleTime: { not: null },
+      },
+      select: {
+        id: true,
+        intervalMilliseconds: true,
+        nextSampleTime: true,
+      },
+    })
+    const groups = new Map<string, typeof monitors>()
+    for (const monitor of monitors) {
+      if (monitor.nextSampleTime === null) continue
+      const key = `${monitor.intervalMilliseconds}:${phaseOf(monitor.nextSampleTime, monitor.intervalMilliseconds)}`
+      const group = groups.get(key)
+      if (group === undefined) {
+        groups.set(key, [monitor])
+      } else {
+        group.push(monitor)
+      }
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue
+      const first = group[0]
+      if (first === undefined || first.nextSampleTime === null) continue
+      group.sort((left, right) => left.id.localeCompare(right.id))
+      const intervalMilliseconds = first.intervalMilliseconds
+      const basePhase = phaseOf(first.nextSampleTime, intervalMilliseconds)
+      const spacing = Math.max(1, Math.floor(intervalMilliseconds / group.length))
+      for (let index = 0; index < group.length; index += 1) {
+        const monitor = group[index]
+        if (monitor === undefined) continue
+        const phase = (basePhase + index * spacing) % intervalMilliseconds
+        await db.monitor.update({
+          where: { id: monitor.id },
+          data: {
+            nextSampleTime: nextTimeAtPhase(now, phase, intervalMilliseconds),
+          },
+        })
+      }
+    }
+  }
+
   function launch(monitorId: string, scheduledTime: Date, scheduled: boolean): boolean {
     if (
       removingMonitorIds.has(monitorId)
@@ -466,9 +523,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
             },
           })
         })
-        nextSampleTime = nextGridTime(now, now, monitor.intervalMilliseconds)
+        nextSampleTime = staggeredNextSampleTime(now, monitor.id, monitor.intervalMilliseconds)
       } else if (nextSampleTime === null) {
-        nextSampleTime = nextGridTime(now, now, monitor.intervalMilliseconds)
+        nextSampleTime = staggeredNextSampleTime(now, monitor.id, monitor.intervalMilliseconds)
       } else if (nextSampleTime.getTime() <= now.getTime()) {
         const resumedAt = nextGridTime(
           nextSampleTime,
@@ -502,6 +559,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         data: { nextSampleTime },
       })
     }
+    await spreadAlignedSchedules(now)
     return monitors.length
   }
 
@@ -531,20 +589,33 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       },
     })
     for (const monitor of overdue) {
+      const open = monitor.scheduleIntervals[0] ?? null
+      const intervalChanged = open !== null
+        && open.intervalMilliseconds !== monitor.intervalMilliseconds
+      let nextSampleTime: Date
+      if (monitor.nextSampleTime !== null && open !== null && !intervalChanged) {
+        nextSampleTime = nextGridTime(
+          monitor.nextSampleTime,
+          now,
+          monitor.intervalMilliseconds,
+        )
+      } else {
+        nextSampleTime = staggeredNextSampleTime(
+          now,
+          monitor.id,
+          monitor.intervalMilliseconds,
+        )
+      }
       if (monitor.nextSampleTime !== null) {
         await recordMonitorGap(
           db,
           monitor.id,
           monitor.nextSampleTime,
-          now,
+          nextSampleTime,
           GAP_REASON.scheduleReconciled,
         )
       }
-      const open = monitor.scheduleIntervals[0] ?? null
-      if (
-        open === null
-        || open.intervalMilliseconds !== monitor.intervalMilliseconds
-      ) {
+      if (open === null || intervalChanged) {
         await db.$transaction(async (tx) => {
           if (open !== null) {
             await tx.monitorScheduleInterval.updateMany({
@@ -561,18 +632,13 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           })
         })
       }
+      await db.monitor.update({
+        where: { id: monitor.id },
+        data: { nextSampleTime },
+      })
     }
-    const result = await db.monitor.updateMany({
-      where: {
-        enabled: true,
-        OR: [
-          { nextSampleTime: null },
-          { nextSampleTime: { lte: now } },
-        ],
-      },
-      data: { nextSampleTime: now },
-    })
-    return result.count
+    await spreadAlignedSchedules(now)
+    return overdue.length
   }
 
   async function cleanupExpired(now = new Date()): Promise<number> {

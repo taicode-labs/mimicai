@@ -43,6 +43,31 @@ export function nextGridTime(previous: Date, now: Date, intervalMilliseconds: nu
   return new Date(previousMilliseconds + skipped * intervalMilliseconds)
 }
 
+function positiveModulo(value: number, divisor: number): number {
+  const remainder = value % divisor
+  return remainder < 0 ? remainder + divisor : remainder
+}
+
+export function nextTimeAtPhase(now: Date, phase: number, intervalMilliseconds: number): Date {
+  const currentPhase = positiveModulo(now.getTime(), intervalMilliseconds)
+  let delta = positiveModulo(phase, intervalMilliseconds) - currentPhase
+  if (delta <= 0) delta += intervalMilliseconds
+  return new Date(now.getTime() + delta)
+}
+
+/**
+ * Maps a monitor onto a stable phase within its sampling interval. The phase
+ * depends only on the monitor ID and interval, not on startup time.
+ */
+export function staggeredNextSampleTime(now: Date, monitorId: string, intervalMilliseconds: number): Date {
+  let hash = 2166136261
+  for (let index = 0; index < monitorId.length; index += 1) {
+    hash ^= monitorId.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return nextTimeAtPhase(now, (hash >>> 0) % intervalMilliseconds, intervalMilliseconds)
+}
+
 export function expectedScheduledSlots(intervals: readonly ScheduleIntervalFact[], windowStart: Date, windowEnd: Date): number {
   const windowStartMilliseconds = windowStart.getTime()
   const windowEndExclusiveMilliseconds = windowEnd.getTime() + 1

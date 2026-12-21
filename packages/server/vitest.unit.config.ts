@@ -15,6 +15,7 @@ export default defineConfig({
       'source/modules/measurement/speed.test.ts',
       'source/modules/monitor/startup-groups.test.ts',
       'source/modules/monitor/stats.test.ts',
+      'source/modules/monitor/time.test.ts',
       'source/modules/observation/pipeline.test.ts',
       'source/modules/replay/service.test.ts',
       'source/modules/runner/benchmark.test.ts',

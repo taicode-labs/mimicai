@@ -112,6 +112,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
   let bufferOverflowCount = 0
   let bufferDroppedCount = 0
   let flushFailureCount = 0
+  let latestTimerDriftMilliseconds: number | null = null
 
   function mergeMeasurementMetadata(snapshot: EventLoopSamplerSnapshot, context: InstrumentContext | undefined, overrides: InstrumentCaptureOverrides, bufferOverflowCountForScope: number | undefined): Prisma.InputJsonValue {
     return definedEntries({
@@ -143,6 +144,13 @@ export function createInstrumentationService(db: Database, options: Instrumentat
         : scope.monitorId === undefined
           ? undefined
           : activeMonitors.get(scope.monitorId))
+    const hasComparisonGroup = typeof context?.comparisonGroupId === 'string'
+      && context.comparisonGroupId.length > 0
+    const timerDriftMilliseconds = overrides.timerDriftMilliseconds !== undefined
+      ? overrides.timerDriftMilliseconds
+      : hasComparisonGroup
+        ? latestTimerDriftMilliseconds
+        : null
     return {
       id: randomUUID(),
       role: options.role,
@@ -151,7 +159,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       monitorId: scope.monitorId ?? null,
       recordedTime,
       eventLoopDelayMilliseconds: snapshot.eventLoopDelayMilliseconds,
-      timerDriftMilliseconds: overrides.timerDriftMilliseconds ?? null,
+      timerDriftMilliseconds,
       queueDepth: overrides.queueDepth ?? null,
       writeLatencyMilliseconds: overrides.writeLatencyMilliseconds ?? null,
       metadata: mergeMeasurementMetadata(
@@ -352,6 +360,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       const actualMilliseconds = performance.now()
       const scheduledMilliseconds = nextScheduledMilliseconds ?? actualMilliseconds
       const timerDriftMilliseconds = Math.max(0, actualMilliseconds - scheduledMilliseconds)
+      latestTimerDriftMilliseconds = timerDriftMilliseconds
       const snapshot = sampler.sample()
       const recordedTime = new Date()
 

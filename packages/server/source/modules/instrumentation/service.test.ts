@@ -518,6 +518,44 @@ describe('instrumentation service', () => {
     )).toBe(true)
   })
 
+  it('carries the latest timer drift into comparison-group captures', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'experiment',
+      sampleIntervalMilliseconds: 20,
+    })
+    service.start()
+    const monitor = service.beginMonitor('monitor-group', {
+      stage: 'monitor',
+      concurrency: 1,
+      connectionMode: 'fresh-connection',
+      comparisonGroupId: 'group-1',
+    })
+
+    await new Promise((resolve) => setTimeout(resolve, 55))
+    service.capture({ monitorId: 'monitor-group' }, {
+      queueDepth: 1,
+      writeLatencyMilliseconds: 5,
+    })
+    monitor.end()
+    await service.dispose()
+
+    const captured = stored.filter((sample) => (
+      (sample.metadata as Record<string, unknown> | null)?.comparisonGroupId === 'group-1'
+      && sample.queueDepth === 1
+    ))
+    expect(captured.length).toBeGreaterThan(0)
+    expect(typeof captured[0]?.timerDriftMilliseconds).toBe('number')
+  })
+
   it('uses the active monitor context when a capture only supplies monitorId', async () => {
     const stored: Record<string, unknown>[] = []
     const db = {
