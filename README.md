@@ -392,7 +392,9 @@ pnpm run data:check
 /test/run/export/:runId
 
 # 实时监控
-/test/monitor/list
+/test/monitor/config/list
+/test/monitor/analysis/list
+/test/monitor/overview/list
 /test/monitor/get/:monitorId
 /test/monitor/sample/query/:monitorId
 /test/monitor/sample/get/:observationId

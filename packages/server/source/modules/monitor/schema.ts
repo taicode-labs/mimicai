@@ -124,6 +124,7 @@ export const MonitorTrendBucketSchema = z.object({
 export type MonitorTrendBucket = z.infer<typeof MonitorTrendBucketSchema>
 
 export const MonitorListItemSchema = MonitorViewSchema.extend({
+  analysisWindowDays: z.number().int(),
   summary: MonitorWindowSummarySchema,
   conclusion: AttributionConclusionSchema,
   coverage: MonitorCoverageSchema,

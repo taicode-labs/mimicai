@@ -21,7 +21,8 @@ import {
   listDatasetResponseSample,
   listDatasetRevision,
   listGateway,
-  listMonitor,
+  listMonitorAnalysis,
+  listMonitorOverview,
   listProtocol,
   listTestTask,
   listTimingPreset,
@@ -60,7 +61,7 @@ import type {
   ListDatasetResponseSampleResponse,
   ListDatasetRevisionResponse,
   ListGatewayResponse,
-  ListMonitorResponse,
+  ListMonitorAnalysisResponse,
   ListProtocolResponse,
   ListTestTaskResponse,
   ListTimingPresetResponse,
@@ -100,7 +101,7 @@ export interface DatasetsView {
 }
 export type GatewayView = ApiData<ListGatewayResponse>['list'][number]
 export type MonitorDetail = ApiData<GetMonitorResponse>
-export type MonitorList = ApiData<ListMonitorResponse>
+export type MonitorList = ApiData<ListMonitorAnalysisResponse>
 export type MonitorSampleSummary = ApiData<QueryMonitorSampleResponse>['list'][number]
 export type MonitorSample = ApiData<GetMonitorSampleResponse>
 export type MonitorView = MonitorList['list'][number]
@@ -312,7 +313,33 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
 
     try {
-      const response = await listMonitor({
+      const response = await listMonitorAnalysis({
+        client: this.mimicai,
+        throwOnError: true,
+      })
+      if (request !== this.monitorsRequest) return
+      this.updateMonitors({
+        monitors: response.data.data.list,
+        loading: false,
+        loaded: true,
+        error: null,
+      })
+    } catch (cause) {
+      if (request === this.monitorsRequest) {
+        this.updateMonitors({ loading: false, error: cause })
+      }
+      throw cause
+    }
+  }
+
+  async loadMonitorOverview(options: LoadOptions = {}): Promise<void> {
+    const request = ++this.monitorsRequest
+    if (options.silent !== true) {
+      this.updateMonitors({ loading: true, error: null })
+    }
+
+    try {
+      const response = await listMonitorOverview({
         client: this.mimicai,
         throwOnError: true,
       })
@@ -584,7 +611,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
         client: this.mimicai,
         body: {
           filter: {},
-          paging: { index: 1, size: 100 },
+          paging: { index: 1, size: 1 },
           sort: [{ key: 'createdTime', order: 'DESC' }],
         },
         throwOnError: true,

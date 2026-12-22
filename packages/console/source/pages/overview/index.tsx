@@ -384,11 +384,10 @@ export function OverviewPage() {
   } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
   const [selfTestRunning, setSelfTestRunning] = useState(false)
-  const [monitorRefreshVersion, setMonitorRefreshVersion] = useState(0)
 
   useEffect(() => {
     void Promise.allSettled([
-      mimicaiService.loadMonitors(),
+      mimicaiService.loadMonitorOverview(),
       mimicaiService.loadGateways(),
       mimicaiService.loadTasks(),
       mimicaiService.loadReports(),
@@ -401,14 +400,13 @@ export function OverviewPage() {
     setRefreshing(true)
     try {
       await Promise.allSettled([
-        mimicaiService.loadMonitors(),
+        mimicaiService.loadMonitorOverview(),
         mimicaiService.loadGateways(),
         mimicaiService.loadTasks(),
         mimicaiService.loadReports(),
         mimicaiService.loadDatasets(),
         mimicaiService.loadTimingPresets(),
       ])
-      setMonitorRefreshVersion((version) => version + 1)
     } finally {
       setRefreshing(false)
     }
@@ -527,7 +525,6 @@ export function OverviewPage() {
         loaded={monitors.loaded}
         failed={monitorsFailed}
         protocols={gateways.protocols}
-        refreshVersion={monitorRefreshVersion}
       />
 
       <div className="grid min-w-0 gap-3 min-[1340px]:grid-cols-[minmax(0,1fr)_320px] min-[1600px]:grid-cols-[minmax(0,1fr)_360px]">

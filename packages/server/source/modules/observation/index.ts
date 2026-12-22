@@ -1,7 +1,9 @@
 export type { ObservationFactRow } from './analysis'
 export {
   loadRunObservationFacts,
+  loadRunObservationFactsBatch,
   observationAnalysisRow,
+  refreshRunAnalysesFromFacts,
   refreshRunAnalysis,
   refreshRunAnalysisFromFacts,
 } from './analysis'

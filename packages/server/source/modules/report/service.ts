@@ -19,9 +19,8 @@ import { createCsv } from './csv'
 import { createMarkdown } from './markdown'
 import { measurementOf } from './measurement'
 import {
-  loadRunListSnapshot,
+  loadRunListSnapshots,
   metricRowsByRun,
-  type RunListSnapshot,
   summarizeRunMetrics,
 } from './projection'
 import {
@@ -79,6 +78,11 @@ const RUN_LIST_SELECT = {
   environment: true,
   errorMessage: true,
   createdTime: true,
+  experimentSpecification: {
+    select: {
+      executionConfiguration: true,
+    },
+  },
 } as const satisfies Prisma.ExperimentRunSelect
 
 export function createReportService(db: Database) {
@@ -173,10 +177,7 @@ export function createReportService(db: Database) {
         select: RUN_LIST_SELECT,
       }),
     ])
-    const snapshots = new Map<string, RunListSnapshot>()
-    await Promise.all(runs.map(async (run) => {
-      snapshots.set(run.id, await loadRunListSnapshot(db, run.id))
-    }))
+    const snapshots = await loadRunListSnapshots(db, runs)
 
     const list = runs.map((run): TestRunListItem => {
       const environment = RunEnvironmentSchema.parse(run.environment)

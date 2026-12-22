@@ -2,9 +2,10 @@ import {
   type ExperimentExecutionConfiguration,
   ExperimentExecutionConfigurationSchema,
 } from '@modules/experiment'
-import type {
-  AttributionConclusion,
-  ObservationAnalysis,
+import {
+  type AttributionConclusion,
+  DEFAULT_ATTRIBUTION_POLICY,
+  type ObservationAnalysis,
 } from '@modules/measurement'
 import {
   observationSpeeds,
@@ -13,9 +14,9 @@ import {
 import type { ObservationFactRow } from '@modules/observation'
 import {
   gatewayAvailabilityOfObservation,
-  loadRunObservationFacts,
+  loadRunObservationFactsBatch,
   observationLatencyMilliseconds,
-  refreshRunAnalysisFromFacts,
+  refreshRunAnalysesFromFacts,
 } from '@modules/observation'
 import type {
   RunRequestMetricRow,
@@ -25,6 +26,7 @@ import type {
 import { summarizeRunRequests } from '@modules/report/summary'
 import type { RunTurboOutcome } from '@modules/runner/schema'
 import type { Database } from '@root/stores/database'
+import { ReadThroughCache } from '@shared/cache'
 
 export interface RunListSnapshot {
   readonly conclusion: AttributionConclusion
@@ -32,6 +34,99 @@ export interface RunListSnapshot {
   readonly requestCount: number
   readonly formalRequestCount: number
   readonly probeRequestCount: number
+}
+
+export interface RunListSnapshotSource {
+  readonly id: string
+  readonly status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled'
+  readonly finishedTime: Date | null
+  readonly experimentSpecification: {
+    readonly executionConfiguration: unknown
+  }
+}
+
+const RUN_LIST_SNAPSHOT_VERSION = 'run-list-v1'
+const runListSnapshotCaches = new WeakMap<Database, ReadThroughCache<string, RunListSnapshot>>()
+
+function runListSnapshotCache(db: Database): ReadThroughCache<string, RunListSnapshot> {
+  let cache = runListSnapshotCaches.get(db)
+  if (cache === undefined) {
+    cache = new ReadThroughCache(500, 30 * 60_000)
+    runListSnapshotCaches.set(db, cache)
+  }
+  return cache
+}
+
+function isImmutableRun(run: Pick<RunListSnapshotSource, 'status'>): boolean {
+  return run.status === 'Success' || run.status === 'Failed' || run.status === 'Cancelled'
+}
+
+async function loadRunFactVersions(db: Database, runIds: readonly string[]): Promise<Map<string, string>> {
+  const uniqueRunIds = [...new Set(runIds)]
+  if (uniqueRunIds.length === 0) return new Map()
+  const [observationGroups, instrumentGroups] = await Promise.all([
+    db.observation.groupBy({
+      by: ['runId'],
+      where: {
+        runId: { in: uniqueRunIds },
+        phase: { in: ['Probe', 'Formal'] },
+      },
+      _count: { _all: true },
+      _max: { createdTime: true },
+    }),
+    db.instrumentSample.groupBy({
+      by: ['runId'],
+      where: { runId: { in: uniqueRunIds } },
+      _count: { _all: true },
+      _max: { createdTime: true },
+    }),
+  ])
+  const versions = new Map<string, { observationCount: number; observationTime: number; instrumentCount: number; instrumentTime: number }>()
+  const versionOf = (runId: string) => {
+    let version = versions.get(runId)
+    if (version === undefined) {
+      version = {
+        observationCount: 0,
+        observationTime: 0,
+        instrumentCount: 0,
+        instrumentTime: 0,
+      }
+      versions.set(runId, version)
+    }
+    return version
+  }
+  for (const group of observationGroups) {
+    if (group.runId === null) continue
+    const version = versionOf(group.runId)
+    version.observationCount = group._count._all
+    version.observationTime = group._max.createdTime?.getTime() ?? 0
+  }
+  for (const group of instrumentGroups) {
+    if (group.runId === null) continue
+    const version = versionOf(group.runId)
+    version.instrumentCount = group._count._all
+    version.instrumentTime = group._max.createdTime?.getTime() ?? 0
+  }
+  return new Map([...versions].map(([runId, version]) => [
+    runId,
+    [
+      version.observationCount,
+      version.observationTime,
+      version.instrumentCount,
+      version.instrumentTime,
+    ].join(':'),
+  ]))
+}
+
+function runListCacheKey(run: RunListSnapshotSource, factVersion: string): string {
+  return [
+    RUN_LIST_SNAPSHOT_VERSION,
+    DEFAULT_ATTRIBUTION_POLICY.version,
+    run.id,
+    run.status,
+    run.finishedTime?.getTime() ?? 'none',
+    factVersion,
+  ].join(':')
 }
 
 function runRequestPhaseOf(phase: ObservationFactRow['phase']): RunRequestPhase {
@@ -136,29 +231,72 @@ function countsOf(rows: readonly RunRequestMetricRow[]) {
 }
 
 export async function buildRunListSnapshot(db: Database, runId: string): Promise<RunListSnapshot> {
-  const [run, observations] = await Promise.all([
-    db.experimentRun.findUniqueOrThrow({
-      where: { id: runId },
-      select: {
-        id: true,
-        experimentSpecification: {
-          select: { executionConfiguration: true },
-        },
+  const run = await db.experimentRun.findUniqueOrThrow({
+    where: { id: runId },
+    select: {
+      id: true,
+      status: true,
+      finishedTime: true,
+      experimentSpecification: {
+        select: { executionConfiguration: true },
       },
-    }),
-    loadRunObservationFacts(db, runId),
-  ])
-  const configuration = ExperimentExecutionConfigurationSchema.parse(
-    run.experimentSpecification.executionConfiguration,
-  )
-  const analysis = await refreshRunAnalysisFromFacts(db, runId, observations)
-  const rows = metricRowsByRun(observations).get(runId) ?? []
-  const summary = summarizeRunMetrics(configuration, rows, analysis)
-  return {
-    conclusion: summary.attribution.conclusion,
-    turbo: turboOutcomeOf(summary.turbo),
-    ...countsOf(rows),
+    },
+  })
+  const snapshots = await loadRunListSnapshots(db, [run])
+  const snapshot = snapshots.get(run.id)
+  if (snapshot === undefined) throw new Error(`Missing list snapshot for run ${run.id}`)
+  return snapshot
+}
+
+export async function loadRunListSnapshots(db: Database, runs: readonly RunListSnapshotSource[]): Promise<Map<string, RunListSnapshot>> {
+  const cache = runListSnapshotCache(db)
+  const snapshots = new Map<string, RunListSnapshot>()
+  const pendingRuns: RunListSnapshotSource[] = []
+  const immutableRunIds = runs
+    .filter((run) => isImmutableRun(run))
+    .map((run) => run.id)
+  const factVersions = await loadRunFactVersions(db, immutableRunIds)
+  for (const run of runs) {
+    if (isImmutableRun(run)) {
+      const cached = cache.get(runListCacheKey(run, factVersions.get(run.id) ?? ''))
+      if (cached !== undefined) {
+        snapshots.set(run.id, cached)
+        continue
+      }
+    }
+    pendingRuns.push(run)
   }
+  if (pendingRuns.length === 0) return snapshots
+
+  const runById = new Map(pendingRuns.map((run) => [run.id, run]))
+  const factsByRun = await loadRunObservationFactsBatch(
+    db,
+    pendingRuns.map((run) => run.id),
+  )
+  const analysisByRun = await refreshRunAnalysesFromFacts(db, factsByRun)
+  for (const facts of factsByRun) {
+    const run = runById.get(facts.runId)
+    if (run === undefined) continue
+    const configuration = ExperimentExecutionConfigurationSchema.parse(
+      run.experimentSpecification.executionConfiguration,
+    )
+    const analysis = analysisByRun.get(run.id)
+    if (analysis === undefined) {
+      throw new Error(`Missing run analysis for ${run.id}`)
+    }
+    const rows = metricRowsByRun(facts.facts).get(run.id) ?? []
+    const summary = summarizeRunMetrics(configuration, rows, analysis)
+    const snapshot: RunListSnapshot = {
+      conclusion: summary.attribution.conclusion,
+      turbo: turboOutcomeOf(summary.turbo),
+      ...countsOf(rows),
+    }
+    snapshots.set(run.id, snapshot)
+    if (isImmutableRun(run)) {
+      cache.set(runListCacheKey(run, factVersions.get(run.id) ?? ''), snapshot)
+    }
+  }
+  return snapshots
 }
 
 export async function loadRunListSnapshot(db: Database, runId: string): Promise<RunListSnapshot> {

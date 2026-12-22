@@ -28,8 +28,9 @@ import {
   type MonitorRow,
 } from './model'
 import {
+  loadMonitorFactVersions,
   loadMonitorListSnapshot,
-  loadMonitorWindow,
+  loadMonitorWindowSnapshot,
   MONITOR_RETENTION_DAYS,
   type MonitorListSnapshot,
 } from './projection'
@@ -61,6 +62,7 @@ export type MonitorService = ReturnType<typeof createMonitorService>
 
 const DAY_MILLISECONDS = 86_400_000
 const MONITOR_MAX_CONCURRENT_SAMPLES = 4
+const MONITOR_ANALYSIS_CONCURRENCY = 1
 const MONITOR_QUEUE_RESERVED_OBSERVATIONS = 256
 const MONITOR_PRESSURE_WARNING_INTERVAL_MILLISECONDS = 10_000
 
@@ -74,6 +76,20 @@ const MONITOR_EXECUTION_CONFIGURATION = {
 function phaseOf(time: Date, intervalMilliseconds: number): number {
   const phase = time.getTime() % intervalMilliseconds
   return phase < 0 ? phase + intervalMilliseconds : phase
+}
+
+async function mapWithConcurrency<Input, Output>(inputs: readonly Input[], concurrency: number, transform: (input: Input) => Promise<Output>): Promise<Output[]> {
+  const output: Output[] = new Array(inputs.length)
+  let cursor = 0
+  await Promise.all(Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
+    while (cursor < inputs.length) {
+      const index = cursor
+      cursor += 1
+      const input = inputs[index]
+      if (input !== undefined) output[index] = await transform(input)
+    }
+  }))
+  return output
 }
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
@@ -117,15 +133,29 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     }
   }
 
-  async function listMonitors(): Promise<MonitorListItem[]> {
+  async function listMonitorItems(requestedWindowDays?: number): Promise<MonitorListItem[]> {
     const monitors = await db.monitor.findMany({
       include: monitorInclude,
       orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
     })
+    const now = new Date()
     const snapshots = new Map<string, MonitorListSnapshot>()
-    await Promise.all(monitors.map(async (monitor) => {
-      snapshots.set(monitor.id, await loadMonitorListSnapshot(db, monitor))
-    }))
+    const factVersions = await loadMonitorFactVersions(
+      db,
+      monitors.map((monitor) => monitor.id),
+    )
+    await mapWithConcurrency(monitors, MONITOR_ANALYSIS_CONCURRENCY, async (monitor) => {
+      snapshots.set(
+        monitor.id,
+        await loadMonitorListSnapshot(
+          db,
+          monitor,
+          now,
+          requestedWindowDays,
+          factVersions.get(monitor.id) ?? '',
+        ),
+      )
+    })
     return monitors.map((monitor) => {
       const snapshot = snapshots.get(monitor.id)
       if (snapshot === undefined) {
@@ -138,6 +168,22 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     })
   }
 
+  async function listMonitors(): Promise<MonitorListItem[]> {
+    return listMonitorItems()
+  }
+
+  async function listMonitorConfigurations(): Promise<MonitorView[]> {
+    const monitors = await db.monitor.findMany({
+      include: monitorInclude,
+      orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
+    })
+    return monitors.map(toView)
+  }
+
+  async function listMonitorOverview(): Promise<MonitorListItem[]> {
+    return listMonitorItems(7)
+  }
+
   async function getMonitor(monitorId: string, requestedWindowDays?: number): Promise<MonitorDetail> {
     const monitor = await requireMonitor(monitorId)
     const analysisWindowDays = Math.min(
@@ -145,9 +191,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
-    const { summary, buckets, errors } = await loadMonitorWindow(
+    const { summary, buckets, errors } = await loadMonitorWindowSnapshot(
       db,
-      monitorId,
+      monitor,
       analysisWindowDays,
       now,
     )
@@ -670,7 +716,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   return {
+    listMonitorConfigurations,
     listMonitors,
+    listMonitorOverview,
     getMonitor,
     queryMonitorSamples,
     getMonitorSample,

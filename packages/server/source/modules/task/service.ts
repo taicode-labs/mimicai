@@ -6,7 +6,7 @@ import {
   experimentSpecificationViewOf,
 } from '@modules/experiment'
 import {
-  loadRunListSnapshot,
+  loadRunListSnapshots,
   type RunListSnapshot,
 } from '@modules/report/projection'
 import type { Prisma } from '@prisma/generated/client'
@@ -42,8 +42,20 @@ const taskListInclude = {
   runs: {
     orderBy: { createdTime: 'desc' },
     take: 1,
+    select: {
+      id: true,
+      status: true,
+      startedTime: true,
+      finishedTime: true,
+      errorMessage: true,
+      experimentSpecification: {
+        select: {
+          executionConfiguration: true,
+        },
+      },
+    },
   },
-} as const
+} as const satisfies Prisma.TestTaskInclude
 
 type TaskListRow = Prisma.TestTaskGetPayload<{ include: typeof taskListInclude }>
 type LatestRun = TaskListRow['runs'][number]
@@ -96,9 +108,23 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     const run = await db.experimentRun.findFirst({
       where: { taskId },
       orderBy: { createdTime: 'desc' },
+      select: {
+        id: true,
+        status: true,
+        startedTime: true,
+        finishedTime: true,
+        errorMessage: true,
+        experimentSpecification: {
+          select: {
+            executionConfiguration: true,
+          },
+        },
+      },
     })
     if (run === null) return null
-    const snapshot = await loadRunListSnapshot(db, run.id)
+    const snapshots = await loadRunListSnapshots(db, [run])
+    const snapshot = snapshots.get(run.id)
+    if (snapshot === undefined) throw new Error(`Missing task run snapshot for ${run.id}`)
     return lastRunView(run, snapshot)
   }
 
@@ -107,15 +133,13 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
       include: taskListInclude,
       orderBy: { createdTime: 'desc' },
     })
-    const snapshots = new Map<string, RunListSnapshot>()
-    await Promise.all(tasks.flatMap((task) => {
-      const run = task.runs[0]
-      return run === undefined
-        ? []
-        : [loadRunListSnapshot(db, run.id).then((snapshot) => {
-            snapshots.set(run.id, snapshot)
-          })]
-    }))
+    const snapshots = await loadRunListSnapshots(
+      db,
+      tasks.flatMap((task) => {
+        const run = task.runs[0]
+        return run === undefined ? [] : [run]
+      }),
+    )
     return tasks.map((task: TaskListRow) => {
       const run = task.runs[0]
       if (run === undefined) return taskView(task, null)

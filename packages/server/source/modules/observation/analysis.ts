@@ -1,5 +1,6 @@
 import {
   analyzeObservations,
+  DEFAULT_ATTRIBUTION_POLICY,
   type InstrumentSampleFacts,
   type ObservationAnalysis,
   type ObservationAnalysisRow,
@@ -15,8 +16,13 @@ import {
   observationLatencyMilliseconds,
   observationPlanTiming,
 } from './metrics'
-import { loadObservationDetails } from './query'
+import {
+  loadObservationDetails,
+  loadRunObservationFactsForRuns,
+} from './query'
 import type { ObservationDetailsRow } from './view'
+
+const RUN_ANALYSIS_CACHE_CAPACITY = 128
 
 interface RunAnalysisSnapshot {
   readonly facts: readonly ObservationFactRow[]
@@ -28,7 +34,7 @@ interface RunAnalysisFlight {
   readonly promise: Promise<ObservationAnalysis>
 }
 
-const runAnalysisInFlight = new WeakMap<Database, Map<string, RunAnalysisFlight>>()
+const runAnalysisCache = new WeakMap<Database, Map<string, RunAnalysisFlight>>()
 
 export type ObservationFactRow = ObservationDetailsRow
 
@@ -185,16 +191,19 @@ function analysisRowsOf(
 
 function runAnalysisSnapshotDigest(snapshot: RunAnalysisSnapshot): string {
   return digestOf({
+    methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
     rows: analysisDigestRows(analysisRowsOf(snapshot.facts)),
     instrumentSamples: instrumentDigestRows(snapshot.instrumentRows.map(instrumentFactsOf)),
   })
 }
 
-async function loadRunAnalysisSnapshot(db: Database, runId: string, facts: readonly ObservationFactRow[]): Promise<RunAnalysisSnapshot> {
-  const instrumentRows = await db.instrumentSample.findMany({
-    where: { runId },
-  })
-  return { facts, instrumentRows }
+function cacheOf(db: Database): Map<string, RunAnalysisFlight> {
+  let cache = runAnalysisCache.get(db)
+  if (cache === undefined) {
+    cache = new Map()
+    runAnalysisCache.set(db, cache)
+  }
+  return cache
 }
 
 function computeRunAnalysis(snapshot: RunAnalysisSnapshot): ObservationAnalysis {
@@ -210,25 +219,84 @@ export async function loadRunObservationFacts(db: Database, runId: string): Prom
   })
 }
 
-export async function refreshRunAnalysisFromFacts(db: Database, runId: string, facts: readonly ObservationFactRow[]): Promise<ObservationAnalysis> {
-  const snapshot = await loadRunAnalysisSnapshot(db, runId, facts)
+function refreshRunAnalysisSnapshot(db: Database, runId: string, snapshot: RunAnalysisSnapshot): Promise<ObservationAnalysis> {
   const snapshotDigest = runAnalysisSnapshotDigest(snapshot)
-  let inFlight = runAnalysisInFlight.get(db)
-  if (inFlight === undefined) {
-    inFlight = new Map()
-    runAnalysisInFlight.set(db, inFlight)
+  const cache = cacheOf(db)
+  const existing = cache.get(runId)
+  if (existing?.snapshotDigest === snapshotDigest) {
+    cache.delete(runId)
+    cache.set(runId, existing)
+    return existing.promise
   }
-  const existing = inFlight.get(runId)
-  if (existing?.snapshotDigest === snapshotDigest) return existing.promise
 
-  const tracked = Promise.resolve(computeRunAnalysis(snapshot)).finally(() => {
-    if (inFlight.get(runId)?.promise === tracked) inFlight.delete(runId)
-  })
-  inFlight.set(runId, { snapshotDigest, promise: tracked })
+  const tracked = Promise.resolve()
+    .then(() => computeRunAnalysis(snapshot))
+    .catch((error: unknown) => {
+      if (cache.get(runId)?.promise === tracked) cache.delete(runId)
+      throw error
+    })
+  cache.set(runId, { snapshotDigest, promise: tracked })
+  while (cache.size > RUN_ANALYSIS_CACHE_CAPACITY) {
+    const oldestRunId = cache.keys().next().value as string | undefined
+    if (oldestRunId === undefined) break
+    cache.delete(oldestRunId)
+  }
   return tracked
+}
+
+export interface RunObservationFacts {
+  readonly runId: string
+  readonly facts: readonly ObservationFactRow[]
+}
+
+export async function refreshRunAnalysesFromFacts(db: Database, entries: readonly RunObservationFacts[]): Promise<Map<string, ObservationAnalysis>> {
+  if (entries.length === 0) return new Map()
+  const runIds = [...new Set(entries.map((entry) => entry.runId))]
+  const instrumentRows = await db.instrumentSample.findMany({
+    where: { runId: { in: runIds } },
+  })
+  const instrumentsByRun = new Map<string, InstrumentSampleRow[]>()
+  for (const row of instrumentRows) {
+    if (row.runId === null) continue
+    const rows = instrumentsByRun.get(row.runId) ?? []
+    rows.push(row)
+    instrumentsByRun.set(row.runId, rows)
+  }
+
+  const analysisByRun = new Map<string, ObservationAnalysis>()
+  for (const entry of entries) {
+    const analysis = await refreshRunAnalysisSnapshot(db, entry.runId, {
+      facts: entry.facts,
+      instrumentRows: instrumentsByRun.get(entry.runId) ?? [],
+    })
+    analysisByRun.set(entry.runId, analysis)
+  }
+  return analysisByRun
+}
+
+export async function refreshRunAnalysisFromFacts(db: Database, runId: string, facts: readonly ObservationFactRow[]): Promise<ObservationAnalysis> {
+  const analyses = await refreshRunAnalysesFromFacts(db, [{ runId, facts }])
+  const analysis = analyses.get(runId)
+  if (analysis === undefined) throw new Error(`Missing run analysis for ${runId}`)
+  return analysis
 }
 
 export async function refreshRunAnalysis(db: Database, runId: string): Promise<ObservationAnalysis> {
   const facts = await loadRunObservationFacts(db, runId)
   return refreshRunAnalysisFromFacts(db, runId, facts)
+}
+
+export async function loadRunObservationFactsBatch(db: Database, runIds: readonly string[]): Promise<RunObservationFacts[]> {
+  const rows = await loadRunObservationFactsForRuns(db, runIds)
+  const factsByRun = new Map<string, ObservationFactRow[]>()
+  for (const row of rows) {
+    if (row.runId === null) continue
+    const facts = factsByRun.get(row.runId) ?? []
+    facts.push(row)
+    factsByRun.set(row.runId, facts)
+  }
+  return runIds.map((runId) => ({
+    runId,
+    facts: factsByRun.get(runId) ?? [],
+  }))
 }

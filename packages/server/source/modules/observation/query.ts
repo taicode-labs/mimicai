@@ -28,3 +28,11 @@ export async function loadObservationDetails(db: Database, where: Prisma.Observa
 
   return rows
 }
+
+export async function loadRunObservationFactsForRuns(db: Database, runIds: readonly string[]): Promise<ObservationDetailsRow[]> {
+  if (runIds.length === 0) return []
+  return loadObservationDetails(db, {
+    runId: { in: [...runIds] },
+    phase: { in: ['Probe', 'Formal'] },
+  })
+}

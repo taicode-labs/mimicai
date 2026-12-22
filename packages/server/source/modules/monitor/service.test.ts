@@ -1096,7 +1096,7 @@ describe('realtime gateway monitors', () => {
 
     const first = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     expect(first.statusCode).toBe(200)
@@ -1189,7 +1189,7 @@ describe('realtime gateway monitors', () => {
     await testApp.stores.database.observation.deleteMany({ where: { monitorId } })
     const second = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     const secondItem = second.json<{
@@ -1615,7 +1615,7 @@ describe('realtime gateway monitors', () => {
 
     const listResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     const listed = listResponse.json<{

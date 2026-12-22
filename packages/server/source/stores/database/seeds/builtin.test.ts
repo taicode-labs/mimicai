@@ -165,7 +165,7 @@ describe('built-in self-test', () => {
 
     const monitors = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/config/list',
       payload: {},
     })
     const selfMonitor = monitors.json<{
