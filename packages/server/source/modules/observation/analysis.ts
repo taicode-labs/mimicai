@@ -237,9 +237,9 @@ function refreshExecutionAnalysisSnapshot(db: Database, executionId: string, sna
     })
   cache.set(executionId, { snapshotDigest, promise: tracked })
   while (cache.size > EXECUTION_ANALYSIS_CACHE_CAPACITY) {
-    const oldestRunId = cache.keys().next().value as string | undefined
-    if (oldestRunId === undefined) break
-    cache.delete(oldestRunId)
+    const oldestExecutionId = cache.keys().next().value as string | undefined
+    if (oldestExecutionId === undefined) break
+    cache.delete(oldestExecutionId)
   }
   return tracked
 }
@@ -255,29 +255,29 @@ export async function refreshExecutionAnalysesFromFacts(db: Database, entries: r
   const instrumentRows = await db.instrumentSample.findMany({
     where: { executionId: { in: executionIds } },
   })
-  const instrumentsByRun = new Map<string, InstrumentSampleRow[]>()
+  const instrumentsByExecution = new Map<string, InstrumentSampleRow[]>()
   for (const row of instrumentRows) {
     if (row.executionId === null) continue
-    const rows = instrumentsByRun.get(row.executionId) ?? []
+    const rows = instrumentsByExecution.get(row.executionId) ?? []
     rows.push(row)
-    instrumentsByRun.set(row.executionId, rows)
+    instrumentsByExecution.set(row.executionId, rows)
   }
 
-  const analysisByRun = new Map<string, ObservationAnalysis>()
+  const analysisByExecution = new Map<string, ObservationAnalysis>()
   for (const entry of entries) {
     const analysis = await refreshExecutionAnalysisSnapshot(db, entry.executionId, {
       facts: entry.facts,
-      instrumentRows: instrumentsByRun.get(entry.executionId) ?? [],
+      instrumentRows: instrumentsByExecution.get(entry.executionId) ?? [],
     })
-    analysisByRun.set(entry.executionId, analysis)
+    analysisByExecution.set(entry.executionId, analysis)
   }
-  return analysisByRun
+  return analysisByExecution
 }
 
 export async function refreshExecutionAnalysisFromFacts(db: Database, executionId: string, facts: readonly ObservationFactRow[]): Promise<ObservationAnalysis> {
   const analyses = await refreshExecutionAnalysesFromFacts(db, [{ executionId, facts }])
   const analysis = analyses.get(executionId)
-  if (analysis === undefined) throw new Error(`Missing run analysis for ${executionId}`)
+  if (analysis === undefined) throw new Error(`Missing execution analysis for ${executionId}`)
   return analysis
 }
 
@@ -288,15 +288,15 @@ export async function refreshExecutionAnalysis(db: Database, executionId: string
 
 export async function loadExecutionObservationFactsBatch(db: Database, executionIds: readonly string[]): Promise<ExecutionObservationFacts[]> {
   const rows = await loadExecutionObservationFactsForExecutions(db, executionIds)
-  const factsByRun = new Map<string, ObservationFactRow[]>()
+  const factsByExecution = new Map<string, ObservationFactRow[]>()
   for (const row of rows) {
     if (row.executionId === null) continue
-    const facts = factsByRun.get(row.executionId) ?? []
+    const facts = factsByExecution.get(row.executionId) ?? []
     facts.push(row)
-    factsByRun.set(row.executionId, facts)
+    factsByExecution.set(row.executionId, facts)
   }
   return executionIds.map((executionId) => ({
     executionId,
-    facts: factsByRun.get(executionId) ?? [],
+    facts: factsByExecution.get(executionId) ?? [],
   }))
 }

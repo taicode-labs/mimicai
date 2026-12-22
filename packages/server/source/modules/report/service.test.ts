@@ -1049,7 +1049,7 @@ describe('realtime report and export', () => {
     })
   })
 
-  it('serves report lists from current observation facts and reflects fact deletion', async () => {
+  it('serves terminal report lists from persisted snapshots and invalidates them when facts change', async () => {
     const executionId = await seedReport()
     await testApp.stores.database.testExecution.update({
       where: { id: executionId },

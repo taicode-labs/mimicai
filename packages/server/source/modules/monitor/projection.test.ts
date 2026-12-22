@@ -13,7 +13,8 @@ interface AggregateSql {
 
 interface SnapshotDatabaseOptions {
   readonly observationCount?: () => number
-  readonly scheduleCount?: () => number
+  readonly scheduleRows?: () => unknown[]
+  readonly gapRows?: () => unknown[]
 }
 
 interface PersistedMonitorSnapshot {
@@ -69,25 +70,10 @@ function snapshotDatabase(options: SnapshotDatabaseOptions = {}) {
       return emptyAggregateRows()
     },
     monitorScheduleInterval: {
-      groupBy: async () => {
-        const count = options.scheduleCount?.() ?? 0
-        return count === 0
-          ? []
-          : [{
-              monitorId: 'monitor-1',
-              _count: { _all: count },
-              _max: {
-                startTime: new Date('2026-12-20T00:00:00.000Z'),
-                endTime: null,
-                createdTime: new Date('2026-12-20T00:00:00.000Z'),
-              },
-            }]
-      },
-      findMany: async () => [],
+      findMany: async () => options.scheduleRows?.() ?? [],
     },
     monitorGap: {
-      groupBy: async () => [],
-      findMany: async () => [],
+      findMany: async () => options.gapRows?.() ?? [],
     },
     observation: {
       groupBy: async () => {
@@ -193,10 +179,15 @@ describe('monitor aggregate reads', () => {
 
   it('recomputes when observation or schedule facts change', async () => {
     let observationCount = 1
-    let scheduleCount = 1
+    let scheduleRows = [{
+      monitorId: 'monitor-1',
+      intervalMilliseconds: 60_000,
+      startTime: new Date('2026-12-20T00:00:00.000Z'),
+      endTime: null,
+    }]
     const fixture = snapshotDatabase({
       observationCount: () => observationCount,
-      scheduleCount: () => scheduleCount,
+      scheduleRows: () => scheduleRows,
     })
     const monitor = monitorSource()
     const now = new Date('2026-12-22T00:01:00.000Z')
@@ -204,10 +195,53 @@ describe('monitor aggregate reads', () => {
     await loadMonitorListSnapshot(fixture.db, monitor, now)
     observationCount = 2
     await loadMonitorListSnapshot(fixture.db, monitor, now)
-    scheduleCount = 2
+    scheduleRows = [
+      ...scheduleRows,
+      {
+        monitorId: 'monitor-1',
+        intervalMilliseconds: 60_000,
+        startTime: new Date('2026-12-21T00:00:00.000Z'),
+        endTime: null,
+      },
+    ]
     await loadMonitorListSnapshot(fixture.db, monitor, now)
 
     expect(fixture.aggregateQueries).toBe(3)
+  })
+
+  it('recomputes when a non-boundary gap is extended in place', async () => {
+    const earlierGap = {
+      monitorId: 'monitor-1',
+      reason: 'service_restart',
+      errorCode: null,
+      startTime: new Date('2026-12-20T00:00:00.000Z'),
+      endTime: new Date('2026-12-20T00:10:00.000Z'),
+    }
+    const laterGap = {
+      monitorId: 'monitor-1',
+      reason: 'service_restart',
+      errorCode: null,
+      startTime: new Date('2026-12-20T01:00:00.000Z'),
+      endTime: new Date('2026-12-20T01:10:00.000Z'),
+    }
+    let gapRows = [earlierGap, laterGap]
+    const fixture = snapshotDatabase({
+      gapRows: () => gapRows,
+    })
+    const monitor = monitorSource()
+    const now = new Date('2026-12-22T00:01:00.000Z')
+
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    gapRows = [
+      {
+        ...earlierGap,
+        endTime: new Date('2026-12-20T00:20:00.000Z'),
+      },
+      laterGap,
+    ]
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+
+    expect(fixture.aggregateQueries).toBe(2)
   })
 
   it('recomputes when the persisted snapshot algorithm version is stale', async () => {

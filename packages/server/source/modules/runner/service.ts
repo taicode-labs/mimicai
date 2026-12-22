@@ -86,7 +86,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     }
     const instrumentExecution = instrumentation.beginExecution(executionId)
     let instrumentExecutionEnded = false
-    function endInstrumentRun(): void {
+    function endInstrumentExecution(): void {
       if (instrumentExecutionEnded) return
       instrumentExecutionEnded = true
       instrumentExecution.end()
@@ -98,7 +98,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     const entries = target.requestDatasetRevisionId === null
       ? []
       : datasets.entriesOfDatasetRevisionId(target.requestDatasetRevisionId)
-    const runStarted = clock.now()
+    const executionStarted = clock.now()
     let probeSequence = 0
     let startupComparisonSequence = 0
 
@@ -138,7 +138,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           sampleIndex += workerCount
         ) {
           if (controller.signal.aborted) return
-          const offsetMilliseconds = offsetFrom(runStarted)
+          const offsetMilliseconds = offsetFrom(executionStarted)
           const comparisonGroup = {
             id: randomUUID(),
             purpose: 'startup' as const,
@@ -221,7 +221,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       const formalStarted = clock.now()
       let nextFormalSequence = 0
       let nextComparisonSequence = 0
-      async function runFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
+      async function executeFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
         instrumentExecution.setContext({
           stage: context.stage,
           concurrency: context.concurrency,
@@ -420,7 +420,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             concurrency,
             connectionMode: executionConfiguration.connectionMode,
           }
-          const results = await runFormalBatch(
+          const results = await executeFormalBatch(
             executionConfiguration.requestsPerStage,
             concurrency,
             context,
@@ -453,14 +453,14 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           concurrency: executionConfiguration.concurrency,
           connectionMode: executionConfiguration.connectionMode,
         }
-        await runFormalBatch(
+        await executeFormalBatch(
           executionConfiguration.requestsPerStage,
           executionConfiguration.concurrency,
           context,
         )
       }
 
-      endInstrumentRun()
+      endInstrumentExecution()
       await pipeline.flush()
       await instrumentation.flush()
       const facts = await loadExecutionObservationFacts(db, executionId)
@@ -507,7 +507,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           error: flushError,
         })
       })
-      endInstrumentRun()
+      endInstrumentExecution()
       await instrumentation.flush().catch((flushError: unknown) => {
         console.error('[runner] failed to flush instrument samples after error', {
           executionId,
@@ -529,7 +529,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         })
       })
     } finally {
-      endInstrumentRun()
+      endInstrumentExecution()
       controllers.delete(executionId)
     }
   }
@@ -550,9 +550,9 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     }
     const snapshot = await snapshotOf(task, gateways, specifications)
     const environment = snapshot.environment
-    const run = await db.$transaction(async (tx) => {
+    const execution = await db.$transaction(async (tx) => {
       // 同一任务的 busy 检查与创建必须原子完成，否则手动触发和调度可能同时创建运行。
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-run:${task.id}`}))::text`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-execution:${task.id}`}))::text`
       const running = await tx.testExecution.findFirst({
         where: { taskId: task.id, status: { in: ['Pending', 'Running'] } },
         select: { id: true },
@@ -572,8 +572,8 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         },
       })
     })
-    track(run.id, snapshot)
-    return run
+    track(execution.id, snapshot)
+    return execution
   }
 
   async function executeTask(taskId: string) {

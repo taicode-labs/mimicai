@@ -151,9 +151,9 @@ function executionTriggerLabel(trigger: ExecutionTrigger): string {
   }
 }
 
-export function createMarkdown(run: TestExecutionBase, summary: TestExecutionSummaryMetrics): string {
-  const environment = run.environment
-  const specification = run.testSpecification
+export function createMarkdown(testExecution: TestExecutionBase, summary: TestExecutionSummaryMetrics): string {
+  const environment = testExecution.environment
+  const specification = testExecution.testSpecification
   const execution = specification.executionConfiguration
   const measurementConfiguration = specification.measurementConfiguration
   const gateway = `${environment.gatewayName} (${environment.gatewayBaseUrl})`
@@ -164,19 +164,19 @@ export function createMarkdown(run: TestExecutionBase, summary: TestExecutionSum
   const gatewayName = environment.gatewayName
   const planSpeedSuffix = ` ${measurement.usageUnit}/s`
   const lines = [
-    `# MimicAI 测试报告：${run.taskName}`,
+    `# MimicAI 测试报告：${testExecution.taskName}`,
     '',
-    `> 报告编号 \`${run.id}\` · 状态 ${executionStatusLabel(run.status)} · 触发方式 ${executionTriggerLabel(run.trigger)}`,
+    `> 报告编号 \`${testExecution.id}\` · 状态 ${executionStatusLabel(testExecution.status)} · 触发方式 ${executionTriggerLabel(testExecution.trigger)}`,
     '',
     '## 运行概览',
     '',
     '| 项目 | 值 |',
     '| --- | --- |',
-    markdownRow('开始时间', run.startedTime ?? '-'),
-    markdownRow('完成时间', run.finishedTime ?? '-'),
-    markdownRow('请求总数', run.requestCount),
-    markdownRow('空任务探测（含启动预检）', run.probeRequestCount),
-    markdownRow('正式请求', run.formalRequestCount),
+    markdownRow('开始时间', testExecution.startedTime ?? '-'),
+    markdownRow('完成时间', testExecution.finishedTime ?? '-'),
+    markdownRow('请求总数', testExecution.requestCount),
+    markdownRow('空任务探测（含启动预检）', testExecution.probeRequestCount),
+    markdownRow('正式请求', testExecution.formalRequestCount),
     markdownRow(
       '目标网关可用性',
       summary.availability.total === 0

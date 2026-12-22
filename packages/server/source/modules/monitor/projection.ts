@@ -29,7 +29,6 @@ export interface MonitorWindowData {
   readonly summary: MonitorSummaryMetrics
   readonly buckets: readonly MonitorBucket[]
   readonly errors: readonly { readonly code: string; readonly count: number }[]
-  readonly coverageCounts: MonitorCoverageCounts
 }
 
 export interface MonitorListSnapshot {
@@ -59,14 +58,17 @@ interface MonitorSourceVersionParts {
   observationTime: number
   instrumentCount: number
   instrumentTime: number
-  scheduleCount: number
-  scheduleStartTime: number
-  scheduleEndTime: number
-  scheduleCreatedTime: number
-  gapCount: number
-  gapStartTime: number
-  gapEndTime: number
-  gapCreatedTime: number
+  schedules: Array<{
+    startMilliseconds: number
+    endMilliseconds: number | null
+    intervalMilliseconds: number
+  }>
+  gaps: Array<{
+    startMilliseconds: number
+    endMilliseconds: number
+    reason: string
+    errorCode: string | null
+  }>
 }
 
 function inFlightOf(db: Database): Map<string, Promise<MonitorAnalysisSnapshotPayload>> {
@@ -84,8 +86,8 @@ async function loadMonitorSourceVersions(db: Database, monitorIds: readonly stri
   const [
     observationGroups,
     instrumentGroups,
-    scheduleGroups,
-    gapGroups,
+    scheduleRows,
+    gapRows,
   ] = await Promise.all([
     db.observation.groupBy({
       by: ['monitorId'],
@@ -99,24 +101,36 @@ async function loadMonitorSourceVersions(db: Database, monitorIds: readonly stri
       _count: { _all: true },
       _max: { createdTime: true },
     }),
-    db.monitorScheduleInterval.groupBy({
-      by: ['monitorId'],
+    db.monitorScheduleInterval.findMany({
       where: { monitorId: { in: uniqueMonitorIds } },
-      _count: { _all: true },
-      _max: {
+      orderBy: [
+        { monitorId: 'asc' },
+        { startTime: 'asc' },
+        { intervalMilliseconds: 'asc' },
+        { endTime: 'asc' },
+      ],
+      select: {
+        monitorId: true,
         startTime: true,
         endTime: true,
-        createdTime: true,
+        intervalMilliseconds: true,
       },
     }),
-    db.monitorGap.groupBy({
-      by: ['monitorId'],
+    db.monitorGap.findMany({
       where: { monitorId: { in: uniqueMonitorIds } },
-      _count: { _all: true },
-      _max: {
+      orderBy: [
+        { monitorId: 'asc' },
+        { startTime: 'asc' },
+        { endTime: 'asc' },
+        { reason: 'asc' },
+        { errorCode: 'asc' },
+      ],
+      select: {
+        monitorId: true,
         startTime: true,
         endTime: true,
-        createdTime: true,
+        reason: true,
+        errorCode: true,
       },
     }),
   ])
@@ -129,14 +143,8 @@ async function loadMonitorSourceVersions(db: Database, monitorIds: readonly stri
         observationTime: 0,
         instrumentCount: 0,
         instrumentTime: 0,
-        scheduleCount: 0,
-        scheduleStartTime: 0,
-        scheduleEndTime: 0,
-        scheduleCreatedTime: 0,
-        gapCount: 0,
-        gapStartTime: 0,
-        gapEndTime: 0,
-        gapCreatedTime: 0,
+        schedules: [],
+        gaps: [],
       }
       versions.set(monitorId, version)
     }
@@ -154,19 +162,20 @@ async function loadMonitorSourceVersions(db: Database, monitorIds: readonly stri
     version.instrumentCount = group._count._all
     version.instrumentTime = group._max.createdTime?.getTime() ?? 0
   }
-  for (const group of scheduleGroups) {
-    const version = versionOf(group.monitorId)
-    version.scheduleCount = group._count._all
-    version.scheduleStartTime = group._max.startTime?.getTime() ?? 0
-    version.scheduleEndTime = group._max.endTime?.getTime() ?? 0
-    version.scheduleCreatedTime = group._max.createdTime?.getTime() ?? 0
+  for (const row of scheduleRows) {
+    versionOf(row.monitorId).schedules.push({
+      startMilliseconds: row.startTime.getTime(),
+      endMilliseconds: row.endTime?.getTime() ?? null,
+      intervalMilliseconds: row.intervalMilliseconds,
+    })
   }
-  for (const group of gapGroups) {
-    const version = versionOf(group.monitorId)
-    version.gapCount = group._count._all
-    version.gapStartTime = group._max.startTime?.getTime() ?? 0
-    version.gapEndTime = group._max.endTime?.getTime() ?? 0
-    version.gapCreatedTime = group._max.createdTime?.getTime() ?? 0
+  for (const row of gapRows) {
+    versionOf(row.monitorId).gaps.push({
+      startMilliseconds: row.startTime.getTime(),
+      endMilliseconds: row.endTime.getTime(),
+      reason: row.reason,
+      errorCode: row.errorCode,
+    })
   }
   return new Map([...versions].map(([monitorId, version]) => [
     monitorId,
@@ -321,7 +330,7 @@ async function computeMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnal
   return payload
 }
 
-export async function loadMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnalysisSource, requestedWindowDays: number, now = new Date()): Promise<MonitorAnalysisSnapshotPayload> {
+async function loadMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnalysisSource, requestedWindowDays: number, now = new Date()): Promise<MonitorAnalysisSnapshotPayload> {
   const windowDays = Math.min(
     Math.max(1, requestedWindowDays),
     MONITOR_RETENTION_DAYS,
@@ -374,10 +383,6 @@ export async function loadMonitorWindowSnapshot(db: Database, monitor: MonitorAn
     summary: snapshot.summary,
     buckets: snapshot.buckets,
     errors: snapshot.errors,
-    coverageCounts: {
-      scheduled: snapshot.coverage.observed,
-      manual: snapshot.coverage.manual,
-    },
   }
 }
 
