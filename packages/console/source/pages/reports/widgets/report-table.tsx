@@ -20,9 +20,9 @@ import { formatDateTime, formatRelativeTime } from '@taicode/common-base/datetim
 import { formatPercent } from '@taicode/common-base/format'
 
 import {
-  isRunActive,
-  runStatusLabel,
-  runTriggerLabel,
+  isExecutionActive,
+  executionStatusLabel,
+  executionTriggerLabel,
   statusTone,
 } from '@root/format'
 import {
@@ -43,11 +43,11 @@ import {
   validityTone,
 } from '@root/measurement'
 
-import type { DatasetProtocol, TestRunView } from '@root/services/mimicai'
+import type { DatasetProtocol, TestExecutionView } from '@root/services/mimicai'
 import { translate } from '@root/locale'
 
 interface ReportTableProps {
-  readonly runs: readonly TestRunView[]
+  readonly executions: readonly TestExecutionView[]
   readonly protocols: readonly DatasetProtocol[]
   readonly totalCount: number
   readonly pageIndex: number
@@ -59,23 +59,23 @@ interface ReportTableProps {
   readonly onPageChange: (page: number) => void
   readonly onSortChange: (sort: DataTableSort | null) => void
   readonly cancellingId: string | null
-  readonly onView: (run: TestRunView) => void
-  readonly onCancel: (run: TestRunView) => void
+  readonly onView: (run: TestExecutionView) => void
+  readonly onCancel: (run: TestExecutionView) => void
 }
 
 interface ReportMobileItemProps {
-  readonly run: TestRunView
+  readonly run: TestExecutionView
   readonly protocolTitle: string | null
   readonly protocolIconKey: string | null
   readonly cancellingId: string | null
-  readonly onView: (run: TestRunView) => void
-  readonly onCancel: (run: TestRunView) => void
+  readonly onView: (run: TestExecutionView) => void
+  readonly onCancel: (run: TestExecutionView) => void
 }
 
 function ReportMobileItem(props: ReportMobileItemProps) {
   const { run, cancellingId } = props
   const protocolLabel = props.protocolTitle ?? run.requestProtocol
-  const measuring = isRunActive(run.status)
+  const measuring = isExecutionActive(run.status)
   const unit = trustedPrimaryUnit(run.conclusion)
   const latency = unit?.gatewayLatency ?? null
   const duration = unit?.gatewayDuration ?? null
@@ -93,13 +93,13 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             {run.taskName}
           </h3>
           <p className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
-            {runTriggerLabel(run.trigger)}
+            {executionTriggerLabel(run.trigger)}
             {' · '}
             {formatDateTime(run.startedTime ?? run.createdTime)}
           </p>
         </div>
         <StatusText tone={statusTone(run.status)} size="xs" className="shrink-0">
-          {runStatusLabel(run.status)}
+          {executionStatusLabel(run.status)}
         </StatusText>
       </div>
 
@@ -180,7 +180,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             label: translate("查看"),
             onClick: () => props.onView(run),
           }}
-          actions={isRunActive(run.status)
+          actions={isExecutionActive(run.status)
             ? [{
                 key: 'cancel',
                 icon: <XCircleIcon />,
@@ -198,7 +198,7 @@ function ReportMobileItem(props: ReportMobileItemProps) {
 
 export function ReportTable(props: ReportTableProps) {
   const {
-    runs,
+    executions,
     protocols,
     totalCount,
     pageIndex,
@@ -215,7 +215,7 @@ export function ReportTable(props: ReportTableProps) {
   } = props
   const protocolById = new Map(protocols.map((protocol) => [protocol.id, protocol]))
 
-  const columns: readonly DataTableColumn<TestRunView>[] = [
+  const columns: readonly DataTableColumn<TestExecutionView>[] = [
     {
       key: 'report',
       header: translate("报告"),
@@ -236,7 +236,7 @@ export function ReportTable(props: ReportTableProps) {
                 size="xs"
                 className="shrink-0"
               >
-                {runStatusLabel(row.status)}
+                {executionStatusLabel(row.status)}
               </StatusText>
               <span
                 className="min-w-0 truncate font-mono text-ui-2xs text-muted-foreground"
@@ -256,7 +256,7 @@ export function ReportTable(props: ReportTableProps) {
       sortKey: 'trigger',
       sortValue: (row) => row.trigger,
       cell: (row) => (
-        <span className="text-ui-xs text-foreground">{runTriggerLabel(row.trigger)}</span>
+        <span className="text-ui-xs text-foreground">{executionTriggerLabel(row.trigger)}</span>
       ),
     },
     {
@@ -295,7 +295,7 @@ export function ReportTable(props: ReportTableProps) {
       header: translate("测量状态"),
       minWidth: 92,
       cell: (row) => {
-        const measuring = isRunActive(row.status)
+        const measuring = isExecutionActive(row.status)
         const reason = measuring ? null : conclusionReasonText(row.conclusion)
         const showReason = row.conclusion.validity !== 'valid' && reason !== null
         return (
@@ -330,7 +330,7 @@ export function ReportTable(props: ReportTableProps) {
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const title = latency === null
-          ? isRunActive(row.status)
+          ? isExecutionActive(row.status)
             ? translate("运行中，等待可用的延迟损失结论")
             : translate("没有可展示的可信延迟损失结论")
           : translate("{value0}：{value1}；{value2}；{value3}", {
@@ -359,7 +359,7 @@ export function ReportTable(props: ReportTableProps) {
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
         const title = duration === null
-          ? isRunActive(row.status)
+          ? isExecutionActive(row.status)
             ? translate("运行中，等待可用的{value0}结论", { value0: (gatewayDurationLossLabel()) })
             : translate("没有可展示的可信{value0}结论", { value0: (gatewayDurationLossLabel()) })
           : translate("{value0}：{value1}；{value2}；{value3}", {
@@ -386,7 +386,7 @@ export function ReportTable(props: ReportTableProps) {
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
         const title = generation === null
-          ? isRunActive(row.status)
+          ? isExecutionActive(row.status)
             ? translate("运行中，等待可用的{value0}结论", { value0: (generationSpeedLossLabel()) })
             : translate("没有可展示的可信{value0}结论", { value0: (generationSpeedLossLabel()) })
           : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
@@ -408,7 +408,7 @@ export function ReportTable(props: ReportTableProps) {
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
         const title = throughput === null
-          ? isRunActive(row.status)
+          ? isExecutionActive(row.status)
             ? translate("运行中，等待可用的{value0}结论", { value0: (throughputSpeedLossLabel()) })
             : translate("没有可展示的可信{value0}结论", { value0: (throughputSpeedLossLabel()) })
           : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
@@ -516,7 +516,7 @@ export function ReportTable(props: ReportTableProps) {
       draggable: false,
       pinRight: true,
       cell: (row) => {
-        const cancellable = isRunActive(row.status)
+        const cancellable = isExecutionActive(row.status)
         return (
           <TableRowActions
             menuLabel={translate("更多报告操作：{value0}", { value0: (row.taskName) })}
@@ -548,7 +548,7 @@ export function ReportTable(props: ReportTableProps) {
       sort={sort}
       onSortChange={onSortChange}
       columns={columns}
-      rows={runs}
+      rows={executions}
       rowKey={(row) => row.id}
       mobile={{
         label: translate("测试报告列表"),

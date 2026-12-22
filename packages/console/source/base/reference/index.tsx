@@ -366,7 +366,7 @@ export function JsonPayloadReference(props: JsonPayloadReferenceProps) {
   )
 }
 
-interface ExperimentReferenceProps {
+interface TestReferenceProps {
   readonly ariaLabel: string
   readonly gatewayName?: string
   readonly gatewayId?: string | null
@@ -385,7 +385,7 @@ interface ExperimentReferenceProps {
   readonly startupComparisonGroupCount?: number
 }
 
-export function ExperimentReference(props: ExperimentReferenceProps) {
+export function TestReference(props: TestReferenceProps) {
   const protocolDisplay = props.protocolTitle ?? props.protocol
   const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
   const requestDatasetRevisionLabel = props.requestDatasetRevisionName
@@ -414,7 +414,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: translate("实验使用的目标网关、协议、请求内容、测试数据与模拟节奏"),
+        description: translate("测试使用的目标网关、协议、请求内容、测试数据与模拟节奏"),
         widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
         fields: [
           ...(props.gatewayName === undefined

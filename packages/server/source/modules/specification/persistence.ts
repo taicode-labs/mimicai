@@ -3,24 +3,24 @@ import type { Prisma } from '@prisma/generated/client'
 import { digestJson } from '@shared/canonical-json'
 
 import {
-  type ExperimentSpecificationDefinition,
-  ExperimentSpecificationDefinitionSchema,
+  type TestSpecificationDefinition,
+  TestSpecificationDefinitionSchema,
 } from './schema'
 
-type ExperimentSpecificationDelegate = Pick<
-  Prisma.TransactionClient['experimentSpecification'],
+type TestSpecificationDelegate = Pick<
+  Prisma.TransactionClient['testSpecification'],
   'create' | 'deleteMany' | 'findFirst' | 'findUnique'
 >
 
-export type ExperimentSpecificationExecutor = {
-  readonly experimentSpecification: unknown
+export type TestSpecificationExecutor = {
+  readonly testSpecification: unknown
 }
 
-export interface EnsureExperimentSpecificationOptions {
+export interface EnsureTestSpecificationOptions {
   readonly lineageId?: string
 }
 
-export interface StoredExperimentSpecification {
+export interface StoredTestSpecification {
   readonly gatewayEndpointId: string
   readonly requestDatasetRevisionId: string | null
   readonly responseSource: 'generated' | 'sample'
@@ -30,21 +30,21 @@ export interface StoredExperimentSpecification {
   readonly measurementConfiguration: unknown
 }
 
-function delegateOf(executor: ExperimentSpecificationExecutor): ExperimentSpecificationDelegate {
-  return executor.experimentSpecification as ExperimentSpecificationDelegate
+function delegateOf(executor: TestSpecificationExecutor): TestSpecificationDelegate {
+  return executor.testSpecification as TestSpecificationDelegate
 }
 
-export function experimentSpecificationDigest(definition: ExperimentSpecificationDefinition): string {
+export function testSpecificationDigest(definition: TestSpecificationDefinition): string {
   return digestJson({
     schemaVersion: 1,
     ...definition,
   })
 }
 
-export function experimentSpecificationDefinitionOf(
-  row: StoredExperimentSpecification,
-): ExperimentSpecificationDefinition {
-  const parsed = ExperimentSpecificationDefinitionSchema.safeParse({
+export function testSpecificationDefinitionOf(
+  row: StoredTestSpecification,
+): TestSpecificationDefinition {
+  const parsed = TestSpecificationDefinitionSchema.safeParse({
     gatewayEndpointId: row.gatewayEndpointId,
     requestDatasetRevisionId: row.requestDatasetRevisionId,
     responseSource: row.responseSource,
@@ -62,15 +62,15 @@ export function experimentSpecificationDefinitionOf(
           message: issue.message,
         })),
       },
-      '实验规格配置快照不符合当前 schema',
+      '测试规格配置快照不符合当前 schema',
     )
   }
   return parsed.data
 }
 
-export async function ensureExperimentSpecification(executor: ExperimentSpecificationExecutor, definition: ExperimentSpecificationDefinition, options: EnsureExperimentSpecificationOptions = {}) {
+export async function ensureTestSpecification(executor: TestSpecificationExecutor, definition: TestSpecificationDefinition, options: EnsureTestSpecificationOptions = {}) {
   const delegate = delegateOf(executor)
-  const digest = experimentSpecificationDigest(definition)
+  const digest = testSpecificationDigest(definition)
   const data = {
     ...definition,
     digest,
@@ -87,7 +87,7 @@ export async function ensureExperimentSpecification(executor: ExperimentSpecific
 
   const existing = await delegate.findUnique({
     where: {
-      experimentSpecificationLineageDigestKey: {
+      testSpecificationLineageDigestKey: {
         lineageId: options.lineageId,
         digest,
       },
@@ -109,13 +109,13 @@ export async function ensureExperimentSpecification(executor: ExperimentSpecific
   })
 }
 
-export async function pruneExperimentSpecificationLineage(executor: ExperimentSpecificationExecutor, lineageId: string): Promise<number> {
+export async function pruneTestSpecificationLineage(executor: TestSpecificationExecutor, lineageId: string): Promise<number> {
   const result = await delegateOf(executor).deleteMany({
     where: {
       lineageId,
       tasks: { none: {} },
       monitors: { none: {} },
-      runs: { none: {} },
+      executions: { none: {} },
     },
   })
   return result.count

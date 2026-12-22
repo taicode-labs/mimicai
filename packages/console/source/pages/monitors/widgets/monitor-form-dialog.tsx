@@ -31,15 +31,15 @@ import {
 } from '@taicode/common-web/ui'
 
 import {
-  ExperimentRequestSection,
-  type ExperimentResponseSource,
-} from '@root/base/experiment-request-section'
-import { ExperimentSummary } from '@root/base/experiment-summary'
+  TestRequestSection,
+  type TestResponseSource,
+} from '@root/base/test-request-section'
+import { TestSummary } from '@root/base/test-summary'
 import {
-  EXPERIMENT_STEP_CLASS_NAME,
-  useExperimentSteps,
-  type ExperimentStep,
-} from '@root/base/experiment-steps'
+  TEST_STEP_CLASS_NAME,
+  useTestSteps,
+  type TestStep,
+} from '@root/base/test-steps'
 import {
   defaultGatewayEndpoint,
   defaultTimingPreset,
@@ -71,7 +71,7 @@ export interface MonitorFormValues {
   readonly gatewayEndpointId: string
   readonly prompt: string
   readonly requestDatasetRevisionId: string
-  readonly responseSource: ExperimentResponseSource
+  readonly responseSource: TestResponseSource
   readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
@@ -111,7 +111,7 @@ const EMPTY_MONITOR: MonitorFormValues = {
   enabled: true,
 }
 
-const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
+const MONITOR_STEPS: readonly TestStep<MonitorFormValues>[] = [
   {
     key: 'basic',
     get label() { return translate("基础") },
@@ -173,7 +173,7 @@ interface MonitorFormDialogProps {
 }
 
 function toFormValues(monitor: MonitorView): MonitorFormValues {
-  const specification = monitor.experimentSpecification
+  const specification = monitor.testSpecification
   return {
     name: monitor.name,
     description: monitor.description ?? '',
@@ -289,7 +289,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
   const common = {
     name,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       requestDatasetRevisionId,
       responseSource,
@@ -353,7 +353,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const form = useForm<MonitorFormValues>({ defaultValues: EMPTY_MONITOR })
-  const steps = useExperimentSteps(form, MONITOR_STEPS)
+  const steps = useTestSteps(form, MONITOR_STEPS)
   const resetSteps = steps.reset
   const initializationKey = useRef<string | null>(null)
   const gatewayDefaultsApplied = useRef(false)
@@ -659,7 +659,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     >
       <Step
         aria-label={translate("实时监控配置步骤")}
-        className={`${EXPERIMENT_STEP_CLASS_NAME} shrink-0`}
+        className={`${TEST_STEP_CLASS_NAME} shrink-0`}
         steps={MONITOR_STEPS}
         current={step}
         completed={steps.completed}
@@ -756,7 +756,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         </div>
 
         <div className={step === 1 ? 'block' : 'hidden'}>
-          <ExperimentRequestSection
+          <TestRequestSection
             form={form}
             idPrefix="monitor"
             protocol={selectedProtocol}
@@ -899,7 +899,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               {' '}
               {' '}{translate("请核对关键配置后保存。")}{' '}</span>
           </div>
-          <ExperimentSummary items={summaryItems} />
+          <TestSummary items={summaryItems} />
         </div>
       </div>
     </FormDialog>

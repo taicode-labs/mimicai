@@ -12,7 +12,7 @@ interface GatewayCreateResponse {
   }
 }
 
-describe('immutable experiment specifications', () => {
+describe('immutable test specifications', () => {
   let testApp: Awaited<ReturnType<typeof createTestApp>>
 
   beforeAll(async () => {
@@ -27,7 +27,7 @@ describe('immutable experiment specifications', () => {
     await testApp.app.close()
   })
 
-  async function createGateway(name: string, apiKey = 'sk-experiment-secret'): Promise<{ gatewayId: string; endpointId: string }> {
+  async function createGateway(name: string, apiKey = 'sk-test-secret'): Promise<{ gatewayId: string; endpointId: string }> {
     const response = await testApp.app.inject({
       method: 'POST',
       url: '/gateway/create',
@@ -60,7 +60,7 @@ describe('immutable experiment specifications', () => {
       url: '/test/task/create',
       payload: {
         name,
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpointId,
           ...(overrides.requestDatasetRevisionId === undefined
             ? {}
@@ -93,16 +93,16 @@ describe('immutable experiment specifications', () => {
     return response.json<{ data: { id: string } }>().data.id
   }
 
-  async function waitForRun(runId: string): Promise<void> {
+  async function waitForRun(executionId: string): Promise<void> {
     for (let attempt = 0; attempt < 200; attempt += 1) {
-      const run = await testApp.stores.database.experimentRun.findUniqueOrThrow({
-        where: { id: runId },
+      const run = await testApp.stores.database.testExecution.findUniqueOrThrow({
+        where: { id: executionId },
         select: { status: true },
       })
       if (run.status !== 'Pending' && run.status !== 'Running') return
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    throw new Error(`run ${runId} did not settle`)
+    throw new Error(`run ${executionId} did not settle`)
   }
 
   async function importDataset(datasetName: string, protocol: 'openai-chat-completions' | 'anthropic-messages', responseBody: Record<string, unknown>): Promise<string> {
@@ -156,15 +156,15 @@ describe('immutable experiment specifications', () => {
     return sample.id
   }
 
-  it('versions task experiment specifications only for semantic changes and reuses prior versions', async () => {
-    const { endpointId } = await createGateway('experiment-version-gateway')
-    const taskId = await createTask('experiment-version-task', endpointId)
+  it('versions task test specifications only for semantic changes and reuses prior versions', async () => {
+    const { endpointId } = await createGateway('test-version-gateway')
+    const taskId = await createTask('test-version-task', endpointId)
     const database = testApp.stores.database
     const first = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(first.experimentSpecification).toMatchObject({
+    expect(first.testSpecification).toMatchObject({
       version: 1,
       requestConfiguration: {
         model: 'mimicai-demo',
@@ -179,8 +179,8 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        name: 'renamed-experiment-task',
-        description: 'metadata and scheduling do not change the experiment',
+        name: 'renamed-test-task',
+        description: 'metadata and scheduling do not change the test',
         mode: 'cron',
         cronExpression: '0 0 * * *',
         enabled: false,
@@ -189,15 +189,15 @@ describe('immutable experiment specifications', () => {
     expect(metadataUpdate.statusCode).toBe(200)
     const afterMetadata = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterMetadata.experimentSpecificationId).toBe(first.experimentSpecificationId)
+    expect(afterMetadata.testSpecificationId).toBe(first.testSpecificationId)
 
     const semanticUpdate = await testApp.app.inject({
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           executionConfiguration: { concurrency: 3 },
           measurementConfiguration: { expectedLatencyMilliseconds: 180 },
         },
@@ -206,11 +206,11 @@ describe('immutable experiment specifications', () => {
     expect(semanticUpdate.statusCode).toBe(200)
     const afterSemanticUpdate = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterSemanticUpdate.experimentSpecificationId).not.toBe(first.experimentSpecificationId)
-    expect(afterSemanticUpdate.experimentSpecification).toMatchObject({
-      lineageId: first.experimentSpecification.lineageId,
+    expect(afterSemanticUpdate.testSpecificationId).not.toBe(first.testSpecificationId)
+    expect(afterSemanticUpdate.testSpecification).toMatchObject({
+      lineageId: first.testSpecification.lineageId,
       version: 2,
       executionConfiguration: {
         concurrency: 3,
@@ -224,7 +224,7 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           executionConfiguration: { concurrency: 2 },
           measurementConfiguration: { expectedLatencyMilliseconds: 120 },
         },
@@ -233,33 +233,33 @@ describe('immutable experiment specifications', () => {
     expect(revertedUpdate.statusCode).toBe(200)
     const afterRevert = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterRevert.experimentSpecificationId).toBe(first.experimentSpecificationId)
-    const versions = await database.experimentSpecification.findMany({
-      where: { lineageId: first.experimentSpecification.lineageId },
+    expect(afterRevert.testSpecificationId).toBe(first.testSpecificationId)
+    const versions = await database.testSpecification.findMany({
+      where: { lineageId: first.testSpecification.lineageId },
       orderBy: { version: 'asc' },
       select: { version: true },
     })
     expect(versions.map((item) => item.version)).toEqual([1, 2])
   })
 
-  it('pins runs to immutable experiment specifications and keeps api keys out of environment snapshots', async () => {
+  it('pins runs to immutable test specifications and keeps api keys out of environment snapshots', async () => {
     const { endpointId } = await createGateway('snapshot-gateway', 'sk-never-in-snapshot')
     const taskId = await createTask('snapshot-task', endpointId)
     const database = testApp.stores.database
     const taskBeforeRun = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
 
     async function startRun(): Promise<string> {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: `/test/task/run/${taskId}`,
+        url: `/test/task/execute/${taskId}`,
       })
       expect(response.statusCode).toBe(200)
-      return response.json<{ data: { runId: string } }>().data.runId
+      return response.json<{ data: { executionId: string } }>().data.executionId
     }
 
     const firstRunId = await startRun()
@@ -267,11 +267,11 @@ describe('immutable experiment specifications', () => {
     const secondRunId = await startRun()
     await waitForRun(secondRunId)
     const [firstRun, secondRun] = await Promise.all([
-      database.experimentRun.findUniqueOrThrow({ where: { id: firstRunId } }),
-      database.experimentRun.findUniqueOrThrow({ where: { id: secondRunId } }),
+      database.testExecution.findUniqueOrThrow({ where: { id: firstRunId } }),
+      database.testExecution.findUniqueOrThrow({ where: { id: secondRunId } }),
     ])
-    expect(firstRun.experimentSpecificationId).toBe(taskBeforeRun.experimentSpecificationId)
-    expect(secondRun.experimentSpecificationId).toBe(taskBeforeRun.experimentSpecificationId)
+    expect(firstRun.testSpecificationId).toBe(taskBeforeRun.testSpecificationId)
+    expect(secondRun.testSpecificationId).toBe(taskBeforeRun.testSpecificationId)
     expect(secondRun.environmentFingerprint).toBe(firstRun.environmentFingerprint)
     expect(firstRun.environmentFingerprint).toBe(digestJson(firstRun.environment))
     const serializedEnvironment = JSON.stringify(firstRun.environment)
@@ -282,16 +282,16 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           requestConfiguration: { model: 'mimicai-demo-v2' },
         },
       },
     })
     expect(update.statusCode).toBe(200)
-    const afterUpdate = await database.experimentRun.findUniqueOrThrow({
+    const afterUpdate = await database.testExecution.findUniqueOrThrow({
       where: { id: firstRunId },
     })
-    expect(afterUpdate.experimentSpecificationId).toBe(taskBeforeRun.experimentSpecificationId)
+    expect(afterUpdate.testSpecificationId).toBe(taskBeforeRun.testSpecificationId)
   })
 
   it('clears timing preset snapshots while preserving effective timing values', async () => {
@@ -305,7 +305,7 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           measurementConfiguration: { timingPresetId: null },
         },
       },
@@ -313,9 +313,9 @@ describe('immutable experiment specifications', () => {
     expect(update.statusCode).toBe(200)
     const task = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(task.experimentSpecification).toMatchObject({
+    expect(task.testSpecification).toMatchObject({
       version: 2,
       measurementConfiguration: {
         timingPresetId: null,
@@ -326,17 +326,17 @@ describe('immutable experiment specifications', () => {
     })
   })
 
-  it('prunes unreferenced experiment specifications while preserving versions pinned by historical runs', async () => {
-    const { gatewayId, endpointId } = await createGateway('experiment-specification-retention-gateway')
+  it('prunes unreferenced test specifications while preserving versions pinned by historical runs', async () => {
+    const { gatewayId, endpointId } = await createGateway('test-specification-retention-gateway')
     const database = testApp.stores.database
-    const taskId = await createTask('experiment-specification-retention-task', endpointId)
+    const taskId = await createTask('test-specification-retention-task', endpointId)
     const initial = await database.testTask.findUniqueOrThrow({
       where: { id: taskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
     const environment = {
       gatewayId,
-      gatewayName: 'experiment-specification-retention-gateway',
+      gatewayName: 'test-specification-retention-gateway',
       gatewayEndpointId: endpointId,
       gatewayBaseUrl: 'http://127.0.0.1:9',
       mimicaiBaseUrl: 'http://127.0.0.1:8451',
@@ -346,11 +346,11 @@ describe('immutable experiment specifications', () => {
       responseSource: 'generated',
       responseSampleId: null,
     }
-    await database.experimentRun.create({
+    await database.testExecution.create({
       data: {
         taskId,
         taskName: initial.name,
-        experimentSpecificationId: initial.experimentSpecificationId,
+        testSpecificationId: initial.testSpecificationId,
         environment,
         environmentFingerprint: digestJson(environment),
         status: 'Failed',
@@ -360,13 +360,13 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/task/update/${taskId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           executionConfiguration: { concurrency: 4 },
         },
       },
     })
-    expect(await database.experimentSpecification.count({
-      where: { lineageId: initial.experimentSpecification.lineageId },
+    expect(await database.testSpecification.count({
+      where: { lineageId: initial.testSpecification.lineageId },
     })).toBe(2)
 
     const deleted = await testApp.app.inject({
@@ -374,39 +374,39 @@ describe('immutable experiment specifications', () => {
       url: `/test/task/delete/${taskId}`,
     })
     expect(deleted.statusCode).toBe(200)
-    const retained = await database.experimentSpecification.findMany({
-      where: { lineageId: initial.experimentSpecification.lineageId },
+    const retained = await database.testSpecification.findMany({
+      where: { lineageId: initial.testSpecification.lineageId },
       select: { id: true },
     })
-    expect(retained.map((item) => item.id)).toEqual([initial.experimentSpecificationId])
-    const archivedRun = await database.experimentRun.findFirstOrThrow({
-      where: { experimentSpecificationId: initial.experimentSpecificationId },
+    expect(retained.map((item) => item.id)).toEqual([initial.testSpecificationId])
+    const archivedRun = await database.testExecution.findFirstOrThrow({
+      where: { testSpecificationId: initial.testSpecificationId },
     })
     expect(archivedRun.taskId).toBeNull()
 
-    const disposableTaskId = await createTask('disposable-experiment-specification-task', endpointId)
+    const disposableTaskId = await createTask('disposable-test-specification-task', endpointId)
     const disposable = await database.testTask.findUniqueOrThrow({
       where: { id: disposableTaskId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
     await testApp.app.inject({
       method: 'POST',
       url: `/test/task/delete/${disposableTaskId}`,
     })
-    expect(await database.experimentSpecification.count({
-      where: { id: disposable.experimentSpecificationId },
+    expect(await database.testSpecification.count({
+      where: { id: disposable.testSpecificationId },
     })).toBe(0)
   })
 
   it('applies the same immutable versioning rules to monitors', async () => {
-    const { endpointId } = await createGateway('monitor-experiment-specification-gateway')
+    const { endpointId } = await createGateway('monitor-test-specification-gateway')
     const database = testApp.stores.database
     const created = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        name: 'monitor-experiment-specification',
-        experimentSpecification: {
+        name: 'monitor-test-specification',
+        testSpecification: {
           gatewayEndpointId: endpointId,
           requestConfiguration: { model: 'mimicai-demo' },
           measurementConfiguration: { startupComparisonGroupCount: 0 },
@@ -417,9 +417,9 @@ describe('immutable experiment specifications', () => {
     const monitorId = created.json<{ data: { id: string } }>().data.id
     const first = await database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(first.experimentSpecification.version).toBe(1)
+    expect(first.testSpecification.version).toBe(1)
 
     await testApp.app.inject({
       method: 'POST',
@@ -428,25 +428,25 @@ describe('immutable experiment specifications', () => {
     })
     const afterMetadata = await database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterMetadata.experimentSpecificationId).toBe(first.experimentSpecificationId)
+    expect(afterMetadata.testSpecificationId).toBe(first.testSpecificationId)
 
     await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/update/${monitorId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           requestConfiguration: { model: 'mimicai-demo-v2' },
         },
       },
     })
     const afterModel = await database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterModel.experimentSpecification).toMatchObject({
-      lineageId: first.experimentSpecification.lineageId,
+    expect(afterModel.testSpecification).toMatchObject({
+      lineageId: first.testSpecification.lineageId,
       version: 2,
       requestConfiguration: {
         model: 'mimicai-demo-v2',
@@ -457,23 +457,23 @@ describe('immutable experiment specifications', () => {
       method: 'POST',
       url: `/test/monitor/update/${monitorId}`,
       payload: {
-        experimentSpecification: {
+        testSpecification: {
           requestConfiguration: { model: 'mimicai-demo' },
         },
       },
     })
     const afterRevert = await database.monitor.findUniqueOrThrow({
       where: { id: monitorId },
-      include: { experimentSpecification: true },
+      include: { testSpecification: true },
     })
-    expect(afterRevert.experimentSpecificationId).toBe(first.experimentSpecificationId)
+    expect(afterRevert.testSpecificationId).toBe(first.testSpecificationId)
 
     await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/delete/${monitorId}`,
     })
-    expect(await database.experimentSpecification.count({
-      where: { lineageId: first.experimentSpecification.lineageId },
+    expect(await database.testSpecification.count({
+      where: { lineageId: first.testSpecification.lineageId },
     })).toBe(0)
   })
 
@@ -517,7 +517,7 @@ describe('immutable experiment specifications', () => {
     const stored = await testApp.stores.database.testTask.findUniqueOrThrow({
       where: { id: taskId },
       include: {
-        experimentSpecification: {
+        testSpecification: {
           include: {
             requestDatasetRevision: true,
             responseSample: {
@@ -533,10 +533,10 @@ describe('immutable experiment specifications', () => {
         },
       },
     })
-    expect(stored.experimentSpecification.requestDatasetRevision?.protocol)
+    expect(stored.testSpecification.requestDatasetRevision?.protocol)
       .toBe('openai-chat-completions')
-    expect(stored.experimentSpecification.responseSource).toBe('sample')
-    expect(stored.experimentSpecification.responseSample?.entry.revision.protocol)
+    expect(stored.testSpecification.responseSource).toBe('sample')
+    expect(stored.testSpecification.responseSample?.entry.revision.protocol)
       .toBe('anthropic-messages')
 
     const protocolMismatch = await importDataset(
@@ -557,7 +557,7 @@ describe('immutable experiment specifications', () => {
       url: '/test/task/create',
       payload: {
         name: 'request-protocol-mismatch',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpointId,
           requestDatasetRevisionId: protocolMismatch,
           requestConfiguration: { model: 'sample-model' },
@@ -591,7 +591,7 @@ describe('immutable experiment specifications', () => {
       url: '/test/task/create',
       payload: {
         name: 'invalid-response-sample-task',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpointId,
           responseSource: 'sample',
           responseSampleId,

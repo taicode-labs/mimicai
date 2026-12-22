@@ -5,11 +5,11 @@ import type {
   ObservationAttributionUnit,
   RatioDistribution,
 } from '@modules/measurement'
-import type { RunStatus } from '@modules/runner/schema'
+import type { ExecutionStatus } from '@modules/runner/schema'
 
 import { measurementOf } from './measurement'
-import type { TestRunBase } from './schema'
-import type { RunSummaryMetrics } from './summary'
+import type { TestExecutionBase } from './schema'
+import type { TestExecutionSummaryMetrics } from './summary'
 
 function markdownCell(value: unknown): string {
   if (value === null || value === undefined) return '-'
@@ -113,7 +113,7 @@ function unitReasonsText(unit: ObservationAttributionUnit): string {
     .join('; ')
 }
 
-function summaryReasonsText(summary: RunSummaryMetrics['attribution']): string {
+function summaryReasonsText(summary: TestExecutionSummaryMetrics['attribution']): string {
   if (summary.validityReasons.length === 0) return '-'
   return summary.validityReasons
     .map((reason) => `${reason.severity}:${reason.code}:${reason.message}`)
@@ -127,7 +127,7 @@ function turboStopReasonLabel(reason: string | null): string {
   return '-'
 }
 
-function runStatusLabel(status: RunStatus): string {
+function executionStatusLabel(status: ExecutionStatus): string {
   switch (status) {
     case 'Pending':
       return '等待中'
@@ -142,7 +142,7 @@ function runStatusLabel(status: RunStatus): string {
   }
 }
 
-function runTriggerLabel(trigger: ExecutionTrigger): string {
+function executionTriggerLabel(trigger: ExecutionTrigger): string {
   switch (trigger) {
     case 'manual':
       return '手动'
@@ -151,9 +151,9 @@ function runTriggerLabel(trigger: ExecutionTrigger): string {
   }
 }
 
-export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): string {
+export function createMarkdown(run: TestExecutionBase, summary: TestExecutionSummaryMetrics): string {
   const environment = run.environment
-  const specification = run.experimentSpecification
+  const specification = run.testSpecification
   const execution = specification.executionConfiguration
   const measurementConfiguration = specification.measurementConfiguration
   const gateway = `${environment.gatewayName} (${environment.gatewayBaseUrl})`
@@ -166,7 +166,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
   const lines = [
     `# MimicAI 测试报告：${run.taskName}`,
     '',
-    `> 报告编号 \`${run.id}\` · 状态 ${runStatusLabel(run.status)} · 触发方式 ${runTriggerLabel(run.trigger)}`,
+    `> 报告编号 \`${run.id}\` · 状态 ${executionStatusLabel(run.status)} · 触发方式 ${executionTriggerLabel(run.trigger)}`,
     '',
     '## 运行概览',
     '',
@@ -254,9 +254,9 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
     lines.push('当前没有可用于损耗测算的正式请求。', '')
   } else {
     lines.push(
-      '### 实验单元',
+      '### 测量单元',
       '',
-      `| 实验单元 | 阶段与语义请求 | 测量状态 | MimicAI 自测基准 | ${gatewayName}空任务损失 | ${gatewayName}实际任务损失 | ${gatewayName}延迟损失 | ${gatewayName}耗时损失 | 完整批前对照（正式请求） | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
+      `| 测量单元 | 阶段与语义请求 | 测量状态 | MimicAI 自测基准 | ${gatewayName}空任务损失 | ${gatewayName}实际任务损失 | ${gatewayName}延迟损失 | ${gatewayName}耗时损失 | 完整批前对照（正式请求） | 生成速度损失 | 吞吐速度损失 | 原因 | 方法版本 |`,
       '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
       ...units.map((unit) => [
         '|',
@@ -293,7 +293,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
   lines.push(
     '### 测量仪器诊断',
     '',
-    '| 实验单元 | 状态 | 样本数 | 事件循环 P95 | 定时漂移 | 观测队列 | 写入耗时 | CPU | 内存 | 原因 |',
+    '| 测量单元 | 状态 | 样本数 | 事件循环 P95 | 定时漂移 | 观测队列 | 写入耗时 | CPU | 内存 | 原因 |',
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...units.map((unit) => [
       '|',
@@ -321,7 +321,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
     '',
     `- 健康策略版本：${units[0]?.instrumentHealth.policyVersion ?? '-'}`,
     '- 事件循环、定时漂移、写入耗时、CPU 与内存仅用于解释测量环境，不直接决定延迟、耗时与速度损失是否可信。',
-    '- 观测队列溢出、仪器缓冲溢出和观测写入失败会造成样本缺失，仍会使对应实验单元失效。',
+    '- 观测队列溢出、仪器缓冲溢出和观测写入失败会造成样本缺失，仍会使对应测量单元失效。',
     '',
   )
   lines.push(
@@ -405,7 +405,7 @@ export function createMarkdown(run: TestRunBase, summary: RunSummaryMetrics): st
     'plannedSpeed = protocolUnits / (plan.totalDurationMilliseconds / 1000)',
     '```',
     '',
-    '- 实验单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
+    '- 测量单元按阶段、并发、连接方式、协议、方法、路径、流式方式与语义请求摘要 `requestDigest` 分组；批次标识不参与分组。',
     '- 每批正式请求发送前先并发执行经目标网关空任务探测与 MimicAI 自测探测，本批共享这组当下基线，避免探测请求与被测负载争抢网关并发。',
     '- MimicAI 自测基准包含执行器直连 MimicAI 的网络与处理成本；经网关空任务探测与 MimicAI 自测基准的差值表示网关空任务损失。',
     `- ${gatewayName}损失 = 空任务损失 + 实际任务损失；实际任务损失表示正式请求相对同一时刻经网关空任务探测多出的耗时，并已扣除模拟计划延迟。`,

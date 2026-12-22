@@ -26,7 +26,6 @@ export default defineConfig({
       'source/modules/task/schedule-modes.test.ts',
       'source/protocols/index.test.ts',
       'source/server.test.ts',
-      'source/shared/cache.test.ts',
       'source/shared/usage.test.ts',
     ],
   },

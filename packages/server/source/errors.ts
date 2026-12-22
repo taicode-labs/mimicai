@@ -22,7 +22,7 @@ export const UserError = BaseUserError.define({
     datasetId: string
     taskCount: number
     monitorCount: number
-    experimentSpecificationCount: number
+    testSpecificationCount: number
   },
   'INVALID_DATASET_ENTRY': {} as { index?: string; requestId?: string; issues?: string[] },
 
@@ -35,8 +35,8 @@ export const UserError = BaseUserError.define({
   'DATASET_REVISION_CONFLICT': {} as { datasetName: string; version: string; sha256: string },
   'OFFICIAL_SOURCE_NOT_CONFIGURED': {} as Record<string, never>,
 
-  // 实验规格
-  'INVALID_EXPERIMENT_SPECIFICATION': {} as { field: string },
+  // 测试规格
+  'INVALID_TEST_SPECIFICATION': {} as { field: string },
 
   // 目标网关
   'GATEWAY_NOT_FOUND': {} as { gatewayId: string },
@@ -49,7 +49,7 @@ export const UserError = BaseUserError.define({
     gatewayId: string
     taskCount: number
     monitorCount: number
-    experimentSpecificationCount: number
+    testSpecificationCount: number
   },
   'GATEWAY_SECRET_UNAVAILABLE': {} as { gatewayId: string },
   'BUILT_IN_GATEWAY_READ_ONLY': {} as { gatewayId: string },
@@ -69,8 +69,8 @@ export const UserError = BaseUserError.define({
   'TEST_TASK_BUSY': {} as { taskId: string },
   'BUILT_IN_TASK_READ_ONLY': {} as { taskId: string },
   'INVALID_CRON': {} as { cron: string },
-  'TEST_RUN_NOT_FOUND': {} as { runId: string },
-  'TEST_RUN_REQUEST_NOT_FOUND': {} as { observationId: string },
+  'TEST_EXECUTION_NOT_FOUND': {} as { executionId: string },
+  'TEST_EXECUTION_REQUEST_NOT_FOUND': {} as { observationId: string },
 })
 
 export const SystemError = BaseSystemError.define({

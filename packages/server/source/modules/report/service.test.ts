@@ -1,9 +1,9 @@
-import { ensureExperimentSpecification } from '@modules/experiment/persistence'
 import {
   createObservationFixtures,
-  experimentUnitFixture,
+  measurementUnitFixture,
   observationFixture,
 } from '@modules/observation/observation.fixtures'
+import { ensureTestSpecification } from '@modules/specification/persistence'
 import { createTestApp } from '@root/server.test-support'
 import { digestJson } from '@shared/canonical-json'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -278,7 +278,7 @@ describe('realtime report and export', () => {
         },
       },
     })
-    const experimentSpecification = await ensureExperimentSpecification(database, {
+    const testSpecification = await ensureTestSpecification(database, {
       gatewayEndpointId: 'gateway-report-openai-chat-completions',
       requestDatasetRevisionId: null,
       responseSource: 'generated',
@@ -316,10 +316,10 @@ describe('realtime report and export', () => {
       responseSource: 'generated',
       responseSampleId: null,
     } as const
-    const run = await database.experimentRun.create({
+    const run = await database.testExecution.create({
       data: {
         taskName: '实时报告验收',
-        experimentSpecificationId: experimentSpecification.id,
+        testSpecificationId: testSpecification.id,
         environment,
         environmentFingerprint: digestJson(environment),
         trigger: 'manual',
@@ -331,13 +331,13 @@ describe('realtime report and export', () => {
       ...observationContext,
       batchId: 'formal-batch',
     }
-    const formalUnit = await database.experimentUnit.create({
-      data: experimentUnitFixture(run.id, formalContext),
+    const formalUnit = await database.measurementUnit.create({
+      data: measurementUnitFixture(run.id, formalContext),
     })
     await database.comparisonGroup.createMany({
       data: [0, 1, 2, 3].map((sequence) => ({
         id: `report-group-${sequence}`,
-        runId: run.id,
+        executionId: run.id,
         purpose: 'Measurement' as const,
         sequence,
         batchId: 'formal-batch',
@@ -361,10 +361,10 @@ describe('realtime report and export', () => {
       ].map((probe) => observationFixture({
         requestId: `${probe.label}-probe-${groupIndex}`,
         scopeKey: `run:${run.id}:Probe:${probe.label}:${groupIndex}`,
-        source: 'Experiment',
+        source: 'Test',
         phase: 'Probe',
         trigger: 'manual',
-        runId: run.id,
+        executionId: run.id,
         comparisonGroupId: `report-group-${groupIndex}`,
         probeEndpoint: probe.endpoint,
         sequence: groupIndex * 2 + (probe.endpoint === 'TargetGateway' ? 0 : 1),
@@ -423,10 +423,10 @@ describe('realtime report and export', () => {
       return observationFixture({
         requestId: `formal-${item.sequence}`,
         scopeKey: `run:${run.id}:Formal:${item.sequence}`,
-        source: 'Experiment',
+        source: 'Test',
         phase: 'Formal',
         trigger: 'manual',
-        runId: run.id,
+        executionId: run.id,
         unitId: formalUnit.id,
         comparisonGroupId: `report-group-${item.sequence}`,
         sequence: item.sequence,
@@ -450,8 +450,8 @@ describe('realtime report and export', () => {
     await createObservationFixtures(database, [...probes, ...formal])
     await database.instrumentSample.create({
       data: {
-        role: 'experiment-executor',
-        runId: run.id,
+        role: 'test-executor',
+        executionId: run.id,
         recordedTime: new Date(startedTime.getTime() + 1_500),
         eventLoopDelayMilliseconds: 6.2,
         timerDriftMilliseconds: 1.5,
@@ -468,10 +468,10 @@ describe('realtime report and export', () => {
   }
 
   it('aggregates a running report in real time and keeps all phases separately', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
     const response = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/get/${runId}`,
+      url: `/test/execution/get/${executionId}`,
     })
     expect(response.statusCode).toBe(200)
 
@@ -663,11 +663,11 @@ describe('realtime report and export', () => {
   })
 
   it('queries lightweight request evidence with server-side search, filters, sorting and paging', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
     const query = async (body: Record<string, unknown>) => {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: `/test/run/request/query/${runId}`,
+        url: `/test/execution/request/query/${executionId}`,
         payload: body,
       })
       expect(response.statusCode).toBe(200)
@@ -871,7 +871,7 @@ describe('realtime report and export', () => {
   })
 
   it('searches startup preflight separately and excludes it from measurement totals', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
     const startedTime = new Date('2026-12-15T03:00:00.000Z')
     const startupContext = {
       ...observationContext,
@@ -881,7 +881,7 @@ describe('realtime report and export', () => {
     await testApp.stores.database.comparisonGroup.create({
       data: {
         id: 'startup-report-group',
-        runId,
+        executionId,
         purpose: 'Startup',
         sequence: 4,
         batchId: 'startup-batch',
@@ -891,11 +891,11 @@ describe('realtime report and export', () => {
     await createObservationFixtures(testApp.stores.database, [
       observationFixture({
         requestId: 'startup-gateway-probe',
-        scopeKey: `run:${runId}:Probe:startup:gateway`,
-        source: 'Experiment',
+        scopeKey: `run:${executionId}:Probe:startup:gateway`,
+        source: 'Test',
         phase: 'Probe',
         trigger: 'manual',
-        runId,
+        executionId,
         comparisonGroupId: 'startup-report-group',
         probeEndpoint: 'TargetGateway',
         sequence: 8,
@@ -909,11 +909,11 @@ describe('realtime report and export', () => {
       }),
       observationFixture({
         requestId: 'startup-mimicai-probe',
-        scopeKey: `run:${runId}:Probe:startup:mimicai`,
-        source: 'Experiment',
+        scopeKey: `run:${executionId}:Probe:startup:mimicai`,
+        source: 'Test',
         phase: 'Probe',
         trigger: 'manual',
-        runId,
+        executionId,
         comparisonGroupId: 'startup-report-group',
         probeEndpoint: 'MimicaiService',
         sequence: 9,
@@ -929,7 +929,7 @@ describe('realtime report and export', () => {
 
     const queryResponse = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/request/query/${runId}`,
+      url: `/test/execution/request/query/${executionId}`,
       payload: {
         filter: { phases: ['probe'], probePurpose: 'startup' },
         paging: { index: 1, size: 20 },
@@ -969,7 +969,7 @@ describe('realtime report and export', () => {
 
     const reportResponse = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/get/${runId}`,
+      url: `/test/execution/get/${executionId}`,
     })
     expect(reportResponse.statusCode).toBe(200)
     const report = reportResponse.json<ReportResponse>().data
@@ -986,10 +986,10 @@ describe('realtime report and export', () => {
   })
 
   it('loads complete request evidence on demand without returning it in the query list', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
     const queryResponse = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/request/query/${runId}`,
+      url: `/test/execution/request/query/${executionId}`,
       payload: {
         filter: { phases: ['formal'] },
         paging: { index: 1, size: 20 },
@@ -1004,7 +1004,7 @@ describe('realtime report and export', () => {
 
     const detailResponse = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/request/get/${observationId}`,
+      url: `/test/execution/request/get/${observationId}`,
     })
     expect(detailResponse.statusCode).toBe(200)
     const detail = detailResponse.json<{
@@ -1050,9 +1050,9 @@ describe('realtime report and export', () => {
   })
 
   it('serves report lists from current observation facts and reflects fact deletion', async () => {
-    const runId = await seedReport()
-    await testApp.stores.database.experimentRun.update({
-      where: { id: runId },
+    const executionId = await seedReport()
+    await testApp.stores.database.testExecution.update({
+      where: { id: executionId },
       data: { status: 'Success', finishedTime: new Date() },
     })
 
@@ -1063,7 +1063,7 @@ describe('realtime report and export', () => {
     }
     const first = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: query,
     })
     expect(first.statusCode).toBe(200)
@@ -1080,9 +1080,9 @@ describe('realtime report and export', () => {
           }
         }>
       }
-    }>().data.list.find((item) => item.id === runId)
+    }>().data.list.find((item) => item.id === executionId)
     expect(firstItem).toMatchObject({
-      id: runId,
+      id: executionId,
       requestCount: 12,
       conclusion: {
         validity: 'valid',
@@ -1097,19 +1097,19 @@ describe('realtime report and export', () => {
     expect(firstItem).not.toHaveProperty('config')
     expect(firstItem).not.toHaveProperty('summary')
 
-    const sourceRun = await testApp.stores.database.experimentRun.findUniqueOrThrow({
-      where: { id: runId },
+    const sourceRun = await testApp.stores.database.testExecution.findUniqueOrThrow({
+      where: { id: executionId },
     })
     const secondaryEnvironment = {
       ...(sourceRun.environment as Record<string, unknown>),
       gatewayId: 'gateway-report-secondary',
       gatewayName: '备用报告网关',
     }
-    const secondaryRun = await testApp.stores.database.experimentRun.create({
+    const secondaryRun = await testApp.stores.database.testExecution.create({
       data: {
         id: 'report-secondary',
         taskName: '定时巡检报告',
-        experimentSpecificationId: sourceRun.experimentSpecificationId,
+        testSpecificationId: sourceRun.testSpecificationId,
         environment: secondaryEnvironment,
         environmentFingerprint: digestJson(secondaryEnvironment),
         trigger: 'schedule',
@@ -1121,7 +1121,7 @@ describe('realtime report and export', () => {
 
     const sortedResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: {
         filter: {},
         paging: { index: 1, size: 20 },
@@ -1133,12 +1133,12 @@ describe('realtime report and export', () => {
       data: { total: number; list: Array<{ id: string; requestCount: number }> }
     }>().data
     expect(sorted.total).toBe(2)
-    expect(sorted.list.map((item) => item.id)).toEqual([runId, secondaryRun.id])
+    expect(sorted.list.map((item) => item.id)).toEqual([executionId, secondaryRun.id])
     expect(sorted.list.map((item) => item.requestCount)).toEqual([12, 0])
 
     const pagedResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: {
         filter: {},
         paging: { index: 2, size: 1 },
@@ -1150,11 +1150,11 @@ describe('realtime report and export', () => {
       data: { total: number; list: Array<{ id: string }> }
     }>().data
     expect(paged.total).toBe(2)
-    expect(paged.list.map((item) => item.id)).toEqual([runId])
+    expect(paged.list.map((item) => item.id)).toEqual([executionId])
 
     const gatewayFilterResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: {
         filter: { gatewayId: secondaryEnvironment.gatewayId },
         paging: { index: 1, size: 20 },
@@ -1172,7 +1172,7 @@ describe('realtime report and export', () => {
 
     const keywordFilterResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: {
         filter: { keyword: '备用报告网关' },
         paging: { index: 1, size: 20 },
@@ -1185,10 +1185,10 @@ describe('realtime report and export', () => {
     expect(keywordFilter.total).toBe(1)
     expect(keywordFilter.list[0]?.id).toBe(secondaryRun.id)
 
-    await testApp.stores.database.observation.deleteMany({ where: { runId } })
+    await testApp.stores.database.observation.deleteMany({ where: { executionId } })
     const afterDeletion = await testApp.app.inject({
       method: 'POST',
-      url: '/test/run/query',
+      url: '/test/execution/query',
       payload: query,
     })
     expect(afterDeletion.statusCode).toBe(200)
@@ -1200,7 +1200,7 @@ describe('realtime report and export', () => {
           conclusion: { validity: string; formal: { total: number } }
         }>
       }
-    }>().data.list.find((item) => item.id === runId)
+    }>().data.list.find((item) => item.id === executionId)
     expect(deletedItem).toMatchObject({
       requestCount: 0,
       conclusion: {
@@ -1211,11 +1211,11 @@ describe('realtime report and export', () => {
   })
 
   it('exports a Markdown report and a complete escaped CSV of every request', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
 
     const markdown = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/export/${runId}`,
+      url: `/test/execution/export/${executionId}`,
       payload: { format: 'markdown' },
     })
     expect(markdown.statusCode).toBe(200)
@@ -1223,7 +1223,7 @@ describe('realtime report and export', () => {
       data: { filename: string; contentType: string; content: string }
     }>().data
     expect(markdownData).toMatchObject({
-      filename: `mimicai-report-${runId.slice(0, 8)}.md`,
+      filename: `mimicai-report-${executionId.slice(0, 8)}.md`,
       contentType: 'text/markdown; charset=utf-8',
     })
     expect(markdownData.content).toContain('# MimicAI 测试报告：实时报告验收')
@@ -1298,7 +1298,7 @@ describe('realtime report and export', () => {
 
     const csv = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/export/${runId}`,
+      url: `/test/execution/export/${executionId}`,
       payload: { format: 'csv' },
     })
     expect(csv.statusCode).toBe(200)
@@ -1306,7 +1306,7 @@ describe('realtime report and export', () => {
       data: { filename: string; contentType: string; content: string }
     }>().data
     expect(csvData).toMatchObject({
-      filename: `mimicai-report-${runId.slice(0, 8)}.csv`,
+      filename: `mimicai-report-${executionId.slice(0, 8)}.csv`,
       contentType: 'text/csv; charset=utf-8',
     })
     const rows = parseCsv(csvData.content)
@@ -1409,11 +1409,11 @@ describe('realtime report and export', () => {
   })
 
   it('marks insufficient samples and missing plans as invalid in the report contract', async () => {
-    const runId = await seedReport()
+    const executionId = await seedReport()
     await Promise.all([
       testApp.stores.database.observation.deleteMany({
         where: {
-          runId,
+          executionId,
           phase: 'Formal',
           sequence: { in: [1, 2] },
         },
@@ -1422,7 +1422,7 @@ describe('realtime report and export', () => {
 
     const response = await testApp.app.inject({
       method: 'POST',
-      url: `/test/run/get/${runId}`,
+      url: `/test/execution/get/${executionId}`,
     })
     expect(response.statusCode).toBe(200)
     const report = response.json<ReportResponse>().data

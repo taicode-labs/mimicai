@@ -1,7 +1,7 @@
 import { defineService, StatefulService } from '@taicode/common-web/core'
 
 import {
-  cancelTestRun,
+  cancelTestExecution,
   createGateway,
   createMonitor,
   createTestTask,
@@ -14,8 +14,8 @@ import {
   getDatasetSource,
   getMonitor,
   getMonitorSample,
-  getTestRun,
-  getTestRunRequest,
+  getTestExecution,
+  getTestExecutionRequest,
   installDataset,
   listDataset,
   listDatasetResponseSample,
@@ -27,14 +27,14 @@ import {
   listTestTask,
   listTimingPreset,
   queryMonitorSample,
-  queryTestRun,
-  queryTestRunRequest,
+  queryTestExecution,
+  queryTestExecutionRequest,
   refreshDataset,
-  runTestTask,
+  executeTestTask,
   sampleMonitor,
   testGateway,
   testMimicaiGateway,
-  exportTestRun,
+  exportTestExecution,
   uploadDataset,
   updateGateway,
   updateMonitor,
@@ -50,13 +50,13 @@ import type {
   CreateMonitorData,
   CreateTestTaskData,
   DeleteGatewayData,
-  ExportTestRunResponse,
+  ExportTestExecutionResponse,
   GetConfigResponse,
   GetDatasetSourceResponse,
   GetMonitorResponse,
   GetMonitorSampleResponse,
-  GetTestRunResponse,
-  GetTestRunRequestResponse,
+  GetTestExecutionResponse,
+  GetTestExecutionRequestResponse,
   ListDatasetResponse,
   ListDatasetResponseSampleResponse,
   ListDatasetRevisionResponse,
@@ -67,10 +67,10 @@ import type {
   ListTimingPresetResponse,
   QueryMonitorSampleData,
   QueryMonitorSampleResponse,
-  QueryTestRunData,
-  QueryTestRunResponse,
-  QueryTestRunRequestData,
-  QueryTestRunRequestResponse,
+  QueryTestExecutionData,
+  QueryTestExecutionResponse,
+  QueryTestExecutionRequestData,
+  QueryTestExecutionRequestResponse,
   RefreshDatasetResponse,
   UploadDatasetData,
   UpdateTestTaskData,
@@ -105,12 +105,12 @@ export type MonitorList = ApiData<ListMonitorAnalysisResponse>
 export type MonitorSampleSummary = ApiData<QueryMonitorSampleResponse>['list'][number]
 export type MonitorSample = ApiData<GetMonitorSampleResponse>
 export type MonitorView = MonitorList['list'][number]
-export type RunSample = TestRunDetail['requests'][number]
-export type RunRequestDetail = ApiData<GetTestRunRequestResponse>
-export type RunRequestSummary = ApiData<QueryTestRunRequestResponse>['list'][number]
-export type RunSummary = TestRunDetail['summary']
-export type TestRunDetail = ApiData<GetTestRunResponse>
-export type TestRunView = ApiData<QueryTestRunResponse>['list'][number]
+export type ExecutionRequestSample = TestExecutionDetail['requests'][number]
+export type ExecutionRequestDetail = ApiData<GetTestExecutionRequestResponse>
+export type ExecutionRequestSummary = ApiData<QueryTestExecutionRequestResponse>['list'][number]
+export type TestExecutionSummary = TestExecutionDetail['summary']
+export type TestExecutionDetail = ApiData<GetTestExecutionResponse>
+export type TestExecutionView = ApiData<QueryTestExecutionResponse>['list'][number]
 export type TestTaskView = ApiData<ListTestTaskResponse>['list'][number]
 export type TimingPreset = ApiData<ListTimingPresetResponse>['list'][number]
 export type PublicConfigResult = ApiData<GetConfigResponse>
@@ -129,10 +129,10 @@ export type UpdateMonitorInput = Omit<UpdateMonitorData['body'], 'monitorId'>
 export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingPresetInput = UpsertTimingPresetData['body'] & { name: string }
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
-export type RunExportResult = ApiData<ExportTestRunResponse>
+export type ExecutionExportResult = ApiData<ExportTestExecutionResponse>
 export type QueryMonitorSamplesInput = QueryMonitorSampleData['body']
-export type QueryReportsInput = QueryTestRunData['body']
-export type QueryRunRequestsInput = QueryTestRunRequestData['body']
+export type QueryReportsInput = QueryTestExecutionData['body']
+export type QueryExecutionRequestsInput = QueryTestExecutionRequestData['body']
 
 export interface MonitorsState {
   readonly monitors: readonly MonitorView[]
@@ -153,7 +153,7 @@ export interface TasksState {
 }
 
 export interface ReportsState {
-  readonly runs: readonly TestRunView[]
+  readonly executions: readonly TestExecutionView[]
   readonly loading: boolean
   readonly loaded: boolean
   readonly error: unknown
@@ -222,7 +222,7 @@ const INITIAL_STATE: MimicaiState = {
     error: null,
   },
   reports: {
-    runs: [],
+    executions: [],
     loading: false,
     loaded: false,
     error: null,
@@ -586,8 +586,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     await this.loadTasks()
   }
 
-  async runTask(taskId: string): Promise<{ readonly runId: string; readonly status: string }> {
-    const response = await runTestTask({
+  async executeTask(taskId: string): Promise<{ readonly executionId: string; readonly status: string }> {
+    const response = await executeTestTask({
       client: this.mimicai,
       path: { taskId },
       throwOnError: true,
@@ -607,7 +607,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
 
     try {
-      const response = await queryTestRun({
+      const response = await queryTestExecution({
         client: this.mimicai,
         body: {
           filter: {},
@@ -618,7 +618,7 @@ export class MimicaiService extends StatefulService<MimicaiState> {
       })
       if (request !== this.reportsRequest) return
       this.updateReports({
-        runs: response.data.data.list,
+        executions: response.data.data.list,
         loading: false,
         loaded: true,
         error: null,
@@ -631,8 +631,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     }
   }
 
-  async queryReports(body: QueryReportsInput): Promise<ApiData<QueryTestRunResponse>> {
-    const response = await queryTestRun({
+  async queryReports(body: QueryReportsInput): Promise<ApiData<QueryTestExecutionResponse>> {
+    const response = await queryTestExecution({
       client: this.mimicai,
       body,
       throwOnError: true,
@@ -640,19 +640,19 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data
   }
 
-  async getRun(runId: string): Promise<TestRunDetail> {
-    const response = await getTestRun({
+  async getExecution(executionId: string): Promise<TestExecutionDetail> {
+    const response = await getTestExecution({
       client: this.mimicai,
-      path: { runId },
+      path: { executionId },
       throwOnError: true,
     })
     return response.data.data
   }
 
-  async queryRunRequests(runId: string, body: QueryRunRequestsInput): Promise<ApiData<QueryTestRunRequestResponse>> {
-    const response = await queryTestRunRequest({
+  async queryExecutionRequests(executionId: string, body: QueryExecutionRequestsInput): Promise<ApiData<QueryTestExecutionRequestResponse>> {
+    const response = await queryTestExecutionRequest({
       client: this.mimicai,
-      path: { runId },
+      path: { executionId },
       body,
       throwOnError: true,
     })
@@ -679,8 +679,8 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data
   }
 
-  async getRunRequest(observationId: string): Promise<RunRequestDetail> {
-    const response = await getTestRunRequest({
+  async getExecutionRequest(observationId: string): Promise<ExecutionRequestDetail> {
+    const response = await getTestExecutionRequest({
       client: this.mimicai,
       path: { observationId },
       throwOnError: true,
@@ -688,10 +688,10 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data
   }
 
-  async cancelRun(runId: string): Promise<boolean> {
-    const response = await cancelTestRun({
+  async cancelExecution(executionId: string): Promise<boolean> {
+    const response = await cancelTestExecution({
       client: this.mimicai,
-      path: { runId },
+      path: { executionId },
       throwOnError: true,
     })
     try {
@@ -702,10 +702,10 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     return response.data.data
   }
 
-  async exportRun(runId: string, format: 'markdown' | 'csv'): Promise<RunExportResult> {
-    const response = await exportTestRun({
+  async exportExecution(executionId: string, format: 'markdown' | 'csv'): Promise<ExecutionExportResult> {
+    const response = await exportTestExecution({
       client: this.mimicai,
-      path: { runId },
+      path: { executionId },
       body: { format },
       throwOnError: true,
     })

@@ -16,8 +16,6 @@ import {
   executeFormalRequest,
   executeProbeRequest,
 } from '@modules/execution'
-import type { ExperimentSpecificationService } from '@modules/experiment'
-import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
@@ -30,15 +28,18 @@ import {
 import type { ObservationPipeline } from '@modules/observation'
 import {
   gatewayAvailabilityOfObservation,
-  loadRunObservationFacts,
+  loadExecutionObservationFacts,
   observationPipelineService,
 } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
+import { loadTestAnalysisSnapshot } from '@modules/report/projection'
 import {
   advanceTurboTrend,
   assessTurboStage,
   type TurboTrendState,
 } from '@modules/runner/benchmark'
+import type { TestSpecificationService } from '@modules/specification'
+import { testSpecificationService } from '@modules/specification'
 import type { TaskRow, TaskService } from '@modules/task/service'
 import { taskService } from '@modules/task/service'
 import type { Prisma } from '@prisma/generated/client'
@@ -58,37 +59,37 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function createRunnerService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
+export function createRunnerService(db: Database, datasets: DatasetRevisionService, specifications: TestSpecificationService, tasks: TaskService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const dispatcher = createFreshConnectionDispatcher()
   const clock = createSystemMonotonicClock()
   const controllers = new Map<string, AbortController>()
   const jobs = new Map<string, Promise<void>>()
 
-  async function executeRun(runId: string, snapshot: RunnerTaskSnapshot): Promise<void> {
-    const run = await db.experimentRun.findUnique({ where: { id: runId } })
-    if (run === null || run.status !== 'Pending') return
-    const trigger = run.trigger
+  async function executeExecution(executionId: string, snapshot: RunnerTaskSnapshot): Promise<void> {
+    const execution = await db.testExecution.findUnique({ where: { id: executionId } })
+    if (execution === null || execution.status !== 'Pending') return
+    const trigger = execution.trigger
     const target = snapshot.target
     const executionConfiguration = snapshot.definition.executionConfiguration
     const measurementConfiguration = snapshot.definition.measurementConfiguration
 
     const controller = new AbortController()
-    controllers.set(runId, controller)
+    controllers.set(executionId, controller)
     const startedTime = new Date()
-    const transitioned = await db.experimentRun.updateMany({
-      where: { id: runId, status: 'Pending' },
+    const transitioned = await db.testExecution.updateMany({
+      where: { id: executionId, status: 'Pending' },
       data: { status: 'Running', startedTime },
     })
     if (transitioned.count === 0) {
-      controllers.delete(runId)
+      controllers.delete(executionId)
       return
     }
-    const instrumentRun = instrumentation.beginRun(runId)
-    let instrumentRunEnded = false
+    const instrumentExecution = instrumentation.beginExecution(executionId)
+    let instrumentExecutionEnded = false
     function endInstrumentRun(): void {
-      if (instrumentRunEnded) return
-      instrumentRunEnded = true
-      instrumentRun.end()
+      if (instrumentExecutionEnded) return
+      instrumentExecutionEnded = true
+      instrumentExecution.end()
     }
     await gateways.markUsed(target.gatewayId, startedTime).catch(() => {
       // 网关最近使用时间是展示元数据，不应阻断运行。
@@ -109,7 +110,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       return capturePostWitnessRequest({
         target,
         entries,
-        executionId: runId,
+        executionId: executionId,
         requestIndex,
         postSampleIndex,
         context,
@@ -124,7 +125,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
 
     async function probeStartupGroups(context: ObservationContext, requestIndex: number, groupCount: number): Promise<void> {
       if (groupCount <= 0 || controller.signal.aborted) return
-      instrumentRun.setContext({
+      instrumentExecution.setContext({
         stage: context.stage,
         concurrency: context.concurrency,
         connectionMode: context.connectionMode,
@@ -154,7 +155,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             executeProbeRequest({
               target,
               entries,
-              executionId: runId,
+              executionId: executionId,
               requestIndex,
               sampleIndex,
               sampleCount: groupCount,
@@ -168,7 +169,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             executeProbeRequest({
               target,
               entries,
-              executionId: runId,
+              executionId: executionId,
               requestIndex,
               sampleIndex,
               sampleCount: groupCount,
@@ -193,20 +194,20 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             postWitness,
           )[0] ?? gatewayResult
           pipeline.enqueue({
-            source: 'Experiment',
+            source: 'Test',
             phase: 'Probe',
             trigger,
-            runId,
+            executionId,
             sequence: gatewaySequence,
             offsetMilliseconds,
             result: annotatedGatewayResult,
             comparisonGroup,
           })
           pipeline.enqueue({
-            source: 'Experiment',
+            source: 'Test',
             phase: 'Probe',
             trigger,
-            runId,
+            executionId,
             sequence: mimicaiSequence,
             offsetMilliseconds,
             result: mimicaiResult,
@@ -221,7 +222,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       let nextFormalSequence = 0
       let nextComparisonSequence = 0
       async function runFormalBatch(requestCount: number, concurrency: number, context: ObservationContext): Promise<ExecutedRequest[]> {
-        instrumentRun.setContext({
+        instrumentExecution.setContext({
           stage: context.stage,
           concurrency: context.concurrency,
           connectionMode: context.connectionMode,
@@ -254,7 +255,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             executeProbeRequest({
               target,
               entries,
-              executionId: runId,
+              executionId: executionId,
               requestIndex: batchStart,
               sampleIndex: 0,
               sampleCount: 1,
@@ -268,7 +269,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             executeProbeRequest({
               target,
               entries,
-              executionId: runId,
+              executionId: executionId,
               requestIndex: batchStart,
               sampleIndex: 0,
               sampleCount: 1,
@@ -287,20 +288,20 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               null,
             )[0] ?? gatewayProbeResult
             pipeline.enqueue({
-              source: 'Experiment',
+              source: 'Test',
               phase: 'Probe',
               trigger,
-              runId,
+              executionId,
               sequence: gatewayProbeSequence,
               offsetMilliseconds: probeOffsetMilliseconds,
               result: annotatedGatewayProbe,
               comparisonGroup,
             })
             pipeline.enqueue({
-              source: 'Experiment',
+              source: 'Test',
               phase: 'Probe',
               trigger,
-              runId,
+              executionId,
               sequence: mimicaiProbeSequence,
               offsetMilliseconds: probeOffsetMilliseconds,
               result: mimicaiProbeResult,
@@ -319,7 +320,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
               const formalResult = await executeFormalRequest({
                 target,
                 entries,
-                executionId: runId,
+                executionId: executionId,
                 index: sequence,
                 requestKey: `formal:${sequence}`,
                 context,
@@ -348,20 +349,20 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             postWitness,
           )
           pipeline.enqueue({
-            source: 'Experiment',
+            source: 'Test',
             phase: 'Probe',
             trigger,
-            runId,
+            executionId,
             sequence: gatewayProbeSequence,
             offsetMilliseconds: probeOffsetMilliseconds,
             result: annotatedGatewayProbe ?? gatewayProbeResult,
             comparisonGroup,
           })
           pipeline.enqueue({
-            source: 'Experiment',
+            source: 'Test',
             phase: 'Probe',
             trigger,
-            runId,
+            executionId,
             sequence: mimicaiProbeSequence,
             offsetMilliseconds: probeOffsetMilliseconds,
             result: mimicaiProbeResult,
@@ -371,10 +372,10 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             const formalResult = annotatedFormalResults[batchIndex] ?? item.result
             results.push(formalResult)
             pipeline.enqueue({
-              source: 'Experiment',
+              source: 'Test',
               phase: 'Formal',
               trigger,
-              runId,
+              executionId,
               sequence: item.sequence,
               offsetMilliseconds: item.offsetMilliseconds,
               result: formalResult,
@@ -388,7 +389,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
 
       const startupContext: ObservationContext = {
         phase: 'formal',
-        batchId: `${runId}:startup`,
+        batchId: `${executionId}:startup`,
         stage: 'startup',
         concurrency: Math.min(
           200,
@@ -414,7 +415,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           if (controller.signal.aborted) break
           const context: ObservationContext = {
             phase: 'formal',
-            batchId: `${runId}:formal:turbo:${concurrency}`,
+            batchId: `${executionId}:formal:turbo:${concurrency}`,
             stage: 'turbo',
             concurrency,
             connectionMode: executionConfiguration.connectionMode,
@@ -447,7 +448,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       } else {
         const context: ObservationContext = {
           phase: 'formal',
-          batchId: `${runId}:formal:fixed:${executionConfiguration.concurrency}`,
+          batchId: `${executionId}:formal:fixed:${executionConfiguration.concurrency}`,
           stage: 'fixed',
           concurrency: executionConfiguration.concurrency,
           connectionMode: executionConfiguration.connectionMode,
@@ -462,7 +463,7 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       endInstrumentRun()
       await pipeline.flush()
       await instrumentation.flush()
-      const facts = await loadRunObservationFacts(db, runId)
+      const facts = await loadExecutionObservationFacts(db, executionId)
       const formalFacts = facts.filter((row) => row.phase === 'Formal')
       const formalSuccess = formalFacts.filter((row) => row.succeeded).length
       const availability = formalFacts.map((row) => gatewayAvailabilityOfObservation({
@@ -481,8 +482,8 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         : formalSuccess > 0
           ? 'Success'
           : 'Failed'
-      await db.experimentRun.update({
-        where: { id: runId },
+      await db.testExecution.update({
+        where: { id: executionId },
         data: {
           status,
           finishedTime: new Date(),
@@ -493,41 +494,53 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
             : null,
         },
       })
+      await loadTestAnalysisSnapshot(db, executionId).catch((error: unknown) => {
+        console.error('[runner] failed to materialize test analysis snapshot', {
+          executionId,
+          error,
+        })
+      })
     } catch (error) {
       await pipeline.flush().catch((flushError: unknown) => {
         console.error('[runner] failed to flush observations after error', {
-          runId,
+          executionId,
           error: flushError,
         })
       })
       endInstrumentRun()
       await instrumentation.flush().catch((flushError: unknown) => {
         console.error('[runner] failed to flush instrument samples after error', {
-          runId,
+          executionId,
           error: flushError,
         })
       })
-      await db.experimentRun.update({
-        where: { id: runId },
+      await db.testExecution.update({
+        where: { id: executionId },
         data: {
           status: 'Failed',
           finishedTime: new Date(),
           errorMessage: errorText(error).slice(0, 1000),
         },
       }).catch(() => {})
+      await loadTestAnalysisSnapshot(db, executionId).catch((snapshotError: unknown) => {
+        console.error('[runner] failed to materialize failed test analysis snapshot', {
+          executionId,
+          error: snapshotError,
+        })
+      })
     } finally {
       endInstrumentRun()
-      controllers.delete(runId)
+      controllers.delete(executionId)
     }
   }
 
-  function track(runId: string, target: RunnerTaskSnapshot): void {
-    const job = executeRun(runId, target).catch((error: unknown) => {
-      console.error('[runner] run failed', { runId, error })
+  function track(executionId: string, target: RunnerTaskSnapshot): void {
+    const job = executeExecution(executionId, target).catch((error: unknown) => {
+      console.error('[runner] execution failed', { executionId, error })
     })
-    jobs.set(runId, job)
+    jobs.set(executionId, job)
     void job.finally(() => {
-      if (jobs.get(runId) === job) jobs.delete(runId)
+      if (jobs.get(executionId) === job) jobs.delete(executionId)
     })
   }
 
@@ -535,23 +548,23 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     if (await tasks.busy(task.id)) {
       throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
     }
-    const snapshot = await snapshotOf(task, gateways, experiments)
+    const snapshot = await snapshotOf(task, gateways, specifications)
     const environment = snapshot.environment
     const run = await db.$transaction(async (tx) => {
       // 同一任务的 busy 检查与创建必须原子完成，否则手动触发和调度可能同时创建运行。
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`task-run:${task.id}`}))::text`
-      const running = await tx.experimentRun.findFirst({
+      const running = await tx.testExecution.findFirst({
         where: { taskId: task.id, status: { in: ['Pending', 'Running'] } },
         select: { id: true },
       })
       if (running !== null) {
         throw new UserError('TEST_TASK_BUSY', { taskId: task.id }, '该任务已有正在执行或等待中的运行')
       }
-      return tx.experimentRun.create({
+      return tx.testExecution.create({
         data: {
           taskId: task.id,
           taskName: task.name,
-          experimentSpecificationId: snapshot.experimentSpecificationId,
+          testSpecificationId: snapshot.testSpecificationId,
           environment: environment as unknown as Prisma.InputJsonValue,
           environmentFingerprint: digestJson(environment),
           trigger,
@@ -563,29 +576,42 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
     return run
   }
 
-  async function runNow(taskId: string) {
+  async function executeTask(taskId: string) {
     return startTask(await tasks.requireTask(taskId), 'manual')
   }
 
-  async function cancelRun(runId: string): Promise<boolean> {
-    const run = await db.experimentRun.findUnique({ where: { id: runId }, select: { status: true } })
-    if (run === null) throw new UserError('TEST_RUN_NOT_FOUND', { runId })
-    if (run.status !== 'Pending' && run.status !== 'Running') return false
+  async function cancelExecution(executionId: string): Promise<boolean> {
+    const execution = await db.testExecution.findUnique({
+      where: { id: executionId },
+      select: { status: true },
+    })
+    if (execution === null) {
+      throw new UserError('TEST_EXECUTION_NOT_FOUND', { executionId })
+    }
+    if (execution.status !== 'Pending' && execution.status !== 'Running') return false
 
-    const pendingCancelled = await db.experimentRun.updateMany({
-      where: { id: runId, status: 'Pending' },
+    const pendingCancelled = await db.testExecution.updateMany({
+      where: { id: executionId, status: 'Pending' },
       data: { status: 'Cancelled', finishedTime: new Date() },
     })
-    if (pendingCancelled.count > 0) return true
+    if (pendingCancelled.count > 0) {
+      await loadTestAnalysisSnapshot(db, executionId).catch((error: unknown) => {
+        console.error('[runner] failed to materialize cancelled test analysis snapshot', {
+          executionId,
+          error,
+        })
+      })
+      return true
+    }
 
-    const controller = controllers.get(runId)
+    const controller = controllers.get(executionId)
     if (controller === undefined) return false
     controller.abort()
     return true
   }
 
   async function reconcileInterruptedRuns(): Promise<void> {
-    await db.experimentRun.updateMany({
+    await db.testExecution.updateMany({
       where: { status: { in: ['Pending', 'Running'] } },
       data: {
         status: 'Failed',
@@ -597,8 +623,8 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
 
   return {
     startTask,
-    runNow,
-    cancelRun,
+    executeTask,
+    cancelExecution,
     reconcileInterruptedRuns,
     async dispose() {
       for (const controller of controllers.values()) controller.abort()
@@ -613,7 +639,7 @@ export const runnerService = defineService({
   uses: [
     databaseStore,
     datasetRevisionService,
-    experimentSpecificationService,
+    testSpecificationService,
     taskService,
     gatewayService,
     replayService,
@@ -623,7 +649,7 @@ export const runnerService = defineService({
   create: (ctx) => createRunnerService(
     ctx.stores.database,
     ctx.services.datasetRevision,
-    ctx.services.experimentSpecification,
+    ctx.services.testSpecification,
     ctx.services.task,
     ctx.services.gateway,
     ctx.services.observationPipeline,

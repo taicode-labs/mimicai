@@ -40,7 +40,7 @@ import {
   gatewayPayloadLossLabel,
 } from '@root/measurement'
 
-import type { TestRunDetail } from '@root/services/mimicai'
+import type { TestExecutionDetail } from '@root/services/mimicai'
 import type { ReportFormalRequest } from './use-report-formal-requests'
 import { getActiveLocale, translate } from '@root/locale'
 
@@ -56,8 +56,8 @@ interface TrendRow {
 }
 
 interface ReportTrendsProps {
-  readonly availabilityBuckets: TestRunDetail['availabilityBuckets']
-  readonly attribution: TestRunDetail['summary']['attribution']
+  readonly availabilityBuckets: TestExecutionDetail['availabilityBuckets']
+  readonly attribution: TestExecutionDetail['summary']['attribution']
   readonly requests: readonly ReportFormalRequest[]
   readonly active: boolean
   readonly gatewayName: string

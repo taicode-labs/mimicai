@@ -1,6 +1,7 @@
 import { DEFAULT_ATTRIBUTION_POLICY } from '@modules/measurement'
+import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
-import { ReadThroughCache } from '@shared/cache'
+import { digestJson } from '@shared/canonical-json'
 
 import {
   aggregateMonitorWindow,
@@ -19,10 +20,8 @@ import { expectedScheduledSlots } from './time'
 export const MONITOR_RETENTION_DAYS = 90
 
 const DAY_MILLISECONDS = 86_400_000
-const MONITOR_SNAPSHOT_VERSION = 'monitor-snapshot-v1'
-const MONITOR_SNAPSHOT_TTL_MILLISECONDS = 5 * 60_000
-const monitorListSnapshotCaches = new WeakMap<Database, ReadThroughCache<string, MonitorListSnapshot>>()
-const monitorWindowCaches = new WeakMap<Database, ReadThroughCache<string, MonitorWindowData>>()
+const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v1:${DEFAULT_ATTRIBUTION_POLICY.version}`
+const inFlightSnapshots = new WeakMap<Database, Map<string, Promise<MonitorAnalysisSnapshotPayload>>>()
 
 export interface MonitorWindowData {
   readonly start: Date
@@ -41,19 +40,53 @@ export interface MonitorListSnapshot {
   readonly trend: MonitorTrendBucket[]
 }
 
-function cacheOf<Value>(caches: WeakMap<Database, ReadThroughCache<string, Value>>, db: Database): ReadThroughCache<string, Value> {
-  let cache = caches.get(db)
-  if (cache === undefined) {
-    cache = new ReadThroughCache(256, MONITOR_SNAPSHOT_TTL_MILLISECONDS)
-    caches.set(db, cache)
-  }
-  return cache
+interface MonitorAnalysisSnapshotPayload {
+  readonly analysisWindowDays: number
+  readonly startTime: string
+  readonly endTime: string
+  readonly summary: MonitorSummaryMetrics
+  readonly conclusion: MonitorListItem['conclusion']
+  readonly coverage: MonitorCoverage
+  readonly trend: MonitorTrendBucket[]
+  readonly buckets: readonly MonitorBucket[]
+  readonly errors: readonly { readonly code: string; readonly count: number }[]
 }
 
-export async function loadMonitorFactVersions(db: Database, monitorIds: readonly string[]): Promise<Map<string, string>> {
+type MonitorAnalysisSource = Pick<MonitorRow, 'id' | 'windowDays' | 'updatedTime'>
+
+interface MonitorSourceVersionParts {
+  observationCount: number
+  observationTime: number
+  instrumentCount: number
+  instrumentTime: number
+  scheduleCount: number
+  scheduleStartTime: number
+  scheduleEndTime: number
+  scheduleCreatedTime: number
+  gapCount: number
+  gapStartTime: number
+  gapEndTime: number
+  gapCreatedTime: number
+}
+
+function inFlightOf(db: Database): Map<string, Promise<MonitorAnalysisSnapshotPayload>> {
+  let flights = inFlightSnapshots.get(db)
+  if (flights === undefined) {
+    flights = new Map()
+    inFlightSnapshots.set(db, flights)
+  }
+  return flights
+}
+
+async function loadMonitorSourceVersions(db: Database, monitorIds: readonly string[]): Promise<Map<string, string>> {
   const uniqueMonitorIds = [...new Set(monitorIds)]
   if (uniqueMonitorIds.length === 0) return new Map()
-  const [observationGroups, instrumentGroups] = await Promise.all([
+  const [
+    observationGroups,
+    instrumentGroups,
+    scheduleGroups,
+    gapGroups,
+  ] = await Promise.all([
     db.observation.groupBy({
       by: ['monitorId'],
       where: { monitorId: { in: uniqueMonitorIds } },
@@ -66,8 +99,28 @@ export async function loadMonitorFactVersions(db: Database, monitorIds: readonly
       _count: { _all: true },
       _max: { createdTime: true },
     }),
+    db.monitorScheduleInterval.groupBy({
+      by: ['monitorId'],
+      where: { monitorId: { in: uniqueMonitorIds } },
+      _count: { _all: true },
+      _max: {
+        startTime: true,
+        endTime: true,
+        createdTime: true,
+      },
+    }),
+    db.monitorGap.groupBy({
+      by: ['monitorId'],
+      where: { monitorId: { in: uniqueMonitorIds } },
+      _count: { _all: true },
+      _max: {
+        startTime: true,
+        endTime: true,
+        createdTime: true,
+      },
+    }),
   ])
-  const versions = new Map<string, { observationCount: number; observationTime: number; instrumentCount: number; instrumentTime: number }>()
+  const versions = new Map<string, MonitorSourceVersionParts>()
   const versionOf = (monitorId: string) => {
     let version = versions.get(monitorId)
     if (version === undefined) {
@@ -76,6 +129,14 @@ export async function loadMonitorFactVersions(db: Database, monitorIds: readonly
         observationTime: 0,
         instrumentCount: 0,
         instrumentTime: 0,
+        scheduleCount: 0,
+        scheduleStartTime: 0,
+        scheduleEndTime: 0,
+        scheduleCreatedTime: 0,
+        gapCount: 0,
+        gapStartTime: 0,
+        gapEndTime: 0,
+        gapCreatedTime: 0,
       }
       versions.set(monitorId, version)
     }
@@ -93,58 +154,32 @@ export async function loadMonitorFactVersions(db: Database, monitorIds: readonly
     version.instrumentCount = group._count._all
     version.instrumentTime = group._max.createdTime?.getTime() ?? 0
   }
+  for (const group of scheduleGroups) {
+    const version = versionOf(group.monitorId)
+    version.scheduleCount = group._count._all
+    version.scheduleStartTime = group._max.startTime?.getTime() ?? 0
+    version.scheduleEndTime = group._max.endTime?.getTime() ?? 0
+    version.scheduleCreatedTime = group._max.createdTime?.getTime() ?? 0
+  }
+  for (const group of gapGroups) {
+    const version = versionOf(group.monitorId)
+    version.gapCount = group._count._all
+    version.gapStartTime = group._max.startTime?.getTime() ?? 0
+    version.gapEndTime = group._max.endTime?.getTime() ?? 0
+    version.gapCreatedTime = group._max.createdTime?.getTime() ?? 0
+  }
   return new Map([...versions].map(([monitorId, version]) => [
     monitorId,
-    [
-      version.observationCount,
-      version.observationTime,
-      version.instrumentCount,
-      version.instrumentTime,
-    ].join(':'),
+    digestJson(version),
   ]))
 }
 
-function monitorSnapshotCacheKey(monitor: Pick<MonitorRow, 'id' | 'updatedTime'>, windowDays: number, kind: 'list' | 'window', factVersion: string): string {
-  return [
-    kind,
-    MONITOR_SNAPSHOT_VERSION,
-    DEFAULT_ATTRIBUTION_POLICY.version,
-    monitor.id,
-    windowDays,
-    monitor.updatedTime.getTime(),
+function monitorSourceVersionOf(monitor: MonitorAnalysisSource, factVersion: string): string {
+  return digestJson({
+    updatedTime: monitor.updatedTime.toISOString(),
+    windowDays: monitor.windowDays,
     factVersion,
-  ].join(':')
-}
-
-export async function loadMonitorWindow(db: Database, monitorId: string, windowDays: number, now = new Date()): Promise<MonitorWindowData> {
-  const end = now
-  const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
-  const {
-    summary,
-    buckets,
-    errors,
-    coverageCounts,
-  } = await aggregateMonitorWindow(db, monitorId, windowDays, now)
-  return {
-    start,
-    end,
-    summary,
-    buckets,
-    errors,
-    coverageCounts,
-  }
-}
-
-export async function loadMonitorWindowSnapshot(db: Database, monitor: Pick<MonitorRow, 'id' | 'updatedTime'>, windowDays: number, now = new Date(), factVersion?: string): Promise<MonitorWindowData> {
-  const normalizedWindowDays = Math.min(Math.max(1, windowDays), MONITOR_RETENTION_DAYS)
-  const cache = cacheOf(monitorWindowCaches, db)
-  const resolvedFactVersion = factVersion
-    ?? (await loadMonitorFactVersions(db, [monitor.id])).get(monitor.id)
-    ?? ''
-  return cache.getOrLoad(
-    monitorSnapshotCacheKey(monitor, normalizedWindowDays, 'window', resolvedFactVersion),
-    () => loadMonitorWindow(db, monitor.id, normalizedWindowDays, now),
-  )
+  })
 }
 
 async function loadMonitorCoverage(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, triggerCounts: MonitorCoverageCounts): Promise<MonitorCoverage> {
@@ -234,39 +269,126 @@ function monitorTrendOf(buckets: readonly MonitorBucket[]): MonitorTrendBucket[]
   })
 }
 
-export async function loadMonitorListSnapshot(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays' | 'updatedTime'>, now = new Date(), requestedWindowDays?: number, factVersion?: string): Promise<MonitorListSnapshot> {
+async function computeMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnalysisSource, windowDays: number, sourceVersion: string, now: Date): Promise<MonitorAnalysisSnapshotPayload> {
+  const end = now
+  const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
+  const {
+    summary,
+    buckets,
+    errors,
+    coverageCounts,
+  } = await aggregateMonitorWindow(db, monitor.id, windowDays, now)
+  const coverage = await loadMonitorCoverage(
+    db,
+    monitor.id,
+    start,
+    end,
+    coverageCounts,
+  )
+  const payload: MonitorAnalysisSnapshotPayload = {
+    analysisWindowDays: windowDays,
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+    summary,
+    conclusion: summary.attribution.conclusion,
+    coverage,
+    trend: monitorTrendOf(buckets),
+    buckets,
+    errors,
+  }
+  await db.monitorAnalysisSnapshot.upsert({
+    where: {
+      monitorId_windowDays: {
+        monitorId: monitor.id,
+        windowDays,
+      },
+    },
+    create: {
+      monitorId: monitor.id,
+      windowDays,
+      sourceVersion,
+      snapshotVersion: MONITOR_ANALYSIS_SNAPSHOT_VERSION,
+      payload: payload as unknown as Prisma.InputJsonValue,
+      computedTime: now,
+    },
+    update: {
+      sourceVersion,
+      snapshotVersion: MONITOR_ANALYSIS_SNAPSHOT_VERSION,
+      payload: payload as unknown as Prisma.InputJsonValue,
+      computedTime: now,
+    },
+  })
+  return payload
+}
+
+export async function loadMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnalysisSource, requestedWindowDays: number, now = new Date()): Promise<MonitorAnalysisSnapshotPayload> {
   const windowDays = Math.min(
-    Math.max(1, requestedWindowDays ?? monitor.windowDays),
+    Math.max(1, requestedWindowDays),
     MONITOR_RETENTION_DAYS,
   )
-  const cache = cacheOf(monitorListSnapshotCaches, db)
-  const resolvedFactVersion = factVersion
-    ?? (await loadMonitorFactVersions(db, [monitor.id])).get(monitor.id)
-    ?? ''
-  return cache.getOrLoad(
-    monitorSnapshotCacheKey(monitor, windowDays, 'list', resolvedFactVersion),
-    async () => {
-      const {
-        start,
-        end,
-        summary,
-        buckets,
-        coverageCounts,
-      } = await loadMonitorWindowSnapshot(db, monitor, windowDays, now, resolvedFactVersion)
-      const coverage = await loadMonitorCoverage(
-        db,
-        monitor.id,
-        start,
-        end,
-        coverageCounts,
-      )
-      return {
-        analysisWindowDays: windowDays,
-        summary,
-        conclusion: summary.attribution.conclusion,
-        coverage,
-        trend: monitorTrendOf(buckets),
-      }
+  const factVersion = (await loadMonitorSourceVersions(db, [monitor.id])).get(monitor.id) ?? ''
+  const sourceVersion = monitorSourceVersionOf(monitor, factVersion)
+  const persisted = await db.monitorAnalysisSnapshot.findUnique({
+    where: {
+      monitorId_windowDays: {
+        monitorId: monitor.id,
+        windowDays,
+      },
     },
-  )
+    select: {
+      sourceVersion: true,
+      snapshotVersion: true,
+      payload: true,
+    },
+  })
+  if (
+    persisted !== null
+    && persisted.sourceVersion === sourceVersion
+    && persisted.snapshotVersion === MONITOR_ANALYSIS_SNAPSHOT_VERSION
+  ) {
+    return persisted.payload as unknown as MonitorAnalysisSnapshotPayload
+  }
+
+  const key = `${monitor.id}:${windowDays}:${sourceVersion}`
+  const flights = inFlightOf(db)
+  const inFlight = flights.get(key)
+  if (inFlight !== undefined) return inFlight
+  const promise = computeMonitorAnalysisSnapshot(
+    db,
+    monitor,
+    windowDays,
+    sourceVersion,
+    now,
+  ).finally(() => {
+    if (flights.get(key) === promise) flights.delete(key)
+  })
+  flights.set(key, promise)
+  return promise
+}
+
+export async function loadMonitorWindowSnapshot(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now = new Date()): Promise<MonitorWindowData> {
+  const snapshot = await loadMonitorAnalysisSnapshot(db, monitor, windowDays, now)
+  return {
+    start: new Date(snapshot.startTime),
+    end: new Date(snapshot.endTime),
+    summary: snapshot.summary,
+    buckets: snapshot.buckets,
+    errors: snapshot.errors,
+    coverageCounts: {
+      scheduled: snapshot.coverage.observed,
+      manual: snapshot.coverage.manual,
+    },
+  }
+}
+
+export async function loadMonitorListSnapshot(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays' | 'updatedTime'>, now = new Date(), requestedWindowDays?: number): Promise<MonitorListSnapshot> {
+  const windowDays = requestedWindowDays ?? monitor.windowDays
+  const snapshot = await loadMonitorAnalysisSnapshot(db, monitor, windowDays, now)
+  return {
+    analysisWindowDays: snapshot.analysisWindowDays,
+    summary: snapshot.summary,
+    conclusion: snapshot.conclusion,
+    coverage: snapshot.coverage,
+    trend: snapshot.trend,
+  }
 }

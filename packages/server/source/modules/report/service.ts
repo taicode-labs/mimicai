@@ -1,15 +1,15 @@
 import { UserError } from '@errors'
 import {
-  experimentSpecificationViewInclude,
-  experimentSpecificationViewOf,
-} from '@modules/experiment'
-import {
-  loadRunObservationFacts,
+  loadExecutionObservationFacts,
   observationDetailsInclude,
-  refreshRunAnalysis,
-  refreshRunAnalysisFromFacts,
+  refreshExecutionAnalysis,
+  refreshExecutionAnalysisFromFacts,
 } from '@modules/observation'
-import { RunEnvironmentSchema } from '@modules/runner/schema'
+import { TestExecutionEnvironmentSchema } from '@modules/runner/schema'
+import {
+  testSpecificationViewInclude,
+  testSpecificationViewOf,
+} from '@modules/specification'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -19,55 +19,55 @@ import { createCsv } from './csv'
 import { createMarkdown } from './markdown'
 import { measurementOf } from './measurement'
 import {
-  loadRunListSnapshots,
-  metricRowsByRun,
-  summarizeRunMetrics,
+  loadTestAnalysisSnapshots,
+  metricRowsByExecution,
+  summarizeExecutionMetrics,
 } from './projection'
 import {
   availabilityBucketsOf,
+  executionRequestPhaseOf,
   phaseCounts,
   queryRequestSummaries,
   requestView,
-  runRequestPhaseOf,
   sortRequestViews,
 } from './requests'
 import type {
-  QueryTestRunBody,
-  QueryTestRunRequestBody,
-  RunExportBody,
-  TestRunBase,
-  TestRunDetail,
-  TestRunListItem,
-  TestRunRequestSummary,
-  TestRunRequestView,
-  TestRunSortKey,
+  QueryTestExecutionBody,
+  QueryTestExecutionRequestBody,
+  TestExecutionBase,
+  TestExecutionDetail,
+  TestExecutionExportBody,
+  TestExecutionListItem,
+  TestExecutionRequestSummary,
+  TestExecutionRequestView,
+  TestExecutionSortKey,
 } from './schema'
-import type { RunSummaryMetrics } from './summary'
+import type { TestExecutionSummaryMetrics } from './summary'
 
 export type ReportService = ReturnType<typeof createReportService>
 
 const PREVIEW_LIMIT = 500
 const BASELINE_PREVIEW_LIMIT = 200
 
-const runViewInclude = {
-  experimentSpecification: {
-    include: experimentSpecificationViewInclude,
+const executionViewInclude = {
+  testSpecification: {
+    include: testSpecificationViewInclude,
   },
-} as const satisfies Prisma.ExperimentRunInclude
+} as const satisfies Prisma.TestExecutionInclude
 
-type RunViewSource = Prisma.ExperimentRunGetPayload<{ include: typeof runViewInclude }>
-type RunExportInput = RunExportBody & { readonly runId: string }
+type ExecutionViewSource = Prisma.TestExecutionGetPayload<{ include: typeof executionViewInclude }>
+type ExecutionExportInput = TestExecutionExportBody & { readonly executionId: string }
 
-const RUN_STATUSES = ['Pending', 'Running', 'Success', 'Failed', 'Cancelled'] as const
-const RUN_TRIGGERS = ['manual', 'schedule'] as const
+const EXECUTION_STATUSES = ['Pending', 'Running', 'Success', 'Failed', 'Cancelled'] as const
+const EXECUTION_TRIGGERS = ['manual', 'schedule'] as const
 
-function runOrderByOf(key: TestRunSortKey, order: 'ASC' | 'DESC'): Prisma.ExperimentRunOrderByWithRelationInput {
+function executionOrderByOf(key: TestExecutionSortKey, order: 'ASC' | 'DESC'): Prisma.TestExecutionOrderByWithRelationInput {
   const direction = order.toLowerCase() as 'asc' | 'desc'
   if (key === 'requestCount') return { observations: { _count: direction } }
-  return { [key]: direction } as Prisma.ExperimentRunOrderByWithRelationInput
+  return { [key]: direction } as Prisma.TestExecutionOrderByWithRelationInput
 }
 
-const RUN_LIST_SELECT = {
+const EXECUTION_LIST_SELECT = {
   id: true,
   taskId: true,
   taskName: true,
@@ -78,37 +78,38 @@ const RUN_LIST_SELECT = {
   environment: true,
   errorMessage: true,
   createdTime: true,
-  experimentSpecification: {
+  testSpecification: {
     select: {
+      digest: true,
       executionConfiguration: true,
     },
   },
-} as const satisfies Prisma.ExperimentRunSelect
+} as const satisfies Prisma.TestExecutionSelect
 
 export function createReportService(db: Database) {
-  function viewOf(run: RunViewSource, environment: ReturnType<typeof RunEnvironmentSchema.parse>, experimentSpecification: ReturnType<typeof experimentSpecificationViewOf>, summary: RunSummaryMetrics, counts: ReturnType<typeof phaseCounts>): TestRunBase {
+  function viewOf(execution: ExecutionViewSource, environment: ReturnType<typeof TestExecutionEnvironmentSchema.parse>, testSpecification: ReturnType<typeof testSpecificationViewOf>, summary: TestExecutionSummaryMetrics, counts: ReturnType<typeof phaseCounts>): TestExecutionBase {
     return {
-      id: run.id,
-      taskId: run.taskId,
-      taskName: run.taskName,
-      trigger: run.trigger,
-      status: run.status,
-      startedTime: run.startedTime?.toISOString() ?? null,
-      finishedTime: run.finishedTime?.toISOString() ?? null,
+      id: execution.id,
+      taskId: execution.taskId,
+      taskName: execution.taskName,
+      trigger: execution.trigger,
+      status: execution.status,
+      startedTime: execution.startedTime?.toISOString() ?? null,
+      finishedTime: execution.finishedTime?.toISOString() ?? null,
       environment,
-      experimentSpecification,
+      testSpecification,
       summary,
-      errorMessage: run.errorMessage,
-      createdTime: run.createdTime.toISOString(),
+      errorMessage: execution.errorMessage,
+      createdTime: execution.createdTime.toISOString(),
       ...counts,
     }
   }
 
-  async function listRuns(
-    options: QueryTestRunBody,
-  ): Promise<{ total: number; list: TestRunListItem[] }> {
+  async function listExecutions(
+    options: QueryTestExecutionBody,
+  ): Promise<{ total: number; list: TestExecutionListItem[] }> {
     const keyword = options.filter.keyword?.trim()
-    const where: Prisma.ExperimentRunWhereInput = {
+    const where: Prisma.TestExecutionWhereInput = {
       ...(options.filter.taskId === undefined ? {} : { taskId: options.filter.taskId }),
       ...(options.filter.gatewayId === undefined
         ? {}
@@ -139,19 +140,19 @@ export function createReportService(db: Database) {
                   mode: 'insensitive',
                 },
               },
-              ...(RUN_STATUSES.some((value) => value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
+              ...(EXECUTION_STATUSES.some((value) => value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
                 ? [{
                     status: {
-                      in: RUN_STATUSES.filter((value) => (
+                      in: EXECUTION_STATUSES.filter((value) => (
                         value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase())
                       )),
                     },
                   }]
                 : []),
-              ...(RUN_TRIGGERS.some((value) => value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
+              ...(EXECUTION_TRIGGERS.some((value) => value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()))
                 ? [{
                     trigger: {
-                      in: RUN_TRIGGERS.filter((value) => (
+                      in: EXECUTION_TRIGGERS.filter((value) => (
                         value.toLocaleLowerCase().includes(keyword.toLocaleLowerCase())
                       )),
                     },
@@ -164,40 +165,40 @@ export function createReportService(db: Database) {
     const tieBreakerOrder = (requestedSorts.at(-1)?.order ?? 'DESC').toLowerCase() as 'asc' | 'desc'
     const skip = (options.paging.index - 1) * options.paging.size
     const orderBy = [
-      ...requestedSorts.map(({ key, order }) => runOrderByOf(key, order)),
+      ...requestedSorts.map(({ key, order }) => executionOrderByOf(key, order)),
       { id: tieBreakerOrder },
-    ] as Prisma.ExperimentRunOrderByWithRelationInput[]
-    const [total, runs] = await Promise.all([
-      db.experimentRun.count({ where }),
-      db.experimentRun.findMany({
+    ] as Prisma.TestExecutionOrderByWithRelationInput[]
+    const [total, executions] = await Promise.all([
+      db.testExecution.count({ where }),
+      db.testExecution.findMany({
         where,
         orderBy,
         skip,
         take: options.paging.size,
-        select: RUN_LIST_SELECT,
+        select: EXECUTION_LIST_SELECT,
       }),
     ])
-    const snapshots = await loadRunListSnapshots(db, runs)
+    const snapshots = await loadTestAnalysisSnapshots(db, executions)
 
-    const list = runs.map((run): TestRunListItem => {
-      const environment = RunEnvironmentSchema.parse(run.environment)
-      const snapshot = snapshots.get(run.id)
+    const list = executions.map((execution): TestExecutionListItem => {
+      const environment = TestExecutionEnvironmentSchema.parse(execution.environment)
+      const snapshot = snapshots.get(execution.id)
       if (snapshot === undefined) {
-        throw new Error(`Missing list snapshot for run ${run.id}`)
+        throw new Error(`Missing test analysis snapshot for execution ${execution.id}`)
       }
       return {
-        id: run.id,
-        taskId: run.taskId,
-        taskName: run.taskName,
+        id: execution.id,
+        taskId: execution.taskId,
+        taskName: execution.taskName,
         gatewayId: environment.gatewayId,
         gatewayName: environment.gatewayName,
         requestProtocol: environment.requestProtocol,
-        trigger: run.trigger,
-        status: run.status,
-        startedTime: run.startedTime?.toISOString() ?? null,
-        finishedTime: run.finishedTime?.toISOString() ?? null,
-        createdTime: run.createdTime.toISOString(),
-        errorMessage: run.errorMessage,
+        trigger: execution.trigger,
+        status: execution.status,
+        startedTime: execution.startedTime?.toISOString() ?? null,
+        finishedTime: execution.finishedTime?.toISOString() ?? null,
+        createdTime: execution.createdTime.toISOString(),
+        errorMessage: execution.errorMessage,
         requestCount: snapshot.requestCount,
         formalRequestCount: snapshot.formalRequestCount,
         probeRequestCount: snapshot.probeRequestCount,
@@ -208,47 +209,49 @@ export function createReportService(db: Database) {
     return { total, list }
   }
 
-  async function requireRun(runId: string) {
-    const run = await db.experimentRun.findUnique({
-      where: { id: runId },
-      include: runViewInclude,
+  async function requireExecution(executionId: string) {
+    const execution = await db.testExecution.findUnique({
+      where: { id: executionId },
+      include: executionViewInclude,
     })
-    if (run === null) throw new UserError('TEST_RUN_NOT_FOUND', { runId })
-    return run
+    if (execution === null) {
+      throw new UserError('TEST_EXECUTION_NOT_FOUND', { executionId })
+    }
+    return execution
   }
 
-  async function queryRunRequests(runId: string, options: QueryTestRunRequestBody): Promise<{ total: number; list: TestRunRequestSummary[] }> {
-    await requireRun(runId)
-    const rows = await loadRunObservationFacts(db, runId)
-    const analysis = await refreshRunAnalysisFromFacts(db, runId, rows)
+  async function queryExecutionRequests(executionId: string, options: QueryTestExecutionRequestBody): Promise<{ total: number; list: TestExecutionRequestSummary[] }> {
+    await requireExecution(executionId)
+    const rows = await loadExecutionObservationFacts(db, executionId)
+    const analysis = await refreshExecutionAnalysisFromFacts(db, executionId, rows)
     return queryRequestSummaries(rows, analysis.observations, options)
   }
 
-  async function getRunRequest(observationId: string): Promise<TestRunRequestView> {
+  async function getExecutionRequest(observationId: string): Promise<TestExecutionRequestView> {
     const row = await db.observation.findUnique({
       where: { id: observationId },
       include: observationDetailsInclude,
     })
-    if (row === null || row.runId === null) {
-      throw new UserError('TEST_RUN_REQUEST_NOT_FOUND', { observationId })
+    if (row === null || row.executionId === null) {
+      throw new UserError('TEST_EXECUTION_REQUEST_NOT_FOUND', { observationId })
     }
-    const phase = runRequestPhaseOf(row.phase)
+    const phase = executionRequestPhaseOf(row.phase)
     if (phase === null) {
-      throw new UserError('TEST_RUN_REQUEST_NOT_FOUND', { observationId })
+      throw new UserError('TEST_EXECUTION_REQUEST_NOT_FOUND', { observationId })
     }
     const attribution = phase === 'formal'
-      ? (await refreshRunAnalysis(db, row.runId)).observations.get(row.id) ?? null
+      ? (await refreshExecutionAnalysis(db, row.executionId)).observations.get(row.id) ?? null
       : null
     return requestView(row, phase, attribution)
   }
 
-  async function getRun(runId: string): Promise<TestRunDetail> {
-    const run = await requireRun(runId)
-    const environment = RunEnvironmentSchema.parse(run.environment)
-    const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const facts = await loadRunObservationFacts(db, runId)
-    const analysis = await refreshRunAnalysisFromFacts(db, runId, facts)
-    const metrics = metricRowsByRun(facts).get(runId) ?? []
+  async function getExecution(executionId: string): Promise<TestExecutionDetail> {
+    const execution = await requireExecution(executionId)
+    const environment = TestExecutionEnvironmentSchema.parse(execution.environment)
+    const testSpecification = testSpecificationViewOf(execution.testSpecification)
+    const facts = await loadExecutionObservationFacts(db, executionId)
+    const analysis = await refreshExecutionAnalysisFromFacts(db, executionId, facts)
+    const metrics = metricRowsByExecution(facts).get(executionId) ?? []
     const probe = facts
       .filter((row) => row.phase === 'Probe')
       .sort((left, right) => left.sequence - right.sequence)
@@ -272,10 +275,10 @@ export function createReportService(db: Database) {
     ])
     return {
       ...viewOf(
-        run,
+        execution,
         environment,
-        experimentSpecification,
-        summarizeRunMetrics(experimentSpecification.executionConfiguration, metrics, analysis),
+        testSpecification,
+        summarizeExecutionMetrics(testSpecification.executionConfiguration, metrics, analysis),
         counts,
       ),
       requests: previewRows,
@@ -283,16 +286,16 @@ export function createReportService(db: Database) {
     }
   }
 
-  async function exportRun(body: RunExportInput): Promise<{
+  async function exportExecution(body: ExecutionExportInput): Promise<{
     filename: string
     contentType: string
     content: string
   }> {
-    const run = await requireRun(body.runId)
-    const environment = RunEnvironmentSchema.parse(run.environment)
-    const experimentSpecification = experimentSpecificationViewOf(run.experimentSpecification)
-    const facts = await loadRunObservationFacts(db, body.runId)
-    const analysis = await refreshRunAnalysisFromFacts(db, body.runId, facts)
+    const execution = await requireExecution(body.executionId)
+    const environment = TestExecutionEnvironmentSchema.parse(execution.environment)
+    const testSpecification = testSpecificationViewOf(execution.testSpecification)
+    const facts = await loadExecutionObservationFacts(db, body.executionId)
+    const analysis = await refreshExecutionAnalysisFromFacts(db, body.executionId, facts)
     const sources = {
       probe: facts.filter((row) => row.phase === 'Probe'),
       formal: facts.filter((row) => row.phase === 'Formal'),
@@ -309,13 +312,13 @@ export function createReportService(db: Database) {
         )),
       ),
     ]
-    const metrics = metricRowsByRun([
+    const metrics = metricRowsByExecution([
       ...sources.probe,
       ...sources.formal,
-    ]).get(body.runId) ?? []
-    const summary = summarizeRunMetrics(experimentSpecification.executionConfiguration, metrics, analysis)
-    const view = viewOf(run, environment, experimentSpecification, summary, phaseCounts(rows))
-    const suffix = run.id.slice(0, 8)
+    ]).get(body.executionId) ?? []
+    const summary = summarizeExecutionMetrics(testSpecification.executionConfiguration, metrics, analysis)
+    const view = viewOf(execution, environment, testSpecification, summary, phaseCounts(rows))
+    const suffix = execution.id.slice(0, 8)
     if (body.format === 'csv') {
       const healthByUnit = new Map(
         analysis.units.map((unit) => [unit.key, unit.instrumentHealth]),
@@ -338,11 +341,11 @@ export function createReportService(db: Database) {
   }
 
   return {
-    listRuns,
-    getRun,
-    queryRunRequests,
-    getRunRequest,
-    exportRun,
+    listExecutions,
+    getExecution,
+    queryExecutionRequests,
+    getExecutionRequest,
+    exportExecution,
     async dispose() {},
   }
 }

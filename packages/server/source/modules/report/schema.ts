@@ -1,5 +1,4 @@
 import { ExecutionTriggerSchema } from '@modules/execution'
-import { ExperimentSpecificationViewSchema } from '@modules/experiment'
 import {
   AttributedObservationSchema,
   AttributionConclusionSchema,
@@ -8,19 +7,20 @@ import {
   GatewayAvailabilityOutcomeSchema,
 } from '@modules/measurement'
 import { ProbePurposeSchema } from '@modules/observation'
-import { RUN_REQUEST_PHASES } from '@modules/report/summary'
+import { TEST_EXECUTION_REQUEST_PHASES } from '@modules/report/summary'
 import {
-  RunEnvironmentSchema,
-  RunStatusSchema,
-  RunTurboOutcomeSchema,
+  ExecutionStatusSchema,
+  TestExecutionEnvironmentSchema,
+  TestExecutionTurboOutcomeSchema,
 } from '@modules/runner/schema'
+import { TestSpecificationViewSchema } from '@modules/specification'
 import { ProtocolIdSchema } from '@root/protocols'
 import { queryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
-export const RunRequestPhaseSchema = z.enum(RUN_REQUEST_PHASES)
+export const TestExecutionRequestPhaseSchema = z.enum(TEST_EXECUTION_REQUEST_PHASES)
 
-export const RunRequestAttributionStatusSchema = z.enum([
+export const TestExecutionRequestAttributionStatusSchema = z.enum([
   'valid',
   'degraded',
   'invalid',
@@ -28,18 +28,18 @@ export const RunRequestAttributionStatusSchema = z.enum([
   'not_applicable',
 ])
 
-export type RunRequestAttributionStatus = z.infer<typeof RunRequestAttributionStatusSchema>
+export type TestExecutionRequestAttributionStatus = z.infer<typeof TestExecutionRequestAttributionStatusSchema>
 
-export const RunRequestAttributionFilterSchema = z.enum([
+export const TestExecutionRequestAttributionFilterSchema = z.enum([
   'valid',
   'degraded',
   'invalid',
   'unavailable',
 ])
 
-export const TestRunRequestSummarySchema = z.object({
+export const TestExecutionRequestSummarySchema = z.object({
   id: z.string(),
-  phase: RunRequestPhaseSchema,
+  phase: TestExecutionRequestPhaseSchema,
   stage: z.string(),
   sequence: z.number().int(),
   concurrency: z.number().int().nullable(),
@@ -47,7 +47,7 @@ export const TestRunRequestSummarySchema = z.object({
   gatewayAvailability: GatewayAvailabilityOutcomeSchema,
   statusCode: z.number().int().nullable(),
   errorCode: z.string().nullable(),
-  attributionStatus: RunRequestAttributionStatusSchema,
+  attributionStatus: TestExecutionRequestAttributionStatusSchema,
   comparisonGroupId: z.string().nullable(),
   probeEndpoint: z.enum(['gateway', 'mimicai']).nullable(),
   probePurpose: ProbePurposeSchema.nullable(),
@@ -62,10 +62,10 @@ export const TestRunRequestSummarySchema = z.object({
   throughputSpeedLoss: z.number().nullable(),
 })
 
-export type TestRunRequestSummary = z.infer<typeof TestRunRequestSummarySchema>
+export type TestExecutionRequestSummary = z.infer<typeof TestExecutionRequestSummarySchema>
 
-export const TestRunRequestViewSchema = TestRunRequestSummarySchema.extend({
-  runId: z.string(),
+export const TestExecutionRequestViewSchema = TestExecutionRequestSummarySchema.extend({
+  executionId: z.string(),
   offsetMilliseconds: z.number(),
   startedTime: z.iso.datetime(),
   finishedTime: z.iso.datetime(),
@@ -88,7 +88,7 @@ export const TestRunRequestViewSchema = TestRunRequestSummarySchema.extend({
   details: z.record(z.string(), z.unknown()).nullable(),
 })
 
-export type TestRunRequestView = z.infer<typeof TestRunRequestViewSchema>
+export type TestExecutionRequestView = z.infer<typeof TestExecutionRequestViewSchema>
 
 export const TurboStageSchema = z.object({
   concurrency: z.number().int(),
@@ -111,14 +111,14 @@ export const TurboSummarySchema = z.object({
   stages: z.array(TurboStageSchema),
 })
 
-export const RunAvailabilitySchema = GatewayAvailabilityCountsSchema
+export const TestExecutionAvailabilitySchema = GatewayAvailabilityCountsSchema
 
-export const RunAvailabilityBucketSchema = RunAvailabilitySchema.extend({
+export const TestExecutionAvailabilityBucketSchema = TestExecutionAvailabilitySchema.extend({
   startTime: z.iso.datetime(),
   label: z.string(),
 })
 
-export const RunSummarySchema = z.object({
+export const TestExecutionSummarySchema = z.object({
   total: z.number().int(),
   success: z.number().int(),
   failed: z.number().int(),
@@ -141,24 +141,24 @@ export const RunSummarySchema = z.object({
   generationSpeedP50: z.number().nullable(),
   throughputSpeedAverage: z.number().nullable(),
   throughputSpeedP50: z.number().nullable(),
-  availability: RunAvailabilitySchema,
+  availability: TestExecutionAvailabilitySchema,
   attribution: AttributionSummarySchema,
   turbo: TurboSummarySchema.nullable(),
 })
 
-export type RunSummary = z.infer<typeof RunSummarySchema>
+export type TestExecutionSummary = z.infer<typeof TestExecutionSummarySchema>
 
-export const TestRunBaseSchema = z.object({
+export const TestExecutionBaseSchema = z.object({
   id: z.string(),
   taskId: z.string().nullable(),
   taskName: z.string(),
   trigger: ExecutionTriggerSchema,
-  status: RunStatusSchema,
+  status: ExecutionStatusSchema,
   startedTime: z.iso.datetime().nullable(),
   finishedTime: z.iso.datetime().nullable(),
-  environment: RunEnvironmentSchema,
-  experimentSpecification: ExperimentSpecificationViewSchema,
-  summary: RunSummarySchema,
+  environment: TestExecutionEnvironmentSchema,
+  testSpecification: TestSpecificationViewSchema,
+  summary: TestExecutionSummarySchema,
   errorMessage: z.string().nullable(),
   createdTime: z.iso.datetime(),
   requestCount: z.number().int(),
@@ -166,16 +166,16 @@ export const TestRunBaseSchema = z.object({
   probeRequestCount: z.number().int(),
 })
 
-export type TestRunBase = z.infer<typeof TestRunBaseSchema>
+export type TestExecutionBase = z.infer<typeof TestExecutionBaseSchema>
 
-export const TestRunDetailSchema = TestRunBaseSchema.extend({
-  requests: z.array(TestRunRequestViewSchema),
-  availabilityBuckets: z.array(RunAvailabilityBucketSchema),
+export const TestExecutionDetailSchema = TestExecutionBaseSchema.extend({
+  requests: z.array(TestExecutionRequestViewSchema),
+  availabilityBuckets: z.array(TestExecutionAvailabilityBucketSchema),
 })
 
-export type TestRunDetail = z.infer<typeof TestRunDetailSchema>
+export type TestExecutionDetail = z.infer<typeof TestExecutionDetailSchema>
 
-export const TestRunListItemSchema = z.object({
+export const TestExecutionListItemSchema = z.object({
   id: z.string(),
   taskId: z.string().nullable(),
   taskName: z.string(),
@@ -183,7 +183,7 @@ export const TestRunListItemSchema = z.object({
   gatewayName: z.string(),
   requestProtocol: ProtocolIdSchema,
   trigger: ExecutionTriggerSchema,
-  status: RunStatusSchema,
+  status: ExecutionStatusSchema,
   startedTime: z.iso.datetime().nullable(),
   finishedTime: z.iso.datetime().nullable(),
   createdTime: z.iso.datetime(),
@@ -192,19 +192,19 @@ export const TestRunListItemSchema = z.object({
   formalRequestCount: z.number().int(),
   probeRequestCount: z.number().int(),
   conclusion: AttributionConclusionSchema,
-  turbo: RunTurboOutcomeSchema.nullable(),
+  turbo: TestExecutionTurboOutcomeSchema.nullable(),
 })
 
-export type TestRunListItem = z.infer<typeof TestRunListItemSchema>
+export type TestExecutionListItem = z.infer<typeof TestExecutionListItemSchema>
 
-export const TestRunFilterSchema = z.object({
+export const TestExecutionFilterSchema = z.object({
   taskId: z.string().trim().min(1).optional(),
   gatewayId: z.string().trim().min(1).optional(),
-  status: RunStatusSchema.optional(),
+  status: ExecutionStatusSchema.optional(),
   keyword: z.string().trim().min(1).optional(),
 }).strict()
 
-export const TestRunSortKeySchema = z.enum([
+export const TestExecutionSortKeySchema = z.enum([
   'id',
   'createdTime',
   'startedTime',
@@ -214,27 +214,27 @@ export const TestRunSortKeySchema = z.enum([
   'trigger',
   'requestCount',
 ])
-export type TestRunSortKey = z.infer<typeof TestRunSortKeySchema>
+export type TestExecutionSortKey = z.infer<typeof TestExecutionSortKeySchema>
 
-export const QueryTestRunBodySchema = queryParamsSchema(
-  TestRunFilterSchema,
-  TestRunSortKeySchema,
+export const QueryTestExecutionBodySchema = queryParamsSchema(
+  TestExecutionFilterSchema,
+  TestExecutionSortKeySchema,
   { sort: 'optional' },
 ).strict()
 
-export type QueryTestRunBody = z.infer<typeof QueryTestRunBodySchema>
+export type QueryTestExecutionBody = z.infer<typeof QueryTestExecutionBodySchema>
 
-export const TestRunRequestFilterSchema = z.object({
+export const TestExecutionRequestFilterSchema = z.object({
   keyword: z.string().trim().min(1).optional(),
-  phases: z.array(RunRequestPhaseSchema).min(1).max(2).optional(),
+  phases: z.array(TestExecutionRequestPhaseSchema).min(1).max(2).optional(),
   probeEndpoint: z.enum(['gateway', 'mimicai']).optional(),
   probePurpose: ProbePurposeSchema.optional(),
   result: z.enum(['succeeded', 'failed']).optional(),
-  attribution: RunRequestAttributionFilterSchema.optional(),
+  attribution: TestExecutionRequestAttributionFilterSchema.optional(),
   concurrency: z.number().int().min(1).optional(),
 }).strict()
 
-export const TestRunRequestSortKeySchema = z.enum([
+export const TestExecutionRequestSortKeySchema = z.enum([
   'startedTime',
   'sequence',
   'succeeded',
@@ -251,23 +251,23 @@ export const TestRunRequestSortKeySchema = z.enum([
   'throughputSpeedLoss',
 ])
 
-export type TestRunRequestSortKey = z.infer<typeof TestRunRequestSortKeySchema>
+export type TestExecutionRequestSortKey = z.infer<typeof TestExecutionRequestSortKeySchema>
 
-export const QueryTestRunRequestBodySchema = queryParamsSchema(
-  TestRunRequestFilterSchema,
-  TestRunRequestSortKeySchema,
+export const QueryTestExecutionRequestBodySchema = queryParamsSchema(
+  TestExecutionRequestFilterSchema,
+  TestExecutionRequestSortKeySchema,
   { sort: 'optional' },
 ).strict()
 
-export type QueryTestRunRequestBody = z.infer<typeof QueryTestRunRequestBodySchema>
+export type QueryTestExecutionRequestBody = z.infer<typeof QueryTestExecutionRequestBodySchema>
 
-export const RunExportBodySchema = z.object({
+export const TestExecutionExportBodySchema = z.object({
   format: z.enum(['markdown', 'csv']),
 }).strict()
 
-export type RunExportBody = z.infer<typeof RunExportBodySchema>
+export type TestExecutionExportBody = z.infer<typeof TestExecutionExportBodySchema>
 
-export const RunExportResponseSchema = z.object({
+export const TestExecutionExportResponseSchema = z.object({
   filename: z.string(),
   contentType: z.string(),
   content: z.string(),

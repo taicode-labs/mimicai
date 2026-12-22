@@ -16,18 +16,18 @@ import {
 } from '@modules/observation'
 
 import type {
-  QueryTestRunRequestBody,
-  RunRequestAttributionStatus,
-  TestRunDetail,
-  TestRunRequestSortKey,
-  TestRunRequestSummary,
-  TestRunRequestView,
+  QueryTestExecutionRequestBody,
+  TestExecutionDetail,
+  TestExecutionRequestAttributionStatus,
+  TestExecutionRequestSortKey,
+  TestExecutionRequestSummary,
+  TestExecutionRequestView,
 } from './schema'
-import type { RunRequestPhase } from './summary'
+import type { TestExecutionRequestPhase } from './summary'
 
 const AVAILABILITY_BUCKET_TARGET_COUNT = 40
 
-export const REQUEST_PHASE_ORDER: Readonly<Record<RunRequestPhase, number>> = {
+export const REQUEST_PHASE_ORDER: Readonly<Record<TestExecutionRequestPhase, number>> = {
   probe: 0,
   formal: 1,
 }
@@ -43,7 +43,7 @@ interface RequestPhaseRow {
 }
 
 interface IndexedRequestSummary {
-  readonly summary: TestRunRequestSummary
+  readonly summary: TestExecutionRequestSummary
   readonly startedEpochMilliseconds: number
   readonly phaseOrder: number
   readonly searchText: string
@@ -84,7 +84,7 @@ function latencyMillisecondsOfRunObservation(
 
 export function availabilityBucketsOf(
   rows: readonly ObservationFactRow[],
-): TestRunDetail['availabilityBuckets'] {
+): TestExecutionDetail['availabilityBuckets'] {
   const targetRows = rows
     .filter(isTargetGatewayObservation)
     .sort((left, right) => (
@@ -97,7 +97,7 @@ export function availabilityBucketsOf(
     1,
     Math.ceil(targetRows.length / AVAILABILITY_BUCKET_TARGET_COUNT),
   )
-  const buckets: TestRunDetail['availabilityBuckets'] = []
+  const buckets: TestExecutionDetail['availabilityBuckets'] = []
   for (let offset = 0; offset < targetRows.length; offset += bucketSize) {
     const rowsInBucket = targetRows.slice(offset, offset + bucketSize)
     const firstRow = rowsInBucket[0]
@@ -118,18 +118,18 @@ export function availabilityBucketsOf(
   return buckets
 }
 
-export function runRequestPhaseOf(value: string): RunRequestPhase | null {
+export function executionRequestPhaseOf(value: string): TestExecutionRequestPhase | null {
   if (value === 'Probe') return 'probe'
   if (value === 'Formal') return 'formal'
   return null
 }
 
-function requestPhaseLabel(phase: RunRequestPhase): string {
+function requestPhaseLabel(phase: TestExecutionRequestPhase): string {
   if (phase === 'probe') return '空任务探测'
   return '正式'
 }
 
-function requestAttributionStatusLabel(status: RunRequestAttributionStatus | null): string {
+function requestAttributionStatusLabel(status: TestExecutionRequestAttributionStatus | null): string {
   if (status === 'valid') return '损耗可用'
   if (status === 'degraded') return '测量降级'
   if (status === 'invalid') return '测量异常'
@@ -201,14 +201,14 @@ function requestPurposeLabel(
   return '固定并发正式测量'
 }
 
-function requestAttributionStatusOf(row: ObservationFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): RunRequestAttributionStatus {
+function requestAttributionStatusOf(row: ObservationFactRow, phase: TestExecutionRequestPhase, attribution: AttributedObservation | null): TestExecutionRequestAttributionStatus {
   if (phase !== 'formal') return 'not_applicable'
   if (!row.succeeded || attribution === null) return 'unavailable'
   if (!attribution.planAssociationValid || attribution.validity === 'invalid') return 'invalid'
   return attribution.validity
 }
 
-export function requestSummaryOf(row: ObservationFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestSummary {
+export function requestSummaryOf(row: ObservationFactRow, phase: TestExecutionRequestPhase, attribution: AttributedObservation | null): TestExecutionRequestSummary {
   const attributionStatus = requestAttributionStatusOf(row, phase, attribution)
   const attributed = attributionStatus === 'valid' || attributionStatus === 'degraded'
   return {
@@ -255,7 +255,7 @@ export function requestSummaryOf(row: ObservationFactRow, phase: RunRequestPhase
   }
 }
 
-function requestSearchTextOf(row: ObservationFactRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
+function requestSearchTextOf(row: ObservationFactRow, phase: TestExecutionRequestPhase, summary: TestExecutionRequestSummary, attribution: AttributedObservation | null): string {
   const reasons = attribution?.validityReasons ?? []
   const gatewayAvailability = gatewayAvailabilityOfRunObservation(row)
   return [
@@ -284,7 +284,7 @@ function requestSearchTextOf(row: ObservationFactRow, phase: RunRequestPhase, su
 }
 
 function requestIdentifiersOf(row: ObservationFactRow): readonly string[] {
-  return [row.id, row.requestId, row.runId ?? '']
+  return [row.id, row.requestId, row.executionId ?? '']
     .filter((value) => value !== '')
     .map((value) => value.toLocaleLowerCase())
 }
@@ -317,7 +317,7 @@ function matchesRequestKeywordToken(item: IndexedRequestSummary, token: string):
     || (token.length >= 8 && item.identifiers.some((identifier) => identifier.includes(token)))
 }
 
-function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSortKey): number | null {
+function requestSortValueOf(item: IndexedRequestSummary, key: TestExecutionRequestSortKey): number | null {
   switch (key) {
     case 'startedTime':
       return item.startedEpochMilliseconds
@@ -355,7 +355,7 @@ function requestSortValueOf(item: IndexedRequestSummary, key: TestRunRequestSort
   }
 }
 
-function compareRequestSort(left: IndexedRequestSummary, right: IndexedRequestSummary, key: TestRunRequestSortKey, order: 'ASC' | 'DESC'): number {
+function compareRequestSort(left: IndexedRequestSummary, right: IndexedRequestSummary, key: TestExecutionRequestSortKey, order: 'ASC' | 'DESC'): number {
   const leftValue = requestSortValueOf(left, key)
   const rightValue = requestSortValueOf(right, key)
   if (leftValue === rightValue) return 0
@@ -364,10 +364,10 @@ function compareRequestSort(left: IndexedRequestSummary, right: IndexedRequestSu
   return (leftValue - rightValue) * (order === 'ASC' ? 1 : -1)
 }
 
-export function queryRequestSummaries(rows: readonly ObservationFactRow[], observations: ReadonlyMap<string, AttributedObservation>, options: QueryTestRunRequestBody): { total: number; list: TestRunRequestSummary[] } {
+export function queryRequestSummaries(rows: readonly ObservationFactRow[], observations: ReadonlyMap<string, AttributedObservation>, options: QueryTestExecutionRequestBody): { total: number; list: TestExecutionRequestSummary[] } {
   const indexed: IndexedRequestSummary[] = []
   for (const row of rows) {
-    const phase = runRequestPhaseOf(row.phase)
+    const phase = executionRequestPhaseOf(row.phase)
     if (phase === null) continue
     const attribution = phase === 'formal'
       ? observations.get(row.id) ?? null
@@ -384,7 +384,7 @@ export function queryRequestSummaries(rows: readonly ObservationFactRow[], obser
 
   const phaseFilter = options.filter.phases === undefined
     ? null
-    : new Set<RunRequestPhase>(options.filter.phases)
+    : new Set<TestExecutionRequestPhase>(options.filter.phases)
   const keywordPhrase = options.filter.keyword === undefined
     ? null
     : options.filter.keyword.toLocaleLowerCase().replace(/\s+/gu, ' ').trim()
@@ -457,9 +457,9 @@ export function queryRequestSummaries(rows: readonly ObservationFactRow[], obser
   }
 }
 
-export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestView {
-  if (row.runId === null) {
-    throw new Error('Run report observation is missing runId')
+export function requestView(row: ObservationDetailsRow, phase: TestExecutionRequestPhase, attribution: AttributedObservation | null): TestExecutionRequestView {
+  if (row.executionId === null) {
+    throw new Error('Run report observation is missing executionId')
   }
   const responseSource = row.plan?.source
   const inputUnits = row.usage?.inputUnits ?? null
@@ -484,7 +484,7 @@ export function requestView(row: ObservationDetailsRow, phase: RunRequestPhase, 
   })
   return {
     ...requestSummaryOf(row, phase, attribution),
-    runId: row.runId,
+    executionId: row.executionId,
     offsetMilliseconds: row.timing?.offsetMilliseconds ?? 0,
     startedTime: row.startedTime.toISOString(),
     finishedTime: row.finishedTime.toISOString(),
@@ -522,7 +522,7 @@ export function phaseCounts(rows: readonly RequestPhaseRow[]): PhaseCounts {
   }
 }
 
-export function sortRequestViews(rows: readonly TestRunRequestView[]): TestRunRequestView[] {
+export function sortRequestViews(rows: readonly TestExecutionRequestView[]): TestExecutionRequestView[] {
   return [...rows].sort((left, right) => (
     new Date(left.startedTime).getTime() - new Date(right.startedTime).getTime()
     || REQUEST_PHASE_ORDER[left.phase] - REQUEST_PHASE_ORDER[right.phase]

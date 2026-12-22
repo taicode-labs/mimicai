@@ -842,8 +842,8 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
     ? []
     : [
         {
-          key: 'experiment-unit',
-          label: translate("实验单元"),
+          key: 'test-unit',
+          label: translate("测量单元"),
           value: rawAttribution.unitKey,
           mono: true,
         },

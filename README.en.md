@@ -208,7 +208,7 @@ Main console pages:
 | Overview | `/overview` | Monitor cards, test paths, integration status, and recent tests |
 | Monitors | `/monitors`, `/monitors/:monitorId` | Continuous sampling, trends, and recent samples |
 | Tests | `/tasks` | Manual, one-time, Cron, and Turbo tests |
-| Reports | `/reports`, `/reports/:runId` | Latency, duration, and speed loss results, request evidence, and exports |
+| Reports | `/reports`, `/reports/:executionId` | Latency, duration, and speed loss results, request evidence, and exports |
 | Gateways | `/gateways` | Gateways, encrypted credentials, and protocol endpoints |
 | Datasets | `/datasets` | Official dataset installation, refresh, upload, and version management |
 | Timing Presets | `/timing-presets` | Latency, generation speed, and jitter configuration |
@@ -370,13 +370,13 @@ Except for public system endpoints and the simulated data plane, all management 
 /test/task/create
 /test/task/update/:taskId
 /test/task/delete/:taskId
-/test/task/run/:taskId
-/test/run/query
-/test/run/get/:runId
-/test/run/request/query/:runId
-/test/run/request/get/:observationId
-/test/run/cancel/:runId
-/test/run/export/:runId
+/test/task/execute/:taskId
+/test/execution/query
+/test/execution/get/:executionId
+/test/execution/request/query/:executionId
+/test/execution/request/get/:observationId
+/test/execution/cancel/:executionId
+/test/execution/export/:executionId
 
 # Monitors
 /test/monitor/list

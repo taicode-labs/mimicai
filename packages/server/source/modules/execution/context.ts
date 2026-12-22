@@ -1,4 +1,4 @@
-import { experimentUnitDigest } from '@modules/measurement'
+import { measurementUnitDigest } from '@modules/measurement'
 
 import type {
   ExecutedObservationContext,
@@ -27,5 +27,5 @@ export function createExecutedObservationContext(input: CreateExecutedObservatio
 export function observationContextDigest(
   context: ExecutedObservationContext,
 ): string {
-  return experimentUnitDigest(context)
+  return measurementUnitDigest(context)
 }

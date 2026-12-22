@@ -1,4 +1,4 @@
-import { RunEnvironmentSchema } from '@modules/runner/schema'
+import { TestExecutionEnvironmentSchema } from '@modules/runner/schema'
 import { describe, expect, it } from 'vitest'
 
 const validEnvironment = {
@@ -14,20 +14,20 @@ const validEnvironment = {
   responseSampleId: null,
 } as const
 
-describe('RunEnvironmentSchema', () => {
+describe('TestExecutionEnvironmentSchema', () => {
   it('accepts the execution environment snapshot', () => {
-    expect(RunEnvironmentSchema.parse(validEnvironment)).toEqual(validEnvironment)
+    expect(TestExecutionEnvironmentSchema.parse(validEnvironment)).toEqual(validEnvironment)
   })
 
-  it('rejects fields that belong to the experiment specification', () => {
-    expect(() => RunEnvironmentSchema.parse({
+  it('rejects fields that belong to the test specification', () => {
+    expect(() => TestExecutionEnvironmentSchema.parse({
       ...validEnvironment,
       model: 'mimicai-demo',
     })).toThrow()
   })
 
   it('rejects unknown environment fields', () => {
-    expect(() => RunEnvironmentSchema.parse({
+    expect(() => TestExecutionEnvironmentSchema.parse({
       ...validEnvironment,
       unexpected: true,
     })).toThrow()

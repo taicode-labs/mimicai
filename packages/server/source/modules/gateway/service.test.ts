@@ -134,7 +134,7 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'missing-gateway',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: 'does-not-exist',
           requestConfiguration: { model: 'demo' },
         },
@@ -148,7 +148,7 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'unsupported-protocol',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpointId,
           requestConfiguration: { model: 'demo' },
         },
@@ -161,7 +161,7 @@ describe('encrypted gateway management', () => {
       url: '/test/task/create',
       payload: {
         name: 'gateway-reference',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpointId,
           requestConfiguration: { model: 'demo' },
         },
@@ -170,12 +170,12 @@ describe('encrypted gateway management', () => {
     expect(task.statusCode).toBe(200)
     expect(task.json<{
       data: {
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpoint: { id: string; gatewayId: string; gatewayName: string }
         }
       }
     }>().data).toMatchObject({
-      experimentSpecification: {
+      testSpecification: {
         gatewayEndpoint: {
           id: endpointId,
           gatewayId,

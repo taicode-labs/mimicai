@@ -74,7 +74,7 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
                 key={monitor.id}
                 monitor={monitor}
                 protocol={protocolById.get(
-                  monitor.experimentSpecification.gatewayEndpoint.protocol,
+                  monitor.testSpecification.gatewayEndpoint.protocol,
                 ) ?? null}
                 trend={trendFromMonitor(monitor)}
                 loading={false}

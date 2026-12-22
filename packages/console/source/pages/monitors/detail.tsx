@@ -217,11 +217,11 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
       label: translate("被测网关"),
       value: (
         <GatewayReference
-          name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
+          name={detail.testSpecification.gatewayEndpoint.gatewayName}
           fields={[
             {
               label: translate("网关标识"),
-              value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
+              value: detail.testSpecification.gatewayEndpoint.gatewayId,
               mono: true,
             },
             ...(detail.description === null
@@ -236,13 +236,13 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
       label: translate("协议"),
       value: (
         <ProtocolReference
-          protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
+          protocol={detail.testSpecification.gatewayEndpoint.protocol}
           label={props.protocolTitle}
           iconKey={props.protocolIconKey}
           fields={[
             {
               label: translate("请求路径"),
-              value: detail.experimentSpecification.resolvedPath,
+              value: detail.testSpecification.resolvedPath,
               mono: true,
             },
           ]}
@@ -430,7 +430,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   }
 
   const selectedProtocol = tasks.protocols.find((item) => (
-    item.id === detail?.experimentSpecification.gatewayEndpoint.protocol
+    item.id === detail?.testSpecification.gatewayEndpoint.protocol
   ))
   const labels = measurementLabels(
     selectedProtocol,
@@ -449,7 +449,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         { value: configuredWindow, label: translate("{value0} 天", { value0: (configuredWindow) }) },
       ].sort((left, right) => left.value - right.value)
 
-  const gatewayName = detail?.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail?.testSpecification.gatewayEndpoint.gatewayName
   const latencyLoss = detail?.summary.attribution.gatewayLatency
   const durationLoss = detail?.summary.attribution.gatewayDuration
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
@@ -460,25 +460,25 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       label: translate("请求数据集"),
       value: (
         <>
-          {detail.experimentSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")}
+          {detail.testSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")}
         </>
       ),
     },
     {
       key: 'response-source',
       label: translate("响应来源"),
-      value: detail.experimentSpecification.responseSource === 'generated'
+      value: detail.testSpecification.responseSource === 'generated'
         ? translate("按实际上游协议自动生成")
         : translate("指定响应样本 · {value0} · {value1}", {
             value0: (
-              detail.experimentSpecification.responseSample === null
+              detail.testSpecification.responseSample === null
                 ? '-'
-                : `${detail.experimentSpecification.responseSample.datasetName} #${detail.experimentSpecification.responseSample.sequence}`
+                : `${detail.testSpecification.responseSample.datasetName} #${detail.testSpecification.responseSample.sequence}`
             ),
             value1: (
-              detail.experimentSpecification.responseSample === null
+              detail.testSpecification.responseSample === null
                 ? '-'
-                : detail.experimentSpecification.responseSample.protocol
+                : detail.testSpecification.responseSample.protocol
             ),
           }),
     },
@@ -487,25 +487,25 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       label: translate("模拟基准"),
       value: (
         <>
-          {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? translate("自定义")}
+          {detail.testSpecification.measurementConfiguration.timingPresetName ?? translate("自定义")}
           {' · '}
           {' '}{translate("模拟基准延迟")}{' '}
           {formatMs(
-            detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
+            detail.testSpecification.measurementConfiguration.expectedLatencyMilliseconds,
           )}{' '}
           ±{' '}
           {formatPercent(
-            detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
+            detail.testSpecification.measurementConfiguration.expectedLatencyJitter,
           )}
           {' / '}
           {' '}{translate("模拟基准生成速度")}{' '}
           {formatSpeed(
-            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
+            detail.testSpecification.measurementConfiguration.expectedGenerationSpeed,
             labels.speedUnit,
           )}{' '}
           ±{' '}
           {formatPercent(
-            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
+            detail.testSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
           )}
         </>
       ),
@@ -513,7 +513,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     {
       key: 'timeout',
       label: translate("超时时间"),
-      value: formatMs(detail.experimentSpecification.executionConfiguration.timeoutMilliseconds),
+      value: formatMs(detail.testSpecification.executionConfiguration.timeoutMilliseconds),
       mono: true,
     },
     {
@@ -602,7 +602,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             detail={detail}
             protocolTitle={
               selectedProtocol?.title
-              ?? detail.experimentSpecification.gatewayEndpoint.protocol
+              ?? detail.testSpecification.gatewayEndpoint.protocol
             }
             protocolIconKey={selectedProtocol?.iconKey}
           />

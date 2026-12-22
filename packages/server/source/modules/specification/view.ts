@@ -4,10 +4,10 @@ import { formatSseEvents } from '@shared/sse'
 import type { SseEvent } from '@shared/types'
 import { normalizeUsage } from '@shared/usage'
 
-import { experimentSpecificationDefinitionOf, type StoredExperimentSpecification } from './persistence'
-import type { ExperimentSpecificationView } from './schema'
+import { type StoredTestSpecification,testSpecificationDefinitionOf } from './persistence'
+import type { TestSpecificationView } from './schema'
 
-export const experimentSpecificationViewInclude = {
+export const testSpecificationViewInclude = {
   gatewayEndpoint: {
     select: {
       id: true,
@@ -60,9 +60,9 @@ export const experimentSpecificationViewInclude = {
       },
     },
   },
-} as const satisfies Prisma.ExperimentSpecificationInclude
+} as const satisfies Prisma.TestSpecificationInclude
 
-export interface ExperimentSpecificationViewSource extends StoredExperimentSpecification {
+export interface TestSpecificationViewSource extends StoredTestSpecification {
   readonly id: string
   readonly lineageId: string
   readonly digest: string
@@ -119,10 +119,10 @@ function responseBytesOf(body: Prisma.JsonValue | null, stream: Prisma.JsonValue
   return Buffer.byteLength(payload, 'utf8')
 }
 
-export function experimentSpecificationViewOf(
-  row: ExperimentSpecificationViewSource,
-): ExperimentSpecificationView {
-  const definition = experimentSpecificationDefinitionOf(row)
+export function testSpecificationViewOf(
+  row: TestSpecificationViewSource,
+): TestSpecificationView {
+  const definition = testSpecificationDefinitionOf(row)
   const resolvedPath = resolveExecutionPath(row.gatewayEndpoint.protocol, {
     model: definition.requestConfiguration.model,
     streaming: true,

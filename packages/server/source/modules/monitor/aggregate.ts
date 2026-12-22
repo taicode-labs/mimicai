@@ -392,7 +392,7 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
   }
   const synthetic = matching.map((group): InstrumentSampleFacts => ({
     role: 'combined',
-    runId: null,
+    executionId: null,
     monitorId: null,
     recordedTime: group.minimumRecordedTime,
     eventLoopDelayMilliseconds: group.eventLoopDelayMilliseconds,

@@ -1,4 +1,3 @@
-import { experimentSpecificationViewOf } from '@modules/experiment'
 import {
   type AttributedObservation,
   observationSpeeds,
@@ -10,6 +9,7 @@ import {
   observationLatencyMilliseconds,
   probePurposeOf,
 } from '@modules/observation'
+import { testSpecificationViewOf } from '@modules/specification'
 
 import type { MonitorRow } from './model'
 import type { MonitorSampleView, MonitorView } from './schema'
@@ -34,7 +34,7 @@ export function toView(row: MonitorRow): MonitorView {
     lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
     lastStatus: row.lastStatus,
     lastErrorCode: row.lastErrorCode,
-    experimentSpecification: experimentSpecificationViewOf(row.experimentSpecification),
+    testSpecification: testSpecificationViewOf(row.testSpecification),
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }

@@ -44,7 +44,7 @@ export function statusTone(status: string): 'success' | 'danger' | 'warning' | '
   }
 }
 
-export function runStatusLabel(status: string): string {
+export function executionStatusLabel(status: string): string {
   switch (status.toLowerCase()) {
     case 'pending':
       return translate("等待中")
@@ -61,7 +61,7 @@ export function runStatusLabel(status: string): string {
   }
 }
 
-export function runTriggerLabel(trigger: string): string {
+export function executionTriggerLabel(trigger: string): string {
   switch (trigger.toLowerCase()) {
     case 'manual':
       return translate("手动")
@@ -72,7 +72,7 @@ export function runTriggerLabel(trigger: string): string {
   }
 }
 
-export function isRunActive(status: string): boolean {
+export function isExecutionActive(status: string): boolean {
   const normalized = status.toLowerCase()
   return normalized === 'pending' || normalized === 'running'
 }

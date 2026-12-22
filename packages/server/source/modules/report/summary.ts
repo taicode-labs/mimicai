@@ -12,13 +12,13 @@ import {
   type TurboTrendState,
 } from '@modules/runner/benchmark'
 
-export const RUN_REQUEST_PHASES = ['probe', 'formal'] as const
+export const TEST_EXECUTION_REQUEST_PHASES = ['probe', 'formal'] as const
 
-export type RunRequestPhase = (typeof RUN_REQUEST_PHASES)[number]
+export type TestExecutionRequestPhase = (typeof TEST_EXECUTION_REQUEST_PHASES)[number]
 
-export interface RunRequestMetricRow {
+export interface TestExecutionRequestMetricRow {
   readonly id: string
-  readonly phase: RunRequestPhase
+  readonly phase: TestExecutionRequestPhase
   readonly targetGateway: boolean
   readonly protocol: string | null
   readonly streaming: boolean
@@ -56,9 +56,9 @@ export interface TurboSummaryMetrics {
   stages: TurboStageMetrics[]
 }
 
-export type RunAvailabilityMetrics = GatewayAvailabilityCounts
+export type TestExecutionAvailabilityMetrics = GatewayAvailabilityCounts
 
-export interface RunSummaryMetrics {
+export interface TestExecutionSummaryMetrics {
   total: number
   success: number
   failed: number
@@ -81,7 +81,7 @@ export interface RunSummaryMetrics {
   generationSpeedP50: number | null
   throughputSpeedAverage: number | null
   throughputSpeedP50: number | null
-  availability: RunAvailabilityMetrics
+  availability: TestExecutionAvailabilityMetrics
   attribution: AttributionSummary
   turbo: TurboSummaryMetrics | null
 }
@@ -91,20 +91,20 @@ interface SummarizeTurboStagesExpectations {
   readonly requestsPerStage: number
 }
 
-interface SummarizeRunRequestsExpectations {
+interface SummarizeExecutionRequestsExpectations {
   readonly turbo: boolean
   readonly turboRequestsPerStage: number
   readonly attribution: AttributionSummary
 }
 
-function numericValues(rows: readonly RunRequestMetricRow[], pick: (row: RunRequestMetricRow) => number | null): number[] {
+function numericValues(rows: readonly TestExecutionRequestMetricRow[], pick: (row: TestExecutionRequestMetricRow) => number | null): number[] {
   return rows.map(pick).filter((value): value is number => value !== null)
 }
 
-function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: SummarizeTurboStagesExpectations): TurboSummaryMetrics | null {
+function summarizeTurboStages(rows: readonly TestExecutionRequestMetricRow[], expected: SummarizeTurboStagesExpectations): TurboSummaryMetrics | null {
   if (!expected.enabled) return null
 
-  const grouped = new Map<number, RunRequestMetricRow[]>()
+  const grouped = new Map<number, TestExecutionRequestMetricRow[]>()
   for (const row of rows) {
     if (row.phase !== 'formal' || row.concurrency === null) continue
     const group = grouped.get(row.concurrency) ?? []
@@ -175,7 +175,7 @@ function summarizeTurboStages(rows: readonly RunRequestMetricRow[], expected: Su
   }
 }
 
-export function summarizeRunRequests(rows: readonly RunRequestMetricRow[], expected: SummarizeRunRequestsExpectations): RunSummaryMetrics {
+export function summarizeExecutionRequests(rows: readonly TestExecutionRequestMetricRow[], expected: SummarizeExecutionRequestsExpectations): TestExecutionSummaryMetrics {
   const formal = rows.filter((row) => row.phase === 'formal')
   const successful = formal.filter((row) => row.succeeded)
   const targetGateway = rows.filter((row) => row.targetGateway)

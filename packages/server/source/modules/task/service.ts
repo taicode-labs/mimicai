@@ -1,14 +1,14 @@
 import { UserError } from '@errors'
-import type { ExperimentSpecificationService } from '@modules/experiment'
 import {
-  experimentSpecificationService,
-  experimentSpecificationViewInclude,
-  experimentSpecificationViewOf,
-} from '@modules/experiment'
-import {
-  loadRunListSnapshots,
-  type RunListSnapshot,
+  loadTestAnalysisSnapshots,
+  type TestAnalysisSnapshotPayload,
 } from '@modules/report/projection'
+import type { TestSpecificationService } from '@modules/specification'
+import {
+  testSpecificationService,
+  testSpecificationViewInclude,
+  testSpecificationViewOf,
+} from '@modules/specification'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -22,7 +22,7 @@ import {
 } from './schedule-modes'
 import type {
   CreateTestTaskBody,
-  TaskLastRun,
+  TaskLastExecution,
   TestTaskView,
   UpdateTestTaskBody,
 } from './schema'
@@ -30,8 +30,8 @@ import type {
 export type TaskService = ReturnType<typeof createTaskService>
 
 const taskInclude = {
-  experimentSpecification: {
-    include: experimentSpecificationViewInclude,
+  testSpecification: {
+    include: testSpecificationViewInclude,
   },
 } as const
 
@@ -39,7 +39,7 @@ export type TaskRow = Prisma.TestTaskGetPayload<{ include: typeof taskInclude }>
 
 const taskListInclude = {
   ...taskInclude,
-  runs: {
+  executions: {
     orderBy: { createdTime: 'desc' },
     take: 1,
     select: {
@@ -48,8 +48,9 @@ const taskListInclude = {
       startedTime: true,
       finishedTime: true,
       errorMessage: true,
-      experimentSpecification: {
+      testSpecification: {
         select: {
+          digest: true,
           executionConfiguration: true,
         },
       },
@@ -58,16 +59,16 @@ const taskListInclude = {
 } as const satisfies Prisma.TestTaskInclude
 
 type TaskListRow = Prisma.TestTaskGetPayload<{ include: typeof taskListInclude }>
-type LatestRun = TaskListRow['runs'][number]
+type LatestExecution = TaskListRow['executions'][number]
 type UpdateTaskInput = UpdateTestTaskBody & { readonly taskId: string }
 
-function lastRunView(run: LatestRun, snapshot: RunListSnapshot): TaskLastRun {
+function lastExecutionView(execution: LatestExecution, snapshot: TestAnalysisSnapshotPayload): TaskLastExecution {
   return {
-    runId: run.id,
-    status: run.status,
-    startedTime: run.startedTime?.toISOString() ?? null,
-    finishedTime: run.finishedTime?.toISOString() ?? null,
-    errorMessage: run.errorMessage,
+    executionId: execution.id,
+    status: execution.status,
+    startedTime: execution.startedTime?.toISOString() ?? null,
+    finishedTime: execution.finishedTime?.toISOString() ?? null,
+    errorMessage: execution.errorMessage,
     requestCount: snapshot.requestCount,
     formalRequestCount: snapshot.formalRequestCount,
     probeRequestCount: snapshot.probeRequestCount,
@@ -76,7 +77,7 @@ function lastRunView(run: LatestRun, snapshot: RunListSnapshot): TaskLastRun {
   }
 }
 
-function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
+function taskView(task: TaskRow, lastExecution: TaskLastExecution | null): TestTaskView {
   return {
     id: task.id,
     name: task.name,
@@ -87,8 +88,8 @@ function taskView(task: TaskRow, lastRun: TaskLastRun | null): TestTaskView {
     runTime: task.runTime?.toISOString() ?? null,
     enabled: task.enabled,
     nextRunTime: task.nextRunTime?.toISOString() ?? null,
-    lastRun,
-    experimentSpecification: experimentSpecificationViewOf(task.experimentSpecification),
+    lastExecution,
+    testSpecification: testSpecificationViewOf(task.testSpecification),
     createdTime: task.createdTime.toISOString(),
     updatedTime: task.updatedTime.toISOString(),
   }
@@ -103,9 +104,9 @@ function scheduleInputOf(task: TaskRow): TaskScheduleInput {
   }
 }
 
-export function createTaskService(db: Database, experiments: ExperimentSpecificationService) {
-  async function lastRunOf(taskId: string): Promise<TaskLastRun | null> {
-    const run = await db.experimentRun.findFirst({
+export function createTaskService(db: Database, specifications: TestSpecificationService) {
+  async function lastExecutionOf(taskId: string): Promise<TaskLastExecution | null> {
+    const execution = await db.testExecution.findFirst({
       where: { taskId },
       orderBy: { createdTime: 'desc' },
       select: {
@@ -114,18 +115,21 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
         startedTime: true,
         finishedTime: true,
         errorMessage: true,
-        experimentSpecification: {
+        testSpecification: {
           select: {
+            digest: true,
             executionConfiguration: true,
           },
         },
       },
     })
-    if (run === null) return null
-    const snapshots = await loadRunListSnapshots(db, [run])
-    const snapshot = snapshots.get(run.id)
-    if (snapshot === undefined) throw new Error(`Missing task run snapshot for ${run.id}`)
-    return lastRunView(run, snapshot)
+    if (execution === null) return null
+    const snapshots = await loadTestAnalysisSnapshots(db, [execution])
+    const snapshot = snapshots.get(execution.id)
+    if (snapshot === undefined) {
+      throw new Error(`Missing test analysis snapshot for execution ${execution.id}`)
+    }
+    return lastExecutionView(execution, snapshot)
   }
 
   async function listTasks(): Promise<TestTaskView[]> {
@@ -133,21 +137,21 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
       include: taskListInclude,
       orderBy: { createdTime: 'desc' },
     })
-    const snapshots = await loadRunListSnapshots(
+    const snapshots = await loadTestAnalysisSnapshots(
       db,
       tasks.flatMap((task) => {
-        const run = task.runs[0]
-        return run === undefined ? [] : [run]
+        const execution = task.executions[0]
+        return execution === undefined ? [] : [execution]
       }),
     )
     return tasks.map((task: TaskListRow) => {
-      const run = task.runs[0]
-      if (run === undefined) return taskView(task, null)
-      const snapshot = snapshots.get(run.id)
+      const execution = task.executions[0]
+      if (execution === undefined) return taskView(task, null)
+      const snapshot = snapshots.get(execution.id)
       if (snapshot === undefined) {
-        throw new Error(`Missing task run snapshot for ${run.id}`)
+        throw new Error(`Missing test analysis snapshot for execution ${execution.id}`)
       }
-      return taskView(task, lastRunView(run, snapshot))
+      return taskView(task, lastExecutionView(execution, snapshot))
     })
   }
 
@@ -176,7 +180,7 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
 
   async function createTask(body: CreateTestTaskBody): Promise<TestTaskView> {
     await ensureNameAvailable(body.name)
-    const definition = await experiments.resolve(body.experimentSpecification)
+    const definition = await specifications.resolve(body.testSpecification)
     const schedule = resolveTaskSchedule({
       mode: body.mode ?? 'manual',
       cronExpression: body.cronExpression?.trim() || null,
@@ -185,12 +189,12 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     })
 
     const task = await db.$transaction(async (tx) => {
-      const specification = await experiments.ensure(definition, {}, tx)
+      const specification = await specifications.ensure(definition, {}, tx)
       return tx.testTask.create({
         data: {
           name: body.name,
           description: body.description?.trim() || null,
-          experimentSpecificationId: specification.id,
+          testSpecificationId: specification.id,
           mode: schedule.mode,
           cronExpression: schedule.cronExpression,
           runTime: schedule.runTime,
@@ -232,19 +236,19 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
           nextRunTime: existing.nextRunTime,
         }
 
-    const definition = body.experimentSpecification === undefined
+    const definition = body.testSpecification === undefined
       ? null
-      : await experiments.resolve(
-          body.experimentSpecification,
-          experiments.definitionOf(existing.experimentSpecification),
+      : await specifications.resolve(
+          body.testSpecification,
+          specifications.definitionOf(existing.testSpecification),
         )
 
     const task = await db.$transaction(async (tx) => {
       const specification = definition === null
-        ? existing.experimentSpecification
-        : await experiments.ensure(
+        ? existing.testSpecification
+        : await specifications.ensure(
             definition,
-            { lineageId: existing.experimentSpecification.lineageId },
+            { lineageId: existing.testSpecification.lineageId },
             tx,
           )
       return tx.testTask.update({
@@ -254,7 +258,7 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
           ...(body.description === undefined
             ? {}
             : { description: body.description.trim() || null }),
-          experimentSpecificationId: specification.id,
+          testSpecificationId: specification.id,
           mode: schedule.mode,
           cronExpression: schedule.cronExpression,
           runTime: schedule.runTime,
@@ -264,7 +268,7 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
         include: taskInclude,
       })
     })
-    return taskView(task, await lastRunOf(task.id))
+    return taskView(task, await lastExecutionOf(task.id))
   }
 
   async function removeTask(taskId: string): Promise<boolean> {
@@ -274,13 +278,13 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     }
     await db.$transaction(async (tx) => {
       await tx.testTask.delete({ where: { id: taskId } })
-      await experiments.pruneLineage(task.experimentSpecification.lineageId, tx)
+      await specifications.pruneLineage(task.testSpecification.lineageId, tx)
     })
     return true
   }
 
   async function busy(taskId: string): Promise<boolean> {
-    const running = await db.experimentRun.findFirst({
+    const running = await db.testExecution.findFirst({
       where: { taskId, status: { in: ['Pending', 'Running'] } },
       select: { id: true },
     })
@@ -327,9 +331,9 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
 
 export const taskService = defineService({
   name: 'task',
-  uses: [databaseStore, experimentSpecificationService] as const,
+  uses: [databaseStore, testSpecificationService] as const,
   create: (ctx) => createTaskService(
     ctx.stores.database,
-    ctx.services.experimentSpecification,
+    ctx.services.testSpecification,
   ),
 })

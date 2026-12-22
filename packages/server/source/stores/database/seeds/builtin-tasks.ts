@@ -1,11 +1,11 @@
 import {
-  ensureExperimentSpecification,
-  pruneExperimentSpecificationLineage,
-} from '@modules/experiment/persistence'
+  ensureTestSpecification,
+  pruneTestSpecificationLineage,
+} from '@modules/specification/persistence'
 import {
   DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
-  ExperimentSpecificationDefinitionSchema,
-} from '@modules/experiment/schema'
+  TestSpecificationDefinitionSchema,
+} from '@modules/specification/schema'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
@@ -38,7 +38,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
     const responseSample = await db.datasetResponse.findFirstOrThrow({
       where: { entry: { revisionId: revision.id } },
     })
-    const definition = ExperimentSpecificationDefinitionSchema.parse({
+    const definition = TestSpecificationDefinitionSchema.parse({
       gatewayEndpointId: endpoint.id,
       requestDatasetRevisionId: revision.id,
       responseSource: 'sample',
@@ -66,7 +66,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
     })
 
     await db.$transaction(async (tx) => {
-      const experimentSpecification = await ensureExperimentSpecification(
+      const testSpecification = await ensureTestSpecification(
         tx,
         definition,
         { lineageId: BUILTIN_SELF_TEST_LINEAGE_ID },
@@ -76,7 +76,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
         update: {
           name: 'MimicAI 内置自测',
           description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 35 秒。',
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           builtIn: true,
           mode: 'manual',
           cronExpression: null,
@@ -87,7 +87,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
           id: BUILTIN_SELF_TEST_TASK_ID,
           name: 'MimicAI 内置自测',
           description: '使用真实 Agent 会话验证 MimicAI 数据面、批前双探测与完整报告链路，单次运行约 35 秒。',
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           builtIn: true,
           mode: 'manual',
           cronExpression: null,
@@ -95,7 +95,7 @@ export const builtInTasksSeed = defineStoreSeed<Database>({
           nextRunTime: null,
         },
       })
-      await pruneExperimentSpecificationLineage(tx, BUILTIN_SELF_TEST_LINEAGE_ID)
+      await pruneTestSpecificationLineage(tx, BUILTIN_SELF_TEST_LINEAGE_ID)
     })
   },
 })

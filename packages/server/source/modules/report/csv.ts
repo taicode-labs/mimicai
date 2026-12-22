@@ -1,6 +1,6 @@
 import type { ObservationAttributionUnit } from '@modules/measurement'
 
-import type { TestRunRequestView } from './schema'
+import type { TestExecutionRequestView } from './schema'
 
 function csvCell(value: unknown): string {
   if (value === null || value === undefined) return ''
@@ -8,7 +8,7 @@ function csvCell(value: unknown): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-function csvAttributionValue(row: TestRunRequestView, key: string): unknown {
+function csvAttributionValue(row: TestExecutionRequestView, key: string): unknown {
   const attribution = row.attribution
   switch (key) {
     case 'attributionUnitKey':
@@ -85,7 +85,7 @@ function csvInstrumentHealthValue(health: ObservationAttributionUnit['instrument
   }
 }
 
-export function createCsv(rows: readonly TestRunRequestView[], usageUnit: string, healthByUnit: ReadonlyMap<string, ObservationAttributionUnit['instrumentHealth']>): string {
+export function createCsv(rows: readonly TestExecutionRequestView[], usageUnit: string, healthByUnit: ReadonlyMap<string, ObservationAttributionUnit['instrumentHealth']>): string {
   const headers = [
     'phase',
     'stage',

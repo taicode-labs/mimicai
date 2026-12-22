@@ -28,8 +28,8 @@ import { getErrorMessage } from '@taicode/common-base/error'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
 import {
-  runStatusLabel,
-  runTriggerLabel,
+  executionStatusLabel,
+  executionTriggerLabel,
   statusTone,
 } from '@root/format'
 import {
@@ -42,7 +42,7 @@ import {
 } from '@root/measurement'
 import { useServices } from '@root/services/core'
 
-import type { TestRunView } from '@root/services/mimicai'
+import type { TestExecutionView } from '@root/services/mimicai'
 
 import { GatewayTestTopology } from './widgets/test-topology'
 import { MonitorOverviewSection } from './widgets/monitor-overview-section'
@@ -89,7 +89,7 @@ interface FlowResultStripProps {
   readonly loaded: boolean
   readonly failed: boolean
   readonly selfTestAvailable: boolean
-  readonly latestReport: TestRunView | null
+  readonly latestReport: TestExecutionView | null
   readonly latestLatency: string
   readonly latestDurationLoss: string
   readonly latestGenerationSpeedLoss: string
@@ -137,7 +137,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
     )
   }
 
-  const reportMeta = `${report.gatewayName} · ${runTriggerLabel(report.trigger)} · ${formatRelativeTime(
+  const reportMeta = `${report.gatewayName} · ${executionTriggerLabel(report.trigger)} · ${formatRelativeTime(
     report.startedTime ?? report.createdTime,
   )}`
 
@@ -160,7 +160,7 @@ function FlowResultStrip(props: FlowResultStripProps) {
               {report.taskName}
             </span>
             <StatusText tone={statusTone(report.status)} size="xs" className="shrink-0">
-              {runStatusLabel(report.status)}
+              {executionStatusLabel(report.status)}
             </StatusText>
           </span>
           <span
@@ -383,7 +383,7 @@ export function OverviewPage() {
     timingPresets,
   } = useServiceState(mimicaiService)
   const [refreshing, setRefreshing] = useState(false)
-  const [selfTestRunning, setSelfTestRunning] = useState(false)
+  const [selfTestExecuting, setSelfTestExecuting] = useState(false)
 
   useEffect(() => {
     void Promise.allSettled([
@@ -415,19 +415,19 @@ export function OverviewPage() {
   const builtInTask = tasks.tasks.find((task) => task.builtIn) ?? null
 
   async function runSelfTest() {
-    if (builtInTask === null || selfTestRunning) return
-    setSelfTestRunning(true)
+    if (builtInTask === null || selfTestExecuting) return
+    setSelfTestExecuting(true)
     try {
-      const result = await mimicaiService.runTask(builtInTask.id)
+      const result = await mimicaiService.executeTask(builtInTask.id)
       toaster.success(translate("内置自测已开始，正在打开测试报告"))
       navigate({
-        to: '/reports/:runId',
-        params: { runId: result.runId },
+        to: '/reports/:executionId',
+        params: { executionId: result.executionId },
       })
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
     } finally {
-      setSelfTestRunning(false)
+      setSelfTestExecuting(false)
     }
   }
 
@@ -440,7 +440,7 @@ export function OverviewPage() {
     (sum, gateway) => sum + gateway.endpoints.length,
     0,
   )
-  const latestReport = [...reports.runs]
+  const latestReport = [...reports.executions]
     .sort((left, right) => {
       const leftTime = new Date(left.startedTime ?? left.createdTime).getTime()
       const rightTime = new Date(right.startedTime ?? right.createdTime).getTime()
@@ -539,7 +539,7 @@ export function OverviewPage() {
                 type="button"
                 variant="ghost"
                 size="xs"
-                loading={selfTestRunning}
+                loading={selfTestExecuting}
                 loadingText={translate("启动中...")}
                 disabled={!selfTestAvailable}
                 title={selfTestAvailable ? undefined : translate("内置自测任务尚未就绪")}

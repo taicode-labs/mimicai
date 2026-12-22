@@ -164,7 +164,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const availabilityRate = availabilityRateOf(monitor.summary.availability)
-  const endpoint = monitor.experimentSpecification.gatewayEndpoint
+  const endpoint = monitor.testSpecification.gatewayEndpoint
   const protocolLabel = props.protocolTitle ?? endpoint.protocol
   const timingLabel = monitorTimingLabel(monitor)
 
@@ -345,9 +345,9 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'gateway',
       header: translate("网关"),
       minWidth: 112,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayName,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayName,
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         return (
           <span
             className="block max-w-[190px] truncate text-ui-xs text-foreground"
@@ -363,11 +363,11 @@ export function MonitorTable(props: MonitorTableProps) {
       header: translate("协议"),
       minWidth: 68,
       sortValue: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         return protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol
       },
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         const protocol = protocolById.get(endpoint.protocol)
         const protocolLabel = protocol?.title ?? endpoint.protocol
         return (
@@ -423,7 +423,7 @@ export function MonitorTable(props: MonitorTableProps) {
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? monitorMetricUnavailableTitle(row, translate("延迟损失"))
           : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayLatencyLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(latency)), value4: (coverageLabel(row)), value5: (gatewayLatencyLossExplanation(gatewayName)) })
@@ -444,7 +444,7 @@ export function MonitorTable(props: MonitorTableProps) {
         const value = duration === null
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = duration === null
           ? monitorMetricUnavailableTitle(row, gatewayDurationLossLabel())
           : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayDurationLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(duration)), value4: (coverageLabel(row)), value5: (gatewayDurationLossExplanation(gatewayName)) })
@@ -585,8 +585,8 @@ export function MonitorTable(props: MonitorTableProps) {
       header: translate("网关标识"),
       minWidth: 150,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayId,
-      cell: (row) => <IdCell value={row.experimentSpecification.gatewayEndpoint.gatewayId} />,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayId,
+      cell: (row) => <IdCell value={row.testSpecification.gatewayEndpoint.gatewayId} />,
     },
     {
       key: 'actions',
@@ -646,7 +646,7 @@ export function MonitorTable(props: MonitorTableProps) {
         label: translate("实时监控列表"),
         renderItem: (monitor) => {
           const protocol = protocolById.get(
-            monitor.experimentSpecification.gatewayEndpoint.protocol,
+            monitor.testSpecification.gatewayEndpoint.protocol,
           )
           return (
             <MonitorMobileItem

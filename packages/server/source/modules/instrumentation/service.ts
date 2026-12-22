@@ -20,7 +20,7 @@ export interface InstrumentContext {
 }
 
 export interface InstrumentCaptureScope {
-  readonly runId?: string
+  readonly executionId?: string
   readonly monitorId?: string
   readonly context?: InstrumentContext
 }
@@ -82,7 +82,7 @@ function scopeMetadata(scope: InstrumentCaptureScope): Record<string, unknown> {
 }
 
 function sampleScopeKey(sample: Prisma.InstrumentSampleCreateManyInput): string | null {
-  if (sample.runId !== null && sample.runId !== undefined) return `run:${sample.runId}`
+  if (sample.executionId !== null && sample.executionId !== undefined) return `run:${sample.executionId}`
   if (sample.monitorId !== null && sample.monitorId !== undefined) return `monitor:${sample.monitorId}`
   return null
 }
@@ -99,7 +99,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
   if (!Number.isInteger(bufferCapacity) || bufferCapacity <= 0) {
     throw new RangeError('仪器样本缓冲容量必须为正整数')
   }
-  const activeRuns = new Map<string, InstrumentContext>()
+  const activeExecutions = new Map<string, InstrumentContext>()
   const activeMonitors = new Map<string, InstrumentContext>()
   const pending: Prisma.InstrumentSampleCreateManyInput[] = []
   const bufferOverflowByScope = new Map<string, BufferOverflowScope>()
@@ -135,12 +135,12 @@ export function createInstrumentationService(db: Database, options: Instrumentat
   }
 
   function buildSample(scope: InstrumentCaptureScope, snapshot: EventLoopSamplerSnapshot, overrides: InstrumentCaptureOverrides, recordedTime: Date): Prisma.InstrumentSampleCreateManyInput {
-    if (scope.runId !== undefined && scope.monitorId !== undefined) {
+    if (scope.executionId !== undefined && scope.monitorId !== undefined) {
       throw new Error('Instrument sample cannot belong to both run and monitor')
     }
     const context = scope.context
-      ?? (scope.runId !== undefined
-        ? activeRuns.get(scope.runId)
+      ?? (scope.executionId !== undefined
+        ? activeExecutions.get(scope.executionId)
         : scope.monitorId === undefined
           ? undefined
           : activeMonitors.get(scope.monitorId))
@@ -155,7 +155,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       id: randomUUID(),
       role: options.role,
       processId,
-      runId: scope.runId ?? null,
+      executionId: scope.executionId ?? null,
       monitorId: scope.monitorId ?? null,
       recordedTime,
       eventLoopDelayMilliseconds: snapshot.eventLoopDelayMilliseconds,
@@ -166,12 +166,12 @@ export function createInstrumentationService(db: Database, options: Instrumentat
         snapshot,
         context,
         overrides,
-        scope.runId === undefined && scope.monitorId === undefined
+        scope.executionId === undefined && scope.monitorId === undefined
           ? undefined
           : bufferOverflowByScope.get(
-              scope.runId === undefined
+              scope.executionId === undefined
                 ? `monitor:${scope.monitorId}`
-                : `run:${scope.runId}`,
+                : `run:${scope.executionId}`,
             )?.count,
       ),
     }
@@ -190,15 +190,15 @@ export function createInstrumentationService(db: Database, options: Instrumentat
 
   function overflowScopes(sample: Prisma.InstrumentSampleCreateManyInput): Map<string, InstrumentCaptureScope> {
     const scopes = new Map<string, InstrumentCaptureScope>()
-    for (const [runId, context] of activeRuns) {
-      scopes.set(`run:${runId}`, { runId, context })
+    for (const [executionId, context] of activeExecutions) {
+      scopes.set(`run:${executionId}`, { executionId, context })
     }
     for (const [monitorId, context] of activeMonitors) {
       scopes.set(`monitor:${monitorId}`, { monitorId, context })
     }
-    if (sample.runId !== null && sample.runId !== undefined) {
-      const scopeKey = `run:${sample.runId}`
-      if (!scopes.has(scopeKey)) scopes.set(scopeKey, { runId: sample.runId })
+    if (sample.executionId !== null && sample.executionId !== undefined) {
+      const scopeKey = `run:${sample.executionId}`
+      if (!scopes.has(scopeKey)) scopes.set(scopeKey, { executionId: sample.executionId })
     }
     if (sample.monitorId !== null && sample.monitorId !== undefined) {
       const scopeKey = `monitor:${sample.monitorId}`
@@ -257,16 +257,16 @@ export function createInstrumentationService(db: Database, options: Instrumentat
     enqueueSample(buildSample(scope, snapshot, overrides, new Date()))
   }
 
-  function beginRun(runId: string, initialContext: InstrumentContext = {}): InstrumentScopeHandle {
-    activeRuns.set(runId, initialContext)
-    capture({ runId, context: initialContext })
+  function beginExecution(executionId: string, initialContext: InstrumentContext = {}): InstrumentScopeHandle {
+    activeExecutions.set(executionId, initialContext)
+    capture({ executionId, context: initialContext })
     return {
       setContext(context) {
-        if (activeRuns.has(runId)) activeRuns.set(runId, context)
+        if (activeExecutions.has(executionId)) activeExecutions.set(executionId, context)
       },
       end() {
-        capture({ runId, context: activeRuns.get(runId) ?? {} })
-        activeRuns.delete(runId)
+        capture({ executionId, context: activeExecutions.get(executionId) ?? {} })
+        activeExecutions.delete(executionId)
       },
     }
   }
@@ -365,9 +365,9 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       const recordedTime = new Date()
 
       enqueueSample(buildSample({}, snapshot, { timerDriftMilliseconds }, recordedTime))
-      for (const [runId, context] of activeRuns) {
+      for (const [executionId, context] of activeExecutions) {
         enqueueSample(buildSample(
-          { runId, context },
+          { executionId, context },
           snapshot,
           { timerDriftMilliseconds },
           recordedTime,
@@ -405,9 +405,9 @@ export function createInstrumentationService(db: Database, options: Instrumentat
     timer = null
     if (flushTimer !== null) clearTimeout(flushTimer)
     flushTimer = null
-    for (const runId of [...activeRuns.keys()]) {
-      capture({ runId, context: activeRuns.get(runId) })
-      activeRuns.delete(runId)
+    for (const executionId of [...activeExecutions.keys()]) {
+      capture({ executionId, context: activeExecutions.get(executionId) })
+      activeExecutions.delete(executionId)
     }
     for (const monitorId of [...activeMonitors.keys()]) {
       capture({ monitorId, context: activeMonitors.get(monitorId) })
@@ -421,13 +421,13 @@ export function createInstrumentationService(db: Database, options: Instrumentat
     role: options.role,
     sampleIntervalMilliseconds: options.sampleIntervalMilliseconds,
     capture,
-    beginRun,
+    beginExecution,
     beginMonitor,
     flush,
     start,
     dispose,
     pendingCount: () => pending.length,
-    activeRunCount: () => activeRuns.size,
+    activeExecutionCount: () => activeExecutions.size,
     activeMonitorCount: () => activeMonitors.size,
     stats: () => ({
       pendingCount: pending.length,

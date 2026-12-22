@@ -1,6 +1,6 @@
 import type {
   DatasetProtocol,
-  TestRunView,
+  TestExecutionView,
 } from '@root/services/mimicai'
 import { joinSentences, translate } from '@root/locale'
 
@@ -14,12 +14,12 @@ export interface MeasurementLabels {
   readonly latencyLabel: string
 }
 
-export type MeasurementConclusion = TestRunView['conclusion']
+export type MeasurementConclusion = TestExecutionView['conclusion']
 export type MeasurementValidity = MeasurementConclusion['validity']
 export type MeasurementUnit = NonNullable<MeasurementConclusion['primaryUnit']>
 export type MeasurementLatency = NonNullable<MeasurementUnit['gatewayLatency']>
 export type SpeedLossEstimate = NonNullable<MeasurementUnit['generationSpeedLoss']>
-export type TurboOutcome = NonNullable<TestRunView['turbo']>
+export type TurboOutcome = NonNullable<TestExecutionView['turbo']>
 
 type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
@@ -130,7 +130,7 @@ export function gatewayDurationLossExplanation(
 }
 
 /**
- * 列表只展示服务端选定的主实验单元。整体或主单元无效时，不把原始观测拼成
+ * 列表只展示服务端选定的主测量单元。整体或主单元无效时，不把原始观测拼成
  * “看起来可信”的损失结论。
  */
 export function trustedPrimaryUnit(conclusion: MeasurementConclusion): MeasurementUnit | null {

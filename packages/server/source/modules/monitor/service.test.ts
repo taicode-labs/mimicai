@@ -349,7 +349,7 @@ interface MonitorSpecificationOptions {
 function monitorCreatePayload(name: string, gatewayEndpointId: string, options: MonitorSpecificationOptions = {}): Record<string, unknown> {
   return {
     name,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       ...(options.requestDatasetRevisionId === undefined
         ? {}
@@ -625,14 +625,14 @@ describe('realtime gateway monitors', () => {
     const monitor = created.json<{
       data: {
         id: string
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpoint: { protocol: string }
           resolvedPath: string
         }
       }
     }>().data
     expect(monitor).toMatchObject({
-      experimentSpecification: {
+      testSpecification: {
         gatewayEndpoint: { protocol: 'openai-chat-completions' },
         resolvedPath: '/v1/chat/completions',
       },
@@ -1537,7 +1537,7 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        ...monitorCreatePayload('触发方式与实验单元', openaiEndpointId, {
+        ...monitorCreatePayload('触发方式与测量单元', openaiEndpointId, {
           prompt: 'shared monitor context',
           startupComparisonGroupCount: 2,
         }),

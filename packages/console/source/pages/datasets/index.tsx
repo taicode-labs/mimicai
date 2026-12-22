@@ -306,7 +306,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>{translate("已创建的实验规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。")}</span>}
+        impact={<span>{translate("已创建的测试规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

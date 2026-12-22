@@ -5,11 +5,11 @@ import {
   type UsageUnitSource,
 } from '@modules/execution'
 import type {
-  ExperimentUnitContext,
   MeasurementIssue,
+  MeasurementUnitContext,
   ObservationPlanFact,
 } from '@modules/measurement'
-import { experimentUnitKey } from '@modules/measurement'
+import { measurementUnitKey } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
@@ -17,10 +17,10 @@ import { digestJson } from '@shared/canonical-json'
 export interface ObservationFixtureInput {
   readonly requestId: string
   readonly scopeKey: string
-  readonly source: 'Experiment' | 'Monitor'
+  readonly source: 'Test' | 'Monitor'
   readonly phase: 'Probe' | 'Formal' | 'Monitor'
   readonly trigger: ExecutionTrigger
-  readonly runId?: string | null
+  readonly executionId?: string | null
   readonly unitId?: string | null
   readonly monitorId?: string | null
   readonly comparisonGroupId?: string | null
@@ -54,10 +54,10 @@ export interface ObservationFixtureInput {
   readonly metadata?: Prisma.InputJsonValue
 }
 
-export function experimentUnitFixture(runId: string, context: ExperimentUnitContext): Prisma.ExperimentUnitUncheckedCreateInput {
+export function measurementUnitFixture(executionId: string, context: MeasurementUnitContext): Prisma.MeasurementUnitUncheckedCreateInput {
   return {
-    runId,
-    key: experimentUnitKey(context),
+    executionId,
+    key: measurementUnitKey(context),
     stage: context.stage,
     concurrency: context.concurrency,
     connectionMode: context.connectionMode,
@@ -117,7 +117,7 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     source: input.source,
     phase: input.phase,
     trigger: input.trigger,
-    ...(input.runId == null ? {} : { run: { connect: { id: input.runId } } }),
+    ...(input.executionId == null ? {} : { execution: { connect: { id: input.executionId } } }),
     ...(input.unitId == null ? {} : { unit: { connect: { id: input.unitId } } }),
     ...(input.monitorId == null ? {} : { monitor: { connect: { id: input.monitorId } } }),
     ...(input.comparisonGroupId == null

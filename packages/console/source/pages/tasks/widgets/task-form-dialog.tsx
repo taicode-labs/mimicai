@@ -35,15 +35,15 @@ import {
 } from '@taicode/common-web/ui'
 
 import {
-  ExperimentRequestSection,
-  type ExperimentResponseSource,
-} from '@root/base/experiment-request-section'
-import { ExperimentSummary } from '@root/base/experiment-summary'
+  TestRequestSection,
+  type TestResponseSource,
+} from '@root/base/test-request-section'
+import { TestSummary } from '@root/base/test-summary'
 import {
-  EXPERIMENT_STEP_CLASS_NAME,
-  useExperimentSteps,
-  type ExperimentStep,
-} from '@root/base/experiment-steps'
+  TEST_STEP_CLASS_NAME,
+  useTestSteps,
+  type TestStep,
+} from '@root/base/test-steps'
 import {
   defaultGatewayEndpoint,
   defaultTimingPreset,
@@ -87,7 +87,7 @@ export interface TaskFormValues {
   readonly gatewayEndpointId: string
   readonly prompt: string
   readonly requestDatasetRevisionId: string
-  readonly responseSource: ExperimentResponseSource
+  readonly responseSource: TestResponseSource
   readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
@@ -135,7 +135,7 @@ const EMPTY_TASK: TaskFormValues = {
   enabled: true,
 }
 
-const TASK_STEPS: readonly ExperimentStep<TaskFormValues>[] = [
+const TASK_STEPS: readonly TestStep<TaskFormValues>[] = [
   {
     key: 'basic',
     get label() { return translate("基础") },
@@ -210,7 +210,7 @@ function toDateTimeLocal(value: string | null): string {
 }
 
 function toFormValues(task: TestTaskView): TaskFormValues {
-  const specification = task.experimentSpecification
+  const specification = task.testSpecification
   return {
     name: task.name,
     description: task.description ?? '',
@@ -338,7 +338,7 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
   const common = {
     name,
     description,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       requestDatasetRevisionId,
       responseSource,
@@ -392,7 +392,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const form = useForm<TaskFormValues>({ defaultValues: EMPTY_TASK })
-  const steps = useExperimentSteps(form, TASK_STEPS)
+  const steps = useTestSteps(form, TASK_STEPS)
   const resetSteps = steps.reset
   const initializationKey = useRef<string | null>(null)
   const gatewayDefaultsApplied = useRef(false)
@@ -699,7 +699,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
     >
       <Step
         aria-label={translate("任务配置步骤")}
-        className={`${EXPERIMENT_STEP_CLASS_NAME} shrink-0`}
+        className={`${TEST_STEP_CLASS_NAME} shrink-0`}
         steps={TASK_STEPS}
         current={step}
         completed={steps.completed}
@@ -796,7 +796,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
         </div>
 
         <div className={step === 1 ? 'block' : 'hidden'}>
-          <ExperimentRequestSection
+          <TestRequestSection
             form={form}
             idPrefix="task"
             protocol={selectedProtocol}
@@ -1028,7 +1028,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               {' '}
               {' '}{translate("请核对关键配置。")}{' '}</span>
           </div>
-          <ExperimentSummary items={summaryItems} />
+          <TestSummary items={summaryItems} />
         </div>
       </div>
     </FormDialog>

@@ -2,8 +2,6 @@ import { UserError } from '@errors'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type { ExecutionPlanCoordinator } from '@modules/execution'
-import type { ExperimentSpecificationService } from '@modules/experiment'
-import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
@@ -19,6 +17,8 @@ import {
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
+import type { TestSpecificationService } from '@modules/specification'
+import { testSpecificationService } from '@modules/specification'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -28,7 +28,6 @@ import {
   type MonitorRow,
 } from './model'
 import {
-  loadMonitorFactVersions,
   loadMonitorListSnapshot,
   loadMonitorWindowSnapshot,
   MONITOR_RETENTION_DAYS,
@@ -94,11 +93,11 @@ async function mapWithConcurrency<Input, Output>(inputs: readonly Input[], concu
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
 
-export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
+export function createMonitorService(db: Database, datasets: DatasetRevisionService, specifications: TestSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const sampler = createMonitorSampler({
     db,
     datasets,
-    experiments,
+    specifications,
     gateways,
     pipeline,
     instrumentation,
@@ -140,10 +139,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     })
     const now = new Date()
     const snapshots = new Map<string, MonitorListSnapshot>()
-    const factVersions = await loadMonitorFactVersions(
-      db,
-      monitors.map((monitor) => monitor.id),
-    )
     await mapWithConcurrency(monitors, MONITOR_ANALYSIS_CONCURRENCY, async (monitor) => {
       snapshots.set(
         monitor.id,
@@ -152,7 +147,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           monitor,
           now,
           requestedWindowDays,
-          factVersions.get(monitor.id) ?? '',
         ),
       )
     })
@@ -263,8 +257,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   async function createMonitor(body: CreateMonitorBody): Promise<MonitorView> {
     const name = body.name.trim()
     await ensureNameAvailable(name)
-    const definition = await experiments.resolve(
-      body.experimentSpecification,
+    const definition = await specifications.resolve(
+      body.testSpecification,
       undefined,
       { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
     )
@@ -273,12 +267,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const now = new Date()
     const intervalMilliseconds = body.intervalMilliseconds ?? 60_000
     const row = await db.$transaction(async (tx) => {
-      const experimentSpecification = await experiments.ensure(definition, {}, tx)
+      const testSpecification = await specifications.ensure(definition, {}, tx)
       const monitor = await tx.monitor.create({
         data: {
           name,
           description: body.description?.trim() || null,
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           intervalMilliseconds: intervalMilliseconds,
           windowDays: Math.min(body.windowDays ?? 7, MONITOR_RETENTION_DAYS),
           enabled,
@@ -310,10 +304,10 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       )
     }
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
-    const current = existing.experimentSpecification
-    const currentDefinition = experiments.definitionOf(current)
-    const definition = await experiments.resolve(
-      body.experimentSpecification ?? {},
+    const current = existing.testSpecification
+    const currentDefinition = specifications.definitionOf(current)
+    const definition = await specifications.resolve(
+      body.testSpecification ?? {},
       currentDefinition,
       { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
     )
@@ -335,7 +329,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         ? now
         : existing.nextSampleTime
     const row = await db.$transaction(async (tx) => {
-      const experimentSpecification = await experiments.ensure(definition, {
+      const testSpecification = await specifications.ensure(definition, {
         lineageId: current.lineageId,
       }, tx)
       const openInterval = await tx.monitorScheduleInterval.findFirst({
@@ -353,7 +347,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         data: {
           ...(body.name === undefined ? {} : { name: body.name.trim() }),
           ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           intervalMilliseconds: intervalMilliseconds,
           ...(body.windowDays === undefined
             ? {}
@@ -404,7 +398,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       await db.$transaction(async (tx) => {
         await tx.instrumentSample.deleteMany({ where: { monitorId } })
         await tx.monitor.delete({ where: { id: monitorId } })
-        await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
+        await specifications.pruneLineage(monitor.testSpecification.lineageId, tx)
       })
       return true
     } finally {
@@ -745,7 +739,7 @@ export const monitorService = defineService({
   uses: [
     databaseStore,
     datasetRevisionService,
-    experimentSpecificationService,
+    testSpecificationService,
     gatewayService,
     replayService,
     observationPipelineService,
@@ -754,7 +748,7 @@ export const monitorService = defineService({
   create: (ctx) => createMonitorService(
     ctx.stores.database,
     ctx.services.datasetRevision,
-    ctx.services.experimentSpecification,
+    ctx.services.testSpecification,
     ctx.services.gateway,
     ctx.services.observationPipeline,
     ctx.services.instrumentation,

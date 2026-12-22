@@ -105,7 +105,7 @@ export const AttributionResultSchema = z.object({
   }),
 })
 
-export const ExperimentUnitContextSchema = z.object({
+export const MeasurementUnitContextSchema = z.object({
   phase: z.enum(['formal', 'monitor']),
   stage: z.string(),
   concurrency: z.number().int().nullable(),
@@ -142,7 +142,7 @@ export const InstrumentHealthResultSchema = z.object({
 
 export const ObservationAttributionUnitSchema = z.object({
   key: z.string(),
-  context: ExperimentUnitContextSchema.nullable(),
+  context: MeasurementUnitContextSchema.nullable(),
   result: AttributionResultSchema,
   instrumentHealth: InstrumentHealthResultSchema,
 })

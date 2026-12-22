@@ -112,7 +112,7 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   INSUFFICIENT_FORMAL_SAMPLES: {
     title: '可用于损耗计算的正式请求不足',
     meaning: '至少需要 3 条成功且数据完整的正式请求，才能较稳定地计算延迟、耗时和速度损失。',
-    impact: '样本不足时结果很容易被偶发波动影响，因此当前实验单元的损耗结果不可用。',
+    impact: '样本不足时结果很容易被偶发波动影响，因此当前测量单元的损耗结果不可用。',
     action: '增加正式请求数量，并先排除请求失败或数据缺失的问题。',
   },
   INSUFFICIENT_GENERATION_SPEED_SAMPLES: {
@@ -130,7 +130,7 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   INSUFFICIENT_COMPARISON_GROUPS: {
     title: '完整批前对照不足',
     meaning: '稳定计算损耗至少需要 3 条成功的正式请求，且每条都具备同批完整的经目标网关空任务探测与 MimicAI 自测探测。',
-    impact: '当前实验单元缺少足够的可比样本，损耗结果不可用。',
+    impact: '当前测量单元缺少足够的可比样本，损耗结果不可用。',
     action: '先确认两条探测和正式请求都成功，再增加正式请求数后重测。',
   },
   INCOMPLETE_COMPARISON_GROUPS: {
@@ -172,13 +172,13 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
   INSTRUMENT_QUEUE_OVERFLOW: {
     title: '测量队列溢出，丢失了请求样本',
     meaning: '测试产生的请求观测超过了队列容量，有一部分样本未能保存。',
-    impact: '当前实验单元缺少完整样本，无法形成可靠结论，因此本次损耗结果不可用。',
+    impact: '当前测量单元缺少完整样本，无法形成可靠结论，因此本次损耗结果不可用。',
     action: '降低并发或检查数据库写入能力后重新测试。',
   },
   INSTRUMENT_BUFFER_OVERFLOW: {
     title: '测量样本缓存溢出',
     meaning: '用于记录测试环境状态的样本过多，超过了本地缓存容量，部分状态没有保存下来。',
-    impact: '无法确认测试期间运行环境是否稳定，因此当前实验单元的损耗结果不可用。',
+    impact: '无法确认测试期间运行环境是否稳定，因此当前测量单元的损耗结果不可用。',
     action: '降低并发、检查机器资源后重新测试。',
   },
   OBSERVATION_WRITE_FAILED: {

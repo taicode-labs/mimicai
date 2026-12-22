@@ -1490,7 +1490,7 @@ export type ListMonitorConfigResponses = {
                 lastSampleTime: string | null;
                 lastStatus: 'Success' | 'Failed' | 'Error';
                 lastErrorCode: string | null;
-                experimentSpecification: {
+                testSpecification: {
                     id: string;
                     lineageId: string;
                     digest: string;
@@ -1611,7 +1611,7 @@ export type ListMonitorAnalysisResponses = {
                 lastSampleTime: string | null;
                 lastStatus: 'Success' | 'Failed' | 'Error';
                 lastErrorCode: string | null;
-                experimentSpecification: {
+                testSpecification: {
                     id: string;
                     lineageId: string;
                     digest: string;
@@ -2259,7 +2259,7 @@ export type ListMonitorOverviewResponses = {
                 lastSampleTime: string | null;
                 lastStatus: 'Success' | 'Failed' | 'Error';
                 lastErrorCode: string | null;
-                experimentSpecification: {
+                testSpecification: {
                     id: string;
                     lineageId: string;
                     digest: string;
@@ -2903,7 +2903,7 @@ export type GetMonitorResponses = {
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -3946,7 +3946,7 @@ export type CreateMonitorData = {
     body: {
         name: string;
         description?: string;
-        experimentSpecification: {
+        testSpecification: {
             gatewayEndpointId: string;
             requestDatasetRevisionId?: string | null;
             responseSource?: 'generated' | 'sample';
@@ -4020,7 +4020,7 @@ export type CreateMonitorResponses = {
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -4089,7 +4089,7 @@ export type UpdateMonitorData = {
     body: {
         name?: string;
         description?: string;
-        experimentSpecification?: {
+        testSpecification?: {
             gatewayEndpointId?: string;
             requestDatasetRevisionId?: string | null;
             responseSource?: 'generated' | 'sample';
@@ -4165,7 +4165,7 @@ export type UpdateMonitorResponses = {
             lastSampleTime: string | null;
             lastStatus: 'Success' | 'Failed' | 'Error';
             lastErrorCode: string | null;
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -4543,7 +4543,7 @@ export type ListProtocolResponses = {
 
 export type ListProtocolResponse = ListProtocolResponses[keyof ListProtocolResponses];
 
-export type QueryTestRunData = {
+export type QueryTestExecutionData = {
     body: {
         /**
          * 过滤条件
@@ -4583,10 +4583,10 @@ export type QueryTestRunData = {
     };
     path?: never;
     query?: never;
-    url: '/test/run/query';
+    url: '/test/execution/query';
 };
 
-export type QueryTestRunErrors = {
+export type QueryTestExecutionErrors = {
     /**
      * Bad Request
      */
@@ -4605,9 +4605,9 @@ export type QueryTestRunErrors = {
     };
 };
 
-export type QueryTestRunError = QueryTestRunErrors[keyof QueryTestRunErrors];
+export type QueryTestExecutionError = QueryTestExecutionErrors[keyof QueryTestExecutionErrors];
 
-export type QueryTestRunResponses = {
+export type QueryTestExecutionResponses = {
     /**
      * OK
      */
@@ -4766,18 +4766,18 @@ export type QueryTestRunResponses = {
     };
 };
 
-export type QueryTestRunResponse = QueryTestRunResponses[keyof QueryTestRunResponses];
+export type QueryTestExecutionResponse = QueryTestExecutionResponses[keyof QueryTestExecutionResponses];
 
-export type GetTestRunData = {
+export type GetTestExecutionData = {
     body?: never;
     path: {
-        runId: string;
+        executionId: string;
     };
     query?: never;
-    url: '/test/run/get/{runId}';
+    url: '/test/execution/get/{executionId}';
 };
 
-export type GetTestRunErrors = {
+export type GetTestExecutionErrors = {
     /**
      * Bad Request
      */
@@ -4796,9 +4796,9 @@ export type GetTestRunErrors = {
     };
 };
 
-export type GetTestRunError = GetTestRunErrors[keyof GetTestRunErrors];
+export type GetTestExecutionError = GetTestExecutionErrors[keyof GetTestExecutionErrors];
 
-export type GetTestRunResponses = {
+export type GetTestExecutionResponses = {
     /**
      * OK
      */
@@ -4825,7 +4825,7 @@ export type GetTestRunResponses = {
                 responseSource: 'generated' | 'sample';
                 responseSampleId: string | null;
             };
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -5294,7 +5294,7 @@ export type GetTestRunResponses = {
                 gatewayDurationMilliseconds: number | null;
                 generationSpeedLoss: number | null;
                 throughputSpeedLoss: number | null;
-                runId: string;
+                executionId: string;
                 offsetMilliseconds: number;
                 startedTime: string;
                 finishedTime: string;
@@ -5359,9 +5359,9 @@ export type GetTestRunResponses = {
     };
 };
 
-export type GetTestRunResponse = GetTestRunResponses[keyof GetTestRunResponses];
+export type GetTestExecutionResponse = GetTestExecutionResponses[keyof GetTestExecutionResponses];
 
-export type QueryTestRunRequestData = {
+export type QueryTestExecutionRequestData = {
     body: {
         /**
          * 过滤条件
@@ -5403,13 +5403,13 @@ export type QueryTestRunRequestData = {
         }>;
     };
     path: {
-        runId: string;
+        executionId: string;
     };
     query?: never;
-    url: '/test/run/request/query/{runId}';
+    url: '/test/execution/request/query/{executionId}';
 };
 
-export type QueryTestRunRequestErrors = {
+export type QueryTestExecutionRequestErrors = {
     /**
      * Bad Request
      */
@@ -5428,9 +5428,9 @@ export type QueryTestRunRequestErrors = {
     };
 };
 
-export type QueryTestRunRequestError = QueryTestRunRequestErrors[keyof QueryTestRunRequestErrors];
+export type QueryTestExecutionRequestError = QueryTestExecutionRequestErrors[keyof QueryTestExecutionRequestErrors];
 
-export type QueryTestRunRequestResponses = {
+export type QueryTestExecutionRequestResponses = {
     /**
      * OK
      */
@@ -5473,18 +5473,18 @@ export type QueryTestRunRequestResponses = {
     };
 };
 
-export type QueryTestRunRequestResponse = QueryTestRunRequestResponses[keyof QueryTestRunRequestResponses];
+export type QueryTestExecutionRequestResponse = QueryTestExecutionRequestResponses[keyof QueryTestExecutionRequestResponses];
 
-export type GetTestRunRequestData = {
+export type GetTestExecutionRequestData = {
     body?: never;
     path: {
         observationId: string;
     };
     query?: never;
-    url: '/test/run/request/get/{observationId}';
+    url: '/test/execution/request/get/{observationId}';
 };
 
-export type GetTestRunRequestErrors = {
+export type GetTestExecutionRequestErrors = {
     /**
      * Bad Request
      */
@@ -5503,9 +5503,9 @@ export type GetTestRunRequestErrors = {
     };
 };
 
-export type GetTestRunRequestError = GetTestRunRequestErrors[keyof GetTestRunRequestErrors];
+export type GetTestExecutionRequestError = GetTestExecutionRequestErrors[keyof GetTestExecutionRequestErrors];
 
-export type GetTestRunRequestResponses = {
+export type GetTestExecutionRequestResponses = {
     /**
      * OK
      */
@@ -5535,7 +5535,7 @@ export type GetTestRunRequestResponses = {
             gatewayDurationMilliseconds: number | null;
             generationSpeedLoss: number | null;
             throughputSpeedLoss: number | null;
-            runId: string;
+            executionId: string;
             offsetMilliseconds: number;
             startedTime: string;
             finishedTime: string;
@@ -5582,20 +5582,20 @@ export type GetTestRunRequestResponses = {
     };
 };
 
-export type GetTestRunRequestResponse = GetTestRunRequestResponses[keyof GetTestRunRequestResponses];
+export type GetTestExecutionRequestResponse = GetTestExecutionRequestResponses[keyof GetTestExecutionRequestResponses];
 
-export type ExportTestRunData = {
+export type ExportTestExecutionData = {
     body: {
         format: 'markdown' | 'csv';
     };
     path: {
-        runId: string;
+        executionId: string;
     };
     query?: never;
-    url: '/test/run/export/{runId}';
+    url: '/test/execution/export/{executionId}';
 };
 
-export type ExportTestRunErrors = {
+export type ExportTestExecutionErrors = {
     /**
      * Bad Request
      */
@@ -5614,9 +5614,9 @@ export type ExportTestRunErrors = {
     };
 };
 
-export type ExportTestRunError = ExportTestRunErrors[keyof ExportTestRunErrors];
+export type ExportTestExecutionError = ExportTestExecutionErrors[keyof ExportTestExecutionErrors];
 
-export type ExportTestRunResponses = {
+export type ExportTestExecutionResponses = {
     /**
      * OK
      */
@@ -5631,7 +5631,7 @@ export type ExportTestRunResponses = {
     };
 };
 
-export type ExportTestRunResponse = ExportTestRunResponses[keyof ExportTestRunResponses];
+export type ExportTestExecutionResponse = ExportTestExecutionResponses[keyof ExportTestExecutionResponses];
 
 export type ListTestTaskData = {
     body?: never;
@@ -5686,8 +5686,8 @@ export type ListTestTaskResponses = {
                 runTime: string | null;
                 enabled: boolean;
                 nextRunTime: string | null;
-                lastRun: {
-                    runId: string;
+                lastExecution: {
+                    executionId: string;
                     status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                     startedTime: string | null;
                     finishedTime: string | null;
@@ -5819,7 +5819,7 @@ export type ListTestTaskResponses = {
                         stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
                     } | null;
                 } | null;
-                experimentSpecification: {
+                testSpecification: {
                     id: string;
                     lineageId: string;
                     digest: string;
@@ -5889,7 +5889,7 @@ export type CreateTestTaskData = {
     body: {
         name: string;
         description?: string;
-        experimentSpecification: {
+        testSpecification: {
             gatewayEndpointId: string;
             requestDatasetRevisionId?: string | null;
             responseSource?: 'generated' | 'sample';
@@ -5962,8 +5962,8 @@ export type CreateTestTaskResponses = {
             runTime: string | null;
             enabled: boolean;
             nextRunTime: string | null;
-            lastRun: {
-                runId: string;
+            lastExecution: {
+                executionId: string;
                 status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 startedTime: string | null;
                 finishedTime: string | null;
@@ -6095,7 +6095,7 @@ export type CreateTestTaskResponses = {
                     stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
                 } | null;
             } | null;
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -6164,7 +6164,7 @@ export type UpdateTestTaskData = {
     body: {
         name?: string;
         description?: string;
-        experimentSpecification?: {
+        testSpecification?: {
             gatewayEndpointId?: string;
             requestDatasetRevisionId?: string | null;
             responseSource?: 'generated' | 'sample';
@@ -6239,8 +6239,8 @@ export type UpdateTestTaskResponses = {
             runTime: string | null;
             enabled: boolean;
             nextRunTime: string | null;
-            lastRun: {
-                runId: string;
+            lastExecution: {
+                executionId: string;
                 status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
                 startedTime: string | null;
                 finishedTime: string | null;
@@ -6372,7 +6372,7 @@ export type UpdateTestTaskResponses = {
                     stopReason: 'request_failure' | 'throughput_drop' | 'concurrency_limit';
                 } | null;
             } | null;
-            experimentSpecification: {
+            testSpecification: {
                 id: string;
                 lineageId: string;
                 digest: string;
@@ -6480,16 +6480,16 @@ export type DeleteTestTaskResponses = {
 
 export type DeleteTestTaskResponse = DeleteTestTaskResponses[keyof DeleteTestTaskResponses];
 
-export type RunTestTaskData = {
+export type ExecuteTestTaskData = {
     body?: never;
     path: {
         taskId: string;
     };
     query?: never;
-    url: '/test/task/run/{taskId}';
+    url: '/test/task/execute/{taskId}';
 };
 
-export type RunTestTaskErrors = {
+export type ExecuteTestTaskErrors = {
     /**
      * Bad Request
      */
@@ -6508,9 +6508,9 @@ export type RunTestTaskErrors = {
     };
 };
 
-export type RunTestTaskError = RunTestTaskErrors[keyof RunTestTaskErrors];
+export type ExecuteTestTaskError = ExecuteTestTaskErrors[keyof ExecuteTestTaskErrors];
 
-export type RunTestTaskResponses = {
+export type ExecuteTestTaskResponses = {
     /**
      * OK
      */
@@ -6518,24 +6518,24 @@ export type RunTestTaskResponses = {
         status: 'SUCCESS';
         message: string;
         data: {
-            runId: string;
+            executionId: string;
             status: 'Pending' | 'Running' | 'Success' | 'Failed' | 'Cancelled';
         };
     };
 };
 
-export type RunTestTaskResponse = RunTestTaskResponses[keyof RunTestTaskResponses];
+export type ExecuteTestTaskResponse = ExecuteTestTaskResponses[keyof ExecuteTestTaskResponses];
 
-export type CancelTestRunData = {
+export type CancelTestExecutionData = {
     body?: never;
     path: {
-        runId: string;
+        executionId: string;
     };
     query?: never;
-    url: '/test/run/cancel/{runId}';
+    url: '/test/execution/cancel/{executionId}';
 };
 
-export type CancelTestRunErrors = {
+export type CancelTestExecutionErrors = {
     /**
      * Bad Request
      */
@@ -6554,9 +6554,9 @@ export type CancelTestRunErrors = {
     };
 };
 
-export type CancelTestRunError = CancelTestRunErrors[keyof CancelTestRunErrors];
+export type CancelTestExecutionError = CancelTestExecutionErrors[keyof CancelTestExecutionErrors];
 
-export type CancelTestRunResponses = {
+export type CancelTestExecutionResponses = {
     /**
      * OK
      */
@@ -6567,7 +6567,7 @@ export type CancelTestRunResponses = {
     };
 };
 
-export type CancelTestRunResponse = CancelTestRunResponses[keyof CancelTestRunResponses];
+export type CancelTestExecutionResponse = CancelTestExecutionResponses[keyof CancelTestExecutionResponses];
 
 export type GetRootData = {
     body?: never;

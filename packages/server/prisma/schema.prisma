@@ -38,7 +38,7 @@ enum ExecutionTrigger {
   schedule
 }
 
-enum RunStatus {
+enum ExecutionStatus {
   Pending
   Running
   Success
@@ -53,7 +53,7 @@ enum MonitorStatus {
 }
 
 enum ObservationSource {
-  Experiment
+  Test
   Monitor
 }
 
@@ -118,8 +118,8 @@ model DatasetRevision {
 
   dataset Dataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
 
-  entries                  DatasetEntry[]
-  experimentSpecifications ExperimentSpecification[]
+  entries            DatasetEntry[]
+  testSpecifications TestSpecification[]
 
   @@unique([datasetId, revisionNumber], name: "datasetRevisionNumberKey")
   @@unique([datasetId, sha256], name: "datasetRevisionSha256Key")
@@ -170,7 +170,7 @@ model DatasetResponse {
 
   entry DatasetEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
-  experimentSpecifications ExperimentSpecification[]
+  testSpecifications TestSpecification[]
 }
 
 /// 命名时延预设：延迟 / 速度及其抖动比例
@@ -188,10 +188,10 @@ model TimingPreset {
   updatedTime DateTime @default(now()) @updatedAt @db.Timestamptz(3)
 }
 
-/// 版本化、不可变的完整实验规格；任务和监控只引用当前版本
-model ExperimentSpecification {
-  id                       String         @id @default(uuid())
-  lineageId                String         @default(uuid())
+/// 版本化、不可变的完整测试规格；任务和监控只引用当前版本
+model TestSpecification {
+  id                       String  @id @default(uuid())
+  lineageId                String  @default(uuid())
   responseSampleId         String?
   gatewayEndpointId        String
   requestDatasetRevisionId String?
@@ -209,16 +209,16 @@ model ExperimentSpecification {
   gatewayEndpoint        GatewayEndpoint  @relation(fields: [gatewayEndpointId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   requestDatasetRevision DatasetRevision? @relation(fields: [requestDatasetRevisionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  runs     ExperimentRun[]
-  tasks    TestTask[]
-  monitors Monitor[]
+  tasks      TestTask[]
+  monitors   Monitor[]
+  executions TestExecution[]
 
-  @@unique([lineageId, digest], name: "experimentSpecificationLineageDigestKey")
-  @@unique([lineageId, version], name: "experimentSpecificationLineageVersionKey")
-  @@index([digest], name: "experimentSpecificationDigestIndex")
-  @@index([gatewayEndpointId], name: "experimentSpecificationGatewayEndpointIndex")
-  @@index([requestDatasetRevisionId], name: "experimentSpecificationRequestDatasetRevisionIndex")
-  @@index([responseSampleId], name: "experimentSpecificationResponseSampleIndex")
+  @@unique([lineageId, digest], name: "testSpecificationLineageDigestKey")
+  @@unique([lineageId, version], name: "testSpecificationLineageVersionKey")
+  @@index([digest], name: "testSpecificationDigestIndex")
+  @@index([gatewayEndpointId], name: "testSpecificationGatewayEndpointIndex")
+  @@index([requestDatasetRevisionId], name: "testSpecificationRequestDatasetRevisionIndex")
+  @@index([responseSampleId], name: "testSpecificationResponseSampleIndex")
 }
 
 /// 被测 AI 网关：统一保存鉴权密文和各协议入口地址
@@ -252,7 +252,7 @@ model GatewayEndpoint {
 
   gateway Gateway @relation(fields: [gatewayId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  experimentSpecifications ExperimentSpecification[]
+  testSpecifications TestSpecification[]
 
   @@unique([gatewayId, protocol], name: "gatewayEndpointProtocolKey")
   @@index([protocol], name: "gatewayEndpointProtocolIndex")
@@ -260,13 +260,13 @@ model GatewayEndpoint {
 
 /// 压测任务：目标网关的上游指向 MimicAI
 model TestTask {
-  id                        String @id @default(uuid())
-  experimentSpecificationId String
+  id                  String @id @default(uuid())
+  testSpecificationId String
 
-  mode           TaskMode @default(manual)
-  name           String   @unique
-  builtIn        Boolean  @default(false)
-  enabled        Boolean  @default(true)
+  mode           TaskMode  @default(manual)
+  name           String    @unique
+  builtIn        Boolean   @default(false)
+  enabled        Boolean   @default(true)
   runTime        DateTime? @db.Timestamptz(3)
   description    String?
   cronExpression String?
@@ -275,18 +275,18 @@ model TestTask {
   nextRunTime DateTime? @db.Timestamptz(3)
   updatedTime DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
 
-  experimentSpecification ExperimentSpecification @relation(fields: [experimentSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  testSpecification TestSpecification @relation(fields: [testSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  runs ExperimentRun[]
+  executions TestExecution[]
 
   @@index([enabled, nextRunTime], name: "testTaskEnabledNextRunIndex")
-  @@index([experimentSpecificationId], name: "testTaskExperimentSpecificationIndex")
+  @@index([testSpecificationId], name: "testTaskTestSpecificationIndex")
 }
 
 /// 持续监控：按固定时间网格向目标网关发送单请求，并保存最近 n 天的样本
 model Monitor {
-  id                        String @id @default(uuid())
-  experimentSpecificationId String
+  id                  String @id @default(uuid())
+  testSpecificationId String
 
   name                 String         @unique
   builtIn              Boolean        @default(false)
@@ -302,15 +302,16 @@ model Monitor {
   lastSampleTime DateTime? @db.Timestamptz(3)
   nextSampleTime DateTime? @db.Timestamptz(3)
 
-  experimentSpecification ExperimentSpecification @relation(fields: [experimentSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  testSpecification TestSpecification @relation(fields: [testSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   gaps              MonitorGap[]
   observations      Observation[]
   comparisonGroups  ComparisonGroup[]
+  analysisSnapshots MonitorAnalysisSnapshot[]
   scheduleIntervals MonitorScheduleInterval[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
-  @@index([experimentSpecificationId], name: "monitorExperimentSpecificationIndex")
+  @@index([testSpecificationId], name: "monitorTestSpecificationIndex")
 }
 
 /// 监控启用与采样间隔的连续区间；用于在不扫描样本的情况下计算计划槽位
@@ -348,13 +349,13 @@ model MonitorGap {
   @@index([monitorId, startTime], name: "monitorGapStartIndex")
 }
 
-/// 一次实验执行；固定引用实验规格版本和实际执行环境快照
-model ExperimentRun {
-  id                        String  @id @default(uuid())
-  taskId                    String?
-  experimentSpecificationId String
+/// 一次测试执行；固定引用测试规格版本和实际执行环境快照
+model TestExecution {
+  id                  String  @id @default(uuid())
+  taskId              String?
+  testSpecificationId String
 
-  status                 RunStatus        @default(Pending)
+  status                 ExecutionStatus  @default(Pending)
   trigger                ExecutionTrigger @default(manual)
   taskName               String
   environment            Json
@@ -366,25 +367,41 @@ model ExperimentRun {
   startedTime  DateTime? @db.Timestamptz(3)
   finishedTime DateTime? @db.Timestamptz(3)
 
-  task                    TestTask?               @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  experimentSpecification ExperimentSpecification @relation(fields: [experimentSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  task              TestTask?         @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  testSpecification TestSpecification @relation(fields: [testSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  units            ExperimentUnit[]
+  units            MeasurementUnit[]
   observations     Observation[]
+  analysisSnapshot TestAnalysisSnapshot?
   comparisonGroups ComparisonGroup[]
 
-  @@index([createdTime], name: "experimentRunCreatedTimeIndex")
-  @@index([environmentFingerprint], name: "experimentRunEnvironmentIndex")
-  @@index([experimentSpecificationId], name: "experimentRunExperimentSpecificationIndex")
-  @@index([status], name: "experimentRunStatusIndex")
-  @@index([taskId, createdTime], name: "experimentRunTaskCreatedTimeIndex")
+  @@index([createdTime], name: "testExecutionCreatedTimeIndex")
+  @@index([environmentFingerprint], name: "testExecutionEnvironmentIndex")
+  @@index([testSpecificationId], name: "testExecutionTestSpecificationIndex")
+  @@index([status], name: "testExecutionStatusIndex")
+  @@index([taskId, createdTime], name: "testExecutionTaskCreatedTimeIndex")
+}
+
+/// 测试执行的分析快照，供任务列表和报告列表读取
+model TestAnalysisSnapshot {
+  executionId String @id
+
+  sourceVersion   String
+  snapshotVersion String
+
+  payload Json
+
+  updatedTime  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  computedTime DateTime @db.Timestamptz(3)
+
+  execution TestExecution @relation(fields: [executionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 }
 
 /// 同批对照；正式/监控组包含一批正式请求与批前的两条空任务探测，启动组只包含两条探测
 model ComparisonGroup {
-  id        String  @id @default(uuid())
-  runId     String?
-  monitorId String?
+  id          String  @id @default(uuid())
+  monitorId   String?
+  executionId String?
 
   batchId  String
   purpose  ComparisonGroupPurpose
@@ -394,20 +411,20 @@ model ComparisonGroup {
   startedTime   DateTime  @db.Timestamptz(3)
   scheduledTime DateTime? @db.Timestamptz(3)
 
-  run     ExperimentRun? @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  monitor Monitor?       @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  monitor   Monitor?       @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  execution TestExecution? @relation(fields: [executionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   observations Observation[]
 
   @@index([monitorId, purpose, startedTime], name: "comparisonGroupMonitorPurposeStartedIndex")
-  @@index([runId, purpose, startedTime], name: "comparisonGroupRunPurposeStartedIndex")
+  @@index([executionId, purpose, startedTime], name: "comparisonGroupExecutionPurposeStartedIndex")
 }
 
-/// 实验矩阵中的独立可比单元；空任务探测通过批次关系参与测算，不单独形成实验单元
-model ExperimentUnit {
-  id    String @id @default(uuid())
-  key   String
-  runId String
+/// 测试执行中的独立可比测量单元；空任务探测通过批次关系参与测算，不单独形成测量单元
+model MeasurementUnit {
+  id          String @id @default(uuid())
+  key         String
+  executionId String
 
   path           String
   stage          String
@@ -420,23 +437,23 @@ model ExperimentUnit {
 
   createdTime DateTime @default(now()) @db.Timestamptz(3)
 
-  run ExperimentRun @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  execution TestExecution @relation(fields: [executionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   observations Observation[]
 
-  @@unique([runId, key], name: "experimentUnitRunKey")
+  @@unique([executionId, key], name: "measurementUnitExecutionKey")
 }
 
 /// 请求级原始事实：只保存请求身份、执行上下文和结果状态
 model Observation {
   id                String  @id @default(uuid())
-  runId             String?
   unitId            String?
   batchId           String
   scopeKey          String  @unique
   sequence          Int
   monitorId         String?
   requestId         String  @unique
+  executionId       String?
   comparisonGroupId String?
 
   path           String
@@ -466,9 +483,9 @@ model Observation {
   finishedTime  DateTime  @db.Timestamptz(3)
   scheduledTime DateTime? @db.Timestamptz(3)
 
-  run             ExperimentRun?   @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  unit            ExperimentUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  unit            MeasurementUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   monitor         Monitor?         @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  execution       TestExecution?   @relation(fields: [executionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   comparisonGroup ComparisonGroup? @relation(fields: [comparisonGroupId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
   plan   ObservationPlan?
@@ -479,13 +496,13 @@ model Observation {
 
   @@unique([comparisonGroupId, probeEndpoint], name: "observationComparisonGroupProbeEndpointKey")
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
-  @@unique([runId, phase, sequence], name: "observationRunPhaseSequenceKey")
+  @@unique([executionId, phase, sequence], name: "observationExecutionPhaseSequenceKey")
   @@index([comparisonGroupId], name: "observationComparisonGroupIndex")
   @@index([monitorId, phase, contextDigest, startedTime], name: "observationMonitorContextIndex")
   @@index([monitorId, phase, startedTime], name: "observationMonitorPhaseStartedIndex")
   @@index([monitorId, phase, trigger, startedTime], name: "observationMonitorPhaseTriggerIndex")
   @@index([monitorId, startedTime], name: "observationMonitorStartedIndex")
-  @@index([runId, startedTime], name: "observationRunStartedIndex")
+  @@index([executionId, startedTime], name: "observationExecutionStartedIndex")
   @@index([source, phase], name: "observationSourcePhaseIndex")
   @@index([unitId, startedTime], name: "observationUnitStartedIndex")
 }
@@ -502,13 +519,13 @@ model ObservationPlan {
   responseProtocol         String?
   expectedResponseProtocol String?
 
-  expireTime                     DateTime @db.Timestamptz(3)
-  inputUnits                     Int?
-  outputUnits                    Int
-  generationSpeed                Float
-  associationValid               Boolean
-  latencyMilliseconds            Float
-  simulationPlanDigest           String
+  expireTime           DateTime @db.Timestamptz(3)
+  inputUnits           Int?
+  outputUnits          Int
+  generationSpeed      Float
+  associationValid     Boolean
+  latencyMilliseconds  Float
+  simulationPlanDigest String
 
   createdTime DateTime @default(now()) @db.Timestamptz(3)
 
@@ -522,13 +539,13 @@ model ObservationTiming {
   id            String @id @default(uuid())
   observationId String @unique
 
-  latencySource                  String?
-  offsetMilliseconds             Float?
-  firstByteMilliseconds          Float?
-  lastChunkMilliseconds          Float?
-  firstContentMilliseconds       Float?
-  totalDurationMilliseconds      Float
-  responseHeadersMilliseconds    Float?
+  latencySource               String?
+  offsetMilliseconds          Float?
+  firstByteMilliseconds       Float?
+  lastChunkMilliseconds       Float?
+  firstContentMilliseconds    Float?
+  totalDurationMilliseconds   Float
+  responseHeadersMilliseconds Float?
 
   createdTime DateTime @default(now()) @db.Timestamptz(3)
 
@@ -592,10 +609,10 @@ model ObservationEvent {
 
 /// 运行角色的仪器健康样本，用于有效性判定和自校准
 model InstrumentSample {
-  id        String  @id @default(uuid())
-  runId     String?
-  monitorId String?
-  processId String?
+  id          String  @id @default(uuid())
+  monitorId   String?
+  processId   String?
+  executionId String?
 
   role String
 
@@ -610,5 +627,23 @@ model InstrumentSample {
 
   @@index([monitorId, recordedTime], name: "instrumentSampleMonitorRecordedIndex")
   @@index([role, recordedTime], name: "instrumentSampleRoleRecordedIndex")
-  @@index([runId, recordedTime], name: "instrumentSampleRunRecordedIndex")
+  @@index([executionId, recordedTime], name: "instrumentSampleExecutionRecordedIndex")
+}
+
+/// 某个监控在指定统计周期内的分析快照
+model MonitorAnalysisSnapshot {
+  monitorId  String
+  windowDays Int
+
+  sourceVersion   String
+  snapshotVersion String
+
+  payload Json
+
+  updatedTime  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  computedTime DateTime @db.Timestamptz(3)
+
+  monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([monitorId, windowDays])
 }

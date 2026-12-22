@@ -410,7 +410,7 @@ function speedAriaLabel(): string {
 
 export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
   const { monitor, protocol, trend } = props
-  const endpoint = monitor.experimentSpecification.gatewayEndpoint
+  const endpoint = monitor.testSpecification.gatewayEndpoint
   const points = trend?.buckets ?? []
   return (
     <SurfaceCard

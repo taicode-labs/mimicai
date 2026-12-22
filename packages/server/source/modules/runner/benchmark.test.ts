@@ -3,15 +3,15 @@ import {
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 import {
-  type RunRequestMetricRow,
-  summarizeRunRequests,
+  summarizeExecutionRequests,
+  type TestExecutionRequestMetricRow,
 } from '@modules/report/summary'
 import { assessTurboStage } from '@modules/runner/benchmark'
 import { describe, expect, it } from 'vitest'
 
 function metricRow(
-  input: Partial<RunRequestMetricRow> & Pick<RunRequestMetricRow, 'id' | 'phase'>,
-): RunRequestMetricRow {
+  input: Partial<TestExecutionRequestMetricRow> & Pick<TestExecutionRequestMetricRow, 'id' | 'phase'>,
+): TestExecutionRequestMetricRow {
   return {
     protocol: 'openai-chat-completions',
     targetGateway: true,
@@ -38,7 +38,7 @@ function metricRow(
 describe('Turbo stage benchmark semantics', () => {
   it('derives availability from every target-gateway request only', () => {
     const attribution = summarizeObservationAnalysis(analyzeObservations([]))
-    const summary = summarizeRunRequests(
+    const summary = summarizeExecutionRequests(
       [
         metricRow({
           id: 'formal-success',
@@ -120,7 +120,7 @@ describe('Turbo stage benchmark semantics', () => {
 
   it('excludes baseline time from the request-rate fallback', () => {
     const attribution = summarizeObservationAnalysis(analyzeObservations([]))
-    const summary = summarizeRunRequests(
+    const summary = summarizeExecutionRequests(
       [
         metricRow({
           id: 'baseline-0',
@@ -177,7 +177,7 @@ describe('Turbo stage benchmark semantics', () => {
         })
       }))
 
-    const summary = summarizeRunRequests(rows, {
+    const summary = summarizeExecutionRequests(rows, {
       turbo: true,
       turboRequestsPerStage: 16,
       attribution,
@@ -206,7 +206,7 @@ describe('Turbo stage benchmark semantics', () => {
         })
       }))
 
-    const summary = summarizeRunRequests(rows, {
+    const summary = summarizeExecutionRequests(rows, {
       turbo: true,
       turboRequestsPerStage: 16,
       attribution,

@@ -142,7 +142,7 @@ interface LatencyDiagnosticPanelProps {
 
 function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   const { detail, data, statistic } = props
-  const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const chartConfig = latencyLossChartConfig(gatewayName)
   const visibility = useChartSeriesVisibility()
   const attribution = detail.summary.attribution
@@ -327,7 +327,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const { detail } = props
   const [latencyStatistic, setLatencyStatistic] = useState<MetricStatistic>('average')
   const [speedStatistic, setSpeedStatistic] = useState<MetricStatistic>('average')
-  const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const latencyChartConfig = latencyLossChartConfig(gatewayName)
   const latencyVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(

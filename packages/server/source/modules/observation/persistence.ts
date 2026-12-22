@@ -4,7 +4,7 @@ import type {
   ExecutedRequest,
   ExecutionTrigger,
 } from '@modules/execution'
-import { experimentUnitKey } from '@modules/measurement'
+import { measurementUnitKey } from '@modules/measurement'
 import type {
   ObservationPhase as PrismaObservationPhase,
   ObservationSource as PrismaObservationSource,
@@ -29,7 +29,7 @@ export interface PersistObservationInput {
   readonly trigger: ExecutionTrigger
   readonly sequence: number
   readonly result: ExecutedRequest
-  readonly runId?: string
+  readonly executionId?: string
   readonly monitorId?: string
   readonly scheduledTime?: Date | null
   readonly offsetMilliseconds?: number | null
@@ -64,17 +64,17 @@ export interface PersistedObservationBatch {
 }
 
 function ownerIdOf(input: PersistObservationInput): string {
-  if (input.runId !== undefined && input.monitorId === undefined) return `run:${input.runId}`
-  if (input.monitorId !== undefined && input.runId === undefined) return `monitor:${input.monitorId}`
+  if (input.executionId !== undefined && input.monitorId === undefined) return `run:${input.executionId}`
+  if (input.monitorId !== undefined && input.executionId === undefined) return `monitor:${input.monitorId}`
   throw new Error('Observation must belong to exactly one run or monitor')
 }
 
 export function observationScopeKey(input: Pick<
   PersistObservationInput,
-  'phase' | 'sequence' | 'runId' | 'monitorId'
+  'phase' | 'sequence' | 'executionId' | 'monitorId'
 >): string {
-  const owner = input.runId !== undefined
-    ? `run:${input.runId}`
+  const owner = input.executionId !== undefined
+    ? `run:${input.executionId}`
     : `monitor:${input.monitorId ?? 'missing'}`
   return `${owner}:${input.phase}:${input.sequence}`
 }
@@ -91,7 +91,7 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         scopeKey: observationScopeKey(input),
         source: input.source,
         phase: input.phase,
-        runId: input.runId ?? null,
+        executionId: input.executionId ?? null,
         unitId,
         monitorId: input.monitorId ?? null,
         comparisonGroupId: input.comparisonGroup?.id ?? null,
@@ -145,28 +145,28 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const monitorIds = [...new Set(records.flatMap((record) => (
       record.input.monitorId === undefined ? [] : [record.input.monitorId]
     )))]
-    const runIds = [...new Set(records.flatMap((record) => (
-      record.input.runId === undefined ? [] : [record.input.runId]
+    const executionIds = [...new Set(records.flatMap((record) => (
+      record.input.executionId === undefined ? [] : [record.input.executionId]
     )))]
-    const [existingMonitors, existingRuns] = await Promise.all([
+    const [existingMonitors, existingExecutions] = await Promise.all([
       monitorIds.length === 0
         ? []
         : tx.monitor.findMany({
             where: { id: { in: monitorIds } },
             select: { id: true },
           }),
-      runIds.length === 0
+      executionIds.length === 0
         ? []
-        : tx.experimentRun.findMany({
-            where: { id: { in: runIds } },
+        : tx.testExecution.findMany({
+            where: { id: { in: executionIds } },
             select: { id: true },
           }),
     ])
     const existingMonitorIds = new Set(existingMonitors.map((row) => row.id))
-    const existingRunIds = new Set(existingRuns.map((row) => row.id))
+    const existingExecutionIds = new Set(existingExecutions.map((row) => row.id))
     const persistableRecords = records.filter((record) => (
       record.input.monitorId === undefined
-        ? existingRunIds.has(record.input.runId ?? '')
+        ? existingExecutionIds.has(record.input.executionId ?? '')
         : existingMonitorIds.has(record.input.monitorId)
     ))
     if (persistableRecords.length === 0) {
@@ -181,7 +181,7 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
       const group = input.comparisonGroup
       comparisonGroups.set(group.id, {
         id: group.id,
-        runId: input.runId ?? null,
+        executionId: input.executionId ?? null,
         monitorId: input.monitorId ?? null,
         purpose: group.purpose === 'startup' ? 'Startup' : 'Measurement',
         batchId: group.batchId,
@@ -200,22 +200,22 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const unitIds = new Map<string, string>()
     for (const record of persistableRecords) {
       const input = record.input
-      // 空任务探测通过 comparisonGroupId 参与测算，不占用正式实验单元。
-      if (input.runId === undefined || input.phase === 'Probe') continue
+      // 空任务探测通过 comparisonGroupId 参与测算，不占用正式测量单元。
+      if (input.executionId === undefined || input.phase === 'Probe') continue
       const context = input.result.context
-      const key = `${input.runId}:${experimentUnitKey(context)}`
+      const key = `${input.executionId}:${measurementUnitKey(context)}`
       if (unitIds.has(key)) continue
-      const unit = await tx.experimentUnit.upsert({
+      const unit = await tx.measurementUnit.upsert({
         where: {
-          experimentUnitRunKey: {
-            runId: input.runId,
-            key: experimentUnitKey(context),
+          measurementUnitExecutionKey: {
+            executionId: input.executionId,
+            key: measurementUnitKey(context),
           },
         },
         update: {},
         create: {
-          runId: input.runId,
-          key: experimentUnitKey(context),
+          executionId: input.executionId,
+          key: measurementUnitKey(context),
           stage: context.stage,
           concurrency: context.concurrency,
           connectionMode: context.connectionMode,
@@ -232,9 +232,9 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
 
     const observationData = persistableRecords.map((record) => {
       const input = record.input
-      const unitId = input.runId === undefined || input.phase === 'Probe'
+      const unitId = input.executionId === undefined || input.phase === 'Probe'
         ? null
-        : unitIds.get(`${input.runId}:${experimentUnitKey(input.result.context)}`) ?? null
+        : unitIds.get(`${input.executionId}:${measurementUnitKey(input.result.context)}`) ?? null
       return observationCreateData(record, unitId)
     })
     await tx.observation.createMany({

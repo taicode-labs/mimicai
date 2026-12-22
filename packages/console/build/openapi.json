@@ -516,7 +516,7 @@
       "post": {
         "operationId": "listDatasetResponseSample",
         "summary": "响应样本列表",
-        "description": "返回可被实验规格引用的不可变响应样本。",
+        "description": "返回可被测试规格引用的不可变响应样本。",
         "tags": [
           "测试数据"
         ],
@@ -5030,7 +5030,7 @@
                                 "nullable": true,
                                 "type": "string"
                               },
-                              "experimentSpecification": {
+                              "testSpecification": {
                                 "type": "object",
                                 "properties": {
                                   "id": {
@@ -5335,7 +5335,7 @@
                               "lastSampleTime",
                               "lastStatus",
                               "lastErrorCode",
-                              "experimentSpecification",
+                              "testSpecification",
                               "createdTime",
                               "updatedTime"
                             ],
@@ -5508,7 +5508,7 @@
                                 "nullable": true,
                                 "type": "string"
                               },
-                              "experimentSpecification": {
+                              "testSpecification": {
                                 "type": "object",
                                 "properties": {
                                   "id": {
@@ -8663,7 +8663,7 @@
                               "lastSampleTime",
                               "lastStatus",
                               "lastErrorCode",
-                              "experimentSpecification",
+                              "testSpecification",
                               "createdTime",
                               "updatedTime",
                               "analysisWindowDays",
@@ -8841,7 +8841,7 @@
                                 "nullable": true,
                                 "type": "string"
                               },
-                              "experimentSpecification": {
+                              "testSpecification": {
                                 "type": "object",
                                 "properties": {
                                   "id": {
@@ -11996,7 +11996,7 @@
                               "lastSampleTime",
                               "lastStatus",
                               "lastErrorCode",
-                              "experimentSpecification",
+                              "testSpecification",
                               "createdTime",
                               "updatedTime",
                               "analysisWindowDays",
@@ -12185,7 +12185,7 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -16405,7 +16405,7 @@
                         "lastSampleTime",
                         "lastStatus",
                         "lastErrorCode",
-                        "experimentSpecification",
+                        "testSpecification",
                         "createdTime",
                         "updatedTime",
                         "analysisWindowDays",
@@ -17520,7 +17520,7 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "experimentSpecification": {
+                  "testSpecification": {
                     "type": "object",
                     "properties": {
                       "gatewayEndpointId": {
@@ -17653,7 +17653,7 @@
                 },
                 "required": [
                   "name",
-                  "experimentSpecification"
+                  "testSpecification"
                 ],
                 "additionalProperties": false
               }
@@ -17731,7 +17731,7 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -18036,7 +18036,7 @@
                         "lastSampleTime",
                         "lastStatus",
                         "lastErrorCode",
-                        "experimentSpecification",
+                        "testSpecification",
                         "createdTime",
                         "updatedTime"
                       ],
@@ -18147,7 +18147,7 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "experimentSpecification": {
+                  "testSpecification": {
                     "type": "object",
                     "properties": {
                       "gatewayEndpointId": {
@@ -18347,7 +18347,7 @@
                           "nullable": true,
                           "type": "string"
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -18652,7 +18652,7 @@
                         "lastSampleTime",
                         "lastStatus",
                         "lastErrorCode",
-                        "experimentSpecification",
+                        "testSpecification",
                         "createdTime",
                         "updatedTime"
                       ],
@@ -19616,9 +19616,9 @@
         }
       }
     },
-    "/test/run/query": {
+    "/test/execution/query": {
       "post": {
-        "operationId": "queryTestRun",
+        "operationId": "queryTestExecution",
         "summary": "测试报告分页查询",
         "description": "测试报告分页查询",
         "tags": [
@@ -20613,9 +20613,9 @@
         }
       }
     },
-    "/test/run/get/{runId}": {
+    "/test/execution/get/{executionId}": {
       "post": {
-        "operationId": "getTestRun",
+        "operationId": "getTestExecution",
         "summary": "测试报告详情",
         "description": "测试报告详情",
         "tags": [
@@ -20626,7 +20626,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "runId",
+            "name": "executionId",
             "schema": {
               "type": "string",
               "minLength": 1
@@ -20756,7 +20756,7 @@
                           ],
                           "additionalProperties": false
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -23235,7 +23235,7 @@
                                 "nullable": true,
                                 "type": "number"
                               },
-                              "runId": {
+                              "executionId": {
                                 "type": "string"
                               },
                               "offsetMilliseconds": {
@@ -23467,7 +23467,7 @@
                               "gatewayDurationMilliseconds",
                               "generationSpeedLoss",
                               "throughputSpeedLoss",
-                              "runId",
+                              "executionId",
                               "offsetMilliseconds",
                               "startedTime",
                               "finishedTime",
@@ -23596,7 +23596,7 @@
                         "startedTime",
                         "finishedTime",
                         "environment",
-                        "experimentSpecification",
+                        "testSpecification",
                         "summary",
                         "errorMessage",
                         "createdTime",
@@ -23676,9 +23676,9 @@
         }
       }
     },
-    "/test/run/request/query/{runId}": {
+    "/test/execution/request/query/{executionId}": {
       "post": {
-        "operationId": "queryTestRunRequest",
+        "operationId": "queryTestExecutionRequest",
         "summary": "测试请求证据分页查询",
         "description": "按阶段、探测用途与链路、结果、损耗状态、并发与关键词筛选测试运行中的请求证据。",
         "tags": [
@@ -23689,7 +23689,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "runId",
+            "name": "executionId",
             "schema": {
               "type": "string",
               "minLength": 1
@@ -24082,9 +24082,9 @@
         }
       }
     },
-    "/test/run/request/get/{observationId}": {
+    "/test/execution/request/get/{observationId}": {
       "post": {
-        "operationId": "getTestRunRequest",
+        "operationId": "getTestExecutionRequest",
         "summary": "单条请求证据详情",
         "description": "返回单条请求的完整观测、模拟基准、测算依据与附加详情。",
         "tags": [
@@ -24238,7 +24238,7 @@
                           "nullable": true,
                           "type": "number"
                         },
-                        "runId": {
+                        "executionId": {
                           "type": "string"
                         },
                         "offsetMilliseconds": {
@@ -24470,7 +24470,7 @@
                         "gatewayDurationMilliseconds",
                         "generationSpeedLoss",
                         "throughputSpeedLoss",
-                        "runId",
+                        "executionId",
                         "offsetMilliseconds",
                         "startedTime",
                         "finishedTime",
@@ -24561,9 +24561,9 @@
         }
       }
     },
-    "/test/run/export/{runId}": {
+    "/test/execution/export/{executionId}": {
       "post": {
-        "operationId": "exportTestRun",
+        "operationId": "exportTestExecution",
         "summary": "导出测试报告",
         "description": "将指定测试运行导出为 Markdown 摘要或 CSV 原始数据；不修改运行记录。",
         "tags": [
@@ -24574,7 +24574,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "runId",
+            "name": "executionId",
             "schema": {
               "type": "string",
               "minLength": 1
@@ -24789,11 +24789,11 @@
                                 "format": "date-time",
                                 "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                               },
-                              "lastRun": {
+                              "lastExecution": {
                                 "nullable": true,
                                 "type": "object",
                                 "properties": {
-                                  "runId": {
+                                  "executionId": {
                                     "type": "string"
                                   },
                                   "status": {
@@ -25522,7 +25522,7 @@
                                   }
                                 },
                                 "required": [
-                                  "runId",
+                                  "executionId",
                                   "status",
                                   "startedTime",
                                   "finishedTime",
@@ -25535,7 +25535,7 @@
                                 ],
                                 "additionalProperties": false
                               },
-                              "experimentSpecification": {
+                              "testSpecification": {
                                 "type": "object",
                                 "properties": {
                                   "id": {
@@ -25838,8 +25838,8 @@
                               "runTime",
                               "enabled",
                               "nextRunTime",
-                              "lastRun",
-                              "experimentSpecification",
+                              "lastExecution",
+                              "testSpecification",
                               "createdTime",
                               "updatedTime"
                             ],
@@ -25948,7 +25948,7 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "experimentSpecification": {
+                  "testSpecification": {
                     "type": "object",
                     "properties": {
                       "gatewayEndpointId": {
@@ -26088,7 +26088,7 @@
                 },
                 "required": [
                   "name",
-                  "experimentSpecification"
+                  "testSpecification"
                 ],
                 "additionalProperties": false
               }
@@ -26155,11 +26155,11 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
-                        "lastRun": {
+                        "lastExecution": {
                           "nullable": true,
                           "type": "object",
                           "properties": {
-                            "runId": {
+                            "executionId": {
                               "type": "string"
                             },
                             "status": {
@@ -26888,7 +26888,7 @@
                             }
                           },
                           "required": [
-                            "runId",
+                            "executionId",
                             "status",
                             "startedTime",
                             "finishedTime",
@@ -26901,7 +26901,7 @@
                           ],
                           "additionalProperties": false
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -27204,8 +27204,8 @@
                         "runTime",
                         "enabled",
                         "nextRunTime",
-                        "lastRun",
-                        "experimentSpecification",
+                        "lastExecution",
+                        "testSpecification",
                         "createdTime",
                         "updatedTime"
                       ],
@@ -27316,7 +27316,7 @@
                     "type": "string",
                     "maxLength": 500
                   },
-                  "experimentSpecification": {
+                  "testSpecification": {
                     "type": "object",
                     "properties": {
                       "gatewayEndpointId": {
@@ -27512,11 +27512,11 @@
                           "format": "date-time",
                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                         },
-                        "lastRun": {
+                        "lastExecution": {
                           "nullable": true,
                           "type": "object",
                           "properties": {
-                            "runId": {
+                            "executionId": {
                               "type": "string"
                             },
                             "status": {
@@ -28245,7 +28245,7 @@
                             }
                           },
                           "required": [
-                            "runId",
+                            "executionId",
                             "status",
                             "startedTime",
                             "finishedTime",
@@ -28258,7 +28258,7 @@
                           ],
                           "additionalProperties": false
                         },
-                        "experimentSpecification": {
+                        "testSpecification": {
                           "type": "object",
                           "properties": {
                             "id": {
@@ -28561,8 +28561,8 @@
                         "runTime",
                         "enabled",
                         "nextRunTime",
-                        "lastRun",
-                        "experimentSpecification",
+                        "lastExecution",
+                        "testSpecification",
                         "createdTime",
                         "updatedTime"
                       ],
@@ -28745,9 +28745,9 @@
         }
       }
     },
-    "/test/task/run/{taskId}": {
+    "/test/task/execute/{taskId}": {
       "post": {
-        "operationId": "runTestTask",
+        "operationId": "executeTestTask",
         "summary": "触发一次压测任务",
         "description": "为指定任务创建一个新的手动测试运行；任务已有运行中的运行时拒绝创建。",
         "tags": [
@@ -28786,7 +28786,7 @@
                     "data": {
                       "type": "object",
                       "properties": {
-                        "runId": {
+                        "executionId": {
                           "type": "string",
                           "minLength": 1
                         },
@@ -28802,7 +28802,7 @@
                         }
                       },
                       "required": [
-                        "runId",
+                        "executionId",
                         "status"
                       ],
                       "additionalProperties": false
@@ -28875,9 +28875,9 @@
         }
       }
     },
-    "/test/run/cancel/{runId}": {
+    "/test/execution/cancel/{executionId}": {
       "post": {
-        "operationId": "cancelTestRun",
+        "operationId": "cancelTestExecution",
         "summary": "取消测试运行",
         "description": "取消尚未结束的测试运行；已经结束的运行保持不变。",
         "tags": [
@@ -28888,7 +28888,7 @@
         "parameters": [
           {
             "in": "path",
-            "name": "runId",
+            "name": "executionId",
             "schema": {
               "type": "string",
               "minLength": 1

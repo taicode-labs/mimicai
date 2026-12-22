@@ -74,8 +74,8 @@ import {
   formatCompactSpeed,
   formatOptionalDateTime,
   formatSpeed,
-  isRunActive,
-  runTriggerLabel,
+  isExecutionActive,
+  executionTriggerLabel,
 } from '@root/format'
 import {
   formatSignedMilliseconds,
@@ -97,7 +97,7 @@ import {
   type ReportFormalRequest,
 } from './widgets/use-report-formal-requests'
 
-import type { RunSummary, TestRunDetail } from '@root/services/mimicai'
+import type { TestExecutionSummary, TestExecutionDetail } from '@root/services/mimicai'
 import { joinSentences, translate, useLocaleNavigate } from '@root/locale'
 
 const POLL_INTERVAL_MILLISECONDS = 2_000
@@ -150,11 +150,11 @@ function formalFailureGroups(requests: readonly ReportFormalRequest[]): FailureG
     .sort((left, right) => right.count - left.count)
 }
 
-function outcomeFor(detail: TestRunDetail): ReportOutcome {
+function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
   const { summary } = detail
   const status = detail.status.toLowerCase()
 
-  if (isRunActive(detail.status)) {
+  if (isExecutionActive(detail.status)) {
     let copy = translate("正在准备测量，启动预检或首批请求结果写入后会自动更新。")
     if (detail.requestCount > 0 && summary.total === 0) {
       copy = translate("正在建立测试基线并准备第一批正式请求。")
@@ -297,13 +297,13 @@ function displayCompactSpeed(value: number | null, unit: string): string {
 }
 
 interface ReportConclusionProps {
-  readonly detail: TestRunDetail
+  readonly detail: TestExecutionDetail
   readonly protocolTitle: string
 }
 
-function reportOutcomeNeedsAttention(detail: TestRunDetail): boolean {
+function reportOutcomeNeedsAttention(detail: TestExecutionDetail): boolean {
   const status = detail.status.toLowerCase()
-  return isRunActive(detail.status)
+  return isExecutionActive(detail.status)
     || status === 'cancelled'
     || status === 'failed'
     || detail.summary.failed > 0
@@ -318,7 +318,7 @@ function ReportConclusion(props: ReportConclusionProps) {
   const OutcomeIcon = outcome.icon
   const toneColor = TONE_COLOR[outcome.tone]
   const showOutcome = reportOutcomeNeedsAttention(detail)
-  const execution = detail.experimentSpecification.executionConfiguration
+  const execution = detail.testSpecification.executionConfiguration
   const timeField = detail.finishedTime !== null
     ? { label: translate("完成时间"), value: formatOptionalDateTime(detail.finishedTime) }
     : detail.startedTime !== null
@@ -348,7 +348,7 @@ function ReportConclusion(props: ReportConclusionProps) {
           fields={[
             {
               label: translate("请求路径"),
-              value: detail.experimentSpecification.resolvedPath,
+              value: detail.testSpecification.resolvedPath,
               mono: true,
             },
           ]}
@@ -358,25 +358,25 @@ function ReportConclusion(props: ReportConclusionProps) {
     {
       key: 'request-dataset',
       label: translate("请求数据集"),
-      value: detail.experimentSpecification.requestDatasetRevision?.datasetName
+      value: detail.testSpecification.requestDatasetRevision?.datasetName
         ?? translate("协议自动构造请求"),
     },
     {
       key: 'response-source',
       label: translate("响应来源"),
-      value: detail.experimentSpecification.responseSource === 'generated'
+      value: detail.testSpecification.responseSource === 'generated'
         ? translate("按实际协议自动生成")
         : translate("指定响应样本 · {value0} · {value1}", {
-            value0: detail.experimentSpecification.responseSample === null
+            value0: detail.testSpecification.responseSample === null
               ? '-'
-              : `${detail.experimentSpecification.responseSample.datasetName} #${detail.experimentSpecification.responseSample.sequence}`,
-            value1: detail.experimentSpecification.responseSample?.protocol ?? '-',
+              : `${detail.testSpecification.responseSample.datasetName} #${detail.testSpecification.responseSample.sequence}`,
+            value1: detail.testSpecification.responseSample?.protocol ?? '-',
           }),
     },
     {
       key: 'trigger',
       label: translate("调度方式"),
-      value: runTriggerLabel(detail.trigger),
+      value: executionTriggerLabel(detail.trigger),
     },
     {
       key: 'load',
@@ -430,7 +430,7 @@ function ReportConclusion(props: ReportConclusionProps) {
 }
 
 interface ReportMetricBandProps {
-  readonly detail: TestRunDetail
+  readonly detail: TestExecutionDetail
 }
 
 function ReportMetricBand(props: ReportMetricBandProps) {
@@ -500,7 +500,7 @@ function ReportMetricBand(props: ReportMetricBandProps) {
 }
 
 interface ErrorDistributionPanelProps {
-  readonly detail: TestRunDetail
+  readonly detail: TestExecutionDetail
   readonly failures: readonly FailureGroup[]
 }
 
@@ -541,7 +541,7 @@ function ErrorDistributionPanel(props: ErrorDistributionPanelProps) {
 }
 
 interface TurboSectionProps {
-  readonly turbo: NonNullable<RunSummary['turbo']>
+  readonly turbo: NonNullable<TestExecutionSummary['turbo']>
   readonly labels: MeasurementLabels
 }
 
@@ -632,7 +632,7 @@ function TurboSection(props: TurboSectionProps) {
 }
 
 interface ReportAnalysisProps {
-  readonly detail: TestRunDetail
+  readonly detail: TestExecutionDetail
   readonly labels: MeasurementLabels
   readonly failures: readonly FailureGroup[]
   readonly protocolTitle: string
@@ -652,7 +652,7 @@ function ReportAnalysis(props: ReportAnalysisProps) {
         availabilityBuckets={detail.availabilityBuckets}
         attribution={detail.summary.attribution}
         requests={props.requests}
-        active={isRunActive(detail.status)}
+        active={isExecutionActive(detail.status)}
         gatewayName={detail.environment.gatewayName}
       />
 
@@ -702,7 +702,7 @@ function MetricGroup(props: MetricGroupProps) {
 }
 
 interface DetailedMetricsProps {
-  readonly summary: RunSummary
+  readonly summary: TestExecutionSummary
   readonly labels: MeasurementLabels
   readonly gatewayName: string
 }
@@ -790,7 +790,7 @@ function DetailedMetrics(props: DetailedMetricsProps) {
 }
 
 interface SupplementalDataProps {
-  readonly detail: TestRunDetail
+  readonly detail: TestExecutionDetail
   readonly labels: MeasurementLabels
 }
 
@@ -809,14 +809,14 @@ function SupplementalData(props: SupplementalDataProps) {
   )
 }
 
-export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId', DefaultSearch, TestRunDetail>) {
+export function ReportDetailPage(props: WebRouteComponentProps<'reports/:executionId', DefaultSearch, TestExecutionDetail>) {
   const { data, params } = props
-  const { runId } = params
+  const { executionId } = params
   const { toaster } = useCore()
   const navigate = useLocaleNavigate()
   const mimicaiService = useServices().mimicai
   const { tasks } = useServiceState(mimicaiService)
-  const [detail, setDetail] = useState<TestRunDetail | null>(data)
+  const [detail, setDetail] = useState<TestExecutionDetail | null>(data)
   const [dataVersion, setDataVersion] = useState(0)
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -835,7 +835,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
       setRefreshing(true)
     }
     try {
-      const next = await mimicaiService.getRun(runId)
+      const next = await mimicaiService.getExecution(executionId)
       if (current !== requestId.current) return
       setDetail(next)
       setDataVersion((version) => version + 1)
@@ -868,9 +868,9 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
     return () => {
       requestId.current += 1
     }
-  }, [data, mimicaiService, runId])
+  }, [data, mimicaiService, executionId])
 
-  const active = detail !== null && isRunActive(detail.status)
+  const active = detail !== null && isExecutionActive(detail.status)
 
   useEffect(() => {
     if (!active) return
@@ -879,13 +879,13 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
 
     const schedule = () => {
       timer = window.setTimeout(() => {
-        void mimicaiService.getRun(runId)
+        void mimicaiService.getExecution(executionId)
           .then((next) => {
             if (disposed) return
             setDetail(next)
             setDataVersion((version) => version + 1)
             setError(null)
-            if (isRunActive(next.status)) schedule()
+            if (isExecutionActive(next.status)) schedule()
           })
           .catch((cause: unknown) => {
             if (disposed) return
@@ -900,13 +900,13 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
       disposed = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [active, mimicaiService, runId])
+  }, [active, mimicaiService, executionId])
 
   async function cancel() {
     if (detail === null) return
     setCancelling(true)
     try {
-      const cancelled = await mimicaiService.cancelRun(detail.id)
+      const cancelled = await mimicaiService.cancelExecution(detail.id)
       toaster.success(cancelled ? translate("已取消测试运行") : translate("任务已结束，无需取消"))
       await refresh(false)
     } catch (cause) {
@@ -919,7 +919,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   async function exportReport(format: 'markdown' | 'csv') {
     setExporting(format)
     try {
-      const file = await mimicaiService.exportRun(runId, format)
+      const file = await mimicaiService.exportExecution(executionId, format)
       downloadTextFile(file.filename, file.content, file.contentType)
       toaster.success(format === 'markdown' ? translate("已导出 Markdown 报告") : translate("已导出 CSV"))
     } catch (cause) {
@@ -930,7 +930,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   }
 
   const selectedProtocol = tasks.protocols.find((protocol) => (
-    protocol.id === detail?.experimentSpecification.gatewayEndpoint.protocol
+    protocol.id === detail?.testSpecification.gatewayEndpoint.protocol
   ))
   const labels = measurementLabels(
     selectedProtocol,
@@ -939,13 +939,13 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
   const protocolTitle = selectedProtocol?.title
     ?? (detail === null
       ? '—'
-      : detail.experimentSpecification.gatewayEndpoint.protocol)
+      : detail.testSpecification.gatewayEndpoint.protocol)
   const formalRequests = useReportFormalRequests({
     enabled: detail !== null,
     formalTotal: detail?.summary.total ?? 0,
     preview: detail?.requests ?? [],
     refreshVersion: dataVersion,
-    runId,
+    executionId,
   })
   const failures = detail === null ? [] : formalFailureGroups(formalRequests)
 
@@ -954,7 +954,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
       title={detail?.taskName ?? translate("测试报告")}
       description={detail === null
         ? translate("读取运行状态、测量结果、请求记录与实时聚合指标。")
-        : translate("{value0} · {value1} 条请求记录 · {value2} 条正式请求", { value0: (runTriggerLabel(detail.trigger)), value1: (detail.requestCount), value2: (detail.formalRequestCount) })}
+        : translate("{value0} · {value1} 条请求记录 · {value2} 条正式请求", { value0: (executionTriggerLabel(detail.trigger)), value1: (detail.requestCount), value2: (detail.formalRequestCount) })}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <ResponsiveActionButton
@@ -1043,8 +1043,8 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:runId',
           />
 
           <ReportRequestTable
-            key={runId}
-            runId={runId}
+            key={executionId}
+            executionId={executionId}
             refreshVersion={dataVersion}
             labels={labels}
             protocolTitle={protocolTitle}

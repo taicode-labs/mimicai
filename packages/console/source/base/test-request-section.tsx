@@ -38,12 +38,12 @@ import type {
 } from '@root/services/mimicai'
 import { translate } from '@root/locale'
 
-export type ExperimentResponseSource = 'generated' | 'sample'
+export type TestResponseSource = 'generated' | 'sample'
 
-export interface ExperimentRequestFormValues {
+export interface TestRequestFormValues {
   readonly prompt: string
   readonly requestDatasetRevisionId: string
-  readonly responseSource: ExperimentResponseSource
+  readonly responseSource: TestResponseSource
   readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
@@ -52,7 +52,7 @@ export interface ExperimentRequestFormValues {
   readonly expectedGenerationSpeedJitter: string
 }
 
-interface ExperimentRequestSectionProps<TValues extends ExperimentRequestFormValues> {
+interface TestRequestSectionProps<TValues extends TestRequestFormValues> {
   readonly form: UseFormReturn<TValues>
   readonly idPrefix: string
   readonly protocol: DatasetProtocol | undefined
@@ -64,13 +64,13 @@ interface ExperimentRequestSectionProps<TValues extends ExperimentRequestFormVal
   readonly promptPlaceholder: string
 }
 
-export function ExperimentRequestSection<TValues extends ExperimentRequestFormValues>(
-  props: ExperimentRequestSectionProps<TValues>,
+export function TestRequestSection<TValues extends TestRequestFormValues>(
+  props: TestRequestSectionProps<TValues>,
 ) {
   const values = props.form.watch()
-  const errors = props.form.formState.errors as FieldErrors<ExperimentRequestFormValues>
-  const register = props.form.register as unknown as UseFormRegister<ExperimentRequestFormValues>
-  const setValue = props.form.setValue as unknown as UseFormSetValue<ExperimentRequestFormValues>
+  const errors = props.form.formState.errors as FieldErrors<TestRequestFormValues>
+  const register = props.form.register as unknown as UseFormRegister<TestRequestFormValues>
+  const setValue = props.form.setValue as unknown as UseFormSetValue<TestRequestFormValues>
   const labels = measurementLabels(props.protocol, true)
   const protocolById = new Map(props.protocols.map((protocol) => [protocol.id, protocol]))
   const compatibleDatasetRevisions = props.protocol === undefined

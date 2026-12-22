@@ -19,6 +19,8 @@ MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳�
 
 延迟损失衡量首个内容到达前的额外成本，耗时损失衡量完整请求从发出到响应读取完成的额外成本。生成速度与吞吐速度都按完整请求耗时计算，不从总耗时中减去首内容延迟；网关发生协议转换并重写用量计数时，速度损失改以模拟计划固化的工作量单位按实测耗时折算，避免把 Token 计量口径差异误判为速度损失。MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
 
+数据库以原始观测和模拟计划为唯一事实源。任务列表、报告列表与实时监控复用带 `sourceVersion` / `snapshotVersion` 的 `TestAnalysisSnapshot` 和 `MonitorAnalysisSnapshot`；事实或算法变化时同步重算，快照可随时删除重建，不承担历史版本或任意条件查询。
+
 ## 界面预览
 
 | 概览 | 实时监控详情 |
@@ -210,7 +212,7 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 | 概览 | `/overview` | 实时监控卡片、测试链路、接入状态、最近测试 |
 | 实时监控 | `/monitors`、`/monitors/:monitorId` | 持续采样、趋势与最近样本 |
 | 测试任务 | `/tasks` | 手动、单次、Cron 与 Turbo 任务 |
-| 测试报告 | `/reports`、`/reports/:runId` | 延迟/耗时/速度损失结论、请求证据与导出 |
+| 测试报告 | `/reports`、`/reports/:executionId` | 延迟/耗时/速度损失结论、请求证据与导出 |
 | 网关 | `/gateways` | 网关、加密凭据与协议入口 |
 | 测试数据 | `/datasets` | 官方数据安装、刷新、上传与版本管理 |
 | 时延预设 | `/timing-presets` | 延迟、生成速度与抖动配置 |
@@ -383,13 +385,13 @@ pnpm run data:check
 /test/task/create
 /test/task/update/:taskId
 /test/task/delete/:taskId
-/test/task/run/:taskId
-/test/run/query
-/test/run/get/:runId
-/test/run/request/query/:runId
-/test/run/request/get/:observationId
-/test/run/cancel/:runId
-/test/run/export/:runId
+/test/task/execute/:taskId
+/test/execution/query
+/test/execution/get/:executionId
+/test/execution/request/query/:executionId
+/test/execution/request/get/:observationId
+/test/execution/cancel/:executionId
+/test/execution/export/:executionId
 
 # 实时监控
 /test/monitor/config/list

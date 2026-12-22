@@ -80,7 +80,7 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
       labels={props.labels}
       protocolTitle={props.protocolTitle}
       protocolIconKey={props.protocolIconKey}
-      gatewayName={detail.experimentSpecification.gatewayEndpoint.gatewayName}
+      gatewayName={detail.testSpecification.gatewayEndpoint.gatewayName}
       refreshVersion={refreshVersion}
       showConcurrency={false}
       phaseOptions={PHASE_OPTIONS}

@@ -1,5 +1,5 @@
 -- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "mimicai";
+CREATE SCHEMA IF NOT EXISTS "mimicai_dev_local";
 
 -- CreateEnum
 CREATE TYPE "DatasetSource" AS ENUM ('builtin', 'official', 'upload');
@@ -14,13 +14,13 @@ CREATE TYPE "TaskMode" AS ENUM ('manual', 'once', 'cron');
 CREATE TYPE "ExecutionTrigger" AS ENUM ('manual', 'schedule');
 
 -- CreateEnum
-CREATE TYPE "RunStatus" AS ENUM ('Pending', 'Running', 'Success', 'Failed', 'Cancelled');
+CREATE TYPE "ExecutionStatus" AS ENUM ('Pending', 'Running', 'Success', 'Failed', 'Cancelled');
 
 -- CreateEnum
 CREATE TYPE "MonitorStatus" AS ENUM ('Success', 'Failed', 'Error');
 
 -- CreateEnum
-CREATE TYPE "ObservationSource" AS ENUM ('Experiment', 'Monitor');
+CREATE TYPE "ObservationSource" AS ENUM ('Test', 'Monitor');
 
 -- CreateEnum
 CREATE TYPE "ObservationPhase" AS ENUM ('Probe', 'Formal', 'Monitor');
@@ -116,7 +116,7 @@ CREATE TABLE "TimingPreset" (
 );
 
 -- CreateTable
-CREATE TABLE "ExperimentSpecification" (
+CREATE TABLE "TestSpecification" (
     "id" TEXT NOT NULL,
     "lineageId" TEXT NOT NULL,
     "responseSampleId" TEXT,
@@ -130,7 +130,7 @@ CREATE TABLE "ExperimentSpecification" (
     "measurementConfiguration" JSONB NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "ExperimentSpecification_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "TestSpecification_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -164,7 +164,7 @@ CREATE TABLE "GatewayEndpoint" (
 -- CreateTable
 CREATE TABLE "TestTask" (
     "id" TEXT NOT NULL,
-    "experimentSpecificationId" TEXT NOT NULL,
+    "testSpecificationId" TEXT NOT NULL,
     "mode" "TaskMode" NOT NULL DEFAULT 'manual',
     "name" TEXT NOT NULL,
     "builtIn" BOOLEAN NOT NULL DEFAULT false,
@@ -182,7 +182,7 @@ CREATE TABLE "TestTask" (
 -- CreateTable
 CREATE TABLE "Monitor" (
     "id" TEXT NOT NULL,
-    "experimentSpecificationId" TEXT NOT NULL,
+    "testSpecificationId" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "builtIn" BOOLEAN NOT NULL DEFAULT false,
     "enabled" BOOLEAN NOT NULL DEFAULT false,
@@ -225,11 +225,11 @@ CREATE TABLE "MonitorGap" (
 );
 
 -- CreateTable
-CREATE TABLE "ExperimentRun" (
+CREATE TABLE "TestExecution" (
     "id" TEXT NOT NULL,
     "taskId" TEXT,
-    "experimentSpecificationId" TEXT NOT NULL,
-    "status" "RunStatus" NOT NULL DEFAULT 'Pending',
+    "testSpecificationId" TEXT NOT NULL,
+    "status" "ExecutionStatus" NOT NULL DEFAULT 'Pending',
     "trigger" "ExecutionTrigger" NOT NULL DEFAULT 'manual',
     "taskName" TEXT NOT NULL,
     "environment" JSONB NOT NULL,
@@ -239,14 +239,26 @@ CREATE TABLE "ExperimentRun" (
     "startedTime" TIMESTAMPTZ(3),
     "finishedTime" TIMESTAMPTZ(3),
 
-    CONSTRAINT "ExperimentRun_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "TestExecution_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "TestAnalysisSnapshot" (
+    "executionId" TEXT NOT NULL,
+    "sourceVersion" TEXT NOT NULL,
+    "snapshotVersion" TEXT NOT NULL,
+    "payload" JSONB NOT NULL,
+    "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "computedTime" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "TestAnalysisSnapshot_pkey" PRIMARY KEY ("executionId")
 );
 
 -- CreateTable
 CREATE TABLE "ComparisonGroup" (
     "id" TEXT NOT NULL,
-    "runId" TEXT,
     "monitorId" TEXT,
+    "executionId" TEXT,
     "batchId" TEXT NOT NULL,
     "purpose" "ComparisonGroupPurpose" NOT NULL,
     "sequence" INTEGER NOT NULL,
@@ -258,10 +270,10 @@ CREATE TABLE "ComparisonGroup" (
 );
 
 -- CreateTable
-CREATE TABLE "ExperimentUnit" (
+CREATE TABLE "MeasurementUnit" (
     "id" TEXT NOT NULL,
     "key" TEXT NOT NULL,
-    "runId" TEXT NOT NULL,
+    "executionId" TEXT NOT NULL,
     "path" TEXT NOT NULL,
     "stage" TEXT NOT NULL,
     "method" TEXT NOT NULL,
@@ -272,19 +284,19 @@ CREATE TABLE "ExperimentUnit" (
     "connectionMode" TEXT NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "ExperimentUnit_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "MeasurementUnit_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "Observation" (
     "id" TEXT NOT NULL,
-    "runId" TEXT,
     "unitId" TEXT,
     "batchId" TEXT NOT NULL,
     "scopeKey" TEXT NOT NULL,
     "sequence" INTEGER NOT NULL,
     "monitorId" TEXT,
     "requestId" TEXT NOT NULL,
+    "executionId" TEXT,
     "comparisonGroupId" TEXT,
     "path" TEXT NOT NULL,
     "model" TEXT NOT NULL,
@@ -397,9 +409,9 @@ CREATE TABLE "ObservationEvent" (
 -- CreateTable
 CREATE TABLE "InstrumentSample" (
     "id" TEXT NOT NULL,
-    "runId" TEXT,
     "monitorId" TEXT,
     "processId" TEXT,
+    "executionId" TEXT,
     "role" TEXT NOT NULL,
     "metadata" JSONB,
     "queueDepth" INTEGER,
@@ -410,6 +422,19 @@ CREATE TABLE "InstrumentSample" (
     "recordedTime" TIMESTAMPTZ(3) NOT NULL,
 
     CONSTRAINT "InstrumentSample_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "MonitorAnalysisSnapshot" (
+    "monitorId" TEXT NOT NULL,
+    "windowDays" INTEGER NOT NULL,
+    "sourceVersion" TEXT NOT NULL,
+    "snapshotVersion" TEXT NOT NULL,
+    "payload" JSONB NOT NULL,
+    "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "computedTime" TIMESTAMPTZ(3) NOT NULL,
+
+    CONSTRAINT "MonitorAnalysisSnapshot_pkey" PRIMARY KEY ("monitorId","windowDays")
 );
 
 -- CreateIndex
@@ -446,22 +471,22 @@ CREATE UNIQUE INDEX "DatasetResponse_entryId_key" ON "DatasetResponse"("entryId"
 CREATE UNIQUE INDEX "TimingPreset_name_key" ON "TimingPreset"("name");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationDigestIndex" ON "ExperimentSpecification"("digest");
+CREATE INDEX "testSpecificationDigestIndex" ON "TestSpecification"("digest");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationGatewayEndpointIndex" ON "ExperimentSpecification"("gatewayEndpointId");
+CREATE INDEX "testSpecificationGatewayEndpointIndex" ON "TestSpecification"("gatewayEndpointId");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationRequestDatasetRevisionIndex" ON "ExperimentSpecification"("requestDatasetRevisionId");
+CREATE INDEX "testSpecificationRequestDatasetRevisionIndex" ON "TestSpecification"("requestDatasetRevisionId");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationResponseSampleIndex" ON "ExperimentSpecification"("responseSampleId");
+CREATE INDEX "testSpecificationResponseSampleIndex" ON "TestSpecification"("responseSampleId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ExperimentSpecification_lineageId_digest_key" ON "ExperimentSpecification"("lineageId", "digest");
+CREATE UNIQUE INDEX "TestSpecification_lineageId_digest_key" ON "TestSpecification"("lineageId", "digest");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ExperimentSpecification_lineageId_version_key" ON "ExperimentSpecification"("lineageId", "version");
+CREATE UNIQUE INDEX "TestSpecification_lineageId_version_key" ON "TestSpecification"("lineageId", "version");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Gateway_name_key" ON "Gateway"("name");
@@ -479,7 +504,7 @@ CREATE UNIQUE INDEX "TestTask_name_key" ON "TestTask"("name");
 CREATE INDEX "testTaskEnabledNextRunIndex" ON "TestTask"("enabled", "nextRunTime");
 
 -- CreateIndex
-CREATE INDEX "testTaskExperimentSpecificationIndex" ON "TestTask"("experimentSpecificationId");
+CREATE INDEX "testTaskTestSpecificationIndex" ON "TestTask"("testSpecificationId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Monitor_name_key" ON "Monitor"("name");
@@ -488,7 +513,7 @@ CREATE UNIQUE INDEX "Monitor_name_key" ON "Monitor"("name");
 CREATE INDEX "monitorEnabledNextSampleIndex" ON "Monitor"("enabled", "nextSampleTime");
 
 -- CreateIndex
-CREATE INDEX "monitorExperimentSpecificationIndex" ON "Monitor"("experimentSpecificationId");
+CREATE INDEX "monitorTestSpecificationIndex" ON "Monitor"("testSpecificationId");
 
 -- CreateIndex
 CREATE INDEX "monitorScheduleIntervalEndIndex" ON "MonitorScheduleInterval"("monitorId", "endTime");
@@ -503,28 +528,28 @@ CREATE INDEX "monitorGapEndIndex" ON "MonitorGap"("monitorId", "endTime");
 CREATE INDEX "monitorGapStartIndex" ON "MonitorGap"("monitorId", "startTime");
 
 -- CreateIndex
-CREATE INDEX "experimentRunCreatedTimeIndex" ON "ExperimentRun"("createdTime");
+CREATE INDEX "testExecutionCreatedTimeIndex" ON "TestExecution"("createdTime");
 
 -- CreateIndex
-CREATE INDEX "experimentRunEnvironmentIndex" ON "ExperimentRun"("environmentFingerprint");
+CREATE INDEX "testExecutionEnvironmentIndex" ON "TestExecution"("environmentFingerprint");
 
 -- CreateIndex
-CREATE INDEX "experimentRunExperimentSpecificationIndex" ON "ExperimentRun"("experimentSpecificationId");
+CREATE INDEX "testExecutionTestSpecificationIndex" ON "TestExecution"("testSpecificationId");
 
 -- CreateIndex
-CREATE INDEX "experimentRunStatusIndex" ON "ExperimentRun"("status");
+CREATE INDEX "testExecutionStatusIndex" ON "TestExecution"("status");
 
 -- CreateIndex
-CREATE INDEX "experimentRunTaskCreatedTimeIndex" ON "ExperimentRun"("taskId", "createdTime");
+CREATE INDEX "testExecutionTaskCreatedTimeIndex" ON "TestExecution"("taskId", "createdTime");
 
 -- CreateIndex
 CREATE INDEX "comparisonGroupMonitorPurposeStartedIndex" ON "ComparisonGroup"("monitorId", "purpose", "startedTime");
 
 -- CreateIndex
-CREATE INDEX "comparisonGroupRunPurposeStartedIndex" ON "ComparisonGroup"("runId", "purpose", "startedTime");
+CREATE INDEX "comparisonGroupExecutionPurposeStartedIndex" ON "ComparisonGroup"("executionId", "purpose", "startedTime");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "ExperimentUnit_runId_key_key" ON "ExperimentUnit"("runId", "key");
+CREATE UNIQUE INDEX "MeasurementUnit_executionId_key_key" ON "MeasurementUnit"("executionId", "key");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Observation_scopeKey_key" ON "Observation"("scopeKey");
@@ -548,7 +573,7 @@ CREATE INDEX "observationMonitorPhaseTriggerIndex" ON "Observation"("monitorId",
 CREATE INDEX "observationMonitorStartedIndex" ON "Observation"("monitorId", "startedTime");
 
 -- CreateIndex
-CREATE INDEX "observationRunStartedIndex" ON "Observation"("runId", "startedTime");
+CREATE INDEX "observationExecutionStartedIndex" ON "Observation"("executionId", "startedTime");
 
 -- CreateIndex
 CREATE INDEX "observationSourcePhaseIndex" ON "Observation"("source", "phase");
@@ -563,7 +588,7 @@ CREATE UNIQUE INDEX "Observation_comparisonGroupId_probeEndpoint_key" ON "Observ
 CREATE UNIQUE INDEX "Observation_monitorId_phase_sequence_key" ON "Observation"("monitorId", "phase", "sequence");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Observation_runId_phase_sequence_key" ON "Observation"("runId", "phase", "sequence");
+CREATE UNIQUE INDEX "Observation_executionId_phase_sequence_key" ON "Observation"("executionId", "phase", "sequence");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ObservationPlan_observationId_key" ON "ObservationPlan"("observationId");
@@ -596,7 +621,7 @@ CREATE INDEX "instrumentSampleMonitorRecordedIndex" ON "InstrumentSample"("monit
 CREATE INDEX "instrumentSampleRoleRecordedIndex" ON "InstrumentSample"("role", "recordedTime");
 
 -- CreateIndex
-CREATE INDEX "instrumentSampleRunRecordedIndex" ON "InstrumentSample"("runId", "recordedTime");
+CREATE INDEX "instrumentSampleExecutionRecordedIndex" ON "InstrumentSample"("executionId", "recordedTime");
 
 -- AddForeignKey
 ALTER TABLE "DatasetRevision" ADD CONSTRAINT "DatasetRevision_datasetId_fkey" FOREIGN KEY ("datasetId") REFERENCES "Dataset"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -608,22 +633,22 @@ ALTER TABLE "DatasetEntry" ADD CONSTRAINT "DatasetEntry_revisionId_fkey" FOREIGN
 ALTER TABLE "DatasetResponse" ADD CONSTRAINT "DatasetResponse_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "DatasetEntry"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_responseSampleId_fkey" FOREIGN KEY ("responseSampleId") REFERENCES "DatasetResponse"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "TestSpecification" ADD CONSTRAINT "TestSpecification_responseSampleId_fkey" FOREIGN KEY ("responseSampleId") REFERENCES "DatasetResponse"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_gatewayEndpointId_fkey" FOREIGN KEY ("gatewayEndpointId") REFERENCES "GatewayEndpoint"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "TestSpecification" ADD CONSTRAINT "TestSpecification_gatewayEndpointId_fkey" FOREIGN KEY ("gatewayEndpointId") REFERENCES "GatewayEndpoint"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_requestDatasetRevisionId_fkey" FOREIGN KEY ("requestDatasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "TestSpecification" ADD CONSTRAINT "TestSpecification_requestDatasetRevisionId_fkey" FOREIGN KEY ("requestDatasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "GatewayEndpoint" ADD CONSTRAINT "GatewayEndpoint_gatewayId_fkey" FOREIGN KEY ("gatewayId") REFERENCES "Gateway"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "TestTask" ADD CONSTRAINT "TestTask_experimentSpecificationId_fkey" FOREIGN KEY ("experimentSpecificationId") REFERENCES "ExperimentSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "TestTask" ADD CONSTRAINT "TestTask_testSpecificationId_fkey" FOREIGN KEY ("testSpecificationId") REFERENCES "TestSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Monitor" ADD CONSTRAINT "Monitor_experimentSpecificationId_fkey" FOREIGN KEY ("experimentSpecificationId") REFERENCES "ExperimentSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Monitor" ADD CONSTRAINT "Monitor_testSpecificationId_fkey" FOREIGN KEY ("testSpecificationId") REFERENCES "TestSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "MonitorScheduleInterval" ADD CONSTRAINT "MonitorScheduleInterval_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -632,28 +657,31 @@ ALTER TABLE "MonitorScheduleInterval" ADD CONSTRAINT "MonitorScheduleInterval_mo
 ALTER TABLE "MonitorGap" ADD CONSTRAINT "MonitorGap_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentRun" ADD CONSTRAINT "ExperimentRun_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "TestTask"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "TestExecution" ADD CONSTRAINT "TestExecution_taskId_fkey" FOREIGN KEY ("taskId") REFERENCES "TestTask"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentRun" ADD CONSTRAINT "ExperimentRun_experimentSpecificationId_fkey" FOREIGN KEY ("experimentSpecificationId") REFERENCES "ExperimentSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "TestExecution" ADD CONSTRAINT "TestExecution_testSpecificationId_fkey" FOREIGN KEY ("testSpecificationId") REFERENCES "TestSpecification"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ComparisonGroup" ADD CONSTRAINT "ComparisonGroup_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "TestAnalysisSnapshot" ADD CONSTRAINT "TestAnalysisSnapshot_executionId_fkey" FOREIGN KEY ("executionId") REFERENCES "TestExecution"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ComparisonGroup" ADD CONSTRAINT "ComparisonGroup_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentUnit" ADD CONSTRAINT "ExperimentUnit_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "ComparisonGroup" ADD CONSTRAINT "ComparisonGroup_executionId_fkey" FOREIGN KEY ("executionId") REFERENCES "TestExecution"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Observation" ADD CONSTRAINT "Observation_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "MeasurementUnit" ADD CONSTRAINT "MeasurementUnit_executionId_fkey" FOREIGN KEY ("executionId") REFERENCES "TestExecution"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "Observation" ADD CONSTRAINT "Observation_unitId_fkey" FOREIGN KEY ("unitId") REFERENCES "ExperimentUnit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Observation" ADD CONSTRAINT "Observation_unitId_fkey" FOREIGN KEY ("unitId") REFERENCES "MeasurementUnit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Observation" ADD CONSTRAINT "Observation_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Observation" ADD CONSTRAINT "Observation_executionId_fkey" FOREIGN KEY ("executionId") REFERENCES "TestExecution"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Observation" ADD CONSTRAINT "Observation_comparisonGroupId_fkey" FOREIGN KEY ("comparisonGroupId") REFERENCES "ComparisonGroup"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -672,3 +700,6 @@ ALTER TABLE "ObservationIssue" ADD CONSTRAINT "ObservationIssue_observationId_fk
 
 -- AddForeignKey
 ALTER TABLE "ObservationEvent" ADD CONSTRAINT "ObservationEvent_observationId_fkey" FOREIGN KEY ("observationId") REFERENCES "Observation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MonitorAnalysisSnapshot" ADD CONSTRAINT "MonitorAnalysisSnapshot_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;

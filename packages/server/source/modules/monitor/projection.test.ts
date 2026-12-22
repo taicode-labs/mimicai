@@ -2,10 +2,50 @@ import type { Database } from '@root/stores/database'
 import { describe, expect, it } from 'vitest'
 
 import { aggregateMonitorWindow } from './aggregate'
-import { loadMonitorListSnapshot } from './projection'
+import {
+  loadMonitorListSnapshot,
+  loadMonitorWindowSnapshot,
+} from './projection'
 
 interface AggregateSql {
   readonly sql: string
+}
+
+interface SnapshotDatabaseOptions {
+  readonly observationCount?: () => number
+  readonly scheduleCount?: () => number
+}
+
+interface PersistedMonitorSnapshot {
+  monitorId: string
+  windowDays: number
+  sourceVersion: string
+  snapshotVersion: string
+  payload: unknown
+}
+
+interface MonitorSnapshotFindInput {
+  readonly where: {
+    readonly monitorId_windowDays: {
+      readonly monitorId: string
+      readonly windowDays: number
+    }
+  }
+}
+
+interface MonitorSnapshotUpsertInput {
+  readonly create: {
+    readonly monitorId: string
+    readonly windowDays: number
+    readonly sourceVersion: string
+    readonly snapshotVersion: string
+    readonly payload: unknown
+  }
+  readonly update: {
+    readonly sourceVersion: string
+    readonly snapshotVersion: string
+    readonly payload: unknown
+  }
 }
 
 function emptyAggregateRows() {
@@ -18,6 +58,84 @@ function emptyAggregateRows() {
     { kind: 'coverage', payload: [{ scheduled: 3, manual: 1 }] },
     { kind: 'instrument', payload: [] },
   ]
+}
+
+function snapshotDatabase(options: SnapshotDatabaseOptions = {}) {
+  const persisted = new Map<string, PersistedMonitorSnapshot>()
+  let aggregateQueries = 0
+  const db = {
+    $queryRaw: async () => {
+      aggregateQueries += 1
+      return emptyAggregateRows()
+    },
+    monitorScheduleInterval: {
+      groupBy: async () => {
+        const count = options.scheduleCount?.() ?? 0
+        return count === 0
+          ? []
+          : [{
+              monitorId: 'monitor-1',
+              _count: { _all: count },
+              _max: {
+                startTime: new Date('2026-12-20T00:00:00.000Z'),
+                endTime: null,
+                createdTime: new Date('2026-12-20T00:00:00.000Z'),
+              },
+            }]
+      },
+      findMany: async () => [],
+    },
+    monitorGap: {
+      groupBy: async () => [],
+      findMany: async () => [],
+    },
+    observation: {
+      groupBy: async () => {
+        const count = options.observationCount?.() ?? 0
+        return count === 0
+          ? []
+          : [{
+              monitorId: 'monitor-1',
+              _count: { _all: count },
+              _max: { createdTime: new Date('2026-12-22T00:00:00.000Z') },
+            }]
+      },
+    },
+    instrumentSample: {
+      groupBy: async () => [],
+    },
+    monitorAnalysisSnapshot: {
+      findUnique: async ({ where }: MonitorSnapshotFindInput) => {
+        const key = where.monitorId_windowDays
+        return persisted.get(`${key.monitorId}:${key.windowDays}`) ?? null
+      },
+      upsert: async ({ create, update }: MonitorSnapshotUpsertInput) => {
+        const key = `${create.monitorId}:${create.windowDays}`
+        persisted.set(key, {
+          monitorId: create.monitorId,
+          windowDays: create.windowDays,
+          sourceVersion: update.sourceVersion,
+          snapshotVersion: update.snapshotVersion,
+          payload: update.payload,
+        })
+      },
+    },
+  } as unknown as Database
+  return {
+    db,
+    persisted,
+    get aggregateQueries() {
+      return aggregateQueries
+    },
+  }
+}
+
+function monitorSource(id = 'monitor-1', updatedTime = new Date('2026-12-22T00:00:00.000Z')) {
+  return {
+    id,
+    windowDays: 7,
+    updatedTime,
+  }
 }
 
 describe('monitor aggregate reads', () => {
@@ -45,83 +163,80 @@ describe('monitor aggregate reads', () => {
     expect(aggregateSql).not.toMatch(/SUM\("(?:inputUnits|outputUnits|requestBytes|responseBytes)"\)[^\n]*::int/u)
   })
 
-  it('reuses a monitor snapshot until the monitor version changes', async () => {
-    let aggregateQueries = 0
-    const db = {
-      $queryRaw: async () => {
-        aggregateQueries += 1
-        return emptyAggregateRows()
-      },
-      monitorScheduleInterval: {
-        findMany: async () => [],
-      },
-      monitorGap: {
-        findMany: async () => [],
-      },
-      observation: {
-        groupBy: async () => [],
-      },
-      instrumentSample: {
-        groupBy: async () => [],
-      },
-    } as unknown as Database
-    const monitor = {
-      id: 'monitor-cache',
-      windowDays: 7,
-      updatedTime: new Date('2026-12-22T00:00:00.000Z'),
-    }
+  it('persists one analysis snapshot and reads it without recomputing', async () => {
+    const fixture = snapshotDatabase()
+    const monitor = monitorSource()
     const now = new Date('2026-12-22T00:01:00.000Z')
 
-    const first = await loadMonitorListSnapshot(db, monitor, now)
-    const second = await loadMonitorListSnapshot(db, monitor, now)
-    const third = await loadMonitorListSnapshot(db, {
+    const first = await loadMonitorListSnapshot(fixture.db, monitor, now)
+    const second = await loadMonitorListSnapshot(fixture.db, monitor, now)
+
+    expect(first.analysisWindowDays).toBe(7)
+    expect(second).toEqual(first)
+    expect(fixture.persisted.size).toBe(1)
+    expect(fixture.aggregateQueries).toBe(1)
+  })
+
+  it('recomputes when monitor configuration changes', async () => {
+    const fixture = snapshotDatabase()
+    const monitor = monitorSource()
+    const now = new Date('2026-12-22T00:01:00.000Z')
+
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    await loadMonitorListSnapshot(fixture.db, {
       ...monitor,
       updatedTime: new Date(monitor.updatedTime.getTime() + 1_000),
     }, now)
 
-    expect(first.analysisWindowDays).toBe(7)
-    expect(second).toBe(first)
-    expect(third).not.toBe(first)
-    expect(aggregateQueries).toBe(2)
+    expect(fixture.aggregateQueries).toBe(2)
   })
 
-  it('recomputes a monitor snapshot when observation facts change', async () => {
-    let aggregateQueries = 0
-    let factCount = 1
-    const db = {
-      $queryRaw: async () => {
-        aggregateQueries += 1
-        return emptyAggregateRows()
-      },
-      monitorScheduleInterval: {
-        findMany: async () => [],
-      },
-      monitorGap: {
-        findMany: async () => [],
-      },
-      observation: {
-        groupBy: async () => [{
-          monitorId: 'monitor-facts-cache',
-          _count: { _all: factCount },
-          _max: { createdTime: new Date('2026-12-22T00:00:00.000Z') },
-        }],
-      },
-      instrumentSample: {
-        groupBy: async () => [],
-      },
-    } as unknown as Database
-    const monitor = {
-      id: 'monitor-facts-cache',
-      windowDays: 7,
-      updatedTime: new Date('2026-12-22T00:00:00.000Z'),
-    }
+  it('recomputes when observation or schedule facts change', async () => {
+    let observationCount = 1
+    let scheduleCount = 1
+    const fixture = snapshotDatabase({
+      observationCount: () => observationCount,
+      scheduleCount: () => scheduleCount,
+    })
+    const monitor = monitorSource()
     const now = new Date('2026-12-22T00:01:00.000Z')
 
-    await loadMonitorListSnapshot(db, monitor, now)
-    await loadMonitorListSnapshot(db, monitor, now)
-    factCount = 0
-    await loadMonitorListSnapshot(db, monitor, now)
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    observationCount = 2
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    scheduleCount = 2
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
 
-    expect(aggregateQueries).toBe(2)
+    expect(fixture.aggregateQueries).toBe(3)
+  })
+
+  it('recomputes when the persisted snapshot algorithm version is stale', async () => {
+    const fixture = snapshotDatabase()
+    const monitor = monitorSource()
+    const now = new Date('2026-12-22T00:01:00.000Z')
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    const snapshot = fixture.persisted.get(`${monitor.id}:7`)
+    if (snapshot === undefined) throw new Error('monitor snapshot was not persisted')
+    snapshot.snapshotVersion = 'stale-monitor-snapshot'
+
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+
+    expect(fixture.aggregateQueries).toBe(2)
+    expect(fixture.persisted.get(`${monitor.id}:7`)?.snapshotVersion).not.toBe(
+      'stale-monitor-snapshot',
+    )
+  })
+
+  it('serves list and detail projections from the same persisted analysis snapshot', async () => {
+    const fixture = snapshotDatabase()
+    const monitor = monitorSource()
+    const now = new Date('2026-12-22T00:01:00.000Z')
+
+    const list = await loadMonitorListSnapshot(fixture.db, monitor, now)
+    const detail = await loadMonitorWindowSnapshot(fixture.db, monitor, 7, now)
+
+    expect(list.summary).toEqual(detail.summary)
+    expect(list.trend).toHaveLength(detail.buckets.length)
+    expect(fixture.aggregateQueries).toBe(1)
   })
 })

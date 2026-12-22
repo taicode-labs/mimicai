@@ -61,7 +61,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
   const filtered = useMemo(() => {
     const needle = keyword.trim().toLocaleLowerCase()
     return monitors.monitors.filter((monitor) => {
-      const specification = monitor.experimentSpecification
+      const specification = monitor.testSpecification
       const endpoint = specification.gatewayEndpoint
       if (gatewayId !== undefined && endpoint.gatewayId !== gatewayId) return false
       if (status === 'enabled' && !monitor.enabled) return false
