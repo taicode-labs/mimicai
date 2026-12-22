@@ -5,12 +5,10 @@ import {
   experimentSpecificationViewInclude,
   experimentSpecificationViewOf,
 } from '@modules/experiment'
-import { AttributionConclusionSchema } from '@modules/measurement'
 import {
-  refreshRunListProjection,
-  type RunListProjectionData,
+  loadRunListSnapshot,
+  type RunListSnapshot,
 } from '@modules/report/projection'
-import { RunTurboOutcomeSchema } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -44,41 +42,25 @@ const taskListInclude = {
   runs: {
     orderBy: { createdTime: 'desc' },
     take: 1,
-    include: { listProjection: true },
   },
 } as const
 
 type TaskListRow = Prisma.TestTaskGetPayload<{ include: typeof taskListInclude }>
-type RunWithProjection = Prisma.ExperimentRunGetPayload<{
-  include: { listProjection: true }
-}>
+type LatestRun = TaskListRow['runs'][number]
 type UpdateTaskInput = UpdateTestTaskBody & { readonly taskId: string }
 
-function projectionDataOf(run: RunWithProjection): RunListProjectionData | null {
-  if (run.listProjection === null) return null
-  return {
-    conclusion: AttributionConclusionSchema.parse(run.listProjection.conclusion),
-    turbo: run.listProjection.turbo === null
-      ? null
-      : RunTurboOutcomeSchema.parse(run.listProjection.turbo),
-    requestCount: run.listProjection.requestCount,
-    formalRequestCount: run.listProjection.formalRequestCount,
-    probeRequestCount: run.listProjection.probeRequestCount,
-  }
-}
-
-function lastRunView(run: RunWithProjection, projection: RunListProjectionData): TaskLastRun {
+function lastRunView(run: LatestRun, snapshot: RunListSnapshot): TaskLastRun {
   return {
     runId: run.id,
     status: run.status,
     startedTime: run.startedTime?.toISOString() ?? null,
     finishedTime: run.finishedTime?.toISOString() ?? null,
     errorMessage: run.errorMessage,
-    requestCount: projection.requestCount,
-    formalRequestCount: projection.formalRequestCount,
-    probeRequestCount: projection.probeRequestCount,
-    conclusion: projection.conclusion,
-    turbo: projection.turbo,
+    requestCount: snapshot.requestCount,
+    formalRequestCount: snapshot.formalRequestCount,
+    probeRequestCount: snapshot.probeRequestCount,
+    conclusion: snapshot.conclusion,
+    turbo: snapshot.turbo,
   }
 }
 
@@ -114,12 +96,10 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
     const run = await db.experimentRun.findFirst({
       where: { taskId },
       orderBy: { createdTime: 'desc' },
-      include: { listProjection: true },
     })
     if (run === null) return null
-    const projection = projectionDataOf(run)
-      ?? await refreshRunListProjection(db, run.id)
-    return lastRunView(run, projection)
+    const snapshot = await loadRunListSnapshot(db, run.id)
+    return lastRunView(run, snapshot)
   }
 
   async function listTasks(): Promise<TestTaskView[]> {
@@ -127,28 +107,23 @@ export function createTaskService(db: Database, experiments: ExperimentSpecifica
       include: taskListInclude,
       orderBy: { createdTime: 'desc' },
     })
-    const staleRuns = tasks.flatMap((task) => {
+    const snapshots = new Map<string, RunListSnapshot>()
+    await Promise.all(tasks.flatMap((task) => {
       const run = task.runs[0]
-      return run !== undefined && (
-        run.listProjection === null
-        || run.status === 'Pending'
-        || run.status === 'Running'
-      )
-        ? [run]
-        : []
-    })
-    const refreshed = new Map<string, RunListProjectionData>()
-    await Promise.all(staleRuns.map(async (run) => {
-      refreshed.set(run.id, await refreshRunListProjection(db, run.id))
+      return run === undefined
+        ? []
+        : [loadRunListSnapshot(db, run.id).then((snapshot) => {
+            snapshots.set(run.id, snapshot)
+          })]
     }))
     return tasks.map((task: TaskListRow) => {
       const run = task.runs[0]
       if (run === undefined) return taskView(task, null)
-      const projection = refreshed.get(run.id) ?? projectionDataOf(run)
-      if (projection === null) {
-        throw new Error(`Missing task run projection for ${run.id}`)
+      const snapshot = snapshots.get(run.id)
+      if (snapshot === undefined) {
+        throw new Error(`Missing task run snapshot for ${run.id}`)
       }
-      return taskView(task, lastRunView(run, projection))
+      return taskView(task, lastRunView(run, snapshot))
     })
   }
 

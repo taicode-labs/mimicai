@@ -2,12 +2,12 @@ import {
   type ExecutedObservationContext,
   type ExecutionTrigger,
   observationContextDigest,
+  type UsageUnitSource,
 } from '@modules/execution'
 import type {
   ExperimentUnitContext,
   MeasurementIssue,
   ObservationPlanFact,
-  StoredGatewayAvailabilityOutcome,
 } from '@modules/measurement'
 import { experimentUnitKey } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
@@ -36,15 +36,18 @@ export interface ObservationFixtureInput {
   readonly responseBytes?: number
   readonly statusCode?: number | null
   readonly succeeded: boolean
-  readonly gatewayAvailability?: StoredGatewayAvailabilityOutcome
   readonly latencyMilliseconds?: number | null
   readonly latencySource?: string | null
   readonly totalDurationMilliseconds: number
-  readonly generationDurationMilliseconds?: number | null
+  readonly firstByteMilliseconds?: number | null
+  readonly firstContentMilliseconds?: number | null
+  readonly lastChunkMilliseconds?: number | null
+  readonly responseHeadersMilliseconds?: number | null
+  readonly rawUsage?: Prisma.InputJsonValue | null
   readonly inputUnits?: number | null
   readonly outputUnits?: number | null
-  readonly generationSpeed?: number | null
-  readonly throughputSpeed?: number | null
+  readonly inputUnitsSource?: UsageUnitSource
+  readonly outputUnitsSource?: UsageUnitSource
   readonly plan?: ObservationPlanFact | null
   readonly issues?: readonly MeasurementIssue[]
   readonly errorCode?: string | null
@@ -66,24 +69,48 @@ export function experimentUnitFixture(runId: string, context: ExperimentUnitCont
   }
 }
 
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null
+}
+
+function fixtureMetadata(input: ObservationFixtureInput, targetGateway: boolean): Prisma.InputJsonValue | undefined {
+  if (!targetGateway || input.succeeded) return input.metadata
+  const metadata = recordValue(input.metadata)
+  if (metadata?.gatewayAvailabilityEvidence !== undefined) return input.metadata
+  return {
+    ...(metadata ?? {}),
+    gatewayAvailabilityEvidence: {
+      preWitnessHealthy: true,
+      postWitnessHealthy: true,
+    },
+  }
+}
+
 export function observationFixture(input: ObservationFixtureInput): Prisma.ObservationCreateInput {
   const plan = input.plan ?? null
   const context = input.context
   const targetGateway = input.phase === 'Formal'
     || input.phase === 'Monitor'
     || (input.phase === 'Probe' && input.probeEndpoint === 'TargetGateway')
-  const gatewayAvailability = input.gatewayAvailability ?? (
-    !targetGateway
-      ? 'not_applicable'
-      : input.succeeded
-        ? 'available'
-        : 'gateway_failed'
-  )
+  const latencySource = input.latencySource
+    ?? (input.succeeded ? 'first_content' : 'not_observed')
+  const firstByteMilliseconds = input.firstByteMilliseconds
+    ?? (latencySource === 'first_chunk' ? input.latencyMilliseconds ?? null : null)
+  const firstContentMilliseconds = input.firstContentMilliseconds
+    ?? (latencySource === 'first_content' ? input.latencyMilliseconds ?? null : null)
   const inputUnits = input.inputUnits ?? null
   const outputUnits = input.outputUnits ?? null
-  const generationSpeed = input.generationSpeed ?? null
-  const throughputSpeed = input.throughputSpeed ?? null
+  const inputUnitsSource = input.inputUnitsSource
+    ?? (inputUnits === null ? 'unavailable' : 'reported')
+  const outputUnitsSource = input.outputUnitsSource
+    ?? (outputUnits === null ? 'unavailable' : 'reported')
+  const hasUsage = (input.rawUsage !== undefined && input.rawUsage !== null)
+    || inputUnits !== null
+    || outputUnits !== null
   const issues = input.issues ?? []
+  const metadata = fixtureMetadata(input, targetGateway)
   return {
     requestId: input.requestId,
     scopeKey: input.scopeKey,
@@ -123,8 +150,6 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
             associationValid: plan.associationValid,
             latencyMilliseconds: plan.timing.latencyMilliseconds,
             generationSpeed: plan.timing.generationSpeed,
-            generationDurationMilliseconds: plan.timing.generationDurationMilliseconds,
-            totalDurationMilliseconds: plan.timing.totalDurationMilliseconds,
             inputUnits: plan.timing.inputUnits,
             outputUnits: plan.timing.outputUnits,
             expireTime: new Date(0),
@@ -136,42 +161,37 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
     responseBytes: input.responseBytes ?? 0,
     statusCode: input.statusCode ?? (input.succeeded ? 200 : 500),
     succeeded: input.succeeded,
-    gatewayAvailability: gatewayAvailability === 'available'
-      ? 'Available'
-      : gatewayAvailability === 'gateway_failed'
-        ? 'GatewayFailed'
-        : gatewayAvailability === 'simulator_unavailable'
-          ? 'SimulatorUnavailable'
-          : gatewayAvailability === 'measurement_invalid'
-            ? 'MeasurementInvalid'
-            : gatewayAvailability === 'not_sent'
-              ? 'NotSent'
-              : gatewayAvailability === 'interrupted'
-                ? 'Interrupted'
-                : gatewayAvailability === 'not_applicable'
-                  ? 'NotApplicable'
-                  : 'Inconclusive',
     probeEndpoint: input.probeEndpoint ?? null,
     timing: {
       create: {
         offsetMilliseconds: input.offsetMilliseconds ?? null,
-        latencyMilliseconds: input.latencyMilliseconds ?? null,
-        latencySource: input.latencySource ?? (input.succeeded ? 'first_content' : 'not_observed'),
+        latencySource,
         totalDurationMilliseconds: input.totalDurationMilliseconds,
-        generationDurationMilliseconds: input.generationDurationMilliseconds ?? null,
+        firstByteMilliseconds,
+        firstContentMilliseconds,
+        lastChunkMilliseconds: input.lastChunkMilliseconds ?? null,
+        responseHeadersMilliseconds: input.responseHeadersMilliseconds ?? null,
       },
     },
-    usage: inputUnits === null
-      && outputUnits === null
-      && generationSpeed === null
-      && throughputSpeed === null
+    usage: !hasUsage
       ? undefined
       : {
           create: {
+            ...(input.rawUsage === undefined || input.rawUsage === null
+              ? {}
+              : { rawUsage: input.rawUsage }),
             inputUnits,
             outputUnits,
-            generationSpeed,
-            throughputSpeed,
+            inputUnitsSource: inputUnitsSource === 'reported'
+              ? 'Reported'
+              : inputUnitsSource === 'estimated'
+                ? 'Estimated'
+                : 'Unavailable',
+            outputUnitsSource: outputUnitsSource === 'reported'
+              ? 'Reported'
+              : outputUnitsSource === 'estimated'
+                ? 'Estimated'
+                : 'Unavailable',
           },
         },
     issues: issues.length === 0
@@ -185,7 +205,7 @@ export function observationFixture(input: ObservationFixtureInput): Prisma.Obser
           })),
         },
     errorCode: input.errorCode ?? null,
-    ...(input.metadata === undefined ? {} : { metadata: input.metadata }),
+    ...(metadata === undefined ? {} : { metadata }),
   }
 }
 

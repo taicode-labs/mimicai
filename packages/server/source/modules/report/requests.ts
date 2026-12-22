@@ -1,7 +1,7 @@
 import {
   type AttributedObservation,
+  type GatewayAvailabilityOutcome,
   observationSpeeds,
-  storedGatewayAvailabilityOf,
   summarizeGatewayAvailability,
 } from '@modules/measurement'
 import type {
@@ -9,7 +9,9 @@ import type {
   ObservationFactRow,
 } from '@modules/observation'
 import {
+  gatewayAvailabilityOfObservation,
   observationApiDetails,
+  observationLatencyMilliseconds,
   probePurposeOf,
 } from '@modules/observation'
 
@@ -40,33 +42,6 @@ interface RequestPhaseRow {
   readonly phase: string
 }
 
-export interface RequestFactRow {
-  readonly id: string
-  readonly requestId: string
-  readonly runId: string | null
-  readonly phase: string
-  readonly stage: string
-  readonly sequence: number
-  readonly concurrency: number | null
-  readonly comparisonGroupId: string | null
-  readonly comparisonGroup: {
-    readonly purpose: 'Startup' | 'Measurement'
-  } | null
-  readonly probeEndpoint: 'TargetGateway' | 'MimicaiService' | null
-  readonly succeeded: boolean
-  readonly gatewayAvailability: 'Available' | 'GatewayFailed' | 'SimulatorUnavailable' | 'MeasurementInvalid' | 'NotSent' | 'Interrupted' | 'Inconclusive' | 'NotApplicable'
-  readonly statusCode: number | null
-  readonly errorCode: string | null
-  readonly method: string
-  readonly path: string
-  readonly model: string
-  readonly protocol: string
-  readonly timing: {
-    readonly latencyMilliseconds: number | null
-    readonly totalDurationMilliseconds: number | null
-  } | null
-}
-
 interface IndexedRequestSummary {
   readonly summary: TestRunRequestSummary
   readonly startedEpochMilliseconds: number
@@ -80,6 +55,31 @@ function isTargetGatewayObservation(
 ): boolean {
   return row.phase === 'Formal'
     || (row.phase === 'Probe' && row.probeEndpoint === 'TargetGateway')
+}
+
+function gatewayAvailabilityOfRunObservation(
+  row: ObservationFactRow,
+): GatewayAvailabilityOutcome {
+  return gatewayAvailabilityOfObservation({
+    targetGateway: isTargetGatewayObservation(row),
+    succeeded: row.succeeded,
+    errorCode: row.errorCode,
+    planAssociationValid: row.plan?.associationValid ?? null,
+    metadata: row.metadata,
+  })
+}
+
+function latencyMillisecondsOfRunObservation(
+  row: ObservationFactRow,
+): number | null {
+  if (row.timing === null) return null
+  return observationLatencyMilliseconds({
+    streaming: row.streaming,
+    latencySource: row.timing.latencySource,
+    firstByteMilliseconds: row.timing.firstByteMilliseconds,
+    firstContentMilliseconds: row.timing.firstContentMilliseconds,
+    totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+  })
 }
 
 export function availabilityBucketsOf(
@@ -103,7 +103,7 @@ export function availabilityBucketsOf(
     const firstRow = rowsInBucket[0]
     if (firstRow === undefined) continue
     const availability = summarizeGatewayAvailability(
-      rowsInBucket.map((row) => storedGatewayAvailabilityOf(row.gatewayAvailability)),
+      rowsInBucket.map(gatewayAvailabilityOfRunObservation),
     )
     const firstRequest = offset + 1
     const lastRequest = offset + rowsInBucket.length
@@ -139,7 +139,7 @@ function requestAttributionStatusLabel(status: RunRequestAttributionStatus | nul
 }
 
 function requestAvailabilityLabel(
-  availability: ReturnType<typeof storedGatewayAvailabilityOf>,
+  availability: GatewayAvailabilityOutcome,
 ): string {
   switch (availability) {
     case 'available':
@@ -176,14 +176,14 @@ function requestStageLabel(stage: string): string {
   }
 }
 
-function requestProbeEndpointLabel(endpoint: RequestFactRow['probeEndpoint']): string {
+function requestProbeEndpointLabel(endpoint: ObservationFactRow['probeEndpoint']): string {
   if (endpoint === 'TargetGateway') return '经目标网关空任务'
   if (endpoint === 'MimicaiService') return 'MimicAI 自测探测'
   return ''
 }
 
 function requestPurposeLabel(
-  row: Pick<RequestFactRow, 'phase' | 'stage' | 'probeEndpoint' | 'comparisonGroup'>,
+  row: Pick<ObservationFactRow, 'phase' | 'stage' | 'probeEndpoint' | 'comparisonGroup'>,
 ): string {
   if (row.phase === 'Probe') {
     const endpoint = requestProbeEndpointLabel(row.probeEndpoint)
@@ -201,14 +201,14 @@ function requestPurposeLabel(
   return '固定并发正式测量'
 }
 
-function requestAttributionStatusOf(row: RequestFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): RunRequestAttributionStatus {
+function requestAttributionStatusOf(row: ObservationFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): RunRequestAttributionStatus {
   if (phase !== 'formal') return 'not_applicable'
   if (!row.succeeded || attribution === null) return 'unavailable'
   if (!attribution.planAssociationValid || attribution.validity === 'invalid') return 'invalid'
   return attribution.validity
 }
 
-export function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestSummary {
+export function requestSummaryOf(row: ObservationFactRow, phase: RunRequestPhase, attribution: AttributedObservation | null): TestRunRequestSummary {
   const attributionStatus = requestAttributionStatusOf(row, phase, attribution)
   const attributed = attributionStatus === 'valid' || attributionStatus === 'degraded'
   return {
@@ -218,7 +218,7 @@ export function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, at
     sequence: row.sequence,
     concurrency: row.concurrency,
     succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
+    gatewayAvailability: gatewayAvailabilityOfRunObservation(row),
     statusCode: row.statusCode,
     errorCode: row.errorCode,
     attributionStatus,
@@ -229,7 +229,7 @@ export function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, at
         ? 'mimicai'
         : null,
     probePurpose: probePurposeOf(row),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    latencyMilliseconds: latencyMillisecondsOfRunObservation(row),
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
     mimicaiServiceLatencyMilliseconds: attributed
       ? attribution?.mimicaiServiceLatencyMilliseconds ?? null
@@ -255,8 +255,9 @@ export function requestSummaryOf(row: RequestFactRow, phase: RunRequestPhase, at
   }
 }
 
-function requestSearchTextOf(row: RequestFactRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
+function requestSearchTextOf(row: ObservationFactRow, phase: RunRequestPhase, summary: TestRunRequestSummary, attribution: AttributedObservation | null): string {
   const reasons = attribution?.validityReasons ?? []
+  const gatewayAvailability = gatewayAvailabilityOfRunObservation(row)
   return [
     row.method,
     row.path,
@@ -274,15 +275,15 @@ function requestSearchTextOf(row: RequestFactRow, phase: RunRequestPhase, summar
     row.probeEndpoint === 'TargetGateway' ? '网关空任务' : '',
     row.probeEndpoint === 'MimicaiService' ? 'MimicAI 自测探测 直连 MimicAI 空任务' : '',
     row.succeeded ? '成功 succeeded success' : '失败 failed failure',
-    row.gatewayAvailability,
-    requestAvailabilityLabel(storedGatewayAvailabilityOf(row.gatewayAvailability)),
+    gatewayAvailability,
+    requestAvailabilityLabel(gatewayAvailability),
     summary.attributionStatus ?? '',
     requestAttributionStatusLabel(summary.attributionStatus),
     ...reasons.flatMap((reason) => [reason.code, reason.message]),
   ].join('\n').toLocaleLowerCase()
 }
 
-function requestIdentifiersOf(row: RequestFactRow): readonly string[] {
+function requestIdentifiersOf(row: ObservationFactRow): readonly string[] {
   return [row.id, row.requestId, row.runId ?? '']
     .filter((value) => value !== '')
     .map((value) => value.toLocaleLowerCase())

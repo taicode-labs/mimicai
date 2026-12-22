@@ -438,6 +438,8 @@ function commonSampleData(input: SampleInput, phase: 'Probe' | 'Monitor'): Retur
     succeeded,
     latencyMilliseconds: input.latencyMilliseconds ?? 100,
     totalDurationMilliseconds: totalDurationMilliseconds,
+    inputUnits: phase === 'Monitor' && succeeded ? 5 : null,
+    outputUnits: phase === 'Monitor' && succeeded ? 8 : null,
     errorCode: input.errorCode ?? (succeeded ? null : 'HTTP_500'),
     plan: phase === 'Monitor' ? monitoredPlan : null,
   })
@@ -446,21 +448,7 @@ function commonSampleData(input: SampleInput, phase: 'Probe' | 'Monitor'): Retur
 function testSampleData(
   input: SampleInput,
 ): ReturnType<typeof observationFixture> {
-  const sample = commonSampleData(input, 'Monitor')
-  const ok = sample.succeeded
-  return {
-    ...sample,
-    usage: ok
-      ? {
-          create: {
-            inputUnits: 5,
-            outputUnits: 8,
-            generationSpeed: 8 / 0.525,
-            throughputSpeed: 13 / 0.525,
-          },
-        }
-      : undefined,
-  }
+  return commonSampleData(input, 'Monitor')
 }
 
 function gatewayProbeSampleData(
@@ -890,9 +878,6 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(2 / 15, 10)
-    expect(await testApp.stores.database.analysisResult.count({
-      where: { monitorId, subjectKind: 'MonitorWindow' },
-    })).toBe(0)
     expect(await testApp.stores.database.observation.count({
       where: { monitorId, phase: 'Monitor' },
     })).toBe(5)
@@ -1201,19 +1186,6 @@ describe('realtime gateway monitors', () => {
       bucket.availability.total > bucket.total
     ))).toBe(true)
 
-    const projection = await testApp.stores.database.monitorListProjection.findUniqueOrThrow({
-      where: { monitorId },
-    })
-    expect(projection.windowDays).toBe(1)
-    expect(projection.summary).toMatchObject({
-      total: 9,
-    })
-    expect(projection.coverage).toMatchObject({
-      observed: 7,
-      manual: 2,
-    })
-    expect(Array.isArray(projection.trend)).toBe(true)
-
     await testApp.stores.database.observation.deleteMany({ where: { monitorId } })
     const second = await testApp.app.inject({
       method: 'POST',
@@ -1223,7 +1195,7 @@ describe('realtime gateway monitors', () => {
     const secondItem = second.json<{
       data: { list: Array<{ id: string; summary: { total: number } }> }
     }>().data.list.find((item) => item.id === monitorId)
-    expect(secondItem?.summary.total).toBe(9)
+    expect(secondItem?.summary.total).toBe(0)
   })
 
   it('fills startup comparison groups, then sends fresh probes before every sample', async () => {

@@ -1,7 +1,11 @@
 import {
   DEFAULT_ATTRIBUTION_POLICY,
-  storedGatewayAvailabilityOf,
+  parseGatewayAvailabilityOutcome,
 } from '@modules/measurement'
+import {
+  observationGatewayAvailabilitySql,
+  observationLatencySql,
+} from '@modules/observation'
 import { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
@@ -150,8 +154,8 @@ function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
         observation."responseBytes",
         observation."statusCode",
         observation.succeeded,
-        observation."gatewayAvailability"::text AS "gatewayAvailability",
-        timing."latencyMilliseconds",
+        ${observationGatewayAvailabilitySql()} AS "gatewayAvailability",
+        ${observationLatencySql()} AS "latencyMilliseconds",
         COALESCE(timing."totalDurationMilliseconds", 0) AS "totalDurationMilliseconds",
         usage."inputUnits",
         usage."outputUnits",
@@ -330,7 +334,7 @@ function sampleOf(row: MonitorSampleRow) {
     responseSource,
     probeEndpoint,
     probePurpose,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
+    gatewayAvailability: parseGatewayAvailabilityOutcome(row.gatewayAvailability),
   })
 }
 

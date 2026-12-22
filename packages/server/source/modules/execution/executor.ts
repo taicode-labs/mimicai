@@ -127,8 +127,11 @@ function emptyRequestResult(input: EmptyRequestResultInput): ExecutedRequest {
     firstByteMilliseconds: null,
     firstContentMilliseconds: null,
     lastChunkMilliseconds: null,
+    rawUsage: null,
     inputUnits: null,
     outputUnits: null,
+    inputUnitsSource: 'unavailable',
+    outputUnitsSource: 'unavailable',
     generationDurationMilliseconds: null,
     generationSpeed: null,
     throughputSpeed: null,
@@ -406,23 +409,35 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       })
     }
 
-    const { usage, fallbackText } = succeeded
+    const { usage, rawUsage, fallbackText } = succeeded
       ? usageOfResponse(target.requestProtocol, target.streaming, text)
-      : { usage: null, fallbackText: '' }
+      : { usage: null, rawUsage: null, fallbackText: '' }
     const requestText = inspectProtocolRequest(target.requestProtocol, {
       path: controlled.path,
       body: payload.body,
     }).text
+    const reportedInputUnits = usage?.inputUnits !== undefined && usage.inputUnits > 0
+    const reportedOutputUnits = usage?.outputUnits !== undefined && usage.outputUnits > 0
     const inputUnits = succeeded
-      ? usage?.inputUnits !== undefined && usage.inputUnits > 0
-        ? usage.inputUnits
+      ? reportedInputUnits
+        ? usage?.inputUnits ?? null
         : estimateUnits(requestText)
       : null
     const outputUnits = succeeded
-      ? usage?.outputUnits !== undefined && usage.outputUnits > 0
-        ? usage.outputUnits
+      ? reportedOutputUnits
+        ? usage?.outputUnits ?? null
         : estimateUnits(fallbackText)
       : null
+    const inputUnitsSource = !succeeded
+      ? 'unavailable'
+      : reportedInputUnits
+        ? 'reported'
+        : 'estimated'
+    const outputUnitsSource = !succeeded
+      ? 'unavailable'
+      : reportedOutputUnits
+        ? 'reported'
+        : 'estimated'
     let generationDurationMilliseconds: number | null = null
     if (target.streaming) {
       const duration = totalDurationMilliseconds - latencyMilliseconds
@@ -491,8 +506,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       firstByteMilliseconds,
       firstContentMilliseconds,
       lastChunkMilliseconds,
+      rawUsage,
       inputUnits,
       outputUnits,
+      inputUnitsSource,
+      outputUnitsSource,
       generationDurationMilliseconds,
       generationSpeed,
       throughputSpeed,
@@ -569,8 +587,11 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       firstByteMilliseconds: null,
       firstContentMilliseconds: null,
       lastChunkMilliseconds: null,
+      rawUsage: null,
       inputUnits: null,
       outputUnits: null,
+      inputUnitsSource: 'unavailable',
+      outputUnitsSource: 'unavailable',
       generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
@@ -824,7 +845,7 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
           headers: response.headers,
           text,
         })
-      : { errorCode: null, issues: [] }
+      : { errorCode: null, issues: [], rawUsage: null, usage: null }
     const planAssociation = checkPlanAssociation(planId, planCoordinator)
     const associationIssue = statusOk && !planAssociation.valid
       ? planAssociationIssue(planId, planAssociation)
@@ -845,6 +866,12 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
     const resultErrorCode = statusOk
       ? validation.errorCode ?? clockFailure?.code ?? associationIssue?.code ?? null
       : `HTTP_${response.statusCode}`
+    const reportedInputUnits = validation.usage?.inputUnits !== undefined
+      && validation.usage.inputUnits > 0
+    const reportedOutputUnits = validation.usage?.outputUnits !== undefined
+      && validation.usage.outputUnits > 0
+    const inputUnits = reportedInputUnits ? validation.usage?.inputUnits ?? null : null
+    const outputUnits = reportedOutputUnits ? validation.usage?.outputUnits ?? null : null
     const plan: ExecutedSimulationPlan = {
       id: prepared.planId,
       requestProtocol: prepared.requestProtocol,
@@ -880,8 +907,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       firstByteMilliseconds,
       firstContentMilliseconds: null,
       lastChunkMilliseconds,
-      inputUnits: null,
-      outputUnits: null,
+      rawUsage: validation.rawUsage,
+      inputUnits,
+      outputUnits,
+      inputUnitsSource: reportedInputUnits ? 'reported' : 'unavailable',
+      outputUnitsSource: reportedOutputUnits ? 'reported' : 'unavailable',
       generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,
@@ -959,8 +989,11 @@ export async function executeProbeRequest(input: ExecuteProbeRequestInput): Prom
       firstByteMilliseconds: null,
       firstContentMilliseconds: null,
       lastChunkMilliseconds: null,
+      rawUsage: null,
       inputUnits: null,
       outputUnits: null,
+      inputUnitsSource: 'unavailable',
+      outputUnitsSource: 'unavailable',
       generationDurationMilliseconds: null,
       generationSpeed: null,
       throughputSpeed: null,

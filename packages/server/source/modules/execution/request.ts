@@ -18,6 +18,8 @@ export interface RequestFailure {
 export interface EmptyTaskValidation {
   readonly errorCode: string | null
   readonly issues: readonly string[]
+  readonly rawUsage: Record<string, unknown> | null
+  readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
 }
 
 export interface EmptyTaskValidationInput {
@@ -40,6 +42,7 @@ export interface TargetPayload {
 
 export interface ResponseUsage {
   readonly usage: ReturnType<typeof parseProtocolResponse>['usage']
+  readonly rawUsage: ReturnType<typeof parseProtocolResponse>['rawUsage']
   readonly fallbackText: string
 }
 
@@ -99,6 +102,12 @@ export function validateEmptyTaskResponse(input: EmptyTaskValidationInput): Empt
           body: JSON.parse(input.text) as unknown,
         })
     if (observation.text.trim() !== 'ok') issues.push('PROBE_BODY_INVALID')
+    return {
+      errorCode: issues[0] ?? null,
+      issues,
+      rawUsage: observation.rawUsage,
+      usage: observation.usage,
+    }
   } catch {
     issues.push('PROBE_BODY_INVALID')
   }
@@ -106,6 +115,8 @@ export function validateEmptyTaskResponse(input: EmptyTaskValidationInput): Empt
   return {
     errorCode: issues[0] ?? null,
     issues,
+    rawUsage: null,
+    usage: null,
   }
 }
 
@@ -159,9 +170,10 @@ export function usageOfResponse(protocol: string, streaming: boolean, text: stri
     })
     return {
       usage: observation.usage,
+      rawUsage: observation.rawUsage,
       fallbackText: observation.text || text,
     }
   } catch {
-    return { usage: null, fallbackText: text }
+    return { usage: null, rawUsage: null, fallbackText: text }
   }
 }

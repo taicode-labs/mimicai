@@ -1,6 +1,6 @@
 import type {
+  GatewayAvailabilityOutcome,
   MeasurementIssue,
-  StoredGatewayAvailabilityOutcome,
 } from '@modules/measurement'
 import type {
   SimulationPlan,
@@ -15,6 +15,8 @@ export type ObservationPhase = 'formal' | 'monitor'
 export type ConnectionMode = 'fresh-connection'
 
 export type ProbeEndpoint = 'gateway' | 'mimicai'
+
+export type UsageUnitSource = 'reported' | 'estimated' | 'unavailable'
 
 export interface ObservationContext {
   readonly phase: ObservationPhase
@@ -132,14 +134,17 @@ export interface ExecutedRequest {
   readonly firstByteMilliseconds: number | null
   readonly firstContentMilliseconds: number | null
   readonly lastChunkMilliseconds: number | null
+  readonly rawUsage: Record<string, unknown> | null
   readonly inputUnits: number | null
   readonly outputUnits: number | null
+  readonly inputUnitsSource: UsageUnitSource
+  readonly outputUnitsSource: UsageUnitSource
   readonly generationDurationMilliseconds: number | null
   readonly generationSpeed: number | null
   readonly throughputSpeed: number | null
   readonly plan: ExecutedSimulationPlan | null
   readonly issues: readonly MeasurementIssue[]
   readonly errorCode: string | null
-  readonly gatewayAvailability?: StoredGatewayAvailabilityOutcome
+  readonly gatewayAvailability?: GatewayAvailabilityOutcome
   readonly details: Record<string, unknown>
 }

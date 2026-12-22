@@ -3,13 +3,13 @@ import {
   type AttributionSummary,
   average,
   type GatewayAvailabilityCounts,
+  type GatewayAvailabilityOutcome,
   type MeasurementIssue,
   type ObservationAnalysis,
   type ObservationAnalysisRow,
   type ObservationContextFact,
   type ObservationPlanFact,
   percentile,
-  type StoredGatewayAvailabilityOutcome,
   summarizeGatewayAvailability,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
@@ -27,7 +27,7 @@ export interface MonitorSampleMetricRow {
   readonly model: string
   readonly streaming: boolean
   readonly succeeded: boolean
-  readonly gatewayAvailability: StoredGatewayAvailabilityOutcome
+  readonly gatewayAvailability: GatewayAvailabilityOutcome
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null

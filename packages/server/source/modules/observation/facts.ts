@@ -22,8 +22,6 @@ export interface ObservationPlanFacts {
   readonly planAssociationValid: boolean
   readonly latencyMilliseconds: number
   readonly generationSpeed: number
-  readonly generationDurationMilliseconds: number
-  readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null
   readonly outputUnits: number
   readonly expireTime: Date
@@ -83,8 +81,6 @@ export function observationPlanFacts(result: ExecutedRequest): ObservationPlanFa
     planAssociationValid: result.plan.associationValid,
     latencyMilliseconds: timing.latencyMilliseconds,
     generationSpeed: timing.generationSpeed,
-    generationDurationMilliseconds: timing.generationDurationMilliseconds,
-    totalDurationMilliseconds: timing.totalDurationMilliseconds,
     inputUnits: timing.inputUnits,
     outputUnits: timing.outputUnits,
     expireTime: new Date(result.plan.expireTime),

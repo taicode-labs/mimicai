@@ -1013,8 +1013,11 @@ describe('observation attribution analysis', () => {
     )
     const unit = analysis.units[0]!
     const observation = analysis.observations.get('formal-30')
+    const plannedTotalDuration = convertedPlan.timing.totalDurationMilliseconds
+    expect(plannedTotalDuration).not.toBeNull()
+    if (plannedTotalDuration === null) throw new Error('expected planned total duration')
     const expectedLoss = 1
-      - convertedPlan.timing.totalDurationMilliseconds / observedTotalDuration
+      - plannedTotalDuration / observedTotalDuration
 
     expect(unit.result.validity).toBe('valid')
     expect(observation?.plannedGenerationSpeed)

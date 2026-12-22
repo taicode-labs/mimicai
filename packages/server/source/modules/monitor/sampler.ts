@@ -31,7 +31,6 @@ import {
   monitorInclude,
   type MonitorRow,
 } from './model'
-import { refreshMonitorListProjection } from './projection'
 import { pruneStartupComparisonGroups } from './startup-groups'
 import {
   errorCode,
@@ -169,12 +168,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         nextSampleTime,
       },
     }).catch(() => {})
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh projection after target error', {
-        monitorId: monitor.id,
-        error: projectionError,
-      })
-    })
   }
 
   async function recordSampleError(monitorId: string, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
@@ -210,12 +203,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         nextSampleTime: schedule?.nextSampleTime ?? null,
       },
     }).catch(() => {})
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh projection after sample error', {
-        monitorId,
-        error: projectionError,
-      })
-    })
   }
 
   async function executeSample(monitorId: string, scheduledTime: Date, scheduled: boolean, signal: AbortSignal): Promise<void> {
@@ -574,12 +561,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         lastErrorCode: result.errorCode,
         nextSampleTime,
       },
-    })
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh list projection', {
-        monitorId: monitor.id,
-        error: projectionError,
-      })
     })
   }
 

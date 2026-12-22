@@ -7,10 +7,4 @@ export const monitorInclude = {
   },
 } as const
 
-export const monitorListInclude = {
-  ...monitorInclude,
-  listProjection: true,
-} as const
-
 export type MonitorRow = Prisma.MonitorGetPayload<{ include: typeof monitorInclude }>
-export type MonitorListRow = Prisma.MonitorGetPayload<{ include: typeof monitorListInclude }>

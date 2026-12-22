@@ -33,12 +33,11 @@ export type {
   GatewayAvailabilityEvidence,
   GatewayAvailabilityFact,
   GatewayAvailabilityOutcome,
-  StoredGatewayAvailabilityOutcome,
 } from './gateway-availability'
 export {
   GATEWAY_AVAILABILITY_OUTCOMES,
   gatewayAvailabilityOf,
-  storedGatewayAvailabilityOf,
+  parseGatewayAvailabilityOutcome,
   summarizeGatewayAvailability,
 } from './gateway-availability'
 export type {

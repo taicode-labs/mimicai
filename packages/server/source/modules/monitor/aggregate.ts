@@ -9,23 +9,21 @@ import {
   type DurationEstimate,
   evaluateInstrumentHealth,
   type GatewayAvailabilityCounts,
+  type GatewayAvailabilityOutcome,
   type InstrumentHealthResult,
   type InstrumentSampleFacts,
   meanConfidenceInterval,
   type MeasurementIssue,
   type MeasurementValidity,
   type ObservationAttributionUnit,
+  parseGatewayAvailabilityOutcome,
   type RatioDistribution,
   type RatioEstimate,
   selectAttributionUnit,
-  storedGatewayAvailabilityOf,
-  type StoredGatewayAvailabilityOutcome,
   type ValidityReason,
 } from '@modules/measurement'
-import {
-  type GatewayAvailability as PrismaGatewayAvailability,
-  Prisma,
-} from '@prisma/generated/client'
+import { observationGatewayAvailabilitySql } from '@modules/observation'
+import { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
 import { monitorSampleCtes } from './sample-query'
@@ -45,8 +43,8 @@ const CONFIDENCE_LEVEL = 0.95 as const
 interface ProbeGroupRow {
   readonly probeEndpoint: 'TargetGateway' | 'MimicaiService' | null
   readonly succeeded: boolean
-  readonly gatewayAvailability: PrismaGatewayAvailability
-  readonly _count: { readonly _all: number }
+  readonly gatewayAvailability: string
+  readonly total: number
 }
 
 interface ProbeBucketRow {
@@ -58,7 +56,7 @@ interface ProbeBucketRow {
 }
 
 interface AvailabilityCountEntry {
-  readonly outcome: StoredGatewayAvailabilityOutcome
+  readonly outcome: GatewayAvailabilityOutcome
   readonly count: number
 }
 
@@ -324,7 +322,7 @@ function probeMetricsOf(rows: readonly ProbeMetricEntry[]): MonitorProbeMetrics 
   const gatewayAvailability = availabilityCountsOf(rows.flatMap((row) => (
     row.probeEndpoint === 'TargetGateway'
       ? [{
-          outcome: storedGatewayAvailabilityOf(row.gatewayAvailability),
+          outcome: parseGatewayAvailabilityOutcome(row.gatewayAvailability),
           count: row.count,
         }]
       : []
@@ -574,20 +572,26 @@ function unitOfAggregate(aggregate: UnitAggregateRow, reasons: readonly ReasonAg
 }
 
 async function loadProbeMetrics(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorProbeMetrics> {
-  const rows = await db.observation.groupBy({
-    by: ['probeEndpoint', 'succeeded', 'gatewayAvailability'],
-    where: {
-      monitorId,
-      phase: 'Probe',
-      startedTime: { gte: windowStart, lte: windowEnd },
-    },
-    _count: { _all: true },
-  })
-  return probeMetricsOf(rows.map((row: ProbeGroupRow) => ({
+  const rows = await db.$queryRaw<ProbeGroupRow[]>`
+    SELECT
+      observation."probeEndpoint"::text AS "probeEndpoint",
+      observation.succeeded,
+      ${observationGatewayAvailabilitySql()} AS "gatewayAvailability",
+      COUNT(*)::int AS "total"
+    FROM "Observation" observation
+    LEFT JOIN "ObservationPlan" plan
+      ON plan."observationId" = observation.id
+    WHERE observation."monitorId" = ${monitorId}
+      AND observation.phase = 'Probe'
+      AND observation."startedTime" >= ${windowStart}
+      AND observation."startedTime" <= ${windowEnd}
+    GROUP BY 1, 2, 3
+  `
+  return probeMetricsOf(rows.map((row) => ({
     probeEndpoint: row.probeEndpoint,
     succeeded: row.succeeded,
     gatewayAvailability: row.gatewayAvailability,
-    count: row._count._all,
+    count: Number(row.total),
   })))
 }
 
@@ -599,17 +603,19 @@ async function loadBucketProbeMetrics(db: Database, monitorId: string, windowSta
   const rows = await db.$queryRaw<ProbeBucketRow[]>`
     SELECT
       FLOOR(
-        EXTRACT(EPOCH FROM ("startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
+        EXTRACT(EPOCH FROM (observation."startedTime" - ${cursor})) * 1000 / ${bucketMilliseconds}
       )::int AS "bucketIndex",
-      "probeEndpoint"::text AS "probeEndpoint",
-      "succeeded",
-      "gatewayAvailability"::text AS "gatewayAvailability",
+      observation."probeEndpoint"::text AS "probeEndpoint",
+      observation.succeeded,
+      ${observationGatewayAvailabilitySql()} AS "gatewayAvailability",
       COUNT(*)::int AS "total"
-    FROM "Observation"
-    WHERE "monitorId" = ${monitorId}
-      AND "phase" = 'Probe'
-      AND "startedTime" >= ${windowStart}
-      AND "startedTime" < ${windowEnd}
+    FROM "Observation" observation
+    LEFT JOIN "ObservationPlan" plan
+      ON plan."observationId" = observation.id
+    WHERE observation."monitorId" = ${monitorId}
+      AND observation.phase = 'Probe'
+      AND observation."startedTime" >= ${windowStart}
+      AND observation."startedTime" < ${windowEnd}
     GROUP BY 1, 2, 3, 4
   `
   const grouped = new Map<number, ProbeBucketRow[]>()

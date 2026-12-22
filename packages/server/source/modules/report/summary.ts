@@ -2,8 +2,8 @@ import {
   type AttributionSummary,
   average,
   type GatewayAvailabilityCounts,
+  type GatewayAvailabilityOutcome,
   percentile,
-  type StoredGatewayAvailabilityOutcome,
   summarizeGatewayAvailability,
 } from '@modules/measurement'
 import {
@@ -23,7 +23,7 @@ export interface RunRequestMetricRow {
   readonly protocol: string | null
   readonly streaming: boolean
   readonly succeeded: boolean
-  readonly gatewayAvailability: StoredGatewayAvailabilityOutcome
+  readonly gatewayAvailability: GatewayAvailabilityOutcome
   readonly latencyMilliseconds: number | null
   readonly totalDurationMilliseconds: number
   readonly inputUnits: number | null

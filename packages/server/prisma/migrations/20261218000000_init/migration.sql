@@ -29,16 +29,10 @@ CREATE TYPE "ObservationPhase" AS ENUM ('Probe', 'Formal', 'Monitor');
 CREATE TYPE "ProbeEndpoint" AS ENUM ('TargetGateway', 'MimicaiService');
 
 -- CreateEnum
-CREATE TYPE "GatewayAvailability" AS ENUM ('Available', 'GatewayFailed', 'SimulatorUnavailable', 'MeasurementInvalid', 'NotSent', 'Interrupted', 'Inconclusive', 'NotApplicable');
-
--- CreateEnum
 CREATE TYPE "ComparisonGroupPurpose" AS ENUM ('Startup', 'Measurement');
 
 -- CreateEnum
-CREATE TYPE "AnalysisSubjectKind" AS ENUM ('Run', 'Unit', 'Monitor', 'MonitorWindow', 'MonitorSample');
-
--- CreateEnum
-CREATE TYPE "AnalysisValidity" AS ENUM ('Valid', 'Degraded', 'Invalid');
+CREATE TYPE "UsageUnitSource" AS ENUM ('Reported', 'Estimated', 'Unavailable');
 
 -- CreateEnum
 CREATE TYPE "IssueSeverity" AS ENUM ('Warning', 'Error');
@@ -264,34 +258,6 @@ CREATE TABLE "ComparisonGroup" (
 );
 
 -- CreateTable
-CREATE TABLE "RunListProjection" (
-    "runId" TEXT NOT NULL,
-    "turbo" JSONB,
-    "conclusion" JSONB NOT NULL,
-    "requestCount" INTEGER NOT NULL DEFAULT 0,
-    "probeRequestCount" INTEGER NOT NULL DEFAULT 0,
-    "formalRequestCount" INTEGER NOT NULL DEFAULT 0,
-    "computedTime" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "RunListProjection_pkey" PRIMARY KEY ("runId")
-);
-
--- CreateTable
-CREATE TABLE "MonitorListProjection" (
-    "monitorId" TEXT NOT NULL,
-    "windowDays" INTEGER NOT NULL,
-    "trend" JSONB NOT NULL,
-    "summary" JSONB NOT NULL,
-    "coverage" JSONB NOT NULL,
-    "conclusion" JSONB NOT NULL,
-    "windowEnd" TIMESTAMPTZ(3) NOT NULL,
-    "windowStart" TIMESTAMPTZ(3) NOT NULL,
-    "computedTime" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "MonitorListProjection_pkey" PRIMARY KEY ("monitorId")
-);
-
--- CreateTable
 CREATE TABLE "ExperimentUnit" (
     "id" TEXT NOT NULL,
     "key" TEXT NOT NULL,
@@ -340,7 +306,6 @@ CREATE TABLE "Observation" (
     "statusCode" INTEGER,
     "requestBytes" INTEGER NOT NULL DEFAULT 0,
     "responseBytes" INTEGER NOT NULL DEFAULT 0,
-    "gatewayAvailability" "GatewayAvailability" NOT NULL DEFAULT 'Inconclusive',
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "startedTime" TIMESTAMPTZ(3) NOT NULL,
     "finishedTime" TIMESTAMPTZ(3) NOT NULL,
@@ -355,19 +320,17 @@ CREATE TABLE "ObservationPlan" (
     "observationId" TEXT NOT NULL,
     "simulationPlanId" TEXT NOT NULL,
     "source" TEXT NOT NULL,
+    "streaming" BOOLEAN NOT NULL,
     "requestProtocol" TEXT NOT NULL,
     "responseProtocol" TEXT,
     "expectedResponseProtocol" TEXT,
-    "streaming" BOOLEAN NOT NULL,
+    "expireTime" TIMESTAMPTZ(3) NOT NULL,
     "inputUnits" INTEGER,
     "outputUnits" INTEGER NOT NULL,
     "generationSpeed" DOUBLE PRECISION NOT NULL,
     "associationValid" BOOLEAN NOT NULL,
     "latencyMilliseconds" DOUBLE PRECISION NOT NULL,
     "simulationPlanDigest" TEXT NOT NULL,
-    "expireTime" TIMESTAMPTZ(3) NOT NULL,
-    "totalDurationMilliseconds" DOUBLE PRECISION NOT NULL,
-    "generationDurationMilliseconds" DOUBLE PRECISION NOT NULL,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ObservationPlan_pkey" PRIMARY KEY ("id")
@@ -379,13 +342,11 @@ CREATE TABLE "ObservationTiming" (
     "observationId" TEXT NOT NULL,
     "latencySource" TEXT,
     "offsetMilliseconds" DOUBLE PRECISION,
-    "latencyMilliseconds" DOUBLE PRECISION,
     "firstByteMilliseconds" DOUBLE PRECISION,
     "lastChunkMilliseconds" DOUBLE PRECISION,
     "firstContentMilliseconds" DOUBLE PRECISION,
     "totalDurationMilliseconds" DOUBLE PRECISION NOT NULL,
     "responseHeadersMilliseconds" DOUBLE PRECISION,
-    "generationDurationMilliseconds" DOUBLE PRECISION,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ObservationTiming_pkey" PRIMARY KEY ("id")
@@ -395,10 +356,11 @@ CREATE TABLE "ObservationTiming" (
 CREATE TABLE "ObservationUsage" (
     "id" TEXT NOT NULL,
     "observationId" TEXT NOT NULL,
+    "rawUsage" JSONB,
     "inputUnits" INTEGER,
     "outputUnits" INTEGER,
-    "generationSpeed" DOUBLE PRECISION,
-    "throughputSpeed" DOUBLE PRECISION,
+    "inputUnitsSource" "UsageUnitSource" NOT NULL DEFAULT 'Unavailable',
+    "outputUnitsSource" "UsageUnitSource" NOT NULL DEFAULT 'Unavailable',
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ObservationUsage_pkey" PRIMARY KEY ("id")
@@ -450,152 +412,6 @@ CREATE TABLE "InstrumentSample" (
     CONSTRAINT "InstrumentSample_pkey" PRIMARY KEY ("id")
 );
 
--- CreateTable
-CREATE TABLE "AnalysisResult" (
-    "id" TEXT NOT NULL,
-    "runId" TEXT,
-    "unitId" TEXT,
-    "monitorId" TEXT,
-    "subjectId" TEXT NOT NULL,
-    "subjectKind" "AnalysisSubjectKind" NOT NULL,
-    "windowDays" INTEGER NOT NULL DEFAULT 0,
-    "methodologyVersion" TEXT NOT NULL,
-    "result" JSONB NOT NULL,
-    "validity" "AnalysisValidity" NOT NULL,
-    "inputDigest" TEXT NOT NULL,
-    "windowEnd" TIMESTAMPTZ(3),
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "windowStart" TIMESTAMPTZ(3),
-    "computedTime" TIMESTAMPTZ(3) NOT NULL,
-
-    CONSTRAINT "AnalysisResult_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "AnalysisValidityReason" (
-    "id" TEXT NOT NULL,
-    "sequence" INTEGER NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "code" TEXT NOT NULL,
-    "message" TEXT NOT NULL,
-    "severity" "IssueSeverity" NOT NULL,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "AnalysisValidityReason_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "MimicaiServiceLatencyAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "sampleSize" INTEGER,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "lowerMilliseconds" DOUBLE PRECISION,
-    "upperMilliseconds" DOUBLE PRECISION,
-    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
-    "standardErrorMilliseconds" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "MimicaiServiceLatencyAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "GatewayEmptyLatencyAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "sampleSize" INTEGER,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "lowerMilliseconds" DOUBLE PRECISION,
-    "upperMilliseconds" DOUBLE PRECISION,
-    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
-    "standardErrorMilliseconds" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "GatewayEmptyLatencyAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "GatewayPayloadLatencyAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "sampleSize" INTEGER,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "lowerMilliseconds" DOUBLE PRECISION,
-    "upperMilliseconds" DOUBLE PRECISION,
-    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
-    "standardErrorMilliseconds" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "GatewayPayloadLatencyAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "GatewayLatencyAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "sampleSize" INTEGER,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "lowerMilliseconds" DOUBLE PRECISION,
-    "upperMilliseconds" DOUBLE PRECISION,
-    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
-    "standardErrorMilliseconds" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "GatewayLatencyAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "GatewayDurationAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "sampleSize" INTEGER,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "lowerMilliseconds" DOUBLE PRECISION,
-    "upperMilliseconds" DOUBLE PRECISION,
-    "estimateMilliseconds" DOUBLE PRECISION NOT NULL,
-    "standardErrorMilliseconds" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "GatewayDurationAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "GenerationSpeedLossAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "lowerRatio" DOUBLE PRECISION,
-    "sampleSize" INTEGER,
-    "upperRatio" DOUBLE PRECISION,
-    "estimateRatio" DOUBLE PRECISION NOT NULL,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "standardErrorRatio" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "GenerationSpeedLossAnalysis_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "ThroughputSpeedLossAnalysis" (
-    "id" TEXT NOT NULL,
-    "analysisResultId" TEXT NOT NULL,
-    "lowerRatio" DOUBLE PRECISION,
-    "sampleSize" INTEGER,
-    "upperRatio" DOUBLE PRECISION,
-    "estimateRatio" DOUBLE PRECISION NOT NULL,
-    "confidenceLevel" DOUBLE PRECISION,
-    "degreesOfFreedom" DOUBLE PRECISION,
-    "standardErrorRatio" DOUBLE PRECISION,
-    "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT "ThroughputSpeedLossAnalysis_pkey" PRIMARY KEY ("id")
-);
-
 -- CreateIndex
 CREATE UNIQUE INDEX "Dataset_name_key" ON "Dataset"("name");
 
@@ -630,16 +446,16 @@ CREATE UNIQUE INDEX "DatasetResponse_entryId_key" ON "DatasetResponse"("entryId"
 CREATE UNIQUE INDEX "TimingPreset_name_key" ON "TimingPreset"("name");
 
 -- CreateIndex
-CREATE INDEX "experimentSpecificationRequestDatasetRevisionIndex" ON "ExperimentSpecification"("requestDatasetRevisionId");
-
--- CreateIndex
-CREATE INDEX "experimentSpecificationResponseSampleIndex" ON "ExperimentSpecification"("responseSampleId");
-
--- CreateIndex
 CREATE INDEX "experimentSpecificationDigestIndex" ON "ExperimentSpecification"("digest");
 
 -- CreateIndex
 CREATE INDEX "experimentSpecificationGatewayEndpointIndex" ON "ExperimentSpecification"("gatewayEndpointId");
+
+-- CreateIndex
+CREATE INDEX "experimentSpecificationRequestDatasetRevisionIndex" ON "ExperimentSpecification"("requestDatasetRevisionId");
+
+-- CreateIndex
+CREATE INDEX "experimentSpecificationResponseSampleIndex" ON "ExperimentSpecification"("responseSampleId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "ExperimentSpecification_lineageId_digest_key" ON "ExperimentSpecification"("lineageId", "digest");
@@ -738,9 +554,6 @@ CREATE INDEX "observationRunStartedIndex" ON "Observation"("runId", "startedTime
 CREATE INDEX "observationSourcePhaseIndex" ON "Observation"("source", "phase");
 
 -- CreateIndex
-CREATE INDEX "observationGatewayAvailabilityStartedIndex" ON "Observation"("gatewayAvailability", "startedTime");
-
--- CreateIndex
 CREATE INDEX "observationUnitStartedIndex" ON "Observation"("unitId", "startedTime");
 
 -- CreateIndex
@@ -785,48 +598,6 @@ CREATE INDEX "instrumentSampleRoleRecordedIndex" ON "InstrumentSample"("role", "
 -- CreateIndex
 CREATE INDEX "instrumentSampleRunRecordedIndex" ON "InstrumentSample"("runId", "recordedTime");
 
--- CreateIndex
-CREATE INDEX "analysisResultMonitorWindowIndex" ON "AnalysisResult"("monitorId", "windowDays", "computedTime");
-
--- CreateIndex
-CREATE INDEX "analysisResultRunKindIndex" ON "AnalysisResult"("runId", "subjectKind");
-
--- CreateIndex
-CREATE INDEX "analysisResultSubjectComputedIndex" ON "AnalysisResult"("subjectKind", "subjectId", "computedTime");
-
--- CreateIndex
-CREATE INDEX "analysisResultUnitComputedIndex" ON "AnalysisResult"("unitId", "computedTime");
-
--- CreateIndex
-CREATE UNIQUE INDEX "AnalysisResult_subjectKind_subjectId_windowDays_methodology_key" ON "AnalysisResult"("subjectKind", "subjectId", "windowDays", "methodologyVersion", "inputDigest");
-
--- CreateIndex
-CREATE INDEX "analysisValidityReasonCodeIndex" ON "AnalysisValidityReason"("code");
-
--- CreateIndex
-CREATE UNIQUE INDEX "AnalysisValidityReason_analysisResultId_sequence_key" ON "AnalysisValidityReason"("analysisResultId", "sequence");
-
--- CreateIndex
-CREATE UNIQUE INDEX "MimicaiServiceLatencyAnalysis_analysisResultId_key" ON "MimicaiServiceLatencyAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "GatewayEmptyLatencyAnalysis_analysisResultId_key" ON "GatewayEmptyLatencyAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "GatewayPayloadLatencyAnalysis_analysisResultId_key" ON "GatewayPayloadLatencyAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "GatewayLatencyAnalysis_analysisResultId_key" ON "GatewayLatencyAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "GatewayDurationAnalysis_analysisResultId_key" ON "GatewayDurationAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "GenerationSpeedLossAnalysis_analysisResultId_key" ON "GenerationSpeedLossAnalysis"("analysisResultId");
-
--- CreateIndex
-CREATE UNIQUE INDEX "ThroughputSpeedLossAnalysis_analysisResultId_key" ON "ThroughputSpeedLossAnalysis"("analysisResultId");
-
 -- AddForeignKey
 ALTER TABLE "DatasetRevision" ADD CONSTRAINT "DatasetRevision_datasetId_fkey" FOREIGN KEY ("datasetId") REFERENCES "Dataset"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
@@ -837,13 +608,13 @@ ALTER TABLE "DatasetEntry" ADD CONSTRAINT "DatasetEntry_revisionId_fkey" FOREIGN
 ALTER TABLE "DatasetResponse" ADD CONSTRAINT "DatasetResponse_entryId_fkey" FOREIGN KEY ("entryId") REFERENCES "DatasetEntry"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_requestDatasetRevisionId_fkey" FOREIGN KEY ("requestDatasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_responseSampleId_fkey" FOREIGN KEY ("responseSampleId") REFERENCES "DatasetResponse"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_gatewayEndpointId_fkey" FOREIGN KEY ("gatewayEndpointId") REFERENCES "GatewayEndpoint"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ExperimentSpecification" ADD CONSTRAINT "ExperimentSpecification_requestDatasetRevisionId_fkey" FOREIGN KEY ("requestDatasetRevisionId") REFERENCES "DatasetRevision"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "GatewayEndpoint" ADD CONSTRAINT "GatewayEndpoint_gatewayId_fkey" FOREIGN KEY ("gatewayId") REFERENCES "Gateway"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -871,12 +642,6 @@ ALTER TABLE "ComparisonGroup" ADD CONSTRAINT "ComparisonGroup_runId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "ComparisonGroup" ADD CONSTRAINT "ComparisonGroup_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "RunListProjection" ADD CONSTRAINT "RunListProjection_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "MonitorListProjection" ADD CONSTRAINT "MonitorListProjection_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ExperimentUnit" ADD CONSTRAINT "ExperimentUnit_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -907,36 +672,3 @@ ALTER TABLE "ObservationIssue" ADD CONSTRAINT "ObservationIssue_observationId_fk
 
 -- AddForeignKey
 ALTER TABLE "ObservationEvent" ADD CONSTRAINT "ObservationEvent_observationId_fkey" FOREIGN KEY ("observationId") REFERENCES "Observation"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "AnalysisResult" ADD CONSTRAINT "AnalysisResult_runId_fkey" FOREIGN KEY ("runId") REFERENCES "ExperimentRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "AnalysisResult" ADD CONSTRAINT "AnalysisResult_unitId_fkey" FOREIGN KEY ("unitId") REFERENCES "ExperimentUnit"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "AnalysisResult" ADD CONSTRAINT "AnalysisResult_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "AnalysisValidityReason" ADD CONSTRAINT "AnalysisValidityReason_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "MimicaiServiceLatencyAnalysis" ADD CONSTRAINT "MimicaiServiceLatencyAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "GatewayEmptyLatencyAnalysis" ADD CONSTRAINT "GatewayEmptyLatencyAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "GatewayPayloadLatencyAnalysis" ADD CONSTRAINT "GatewayPayloadLatencyAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "GatewayLatencyAnalysis" ADD CONSTRAINT "GatewayLatencyAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "GatewayDurationAnalysis" ADD CONSTRAINT "GatewayDurationAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "GenerationSpeedLossAnalysis" ADD CONSTRAINT "GenerationSpeedLossAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "ThroughputSpeedLossAnalysis" ADD CONSTRAINT "ThroughputSpeedLossAnalysis_analysisResultId_fkey" FOREIGN KEY ("analysisResultId") REFERENCES "AnalysisResult"("id") ON DELETE CASCADE ON UPDATE CASCADE;

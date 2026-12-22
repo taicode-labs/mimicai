@@ -6,10 +6,10 @@ import type {
 } from '@modules/execution'
 import { experimentUnitKey } from '@modules/measurement'
 import type {
-  GatewayAvailability as PrismaGatewayAvailability,
   ObservationPhase as PrismaObservationPhase,
   ObservationSource as PrismaObservationSource,
   Prisma as PrismaTypes,
+  UsageUnitSource as PrismaUsageUnitSource,
 } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
@@ -115,7 +115,6 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
         responseBytes: result.responseBytes,
         statusCode: result.statusCode,
         succeeded: result.succeeded,
-        gatewayAvailability: gatewayAvailabilityOfResult(input, result),
         probeEndpoint: result.probeEndpoint === 'gateway'
           ? 'TargetGateway'
           : result.probeEndpoint === 'mimicai'
@@ -126,29 +125,10 @@ function observationCreateData(record: ObservationWriteRecord, unitId: string | 
   }
 }
 
-function gatewayAvailabilityOfResult(input: PersistObservationInput, result: ExecutedRequest): PrismaGatewayAvailability {
-  switch (result.gatewayAvailability) {
-    case 'available':
-      return 'Available'
-    case 'gateway_failed':
-      return 'GatewayFailed'
-    case 'simulator_unavailable':
-      return 'SimulatorUnavailable'
-    case 'measurement_invalid':
-      return 'MeasurementInvalid'
-    case 'not_sent':
-      return 'NotSent'
-    case 'interrupted':
-      return 'Interrupted'
-    case 'inconclusive':
-      return 'Inconclusive'
-    case 'not_applicable':
-      return 'NotApplicable'
-    case undefined:
-      return input.phase === 'Probe' && result.probeEndpoint === 'mimicai'
-        ? 'NotApplicable'
-        : 'Inconclusive'
-  }
+function usageUnitSourceOf(value: ExecutedRequest['inputUnitsSource']): PrismaUsageUnitSource {
+  if (value === 'reported') return 'Reported'
+  if (value === 'estimated') return 'Estimated'
+  return 'Unavailable'
 }
 
 export async function persistObservationBatch(db: Database, records: readonly ObservationWriteRecord[]): Promise<PersistedObservationBatch> {
@@ -297,27 +277,28 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
         timingData.push({
           observationId: storedRow.id,
           offsetMilliseconds: record.input.offsetMilliseconds ?? null,
-          latencyMilliseconds: result.latencyMilliseconds,
           latencySource: result.latencySource,
           totalDurationMilliseconds: result.totalDurationMilliseconds,
           firstByteMilliseconds: result.firstByteMilliseconds,
           firstContentMilliseconds: result.firstContentMilliseconds,
           lastChunkMilliseconds: result.lastChunkMilliseconds,
           responseHeadersMilliseconds: observationResponseHeadersMilliseconds(result),
-          generationDurationMilliseconds: result.generationDurationMilliseconds,
         })
         if (
+          result.rawUsage !== null
+          ||
           result.inputUnits !== null
           || result.outputUnits !== null
-          || result.generationSpeed !== null
-          || result.throughputSpeed !== null
         ) {
           usageData.push({
             observationId: storedRow.id,
+            rawUsage: result.rawUsage === null
+              ? undefined
+              : result.rawUsage as PrismaTypes.InputJsonValue,
             inputUnits: result.inputUnits,
             outputUnits: result.outputUnits,
-            generationSpeed: result.generationSpeed,
-            throughputSpeed: result.throughputSpeed,
+            inputUnitsSource: usageUnitSourceOf(result.inputUnitsSource),
+            outputUnitsSource: usageUnitSourceOf(result.outputUnitsSource),
           })
         }
         const plan = observationPlanFacts(result)
@@ -334,8 +315,6 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
             associationValid: plan.planAssociationValid,
             latencyMilliseconds: plan.latencyMilliseconds,
             generationSpeed: plan.generationSpeed,
-            generationDurationMilliseconds: plan.generationDurationMilliseconds,
-            totalDurationMilliseconds: plan.totalDurationMilliseconds,
             inputUnits: plan.inputUnits,
             outputUnits: plan.outputUnits,
             expireTime: plan.expireTime,

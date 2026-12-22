@@ -12,7 +12,7 @@ MimicAI 通过一个统一生产镜像交付，PostgreSQL 是唯一业务状态�
 - 模拟上游数据面；
 - 测试与监控执行器；
 - 任务、监控调度器；
-- 观测采集、损耗测算与列表投影；
+- 观测采集与读取侧损耗测算；
 - 控制台静态资源。
 
 生产容器内由 Supervisord 启动 API 与 Nginx。Nginx 监听容器唯一端口 `8080`，按请求路径分流：
@@ -40,8 +40,7 @@ flowchart LR
   executor --> pipeline["观测队列与批写"]
   replay --> pipeline
   pipeline --> db
-  api --> analysis["损耗测算与列表投影"]
-  analysis --> db
+  api --> analysis["读取侧损耗测算"]
 ```
 
 当前所有逻辑角色共享一个 Node 进程，适合单实例和受信网络部署。进程拆分、数据库租约和多实例执行不是当前能力，已登记在 [`roadmap.md`](roadmap.md)。
@@ -61,12 +60,12 @@ packages/server/source/
     measurement/      单调时钟、样本统计、置信区间与损耗测算
     simulation/       不可变 SimulationPlan、校验与一次性计划注册表
     experiment/       版本化 ExperimentSpecification 与严格校验
-    observation/      观测队列、事实持久化、分析与列表投影
+    observation/      观测队列、原始事实持久化与读取侧分析
     instrumentation/  事件循环、定时漂移、队列与写延迟采样
     task/             任务定义与调度模式
     runner/           运行快照、固定/Turbo 执行、调度与取消
-    monitor/          监控定义、窗口投影、固定网格采样与留存清理
-    report/           报告编排、请求查询投影、列表投影与 Markdown/CSV 导出
+    monitor/          监控定义、窗口聚合、固定网格采样与留存清理
+    report/           报告编排、请求查询、列表摘要计算与 Markdown/CSV 导出
   protocols/          ProtocolAdapter、内置协议与 BUILTIN_ADAPTERS
   shared/             跨领域纯函数与中立协议类型，不承载业务规则
   plugins/            HTTP 数据面挂载与启动期种子同步
@@ -76,7 +75,7 @@ packages/server/source/
   server.ts           defineServer 组合根
 ```
 
-服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、投影、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
+服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、聚合、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
 
 静态边界由 [`architecture.test.ts`](../packages/server/source/architecture.test.ts) 约束：
 
@@ -191,7 +190,7 @@ interface SimulationPlan {
 4. 两条探测完成后，按当前并发发送本批正式请求；
 5. 每个请求依次申请计划、发送、记录原始事实并进入观测队列；
 6. 报告按观测事实实时测算，不等待整个任务结束；
-7. 运行结束后刷新列表投影并写入最终状态。
+7. 运行结束后写入最终状态。
 
 服务启动时，遗留的 `Pending` 或 `Running` 运行会被标记为失败并注明服务重启中断，避免永久占用任务。
 
@@ -203,14 +202,18 @@ interface SimulationPlan {
 
 每次请求统一写入 `Observation`，只保存身份、上下文、状态和基础大小信息；不同生命周期的事实拆到子表：
 
-- `ObservationPlan`：实际模拟计划；
-- `ObservationTiming`：延迟、总耗时与流式关键时间点；
-- `ObservationUsage`：`inputUnits`、`outputUnits`、生成速度与吞吐速度；
+- `ObservationPlan`：实际模拟计划的原始输入，包括计划延迟、生成速度、输入/输出单位、协议、关联有效性和摘要；
+- `ObservationTiming`：响应头、首字节、首内容、末分片与完整响应等原始时间点，以及延迟来源；
+- `ObservationUsage`：协议返回的原始 usage、提取后的协议中立单位，以及输入/输出单位来源；
 - `ObservationIssue`：结构化错误与告警；
 - `ObservationEvent`：流式到达时间线；
 - `InstrumentSample`：事件循环延迟、定时漂移、队列深度和写延迟。
 
-`Observation.gatewayAvailability` 固化目标网关可用性归属。它不改写原始 `succeeded`、状态码或错误码，而是在执行结果之上增加独立判定：只有 `Available` 与 `GatewayFailed` 进入目标网关可用性分母；`SimulatorUnavailable`、`MeasurementInvalid`、`NotSent`、`Interrupted` 与 `Inconclusive` 保留为已排除证据。
+`ObservationTiming` 不保存已经按流式方式选出的最终延迟，也不保存生成阶段耗时。展示或测算所需的 `latencyMilliseconds` 由 `streaming`、`latencySource`、`firstByteMilliseconds`、`firstContentMilliseconds` 与 `totalDurationMilliseconds` 在读取侧恢复；生成阶段耗时由完整耗时与恢复出的延迟相减得到。
+
+`ObservationPlan` 不保存由输入推导出的生成阶段耗时和完整计划耗时。读取侧按 `outputUnits / generationSpeed * 1000` 计算生成阶段耗时，再与计划延迟相加得到完整计划耗时。`ObservationUsage` 不保存生成速度和吞吐速度，速度统一由当前算法从原始耗时和单位计算。
+
+数据库不为目标网关可用性增加分类列。原始 `succeeded`、状态码、错误码、计划关联有效性，以及失败请求前后由直连 MimicAI 健康见证产生的原始证据会入库；`Available`、`GatewayFailed`、`SimulatorUnavailable`、`MeasurementInvalid`、`NotSent`、`Interrupted`、`Inconclusive` 与 `NotApplicable` 是读取侧基于这些事实得到的分类。只有 `Available` 与 `GatewayFailed` 进入目标网关可用性分母。
 
 探测与正式请求通过 `ComparisonGroup` 关联：
 
@@ -246,6 +249,8 @@ MimicAI 自测探测由执行器直连 MimicAI 同协议路径，用于测量 Mi
 ```
 
 原始目标网关请求总数、有效评估数、成功数、失败数和各类已排除数分别保存。没有有效评估样本的等量分段或实时监控时间桶保持无数据样式，不因为存在被排除请求而显示 0% 或 100% 的网关结论。
+
+这里的“保存”指统计查询返回这些计数；它们不是持久化列。数据库只保存形成判断所需的请求状态、错误码、计划关联结果和健康见证事实，分类与计数在每次读取时重新计算。
 
 ### 4.4 损耗公式
 
@@ -397,7 +402,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 - 立即采样不移动已启用的自动网格；
 - 服务重启沿用持久化调度相位和当前启用周期的启动预检结果，只记录停机 gap 并推进到下一网格；重新启用或采样间隔变化时才重新执行启动预检；
 - 启动预检组是受配置约束的一次性基线：监控只保留当前启用周期内不超过 `startupComparisonGroupCount` 的 `Startup` 组，降低配置、进入新周期或在下次采样前会裁剪多余启动组，只删除 `Startup` 组，不触碰正式 `Measurement` 采样；
-- 调度器每小时清理超过 90 天的观测、仪器样本、分析和列表投影。
+- 调度器每小时清理超过 90 天的观测与仪器样本。
 
 目标解析失败与已发出的失败请求语义不同：
 
@@ -413,7 +418,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 - 默认图表聚焦目标网关延迟损失、耗时损失、生成速度损失与吞吐速度损失；
 - MimicAI 自测基准、网关空任务损失和网关实际任务损失作为可展开诊断；
 - 最近样本区最多返回 20 条正式样本；
-- 列表使用 `MonitorListProjection`，不随样本量线性扫描历史事实。
+- 监控列表与详情使用同一套原始事实和读取侧测算逻辑，不依赖持久化摘要。
 
 ## 7. 报告、证据与导出
 
@@ -432,7 +437,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 
 目标网关可用性覆盖真正到达目标网关的正式请求、批前探测与启动预检，不包含直连 MimicAI 的自测探测。只有 `Available` 与 `GatewayFailed` 进入分母；模拟器不可用、测量无效、未发出、中断和无法判定的样本显式计入已排除。测试报告把目标网关请求按顺序切成最多 `40` 个等量分段，避免突发流量在墙钟时间桶里留下大片空白；实时监控仍使用固定时间桶。没有有效评估样本的分段或时间桶保留为无数据。
 
-报告列表通过 `POST /test/run/query` 在服务端完成关键词、网关、状态过滤，以及排序、分页和总数计算。列表继续使用 `RunListProjection` 保存摘要与最近结论，不替代原始事实；按请求数排序时直接以投影表为排序主体，再关联运行记录，避免依赖可选一对一关系的嵌套排序。
+报告列表通过 `POST /test/run/query` 在服务端完成关键词、网关、状态过滤，以及排序、分页和总数计算。列表摘要、最近结论与请求数量由当前页对应的原始运行和观测事实现场计算；按请求数排序使用观测关联计数，不保存派生摘要表。
 
 ### 7.2 请求证据 API
 
@@ -521,29 +526,30 @@ pnpm run data:check
 | `Monitor` | 持续监控定义、网格游标与最近状态 |
 | `MonitorScheduleInterval`、`MonitorGap` | 启停区间与压缩后的未采样区间 |
 
-### 9.3 原始观测与分析
+### 9.3 原始观测事实
 
 | 模型 | 职责 |
 | --- | --- |
 | `Observation` | 请求身份、执行上下文、触发方式、对照关系与结果状态 |
-| `ObservationPlan`、`ObservationTiming`、`ObservationUsage` | 实际计划、时延与中立用量/速度 |
+| `ObservationPlan`、`ObservationTiming`、`ObservationUsage` | 模拟计划输入、原始时间点、协议原始 usage 与单位来源 |
 | `ObservationIssue`、`ObservationEvent` | 结构化问题与流式时间线 |
 | `InstrumentSample` | 仪器健康与自校准事实 |
-| `AnalysisResult`、`AnalysisValidityReason` | 版本化分析主体与有效性原因 |
-| `MimicaiServiceLatencyAnalysis`、`GatewayEmptyLatencyAnalysis`、`GatewayPayloadLatencyAnalysis` | 延迟拆分诊断 |
-| `GatewayLatencyAnalysis`、`GatewayDurationAnalysis`、`GenerationSpeedLossAnalysis`、`ThroughputSpeedLossAnalysis` | 四项核心结果 |
 
-`AnalysisResult` 以 `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一约束保存派生结果。原始事实不保存损耗派生字段，算法升级后可重新计算。
+数据库不保存 `AnalysisResult` 及任何延迟拆分或速度损失结果表。损失、速度、可用性、置信区间、有效性原因和列表摘要统一在读取时根据原始事实计算，算法升级不需要改写数据库结构或历史观测。
 
-监控窗口不维护逐样本派生表。窗口统计直接对 `Observation` 执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在 PostgreSQL 内完成损耗计算、时间分桶与聚合。
+`ObservationUsage` 同时保留 `rawUsage` 与 `inputUnitsSource` / `outputUnitsSource`。协议明确返回有效计数时来源为 `Reported`；协议缺失、为零或不可用时，业务可以按内容估算中立单位，但来源必须为 `Estimated`，原始响应仍可通过 `rawUsage` 审计。没有有效单位时来源为 `Unavailable`。
 
-### 9.4 列表读模型
+监控窗口和报告不维护逐样本派生表。窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在读取时完成损耗计算、时间分桶与聚合。
 
-`RunListProjection` 与 `MonitorListProjection` 保存列表页所需摘要、覆盖率和紧凑趋势。它们是读模型，不替代原始观测和分析结果。
+### 9.4 不保存派生读模型
+
+当前数据库不保存 `RunListProjection`、`MonitorListProjection` 或其他摘要表。列表和报告按请求范围读取事实并现算，避免摘要与事实源漂移，也避免算法调整后出现“字段已经是旧公式结果”的困境。
+
+如果未来某个列表查询必须在性能上引入缓存，缓存也必须是可随时丢弃的，并明确记录 `methodologyVersion`、`projectionVersion` 与 `inputDigest`，任何原始事实变化或算法升级都必须使缓存失效；缓存不能成为唯一结果来源。
 
 ### 9.5 建模约定
 
-1. **一个模型只表达一个业务对象**；请求身份、计划、时延、用量、问题、事件和分析结果拆表。
+1. **一个模型只表达一个业务对象**；请求身份、计划、时间点、用量、问题与事件拆表。
 2. **除专有名词外不缩写**，使用完整英文名称，如 `ExperimentSpecification`。
 3. **字段名携带单位**，使用 `Milliseconds`、`Bytes`、`Units`、`Ratio`、`Jitter` 等后缀。
 4. **字段顺序稳定**：先标量后关系；标量按“标识与引用 → 配置/上下文/状态 → 事实/指标/结果 → 时间”分组；组内短字段在前、长字段在后，同长按字母序。
@@ -551,6 +557,7 @@ pnpm run data:check
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
 8. **干净基线**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入正式版后只按时间顺序追加，不重写已发布的 migration，正式版之间必须提供正常升级路径。beta 合并基线导致旧库无法原地升级时，部署阶段直接清空并重建数据库或 schema，运行历史与观测可以丢弃，网关、任务和监控配置人工恢复。
+9. **原始值优先**：数据库只保存原始输入和原始观测事实。已相减的损失、按算法选出的延迟、推算阶段耗时、速度、可用性分类、置信区间和结论都不作为持久化字段；读取代码可以根据当前业务规则计算并展示这些结果。
 
 ## 10. 安全与访问边界
 
@@ -651,7 +658,7 @@ docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
 - 新协议只增加适配器、测试与数据，不增加协议专用数据库列；
 - 新指标优先复用中立字段；供应商专有字段留在协议边界；
 - 新配置若可演进，放入 `ExperimentSpecification` 中对应 JSON 并由 schema 校验；需要外键、约束或索引时才新增强类型列；
-- 新观测按生命周期拆表，原始事实与派生分析不混写；
+- 新观测按生命周期拆表，只保存原始事实，派生指标统一在读取侧计算；
 - 任务和监控保持独立领域模型，共享执行与测量内核；
 - 删除功能时同时删除路由、组件、样式、类型和文档，不保留纯 re-export、静默别名或兼容分支；
 - 不引入仓库内 vendored common 副本，统一使用 npm 发布的 `@taicode/common-*`；

@@ -25,15 +25,13 @@ import { defineService } from '@taicode/common-server'
 
 import {
   monitorInclude,
-  monitorListInclude,
   type MonitorRow,
 } from './model'
 import {
+  loadMonitorListSnapshot,
   loadMonitorWindow,
   MONITOR_RETENTION_DAYS,
-  type MonitorListProjectionData,
-  monitorListProjectionOf,
-  refreshMonitorListProjection,
+  type MonitorListSnapshot,
 } from './projection'
 import { queryMonitorSamples as queryMonitorSampleFacts } from './sample-list'
 import { createMonitorSampler } from './sampler'
@@ -121,22 +119,21 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function listMonitors(): Promise<MonitorListItem[]> {
     const monitors = await db.monitor.findMany({
-      include: monitorListInclude,
+      include: monitorInclude,
       orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
     })
-    const refreshed = new Map<string, MonitorListProjectionData>()
+    const snapshots = new Map<string, MonitorListSnapshot>()
     await Promise.all(monitors.map(async (monitor) => {
-      if (monitorListProjectionOf(monitor) !== null) return
-      refreshed.set(monitor.id, await refreshMonitorListProjection(db, monitor))
+      snapshots.set(monitor.id, await loadMonitorListSnapshot(db, monitor))
     }))
     return monitors.map((monitor) => {
-      const projection = refreshed.get(monitor.id) ?? monitorListProjectionOf(monitor)
-      if (projection === null) {
-        throw new Error(`Missing monitor list projection for ${monitor.id}`)
+      const snapshot = snapshots.get(monitor.id)
+      if (snapshot === undefined) {
+        throw new Error(`Missing monitor list snapshot for ${monitor.id}`)
       }
       return {
         ...toView(monitor),
-        ...projection,
+        ...snapshot,
       }
     })
   }
@@ -329,9 +326,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           },
         })
       }
-      await tx.monitorListProjection.deleteMany({
-        where: { monitorId: monitor.id },
-      })
       return monitor
     })
     if (!jobs.has(row.id)) {
@@ -643,26 +637,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function cleanupExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - MONITOR_RETENTION_DAYS * DAY_MILLISECONDS)
-    const expired = await db.observation.findMany({
-      where: {
-        source: 'Monitor',
-        startedTime: { lt: cutoff },
-      },
-      select: { monitorId: true },
-      distinct: ['monitorId'],
-    })
-    const monitorIds = expired
-      .map((row) => row.monitorId)
-      .filter((monitorId): monitorId is string => monitorId !== null)
     const deleted = await db.$transaction(async (tx) => {
-      if (monitorIds.length > 0) {
-        await tx.analysisResult.deleteMany({
-          where: {
-            monitorId: { in: monitorIds },
-            subjectKind: 'MonitorWindow',
-          },
-        })
-      }
       const observations = await tx.observation.deleteMany({
         where: {
           source: 'Monitor',
@@ -682,16 +657,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       })
       await tx.monitorGap.deleteMany({
         where: { endTime: { lt: cutoff } },
-      })
-      await tx.monitorListProjection.deleteMany({
-        where: {
-          OR: [
-            { windowEnd: { lt: cutoff } },
-            ...(monitorIds.length === 0
-              ? []
-              : [{ monitorId: { in: monitorIds } }]),
-          ],
-        },
       })
       return observations
     })

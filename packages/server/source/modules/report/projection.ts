@@ -8,12 +8,13 @@ import type {
 } from '@modules/measurement'
 import {
   observationSpeeds,
-  storedGatewayAvailabilityOf,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 import type { ObservationFactRow } from '@modules/observation'
 import {
+  gatewayAvailabilityOfObservation,
   loadRunObservationFacts,
+  observationLatencyMilliseconds,
   refreshRunAnalysisFromFacts,
 } from '@modules/observation'
 import type {
@@ -23,10 +24,9 @@ import type {
 } from '@modules/report/summary'
 import { summarizeRunRequests } from '@modules/report/summary'
 import type { RunTurboOutcome } from '@modules/runner/schema'
-import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
-export interface RunListProjectionData {
+export interface RunListSnapshot {
   readonly conclusion: AttributionConclusion
   readonly turbo: RunTurboOutcome | null
   readonly requestCount: number
@@ -68,8 +68,22 @@ export function runMetricRowOf(row: ObservationFactRow, phase: RunRequestPhase):
     protocol: row.protocol,
     streaming: row.streaming,
     succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    gatewayAvailability: gatewayAvailabilityOfObservation({
+      targetGateway: phase === 'formal' || row.probeEndpoint === 'TargetGateway',
+      succeeded: row.succeeded,
+      errorCode: row.errorCode,
+      planAssociationValid: row.plan?.associationValid ?? null,
+      metadata: row.metadata,
+    }),
+    latencyMilliseconds: row.timing === null
+      ? null
+      : observationLatencyMilliseconds({
+          streaming: row.streaming,
+          latencySource: row.timing.latencySource,
+          firstByteMilliseconds: row.timing.firstByteMilliseconds,
+          firstContentMilliseconds: row.timing.firstContentMilliseconds,
+          totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+        }),
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits,
     outputUnits,
@@ -121,7 +135,7 @@ function countsOf(rows: readonly RunRequestMetricRow[]) {
   }
 }
 
-export async function rebuildRunListProjection(db: Database, runId: string): Promise<RunListProjectionData> {
+export async function buildRunListSnapshot(db: Database, runId: string): Promise<RunListSnapshot> {
   const [run, observations] = await Promise.all([
     db.experimentRun.findUniqueOrThrow({
       where: { id: runId },
@@ -147,32 +161,6 @@ export async function rebuildRunListProjection(db: Database, runId: string): Pro
   }
 }
 
-export async function writeRunListProjection(db: Database, runId: string, data: RunListProjectionData): Promise<void> {
-  const computedTime = new Date()
-  await db.runListProjection.upsert({
-    where: { runId },
-    create: {
-      runId,
-      conclusion: data.conclusion as unknown as Prisma.InputJsonValue,
-      turbo: data.turbo as unknown as Prisma.InputJsonValue,
-      requestCount: data.requestCount,
-      formalRequestCount: data.formalRequestCount,
-      probeRequestCount: data.probeRequestCount,
-      computedTime,
-    },
-    update: {
-      conclusion: data.conclusion as unknown as Prisma.InputJsonValue,
-      turbo: data.turbo as unknown as Prisma.InputJsonValue,
-      requestCount: data.requestCount,
-      formalRequestCount: data.formalRequestCount,
-      probeRequestCount: data.probeRequestCount,
-      computedTime,
-    },
-  })
-}
-
-export async function refreshRunListProjection(db: Database, runId: string): Promise<RunListProjectionData> {
-  const data = await rebuildRunListProjection(db, runId)
-  await writeRunListProjection(db, runId, data)
-  return data
+export async function loadRunListSnapshot(db: Database, runId: string): Promise<RunListSnapshot> {
+  return buildRunListSnapshot(db, runId)
 }

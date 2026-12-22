@@ -28,9 +28,12 @@ import {
   STARTUP_COMPARISON_GROUP_CONCURRENCY,
 } from '@modules/measurement'
 import type { ObservationPipeline } from '@modules/observation'
-import { observationPipelineService } from '@modules/observation'
+import {
+  gatewayAvailabilityOfObservation,
+  loadRunObservationFacts,
+  observationPipelineService,
+} from '@modules/observation'
 import { replayService } from '@modules/replay/service'
-import { refreshRunListProjection } from '@modules/report/projection'
 import {
   advanceTurboTrend,
   assessTurboStage,
@@ -459,33 +462,25 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
       endInstrumentRun()
       await pipeline.flush()
       await instrumentation.flush()
-      const [formalSuccess, formalGatewayFailed, formalExcluded] = await Promise.all([
-        db.observation.count({
-          where: { runId, phase: 'Formal', succeeded: true },
-        }),
-        db.observation.count({
-          where: {
-            runId,
-            phase: 'Formal',
-            gatewayAvailability: 'GatewayFailed',
-          },
-        }),
-        db.observation.count({
-          where: {
-            runId,
-            phase: 'Formal',
-            gatewayAvailability: {
-              in: ['SimulatorUnavailable', 'MeasurementInvalid', 'NotSent', 'Interrupted', 'Inconclusive'],
-            },
-          },
-        }),
-      ])
+      const facts = await loadRunObservationFacts(db, runId)
+      const formalFacts = facts.filter((row) => row.phase === 'Formal')
+      const formalSuccess = formalFacts.filter((row) => row.succeeded).length
+      const availability = formalFacts.map((row) => gatewayAvailabilityOfObservation({
+        targetGateway: true,
+        succeeded: row.succeeded,
+        errorCode: row.errorCode,
+        planAssociationValid: row.plan?.associationValid ?? null,
+        metadata: row.metadata,
+      }))
+      const formalGatewayFailed = availability.filter((value) => value === 'gateway_failed').length
+      const formalExcluded = availability.filter((value) => (
+        value !== 'available' && value !== 'gateway_failed'
+      )).length
       const status = controller.signal.aborted
         ? 'Cancelled'
         : formalSuccess > 0
           ? 'Success'
           : 'Failed'
-      await refreshRunListProjection(db, runId)
       await db.experimentRun.update({
         where: { id: runId },
         data: {
@@ -520,12 +515,6 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
           errorMessage: errorText(error).slice(0, 1000),
         },
       }).catch(() => {})
-      await refreshRunListProjection(db, runId).catch((projectionError: unknown) => {
-        console.error('[runner] failed to refresh failed-run projection', {
-          runId,
-          error: projectionError,
-        })
-      })
     } finally {
       endInstrumentRun()
       controllers.delete(runId)
@@ -596,10 +585,6 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
   }
 
   async function reconcileInterruptedRuns(): Promise<void> {
-    const interrupted = await db.experimentRun.findMany({
-      where: { status: { in: ['Pending', 'Running'] } },
-      select: { id: true },
-    })
     await db.experimentRun.updateMany({
       where: { status: { in: ['Pending', 'Running'] } },
       data: {
@@ -608,11 +593,6 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
         errorMessage: '服务重启，运行已中断',
       },
     })
-    await Promise.all(interrupted.map((run) => (
-      refreshRunListProjection(db, run.id).catch((error: unknown) => {
-        console.error('[runner] failed to reconcile list projection', { runId: run.id, error })
-      })
-    )))
   }
 
   return {

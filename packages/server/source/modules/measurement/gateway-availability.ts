@@ -6,14 +6,14 @@ export const GATEWAY_AVAILABILITY_OUTCOMES = [
   'not_sent',
   'interrupted',
   'inconclusive',
+  'not_applicable',
 ] as const
 
 export type GatewayAvailabilityOutcome = (typeof GATEWAY_AVAILABILITY_OUTCOMES)[number]
-export type StoredGatewayAvailabilityOutcome = GatewayAvailabilityOutcome | 'not_applicable'
 
-export function storedGatewayAvailabilityOf(
+export function parseGatewayAvailabilityOutcome(
   value: string,
-): StoredGatewayAvailabilityOutcome {
+): GatewayAvailabilityOutcome {
   switch (value) {
     case 'Available':
       return 'available'
@@ -78,7 +78,7 @@ const MEASUREMENT_INVALID_ERROR_CODES = new Set([
 
 export function gatewayAvailabilityOf(
   fact: GatewayAvailabilityFact,
-): StoredGatewayAvailabilityOutcome {
+): GatewayAvailabilityOutcome {
   if (!fact.targetGateway) return 'not_applicable'
   if (fact.errorCode === 'ABORTED') return 'interrupted'
   if (fact.errorCode !== null && NOT_SENT_ERROR_CODES.has(fact.errorCode)) {
@@ -101,7 +101,7 @@ export function gatewayAvailabilityOf(
 }
 
 export function summarizeGatewayAvailability(
-  outcomes: readonly StoredGatewayAvailabilityOutcome[],
+  outcomes: readonly GatewayAvailabilityOutcome[],
 ): GatewayAvailabilityCounts {
   let success = 0
   let failed = 0

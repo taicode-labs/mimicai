@@ -4,6 +4,10 @@ import {
   issuesOf,
   metadataRecord,
 } from './facts'
+import {
+  observationGenerationDurationMilliseconds,
+  observationPlanTiming,
+} from './metrics'
 import { probePurposeOf } from './probe-purpose'
 
 export const observationDetailsInclude = {
@@ -32,8 +36,6 @@ export const observationDetailsInclude = {
       associationValid: true,
       latencyMilliseconds: true,
       generationSpeed: true,
-      generationDurationMilliseconds: true,
-      totalDurationMilliseconds: true,
       inputUnits: true,
       outputUnits: true,
     },
@@ -61,10 +63,19 @@ export function observationApiDetails(
     firstContentMilliseconds: timing?.firstContentMilliseconds ?? null,
     lastChunkMilliseconds: timing?.lastChunkMilliseconds ?? null,
     responseHeadersMilliseconds: timing?.responseHeadersMilliseconds ?? null,
-    generationDurationMilliseconds: timing?.generationDurationMilliseconds ?? null,
+    generationDurationMilliseconds: timing === null || timing === undefined
+      ? null
+      : observationGenerationDurationMilliseconds({
+          streaming: row.streaming,
+          latencySource: timing.latencySource,
+          firstByteMilliseconds: timing.firstByteMilliseconds,
+          firstContentMilliseconds: timing.firstContentMilliseconds,
+          totalDurationMilliseconds: timing.totalDurationMilliseconds,
+        }),
     issues: issuesOf(row.issues),
   }
   if (row.plan !== null) {
+    const planTiming = observationPlanTiming(row.plan)
     details.plan = {
       source: row.plan.source,
       requestProtocol: row.plan.requestProtocol,
@@ -73,15 +84,24 @@ export function observationApiDetails(
       streaming: row.plan.streaming,
       associationValid: row.plan.associationValid,
       timing: {
-        latencyMilliseconds: row.plan.latencyMilliseconds,
-        generationSpeed: row.plan.generationSpeed,
-        generationDurationMilliseconds: row.plan.generationDurationMilliseconds,
-        totalDurationMilliseconds: row.plan.totalDurationMilliseconds,
-        inputUnits: row.plan.inputUnits,
-        outputUnits: row.plan.outputUnits,
+        latencyMilliseconds: planTiming.latencyMilliseconds,
+        generationSpeed: planTiming.generationSpeed,
+        generationDurationMilliseconds: planTiming.generationDurationMilliseconds,
+        totalDurationMilliseconds: planTiming.totalDurationMilliseconds,
+        inputUnits: planTiming.inputUnits,
+        outputUnits: planTiming.outputUnits,
       },
     }
     details.planAssociationValid = row.plan.associationValid
+  }
+  if (row.usage !== null) {
+    details.usage = {
+      rawUsage: row.usage.rawUsage,
+      inputUnits: row.usage.inputUnits,
+      outputUnits: row.usage.outputUnits,
+      inputUnitsSource: row.usage.inputUnitsSource.toLowerCase(),
+      outputUnitsSource: row.usage.outputUnitsSource.toLowerCase(),
+    }
   }
   return Object.keys(details).length === 0 ? null : details
 }

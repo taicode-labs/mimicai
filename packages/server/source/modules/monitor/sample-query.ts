@@ -1,3 +1,8 @@
+import {
+  observationGatewayAvailabilitySql,
+  observationLatencySql,
+  observationPlanTotalDurationSql,
+} from '@modules/observation'
 import { Prisma } from '@prisma/generated/client'
 
 export interface MonitorSampleQueryScope {
@@ -50,12 +55,12 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         observation."connectionMode" AS connection_mode,
         observation."errorCode" AS error_code,
         observation.succeeded,
-        observation."gatewayAvailability"::text AS gateway_availability,
+        ${observationGatewayAvailabilitySql()} AS gateway_availability,
         observation."requestBytes" AS request_bytes,
         observation."responseBytes" AS response_bytes,
         observation."startedTime" AS started_time,
         observation."finishedTime" AS finished_time,
-        timing."latencyMilliseconds" AS latency_milliseconds,
+        ${observationLatencySql()} AS latency_milliseconds,
         timing."totalDurationMilliseconds" AS total_duration_milliseconds,
         usage."inputUnits" AS input_units,
         usage."outputUnits" AS output_units,
@@ -67,7 +72,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         plan.streaming AS plan_streaming,
         plan."associationValid" AS plan_association_valid,
         plan."latencyMilliseconds" AS plan_latency_milliseconds,
-        plan."totalDurationMilliseconds" AS plan_total_duration_milliseconds,
+        ${observationPlanTotalDurationSql()} AS plan_total_duration_milliseconds,
         plan."inputUnits" AS plan_input_units,
         plan."outputUnits" AS plan_output_units,
         gateway_probe.id AS gateway_probe_id,

@@ -76,6 +76,7 @@ export interface ProtocolResponseInput {
 
 export interface ProtocolResponseObservation {
   readonly usage: Usage | null
+  readonly rawUsage: Record<string, unknown> | null
   readonly text: string
 }
 

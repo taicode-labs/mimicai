@@ -1,26 +1,14 @@
-import {
-  AttributionConclusionSchema,
-} from '@modules/measurement'
-import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 
 import { aggregateMonitorWindow } from './aggregate'
-import type {
-  MonitorListRow,
-  MonitorRow,
-} from './model'
+import type { MonitorRow } from './model'
 import {
   type MonitorBucket,
   type MonitorCoverage,
-  MonitorCoverageSchema,
   type MonitorListItem,
   type MonitorTrendBucket,
-  MonitorTrendBucketSchema,
-  MonitorWindowSummarySchema,
 } from './schema'
-import {
-  type MonitorSummaryMetrics,
-} from './stats'
+import type { MonitorSummaryMetrics } from './stats'
 import { expectedScheduledSlots } from './time'
 
 export const MONITOR_RETENTION_DAYS = 90
@@ -35,7 +23,7 @@ export interface MonitorWindowData {
   readonly errors: readonly { readonly code: string; readonly count: number }[]
 }
 
-export interface MonitorListProjectionData {
+export interface MonitorListSnapshot {
   readonly summary: MonitorListItem['summary']
   readonly conclusion: MonitorListItem['conclusion']
   readonly coverage: MonitorCoverage
@@ -156,7 +144,7 @@ function monitorTrendOf(buckets: readonly MonitorBucket[]): MonitorTrendBucket[]
   })
 }
 
-export async function refreshMonitorListProjection(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays'>, now = new Date()): Promise<MonitorListProjectionData> {
+export async function loadMonitorListSnapshot(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays'>, now = new Date()): Promise<MonitorListSnapshot> {
   const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
   const { start, end, summary, buckets } = await loadMonitorWindow(
     db,
@@ -164,61 +152,11 @@ export async function refreshMonitorListProjection(db: Database, monitor: Pick<M
     windowDays,
     now,
   )
-  const [coverage, trend] = await Promise.all([
-    loadMonitorCoverage(db, monitor.id, start, end),
-    Promise.resolve(monitorTrendOf(buckets)),
-  ])
-  const conclusion = summary.attribution.conclusion
-  const computedTime = new Date()
-  await db.monitorListProjection.upsert({
-    where: { monitorId: monitor.id },
-    create: {
-      monitorId: monitor.id,
-      windowDays,
-      windowStart: start,
-      windowEnd: end,
-      summary: summary as unknown as Prisma.InputJsonValue,
-      conclusion: conclusion as unknown as Prisma.InputJsonValue,
-      coverage: coverage as unknown as Prisma.InputJsonValue,
-      trend: trend as unknown as Prisma.InputJsonValue,
-      computedTime,
-    },
-    update: {
-      windowDays,
-      windowStart: start,
-      windowEnd: end,
-      summary: summary as unknown as Prisma.InputJsonValue,
-      conclusion: conclusion as unknown as Prisma.InputJsonValue,
-      coverage: coverage as unknown as Prisma.InputJsonValue,
-      trend: trend as unknown as Prisma.InputJsonValue,
-      computedTime,
-    },
-  })
-  return { summary, conclusion, coverage, trend }
-}
-
-export function monitorListProjectionOf(monitor: MonitorListRow): MonitorListProjectionData | null {
-  const projection = monitor.listProjection
-  if (projection === null) return null
-  const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
-  if (
-    projection.windowDays !== windowDays
-    || projection.computedTime.getTime() < monitor.updatedTime.getTime()
-  ) {
-    return null
-  }
-  try {
-    return {
-      summary: MonitorWindowSummarySchema.parse(projection.summary),
-      conclusion: AttributionConclusionSchema.parse(projection.conclusion),
-      coverage: MonitorCoverageSchema.parse(projection.coverage),
-      trend: MonitorTrendBucketSchema.array().parse(projection.trend),
-    }
-  } catch (error) {
-    console.error('[monitor] invalid list projection', {
-      monitorId: monitor.id,
-      error,
-    })
-    return null
+  const coverage = await loadMonitorCoverage(db, monitor.id, start, end)
+  return {
+    summary,
+    conclusion: summary.attribution.conclusion,
+    coverage,
+    trend: monitorTrendOf(buckets),
   }
 }

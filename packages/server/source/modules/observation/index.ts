@@ -19,6 +19,21 @@ export {
   observationResponseHeadersMilliseconds,
 } from './facts'
 export type {
+  ObservationGatewayAvailabilityFact,
+  ObservationPlanTiming,
+  ObservationPlanTimingFact,
+  ObservationTimingFact,
+} from './metrics'
+export {
+  gatewayAvailabilityOfObservation,
+  observationGatewayAvailabilitySql,
+  observationGenerationDurationMilliseconds,
+  observationLatencyMilliseconds,
+  observationLatencySql,
+  observationPlanTiming,
+  observationPlanTotalDurationSql,
+} from './metrics'
+export type {
   ObservationWriteRecord,
   PersistComparisonGroupInput,
   PersistedObservation,

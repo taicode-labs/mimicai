@@ -49,8 +49,8 @@ export interface ObservationContextFact extends ExperimentUnitContext {
 export interface ObservationPlanTiming {
   readonly latencyMilliseconds: number
   readonly generationSpeed: number
-  readonly generationDurationMilliseconds: number
-  readonly totalDurationMilliseconds: number
+  readonly generationDurationMilliseconds: number | null
+  readonly totalDurationMilliseconds: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number
 }

@@ -3,17 +3,13 @@ import {
   experimentSpecificationViewInclude,
   experimentSpecificationViewOf,
 } from '@modules/experiment'
-import { AttributionConclusionSchema } from '@modules/measurement'
 import {
   loadRunObservationFacts,
   observationDetailsInclude,
   refreshRunAnalysis,
   refreshRunAnalysisFromFacts,
 } from '@modules/observation'
-import {
-  RunEnvironmentSchema,
-  RunTurboOutcomeSchema,
-} from '@modules/runner/schema'
+import { RunEnvironmentSchema } from '@modules/runner/schema'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
@@ -23,9 +19,9 @@ import { createCsv } from './csv'
 import { createMarkdown } from './markdown'
 import { measurementOf } from './measurement'
 import {
+  loadRunListSnapshot,
   metricRowsByRun,
-  refreshRunListProjection,
-  type RunListProjectionData,
+  type RunListSnapshot,
   summarizeRunMetrics,
 } from './projection'
 import {
@@ -68,14 +64,8 @@ const RUN_TRIGGERS = ['manual', 'schedule'] as const
 
 function runOrderByOf(key: TestRunSortKey, order: 'ASC' | 'DESC'): Prisma.ExperimentRunOrderByWithRelationInput {
   const direction = order.toLowerCase() as 'asc' | 'desc'
-  if (key === 'requestCount') throw new Error('requestCount must be ordered through RunListProjection')
+  if (key === 'requestCount') return { observations: { _count: direction } }
   return { [key]: direction } as Prisma.ExperimentRunOrderByWithRelationInput
-}
-
-function runProjectionOrderByOf(key: TestRunSortKey, order: 'ASC' | 'DESC'): Prisma.RunListProjectionOrderByWithRelationInput {
-  const direction = order.toLowerCase() as 'asc' | 'desc'
-  if (key === 'requestCount') return { requestCount: direction }
-  return { run: { [key]: direction } } as Prisma.RunListProjectionOrderByWithRelationInput
 }
 
 const RUN_LIST_SELECT = {
@@ -89,7 +79,6 @@ const RUN_LIST_SELECT = {
   environment: true,
   errorMessage: true,
   createdTime: true,
-  listProjection: true,
 } as const satisfies Prisma.ExperimentRunSelect
 
 export function createReportService(db: Database) {
@@ -170,101 +159,30 @@ export function createReportService(db: Database) {
     const requestedSorts = options.sort ?? [{ key: 'createdTime' as const, order: 'DESC' as const }]
     const tieBreakerOrder = (requestedSorts.at(-1)?.order ?? 'DESC').toLowerCase() as 'asc' | 'desc'
     const skip = (options.paging.index - 1) * options.paging.size
-    const preRefreshedIds = new Set<string>()
-    let total: number
-    let runs: Array<Prisma.ExperimentRunGetPayload<{ select: typeof RUN_LIST_SELECT }>>
-
-    if (requestedSorts.some(({ key }) => key === 'requestCount')) {
-      const staleRuns = await db.experimentRun.findMany({
-        select: { id: true },
-        where: {
-          AND: [
-            where,
-            {
-              OR: [
-                { listProjection: { is: null } },
-                { status: { in: ['Pending', 'Running'] } },
-              ],
-            },
-          ],
-        },
-      })
-      await Promise.all(staleRuns.map(async ({ id }) => {
-        preRefreshedIds.add(id)
-        await refreshRunListProjection(db, id)
-      }))
-      const projectionOrderBy = [
-        ...requestedSorts.map(({ key, order }) => runProjectionOrderByOf(key, order)),
-        { run: { id: tieBreakerOrder } },
-      ] as Prisma.RunListProjectionOrderByWithRelationInput[]
-      const [count, projections] = await Promise.all([
-        db.experimentRun.count({ where }),
-        db.runListProjection.findMany({
-          where: { run: where },
-          orderBy: projectionOrderBy,
-          skip,
-          take: options.paging.size,
-          include: {
-            run: { select: RUN_LIST_SELECT },
-          },
-        }),
-      ])
-      total = count
-      runs = projections.map((projection) => ({
-        ...projection.run,
-        listProjection: projection,
-      }))
-    } else {
-      const orderBy = [
-        ...requestedSorts.map(({ key, order }) => runOrderByOf(key, order)),
-        { id: tieBreakerOrder },
-      ] as Prisma.ExperimentRunOrderByWithRelationInput[]
-      const [count, rows] = await Promise.all([
-        db.experimentRun.count({ where }),
-        db.experimentRun.findMany({
-          where,
-          orderBy,
-          skip,
-          take: options.paging.size,
-          select: RUN_LIST_SELECT,
-        }),
-      ])
-      total = count
-      runs = rows
-    }
-
-    const refreshIds = runs
-      .filter((run) => (
-        !preRefreshedIds.has(run.id)
-        && (
-          run.listProjection === null
-          || run.status === 'Pending'
-          || run.status === 'Running'
-        )
-      ))
-      .map((run) => run.id)
-    const refreshed = new Map<string, RunListProjectionData>()
-    await Promise.all(refreshIds.map(async (runId) => {
-      refreshed.set(runId, await refreshRunListProjection(db, runId))
+    const orderBy = [
+      ...requestedSorts.map(({ key, order }) => runOrderByOf(key, order)),
+      { id: tieBreakerOrder },
+    ] as Prisma.ExperimentRunOrderByWithRelationInput[]
+    const [total, runs] = await Promise.all([
+      db.experimentRun.count({ where }),
+      db.experimentRun.findMany({
+        where,
+        orderBy,
+        skip,
+        take: options.paging.size,
+        select: RUN_LIST_SELECT,
+      }),
+    ])
+    const snapshots = new Map<string, RunListSnapshot>()
+    await Promise.all(runs.map(async (run) => {
+      snapshots.set(run.id, await loadRunListSnapshot(db, run.id))
     }))
 
     const list = runs.map((run): TestRunListItem => {
       const environment = RunEnvironmentSchema.parse(run.environment)
-      const projection = refreshed.get(run.id) ?? (
-        run.listProjection === null
-          ? null
-          : {
-              conclusion: AttributionConclusionSchema.parse(run.listProjection.conclusion),
-              turbo: run.listProjection.turbo === null
-                ? null
-                : RunTurboOutcomeSchema.parse(run.listProjection.turbo),
-              requestCount: run.listProjection.requestCount,
-              formalRequestCount: run.listProjection.formalRequestCount,
-              probeRequestCount: run.listProjection.probeRequestCount,
-            }
-      )
-      if (projection === null) {
-        throw new Error(`Missing list projection for run ${run.id}`)
+      const snapshot = snapshots.get(run.id)
+      if (snapshot === undefined) {
+        throw new Error(`Missing list snapshot for run ${run.id}`)
       }
       return {
         id: run.id,
@@ -279,11 +197,11 @@ export function createReportService(db: Database) {
         finishedTime: run.finishedTime?.toISOString() ?? null,
         createdTime: run.createdTime.toISOString(),
         errorMessage: run.errorMessage,
-        requestCount: projection.requestCount,
-        formalRequestCount: projection.formalRequestCount,
-        probeRequestCount: projection.probeRequestCount,
-        conclusion: projection.conclusion,
-        turbo: projection.turbo,
+        requestCount: snapshot.requestCount,
+        formalRequestCount: snapshot.formalRequestCount,
+        probeRequestCount: snapshot.probeRequestCount,
+        conclusion: snapshot.conclusion,
+        turbo: snapshot.turbo,
       }
     })
     return { total, list }

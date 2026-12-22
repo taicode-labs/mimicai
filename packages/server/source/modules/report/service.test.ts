@@ -391,8 +391,6 @@ describe('realtime report and export', () => {
         startedOffsetMilliseconds: 600,
         latencyMilliseconds: 95,
         totalDurationMilliseconds: 1_050,
-        generationSpeed: 120,
-        throughputSpeed: 110,
         metadata: { note: 'first, "quoted"\nnext line' } as const,
       },
       {
@@ -401,8 +399,6 @@ describe('realtime report and export', () => {
         startedOffsetMilliseconds: 700,
         latencyMilliseconds: 90,
         totalDurationMilliseconds: 1_025,
-        generationSpeed: 110,
-        throughputSpeed: 120,
       },
       {
         sequence: 2,
@@ -410,8 +406,6 @@ describe('realtime report and export', () => {
         startedOffsetMilliseconds: 800,
         latencyMilliseconds: 85,
         totalDurationMilliseconds: 1_000,
-        generationSpeed: 115,
-        throughputSpeed: 130,
       },
       {
         sequence: 3,
@@ -419,8 +413,6 @@ describe('realtime report and export', () => {
         startedOffsetMilliseconds: 900,
         latencyMilliseconds: null,
         totalDurationMilliseconds: 200,
-        generationSpeed: null,
-        throughputSpeed: null,
       },
     ].map((item) => {
       const succeeded = item.latencyMilliseconds !== null
@@ -450,8 +442,6 @@ describe('realtime report and export', () => {
         totalDurationMilliseconds: item.totalDurationMilliseconds,
         inputUnits: succeeded ? 10 : null,
         outputUnits: succeeded ? 90 : null,
-        generationSpeed: item.generationSpeed,
-        throughputSpeed: item.throughputSpeed,
         plan,
         errorCode: succeeded ? null : 'HTTP_502',
         ...(item.metadata === undefined ? {} : { metadata: item.metadata }),
@@ -1059,7 +1049,7 @@ describe('realtime report and export', () => {
     })
   })
 
-  it('serves report lists from the projection without reading request facts', async () => {
+  it('serves report lists from current observation facts and reflects fact deletion', async () => {
     const runId = await seedReport()
     await testApp.stores.database.experimentRun.update({
       where: { id: runId },
@@ -1106,18 +1096,6 @@ describe('realtime report and export', () => {
     expect(firstItem?.conclusion.primaryUnit?.key).toBeTypeOf('string')
     expect(firstItem).not.toHaveProperty('config')
     expect(firstItem).not.toHaveProperty('summary')
-
-    await testApp.stores.database.observation.deleteMany({ where: { runId } })
-    const second = await testApp.app.inject({
-      method: 'POST',
-      url: '/test/run/query',
-      payload: query,
-    })
-    expect(second.statusCode).toBe(200)
-    const secondItem = second.json<{
-      data: { list: Array<{ id: string; requestCount: number }> }
-    }>().data.list.find((item) => item.id === runId)
-    expect(secondItem?.requestCount).toBe(12)
 
     const sourceRun = await testApp.stores.database.experimentRun.findUniqueOrThrow({
       where: { id: runId },
@@ -1206,6 +1184,30 @@ describe('realtime report and export', () => {
     }>().data
     expect(keywordFilter.total).toBe(1)
     expect(keywordFilter.list[0]?.id).toBe(secondaryRun.id)
+
+    await testApp.stores.database.observation.deleteMany({ where: { runId } })
+    const afterDeletion = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/run/query',
+      payload: query,
+    })
+    expect(afterDeletion.statusCode).toBe(200)
+    const deletedItem = afterDeletion.json<{
+      data: {
+        list: Array<{
+          id: string
+          requestCount: number
+          conclusion: { validity: string; formal: { total: number } }
+        }>
+      }
+    }>().data.list.find((item) => item.id === runId)
+    expect(deletedItem).toMatchObject({
+      requestCount: 0,
+      conclusion: {
+        validity: 'invalid',
+        formal: { total: 0 },
+      },
+    })
   })
 
   it('exports a Markdown report and a complete escaped CSV of every request', async () => {
