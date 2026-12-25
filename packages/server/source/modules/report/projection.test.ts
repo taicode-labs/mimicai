@@ -15,14 +15,11 @@ const executionConfiguration = {
 } as const
 
 interface SnapshotDatabaseOptions {
-  readonly observationGroups?: () => Promise<unknown[]>
   readonly observationFindMany?: () => Promise<unknown[]>
-  readonly instrumentGroups?: () => Promise<unknown[]>
 }
 
 interface PersistedTestSnapshot {
   executionId: string
-  sourceVersion: string
   snapshotVersion: string
   payload: unknown
 }
@@ -40,7 +37,6 @@ interface TestSnapshotUpsertInput {
     readonly executionId: string
   }
   readonly update: {
-    readonly sourceVersion: string
     readonly snapshotVersion: string
     readonly payload: unknown
   }
@@ -64,14 +60,12 @@ function snapshotDatabase(options: SnapshotDatabaseOptions = {}) {
   let instrumentFindManyCount = 0
   const db = {
     observation: {
-      groupBy: options.observationGroups ?? (async () => []),
       findMany: async () => {
         observationFindManyCount += 1
         return options.observationFindMany?.() ?? []
       },
     },
     instrumentSample: {
-      groupBy: options.instrumentGroups ?? (async () => []),
       findMany: async () => {
         instrumentFindManyCount += 1
         return []
@@ -85,7 +79,6 @@ function snapshotDatabase(options: SnapshotDatabaseOptions = {}) {
       upsert: async ({ create, update }: TestSnapshotUpsertInput) => {
         persisted.set(create.executionId, {
           executionId: create.executionId,
-          sourceVersion: update.sourceVersion,
           snapshotVersion: update.snapshotVersion,
           payload: update.payload,
         })
@@ -137,23 +130,15 @@ describe('test analysis snapshots', () => {
     expect(fixture.observationFindManyCount).toBe(2)
   })
 
-  it('recomputes when observation facts change the source version', async () => {
-    let observationCount = 1
-    const fixture = snapshotDatabase({
-      observationGroups: async () => [{
-        executionId: 'mutable-execution',
-        _count: { _all: observationCount },
-        _max: { createdTime: new Date('2026-12-22T00:00:00.000Z') },
-      }],
-    })
-    const execution = executionSource('mutable-execution')
+  it('does not rescan terminal execution facts after the snapshot is materialized', async () => {
+    const fixture = snapshotDatabase()
+    const execution = executionSource('immutable-execution')
 
     await loadTestAnalysisSnapshots(fixture.db, [execution])
     await loadTestAnalysisSnapshots(fixture.db, [execution])
-    observationCount = 0
-    await loadTestAnalysisSnapshots(fixture.db, [execution])
 
-    expect(fixture.observationFindManyCount).toBe(2)
+    expect(fixture.observationFindManyCount).toBe(1)
+    expect(fixture.instrumentFindManyCount).toBe(1)
   })
 
   it('does not trust a stale snapshot version', async () => {

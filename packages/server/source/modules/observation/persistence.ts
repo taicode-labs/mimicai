@@ -376,6 +376,12 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
         skipDuplicates: true,
       })
     }
+    if (monitorIds.length > 0) {
+      await tx.monitor.updateMany({
+        where: { id: { in: monitorIds } },
+        data: { analysisSourceRevision: { increment: 1 } },
+      })
+    }
 
     return {
       observations,

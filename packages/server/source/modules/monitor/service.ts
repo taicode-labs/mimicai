@@ -28,10 +28,10 @@ import {
   type MonitorRow,
 } from './model'
 import {
-  loadMonitorListSnapshot,
+  loadMonitorListSnapshots,
   loadMonitorWindowSnapshot,
   MONITOR_RETENTION_DAYS,
-  type MonitorListSnapshot,
+  refreshStaleMonitorAnalysisSnapshots,
 } from './projection'
 import { queryMonitorSamples as queryMonitorSampleFacts } from './sample-list'
 import { createMonitorSampler } from './sampler'
@@ -47,6 +47,7 @@ import type {
 } from './schema'
 import {
   GAP_REASON,
+  markMonitorAnalysisChanged,
   nextGridTime,
   nextTimeAtPhase,
   recordMonitorGap,
@@ -61,7 +62,6 @@ export type MonitorService = ReturnType<typeof createMonitorService>
 
 const DAY_MILLISECONDS = 86_400_000
 const MONITOR_MAX_CONCURRENT_SAMPLES = 4
-const MONITOR_ANALYSIS_CONCURRENCY = 1
 const MONITOR_QUEUE_RESERVED_OBSERVATIONS = 256
 const MONITOR_PRESSURE_WARNING_INTERVAL_MILLISECONDS = 10_000
 
@@ -75,20 +75,6 @@ const MONITOR_EXECUTION_CONFIGURATION = {
 function phaseOf(time: Date, intervalMilliseconds: number): number {
   const phase = time.getTime() % intervalMilliseconds
   return phase < 0 ? phase + intervalMilliseconds : phase
-}
-
-async function mapWithConcurrency<Input, Output>(inputs: readonly Input[], concurrency: number, transform: (input: Input) => Promise<Output>): Promise<Output[]> {
-  const output: Output[] = new Array(inputs.length)
-  let cursor = 0
-  await Promise.all(Array.from({ length: Math.min(concurrency, inputs.length) }, async () => {
-    while (cursor < inputs.length) {
-      const index = cursor
-      cursor += 1
-      const input = inputs[index]
-      if (input !== undefined) output[index] = await transform(input)
-    }
-  }))
-  return output
 }
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
@@ -138,18 +124,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
     })
     const now = new Date()
-    const snapshots = new Map<string, MonitorListSnapshot>()
-    await mapWithConcurrency(monitors, MONITOR_ANALYSIS_CONCURRENCY, async (monitor) => {
-      snapshots.set(
-        monitor.id,
-        await loadMonitorListSnapshot(
-          db,
-          monitor,
-          now,
-          requestedWindowDays,
-        ),
-      )
-    })
+    const snapshots = await loadMonitorListSnapshots(
+      db,
+      monitors,
+      now,
+      requestedWindowDays,
+    )
     return monitors.map((monitor) => {
       const snapshot = snapshots.get(monitor.id)
       if (snapshot === undefined) {
@@ -178,6 +158,23 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     return listMonitorItems(7)
   }
 
+  async function refreshAnalysis(now = new Date(), minimumRefreshAgeMilliseconds?: number): Promise<number> {
+    const monitors = await db.monitor.findMany({
+      select: {
+        id: true,
+        windowDays: true,
+        intervalMilliseconds: true,
+        analysisSourceRevision: true,
+      },
+    })
+    return refreshStaleMonitorAnalysisSnapshots(
+      db,
+      monitors,
+      now,
+      minimumRefreshAgeMilliseconds,
+    )
+  }
+
   async function getMonitor(monitorId: string, requestedWindowDays?: number): Promise<MonitorDetail> {
     const monitor = await requireMonitor(monitorId)
     const analysisWindowDays = Math.min(
@@ -185,7 +182,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
-    const { summary, buckets, errors } = await loadMonitorWindowSnapshot(
+    const {
+      computedTime,
+      summary,
+      buckets,
+      errors,
+    } = await loadMonitorWindowSnapshot(
       db,
       monitor,
       analysisWindowDays,
@@ -194,6 +196,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     return {
       ...toView(monitor),
       analysisWindowDays,
+      analysisComputedTime: computedTime,
       retentionDays: MONITOR_RETENTION_DAYS,
       summary,
       buckets: [...buckets],
@@ -354,6 +357,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
             : { windowDays: Math.min(body.windowDays, MONITOR_RETENTION_DAYS) }),
           enabled,
           nextSampleTime,
+          analysisSourceRevision: { increment: 1 },
         },
         include: monitorInclude,
       })
@@ -556,6 +560,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               intervalMilliseconds: monitor.intervalMilliseconds,
             },
           })
+          await markMonitorAnalysisChanged(tx, monitor.id)
         })
         nextSampleTime = staggeredNextSampleTime(now, monitor.id, monitor.intervalMilliseconds)
       } else if (nextSampleTime === null) {
@@ -664,6 +669,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               intervalMilliseconds: monitor.intervalMilliseconds,
             },
           })
+          await markMonitorAnalysisChanged(tx, monitor.id)
         })
       }
       await db.monitor.update({
@@ -698,6 +704,9 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       await tx.monitorGap.deleteMany({
         where: { endTime: { lt: cutoff } },
       })
+      await tx.monitor.updateMany({
+        data: { analysisSourceRevision: { increment: 1 } },
+      })
       return observations
     })
     return deleted.count
@@ -713,6 +722,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     listMonitorConfigurations,
     listMonitors,
     listMonitorOverview,
+    refreshAnalysis,
     getMonitor,
     queryMonitorSamples,
     getMonitorSample,

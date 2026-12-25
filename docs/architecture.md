@@ -536,7 +536,8 @@ pnpm run data:check
 | `ComparisonGroup` | 启动预检或正式批次的探测与正式请求关系 |
 | `Monitor` | 持续监控定义、网格游标与最近状态 |
 | `MonitorScheduleInterval`、`MonitorGap` | 启停区间与压缩后的未采样区间 |
-| `MonitorAnalysisSnapshot` | 每个监控窗口的概览、趋势、分桶与覆盖分析快照 |
+| `MonitorAnalysisSnapshot` | 每个监控窗口的最终概览、趋势、分桶与覆盖分析快照 |
+| `MonitorAnalysisBucketSnapshot` | 可合并、可增量复用的时间桶聚合快照 |
 
 ### 9.3 原始观测事实
 
@@ -547,27 +548,32 @@ pnpm run data:check
 | `ObservationIssue`、`ObservationEvent` | 结构化问题与流式时间线 |
 | `InstrumentSample` | 仪器健康与自校准事实 |
 
-`Observation`、`InstrumentSample` 和模拟计划是唯一事实源。延迟、速度、可用性、置信区间、有效性原因和结论仍由代码中的当前算法计算；数据库不增加逐指标宽列，只有业务读取确实需要复用的分析结果才进入下文定义的两张业务快照表。
+`Observation`、`InstrumentSample` 和模拟计划是唯一事实源。延迟、速度、可用性、置信区间、有效性原因和结论仍由代码中的当前算法计算；数据库不增加逐指标宽列，只有业务读取确实需要复用的分析结果才进入下文定义的业务快照表。
 
 `ObservationUsage` 同时保留 `rawUsage` 与 `inputUnitsSource` / `outputUnitsSource`。协议明确返回有效计数时来源为 `Reported`；协议缺失、为零或不可用时，业务可以按内容估算中立单位，但来源必须为 `Estimated`，原始响应仍可通过 `rawUsage` 审计。没有有效单位时来源为 `Unavailable`。
 
-监控窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在一次分析中完成损耗计算、时间分桶与聚合。结果整体写入 `MonitorAnalysisSnapshot`，不维护逐样本派生表。
+监控窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在一次分析中完成损耗计算、时间分桶与聚合。完整结果写入 `MonitorAnalysisSnapshot`，可复用的桶级计数、均值、方差与归因原子聚合写入 `MonitorAnalysisBucketSnapshot`，不维护逐样本派生表。
 
 ### 9.4 业务分析快照
 
-快照不是事实源，也不承担历史版本。它们只保存每个业务对象当前可复用的分析结果，可以随时删除后从原始事实重建。两张表使用统一的版本与时间包络：
+快照不是事实源，也不承担历史版本。它们只保存每个业务对象当前可复用的分析结果，可以随时删除后从原始事实重建。快照使用 `snapshotVersion` 隔离算法和载荷结构，并带有 `computedTime` / `updatedTime`；监控快照额外记录窗口边界与过期时间：
 
 ```text
-sourceVersion
 snapshotVersion
 payload
 computedTime
 updatedTime
+sourceRevision         # 仅监控快照
+expiresTime            # 仅监控窗口快照
+windowStartTime
+windowEndTime
 ```
 
-- `TestAnalysisSnapshot` 以 `executionId` 为主键，保存测试结论、Turbo 摘要以及正式/探测请求数量。完整的执行状态、完成时间、规格摘要，以及观测和仪器样本的数量与最新写入时间组成 `sourceVersion`。`Success`、`Failed`、`Cancelled` 执行在终态写入快照，读取路径可补写；`Pending` 与 `Running` 始终实时分析。
-- `MonitorAnalysisSnapshot` 以 `(monitorId, windowDays)` 为主键，一份 `payload` 同时包含摘要、结论、覆盖率、趋势桶、时间桶与错误分布，供监控配置页之外的所有读取复用。监控配置更新时间、观测与仪器样本计数/最新写入时间，以及全部调度区间与 gap 事实的稳定摘要共同组成 `sourceVersion`；区间关闭或缺口合并即使不改变行数与边界，也会使旧快照失效。
-- `snapshotVersion` 编码快照结构、聚合实现和归因策略版本。读取时只有 `sourceVersion` 与 `snapshotVersion` 同时匹配才复用；任一变化都会同步重算并 upsert，因此不会静默返回旧公式或旧事实。
+- `TestAnalysisSnapshot` 以 `executionId` 为主键，保存测试结论、Turbo 摘要、完整摘要以及正式/探测请求数量。`Success`、`Failed`、`Cancelled` 执行在终态写入一次不可变快照，读取路径可补写；`Pending` 与 `Running` 始终实时分析。终态观测不会继续变化，因此热路径不再重复扫描事实校验版本。
+- `MonitorAnalysisSnapshot` 以 `(monitorId, windowDays)` 为主键，`payload` 同时包含摘要、结论、覆盖率、趋势桶、完整时间桶与错误分布，供监控配置页之外的所有读取复用。`sourceRevision` 由配置、调度、观测和仪器写入单调递增；`expiresTime` 负责推动滚动窗口前进。命中有效快照时直接返回；失效快照可由后台刷新替换，读取路径不会为了校验版本扫描全历史事实。
+- `MonitorAnalysisBucketSnapshot` 以 `(monitorId, windowDays, bucketStartTime)` 为主键，保存桶内计数、均值、样本方差、可用性、错误、探测和归因原子聚合，明确不保存可被错误合并的桶级分位数。刷新窗口时，未变化且完整的中间桶直接复用，只重算窗口首尾边界和近期事实影响的桶；合并后的计数若与原始事实的对账结果不一致，自动回退全窗口重算。
+- `snapshotVersion` 编码快照结构、聚合实现和归因策略版本。读取时版本不匹配会立即重算并覆盖；监控桶只使用与当前版本和桶宽一致的缓存，因此不会把旧公式或旧窗口结构混入当前结果。
+- P50、P95、P99 等分位数必须从 `Observation` 及其关联表按当前算法精确计算，不从桶级分位数合并。分位数查询只投影所需指标，单位级归因、可用性、错误和覆盖率则优先由可合并桶恢复。
 - `payload` 是代码严格约束的 JSON，不使用通用条件查询框架，也不允许业务按任意字段筛选。需要新的强查询条件时仍建模为字段或索引；需要新的业务聚合时建立对应业务快照，而不是把快照表抽象成无业务语义的通用表。
 - 进程内只保留短生命周期的并发合并与报告分析记忆化，不再维护带 TTL 的大量读侧结果。重启、清空进程缓存或删除快照表都不影响正确性。
 
@@ -581,7 +587,7 @@ updatedTime
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
 8. **干净基线**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入正式版后只按时间顺序追加，不重写已发布的 migration，正式版之间必须提供正常升级路径。beta 合并基线导致旧库无法原地升级时，部署阶段直接清空并重建数据库或 schema，运行历史与观测可以丢弃，网关、任务和监控配置人工恢复。
-9. **事实与快照分层**：原始输入、观测和仪器样本是唯一事实源；损失、速度、可用性、置信区间、有效性原因和结论不作为事实列。`TestAnalysisSnapshot` 与 `MonitorAnalysisSnapshot` 仅缓存可重建的当前业务分析，必须通过源版本与算法版本防止陈旧读取。
+9. **事实与快照分层**：原始输入、观测和仪器样本是唯一事实源；损失、速度、可用性、置信区间、有效性原因和结论不作为事实列。`TestAnalysisSnapshot`、`MonitorAnalysisSnapshot` 与 `MonitorAnalysisBucketSnapshot` 仅缓存可重建的当前业务分析，必须通过源版本或过期时间与算法版本防止陈旧读取。
 
 ## 10. 安全与访问边界
 

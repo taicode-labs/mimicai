@@ -21,7 +21,8 @@ export interface NextSchedule {
   readonly nextSampleTime: Date | null
 }
 
-export type MonitorGapClient = Pick<Database, 'monitorGap'>
+export type MonitorRevisionClient = Pick<Database, 'monitor'>
+export type MonitorGapClient = Pick<Database, 'monitorGap' | 'monitor'>
 
 export function errorCode(error: unknown): string {
   if (UserError.is(error)) return error.type
@@ -41,6 +42,13 @@ export function nextGridTime(previous: Date, now: Date, intervalMilliseconds: nu
   }
   const skipped = Math.floor((nowMilliseconds - previousMilliseconds) / intervalMilliseconds) + 1
   return new Date(previousMilliseconds + skipped * intervalMilliseconds)
+}
+
+export async function markMonitorAnalysisChanged(client: MonitorRevisionClient, monitorId: string): Promise<void> {
+  await client.monitor.updateMany({
+    where: { id: monitorId },
+    data: { analysisSourceRevision: { increment: 1 } },
+  })
 }
 
 function positiveModulo(value: number, divisor: number): number {
@@ -116,6 +124,7 @@ export async function recordMonitorGap(client: MonitorGapClient, monitorId: stri
         errorCode: code,
       },
     })
+    await markMonitorAnalysisChanged(client, monitorId)
     return
   }
 
@@ -139,4 +148,5 @@ export async function recordMonitorGap(client: MonitorGapClient, monitorId: stri
       where: { id: { in: duplicateIds } },
     })
   }
+  await markMonitorAnalysisChanged(client, monitorId)
 }

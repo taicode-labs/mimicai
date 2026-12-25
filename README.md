@@ -19,7 +19,7 @@ MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳�
 
 延迟损失衡量首个内容到达前的额外成本，耗时损失衡量完整请求从发出到响应读取完成的额外成本。生成速度与吞吐速度都按完整请求耗时计算，不从总耗时中减去首内容延迟；网关发生协议转换并重写用量计数时，速度损失改以模拟计划固化的工作量单位按实测耗时折算，避免把 Token 计量口径差异误判为速度损失。MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
 
-数据库以原始观测和模拟计划为唯一事实源。任务列表、报告列表与实时监控复用带 `sourceVersion` / `snapshotVersion` 的 `TestAnalysisSnapshot` 和 `MonitorAnalysisSnapshot`；事实或算法变化时同步重算，快照可随时删除重建，不承担历史版本或任意条件查询。
+数据库以原始观测和模拟计划为唯一事实源。任务列表、报告列表与实时监控复用带算法版本和分析版本标记的 `TestAnalysisSnapshot`、`MonitorAnalysisSnapshot` 与 `MonitorAnalysisBucketSnapshot`；监控桶支持增量复用，精确分位数仍由原始事实计算，快照可随时删除重建，不承担历史版本或任意条件查询。
 
 ## 界面预览
 

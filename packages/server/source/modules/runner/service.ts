@@ -611,14 +611,27 @@ export function createRunnerService(db: Database, datasets: DatasetRevisionServi
   }
 
   async function reconcileInterruptedRuns(): Promise<void> {
-    await db.testExecution.updateMany({
+    const interrupted = await db.testExecution.findMany({
       where: { status: { in: ['Pending', 'Running'] } },
+      select: { id: true },
+    })
+    if (interrupted.length === 0) return
+    await db.testExecution.updateMany({
+      where: { id: { in: interrupted.map((execution) => execution.id) } },
       data: {
         status: 'Failed',
         finishedTime: new Date(),
         errorMessage: '服务重启，运行已中断',
       },
     })
+    await Promise.all(interrupted.map((execution) => (
+      loadTestAnalysisSnapshot(db, execution.id).catch((error: unknown) => {
+        console.error('[runner] failed to materialize interrupted run snapshot', {
+          executionId: execution.id,
+          error,
+        })
+      })
+    )))
   }
 
   return {

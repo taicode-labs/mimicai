@@ -35,6 +35,7 @@ import { pruneStartupComparisonGroups } from './startup-groups'
 import {
   errorCode,
   GAP_REASON,
+  markMonitorAnalysisChanged,
   nextGridTime,
   type NextSchedule,
   recordMonitorGap,
@@ -240,6 +241,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
             intervalMilliseconds: monitor.intervalMilliseconds,
           },
         })
+        await markMonitorAnalysisChanged(tx, monitorId)
       })
       probeEpochStartTime = now
     }

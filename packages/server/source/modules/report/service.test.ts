@@ -1049,7 +1049,7 @@ describe('realtime report and export', () => {
     })
   })
 
-  it('serves terminal report lists from persisted snapshots and invalidates them when facts change', async () => {
+  it('serves terminal report lists from immutable persisted snapshots', async () => {
     const executionId = await seedReport()
     await testApp.stores.database.testExecution.update({
       where: { id: executionId },
@@ -1192,7 +1192,7 @@ describe('realtime report and export', () => {
       payload: query,
     })
     expect(afterDeletion.statusCode).toBe(200)
-    const deletedItem = afterDeletion.json<{
+    const persistedItem = afterDeletion.json<{
       data: {
         list: Array<{
           id: string
@@ -1201,11 +1201,11 @@ describe('realtime report and export', () => {
         }>
       }
     }>().data.list.find((item) => item.id === executionId)
-    expect(deletedItem).toMatchObject({
-      requestCount: 0,
+    expect(persistedItem).toMatchObject({
+      requestCount: 12,
       conclusion: {
-        validity: 'invalid',
-        formal: { total: 0 },
+        validity: 'valid',
+        formal: { total: 4 },
       },
     })
   })

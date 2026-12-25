@@ -297,9 +297,22 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       let lastError: unknown
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         try {
-          await db.instrumentSample.createMany({
-            data: samples,
-            skipDuplicates: true,
+          const monitorIds = [...new Set(samples.flatMap((sample) => (
+            sample.monitorId === undefined || sample.monitorId === null
+              ? []
+              : [sample.monitorId]
+          )))]
+          await db.$transaction(async (tx) => {
+            await tx.instrumentSample.createMany({
+              data: samples,
+              skipDuplicates: true,
+            })
+            if (monitorIds.length > 0) {
+              await tx.monitor.updateMany({
+                where: { id: { in: monitorIds } },
+                data: { analysisSourceRevision: { increment: 1 } },
+              })
+            }
           })
           lastError = undefined
           break

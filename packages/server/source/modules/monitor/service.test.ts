@@ -13,6 +13,8 @@ import {
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { waitForMonitorAnalysisRefreshes } from './projection'
+
 interface MonitorDetailResponse {
   data: {
     id: string
@@ -572,6 +574,15 @@ describe('realtime gateway monitors', () => {
     return response.json<MonitorSampleSummaryResponse>().data
   }
 
+  async function forceAnalysisRefresh(monitorId: string): Promise<void> {
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: { analysisSourceRevision: { increment: 1 } },
+    })
+    await testApp.services.monitor.refreshAnalysis(new Date(), 0)
+    await waitForMonitorAnalysisRefreshes(testApp.stores.database)
+  }
+
   beforeAll(async () => {
     testApp = await createTestApp()
     await testApp.app.listen({ port: 0, host: '127.0.0.1' })
@@ -1024,6 +1035,7 @@ describe('realtime gateway monitors', () => {
         },
       },
     })
+    await forceAnalysisRefresh(monitorId)
     const affected = await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/get/${monitorId}`,
@@ -1187,6 +1199,7 @@ describe('realtime gateway monitors', () => {
     ))).toBe(true)
 
     await testApp.stores.database.observation.deleteMany({ where: { monitorId } })
+    await forceAnalysisRefresh(monitorId)
     const second = await testApp.app.inject({
       method: 'POST',
       url: '/test/monitor/analysis/list',
@@ -1196,6 +1209,78 @@ describe('realtime gateway monitors', () => {
       data: { list: Array<{ id: string; summary: { total: number } }> }
     }>().data.list.find((item) => item.id === monitorId)
     expect(secondItem?.summary.total).toBe(0)
+  })
+
+  it('reuses stable bucket snapshots and only recomputes affected buckets', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('增量桶快照', openaiEndpointId),
+        windowDays: 1,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const now = Date.now()
+    const stableStartedTime = new Date(now - 3 * 3_600_000)
+    await seedMeasurementGroup(testApp, {
+      monitorId,
+      sequence: 0,
+      probeSequenceBase: 0,
+      startedTime: stableStartedTime,
+      formalLatencyMilliseconds: 60,
+      gatewayProbeMilliseconds: 15,
+      mimicaiProbeMilliseconds: 10,
+    })
+
+    const firstResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const first = firstResponse.json<MonitorDetailResponse>().data
+    expect(first.summary.total).toBe(1)
+    expect(first.summary.availability.total).toBe(2)
+
+    const beforeRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const stableBucket = beforeRefresh.find((bucket) => (
+      stableStartedTime.getTime() >= bucket.bucketStartTime.getTime()
+      && stableStartedTime.getTime() < bucket.bucketStartTime.getTime() + bucket.bucketMilliseconds
+    ))
+    expect(stableBucket).toBeDefined()
+
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await seedMeasurementGroup(testApp, {
+      monitorId,
+      sequence: 1,
+      probeSequenceBase: 2,
+      startedTime: new Date(now - 60_000),
+      formalLatencyMilliseconds: 65,
+      gatewayProbeMilliseconds: 15,
+      mimicaiProbeMilliseconds: 10,
+    })
+    await forceAnalysisRefresh(monitorId)
+
+    const secondResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const second = secondResponse.json<MonitorDetailResponse>().data
+    expect(second.summary.total).toBe(2)
+    expect(second.summary.availability.total).toBe(4)
+
+    const afterRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const reusedBucket = afterRefresh.find((bucket) => (
+      bucket.bucketStartTime.getTime() === stableBucket!.bucketStartTime.getTime()
+    ))
+    expect(reusedBucket?.computedTime).toEqual(stableBucket!.computedTime)
+    expect(afterRefresh.some((bucket) => (
+      bucket.computedTime.getTime() > stableBucket!.computedTime.getTime()
+    ))).toBe(true)
   })
 
   it('fills startup comparison groups, then sends fresh probes before every sample', async () => {
@@ -1245,6 +1330,7 @@ describe('realtime gateway monitors', () => {
       await testApp.services.monitor.flush()
     }
 
+    await forceAnalysisRefresh(monitorId)
     const response = await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/get/${monitorId}`,

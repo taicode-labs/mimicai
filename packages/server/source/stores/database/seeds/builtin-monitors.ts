@@ -100,6 +100,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
             testSpecificationId: testSpecification.id,
             intervalMilliseconds: BUILTIN_MONITOR_INTERVAL_MILLISECONDS,
             windowDays: BUILTIN_MONITOR_WINDOW_DAYS,
+            analysisSourceRevision: { increment: 1 },
           },
         })
         await pruneTestSpecificationLineage(tx, monitor.lineageId)

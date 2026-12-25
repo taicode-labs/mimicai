@@ -1,5 +1,5 @@
 -- CreateSchema
-CREATE SCHEMA IF NOT EXISTS "mimicai_dev_local";
+CREATE SCHEMA IF NOT EXISTS "mimicai";
 
 -- CreateEnum
 CREATE TYPE "DatasetSource" AS ENUM ('builtin', 'official', 'upload');
@@ -191,6 +191,7 @@ CREATE TABLE "Monitor" (
     "description" TEXT,
     "lastErrorCode" TEXT,
     "intervalMilliseconds" INTEGER NOT NULL DEFAULT 60000,
+    "analysisSourceRevision" BIGINT NOT NULL DEFAULT 0,
     "createdTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "lastSampleTime" TIMESTAMPTZ(3),
@@ -245,7 +246,6 @@ CREATE TABLE "TestExecution" (
 -- CreateTable
 CREATE TABLE "TestAnalysisSnapshot" (
     "executionId" TEXT NOT NULL,
-    "sourceVersion" TEXT NOT NULL,
     "snapshotVersion" TEXT NOT NULL,
     "payload" JSONB NOT NULL,
     "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -428,13 +428,32 @@ CREATE TABLE "InstrumentSample" (
 CREATE TABLE "MonitorAnalysisSnapshot" (
     "monitorId" TEXT NOT NULL,
     "windowDays" INTEGER NOT NULL,
-    "sourceVersion" TEXT NOT NULL,
+    "sourceRevision" BIGINT NOT NULL,
     "snapshotVersion" TEXT NOT NULL,
     "payload" JSONB NOT NULL,
+    "expiresTime" TIMESTAMPTZ(3) NOT NULL,
+    "computedTime" TIMESTAMPTZ(3) NOT NULL,
+    "windowEndTime" TIMESTAMPTZ(3) NOT NULL,
+    "windowStartTime" TIMESTAMPTZ(3) NOT NULL,
+    "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "MonitorAnalysisSnapshot_pkey" PRIMARY KEY ("monitorId","windowDays")
+);
+
+-- CreateTable
+CREATE TABLE "MonitorAnalysisBucketSnapshot" (
+    "monitorId" TEXT NOT NULL,
+    "windowDays" INTEGER NOT NULL,
+    "bucketStartTime" TIMESTAMPTZ(3) NOT NULL,
+    "aggregate" JSONB NOT NULL,
+    "sourceRevision" BIGINT NOT NULL,
+    "aggregateDigest" TEXT NOT NULL,
+    "snapshotVersion" TEXT NOT NULL,
+    "bucketMilliseconds" INTEGER NOT NULL,
     "updatedTime" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "computedTime" TIMESTAMPTZ(3) NOT NULL,
 
-    CONSTRAINT "MonitorAnalysisSnapshot_pkey" PRIMARY KEY ("monitorId","windowDays")
+    CONSTRAINT "MonitorAnalysisBucketSnapshot_pkey" PRIMARY KEY ("monitorId","windowDays","bucketStartTime")
 );
 
 -- CreateIndex
@@ -559,6 +578,9 @@ CREATE UNIQUE INDEX "Observation_requestId_key" ON "Observation"("requestId");
 
 -- CreateIndex
 CREATE INDEX "observationComparisonGroupIndex" ON "Observation"("comparisonGroupId");
+
+-- CreateIndex
+CREATE INDEX "observationMonitorPhaseCreatedIndex" ON "Observation"("monitorId", "phase", "createdTime");
 
 -- CreateIndex
 CREATE INDEX "observationMonitorContextIndex" ON "Observation"("monitorId", "phase", "contextDigest", "startedTime");
@@ -703,3 +725,6 @@ ALTER TABLE "ObservationEvent" ADD CONSTRAINT "ObservationEvent_observationId_fk
 
 -- AddForeignKey
 ALTER TABLE "MonitorAnalysisSnapshot" ADD CONSTRAINT "MonitorAnalysisSnapshot_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "MonitorAnalysisBucketSnapshot" ADD CONSTRAINT "MonitorAnalysisBucketSnapshot_monitorId_fkey" FOREIGN KEY ("monitorId") REFERENCES "Monitor"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -6,6 +6,7 @@ import { runnerService } from './service'
 
 const TICK_MILLISECONDS = 1000
 const CLEANUP_INTERVAL_MILLISECONDS = 3_600_000
+const ANALYSIS_REFRESH_INTERVAL_MILLISECONDS = 15_000
 const STARTUP_DELAY_MILLISECONDS = 1000
 
 export const schedulerService = defineService({
@@ -16,6 +17,7 @@ export const schedulerService = defineService({
     let startupTimer: NodeJS.Timeout | null = null
     let ticking = false
     let nextCleanupTime = Date.now()
+    let nextAnalysisRefreshTime = Date.now()
 
     async function tick(): Promise<void> {
       if (ticking) return
@@ -41,6 +43,15 @@ export const schedulerService = defineService({
           await ctx.services.monitor.dispatchDue()
         } catch (error) {
           console.error('[scheduler] monitor tick failed', error)
+        }
+
+        if (Date.now() >= nextAnalysisRefreshTime) {
+          nextAnalysisRefreshTime = Date.now() + ANALYSIS_REFRESH_INTERVAL_MILLISECONDS
+          try {
+            await ctx.services.monitor.refreshAnalysis()
+          } catch (error) {
+            console.error('[scheduler] monitor analysis refresh failed', error)
+          }
         }
 
         if (Date.now() >= nextCleanupTime) {

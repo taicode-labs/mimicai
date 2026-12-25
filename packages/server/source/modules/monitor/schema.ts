@@ -125,6 +125,7 @@ export type MonitorTrendBucket = z.infer<typeof MonitorTrendBucketSchema>
 
 export const MonitorListItemSchema = MonitorViewSchema.extend({
   analysisWindowDays: z.number().int(),
+  analysisComputedTime: z.iso.datetime(),
   summary: MonitorWindowSummarySchema,
   conclusion: AttributionConclusionSchema,
   coverage: MonitorCoverageSchema,
@@ -252,6 +253,7 @@ export type QueryMonitorSampleBody = z.infer<typeof QueryMonitorSampleBodySchema
 
 export const MonitorDetailSchema = MonitorViewSchema.extend({
   analysisWindowDays: z.number().int(),
+  analysisComputedTime: z.iso.datetime(),
   retentionDays: z.number().int(),
   summary: MonitorWindowSummarySchema,
   buckets: z.array(MonitorBucketSchema),

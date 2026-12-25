@@ -1671,6 +1671,7 @@ export type ListMonitorAnalysisResponses = {
                 createdTime: string;
                 updatedTime: string;
                 analysisWindowDays: number;
+                analysisComputedTime: string;
                 summary: {
                     total: number;
                     success: number;
@@ -2319,6 +2320,7 @@ export type ListMonitorOverviewResponses = {
                 createdTime: string;
                 updatedTime: string;
                 analysisWindowDays: number;
+                analysisComputedTime: string;
                 summary: {
                     total: number;
                     success: number;
@@ -2963,6 +2965,7 @@ export type GetMonitorResponses = {
             createdTime: string;
             updatedTime: string;
             analysisWindowDays: number;
+            analysisComputedTime: string;
             retentionDays: number;
             summary: {
                 total: number;

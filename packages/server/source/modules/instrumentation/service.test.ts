@@ -434,16 +434,27 @@ describe('instrument health attribution', () => {
 })
 
 describe('instrumentation service', () => {
-  it('binds run and monitor samples to their owning execution', async () => {
-    const stored: Record<string, unknown>[] = []
-    const db = {
+  function instrumentationDatabase(stored: Record<string, unknown>[]): Database {
+    const database = {
+      $transaction: async <Output>(
+        callback: (transaction: Database) => Promise<Output>,
+      ): Promise<Output> => callback(database as unknown as Database),
       instrumentSample: {
         createMany: async ({ data }: FakeInstrumentSampleInput) => {
           stored.push(...data)
           return { count: data.length }
         },
       },
-    } as unknown as Database
+      monitor: {
+        updateMany: async () => ({ count: 1 }),
+      },
+    }
+    return database as unknown as Database
+  }
+
+  it('binds run and monitor samples to their owning execution', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
       role: 'test',
       sampleIntervalMilliseconds: 1_000,
@@ -486,14 +497,7 @@ describe('instrumentation service', () => {
 
   it('periodically records active monitor health and timer drift', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
       role: 'test',
       sampleIntervalMilliseconds: 20,
@@ -523,14 +527,7 @@ describe('instrumentation service', () => {
 
   it('carries the latest timer drift into comparison-group captures', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
       role: 'test',
       sampleIntervalMilliseconds: 20,
@@ -561,14 +558,7 @@ describe('instrumentation service', () => {
 
   it('uses the active monitor context when a capture only supplies monitorId', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
       role: 'test',
       sampleIntervalMilliseconds: 1_000,
@@ -596,14 +586,7 @@ describe('instrumentation service', () => {
 
   it('marks the active run when the instrument sample buffer itself overflows', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
       role: 'test',
       sampleIntervalMilliseconds: 1_000,

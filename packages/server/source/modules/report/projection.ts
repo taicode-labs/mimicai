@@ -27,11 +27,11 @@ import {
 } from '@modules/specification'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
-import { digestJson } from '@shared/canonical-json'
 
 export interface TestAnalysisSnapshotPayload {
   readonly conclusion: AttributionConclusion
   readonly turbo: TestExecutionTurboOutcome | null
+  readonly summary: TestExecutionSummaryMetrics
   readonly requestCount: number
   readonly formalRequestCount: number
   readonly probeRequestCount: number
@@ -47,83 +47,12 @@ export interface TestExecutionAnalysisSource {
   }
 }
 
-const TEST_ANALYSIS_SNAPSHOT_VERSION = `test-analysis-v1:${DEFAULT_ATTRIBUTION_POLICY.version}`
+const TEST_ANALYSIS_SNAPSHOT_VERSION = `test-analysis-v2:${DEFAULT_ATTRIBUTION_POLICY.version}`
 
 function isTerminalExecution(execution: Pick<TestExecutionAnalysisSource, 'status'>): boolean {
   return execution.status === 'Success'
     || execution.status === 'Failed'
     || execution.status === 'Cancelled'
-}
-
-async function loadExecutionFactVersions(db: Database, executionIds: readonly string[]): Promise<Map<string, string>> {
-  const uniqueExecutionIds = [...new Set(executionIds)]
-  if (uniqueExecutionIds.length === 0) return new Map()
-  const [observationGroups, instrumentGroups] = await Promise.all([
-    db.observation.groupBy({
-      by: ['executionId'],
-      where: {
-        executionId: { in: uniqueExecutionIds },
-        phase: { in: ['Probe', 'Formal'] },
-      },
-      _count: { _all: true },
-      _max: { createdTime: true },
-    }),
-    db.instrumentSample.groupBy({
-      by: ['executionId'],
-      where: { executionId: { in: uniqueExecutionIds } },
-      _count: { _all: true },
-      _max: { createdTime: true },
-    }),
-  ])
-  const versions = new Map<string, {
-    observationCount: number
-    observationTime: number
-    instrumentCount: number
-    instrumentTime: number
-  }>()
-  const versionOf = (executionId: string) => {
-    let version = versions.get(executionId)
-    if (version === undefined) {
-      version = {
-        observationCount: 0,
-        observationTime: 0,
-        instrumentCount: 0,
-        instrumentTime: 0,
-      }
-      versions.set(executionId, version)
-    }
-    return version
-  }
-  for (const group of observationGroups) {
-    if (group.executionId === null) continue
-    const version = versionOf(group.executionId)
-    version.observationCount = group._count._all
-    version.observationTime = group._max.createdTime?.getTime() ?? 0
-  }
-  for (const group of instrumentGroups) {
-    if (group.executionId === null) continue
-    const version = versionOf(group.executionId)
-    version.instrumentCount = group._count._all
-    version.instrumentTime = group._max.createdTime?.getTime() ?? 0
-  }
-  return new Map([...versions].map(([executionId, version]) => [
-    executionId,
-    [
-      version.observationCount,
-      version.observationTime,
-      version.instrumentCount,
-      version.instrumentTime,
-    ].join(':'),
-  ]))
-}
-
-function executionSourceVersionOf(execution: TestExecutionAnalysisSource, factVersion: string): string {
-  return digestJson({
-    status: execution.status,
-    finishedTime: execution.finishedTime?.toISOString() ?? null,
-    testSpecificationDigest: execution.testSpecification.digest,
-    factVersion,
-  })
 }
 
 function executionRequestPhaseOf(phase: ObservationFactRow['phase']): TestExecutionRequestPhase {
@@ -253,14 +182,6 @@ export async function loadTestAnalysisSnapshot(db: Database, executionId: string
 export async function loadTestAnalysisSnapshots(db: Database, executions: readonly TestExecutionAnalysisSource[]): Promise<Map<string, TestAnalysisSnapshotPayload>> {
   const snapshots = new Map<string, TestAnalysisSnapshotPayload>()
   const terminalExecutions = executions.filter(isTerminalExecution)
-  const factVersions = await loadExecutionFactVersions(
-    db,
-    terminalExecutions.map((execution) => execution.id),
-  )
-  const sourceVersions = new Map(terminalExecutions.map((execution) => [
-    execution.id,
-    executionSourceVersionOf(execution, factVersions.get(execution.id) ?? ''),
-  ]))
   const persisted = terminalExecutions.length === 0
     ? []
     : await db.testAnalysisSnapshot.findMany({
@@ -269,7 +190,6 @@ export async function loadTestAnalysisSnapshots(db: Database, executions: readon
         },
         select: {
           executionId: true,
-          sourceVersion: true,
           snapshotVersion: true,
           payload: true,
         },
@@ -285,7 +205,6 @@ export async function loadTestAnalysisSnapshots(db: Database, executions: readon
     if (
       row !== undefined
       && row.snapshotVersion === TEST_ANALYSIS_SNAPSHOT_VERSION
-      && row.sourceVersion === sourceVersions.get(execution.id)
     ) {
       snapshots.set(
         execution.id,
@@ -318,28 +237,24 @@ export async function loadTestAnalysisSnapshots(db: Database, executions: readon
     const snapshot: TestAnalysisSnapshotPayload = {
       conclusion: summary.attribution.conclusion,
       turbo: turboOutcomeOf(summary.turbo),
+      summary,
       ...countsOf(rows),
     }
     snapshots.set(execution.id, snapshot)
     if (isTerminalExecution(execution)) {
-      const sourceVersion = sourceVersions.get(execution.id)
-      if (sourceVersion === undefined) {
-        throw new Error(`Missing source version for execution ${execution.id}`)
-      }
+      const computedTime = new Date()
       await db.testAnalysisSnapshot.upsert({
         where: { executionId: execution.id },
         create: {
           executionId: execution.id,
-          sourceVersion,
           snapshotVersion: TEST_ANALYSIS_SNAPSHOT_VERSION,
           payload: snapshot as unknown as Prisma.InputJsonValue,
-          computedTime: new Date(),
+          computedTime,
         },
         update: {
-          sourceVersion,
           snapshotVersion: TEST_ANALYSIS_SNAPSHOT_VERSION,
           payload: snapshot as unknown as Prisma.InputJsonValue,
-          computedTime: new Date(),
+          computedTime,
         },
       })
     }

@@ -249,6 +249,12 @@ export function createReportService(db: Database) {
     const execution = await requireExecution(executionId)
     const environment = TestExecutionEnvironmentSchema.parse(execution.environment)
     const testSpecification = testSpecificationViewOf(execution.testSpecification)
+    const terminal = execution.status === 'Success'
+      || execution.status === 'Failed'
+      || execution.status === 'Cancelled'
+    const persistedAnalysis = terminal
+      ? (await loadTestAnalysisSnapshots(db, [execution])).get(execution.id) ?? null
+      : null
     const facts = await loadExecutionObservationFacts(db, executionId)
     const analysis = await refreshExecutionAnalysisFromFacts(db, executionId, facts)
     const metrics = metricRowsByExecution(facts).get(executionId) ?? []
@@ -273,12 +279,14 @@ export function createReportService(db: Database) {
         analysis.observations.get(row.id) ?? null,
       )),
     ])
+    const summary = persistedAnalysis?.summary
+      ?? summarizeExecutionMetrics(testSpecification.executionConfiguration, metrics, analysis)
     return {
       ...viewOf(
         execution,
         environment,
         testSpecification,
-        summarizeExecutionMetrics(testSpecification.executionConfiguration, metrics, analysis),
+        summary,
         counts,
       ),
       requests: previewRows,

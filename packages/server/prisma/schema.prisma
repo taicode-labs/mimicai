@@ -288,14 +288,15 @@ model Monitor {
   id                  String @id @default(uuid())
   testSpecificationId String
 
-  name                 String         @unique
-  builtIn              Boolean        @default(false)
-  enabled              Boolean        @default(false)
-  lastStatus           MonitorStatus?
-  windowDays           Int            @default(7)
-  description          String?
-  lastErrorCode        String?
-  intervalMilliseconds Int            @default(60000)
+  name                   String         @unique
+  builtIn                Boolean        @default(false)
+  enabled                Boolean        @default(false)
+  lastStatus             MonitorStatus?
+  windowDays             Int            @default(7)
+  description            String?
+  lastErrorCode          String?
+  intervalMilliseconds   Int            @default(60000)
+  analysisSourceRevision BigInt         @default(0)
 
   createdTime    DateTime  @default(now()) @db.Timestamptz(3)
   updatedTime    DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
@@ -304,11 +305,12 @@ model Monitor {
 
   testSpecification TestSpecification @relation(fields: [testSpecificationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
-  gaps              MonitorGap[]
-  observations      Observation[]
-  comparisonGroups  ComparisonGroup[]
-  analysisSnapshots MonitorAnalysisSnapshot[]
-  scheduleIntervals MonitorScheduleInterval[]
+  gaps                    MonitorGap[]
+  observations            Observation[]
+  comparisonGroups        ComparisonGroup[]
+  analysisSnapshots       MonitorAnalysisSnapshot[]
+  scheduleIntervals       MonitorScheduleInterval[]
+  analysisBucketSnapshots MonitorAnalysisBucketSnapshot[]
 
   @@index([enabled, nextSampleTime], name: "monitorEnabledNextSampleIndex")
   @@index([testSpecificationId], name: "monitorTestSpecificationIndex")
@@ -386,7 +388,6 @@ model TestExecution {
 model TestAnalysisSnapshot {
   executionId String @id
 
-  sourceVersion   String
   snapshotVersion String
 
   payload Json
@@ -498,6 +499,7 @@ model Observation {
   @@unique([monitorId, phase, sequence], name: "observationMonitorPhaseSequenceKey")
   @@unique([executionId, phase, sequence], name: "observationExecutionPhaseSequenceKey")
   @@index([comparisonGroupId], name: "observationComparisonGroupIndex")
+  @@index([monitorId, phase, createdTime], name: "observationMonitorPhaseCreatedIndex")
   @@index([monitorId, phase, contextDigest, startedTime], name: "observationMonitorContextIndex")
   @@index([monitorId, phase, startedTime], name: "observationMonitorPhaseStartedIndex")
   @@index([monitorId, phase, trigger, startedTime], name: "observationMonitorPhaseTriggerIndex")
@@ -630,20 +632,45 @@ model InstrumentSample {
   @@index([executionId, recordedTime], name: "instrumentSampleExecutionRecordedIndex")
 }
 
-/// 某个监控在指定统计周期内的分析快照
+/// 某个监控在指定统计窗口内的最终分析结果，包含不能由桶合并得到的精确分位数
 model MonitorAnalysisSnapshot {
   monitorId  String
   windowDays Int
 
-  sourceVersion   String
+  sourceRevision  BigInt
   snapshotVersion String
 
   payload Json
+
+  expiresTime     DateTime @db.Timestamptz(3)
+  computedTime    DateTime @db.Timestamptz(3)
+  windowEndTime   DateTime @db.Timestamptz(3)
+  windowStartTime DateTime @db.Timestamptz(3)
+
+  updatedTime DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@id([monitorId, windowDays])
+}
+
+/// 监控时间桶的可合并读模型；桶内只保存计数、均值与方差，不保存桶级分位数
+model MonitorAnalysisBucketSnapshot {
+  monitorId       String
+  windowDays      Int
+  bucketStartTime DateTime @db.Timestamptz(3)
+
+  aggregate Json
+
+  sourceRevision     BigInt
+  aggregateDigest    String
+  snapshotVersion    String
+  bucketMilliseconds Int
 
   updatedTime  DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   computedTime DateTime @db.Timestamptz(3)
 
   monitor Monitor @relation(fields: [monitorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-  @@id([monitorId, windowDays])
+  @@id([monitorId, windowDays, bucketStartTime])
 }
