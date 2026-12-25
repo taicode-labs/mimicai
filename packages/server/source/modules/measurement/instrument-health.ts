@@ -8,13 +8,14 @@ export interface InstrumentHealthPolicy {
 }
 
 export const DEFAULT_INSTRUMENT_HEALTH_POLICY: InstrumentHealthPolicy = Object.freeze({
-  version: 'mimicai-instrument-health-v2',
+  version: 'mimicai-instrument-health-v3',
 })
 
 export interface InstrumentSampleFacts {
   readonly role: string
   readonly executionId: string | null
   readonly monitorId: string | null
+  readonly comparisonGroupId: string | null
   readonly recordedTime: Date
   readonly eventLoopDelayMilliseconds: number | null
   readonly timerDriftMilliseconds: number | null
@@ -59,7 +60,6 @@ export interface InstrumentHealthResult {
 const DATA_LOSS_METADATA_KEYS = [
   'queueOverflowCount',
   'queueDroppedCount',
-  'writeFailureCount',
   'instrumentBufferOverflowCount',
   'instrumentBufferDroppedCount',
 ] as const
@@ -92,11 +92,8 @@ function matchesDeclaredScope(sample: InstrumentSampleFacts, scope: InstrumentHe
   if (metadata === null) return null
 
   if (scope.comparisonGroupIds !== undefined) {
-    const comparisonGroupId = typeof metadata.comparisonGroupId === 'string'
-      ? metadata.comparisonGroupId
-      : null
-    if (comparisonGroupId !== null) {
-      return scope.comparisonGroupIds.includes(comparisonGroupId)
+    if (sample.comparisonGroupId !== null) {
+      return scope.comparisonGroupIds.includes(sample.comparisonGroupId)
     }
     if (hasDataLossSignal(metadata)) return false
   }
@@ -211,13 +208,6 @@ export function evaluateInstrumentHealth(samples: readonly InstrumentSampleFacts
       'INSTRUMENT_QUEUE_OVERFLOW',
       'error',
       `观测队列溢出，丢弃 ${Math.max(queueDroppedCount, queueOverflowCount)} 条观测，当前测量单元损耗结果不可用`,
-    ))
-  }
-  if (writeFailureCount > 0) {
-    issues.push(issue(
-      'OBSERVATION_WRITE_FAILED',
-      'error',
-      `观测批量写入失败 ${writeFailureCount} 次`,
     ))
   }
   const validity: MeasurementValidity = issues.some((item) => item.severity === 'error')

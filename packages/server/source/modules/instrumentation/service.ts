@@ -76,7 +76,6 @@ function scopeMetadata(scope: InstrumentCaptureScope): Record<string, unknown> {
     concurrency: context.concurrency,
     connectionMode: context.connectionMode,
     unitKey: context.unitKey,
-    comparisonGroupId: context.comparisonGroupId,
     comparisonGroupPurpose: context.comparisonGroupPurpose,
   })
 }
@@ -144,8 +143,11 @@ export function createInstrumentationService(db: Database, options: Instrumentat
         : scope.monitorId === undefined
           ? undefined
           : activeMonitors.get(scope.monitorId))
-    const hasComparisonGroup = typeof context?.comparisonGroupId === 'string'
+    const comparisonGroupId = typeof context?.comparisonGroupId === 'string'
       && context.comparisonGroupId.length > 0
+      ? context.comparisonGroupId
+      : null
+    const hasComparisonGroup = comparisonGroupId !== null
     const timerDriftMilliseconds = overrides.timerDriftMilliseconds !== undefined
       ? overrides.timerDriftMilliseconds
       : hasComparisonGroup
@@ -157,6 +159,7 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       processId,
       executionId: scope.executionId ?? null,
       monitorId: scope.monitorId ?? null,
+      comparisonGroupId,
       recordedTime,
       eventLoopDelayMilliseconds: snapshot.eventLoopDelayMilliseconds,
       timerDriftMilliseconds,
@@ -297,22 +300,9 @@ export function createInstrumentationService(db: Database, options: Instrumentat
       let lastError: unknown
       for (let attempt = 1; attempt <= 3; attempt += 1) {
         try {
-          const monitorIds = [...new Set(samples.flatMap((sample) => (
-            sample.monitorId === undefined || sample.monitorId === null
-              ? []
-              : [sample.monitorId]
-          )))]
-          await db.$transaction(async (tx) => {
-            await tx.instrumentSample.createMany({
-              data: samples,
-              skipDuplicates: true,
-            })
-            if (monitorIds.length > 0) {
-              await tx.monitor.updateMany({
-                where: { id: { in: monitorIds } },
-                data: { analysisSourceRevision: { increment: 1 } },
-              })
-            }
+          await db.instrumentSample.createMany({
+            data: samples,
+            skipDuplicates: true,
           })
           lastError = undefined
           break

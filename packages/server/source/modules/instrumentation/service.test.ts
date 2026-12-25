@@ -60,6 +60,7 @@ function instrumentSample(overrides: Partial<InstrumentSampleFacts> = {}): Instr
     role: 'combined',
     executionId: 'run-instrument',
     monitorId: null,
+    comparisonGroupId: null,
     recordedTime: new Date('2026-12-16T01:00:00.000Z'),
     eventLoopDelayMilliseconds: 4,
     timerDriftMilliseconds: 2,
@@ -271,6 +272,18 @@ describe('instrument health evaluation', () => {
       timerDriftMilliseconds: 150,
     })
 
+    const retriedWrite = evaluateInstrumentHealth([
+      instrumentSample({
+        metadata: {
+          queueCapacity: 100,
+          writeFailureCount: 2,
+        },
+      }),
+    ])
+    expect(retriedWrite.validity).toBe('valid')
+    expect(retriedWrite.issues).toEqual([])
+    expect(retriedWrite.metrics.writeFailureCount).toBe(2)
+
     const queueInvalid = evaluateInstrumentHealth([
       instrumentSample({
         metadata: {
@@ -317,9 +330,9 @@ describe('instrument health attribution', () => {
     const eventLoopSample = instrumentSample({
       eventLoopDelayMilliseconds: 300,
       timerDriftMilliseconds: 150,
+      comparisonGroupId: 'group-0',
       metadata: {
         unitKey,
-        comparisonGroupId: 'group-0',
         queueCapacity: 100,
         memoryUsedRatio: 0.2,
         cpuPercent: 20,
@@ -343,9 +356,9 @@ describe('instrument health attribution', () => {
   it('invalidates a unit when the observation path actually drops data', () => {
     const unitKey = measurementUnitKey(observationContext)
     const sample = instrumentSample({
+      comparisonGroupId: 'group-0',
       metadata: {
         unitKey,
-        comparisonGroupId: 'group-0',
         queueCapacity: 100,
         queueOverflowCount: 2,
         queueDroppedCount: 2,
@@ -366,9 +379,9 @@ describe('instrument health attribution', () => {
   it('does not apply a startup comparison group overflow to formal measurements', () => {
     const unitKey = measurementUnitKey(observationContext)
     const sample = instrumentSample({
+      comparisonGroupId: 'startup-group',
       metadata: {
         comparisonGroupPurpose: 'startup',
-        comparisonGroupId: 'startup-group',
         unitKey,
         stage: observationContext.stage,
         concurrency: observationContext.concurrency,
@@ -436,17 +449,11 @@ describe('instrument health attribution', () => {
 describe('instrumentation service', () => {
   function instrumentationDatabase(stored: Record<string, unknown>[]): Database {
     const database = {
-      $transaction: async <Output>(
-        callback: (transaction: Database) => Promise<Output>,
-      ): Promise<Output> => callback(database as unknown as Database),
       instrumentSample: {
         createMany: async ({ data }: FakeInstrumentSampleInput) => {
           stored.push(...data)
           return { count: data.length }
         },
-      },
-      monitor: {
-        updateMany: async () => ({ count: 1 }),
       },
     }
     return database as unknown as Database
@@ -488,6 +495,7 @@ describe('instrumentation service', () => {
       concurrency: 16,
       unitKey: 'unit-turbo',
     })
+    expect(runSamples[1]?.comparisonGroupId).toBeNull()
     expect(monitorSamples).toHaveLength(2)
     expect(monitorSamples[1]?.metadata).toMatchObject({
       stage: 'monitor',
@@ -549,11 +557,46 @@ describe('instrumentation service', () => {
     await service.dispose()
 
     const captured = stored.filter((sample) => (
-      (sample.metadata as Record<string, unknown> | null)?.comparisonGroupId === 'group-1'
+      sample.comparisonGroupId === 'group-1'
       && sample.queueDepth === 1
     ))
     expect(captured.length).toBeGreaterThan(0)
     expect(typeof captured[0]?.timerDriftMilliseconds).toBe('number')
+    expect(captured[0]?.metadata).not.toHaveProperty('comparisonGroupId')
+  })
+
+  it('stores comparison membership as an indexed column without bumping monitor analysis revisions', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = {
+      instrumentSample: {
+        createMany: async ({ data }: FakeInstrumentSampleInput) => {
+          stored.push(...data)
+          return { count: data.length }
+        },
+      },
+      monitor: {
+        updateMany: async () => {
+          throw new Error('instrument samples must not invalidate monitor analysis snapshots')
+        },
+      },
+    } as unknown as Database
+    const service = createInstrumentationService(db, {
+      role: 'test',
+      sampleIntervalMilliseconds: 1_000,
+    })
+    const monitor = service.beginMonitor('monitor-indexed', {
+      stage: 'monitor',
+      concurrency: 1,
+      connectionMode: 'fresh-connection',
+      comparisonGroupId: 'group-indexed',
+    })
+    monitor.end()
+
+    await expect(service.flush()).resolves.toBeUndefined()
+    await service.dispose()
+
+    expect(stored).toHaveLength(2)
+    expect(stored.every((sample) => sample.comparisonGroupId === 'group-indexed')).toBe(true)
   })
 
   it('uses the active monitor context when a capture only supplies monitorId', async () => {

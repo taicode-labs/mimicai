@@ -181,12 +181,6 @@ const REASON_GUIDES: Readonly<Record<string, ValidityReasonGuide>> = {
     impact: '无法确认环境是否稳定，本次结果不可用。',
     action: '降低并发并检查机器资源后重新测试。',
   },
-  OBSERVATION_WRITE_FAILED: {
-    title: '测量数据保存失败',
-    meaning: '部分请求数据没有写入存储。',
-    impact: '样本不完整，无法计算网关损失。',
-    action: '检查存储状态后重新测试。',
-  },
 }
 
 export function validityReasonGuide(reason: EvidenceValidityReason): ValidityReasonGuide {

@@ -30,9 +30,25 @@ export const MONITOR_RETENTION_DAYS = 90
 const DAY_MILLISECONDS = 86_400_000
 const MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS = 15_000
 const MAX_ANALYSIS_SNAPSHOT_AGE_MILLISECONDS = 60_000
-const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v3:${DEFAULT_ATTRIBUTION_POLICY.version}`
+const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v4:${DEFAULT_ATTRIBUTION_POLICY.version}`
 const SNAPSHOT_WRITE_CONCURRENCY = 4
-const inFlightSnapshots = new WeakMap<Database, Map<string, Promise<MonitorAnalysisSnapshotPayload>>>()
+const ANALYSIS_REFRESH_CONCURRENCY = 1
+
+interface MonitorAnalysisRefreshTask {
+  readonly key: string
+  readonly promise: Promise<MonitorAnalysisSnapshotPayload>
+  readonly execute: () => Promise<MonitorAnalysisSnapshotPayload>
+  readonly resolve: (payload: MonitorAnalysisSnapshotPayload) => void
+  readonly reject: (error: unknown) => void
+}
+
+interface MonitorAnalysisRefreshState {
+  activeCount: number
+  readonly inFlight: Map<string, Promise<MonitorAnalysisSnapshotPayload>>
+  readonly queue: MonitorAnalysisRefreshTask[]
+}
+
+const analysisRefreshStates = new WeakMap<Database, MonitorAnalysisRefreshState>()
 
 export interface MonitorWindowData {
   readonly start: Date
@@ -80,13 +96,35 @@ export type MonitorAnalysisSource = Pick<
   'id' | 'windowDays' | 'intervalMilliseconds' | 'analysisSourceRevision'
 >
 
-function inFlightOf(db: Database): Map<string, Promise<MonitorAnalysisSnapshotPayload>> {
-  let flights = inFlightSnapshots.get(db)
-  if (flights === undefined) {
-    flights = new Map()
-    inFlightSnapshots.set(db, flights)
+function analysisRefreshStateOf(db: Database): MonitorAnalysisRefreshState {
+  let state = analysisRefreshStates.get(db)
+  if (state === undefined) {
+    state = {
+      activeCount: 0,
+      inFlight: new Map(),
+      queue: [],
+    }
+    analysisRefreshStates.set(db, state)
   }
-  return flights
+  return state
+}
+
+function pumpMonitorAnalysisRefreshes(db: Database): void {
+  const state = analysisRefreshStateOf(db)
+  while (state.activeCount < ANALYSIS_REFRESH_CONCURRENCY && state.queue.length > 0) {
+    const task = state.queue.shift()
+    if (task === undefined) break
+    state.activeCount += 1
+    void task.execute()
+      .then(task.resolve, task.reject)
+      .finally(() => {
+        state.activeCount -= 1
+        if (state.inFlight.get(task.key) === task.promise) {
+          state.inFlight.delete(task.key)
+        }
+        pumpMonitorAnalysisRefreshes(db)
+      })
+  }
 }
 
 function normalizedWindowDays(windowDays: number): number {
@@ -448,18 +486,24 @@ async function computeMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnal
 
 function scheduleMonitorAnalysisRefresh(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now: Date): Promise<MonitorAnalysisSnapshotPayload> {
   const key = `${monitor.id}:${windowDays}`
-  const flights = inFlightOf(db)
-  const inFlight = flights.get(key)
+  const state = analysisRefreshStateOf(db)
+  const inFlight = state.inFlight.get(key)
   if (inFlight !== undefined) return inFlight
-  const promise = computeMonitorAnalysisSnapshot(
-    db,
-    monitor,
-    windowDays,
-    now,
-  ).finally(() => {
-    if (flights.get(key) === promise) flights.delete(key)
+  let resolveTask: (payload: MonitorAnalysisSnapshotPayload) => void = () => {}
+  let rejectTask: (error: unknown) => void = () => {}
+  const promise = new Promise<MonitorAnalysisSnapshotPayload>((resolve, reject) => {
+    resolveTask = resolve
+    rejectTask = reject
   })
-  flights.set(key, promise)
+  state.inFlight.set(key, promise)
+  state.queue.push({
+    key,
+    promise,
+    execute: () => computeMonitorAnalysisSnapshot(db, monitor, windowDays, now),
+    resolve: resolveTask,
+    reject: rejectTask,
+  })
+  pumpMonitorAnalysisRefreshes(db)
   return promise
 }
 
@@ -506,7 +550,10 @@ async function loadPersistedMonitorSnapshots(db: Database, monitors: readonly Mo
 }
 
 export async function waitForMonitorAnalysisRefreshes(db: Database): Promise<void> {
-  await Promise.allSettled([...inFlightOf(db).values()])
+  const state = analysisRefreshStateOf(db)
+  while (state.inFlight.size > 0) {
+    await Promise.allSettled([...state.inFlight.values()])
+  }
 }
 
 export async function loadMonitorListSnapshots(db: Database, monitors: readonly MonitorAnalysisSource[], now = new Date(), requestedWindowDays?: number): Promise<Map<string, MonitorListSnapshot>> {

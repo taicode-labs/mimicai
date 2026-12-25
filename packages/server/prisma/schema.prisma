@@ -611,10 +611,11 @@ model ObservationEvent {
 
 /// 运行角色的仪器健康样本，用于有效性判定和自校准
 model InstrumentSample {
-  id          String  @id @default(uuid())
-  monitorId   String?
-  processId   String?
-  executionId String?
+  id                String  @id @default(uuid())
+  monitorId         String?
+  processId         String?
+  executionId       String?
+  comparisonGroupId String?
 
   role String
 
@@ -628,6 +629,7 @@ model InstrumentSample {
   recordedTime DateTime @db.Timestamptz(3)
 
   @@index([monitorId, recordedTime], name: "instrumentSampleMonitorRecordedIndex")
+  @@index([monitorId, comparisonGroupId, recordedTime], name: "instrumentSampleMonitorComparisonRecordedIndex")
   @@index([role, recordedTime], name: "instrumentSampleRoleRecordedIndex")
   @@index([executionId, recordedTime], name: "instrumentSampleExecutionRecordedIndex")
 }

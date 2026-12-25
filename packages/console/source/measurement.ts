@@ -169,9 +169,6 @@ export function mimicaiMeasurementFailureLabel(conclusion: MeasurementConclusion
   ))) {
     return translate("MimicAI 负载过高")
   }
-  if (reasons.some((reason) => reason.code === 'OBSERVATION_WRITE_FAILED')) {
-    return translate("MimicAI 存储异常")
-  }
   return null
 }
 

@@ -109,7 +109,7 @@ function emptyAggregateRows() {
   ]
 }
 
-function snapshotDatabase() {
+function snapshotDatabase(beforeAggregate?: () => Promise<void>) {
   const snapshots = new Map<string, PersistedMonitorSnapshot>()
   const buckets = new Map<string, PersistedBucketSnapshot>()
   let aggregateQueries = 0
@@ -117,6 +117,7 @@ function snapshotDatabase() {
     $queryRaw: async (query: AggregateSql) => {
       void query.sql
       aggregateQueries += 1
+      await beforeAggregate?.()
       return emptyAggregateRows()
     },
     $transaction: async <Output>(
@@ -363,5 +364,26 @@ describe('monitor aggregate reads', () => {
     expect(list.analysisComputedTime).toBe(detail.computedTime)
     expect(list.trend).toHaveLength(detail.buckets.length)
     expect(fixture.aggregateQueries).toBe(1)
+  })
+
+  it('runs background analysis refreshes through one shared queue', async () => {
+    let active = 0
+    let peak = 0
+    const fixture = snapshotDatabase(async () => {
+      active += 1
+      peak = Math.max(peak, active)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      active -= 1
+    })
+    const monitors = [1, 2, 3].map((index) => monitorSource({ id: `monitor-${index}` }))
+    const now = new Date('2026-12-22T00:01:00.000Z')
+
+    await Promise.all(monitors.map((monitor) => (
+      loadMonitorListSnapshot(fixture.db, monitor, now)
+    )))
+    await waitForMonitorAnalysisRefreshes(fixture.db)
+
+    expect(fixture.aggregateQueries).toBeGreaterThanOrEqual(3)
+    expect(peak).toBe(1)
   })
 })
