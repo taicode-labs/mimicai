@@ -412,6 +412,7 @@ CREATE TABLE "InstrumentSample" (
     "monitorId" TEXT,
     "processId" TEXT,
     "executionId" TEXT,
+    "comparisonGroupId" TEXT,
     "role" TEXT NOT NULL,
     "metadata" JSONB,
     "queueDepth" INTEGER,
@@ -638,6 +639,9 @@ CREATE UNIQUE INDEX "ObservationEvent_observationId_sequence_key" ON "Observatio
 
 -- CreateIndex
 CREATE INDEX "instrumentSampleMonitorRecordedIndex" ON "InstrumentSample"("monitorId", "recordedTime");
+
+-- CreateIndex
+CREATE INDEX "instrumentSampleMonitorComparisonRecordedIndex" ON "InstrumentSample"("monitorId", "comparisonGroupId", "recordedTime");
 
 -- CreateIndex
 CREATE INDEX "instrumentSampleRoleRecordedIndex" ON "InstrumentSample"("role", "recordedTime");

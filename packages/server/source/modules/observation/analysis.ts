@@ -42,6 +42,7 @@ interface InstrumentSampleRow {
   readonly role: string
   readonly executionId: string | null
   readonly monitorId: string | null
+  readonly comparisonGroupId: string | null
   readonly recordedTime: Date
   readonly eventLoopDelayMilliseconds: number | null
   readonly timerDriftMilliseconds: number | null
@@ -154,6 +155,7 @@ function instrumentDigestRows(samples: readonly InstrumentSampleFacts[]) {
       role: sample.role,
       executionId: sample.executionId,
       monitorId: sample.monitorId,
+      comparisonGroupId: sample.comparisonGroupId,
       recordedTime: sample.recordedTime.toISOString(),
       eventLoopDelayMilliseconds: sample.eventLoopDelayMilliseconds,
       timerDriftMilliseconds: sample.timerDriftMilliseconds,
@@ -168,6 +170,7 @@ function instrumentFactsOf(row: InstrumentSampleRow): InstrumentSampleFacts {
     role: row.role,
     executionId: row.executionId,
     monitorId: row.monitorId,
+    comparisonGroupId: row.comparisonGroupId,
     recordedTime: row.recordedTime,
     eventLoopDelayMilliseconds: row.eventLoopDelayMilliseconds,
     timerDriftMilliseconds: row.timerDriftMilliseconds,

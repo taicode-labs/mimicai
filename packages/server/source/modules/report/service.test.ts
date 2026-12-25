@@ -526,7 +526,7 @@ describe('realtime report and export', () => {
     )).toBe(7)
     expect(report.summary.attribution.units).toHaveLength(1)
     expect(report.summary.attribution.units[0]?.instrumentHealth).toMatchObject({
-      policyVersion: 'mimicai-instrument-health-v2',
+      policyVersion: 'mimicai-instrument-health-v3',
       validity: 'valid',
       sampleCount: 1,
       issues: [],
@@ -1291,7 +1291,7 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('Token/s')
     expect(markdownData.content).toContain('输入 Token |')
     expect(markdownData.content).toContain('### 测量仪器诊断')
-    expect(markdownData.content).toContain('mimicai-instrument-health-v2')
+    expect(markdownData.content).toContain('mimicai-instrument-health-v3')
     expect(markdownData.content).toContain('25.0%')
     expect(markdownData.content).toContain('6.2 ms')
     expect(markdownData.content).toContain('4/100')

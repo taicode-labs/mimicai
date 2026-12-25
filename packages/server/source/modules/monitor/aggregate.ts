@@ -40,7 +40,7 @@ import {
 const MINIMUM_FORMAL_SAMPLES = DEFAULT_ATTRIBUTION_POLICY.minimumFormalSamples
 const MINIMUM_COMPARISON_GROUPS = DEFAULT_ATTRIBUTION_POLICY.minimumComparisonGroups
 const CONFIDENCE_LEVEL = 0.95 as const
-export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v3:${DEFAULT_ATTRIBUTION_POLICY.version}`
+export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v4:${DEFAULT_ATTRIBUTION_POLICY.version}`
 
 interface ProbeBucketRow {
   readonly bucketIndex: number
@@ -453,6 +453,7 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
     role: 'combined',
     executionId: null,
     monitorId: null,
+    comparisonGroupId: null,
     recordedTime: group.minimumRecordedTime,
     eventLoopDelayMilliseconds: group.eventLoopDelayMilliseconds,
     timerDriftMilliseconds: group.timerDriftMilliseconds,
@@ -1088,9 +1089,9 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
       FROM instrument_group_memberships membership
       JOIN "InstrumentSample" instrument
         ON instrument."monitorId" = ${monitorId}
-        AND instrument."metadata"->>'comparisonGroupId' = membership."comparisonGroupId"
+        AND instrument."comparisonGroupId" = membership."comparisonGroupId"
       WHERE instrument."monitorId" = ${monitorId}
-        AND instrument."metadata" ? 'comparisonGroupId'
+        AND instrument."comparisonGroupId" IS NOT NULL
         AND instrument."recordedTime" >= ${windowStart}
         AND instrument."recordedTime" <= ${windowEnd}
       GROUP BY membership."unitKey"

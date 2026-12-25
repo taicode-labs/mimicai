@@ -983,9 +983,9 @@ describe('realtime gateway monitors', () => {
         role: 'combined',
         processId: 'test',
         monitorId,
+        comparisonGroupId: 'startup-group',
         recordedTime: new Date(startedTime),
         metadata: {
-          comparisonGroupId: 'startup-group',
           comparisonGroupPurpose: 'startup',
           queueCapacity: 10_000,
           queueOverflowCount: 5_684,
@@ -1025,9 +1025,9 @@ describe('realtime gateway monitors', () => {
         role: 'combined',
         processId: 'test',
         monitorId,
+        comparisonGroupId: affectedGroupId,
         recordedTime: new Date(startedTime + 500),
         metadata: {
-          comparisonGroupId: affectedGroupId,
           comparisonGroupPurpose: 'measurement',
           queueCapacity: 10_000,
           queueOverflowCount: 1,
@@ -1295,9 +1295,9 @@ describe('realtime gateway monitors', () => {
         role: 'combined',
         processId: 'test',
         monitorId,
+        comparisonGroupId: `monitor-group:${monitorId}:0`,
         recordedTime: stableStartedTime,
         metadata: {
-          comparisonGroupId: `monitor-group:${monitorId}:0`,
           queueCapacity: 10_000,
           queueOverflowCount: 1,
           queueDroppedCount: 1,
@@ -2139,8 +2139,8 @@ describe('realtime gateway monitors', () => {
         role: 'combined',
         processId: 'test',
         monitorId: deletedId,
+        comparisonGroupId: 'deleted-monitor-group',
         recordedTime: new Date(),
-        metadata: { comparisonGroupId: 'deleted-monitor-group' },
       },
     })
 
@@ -2196,16 +2196,16 @@ describe('realtime gateway monitors', () => {
           role: 'combined',
           processId: 'test',
           monitorId,
+          comparisonGroupId: 'expired-group',
           recordedTime: new Date(now.getTime() - 91 * 86_400_000),
-          metadata: { comparisonGroupId: 'expired-group' },
         },
         {
           id: `retained-instrument-${monitorId}`,
           role: 'combined',
           processId: 'test',
           monitorId,
+          comparisonGroupId: 'retained-group',
           recordedTime: new Date(now.getTime() - 89 * 86_400_000),
-          metadata: { comparisonGroupId: 'retained-group' },
         },
       ],
     })
