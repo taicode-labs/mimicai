@@ -6,7 +6,7 @@ import type {
   InstrumentCaptureScope,
 } from '@modules/instrumentation'
 import { instrumentationService } from '@modules/instrumentation'
-import { experimentUnitKey } from '@modules/measurement'
+import { measurementUnitKey } from '@modules/measurement'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
@@ -117,7 +117,7 @@ function createBoundedQueue(capacity: number): BoundedObservationQueue {
 function scopeOf(input: PersistObservationInput): InstrumentCaptureScope {
   const context = input.result.context
   return {
-    ...(input.runId === undefined ? {} : { runId: input.runId }),
+    ...(input.executionId === undefined ? {} : { executionId: input.executionId }),
     ...(input.monitorId === undefined ? {} : { monitorId: input.monitorId }),
     context: {
       stage: context.stage,
@@ -129,16 +129,16 @@ function scopeOf(input: PersistObservationInput): InstrumentCaptureScope {
             comparisonGroupId: input.comparisonGroup.id,
             comparisonGroupPurpose: input.comparisonGroup.purpose,
           }),
-      ...(input.runId === undefined || input.phase === 'Probe'
+      ...(input.executionId === undefined || input.phase === 'Probe'
         ? {}
-        : { unitKey: experimentUnitKey(context) }),
+        : { unitKey: measurementUnitKey(context) }),
     },
   }
 }
 
 function scopeIdentity(scope: InstrumentCaptureScope): string {
   return [
-    scope.runId === undefined ? '' : `run:${scope.runId}`,
+    scope.executionId === undefined ? '' : `run:${scope.executionId}`,
     scope.monitorId === undefined ? '' : `monitor:${scope.monitorId}`,
     scope.context?.stage ?? '',
     scope.context?.concurrency === null || scope.context?.concurrency === undefined

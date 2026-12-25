@@ -5,16 +5,16 @@ import type { EvidenceRecord } from '@root/base/evidence-table'
 import type { MeasurementLabels } from '@root/measurement'
 import { useServices } from '@root/services/core'
 import type {
-  QueryRunRequestsInput,
-  RunRequestSummary,
+  QueryExecutionRequestsInput,
+  ExecutionRequestSummary,
 } from '@root/services/mimicai'
 import { translate } from '@root/locale'
 
 type RequestPhase = 'formal' | 'probe'
-type RequestSortKey = NonNullable<QueryRunRequestsInput['sort']>[number]['key']
+type RequestSortKey = NonNullable<QueryExecutionRequestsInput['sort']>[number]['key']
 
 const PHASE_OPTIONS = [
-  { value: 'formal', get label() { return translate("正式请求") } },
+  { value: 'formal', get label() { return translate("测试请求") } },
   { value: 'probe', get label() { return translate("空任务探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestPhase
@@ -22,7 +22,7 @@ const PHASE_OPTIONS = [
 }>
 
 interface ReportRequestTableProps {
-  readonly runId: string
+  readonly executionId: string
   readonly labels: MeasurementLabels
   readonly protocolTitle?: string | null
   readonly protocolIconKey?: string | null
@@ -33,13 +33,13 @@ interface ReportRequestTableProps {
 }
 
 export function ReportRequestTable(props: ReportRequestTableProps) {
-  const { runId } = props
+  const { executionId } = props
   const mimicaiService = useServices().mimicai
   const query = useCallback((body: EvidenceQueryBody) => {
     const phases = body.filter.phases?.filter((phase): phase is RequestPhase => (
       phase === 'formal' || phase === 'probe'
     ))
-    const filter: QueryRunRequestsInput['filter'] = {
+    const filter: QueryExecutionRequestsInput['filter'] = {
       ...(body.filter.keyword === undefined ? {} : { keyword: body.filter.keyword }),
       ...(phases === undefined || phases.length === 0 ? {} : { phases }),
       ...(body.filter.probeEndpoint === undefined
@@ -60,25 +60,25 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
       key: item.key as RequestSortKey,
       order: item.order,
     }))
-    return mimicaiService.queryRunRequests(runId, {
+    return mimicaiService.queryExecutionRequests(executionId, {
       filter,
       paging: body.paging,
       ...(sort === undefined ? {} : { sort }),
     })
-  }, [mimicaiService, runId])
+  }, [mimicaiService, executionId])
   const loadDetail = useCallback(
-    (row: EvidenceRecord) => mimicaiService.getRunRequest(row.id),
+    (row: EvidenceRecord) => mimicaiService.getExecutionRequest(row.id),
     [mimicaiService],
   )
 
   return (
-    <EvidenceQueryTable<RunRequestSummary>
+    <EvidenceQueryTable<ExecutionRequestSummary>
       title={translate("请求证据")}
-      description={translate("本次运行的全部正式请求、批前探测与启动预检。点击任意一行查看完整证据。")}
+      description={translate("本次运行的全部测试请求与探测。点击行查看详情。")}
       storageKey="report-requests-v13"
       mobileLabel={translate("测试请求与探测证据")}
       emptyTitle={translate("还没有请求证据")}
-      emptyDescription={translate("任务开始后会记录启动预检；每批正式请求发送前会先并发保存经目标网关空任务探测与 MimicAI 自测探测。")}
+      emptyDescription={translate("运行后会显示启动预检、同批探测和测试请求。")}
       keywordPlaceholder={translate("搜索 #序号、用途、阶段、链路、错误码或模型")}
       labels={props.labels}
       protocolTitle={props.protocolTitle}

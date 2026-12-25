@@ -157,7 +157,7 @@ describe('generic prompt synthetic replay', () => {
         url: '/test/task/create',
         payload: {
           name: `通用 Prompt · ${item.protocol}`,
-          experimentSpecification: {
+          testSpecification: {
             gatewayEndpointId: endpointIds.get(item.protocol),
             requestConfiguration: {
               model: item.model,
@@ -179,23 +179,23 @@ describe('generic prompt synthetic replay', () => {
       const task = created.json<{
         data: {
           id: string
-          experimentSpecification: { requestDatasetRevision: unknown | null }
+          testSpecification: { requestDatasetRevision: unknown | null }
         }
       }>().data
-      expect(task.experimentSpecification.requestDatasetRevision).toBeNull()
+      expect(task.testSpecification.requestDatasetRevision).toBeNull()
 
       const run = await testApp.app.inject({
         method: 'POST',
-        url: `/test/task/run/${task.id}`,
+        url: `/test/task/execute/${task.id}`,
       })
       expect(run.statusCode).toBe(200)
-      const runId = run.json<{ data: { runId: string } }>().data.runId
+      const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
       let detail: TaskRunDetail | null = null
       for (let attempt = 0; attempt < 100; attempt += 1) {
         const response = await testApp.app.inject({
           method: 'POST',
-          url: `/test/run/get/${runId}`,
+          url: `/test/execution/get/${executionId}`,
         })
         detail = response.json<{ data: TaskRunDetail }>().data
         if (detail.status !== 'Pending' && detail.status !== 'Running') break
@@ -258,7 +258,7 @@ describe('generic prompt synthetic replay', () => {
         url: '/test/monitor/create',
         payload: {
           name: `通用 Prompt 监控 · ${item.protocol}`,
-          experimentSpecification: {
+          testSpecification: {
             gatewayEndpointId: endpointIds.get(item.protocol),
             requestConfiguration: {
               model: item.model,
@@ -278,10 +278,10 @@ describe('generic prompt synthetic replay', () => {
       const monitor = created.json<{
         data: {
           id: string
-          experimentSpecification: { requestDatasetRevision: unknown | null }
+          testSpecification: { requestDatasetRevision: unknown | null }
         }
       }>().data
-      expect(monitor.experimentSpecification.requestDatasetRevision).toBeNull()
+      expect(monitor.testSpecification.requestDatasetRevision).toBeNull()
 
       const sampled = await testApp.app.inject({
         method: 'POST',

@@ -30,7 +30,7 @@ import type {
   ValidityReason,
 } from './types'
 
-export interface ExperimentUnitContext {
+export interface MeasurementUnitContext {
   readonly phase: 'formal' | 'monitor'
   readonly stage: string
   readonly concurrency: number | null
@@ -42,15 +42,15 @@ export interface ExperimentUnitContext {
   readonly requestDigest: string
 }
 
-export interface ObservationContextFact extends ExperimentUnitContext {
+export interface ObservationContextFact extends MeasurementUnitContext {
   readonly batchId: string
 }
 
 export interface ObservationPlanTiming {
   readonly latencyMilliseconds: number
   readonly generationSpeed: number
-  readonly generationDurationMilliseconds: number
-  readonly totalDurationMilliseconds: number
+  readonly generationDurationMilliseconds: number | null
+  readonly totalDurationMilliseconds: number | null
   readonly inputUnits: number | null
   readonly outputUnits: number
 }
@@ -106,7 +106,7 @@ export interface AttributedObservation {
 
 export interface ObservationAttributionUnit {
   readonly key: string
-  readonly context: ExperimentUnitContext | null
+  readonly context: MeasurementUnitContext | null
   readonly result: AttributionResult
   readonly instrumentHealth: InstrumentHealthResult
 }
@@ -146,7 +146,7 @@ interface PreparedFormalObservation {
 
 interface AnalysisGroup {
   readonly key: string
-  readonly context: ExperimentUnitContext | null
+  readonly context: MeasurementUnitContext | null
   readonly probeRows: ObservationAnalysisRow[]
   readonly formalRows: ObservationAnalysisRow[]
 }
@@ -161,7 +161,7 @@ function issue(code: string, message: string): MeasurementIssue {
   return { code, severity: 'error', message }
 }
 
-function contextOf(context: ObservationContextFact): ExperimentUnitContext {
+function contextOf(context: ObservationContextFact): MeasurementUnitContext {
   return {
     phase: context.phase,
     stage: context.stage,
@@ -175,7 +175,7 @@ function contextOf(context: ObservationContextFact): ExperimentUnitContext {
   }
 }
 
-export function experimentUnitDigest(context: ExperimentUnitContext): string {
+export function measurementUnitDigest(context: MeasurementUnitContext): string {
   return digestJson({
     phase: context.phase,
     stage: context.stage,
@@ -188,8 +188,8 @@ export function experimentUnitDigest(context: ExperimentUnitContext): string {
   })
 }
 
-export function experimentUnitKey(context: ExperimentUnitContext): string {
-  return `unit:${experimentUnitDigest(context)}`
+export function measurementUnitKey(context: MeasurementUnitContext): string {
+  return `unit:${measurementUnitDigest(context)}`
 }
 
 function instrumentScopeOf(group: AnalysisGroup): InstrumentHealthScope {
@@ -454,7 +454,7 @@ function comparisonProbeIssues(probe: ProbeObservation | null, endpoint: 'gatewa
     issues.push({
       code: 'PROBE_CONTEXT_MISMATCH',
       severity: 'error',
-      message: '空任务探测与正式请求的实验上下文不一致',
+      message: '空任务探测与正式请求的测试上下文不一致',
     })
   }
   for (const issue of probe.issues ?? []) {
@@ -579,9 +579,9 @@ export function projectObservationAttribution(row: ObservationAnalysisRow, unitK
 }
 
 /**
- * 按稳定实验上下文拆分原始观测并生成带符号归因。
+ * 按稳定测试上下文拆分原始观测并生成带符号归因。
  *
- * `batchId` 只标识单次采样批次，不进入实验单元键；并发、阶段、连接模式、
+ * `batchId` 只标识单次采样批次，不进入测量单元键；并发、阶段、连接模式、
  * 协议路径和语义请求摘要变化才会形成独立单元，避免把不可比样本混在一起。
  */
 export function analyzeObservations(rows: readonly ObservationAnalysisRow[], options: AnalyzeObservationsOptions = {}): ObservationAnalysis {
@@ -592,7 +592,7 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
     const unitContext = row.context === null ? null : contextOf(row.context)
     const key = unitContext === null
       ? `unscoped:${row.kind}:${row.id}`
-      : experimentUnitKey(unitContext)
+      : measurementUnitKey(unitContext)
     let group = groups.get(key)
     if (group === undefined) {
       group = {
@@ -766,7 +766,7 @@ const UNIT_VALIDITY_RANK: Record<MeasurementValidity, number> = {
 }
 
 /**
- * 为列表、报告和导出选择一个确定性的主实验单元。
+ * 为列表、报告和导出选择一个确定性的主测量单元。
  *
  * 优先级：有效性 > 更高并发 > 稳定上下文键。null 并发排在具体并发之后。
  */
@@ -864,7 +864,7 @@ function conclusionOf(analysis: ObservationAnalysis, validity: MeasurementValidi
 /**
  * 将同一分析结果压缩为 API 与导出共用的只读摘要。
  *
- * 分布只统计有效性不是 invalid 的正式观测；无效实验单元仍保留在 units 中，
+ * 分布只统计有效性不是 invalid 的正式观测；无效测量单元仍保留在 units 中，
  * 供诊断使用，但不能污染可信分布。所有带符号值保持原值，不做非负截断。
  */
 export function summarizeObservationAnalysis(analysis: ObservationAnalysis): AttributionSummary {

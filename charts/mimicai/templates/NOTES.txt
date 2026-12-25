@@ -1,5 +1,8 @@
 MimicAI has been deployed to namespace {{ .Release.Namespace }}.
 
+Database migrations are not applied automatically. Back up the database and
+run the target release's migration manually before upgrading MimicAI.
+
 {{- if .Values.ingress.enabled }}
 
 Ingress hosts:

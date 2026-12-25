@@ -25,7 +25,7 @@ export function ProtocolReference(props: ProtocolReferenceProps) {
     protocol,
     label,
     iconKey,
-    description = translate("AI 协议引用"),
+    description = translate("协议信息"),
     fields = [],
     iconOnly = false,
     ariaLabel,
@@ -100,7 +100,7 @@ export function GatewayProtocolsReference(props: GatewayProtocolsReferenceProps)
       aria-label={translate("{value0} 个协议入口", { value0: (endpoints.length) })}
       detail={{
         title: translate("支持的协议"),
-        description: translate("{value0} 个协议的网关入口配置", { value0: (endpoints.length) }),
+        description: translate("{value0} 个协议入口", { value0: (endpoints.length) }),
         widthClassName: 'w-[25rem]',
         content: (
           <div className="space-y-1.5">
@@ -185,7 +185,7 @@ interface RequestDefinitionReferenceProps {
 export function RequestDefinitionReference(props: RequestDefinitionReferenceProps) {
   const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
   const requestDatasetRevisionLabel = props.requestDatasetRevisionName
-    ?? translate("协议自动构造请求")
+    ?? translate("使用协议默认请求")
   const protocolDisplay = props.protocol === undefined
     ? null
     : props.protocolTitle ?? props.protocol
@@ -210,7 +210,7 @@ export function RequestDefinitionReference(props: RequestDefinitionReferenceProp
       className="max-w-full"
       detail={{
         title,
-        description: translate("当前任务使用的目标网关、协议、请求内容与执行参数"),
+        description: translate("任务配置"),
         widthClassName: 'w-96',
         fields: [
           ...(props.gatewayName === undefined
@@ -290,7 +290,7 @@ export function ObservedRequestReference(props: ObservedRequestReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: translate("本次请求使用的协议、路径与响应参数"),
+        description: translate("请求信息"),
         widthClassName: 'w-96',
         fields: [
           ...(props.protocol === null
@@ -366,7 +366,7 @@ export function JsonPayloadReference(props: JsonPayloadReferenceProps) {
   )
 }
 
-interface ExperimentReferenceProps {
+interface TestReferenceProps {
   readonly ariaLabel: string
   readonly gatewayName?: string
   readonly gatewayId?: string | null
@@ -385,12 +385,12 @@ interface ExperimentReferenceProps {
   readonly startupComparisonGroupCount?: number
 }
 
-export function ExperimentReference(props: ExperimentReferenceProps) {
+export function TestReference(props: TestReferenceProps) {
   const protocolDisplay = props.protocolTitle ?? props.protocol
   const responseMode = props.streaming ? translate("SSE 流式") : translate("JSON 非流式")
   const requestDatasetRevisionLabel = props.requestDatasetRevisionName
-    ?? translate("协议自动构造请求")
-  const responseSourceLabel = props.responseSourceLabel ?? translate("按实际协议自动生成")
+    ?? translate("使用协议默认请求")
+  const responseSourceLabel = props.responseSourceLabel ?? translate("自动生成")
   const timingPresetLabel = props.timingPresetName ?? translate("自定义节奏")
   const loadLabel = props.turbo === true
     ? translate("{value0} 起并发阶梯翻倍 · 每级 {value1} 次", { value0: (props.concurrency), value1: (props.requestsPerStage) })
@@ -414,7 +414,7 @@ export function ExperimentReference(props: ExperimentReferenceProps) {
       className="max-w-full"
       detail={{
         title,
-        description: translate("实验使用的目标网关、协议、请求内容、测试数据与模拟节奏"),
+        description: translate("测试配置"),
         widthClassName: 'w-[min(28rem,calc(100vw-2rem))]',
         fields: [
           ...(props.gatewayName === undefined
@@ -471,7 +471,7 @@ interface DatasetRevisionReferenceProps {
 }
 
 export function DatasetRevisionReference(props: DatasetRevisionReferenceProps) {
-  const { name, description = translate("测试数据版本引用"), fields = [] } = props
+  const { name, description = translate("测试数据"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -500,7 +500,7 @@ interface TimingPresetReferenceProps {
 }
 
 export function TimingPresetReference(props: TimingPresetReferenceProps) {
-  const { name, description = translate("时延预设引用"), fields = [] } = props
+  const { name, description = translate("时延预设"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -529,7 +529,7 @@ interface GatewayReferenceProps {
 }
 
 export function GatewayReference(props: GatewayReferenceProps) {
-  const { name, description = translate("目标网关引用"), fields = [] } = props
+  const { name, description = translate("目标网关"), fields = [] } = props
 
   return (
     <ReferenceTag
@@ -558,7 +558,7 @@ interface DatasetReferenceProps {
 }
 
 export function DatasetReference(props: DatasetReferenceProps) {
-  const { name, label, description = translate("测试数据集引用"), fields = [] } = props
+  const { name, label, description = translate("测试数据集"), fields = [] } = props
 
   return (
     <ReferenceTag

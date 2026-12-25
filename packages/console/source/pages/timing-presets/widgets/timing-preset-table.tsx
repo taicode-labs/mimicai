@@ -120,7 +120,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
         <div className="flex min-w-0 max-w-[220px] flex-col items-start gap-0.5">
           <TimingPresetReference
             name={row.name}
-            description={row.description ?? translate("固定模拟基准延迟与生成速度预设")}
+            description={row.description ?? translate("可复用的延迟和速度配置")}
             fields={[
               ...(row.description ? [{ label: translate("说明"), value: row.description }] : []),
               { label: translate("模拟基准延迟"), value: formatMs(row.latencyMilliseconds) },
@@ -242,7 +242,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
         <Empty
           icon={<GaugeIcon />}
           title={translate("还没有时延预设")}
-          description={translate("新建一组固定的模拟基准延迟与生成速度，便于在测试任务中重复使用。")}
+          description={translate("保存后可在任务和监控中复用。")}
           action={{ label: translate("新建时延预设"), onClick: onCreate }}
         />
       )}

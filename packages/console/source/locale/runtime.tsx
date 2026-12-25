@@ -34,7 +34,7 @@ export function LocaleRuntime(props: LocaleRuntimeProps) {
     document.title = translate("MimicAI 控制台")
     document
       .querySelector('meta[name="description"]')
-      ?.setAttribute('content', translate("MimicAI 回放上游观测与 AI 网关压测控制台"))
+      ?.setAttribute('content', translate("测量 AI 网关延迟与速度损失的控制台"))
   }, [resolvedLocale])
 
   return (

@@ -99,7 +99,7 @@ function usableProbe(probe: ProbeObservation | null, endpoint: 'gateway' | 'mimi
     reasons.add({
       code: 'PROBE_CONTEXT_MISMATCH',
       severity: 'error',
-      message: '空任务探测与正式请求的实验上下文不一致',
+      message: '空任务探测与正式请求的测试上下文不一致',
     })
     return null
   }

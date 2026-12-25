@@ -41,4 +41,5 @@ export type {
   PrepareExecutionPlanInput,
   PrepareExecutionPlanResult,
   ProbeEndpoint,
+  UsageUnitSource,
 } from './types'

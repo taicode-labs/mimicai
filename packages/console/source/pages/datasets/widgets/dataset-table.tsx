@@ -145,7 +145,7 @@ function DatasetMobileItem(props: DatasetMobileItemProps) {
           <DatasetReference
             name={dataset.name}
             label={dataset.title}
-            description={dataset.description ?? translate("用于 MimicAI 回放测试的请求与响应样本。")}
+            description={dataset.description ?? translate("用于回放测试的请求与响应样本。")}
             fields={datasetReferenceFields(dataset, protocol)}
           />
           {dataset.description === null || dataset.description.trim() === '' ? null : (
@@ -288,7 +288,7 @@ export function DatasetTable(props: DatasetTableProps) {
             <DatasetReference
               name={row.name}
               label={row.title}
-              description={row.description ?? translate("用于 MimicAI 回放测试的请求与响应样本。")}
+              description={row.description ?? translate("用于回放测试的请求与响应样本。")}
               fields={datasetReferenceFields(row, protocol)}
             />
             <span
@@ -535,7 +535,7 @@ export function DatasetTable(props: DatasetTableProps) {
         <Empty
           icon={<DatabaseIcon />}
           title={translate("没有可用的测试数据")}
-          description={translate("可以刷新官方仓库，或直接上传自己的数据集 JSON 文件。")}
+          description={translate("可刷新官方数据，或上传自己的 JSON 文件。")}
         />
       )}
     />

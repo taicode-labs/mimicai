@@ -45,7 +45,7 @@ export const datasetRevisionRoutes = [
     path: '/dataset/response-sample/list',
     operationId: 'listDatasetResponseSample',
     summary: '响应样本列表',
-    description: '返回可被实验规格引用的不可变响应样本。',
+    description: '返回可被测试规格引用的不可变响应样本。',
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetRevisionService] as const,

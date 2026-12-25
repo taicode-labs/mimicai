@@ -19,6 +19,8 @@ MimicAI 是开源的 AI 网关端到端性能测试平台。它同时提供稳�
 
 延迟损失衡量首个内容到达前的额外成本，耗时损失衡量完整请求从发出到响应读取完成的额外成本。生成速度与吞吐速度都按完整请求耗时计算，不从总耗时中减去首内容延迟；网关发生协议转换并重写用量计数时，速度损失改以模拟计划固化的工作量单位按实测耗时折算，避免把 Token 计量口径差异误判为速度损失。MimicAI 自测基准、网关空任务损失和网关实际任务损失是延迟损失的测算拆分，用于解释延迟来自哪里。完整测量模型见 [`docs/positioning.md`](docs/positioning.md)，当前实现见 [`docs/architecture.md`](docs/architecture.md)。
 
+数据库以原始观测和模拟计划为唯一事实源。任务列表、报告列表与实时监控复用带算法版本和分析版本标记的 `TestAnalysisSnapshot`、`MonitorAnalysisSnapshot` 与 `MonitorAnalysisBucketSnapshot`；监控桶只保存可合并聚合，不保存逐请求标识，支持增量复用，精确分位数与仪器归因仍由原始事实计算，快照可随时删除重建，不承担历史版本或任意条件查询。
+
 ## 界面预览
 
 | 概览 | 实时监控详情 |
@@ -66,10 +68,15 @@ MIMICAI_PORT=8451
 
 ```bash
 docker compose pull
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
 docker compose up -d --no-build
 docker compose ps
 curl -fsS http://localhost:8451/health
 ```
+
+数据库迁移只在上述手动命令中执行；镜像入口、容器启动和发布工作流均不会自动迁移或升级数据库。
 
 如果 GHCR 提示未授权，先使用有 `read:packages` 权限的 GitHub token 登录：
 
@@ -94,7 +101,11 @@ MIMICAI_IMAGE=mimicai:local
 然后构建启动：
 
 ```bash
-docker compose up -d --build
+docker compose build mimicai
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
+docker compose up -d
 docker compose ps
 ```
 
@@ -103,7 +114,7 @@ docker compose ps
 ```bash
 NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine \
 POSTGRES_IMAGE=docker.m.daocloud.io/library/postgres:17-alpine \
-docker compose up -d --build
+docker compose build mimicai
 ```
 
 ### 升级、停止与数据
@@ -112,12 +123,16 @@ docker compose up -d --build
 
 ```bash
 docker compose pull mimicai
-docker compose up -d --no-build
 ```
 
-新容器启动时会自动执行 Prisma migration。
+镜像拉取和容器启动不会自动执行数据库迁移。升级前必须先完整备份数据库，并按照目标版本提供的迁移 SQL 或命令显式迁移数据库、验证结构与数据正常，再启动新镜像：
 
-beta 到 beta 的结构演进允许直接合并进单一初始化迁移，不提供旧 beta 数据库的原地升级路径。如果目标数据库由更早的 beta 版本创建，不能只替换镜像并依赖 `migrate deploy`；部署前必须清空并重建 MimicAI 数据库或 schema，再重新登记网关、任务和监控配置。历史运行、观测与报告记录可以直接丢弃；如需保留网关 API Key 密文，必须同时保留原加密密钥并在重建后人工恢复配置。正式版发布后必须按顺序追加迁移，正式版之间不得使用这条重建规则。
+```bash
+docker compose up -d --no-build
+docker compose ps
+```
+
+beta 阶段只维护一份初始化迁移作为新数据库基线，不要求旧 beta 数据库能通过应用启动自动升级。线上 beta 版本之间的结构演进由发布者先备份数据库，再手动执行并验证迁移；应用代码、镜像入口和发布工作流不自动运行迁移，也不提供自动升级链。进入正式版后恢复按时间顺序维护迁移和正常升级流程。
 
 ```bash
 docker compose down
@@ -210,7 +225,7 @@ MimicAI 不提供登录、多用户、角色或访问令牌体系，默认面向
 | 概览 | `/overview` | 实时监控卡片、测试链路、接入状态、最近测试 |
 | 实时监控 | `/monitors`、`/monitors/:monitorId` | 持续采样、趋势与最近样本 |
 | 测试任务 | `/tasks` | 手动、单次、Cron 与 Turbo 任务 |
-| 测试报告 | `/reports`、`/reports/:runId` | 延迟/耗时/速度损失结论、请求证据与导出 |
+| 测试报告 | `/reports`、`/reports/:executionId` | 延迟/耗时/速度损失结论、请求证据与导出 |
 | 网关 | `/gateways` | 网关、加密凭据与协议入口 |
 | 测试数据 | `/datasets` | 官方数据安装、刷新、上传与版本管理 |
 | 时延预设 | `/timing-presets` | 延迟、生成速度与抖动配置 |
@@ -383,16 +398,18 @@ pnpm run data:check
 /test/task/create
 /test/task/update/:taskId
 /test/task/delete/:taskId
-/test/task/run/:taskId
-/test/run/query
-/test/run/get/:runId
-/test/run/request/query/:runId
-/test/run/request/get/:observationId
-/test/run/cancel/:runId
-/test/run/export/:runId
+/test/task/execute/:taskId
+/test/execution/query
+/test/execution/get/:executionId
+/test/execution/request/query/:executionId
+/test/execution/request/get/:observationId
+/test/execution/cancel/:executionId
+/test/execution/export/:executionId
 
 # 实时监控
-/test/monitor/list
+/test/monitor/config/list
+/test/monitor/analysis/list
+/test/monitor/overview/list
 /test/monitor/get/:monitorId
 /test/monitor/sample/query/:monitorId
 /test/monitor/sample/get/:observationId

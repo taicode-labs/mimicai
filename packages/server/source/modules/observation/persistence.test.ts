@@ -3,16 +3,17 @@ import {
   type ExecutedRequest,
   observationContextDigest,
 } from '@modules/execution'
-import { ensureExperimentSpecification } from '@modules/experiment/persistence'
+import { summarizeObservationAnalysis } from '@modules/measurement'
 import {
-  loadRunObservationFacts,
+  loadExecutionObservationFacts,
   type ObservationWriteRecord,
   persistObservation,
   persistObservationBatch,
-  refreshRunAnalysis,
-  refreshRunAnalysisFromFacts,
+  refreshExecutionAnalysis,
+  refreshExecutionAnalysisFromFacts,
 } from '@modules/observation'
 import { createSimulationPlan } from '@modules/simulation'
+import { ensureTestSpecification } from '@modules/specification/persistence'
 import { createTestApp } from '@root/server.test-support'
 import type { Database } from '@root/stores/database'
 import { digestJson } from '@shared/canonical-json'
@@ -70,7 +71,7 @@ describe('unified observation persistence', () => {
         },
       },
     })
-    const experimentSpecification = await ensureExperimentSpecification(database, {
+    const testSpecification = await ensureTestSpecification(database, {
       gatewayEndpointId: 'gateway-observation-openai-chat-completions',
       requestDatasetRevisionId: null,
       responseSource: 'generated',
@@ -108,10 +109,10 @@ describe('unified observation persistence', () => {
       responseSource: 'generated',
       responseSampleId: null,
     } as const
-    return database.experimentRun.create({
+    return database.testExecution.create({
       data: {
         taskName: '观测事实持久化',
-        experimentSpecificationId: experimentSpecification.id,
+        testSpecificationId: testSpecification.id,
         environment,
         environmentFingerprint: digestJson(environment),
         status: 'Running',
@@ -148,7 +149,7 @@ describe('unified observation persistence', () => {
           requestDatasetEntryId: 'dataset-entry-1',
           responseSampleId: null,
           timingPresetId: 'timing-preset-1',
-          specificationDigest: digestJson({ experimentSpecification: 'observation-test' }),
+          specificationDigest: digestJson({ testSpecification: 'observation-test' }),
           timing: {
             latencyMilliseconds: 100.25,
             generationSpeed: 100.025,
@@ -190,8 +191,13 @@ describe('unified observation persistence', () => {
       firstByteMilliseconds: input.kind === 'probe' ? null : 4.125,
       firstContentMilliseconds: input.kind === 'probe' ? null : totalDurationMilliseconds - 1.375,
       lastChunkMilliseconds: input.kind === 'probe' ? null : totalDurationMilliseconds - 0.375,
+      rawUsage: input.kind === 'formal'
+        ? { prompt_tokens: 50, completion_tokens: 100, total_tokens: 150 }
+        : null,
       inputUnits: input.kind === 'formal' ? 50 : null,
       outputUnits: input.kind === 'formal' ? 100 : null,
+      inputUnitsSource: input.kind === 'formal' ? 'reported' : 'unavailable',
+      outputUnitsSource: input.kind === 'formal' ? 'reported' : 'unavailable',
       generationDurationMilliseconds: input.kind === 'formal' ? 1_100.625 : null,
       generationSpeed: input.kind === 'formal' ? 90.5 : null,
       throughputSpeed: input.kind === 'formal' ? 136.25 : null,
@@ -216,12 +222,12 @@ describe('unified observation persistence', () => {
   }
 
   interface SeedPairedRunInput {
-    readonly runId: string
+    readonly executionId: string
     readonly startedTime: Date
   }
 
   async function seedPairedRun(database: Database, input: SeedPairedRunInput): Promise<void> {
-    const { runId, startedTime } = input
+    const { executionId, startedTime } = input
     let probeSequence = 0
     for (let sequence = 0; sequence < 3; sequence += 1) {
       const comparisonGroup = {
@@ -236,10 +242,10 @@ describe('unified observation persistence', () => {
         ['mimicai', 12.125 + sequence * 0.25],
       ] as const) {
         await persistObservation(database, {
-          source: 'Experiment',
+          source: 'Test',
           phase: 'Probe',
           trigger: 'manual',
-          runId,
+          executionId,
           sequence: probeSequence,
           result: executedRequest({
             id: `${probeEndpoint}-${sequence}`,
@@ -254,10 +260,10 @@ describe('unified observation persistence', () => {
         probeSequence += 1
       }
       await persistObservation(database, {
-        source: 'Experiment',
+        source: 'Test',
         phase: 'Formal',
         trigger: 'manual',
-        runId,
+        executionId,
         sequence,
         result: executedRequest({
           id: `formal-${sequence}`,
@@ -270,16 +276,16 @@ describe('unified observation persistence', () => {
     }
   }
 
-  it('persists paired probes outside experiment units without derived columns', async () => {
+  it('persists paired probes outside test units without derived columns', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
     const started = new Date('2026-12-15T01:00:00.000Z')
-    await seedPairedRun(database, { runId: run.id, startedTime: started })
+    await seedPairedRun(database, { executionId: run.id, startedTime: started })
 
-    const units = await database.experimentUnit.findMany({ where: { runId: run.id } })
+    const units = await database.measurementUnit.findMany({ where: { executionId: run.id } })
     expect(units).toHaveLength(1)
     const observations = await database.observation.findMany({
-      where: { runId: run.id },
+      where: { executionId: run.id },
       orderBy: [{ phase: 'asc' }, { sequence: 'asc' }],
     })
     expect(observations).toHaveLength(9)
@@ -290,7 +296,7 @@ describe('unified observation persistence', () => {
     expect(observations
       .filter((row) => row.phase === 'Formal')
       .every((row) => row.unitId === units[0]!.id)).toBe(true)
-    expect(await database.comparisonGroup.count({ where: { runId: run.id } })).toBe(3)
+    expect(await database.comparisonGroup.count({ where: { executionId: run.id } })).toBe(3)
 
     const probes = observations.filter((row) => row.phase === 'Probe')
     expect(probes.map((row) => row.probeEndpoint)).toEqual([
@@ -313,7 +319,7 @@ describe('unified observation persistence', () => {
     }
 
     const formalRow = await database.observation.findFirstOrThrow({
-      where: { runId: run.id, phase: 'Formal', sequence: 0 },
+      where: { executionId: run.id, phase: 'Formal', sequence: 0 },
       include: {
         timing: true,
         usage: true,
@@ -322,23 +328,35 @@ describe('unified observation persistence', () => {
       },
     })
     expect(formalRow.timing).toMatchObject({
-      latencyMilliseconds: 120.5,
       totalDurationMilliseconds: 120.5,
       firstByteMilliseconds: 4.125,
       firstContentMilliseconds: 119.125,
       lastChunkMilliseconds: 120.125,
       responseHeadersMilliseconds: 2.5,
     })
+    expect(formalRow.timing).not.toHaveProperty('latencyMilliseconds')
+    expect(formalRow.timing).not.toHaveProperty('generationDurationMilliseconds')
     expect(formalRow.usage).toMatchObject({
-      generationSpeed: 90.5,
-      throughputSpeed: 136.25,
+      rawUsage: {
+        prompt_tokens: 50,
+        completion_tokens: 100,
+        total_tokens: 150,
+      },
+      inputUnits: 50,
+      outputUnits: 100,
+      inputUnitsSource: 'Reported',
+      outputUnitsSource: 'Reported',
     })
+    expect(formalRow.usage).not.toHaveProperty('generationSpeed')
+    expect(formalRow.usage).not.toHaveProperty('throughputSpeed')
     expect(formalRow.plan).toMatchObject({
       simulationPlanId: 'plan:formal-0',
       requestProtocol: 'openai-chat-completions',
       responseProtocol: 'openai-chat-completions',
       associationValid: true,
     })
+    expect(formalRow.plan).not.toHaveProperty('totalDurationMilliseconds')
+    expect(formalRow.plan).not.toHaveProperty('generationDurationMilliseconds')
     expect(formalRow.issues).toEqual([])
     expect(formalRow.comparisonGroupId).toBe('comparison-group-0')
     for (const field of FORBIDDEN_OBSERVATION_FIELDS) {
@@ -365,10 +383,10 @@ describe('unified observation persistence', () => {
     const records: ObservationWriteRecord[] = [0, 1, 2].map((sequence) => ({
       id: `batch-observation-${sequence}`,
       input: {
-        source: 'Experiment',
+        source: 'Test',
         phase: 'Formal',
         trigger: 'manual',
-        runId: run.id,
+        executionId: run.id,
         sequence,
         result: executedRequest({
           id: `formal-${sequence}`,
@@ -381,7 +399,7 @@ describe('unified observation persistence', () => {
 
     const first = await persistObservationBatch(database, records)
     const storedBeforeReplay = await database.observation.findMany({
-      where: { runId: run.id },
+      where: { executionId: run.id },
       orderBy: { sequence: 'asc' },
       select: { id: true },
     })
@@ -400,11 +418,11 @@ describe('unified observation persistence', () => {
     expect(replay.observations.map((row) => row.observationId)).toEqual(
       first.observations.map((row) => row.observationId),
     )
-    expect(await database.observation.count({ where: { runId: run.id } })).toBe(3)
+    expect(await database.observation.count({ where: { executionId: run.id } })).toBe(3)
     expect(await database.observationEvent.count({
       where: { observationId: { in: storedBeforeReplay.map((row) => row.id) } },
     })).toBe(15)
-    expect(await database.experimentUnit.count({ where: { runId: run.id } })).toBe(1)
+    expect(await database.measurementUnit.count({ where: { executionId: run.id } })).toBe(1)
   })
 
   it('drops queued observations whose monitor was deleted before persistence', async () => {
@@ -440,10 +458,10 @@ describe('unified observation persistence', () => {
       {
         id: 'valid-run-observation',
         input: {
-          source: 'Experiment',
+          source: 'Test',
           phase: 'Formal',
           trigger: 'manual',
-          runId: run.id,
+          executionId: run.id,
           sequence: 0,
           result: executedRequest({
             id: 'valid-run-formal-0',
@@ -459,20 +477,20 @@ describe('unified observation persistence', () => {
     expect(persisted.observations.map((row) => row.observationId)).toEqual([
       'valid-run-observation',
     ])
-    expect(await database.observation.count({ where: { runId: run.id } })).toBe(1)
+    expect(await database.observation.count({ where: { executionId: run.id } })).toBe(1)
     expect(await database.observation.count({ where: { monitorId: deletedMonitorId } })).toBe(0)
     expect(await database.comparisonGroup.count({
       where: { id: deletedComparisonGroupId },
     })).toBe(0)
   })
 
-  it('stores split attribution tables and appends a new snapshot when paired facts change', async () => {
+  it('computes attribution from raw facts and reflects changed timestamps without persisted results', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
     const started = new Date('2026-12-15T01:00:00.000Z')
-    await seedPairedRun(database, { runId: run.id, startedTime: started })
+    await seedPairedRun(database, { executionId: run.id, startedTime: started })
 
-    const analysis = await refreshRunAnalysis(database, run.id)
+    const analysis = await refreshExecutionAnalysis(database, run.id)
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
     expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
@@ -480,90 +498,64 @@ describe('unified observation persistence', () => {
     expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
       .toBeCloseTo(4, 10)
     expect(analysis.units[0]?.result.gatewayPayloadLatency?.estimateMilliseconds)
-      .toBeCloseTo(5.125, 10)
+      .toBeCloseTo(3.75, 10)
     expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds)
-      .toBeCloseTo(9.125, 10)
+      .toBeCloseTo(7.75, 10)
 
     await Promise.all([
-      refreshRunAnalysis(database, run.id),
-      refreshRunAnalysis(database, run.id),
+      refreshExecutionAnalysis(database, run.id),
+      refreshExecutionAnalysis(database, run.id),
     ])
-    expect(await database.analysisResult.count({ where: { runId: run.id } })).toBe(2)
-    const aggregate = await database.analysisResult.findFirstOrThrow({
-      where: { runId: run.id, subjectKind: 'Run' },
-      include: {
-        mimicaiServiceLatency: true,
-        gatewayEmptyLatency: true,
-        gatewayPayloadLatency: true,
-        gatewayLatency: true,
-        gatewayDuration: true,
-        generationSpeedLoss: true,
-        throughputSpeedLoss: true,
-        validityReasons: true,
-      },
-    })
-    expect(aggregate.mimicaiServiceLatency).toMatchObject({
+    const aggregate = analysis.units[0]?.result
+    expect(aggregate?.mimicaiServiceLatency).toMatchObject({
       estimateMilliseconds: 12.375,
       sampleSize: 3,
     })
-    expect(aggregate.gatewayEmptyLatency).toMatchObject({
+    expect(aggregate?.gatewayEmptyLatency).toMatchObject({
       estimateMilliseconds: 4,
       sampleSize: 3,
     })
-    expect(aggregate.gatewayPayloadLatency).toMatchObject({
-      estimateMilliseconds: 5.125,
+    expect(aggregate?.gatewayPayloadLatency).toMatchObject({
+      estimateMilliseconds: 3.75,
       sampleSize: 3,
     })
-    expect(aggregate.gatewayLatency).toMatchObject({
-      estimateMilliseconds: 9.125,
+    expect(aggregate?.gatewayLatency).toMatchObject({
+      estimateMilliseconds: 7.75,
       sampleSize: 3,
     })
-    expect(aggregate.gatewayDuration).toMatchObject({
-      estimateMilliseconds: -990.625,
+    const plannedTotalDurationMilliseconds = 100.25 + (100 / 100.025) * 1_000
+    const expectedGatewayDurations = [0, 1, 2]
+      .map((sequence) => (
+        (120.5 + sequence * 1.25)
+        - plannedTotalDurationMilliseconds
+        - (12.125 + sequence * 0.25)
+      ))
+      .sort((left, right) => left - right)
+    const expectedGatewayDurationAverage = expectedGatewayDurations.reduce(
+      (sum, value) => sum + value,
+      0,
+    ) / expectedGatewayDurations.length
+    expect(aggregate?.gatewayDuration).toMatchObject({
       sampleSize: 3,
     })
+    expect(aggregate?.gatewayDuration?.estimateMilliseconds)
+      .toBeCloseTo(expectedGatewayDurations[1]!, 10)
     const formalDurationsMilliseconds = [120.5, 121.75, 123]
     const expectedSpeedLoss = formalDurationsMilliseconds.reduce(
-      (sum, duration) => sum + (1 - 1.1 / (duration / 1000)),
+      (sum, duration) => sum + (1 - plannedTotalDurationMilliseconds / duration),
       0,
     ) / formalDurationsMilliseconds.length
-    expect(aggregate.generationSpeedLoss?.estimateRatio).toBeCloseTo(
+    expect(aggregate?.speedLoss.generation?.estimate).toBeCloseTo(
       expectedSpeedLoss,
       10,
     )
-    expect(aggregate.throughputSpeedLoss?.estimateRatio).toBeCloseTo(
+    expect(aggregate?.speedLoss.throughput?.estimate).toBeCloseTo(
       expectedSpeedLoss,
       10,
     )
-    expect(aggregate.validityReasons).toEqual([])
-    const aggregateResult = aggregate.result as {
-      validity: string
-      methodologyVersion: string
-      mimicaiServiceLatency: { sampleSize: number }
-      gatewayEmptyLatency: { sampleSize: number }
-      gatewayPayloadLatency: { sampleSize: number }
-      gatewayLatency: {
-        sampleSize: number
-        averageMilliseconds: number
-        p50Milliseconds: number
-        p95Milliseconds: number
-      }
-      gatewayDuration: {
-        sampleSize: number
-        averageMilliseconds: number
-        p50Milliseconds: number
-        p95Milliseconds: number
-      }
-      generationSpeedLoss: { sampleSize: number }
-      throughputSpeedLoss: { sampleSize: number }
-      plan: {
-        sampleSize: number
-        latencyAverageMilliseconds: number
-        generationSpeedAverage: number
-        throughputSpeedAverage: number
-      }
-    }
-    expect(aggregateResult).toMatchObject({
+    expect(aggregate?.validityReasons).toEqual([])
+    const summary = summarizeObservationAnalysis(analysis)
+    expect(summary).toMatchObject({
       validity: 'valid',
       methodologyVersion: 'mimicai-attribution-v5',
       mimicaiServiceLatency: { sampleSize: 3 },
@@ -571,15 +563,12 @@ describe('unified observation persistence', () => {
       gatewayPayloadLatency: { sampleSize: 3 },
       gatewayLatency: {
         sampleSize: 3,
-        averageMilliseconds: 9.125,
-        p50Milliseconds: 9.125,
-        p95Milliseconds: 10.125,
+        averageMilliseconds: 7.75,
+        p50Milliseconds: 7.75,
+        p95Milliseconds: 8.75,
       },
       gatewayDuration: {
         sampleSize: 3,
-        averageMilliseconds: -990.625,
-        p50Milliseconds: -990.625,
-        p95Milliseconds: -989.625,
       },
       generationSpeedLoss: { sampleSize: 3 },
       throughputSpeedLoss: { sampleSize: 3 },
@@ -588,42 +577,45 @@ describe('unified observation persistence', () => {
         latencyAverageMilliseconds: 100.25,
       },
     })
-    expect(aggregateResult.plan.generationSpeedAverage).toBeCloseTo(100 / 1.1, 10)
-    expect(aggregateResult.plan.throughputSpeedAverage).toBeCloseTo(
-      150 / 1.1,
+    expect(summary.plan.generationSpeedAverage).toBeCloseTo(
+      100 / (plannedTotalDurationMilliseconds / 1_000),
       10,
     )
+    expect(summary.plan.throughputSpeedAverage).toBeCloseTo(
+      150 / (plannedTotalDurationMilliseconds / 1_000),
+      10,
+    )
+    expect(summary.gatewayDuration.averageMilliseconds)
+      .toBeCloseTo(expectedGatewayDurationAverage, 10)
+    expect(summary.gatewayDuration.p50Milliseconds)
+      .toBeCloseTo(expectedGatewayDurations[1]!, 10)
+    expect(summary.gatewayDuration.p95Milliseconds)
+      .toBeCloseTo(expectedGatewayDurations[2]!, 10)
 
     const firstFormal = await database.observation.findFirstOrThrow({
-      where: { runId: run.id, phase: 'Formal', sequence: 0 },
+      where: { executionId: run.id, phase: 'Formal', sequence: 0 },
     })
     await database.observationTiming.update({
       where: { observationId: firstFormal.id },
-      data: { latencyMilliseconds: 121 },
+      data: { firstContentMilliseconds: 121 },
     })
-    await refreshRunAnalysis(database, run.id)
+    const updated = await refreshExecutionAnalysis(database, run.id)
 
-    const results = await database.analysisResult.findMany({
-      where: { runId: run.id },
-      orderBy: [{ subjectKind: 'asc' }, { createdTime: 'asc' }],
-    })
-    expect(results).toHaveLength(4)
-    for (const subjectKind of ['Run', 'Unit'] as const) {
-      const subjectResults = results.filter((result) => result.subjectKind === subjectKind)
-      expect(subjectResults).toHaveLength(2)
-      expect(new Set(subjectResults.map((result) => result.inputDigest)).size).toBe(2)
-    }
+    expect(updated.units[0]?.result.gatewayLatency?.estimateMilliseconds)
+      .toBeCloseTo(8.375, 10)
+    expect(updated.units[0]?.result.gatewayLatency?.estimateMilliseconds)
+      .not.toBeCloseTo(aggregate?.gatewayLatency?.estimateMilliseconds ?? 0, 10)
   })
 
   it('keeps concurrent analyses on distinct observation snapshots', async () => {
     const database = testApp.stores.database
     const run = await seedRun()
     const started = new Date('2026-12-15T01:00:00.000Z')
-    await seedPairedRun(database, { runId: run.id, startedTime: started })
+    await seedPairedRun(database, { executionId: run.id, startedTime: started })
 
-    const staleFacts = await loadRunObservationFacts(database, run.id)
+    const staleFacts = await loadExecutionObservationFacts(database, run.id)
     expect(staleFacts.filter((row) => row.phase === 'Formal')).toHaveLength(3)
-    const staleAnalysisPromise = refreshRunAnalysisFromFacts(database, run.id, staleFacts)
+    const staleAnalysisPromise = refreshExecutionAnalysisFromFacts(database, run.id, staleFacts)
 
     const comparisonGroup = {
       id: 'comparison-group-3',
@@ -637,10 +629,10 @@ describe('unified observation persistence', () => {
       ['mimicai', 12.875],
     ] as const) {
       await persistObservation(database, {
-        source: 'Experiment',
+        source: 'Test',
         phase: 'Probe',
         trigger: 'manual',
-        runId: run.id,
+        executionId: run.id,
         sequence: probeEndpoint === 'gateway' ? 6 : 7,
         result: executedRequest({
           id: `${probeEndpoint}-3`,
@@ -654,10 +646,10 @@ describe('unified observation persistence', () => {
       })
     }
     await persistObservation(database, {
-      source: 'Experiment',
+      source: 'Test',
       phase: 'Formal',
       trigger: 'manual',
-      runId: run.id,
+      executionId: run.id,
       sequence: 3,
       result: executedRequest({
         id: 'formal-3',
@@ -668,9 +660,9 @@ describe('unified observation persistence', () => {
       comparisonGroup,
     })
 
-    const currentFacts = await loadRunObservationFacts(database, run.id)
+    const currentFacts = await loadExecutionObservationFacts(database, run.id)
     expect(currentFacts.filter((row) => row.phase === 'Formal')).toHaveLength(4)
-    const currentAnalysis = await refreshRunAnalysisFromFacts(database, run.id, currentFacts)
+    const currentAnalysis = await refreshExecutionAnalysisFromFacts(database, run.id, currentFacts)
     const staleAnalysis = await staleAnalysisPromise
 
     expect(currentAnalysis.units[0]?.result.counts.formalTotal).toBe(4)

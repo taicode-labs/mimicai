@@ -31,15 +31,15 @@ import {
 } from '@taicode/common-web/ui'
 
 import {
-  ExperimentRequestSection,
-  type ExperimentResponseSource,
-} from '@root/base/experiment-request-section'
-import { ExperimentSummary } from '@root/base/experiment-summary'
+  TestRequestSection,
+  type TestResponseSource,
+} from '@root/base/test-request-section'
+import { TestSummary } from '@root/base/test-summary'
 import {
-  EXPERIMENT_STEP_CLASS_NAME,
-  useExperimentSteps,
-  type ExperimentStep,
-} from '@root/base/experiment-steps'
+  TEST_STEP_CLASS_NAME,
+  useTestSteps,
+  type TestStep,
+} from '@root/base/test-steps'
 import {
   defaultGatewayEndpoint,
   defaultTimingPreset,
@@ -71,7 +71,7 @@ export interface MonitorFormValues {
   readonly gatewayEndpointId: string
   readonly prompt: string
   readonly requestDatasetRevisionId: string
-  readonly responseSource: ExperimentResponseSource
+  readonly responseSource: TestResponseSource
   readonly responseSampleId: string
   readonly timingPresetId: string
   readonly expectedLatencyMilliseconds: string
@@ -111,19 +111,19 @@ const EMPTY_MONITOR: MonitorFormValues = {
   enabled: true,
 }
 
-const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
+const MONITOR_STEPS: readonly TestStep<MonitorFormValues>[] = [
   {
     key: 'basic',
     get label() { return translate("基础") },
     get title() { return translate("监控对象") },
-    get description() { return translate("为监控命名，并选择被持续观测的网关与协议入口。") },
+    get description() { return translate("选择要持续检查的网关和协议。") },
     fields: ['name', 'description', 'gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
     get label() { return translate("请求") },
-    get title() { return translate("测试请求与模拟基准") },
-    get description() { return translate("固定请求数据与模拟节奏，保证长期趋势具有可比性。") },
+    get title() { return translate("请求与模拟") },
+    get description() { return translate("请求内容会固定用于后续每次采样。") },
     fields: [
       'requestDatasetRevisionId',
       'responseSource',
@@ -140,7 +140,7 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
     key: 'cadence',
     get label() { return translate("节奏") },
     get title() { return translate("采样节奏") },
-    get description() { return translate("设置采样间隔、统计窗口与运行状态。") },
+    get description() { return translate("设置采样间隔、默认窗口和启用状态。") },
     fields: [
       'intervalMilliseconds',
       'windowDays',
@@ -152,8 +152,8 @@ const MONITOR_STEPS: readonly ExperimentStep<MonitorFormValues>[] = [
   {
     key: 'confirm',
     get label() { return translate("确认") },
-    get title() { return translate("确认监控配置") },
-    get description() { return translate("核对关键配置后完成创建。") },
+    get title() { return translate("确认配置") },
+    get description() { return translate("核对后保存监控。") },
     fields: [],
   },
 ]
@@ -173,7 +173,7 @@ interface MonitorFormDialogProps {
 }
 
 function toFormValues(monitor: MonitorView): MonitorFormValues {
-  const specification = monitor.experimentSpecification
+  const specification = monitor.testSpecification
   return {
     name: monitor.name,
     description: monitor.description ?? '',
@@ -271,7 +271,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error(translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字"))
+    throw new Error(translate("生成速度需大于 0 且不超过 100000"))
   }
 
   const description = form.description.trim()
@@ -289,7 +289,7 @@ function buildMonitorBody(form: MonitorFormValues, model: string): MonitorSubmit
 
   const common = {
     name,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       requestDatasetRevisionId,
       responseSource,
@@ -353,7 +353,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const form = useForm<MonitorFormValues>({ defaultValues: EMPTY_MONITOR })
-  const steps = useExperimentSteps(form, MONITOR_STEPS)
+  const steps = useTestSteps(form, MONITOR_STEPS)
   const resetSteps = steps.reset
   const initializationKey = useRef<string | null>(null)
   const gatewayDefaultsApplied = useRef(false)
@@ -550,11 +550,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
 
   const requestSummary = [
     values.requestDatasetRevisionId === ''
-      ? translate("协议自动构造请求")
+      ? translate("使用协议默认请求")
       : translate("请求数据集 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.requestDatasetRevisionId) }),
   ].join(' · ')
   const responseSummary = values.responseSource === 'generated'
-    ? translate("按实际上游协议自动生成")
+    ? translate("自动生成")
     : translate("指定响应样本 · {value0}", {
         value0: (
           selectedResponseSample === undefined
@@ -643,8 +643,8 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
       onOpenChange={onOpenChange}
       title={editing ? translate("编辑实时监控") : translate("新建实时监控")}
       description={editing
-        ? translate("修改采样对象、请求内容与节奏。")
-        : translate("按固定间隔持续采样目标网关，观察可用性、延迟损失、耗时损失与速度损失。")}
+        ? translate("修改采样请求和频率。")
+        : translate("按固定间隔检查目标网关，持续观察损失和可用性。")}
       size="2xl"
       className="max-h-[min(92dvh,56rem)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
@@ -659,7 +659,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
     >
       <Step
         aria-label={translate("实时监控配置步骤")}
-        className={`${EXPERIMENT_STEP_CLASS_NAME} shrink-0`}
+        className={`${TEST_STEP_CLASS_NAME} shrink-0`}
         steps={MONITOR_STEPS}
         current={step}
         completed={steps.completed}
@@ -702,7 +702,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               id="monitor-name"
               autoComplete="off"
               maxLength={120}
-              placeholder={translate("例如：OSW 本地代理 · Chat 可用性")}
+              placeholder={translate("例如：OSW 可用性监控")}
               aria-invalid={errors.name !== undefined}
               {...form.register('name', {
                 validate: (value) => value.trim() !== '' || translate("监控名称不能为空"),
@@ -718,7 +718,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               rows={2}
               maxLength={500}
               className="min-h-16 resize-none"
-              placeholder={translate("可选，说明目标环境或观测目的")}
+              placeholder={translate("可选，补充监控用途")}
               {...form.register('description')}
             />
             <FieldError errors={[errors.description]} />
@@ -756,7 +756,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
         </div>
 
         <div className={step === 1 ? 'block' : 'hidden'}>
-          <ExperimentRequestSection
+          <TestRequestSection
             form={form}
             idPrefix="monitor"
             protocol={selectedProtocol}
@@ -811,7 +811,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                 <InputGroupAddon align="inline-end">{translate("天")}</InputGroupAddon>
               </InputGroup>
               <p className="text-ui-xs text-muted-foreground">
-                {' '}{translate("只影响默认趋势范围，历史样本仍按留存策略保留。")}{' '}</p>
+                {' '}{translate("默认显示的统计范围，不会删除历史样本。")}{' '}</p>
               <FieldError errors={[errors.windowDays]} />
             </Field>
           </div>
@@ -825,7 +825,7 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
               <FieldDescription className="text-ui-xs leading-5">
                 {values.enabled
                   ? translate("保存后每 {value0} 自动采样一次。", { value0: (formatInterval(values.intervalMilliseconds)) })
-                  : translate("保存后暂不采样，可稍后手动启用。")}
+                  : translate("暂不采样，可稍后手动启用。")}
               </FieldDescription>
             </FieldContent>
             <Switch
@@ -877,12 +877,12 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
                   })}
                 />
                 <p className="text-ui-xs text-muted-foreground">
-                  {' '}{translate("服务启动或监控重新启用时补足；0 表示跳过。")}{' '}</p>
+                  {' '}{translate("启动时执行次数，0 表示关闭。")}{' '}</p>
                 <FieldError errors={[errors.startupComparisonGroupCount]} />
               </Field>
             </div>
             <p className="text-ui-xs leading-5 text-muted-foreground">
-              {' '}{translate("每次采样前先并发执行经网关空任务与 MimicAI 自测双探测，作为本次测量基线。")}{' '}</p>
+              {' '}{translate("每次采样前同时测目标网关和 MimicAI，用来区分网关损失与 MimicAI 自身耗时。")}{' '}</p>
           </FormAdvancedSection>
         </div>
 
@@ -894,12 +894,11 @@ export function MonitorFormDialog(props: MonitorFormDialogProps) {
             />
             <span>
               {editing
-                ? (values.enabled ? translate("保存后立即启用实时监控。") : translate("保存后保持停用。"))
-                : (values.enabled ? translate("创建后立即启用实时监控。") : translate("创建后保持停用。"))}
-              {' '}
-              {' '}{translate("请核对关键配置后保存。")}{' '}</span>
+                ? (values.enabled ? translate("保存后立即启用。") : translate("保存后保持停用。"))
+                : (values.enabled ? translate("创建后立即启用。") : translate("创建后保持停用。"))}
+            </span>
           </div>
-          <ExperimentSummary items={summaryItems} />
+          <TestSummary items={summaryItems} />
         </div>
       </div>
     </FormDialog>

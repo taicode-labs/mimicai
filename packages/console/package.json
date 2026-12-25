@@ -1,7 +1,7 @@
 {
   "name": "@taicode/mimicai-console",
   "private": true,
-  "version": "0.0.1-beta.24",
+  "version": "0.0.1-beta.25",
   "description": "MimicAI gateway measurement console",
   "type": "module",
   "scripts": {
@@ -17,8 +17,8 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.8",
-    "@taicode/common-base": "4.0.0-beta.145",
-    "@taicode/common-web": "4.0.0-beta.145",
+    "@taicode/common-base": "4.0.0-beta.148",
+    "@taicode/common-web": "4.0.0-beta.148",
     "lucide-react": "^0.577.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

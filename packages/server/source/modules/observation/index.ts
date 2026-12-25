@@ -1,9 +1,11 @@
 export type { ObservationFactRow } from './analysis'
 export {
-  loadRunObservationFacts,
+  loadExecutionObservationFacts,
+  loadExecutionObservationFactsBatch,
   observationAnalysisRow,
-  refreshRunAnalysis,
-  refreshRunAnalysisFromFacts,
+  refreshExecutionAnalysesFromFacts,
+  refreshExecutionAnalysis,
+  refreshExecutionAnalysisFromFacts,
 } from './analysis'
 export type {
   ObservationEventFact,
@@ -18,6 +20,21 @@ export {
   observationPlanFacts,
   observationResponseHeadersMilliseconds,
 } from './facts'
+export type {
+  ObservationGatewayAvailabilityFact,
+  ObservationPlanTiming,
+  ObservationPlanTimingFact,
+  ObservationTimingFact,
+} from './metrics'
+export {
+  gatewayAvailabilityOfObservation,
+  observationGatewayAvailabilitySql,
+  observationGenerationDurationMilliseconds,
+  observationLatencyMilliseconds,
+  observationLatencySql,
+  observationPlanTiming,
+  observationPlanTotalDurationSql,
+} from './metrics'
 export type {
   ObservationWriteRecord,
   PersistComparisonGroupInput,

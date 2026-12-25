@@ -35,7 +35,7 @@ function planInput(id = 'request-1', taskId: string | null = null) {
     requestDatasetEntryId: 'dataset-entry-1',
     responseSampleId: null,
     timingPresetId: 'timing-preset-1',
-    specificationDigest: digestJson({ name: 'test-experiment-specification' }),
+    specificationDigest: digestJson({ name: 'test-test-specification' }),
     timing: TIMING,
     payload: {
       kind: 'generated',

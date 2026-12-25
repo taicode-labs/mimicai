@@ -11,27 +11,27 @@ import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
-import type { EnsureExperimentSpecificationOptions } from './persistence'
+import type { EnsureTestSpecificationOptions } from './persistence'
 import {
-  ensureExperimentSpecification,
-  experimentSpecificationDefinitionOf,
-  type ExperimentSpecificationExecutor,
-  pruneExperimentSpecificationLineage,
+  ensureTestSpecification,
+  pruneTestSpecificationLineage,
+  testSpecificationDefinitionOf,
+  type TestSpecificationExecutor,
 } from './persistence'
 import type {
-  ExperimentExecutionConfiguration,
-  ExperimentMeasurementConfiguration,
-  ExperimentRequestConfiguration,
-  ExperimentSpecificationDefinition,
-  ExperimentSpecificationInput,
-  ExperimentSpecificationPatch,
   ResponseSource,
+  TestExecutionConfiguration,
+  TestMeasurementConfiguration,
+  TestRequestConfiguration,
+  TestSpecificationDefinition,
+  TestSpecificationInput,
+  TestSpecificationPatch,
 } from './schema'
 import { DEFAULT_STARTUP_COMPARISON_GROUP_COUNT } from './schema'
 
-export type ExperimentSpecificationService = ReturnType<typeof createExperimentSpecificationService>
+export type TestSpecificationService = ReturnType<typeof createTestSpecificationService>
 
-const DEFAULT_EXECUTION_CONFIGURATION: ExperimentExecutionConfiguration = {
+const DEFAULT_EXECUTION_CONFIGURATION: TestExecutionConfiguration = {
   concurrency: 1,
   turbo: false,
   requestsPerStage: 10,
@@ -39,7 +39,7 @@ const DEFAULT_EXECUTION_CONFIGURATION: ExperimentExecutionConfiguration = {
   connectionMode: 'fresh-connection',
 }
 
-const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {
+const DEFAULT_MEASUREMENT_CONFIGURATION: TestMeasurementConfiguration = {
   timingPresetId: null,
   timingPresetName: null,
   expectedLatencyMilliseconds: 10_000,
@@ -49,26 +49,26 @@ const DEFAULT_MEASUREMENT_CONFIGURATION: ExperimentMeasurementConfiguration = {
   startupComparisonGroupCount: DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
 }
 
-type ExperimentSpecificationResolutionInput =
-  | ExperimentSpecificationInput
-  | ExperimentSpecificationPatch
+type TestSpecificationResolutionInput =
+  | TestSpecificationInput
+  | TestSpecificationPatch
 
-interface ResolveExperimentSpecificationOptions {
-  readonly executionConfiguration?: Partial<ExperimentExecutionConfiguration>
+interface ResolveTestSpecificationOptions {
+  readonly executionConfiguration?: Partial<TestExecutionConfiguration>
 }
 
-export function createExperimentSpecificationService(db: Database, datasets: DatasetRevisionService, timingPresets: TimingPresetService, gateways: GatewayService) {
-  function definitionOf(row: Parameters<typeof experimentSpecificationDefinitionOf>[0]): ExperimentSpecificationDefinition {
-    return experimentSpecificationDefinitionOf(row)
+export function createTestSpecificationService(db: Database, datasets: DatasetRevisionService, timingPresets: TimingPresetService, gateways: GatewayService) {
+  function definitionOf(row: Parameters<typeof testSpecificationDefinitionOf>[0]): TestSpecificationDefinition {
+    return testSpecificationDefinitionOf(row)
   }
 
-  async function resolve(input: ExperimentSpecificationResolutionInput, current?: ExperimentSpecificationDefinition, options: ResolveExperimentSpecificationOptions = {}): Promise<ExperimentSpecificationDefinition> {
+  async function resolve(input: TestSpecificationResolutionInput, current?: TestSpecificationDefinition, options: ResolveTestSpecificationOptions = {}): Promise<TestSpecificationDefinition> {
     const gatewayEndpointId = input.gatewayEndpointId ?? current?.gatewayEndpointId
     if (gatewayEndpointId === undefined) {
       throw new UserError(
-        'INVALID_EXPERIMENT_SPECIFICATION',
+        'INVALID_TEST_SPECIFICATION',
         { field: 'gatewayEndpointId' },
-        '实验规格缺少网关协议入口',
+        '测试规格缺少网关协议入口',
       )
     }
     const endpoint = await gateways.requireEndpointById(gatewayEndpointId)
@@ -102,7 +102,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     if (responseSource === 'generated') {
       if (input.responseSampleId !== undefined && input.responseSampleId !== null) {
         throw new UserError(
-          'INVALID_EXPERIMENT_SPECIFICATION',
+          'INVALID_TEST_SPECIFICATION',
           { field: 'responseSampleId' },
           '自动生成响应时不能指定响应样本',
         )
@@ -111,7 +111,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     }
     if (responseSource === 'sample' && responseSampleId === null) {
       throw new UserError(
-        'INVALID_EXPERIMENT_SPECIFICATION',
+        'INVALID_TEST_SPECIFICATION',
         { field: 'responseSampleId' },
         '指定响应样本时必须选择样本',
       )
@@ -142,7 +142,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
       }
     }
 
-    const requestConfiguration: ExperimentRequestConfiguration = {
+    const requestConfiguration: TestRequestConfiguration = {
       model: input.requestConfiguration?.model
         ?? current?.requestConfiguration.model
         ?? '',
@@ -152,9 +152,9 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     }
     if (requestConfiguration.model.trim() === '') {
       throw new UserError(
-        'INVALID_EXPERIMENT_SPECIFICATION',
+        'INVALID_TEST_SPECIFICATION',
         { field: 'requestConfiguration.model' },
-        '实验规格缺少模型名称',
+        '测试规格缺少模型名称',
       )
     }
     resolveExecutionPath(endpoint.protocol, {
@@ -183,7 +183,7 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
       ? timingPreset
       : null
     const measurementInput = input.measurementConfiguration
-    const measurementConfiguration: ExperimentMeasurementConfiguration = {
+    const measurementConfiguration: TestMeasurementConfiguration = {
       timingPresetId,
       timingPresetName: timingPresetId === null
         ? null
@@ -224,28 +224,28 @@ export function createExperimentSpecificationService(db: Database, datasets: Dat
     }
   }
 
-  async function ensure(definition: ExperimentSpecificationDefinition, options: EnsureExperimentSpecificationOptions = {}, executor: ExperimentSpecificationExecutor = db) {
-    return ensureExperimentSpecification(executor, definition, options)
+  async function ensure(definition: TestSpecificationDefinition, options: EnsureTestSpecificationOptions = {}, executor: TestSpecificationExecutor = db) {
+    return ensureTestSpecification(executor, definition, options)
   }
 
   return {
     definitionOf,
     resolve,
     ensure,
-    pruneLineage: (lineageId: string, executor: ExperimentSpecificationExecutor = db) => pruneExperimentSpecificationLineage(executor, lineageId),
+    pruneLineage: (lineageId: string, executor: TestSpecificationExecutor = db) => pruneTestSpecificationLineage(executor, lineageId),
     async dispose() {},
   }
 }
 
-export const experimentSpecificationService = defineService({
-  name: 'experimentSpecification',
+export const testSpecificationService = defineService({
+  name: 'testSpecification',
   uses: [
     databaseStore,
     datasetRevisionService,
     timingPresetService,
     gatewayService,
   ] as const,
-  create: (ctx) => createExperimentSpecificationService(
+  create: (ctx) => createTestSpecificationService(
     ctx.stores.database,
     ctx.services.datasetRevision,
     ctx.services.timingPreset,

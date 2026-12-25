@@ -3,31 +3,31 @@ import {
   type ExecutionTarget,
   resolveExecutionPath,
 } from '@modules/execution'
-import type {
-  ExperimentSpecificationDefinition,
-  ExperimentSpecificationService,
-} from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
+import type {
+  TestSpecificationDefinition,
+  TestSpecificationService,
+} from '@modules/specification'
 import type { TaskRow } from '@modules/task/service'
 
 import {
-  type RunEnvironment,
-  RunEnvironmentSchema,
+  type TestExecutionEnvironment,
+  TestExecutionEnvironmentSchema,
 } from './schema'
 
 export interface RunnerTaskSnapshot {
   readonly id: string
   readonly name: string
-  readonly experimentSpecificationId: string
-  readonly definition: ExperimentSpecificationDefinition
-  readonly environment: RunEnvironment
+  readonly testSpecificationId: string
+  readonly definition: TestSpecificationDefinition
+  readonly environment: TestExecutionEnvironment
   readonly target: ExecutionTarget
 }
 
-export async function snapshotOf(task: TaskRow, gateways: GatewayService, experiments: ExperimentSpecificationService): Promise<RunnerTaskSnapshot> {
-  const experimentSpecification = task.experimentSpecification
-  const definition = experiments.definitionOf(experimentSpecification)
-  const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
+export async function snapshotOf(task: TaskRow, gateways: GatewayService, specifications: TestSpecificationService): Promise<RunnerTaskSnapshot> {
+  const testSpecification = task.testSpecification
+  const definition = specifications.definitionOf(testSpecification)
+  const connection = await gateways.resolveEndpointConnection(testSpecification.gatewayEndpointId)
   if (connection.mimicaiBaseUrl === null || connection.mimicaiBaseUrl.trim() === '') {
     throw new UserError(
       'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
@@ -38,24 +38,24 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
   const path = resolveExecutionPath(connection.protocol, {
     model: definition.requestConfiguration.model,
     streaming: true,
-    recordedPath: experimentSpecification.requestDatasetRevision?.requestPath ?? null,
+    recordedPath: testSpecification.requestDatasetRevision?.requestPath ?? null,
   })
   if (path.trim() === '') {
     throw new UserError(
-      'INVALID_EXPERIMENT_SPECIFICATION',
+      'INVALID_TEST_SPECIFICATION',
       { field: 'requestConfiguration.model' },
-      '实验规格无法解析请求路径',
+      '测试规格无法解析请求路径',
     )
   }
-  const datasetName = experimentSpecification.requestDatasetRevision?.dataset.name ?? null
-  const environment = RunEnvironmentSchema.parse({
+  const datasetName = testSpecification.requestDatasetRevision?.dataset.name ?? null
+  const environment = TestExecutionEnvironmentSchema.parse({
     gatewayId: connection.gatewayId,
     gatewayName: connection.gatewayName,
     gatewayEndpointId: connection.gatewayEndpointId,
     gatewayBaseUrl: connection.baseUrl,
     mimicaiBaseUrl: connection.mimicaiBaseUrl,
     requestProtocol: connection.protocol,
-    requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
+    requestDatasetRevisionId: testSpecification.requestDatasetRevisionId,
     requestDatasetName: datasetName,
     responseSource: definition.responseSource,
     responseSampleId: definition.responseSampleId,
@@ -63,7 +63,7 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
   return {
     id: task.id,
     name: task.name,
-    experimentSpecificationId: task.experimentSpecificationId,
+    testSpecificationId: task.testSpecificationId,
     definition,
     environment,
     target: {
@@ -76,7 +76,7 @@ export async function snapshotOf(task: TaskRow, gateways: GatewayService, experi
       requestProtocol: connection.protocol,
       model: definition.requestConfiguration.model,
       prompt: definition.requestConfiguration.prompt,
-      requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
+      requestDatasetRevisionId: testSpecification.requestDatasetRevisionId,
       requestDatasetName: datasetName,
       responseSource: definition.responseSource,
       responseSampleId: definition.responseSampleId,

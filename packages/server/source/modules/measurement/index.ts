@@ -1,7 +1,7 @@
 export type {
   AttributedObservation,
   AttributionSummary,
-  ExperimentUnitContext,
+  MeasurementUnitContext,
   ObservationAnalysis,
   ObservationAnalysisRow,
   ObservationAttributionUnit,
@@ -12,8 +12,8 @@ export type {
 export {
   analysisValidityOf,
   analyzeObservations,
-  experimentUnitDigest,
-  experimentUnitKey,
+  measurementUnitDigest,
+  measurementUnitKey,
   projectObservationAttribution,
   selectAttributionUnit,
   summarizeObservationAnalysis,
@@ -33,12 +33,11 @@ export type {
   GatewayAvailabilityEvidence,
   GatewayAvailabilityFact,
   GatewayAvailabilityOutcome,
-  StoredGatewayAvailabilityOutcome,
 } from './gateway-availability'
 export {
   GATEWAY_AVAILABILITY_OUTCOMES,
   gatewayAvailabilityOf,
-  storedGatewayAvailabilityOf,
+  parseGatewayAvailabilityOutcome,
   summarizeGatewayAvailability,
 } from './gateway-availability'
 export type {
@@ -67,13 +66,13 @@ export {
   AttributionUnitSelectionSchema,
   DurationDistributionSchema,
   DurationEstimateSchema,
-  ExperimentUnitContextSchema,
   GatewayAvailabilityCountsSchema,
   GatewayAvailabilityExcludedByOutcomeSchema,
   GatewayAvailabilityOutcomeSchema,
   InstrumentHealthMetricsSchema,
   InstrumentHealthResultSchema,
   MeasurementIssueSchema,
+  MeasurementUnitContextSchema,
   ObservationAttributionUnitSchema,
   RatioDistributionSchema,
   RatioEstimateSchema,

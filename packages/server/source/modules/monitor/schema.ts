@@ -1,10 +1,5 @@
 import { ExecutionTriggerSchema } from '@modules/execution'
 import {
-  ExperimentSpecificationInputSchema,
-  ExperimentSpecificationPatchSchema,
-  ExperimentSpecificationViewSchema,
-} from '@modules/experiment'
-import {
   AttributedObservationSchema,
   AttributionConclusionSchema,
   AttributionSummarySchema,
@@ -15,6 +10,11 @@ import {
   MONITOR_SAMPLE_PHASES,
 } from '@modules/monitor/stats'
 import { ProbePurposeSchema } from '@modules/observation'
+import {
+  TestSpecificationInputSchema,
+  TestSpecificationPatchSchema,
+  TestSpecificationViewSchema,
+} from '@modules/specification'
 import { ProtocolIdSchema } from '@root/protocols'
 import { queryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
@@ -22,7 +22,7 @@ import { z } from 'zod'
 const MonitorEditableShape = {
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional(),
-  experimentSpecification: ExperimentSpecificationInputSchema,
+  testSpecification: TestSpecificationInputSchema,
   intervalMilliseconds: z.number().int().min(1000).max(86_400_000).optional(),
   windowDays: z.number().int().min(1).max(365).optional(),
   enabled: z.boolean().optional(),
@@ -34,7 +34,7 @@ export type CreateMonitorBody = z.infer<typeof CreateMonitorBodySchema>
 export const UpdateMonitorBodySchema = z.object({
   name: MonitorEditableShape.name.optional(),
   description: MonitorEditableShape.description,
-  experimentSpecification: ExperimentSpecificationPatchSchema.optional(),
+  testSpecification: TestSpecificationPatchSchema.optional(),
   intervalMilliseconds: MonitorEditableShape.intervalMilliseconds,
   windowDays: MonitorEditableShape.windowDays,
   enabled: MonitorEditableShape.enabled,
@@ -53,7 +53,7 @@ export const MonitorViewSchema = z.object({
   lastSampleTime: z.iso.datetime().nullable(),
   lastStatus: z.enum(['Success', 'Failed', 'Error']).nullable(),
   lastErrorCode: z.string().nullable(),
-  experimentSpecification: ExperimentSpecificationViewSchema,
+  testSpecification: TestSpecificationViewSchema,
   createdTime: z.iso.datetime(),
   updatedTime: z.iso.datetime(),
 })
@@ -84,8 +84,8 @@ export const MonitorWindowSummarySchema = z.object({
   inputUnits: z.number().int(),
   outputUnits: z.number().int(),
   totalUnits: z.number().int(),
-  requestBytes: z.number().int(),
-  responseBytes: z.number().int(),
+  requestSize: z.number(),
+  responseSize: z.number(),
   attribution: AttributionSummarySchema,
 })
 
@@ -124,6 +124,8 @@ export const MonitorTrendBucketSchema = z.object({
 export type MonitorTrendBucket = z.infer<typeof MonitorTrendBucketSchema>
 
 export const MonitorListItemSchema = MonitorViewSchema.extend({
+  analysisWindowDays: z.number().int(),
+  analysisComputedTime: z.iso.datetime(),
   summary: MonitorWindowSummarySchema,
   conclusion: AttributionConclusionSchema,
   coverage: MonitorCoverageSchema,
@@ -251,6 +253,7 @@ export type QueryMonitorSampleBody = z.infer<typeof QueryMonitorSampleBodySchema
 
 export const MonitorDetailSchema = MonitorViewSchema.extend({
   analysisWindowDays: z.number().int(),
+  analysisComputedTime: z.iso.datetime(),
   retentionDays: z.number().int(),
   summary: MonitorWindowSummarySchema,
   buckets: z.array(MonitorBucketSchema),

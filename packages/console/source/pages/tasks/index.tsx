@@ -57,7 +57,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     return tasks.tasks.filter((task) => {
       if (mode !== undefined && task.mode !== mode) return false
       if (needle === '') return true
-      const specification = task.experimentSpecification
+      const specification = task.testSpecification
       const endpoint = specification.gatewayEndpoint
       const protocolTitle = tasks.protocols.find((protocol) => protocol.id === endpoint.protocol)?.title ?? ''
       return [
@@ -119,14 +119,14 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
     }
   }
 
-  async function runNow(task: TestTaskView) {
+  async function executeTask(task: TestTaskView) {
     setRunningTaskId(task.id)
     try {
-      const result = await mimicaiService.runTask(task.id)
+      const result = await mimicaiService.executeTask(task.id)
       toaster.success(translate("任务已开始运行，正在打开测试报告"))
       navigate({
-        to: '/reports/:runId',
-        params: { runId: result.runId },
+        to: '/reports/:executionId',
+        params: { executionId: result.executionId },
       })
     } catch (cause) {
       toaster.error(getErrorMessage(cause))
@@ -183,7 +183,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
   return (
     <ManageContent
       title={translate("测试任务")}
-      description={translate("需要单次、定时或 Turbo 压测时运行任务，优先查看延迟损失、耗时损失与速度损失。")}
+      description={translate("配置和运行单次、定时与 Turbo 测试任务。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -240,7 +240,7 @@ export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch
         filtering={filtering}
         onClearFilters={clearFilters}
         runningTaskId={runningTaskId}
-        onRun={(task) => { void runNow(task) }}
+        onRun={(task) => { void executeTask(task) }}
         onCopy={openCopy}
         onEdit={openEdit}
         onDelete={setDeleting}

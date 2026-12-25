@@ -1,6 +1,6 @@
 import type {
   DatasetProtocol,
-  TestRunView,
+  TestExecutionView,
 } from '@root/services/mimicai'
 import { joinSentences, translate } from '@root/locale'
 
@@ -14,17 +14,17 @@ export interface MeasurementLabels {
   readonly latencyLabel: string
 }
 
-export type MeasurementConclusion = TestRunView['conclusion']
+export type MeasurementConclusion = TestExecutionView['conclusion']
 export type MeasurementValidity = MeasurementConclusion['validity']
 export type MeasurementUnit = NonNullable<MeasurementConclusion['primaryUnit']>
 export type MeasurementLatency = NonNullable<MeasurementUnit['gatewayLatency']>
 export type SpeedLossEstimate = NonNullable<MeasurementUnit['generationSpeedLoss']>
-export type TurboOutcome = NonNullable<TestRunView['turbo']>
+export type TurboOutcome = NonNullable<TestExecutionView['turbo']>
 
 type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
 export function neutralSpeedUnit(): string {
-  return translate("协议单位/s")
+  return translate("输出单位/秒")
 }
 
 export function mimicaiSelfBenchmarkLabel(): string {
@@ -77,9 +77,9 @@ export function measurementLabels(protocol: Pick<DatasetProtocol, 'measurement'>
 }
 
 export function validityLabel(value: MeasurementValidity): string {
-  if (value === 'valid') return translate("损失可用")
-  if (value === 'degraded') return translate("测量降级")
-  return translate("测量异常")
+  if (value === 'valid') return translate("结果可用")
+  if (value === 'degraded') return translate("精度下降")
+  return translate("结果不可用")
 }
 
 export function validityTone(value: MeasurementValidity): Tone {
@@ -112,25 +112,22 @@ export function gatewayLatencyLossExplanation(
   gatewayName: string | null | undefined,
 ): string {
   const gatewayLoss = gatewayLatencyLossLabel(gatewayName)
-  const emptyLoss = gatewayEmptyLossLabel(gatewayName)
-  const payloadLoss = gatewayPayloadLossLabel(gatewayName)
-  const selfBenchmark = mimicaiSelfBenchmarkLabel()
-  return translate("{value0} = 正式请求延迟 - 模拟耗时 - 同批 {value1}耗时；其中{value2} = 经目标网关空任务探测耗时 - {value3}耗时，{value4} = 正式请求延迟 - 模拟耗时 - 经目标网关空任务探测耗时；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLoss), value1: (selfBenchmark), value2: (emptyLoss), value3: (selfBenchmark), value4: (payloadLoss) })
+  return translate("{value0}：测试请求比同批模拟请求多出的首包耗时；正值表示网关增加延迟", {
+    value0: (gatewayLoss),
+  })
 }
 
 export function gatewayDurationLossExplanation(
   gatewayName: string | null | undefined,
 ): string {
   const gatewayLoss = gatewayDurationLossLabel(gatewayName)
-  const selfBenchmark = mimicaiSelfBenchmarkLabel()
-  return translate("{value0} = 正式请求完整耗时 - 模拟计划完整耗时 - 同批 {value1}耗时；正值表示增加完整请求耗时，负值表示快于同批参照；生成速度与吞吐速度均按完整请求耗时计算", {
+  return translate("{value0}：测试请求比同批模拟请求多出的总耗时；正值表示网关增加耗时", {
     value0: (gatewayLoss),
-    value1: (selfBenchmark),
   })
 }
 
 /**
- * 列表只展示服务端选定的主实验单元。整体或主单元无效时，不把原始观测拼成
+ * 列表只展示服务端选定的主测量单元。整体或主单元无效时，不把原始观测拼成
  * “看起来可信”的损失结论。
  */
 export function trustedPrimaryUnit(conclusion: MeasurementConclusion): MeasurementUnit | null {
@@ -170,7 +167,7 @@ export function mimicaiMeasurementFailureLabel(conclusion: MeasurementConclusion
     reason.code === 'INSTRUMENT_QUEUE_OVERFLOW'
     || reason.code === 'INSTRUMENT_BUFFER_OVERFLOW'
   ))) {
-    return translate("MimicAI 观测过载")
+    return translate("MimicAI 负载过高")
   }
   if (reasons.some((reason) => reason.code === 'OBSERVATION_WRITE_FAILED')) {
     return translate("MimicAI 存储异常")
@@ -205,24 +202,30 @@ export function formatSignedRatio(value: number | null | undefined): string {
 }
 
 export function latencyIntervalDetail(estimate: MeasurementLatency | null): string {
-  if (estimate === null) return translate("暂无有效样本")
-  const sample = `n=${estimate.sampleSize}`
+  if (estimate === null) return translate("暂无样本")
   if (
     estimate.lowerMilliseconds === null
     || estimate.upperMilliseconds === null
   ) {
-    return translate("CI 不可用 · {value0}", { value0: (sample) })
+    return translate("{value0} 条样本 · 暂无置信区间", { value0: (estimate.sampleSize) })
   }
-  return `95% CI ${formatSignedMilliseconds(estimate.lowerMilliseconds)} ~ ${formatSignedMilliseconds(estimate.upperMilliseconds)} · ${sample}`
+  return translate("95% 置信区间 {value0} 至 {value1} · {value2} 条样本", {
+    value0: formatSignedMilliseconds(estimate.lowerMilliseconds),
+    value1: formatSignedMilliseconds(estimate.upperMilliseconds),
+    value2: estimate.sampleSize,
+  })
 }
 
 export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): string {
-  if (estimate === null) return translate("暂无速度损失样本")
-  const sample = `n=${estimate.sampleSize}`
+  if (estimate === null) return translate("暂无样本")
   if (estimate.lower === null || estimate.upper === null) {
-    return translate("CI 不可用 · {value0}", { value0: (sample) })
+    return translate("{value0} 条样本 · 暂无置信区间", { value0: (estimate.sampleSize) })
   }
-  return `95% CI ${formatSignedRatio(estimate.lower)} ~ ${formatSignedRatio(estimate.upper)} · ${sample}`
+  return translate("95% 置信区间 {value0} 至 {value1} · {value2} 条样本", {
+    value0: formatSignedRatio(estimate.lower),
+    value1: formatSignedRatio(estimate.upper),
+    value2: estimate.sampleSize,
+  })
 }
 
 export function speedLossEstimateTitle(label: string, estimate: SpeedLossEstimate): string {
@@ -231,7 +234,7 @@ export function speedLossEstimateTitle(label: string, estimate: SpeedLossEstimat
 
 export function turboStopReasonLabel(reason: TurboOutcome['stopReason'] | null | undefined): string {
   if (reason === 'request_failure') return translate("出现失败请求")
-  if (reason === 'throughput_drop') return translate("连续两级吞吐 P50 下降")
+  if (reason === 'throughput_drop') return translate("连续两级吞吐下降")
   if (reason === 'concurrency_limit') return translate("达到并发上限")
   return '—'
 }

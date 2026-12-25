@@ -2,7 +2,7 @@
 
 import type { Client, Options as Options2, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CancelTestRunData, CancelTestRunErrors, CancelTestRunResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingPresetData, DeleteTimingPresetErrors, DeleteTimingPresetResponses, ExportTestRunData, ExportTestRunErrors, ExportTestRunResponses, GetConfigData, GetConfigErrors, GetConfigResponses, GetDatasetRevisionData, GetDatasetRevisionEntryData, GetDatasetRevisionEntryErrors, GetDatasetRevisionEntryResponses, GetDatasetRevisionErrors, GetDatasetRevisionResponses, GetDatasetRevisionStatsData, GetDatasetRevisionStatsErrors, GetDatasetRevisionStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetMonitorSampleData, GetMonitorSampleErrors, GetMonitorSampleResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestRunData, GetTestRunErrors, GetTestRunRequestData, GetTestRunRequestErrors, GetTestRunRequestResponses, GetTestRunResponses, ImportDatasetRevisionData, ImportDatasetRevisionErrors, ImportDatasetRevisionResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListDatasetResponseSampleData, ListDatasetResponseSampleErrors, ListDatasetResponseSampleResponses, ListDatasetRevisionData, ListDatasetRevisionErrors, ListDatasetRevisionResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorData, ListMonitorErrors, ListMonitorResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingPresetData, ListTimingPresetErrors, ListTimingPresetResponses, QueryDatasetRevisionEntryData, QueryDatasetRevisionEntryErrors, QueryDatasetRevisionEntryResponses, QueryMonitorSampleData, QueryMonitorSampleErrors, QueryMonitorSampleResponses, QueryTestRunData, QueryTestRunErrors, QueryTestRunRequestData, QueryTestRunRequestErrors, QueryTestRunRequestResponses, QueryTestRunResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, RunTestTaskData, RunTestTaskErrors, RunTestTaskResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, TestMimicaiGatewayData, TestMimicaiGatewayErrors, TestMimicaiGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingPresetData, UpsertTimingPresetErrors, UpsertTimingPresetResponses } from './types.gen';
+import type { CancelTestExecutionData, CancelTestExecutionErrors, CancelTestExecutionResponses, CheckHealthData, CheckHealthErrors, CheckHealthResponses, CheckSystemHealthData, CheckSystemHealthErrors, CheckSystemHealthResponses, CreateGatewayData, CreateGatewayErrors, CreateGatewayResponses, CreateMonitorData, CreateMonitorErrors, CreateMonitorResponses, CreateTestTaskData, CreateTestTaskErrors, CreateTestTaskResponses, DeleteDatasetData, DeleteDatasetErrors, DeleteDatasetResponses, DeleteGatewayData, DeleteGatewayErrors, DeleteGatewayResponses, DeleteMonitorData, DeleteMonitorErrors, DeleteMonitorResponses, DeleteTestTaskData, DeleteTestTaskErrors, DeleteTestTaskResponses, DeleteTimingPresetData, DeleteTimingPresetErrors, DeleteTimingPresetResponses, ExecuteTestTaskData, ExecuteTestTaskErrors, ExecuteTestTaskResponses, ExportTestExecutionData, ExportTestExecutionErrors, ExportTestExecutionResponses, GetConfigData, GetConfigErrors, GetConfigResponses, GetDatasetRevisionData, GetDatasetRevisionEntryData, GetDatasetRevisionEntryErrors, GetDatasetRevisionEntryResponses, GetDatasetRevisionErrors, GetDatasetRevisionResponses, GetDatasetRevisionStatsData, GetDatasetRevisionStatsErrors, GetDatasetRevisionStatsResponses, GetDatasetSourceData, GetDatasetSourceErrors, GetDatasetSourceResponses, GetMonitorData, GetMonitorErrors, GetMonitorResponses, GetMonitorSampleData, GetMonitorSampleErrors, GetMonitorSampleResponses, GetOpenApiDocumentData, GetOpenApiDocumentResponses, GetRootData, GetRootErrors, GetRootResponses, GetSystemInfoData, GetSystemInfoErrors, GetSystemInfoResponses, GetTestExecutionData, GetTestExecutionErrors, GetTestExecutionRequestData, GetTestExecutionRequestErrors, GetTestExecutionRequestResponses, GetTestExecutionResponses, ImportDatasetRevisionData, ImportDatasetRevisionErrors, ImportDatasetRevisionResponses, InstallDatasetData, InstallDatasetErrors, InstallDatasetResponses, ListDatasetData, ListDatasetErrors, ListDatasetResponses, ListDatasetResponseSampleData, ListDatasetResponseSampleErrors, ListDatasetResponseSampleResponses, ListDatasetRevisionData, ListDatasetRevisionErrors, ListDatasetRevisionResponses, ListGatewayData, ListGatewayErrors, ListGatewayResponses, ListMonitorAnalysisData, ListMonitorAnalysisErrors, ListMonitorAnalysisResponses, ListMonitorConfigData, ListMonitorConfigErrors, ListMonitorConfigResponses, ListMonitorOverviewData, ListMonitorOverviewErrors, ListMonitorOverviewResponses, ListProtocolData, ListProtocolErrors, ListProtocolResponses, ListTestTaskData, ListTestTaskErrors, ListTestTaskResponses, ListTimingPresetData, ListTimingPresetErrors, ListTimingPresetResponses, QueryDatasetRevisionEntryData, QueryDatasetRevisionEntryErrors, QueryDatasetRevisionEntryResponses, QueryMonitorSampleData, QueryMonitorSampleErrors, QueryMonitorSampleResponses, QueryTestExecutionData, QueryTestExecutionErrors, QueryTestExecutionRequestData, QueryTestExecutionRequestErrors, QueryTestExecutionRequestResponses, QueryTestExecutionResponses, RefreshDatasetData, RefreshDatasetErrors, RefreshDatasetResponses, SampleMonitorData, SampleMonitorErrors, SampleMonitorResponses, TestGatewayData, TestGatewayErrors, TestGatewayResponses, TestMimicaiGatewayData, TestMimicaiGatewayErrors, TestMimicaiGatewayResponses, UpdateGatewayData, UpdateGatewayErrors, UpdateGatewayResponses, UpdateMonitorData, UpdateMonitorErrors, UpdateMonitorResponses, UpdateTestTaskData, UpdateTestTaskErrors, UpdateTestTaskResponses, UploadDatasetData, UploadDatasetErrors, UploadDatasetResponses, UpsertTimingPresetData, UpsertTimingPresetErrors, UpsertTimingPresetResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Options2<TData, ThrowOnError> & {
     /**
@@ -35,7 +35,7 @@ export const listDatasetRevision = <ThrowOnError extends boolean = false>(option
 /**
  * 响应样本列表
  *
- * 返回可被实验规格引用的不可变响应样本。
+ * 返回可被测试规格引用的不可变响应样本。
  */
 export const listDatasetResponseSample = <ThrowOnError extends boolean = false>(options?: Options<ListDatasetResponseSampleData, ThrowOnError>) => (options?.client ?? client).post<ListDatasetResponseSampleResponses, ListDatasetResponseSampleErrors, ThrowOnError>({ url: '/dataset/response-sample/list', ...options });
 
@@ -215,11 +215,25 @@ export const testMimicaiGateway = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * 实时监控列表
+ * 实时监控配置列表
  *
- * 实时监控列表
+ * 实时监控配置列表
  */
-export const listMonitor = <ThrowOnError extends boolean = false>(options?: Options<ListMonitorData, ThrowOnError>) => (options?.client ?? client).post<ListMonitorResponses, ListMonitorErrors, ThrowOnError>({ url: '/test/monitor/list', ...options });
+export const listMonitorConfig = <ThrowOnError extends boolean = false>(options?: Options<ListMonitorConfigData, ThrowOnError>) => (options?.client ?? client).post<ListMonitorConfigResponses, ListMonitorConfigErrors, ThrowOnError>({ url: '/test/monitor/config/list', ...options });
+
+/**
+ * 实时监控分析列表
+ *
+ * 按每个监控配置的统计窗口批量返回摘要、覆盖率和趋势。
+ */
+export const listMonitorAnalysis = <ThrowOnError extends boolean = false>(options?: Options<ListMonitorAnalysisData, ThrowOnError>) => (options?.client ?? client).post<ListMonitorAnalysisResponses, ListMonitorAnalysisErrors, ThrowOnError>({ url: '/test/monitor/analysis/list', ...options });
+
+/**
+ * 实时监控概览
+ *
+ * 批量返回每个监控最近 7 天的摘要与趋势。
+ */
+export const listMonitorOverview = <ThrowOnError extends boolean = false>(options?: Options<ListMonitorOverviewData, ThrowOnError>) => (options?.client ?? client).post<ListMonitorOverviewResponses, ListMonitorOverviewErrors, ThrowOnError>({ url: '/test/monitor/overview/list', ...options });
 
 /**
  * 实时监控详情
@@ -331,8 +345,8 @@ export const listProtocol = <ThrowOnError extends boolean = false>(options?: Opt
  *
  * 测试报告分页查询
  */
-export const queryTestRun = <ThrowOnError extends boolean = false>(options: Options<QueryTestRunData, ThrowOnError>) => (options.client ?? client).post<QueryTestRunResponses, QueryTestRunErrors, ThrowOnError>({
-    url: '/test/run/query',
+export const queryTestExecution = <ThrowOnError extends boolean = false>(options: Options<QueryTestExecutionData, ThrowOnError>) => (options.client ?? client).post<QueryTestExecutionResponses, QueryTestExecutionErrors, ThrowOnError>({
+    url: '/test/execution/query',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -345,15 +359,15 @@ export const queryTestRun = <ThrowOnError extends boolean = false>(options: Opti
  *
  * 测试报告详情
  */
-export const getTestRun = <ThrowOnError extends boolean = false>(options: Options<GetTestRunData, ThrowOnError>) => (options.client ?? client).post<GetTestRunResponses, GetTestRunErrors, ThrowOnError>({ url: '/test/run/get/{runId}', ...options });
+export const getTestExecution = <ThrowOnError extends boolean = false>(options: Options<GetTestExecutionData, ThrowOnError>) => (options.client ?? client).post<GetTestExecutionResponses, GetTestExecutionErrors, ThrowOnError>({ url: '/test/execution/get/{executionId}', ...options });
 
 /**
  * 测试请求证据分页查询
  *
  * 按阶段、探测用途与链路、结果、损耗状态、并发与关键词筛选测试运行中的请求证据。
  */
-export const queryTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<QueryTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<QueryTestRunRequestResponses, QueryTestRunRequestErrors, ThrowOnError>({
-    url: '/test/run/request/query/{runId}',
+export const queryTestExecutionRequest = <ThrowOnError extends boolean = false>(options: Options<QueryTestExecutionRequestData, ThrowOnError>) => (options.client ?? client).post<QueryTestExecutionRequestResponses, QueryTestExecutionRequestErrors, ThrowOnError>({
+    url: '/test/execution/request/query/{executionId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -366,15 +380,15 @@ export const queryTestRunRequest = <ThrowOnError extends boolean = false>(option
  *
  * 返回单条请求的完整观测、模拟基准、测算依据与附加详情。
  */
-export const getTestRunRequest = <ThrowOnError extends boolean = false>(options: Options<GetTestRunRequestData, ThrowOnError>) => (options.client ?? client).post<GetTestRunRequestResponses, GetTestRunRequestErrors, ThrowOnError>({ url: '/test/run/request/get/{observationId}', ...options });
+export const getTestExecutionRequest = <ThrowOnError extends boolean = false>(options: Options<GetTestExecutionRequestData, ThrowOnError>) => (options.client ?? client).post<GetTestExecutionRequestResponses, GetTestExecutionRequestErrors, ThrowOnError>({ url: '/test/execution/request/get/{observationId}', ...options });
 
 /**
  * 导出测试报告
  *
  * 将指定测试运行导出为 Markdown 摘要或 CSV 原始数据；不修改运行记录。
  */
-export const exportTestRun = <ThrowOnError extends boolean = false>(options: Options<ExportTestRunData, ThrowOnError>) => (options.client ?? client).post<ExportTestRunResponses, ExportTestRunErrors, ThrowOnError>({
-    url: '/test/run/export/{runId}',
+export const exportTestExecution = <ThrowOnError extends boolean = false>(options: Options<ExportTestExecutionData, ThrowOnError>) => (options.client ?? client).post<ExportTestExecutionResponses, ExportTestExecutionErrors, ThrowOnError>({
+    url: '/test/execution/export/{executionId}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -429,14 +443,14 @@ export const deleteTestTask = <ThrowOnError extends boolean = false>(options: Op
  *
  * 为指定任务创建一个新的手动测试运行；任务已有运行中的运行时拒绝创建。
  */
-export const runTestTask = <ThrowOnError extends boolean = false>(options: Options<RunTestTaskData, ThrowOnError>) => (options.client ?? client).post<RunTestTaskResponses, RunTestTaskErrors, ThrowOnError>({ url: '/test/task/run/{taskId}', ...options });
+export const executeTestTask = <ThrowOnError extends boolean = false>(options: Options<ExecuteTestTaskData, ThrowOnError>) => (options.client ?? client).post<ExecuteTestTaskResponses, ExecuteTestTaskErrors, ThrowOnError>({ url: '/test/task/execute/{taskId}', ...options });
 
 /**
  * 取消测试运行
  *
  * 取消尚未结束的测试运行；已经结束的运行保持不变。
  */
-export const cancelTestRun = <ThrowOnError extends boolean = false>(options: Options<CancelTestRunData, ThrowOnError>) => (options.client ?? client).post<CancelTestRunResponses, CancelTestRunErrors, ThrowOnError>({ url: '/test/run/cancel/{runId}', ...options });
+export const cancelTestExecution = <ThrowOnError extends boolean = false>(options: Options<CancelTestExecutionData, ThrowOnError>) => (options.client ?? client).post<CancelTestExecutionResponses, CancelTestExecutionErrors, ThrowOnError>({ url: '/test/execution/cancel/{executionId}', ...options });
 
 /**
  * 根路由

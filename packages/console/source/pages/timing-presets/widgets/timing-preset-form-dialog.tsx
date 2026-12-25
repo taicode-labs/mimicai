@@ -88,11 +88,11 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
     const generationSpeedJitter = Number(values.generationSpeedJitter)
 
     if (![latencyMilliseconds, generationSpeed, latencyJitter, generationSpeedJitter].every(Number.isFinite)) {
-      setSubmitError(translate("模拟基准延迟、生成速度与抖动必须是有效数字"))
+      setSubmitError(translate("模拟延迟、速度和抖动必须是有效数字"))
       return
     }
     if (latencyJitter < 0 || latencyJitter > 1 || generationSpeedJitter < 0 || generationSpeedJitter > 1) {
-      setSubmitError(translate("模拟基准延迟抖动与生成速度抖动必须在 0 到 1 之间"))
+      setSubmitError(translate("延迟抖动和速度抖动需在 0 到 1 之间"))
       return
     }
 
@@ -111,7 +111,7 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
       open={open}
       onOpenChange={(next) => { if (!next) onOpenChange(false) }}
       title={editing ? translate("编辑时延预设") : translate("新建时延预设")}
-      description={translate("抖动使用稳定的 seed，范围 0 到 1。")}
+      description={translate("设置模拟延迟、生成速度及波动范围。")}
       size="xl"
       bodyClassName="grid gap-4"
       loading={saving}
@@ -138,13 +138,13 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
             })}
           />
           <p className="text-ui-xs text-muted-foreground">
-            {editing ? translate("名称创建后不可修改。") : translate("用于测试任务和请求头引用。")}
+            {editing ? translate("名称创建后不可修改。") : translate("用于在任务和监控中复用。")}
           </p>
           <FieldError errors={[errors.name]} />
         </Field>
 
         <Field data-invalid={errors.latencyMilliseconds !== undefined}>
-          <Label htmlFor="timing-preset-latency">{translate("模拟基准延迟 (ms)")}</Label>
+          <Label htmlFor="timing-preset-latency">{translate("模拟延迟 (ms)")}</Label>
           <Input
             id="timing-preset-latency"
             type="number"
@@ -152,14 +152,14 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
             step="1"
             aria-invalid={errors.latencyMilliseconds !== undefined}
             {...form.register('latencyMilliseconds', {
-              validate: (value) => validateNumber(value, translate("模拟基准延迟")),
+              validate: (value) => validateNumber(value, translate("模拟延迟")),
             })}
           />
           <FieldError errors={[errors.latencyMilliseconds]} />
         </Field>
 
         <Field data-invalid={errors.generationSpeed !== undefined}>
-          <Label htmlFor="timing-preset-generation-speed">{translate("模拟基准生成速度（每秒协议计量数）")}</Label>
+          <Label htmlFor="timing-preset-generation-speed">{translate("模拟生成速度（每秒输出量）")}</Label>
           <Input
             id="timing-preset-generation-speed"
             type="number"
@@ -171,17 +171,15 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
                 const parsed = Number(value)
                 return value.trim() !== '' && Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                   ? true
-                  : translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字")
+                  : translate("生成速度需大于 0 且不超过 100000")
               },
             })}
           />
-          <p className="text-ui-xs text-muted-foreground">
-            {' '}{translate("实际单位由任务或监控选择的协议声明。")}{' '}</p>
           <FieldError errors={[errors.generationSpeed]} />
         </Field>
 
         <Field data-invalid={errors.latencyJitter !== undefined}>
-          <Label htmlFor="timing-preset-latency-jitter">{translate("模拟基准延迟抖动")}</Label>
+          <Label htmlFor="timing-preset-latency-jitter">{translate("延迟抖动")}</Label>
           <Input
             id="timing-preset-latency-jitter"
             type="number"
@@ -191,7 +189,7 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
             aria-invalid={errors.latencyJitter !== undefined}
             {...form.register('latencyJitter', { validate: validateJitter })}
           />
-          <p className="text-ui-xs text-muted-foreground">{translate("0 ~ 1，按 seed 稳定抖动")}</p>
+              <p className="text-ui-xs text-muted-foreground">{translate("0–1；数值越大波动越明显。")}</p>
           <FieldError errors={[errors.latencyJitter]} />
         </Field>
 
@@ -206,7 +204,7 @@ export function TimingPresetFormDialog(props: TimingPresetFormDialogProps) {
             aria-invalid={errors.generationSpeedJitter !== undefined}
             {...form.register('generationSpeedJitter', { validate: validateJitter })}
           />
-          <p className="text-ui-xs text-muted-foreground">{translate("0 ~ 1，按 seed 稳定抖动")}</p>
+              <p className="text-ui-xs text-muted-foreground">{translate("0–1；数值越大波动越明显。")}</p>
           <FieldError errors={[errors.generationSpeedJitter]} />
         </Field>
 

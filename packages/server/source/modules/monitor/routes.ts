@@ -28,15 +28,47 @@ const MonitorSampleIdParamsSchema = z.object({
 export const monitorRoutes = [
   defineRouter({
     method: 'POST',
-    path: '/test/monitor/list',
-    operationId: 'listMonitor',
-    summary: '实时监控列表',
+    path: '/test/monitor/config/list',
+    operationId: 'listMonitorConfig',
+    summary: '实时监控配置列表',
+    tags: ['实时监控'],
+    access: 'public',
+    uses: [monitorService] as const,
+    response: listResultSchema(MonitorViewSchema),
+    async handler(_request, ctx) {
+      const list = await ctx.services.monitor.listMonitorConfigurations()
+      return { total: list.length, list }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/monitor/analysis/list',
+    operationId: 'listMonitorAnalysis',
+    summary: '实时监控分析列表',
+    description: '按每个监控配置的统计窗口批量返回摘要、覆盖率和趋势。',
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
     response: listResultSchema(MonitorListItemSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.monitor.listMonitors()
+      return { total: list.length, list }
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/monitor/overview/list',
+    operationId: 'listMonitorOverview',
+    summary: '实时监控概览',
+    description: '批量返回每个监控最近 7 天的摘要与趋势。',
+    tags: ['实时监控'],
+    access: 'public',
+    uses: [monitorService] as const,
+    response: listResultSchema(MonitorListItemSchema),
+    async handler(_request, ctx) {
+      const list = await ctx.services.monitor.listMonitorOverview()
       return { total: list.length, list }
     },
   }),

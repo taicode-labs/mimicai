@@ -16,7 +16,6 @@ import {
   executeProbeRequest,
   executionRequestIdentity,
 } from '@modules/execution'
-import type { ExperimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
 import {
@@ -25,17 +24,18 @@ import {
 } from '@modules/measurement'
 import type { MonitorSamplePhase } from '@modules/monitor/stats'
 import type { ObservationPipeline } from '@modules/observation'
+import type { TestSpecificationService } from '@modules/specification'
 import type { Database } from '@root/stores/database'
 
 import {
   monitorInclude,
   type MonitorRow,
 } from './model'
-import { refreshMonitorListProjection } from './projection'
 import { pruneStartupComparisonGroups } from './startup-groups'
 import {
   errorCode,
   GAP_REASON,
+  markMonitorAnalysisChanged,
   nextGridTime,
   type NextSchedule,
   recordMonitorGap,
@@ -45,7 +45,7 @@ import {
 export interface MonitorSamplerDependencies {
   readonly db: Database
   readonly datasets: DatasetRevisionService
-  readonly experiments: ExperimentSpecificationService
+  readonly specifications: TestSpecificationService
   readonly gateways: GatewayService
   readonly pipeline: ObservationPipeline
   readonly instrumentation: InstrumentationService
@@ -54,14 +54,14 @@ export interface MonitorSamplerDependencies {
 
 export type MonitorSampler = ReturnType<typeof createMonitorSampler>
 
-// 监控样本必须复用同一请求条目，才能在时间轴上归入同一实验单元进行比较。
+// 监控样本必须复用同一请求条目，才能在时间轴上归入同一测量单元进行比较。
 const MONITOR_REQUEST_ENTRY_INDEX = 0
 
 export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
   const {
     db,
     datasets,
-    experiments,
+    specifications,
     gateways,
     pipeline,
     instrumentation,
@@ -83,9 +83,9 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
   }
 
   async function resolveTarget(monitor: MonitorRow): Promise<ExecutionTarget> {
-    const experimentSpecification = monitor.experimentSpecification
-    const definition = experiments.definitionOf(experimentSpecification)
-    const connection = await gateways.resolveEndpointConnection(experimentSpecification.gatewayEndpointId)
+    const testSpecification = monitor.testSpecification
+    const definition = specifications.definitionOf(testSpecification)
+    const connection = await gateways.resolveEndpointConnection(testSpecification.gatewayEndpointId)
     if (connection.mimicaiBaseUrl === null || connection.mimicaiBaseUrl.trim() === '') {
       throw new UserError(
         'GATEWAY_MIMICAI_BASE_URL_REQUIRED',
@@ -103,8 +103,8 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       requestProtocol: connection.protocol,
       model: definition.requestConfiguration.model,
       prompt: definition.requestConfiguration.prompt,
-      requestDatasetRevisionId: experimentSpecification.requestDatasetRevisionId,
-      requestDatasetName: experimentSpecification.requestDatasetRevision?.dataset.name ?? null,
+      requestDatasetRevisionId: testSpecification.requestDatasetRevisionId,
+      requestDatasetName: testSpecification.requestDatasetRevision?.dataset.name ?? null,
       responseSource: definition.responseSource,
       responseSampleId: definition.responseSampleId,
       timingPresetId: definition.measurementConfiguration.timingPresetId,
@@ -169,12 +169,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         nextSampleTime,
       },
     }).catch(() => {})
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh projection after target error', {
-        monitorId: monitor.id,
-        error: projectionError,
-      })
-    })
   }
 
   async function recordSampleError(monitorId: string, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
@@ -210,12 +204,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         nextSampleTime: schedule?.nextSampleTime ?? null,
       },
     }).catch(() => {})
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh projection after sample error', {
-        monitorId,
-        error: projectionError,
-      })
-    })
   }
 
   async function executeSample(monitorId: string, scheduledTime: Date, scheduled: boolean, signal: AbortSignal): Promise<void> {
@@ -253,6 +241,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
             intervalMilliseconds: monitor.intervalMilliseconds,
           },
         })
+        await markMonitorAnalysisChanged(tx, monitorId)
       })
       probeEpochStartTime = now
     }
@@ -264,15 +253,15 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
       await recordTargetError(monitor, scheduledTime, scheduled, error)
       return
     }
-    const experimentSpecification = monitor.experimentSpecification
-    const definition = experiments.definitionOf(experimentSpecification)
+    const testSpecification = monitor.testSpecification
+    const definition = specifications.definitionOf(testSpecification)
     const configuration = {
       ...definition.executionConfiguration,
       ...definition.measurementConfiguration,
     }
-    const entries = experimentSpecification.requestDatasetRevisionId === null
+    const entries = testSpecification.requestDatasetRevisionId === null
       ? []
-      : datasets.entriesOfDatasetRevisionId(experimentSpecification.requestDatasetRevisionId)
+      : datasets.entriesOfDatasetRevisionId(testSpecification.requestDatasetRevisionId)
     const executionId = `monitor:${monitor.id}`
     let startupState: 'not_configured' | 'refreshed' | 'failed' = 'not_configured'
     const startupComparisonGroupCount = configuration.startupComparisonGroupCount
@@ -537,7 +526,7 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
     }
     await pipeline.flush()
     await instrumentation.flush()
-    await gateways.markUsed(monitor.experimentSpecification.gatewayEndpoint.gateway.id, result.startedTime)
+    await gateways.markUsed(monitor.testSpecification.gatewayEndpoint.gateway.id, result.startedTime)
       .catch(() => {
         // 最近使用时间不参与测量结论，更新失败不应影响样本落库。
       })
@@ -575,12 +564,6 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
         nextSampleTime,
       },
     })
-    await refreshMonitorListProjection(db, monitor).catch((projectionError: unknown) => {
-      console.error('[monitor] failed to refresh list projection', {
-        monitorId: monitor.id,
-        error: projectionError,
-      })
-    })
   }
 
   async function pruneStartupGroups(monitorId: string): Promise<void> {
@@ -601,15 +584,15 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
     } catch {
       return
     }
-    const experimentSpecification = monitor.experimentSpecification
-    const definition = experiments.definitionOf(experimentSpecification)
+    const testSpecification = monitor.testSpecification
+    const definition = specifications.definitionOf(testSpecification)
     const configuration = {
       ...definition.executionConfiguration,
       ...definition.measurementConfiguration,
     }
-    const entries = experimentSpecification.requestDatasetRevisionId === null
+    const entries = testSpecification.requestDatasetRevisionId === null
       ? []
-      : datasets.entriesOfDatasetRevisionId(experimentSpecification.requestDatasetRevisionId)
+      : datasets.entriesOfDatasetRevisionId(testSpecification.requestDatasetRevisionId)
     const requestIdentity = executionRequestIdentity(
       target,
       entries,

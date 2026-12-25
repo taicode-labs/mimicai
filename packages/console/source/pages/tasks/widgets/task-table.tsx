@@ -16,7 +16,7 @@ import { formatDuration, formatPercent } from '@taicode/common-base/format'
 
 import {
   formatOptionalDateTime,
-  isRunActive,
+  isExecutionActive,
   MISSING_VALUE,
   taskModeLabel,
 } from '@root/format'
@@ -71,7 +71,7 @@ interface TaskStateView {
 }
 
 function taskLoadLabel(task: TestTaskView): string {
-  const execution = task.experimentSpecification.executionConfiguration
+  const execution = task.testSpecification.executionConfiguration
   return execution.turbo
     ? translate("{value0} 起并发阶梯翻倍 · 每级 {value1} 次", { value0: (execution.concurrency), value1: (execution.requestsPerStage) })
     : translate("{value0} 并发 · 共 {value1} 次", { value0: (execution.concurrency), value1: (execution.requestsPerStage) })
@@ -81,13 +81,13 @@ function taskFooterTimeLabel(task: TestTaskView): string | null {
   if (task.nextRunTime !== null) {
     return translate("下次运行 {value0}", { value0: (formatDateTime(task.nextRunTime)) })
   }
-  const lastRunTime = task.lastRun?.finishedTime ?? task.lastRun?.startedTime ?? null
-  return lastRunTime === null ? null : translate("最近运行 {value0}", { value0: (formatDateTime(lastRunTime)) })
+  const lastExecutionTime = task.lastExecution?.finishedTime ?? task.lastExecution?.startedTime ?? null
+  return lastExecutionTime === null ? null : translate("最近运行 {value0}", { value0: (formatDateTime(lastExecutionTime)) })
 }
 
 function taskState(task: TestTaskView): TaskStateView {
-  const run = task.lastRun
-  if (run !== null && isRunActive(run.status)) {
+  const run = task.lastExecution
+  if (run !== null && isExecutionActive(run.status)) {
     return { label: translate("运行中"), tone: 'info' }
   }
   if (!task.enabled) {
@@ -110,28 +110,28 @@ function taskState(task: TestTaskView): TaskStateView {
 }
 
 function taskLossUnavailableTitle(task: TestTaskView, metricLabel: string): string {
-  const run = task.lastRun
-  if (run === null) return translate("任务尚未运行，没有可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
-  if (isRunActive(run.status)) {
-    return translate("最近一次运行尚未完成，等待可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
+  const run = task.lastExecution
+  if (run === null) return translate("任务尚未运行，暂无{value0}", { value0: (metricLabel) })
+  if (isExecutionActive(run.status)) {
+    return translate("最近一次运行尚未完成，暂无{value0}", { value0: (metricLabel) })
   }
   const reason = conclusionReasonText(run.conclusion)
   return reason === null
-    ? translate("最近一次测量没有形成可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
-    : translate("最近一次测量异常：{value0}；不会回退到历史运行", { value0: (reason) })
+    ? translate("最近一次测量暂无{value0}", { value0: (metricLabel) })
+    : translate("最近一次测量异常：{value0}", { value0: (reason) })
 }
 
 function TaskMobileItem(props: TaskMobileItemProps) {
   const { task, runningTaskId } = props
-  const specification = task.experimentSpecification
+  const specification = task.testSpecification
   const endpoint = specification.gatewayEndpoint
   const state = taskState(task)
-  const unit = task.lastRun === null ? null : trustedPrimaryUnit(task.lastRun.conclusion)
+  const unit = task.lastExecution === null ? null : trustedPrimaryUnit(task.lastExecution.conclusion)
   const latency = unit?.gatewayLatency ?? null
   const duration = unit?.gatewayDuration ?? null
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
-  const failureRate = task.lastRun?.conclusion.formal.failureRate ?? null
+  const failureRate = task.lastExecution?.conclusion.formal.failureRate ?? null
   const timingLabel = taskFooterTimeLabel(task)
   const protocolLabel = props.protocolTitle ?? endpoint.protocol
 
@@ -291,9 +291,9 @@ export function TaskTable(props: TaskTableProps) {
       key: 'gateway',
       header: translate("网关"),
       minWidth: 130,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayName,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayName,
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         return (
           <span
             className="block max-w-[190px] truncate text-ui-xs text-foreground"
@@ -309,11 +309,11 @@ export function TaskTable(props: TaskTableProps) {
       header: translate("协议"),
       minWidth: 68,
       sortValue: (row) => (
-        protocolById.get(row.experimentSpecification.gatewayEndpoint.protocol)?.title
-          ?? row.experimentSpecification.gatewayEndpoint.protocol
+        protocolById.get(row.testSpecification.gatewayEndpoint.protocol)?.title
+          ?? row.testSpecification.gatewayEndpoint.protocol
       ),
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         const protocol = protocolById.get(endpoint.protocol)
         const protocolLabel = protocol?.title ?? endpoint.protocol
         return (
@@ -334,9 +334,9 @@ export function TaskTable(props: TaskTableProps) {
       sortValue: (row) => taskState(row).label,
       cell: (row) => {
         const state = taskState(row)
-        const reason = row.lastRun === null
+        const reason = row.lastExecution === null
           ? null
-          : conclusionReasonText(row.lastRun.conclusion)
+          : conclusionReasonText(row.lastExecution.conclusion)
         return (
           <div title={reason ?? undefined}>
             <StatusText tone={state.tone} size="xs">{state.label}</StatusText>
@@ -364,17 +364,17 @@ export function TaskTable(props: TaskTableProps) {
       align: 'right',
       minWidth: 84,
       sortValue: (row) => (
-        row.lastRun === null
+        row.lastExecution === null
           ? null
-          : trustedPrimaryUnit(row.lastRun.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null
+          : trustedPrimaryUnit(row.lastExecution.conclusion)?.gatewayLatency?.estimateMilliseconds ?? null
       ),
       cell: (row) => {
-        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
+        const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const latency = unit?.gatewayLatency ?? null
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? taskLossUnavailableTitle(row, translate("延迟损失"))
           : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayLatencyLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(latency)), value3: (gatewayLatencyLossExplanation(gatewayName)) })
@@ -387,17 +387,17 @@ export function TaskTable(props: TaskTableProps) {
       align: 'right',
       minWidth: 96,
       sortValue: (row) => (
-        row.lastRun === null
+        row.lastExecution === null
           ? null
-          : trustedPrimaryUnit(row.lastRun.conclusion)?.gatewayDuration?.estimateMilliseconds ?? null
+          : trustedPrimaryUnit(row.lastExecution.conclusion)?.gatewayDuration?.estimateMilliseconds ?? null
       ),
       cell: (row) => {
-        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
+        const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const duration = unit?.gatewayDuration ?? null
         const value = duration === null
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = duration === null
           ? taskLossUnavailableTitle(row, gatewayDurationLossLabel())
           : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayDurationLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(duration)), value3: (gatewayDurationLossExplanation(gatewayName)) })
@@ -410,12 +410,12 @@ export function TaskTable(props: TaskTableProps) {
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
-        row.lastRun === null
+        row.lastExecution === null
           ? null
-          : trustedPrimaryUnit(row.lastRun.conclusion)?.generationSpeedLoss?.estimate ?? null
+          : trustedPrimaryUnit(row.lastExecution.conclusion)?.generationSpeedLoss?.estimate ?? null
       ),
       cell: (row) => {
-        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
+        const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
         const title = generation === null
@@ -430,12 +430,12 @@ export function TaskTable(props: TaskTableProps) {
       align: 'right',
       minWidth: 108,
       sortValue: (row) => (
-        row.lastRun === null
+        row.lastExecution === null
           ? null
-          : trustedPrimaryUnit(row.lastRun.conclusion)?.throughputSpeedLoss?.estimate ?? null
+          : trustedPrimaryUnit(row.lastExecution.conclusion)?.throughputSpeedLoss?.estimate ?? null
       ),
       cell: (row) => {
-        const unit = row.lastRun === null ? null : trustedPrimaryUnit(row.lastRun.conclusion)
+        const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
         const title = throughput === null
@@ -464,16 +464,16 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 180,
       defaultHidden: true,
       sortValue: (row) => (
-        row.experimentSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")
+        row.testSpecification.requestDatasetRevision?.datasetName ?? translate("使用协议默认请求")
       ),
       cell: (row) => {
-        const specification = row.experimentSpecification
+        const specification = row.testSpecification
         const endpoint = specification.gatewayEndpoint
         const request = specification.requestConfiguration
         const measurement = specification.measurementConfiguration
         const protocol = protocolById.get(endpoint.protocol)
         const responseSourceLabel = specification.responseSource === 'generated'
-          ? translate("按实际协议自动生成")
+          ? translate("自动生成")
           : translate("指定响应样本 · {value0}", {
               value0: (
                 specification.responseSample === null
@@ -506,9 +506,9 @@ export function TaskTable(props: TaskTableProps) {
       header: translate("负载与探测"),
       minWidth: 190,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.executionConfiguration.concurrency,
+      sortValue: (row) => row.testSpecification.executionConfiguration.concurrency,
       cell: (row) => {
-        const measurement = row.experimentSpecification.measurementConfiguration
+        const measurement = row.testSpecification.measurementConfiguration
         return (
           <div className="flex min-w-0 max-w-[240px] flex-col gap-0.5 text-ui-xs">
             <span className="truncate">{taskLoadLabel(row)}</span>
@@ -531,17 +531,17 @@ export function TaskTable(props: TaskTableProps) {
       header: translate("网关标识"),
       minWidth: 150,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayId,
-      cell: (row) => <IdCell value={row.experimentSpecification.gatewayEndpoint.gatewayId} />,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayId,
+      cell: (row) => <IdCell value={row.testSpecification.gatewayEndpoint.gatewayId} />,
     },
     {
       key: 'model',
       header: translate("模型"),
       minWidth: 140,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.requestConfiguration.model,
+      sortValue: (row) => row.testSpecification.requestConfiguration.model,
       cell: (row) => {
-        const model = row.experimentSpecification.requestConfiguration.model
+        const model = row.testSpecification.requestConfiguration.model
         return (
           <span className="block max-w-[200px] truncate font-mono text-ui-xs" title={model}>
             {model}
@@ -554,9 +554,9 @@ export function TaskTable(props: TaskTableProps) {
       header: translate("请求路径"),
       minWidth: 200,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.resolvedPath,
+      sortValue: (row) => row.testSpecification.resolvedPath,
       cell: (row) => {
-        const path = row.experimentSpecification.resolvedPath
+        const path = row.testSpecification.resolvedPath
         return (
           <span className="block max-w-[240px] truncate font-mono text-ui-xs" title={path}>
             {path}
@@ -570,10 +570,10 @@ export function TaskTable(props: TaskTableProps) {
       align: 'right',
       minWidth: 84,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.executionConfiguration.timeoutMilliseconds,
+      sortValue: (row) => row.testSpecification.executionConfiguration.timeoutMilliseconds,
       cell: (row) => (
         <span className="font-mono">
-          {formatDuration(row.experimentSpecification.executionConfiguration.timeoutMilliseconds)}
+          {formatDuration(row.testSpecification.executionConfiguration.timeoutMilliseconds)}
         </span>
       ),
     },
@@ -645,7 +645,7 @@ export function TaskTable(props: TaskTableProps) {
         label: translate("测试任务列表"),
         renderItem: (task) => {
           const protocol = protocolById.get(
-            task.experimentSpecification.gatewayEndpoint.protocol,
+            task.testSpecification.gatewayEndpoint.protocol,
           )
           return (
             <TaskMobileItem
@@ -669,7 +669,7 @@ export function TaskTable(props: TaskTableProps) {
         <Empty
           icon={<ListChecksIcon />}
           title={translate("还没有测试任务")}
-          description={translate("创建任务并指定目标网关，按模拟基准延迟与生成速度发起测试请求。")}
+          description={translate("添加任务后，按设定延迟和速度发起测试。")}
           action={{ label: translate("新建任务"), onClick: onCreate }}
         />
       )}

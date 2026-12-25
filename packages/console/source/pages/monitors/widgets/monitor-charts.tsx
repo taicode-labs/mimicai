@@ -142,7 +142,7 @@ interface LatencyDiagnosticPanelProps {
 
 function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   const { detail, data, statistic } = props
-  const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const chartConfig = latencyLossChartConfig(gatewayName)
   const visibility = useChartSeriesVisibility()
   const attribution = detail.summary.attribution
@@ -165,7 +165,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           {
             key: 'gateway-empty',
             label: gatewayEmptyLossLabel(gatewayName),
-            description: translate("经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时"),
+            description: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
             color: 'var(--chart-cat-2)',
             p50: attribution.gatewayEmptyLatency.p50Milliseconds,
             average: attribution.gatewayEmptyLatency.averageMilliseconds,
@@ -174,7 +174,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           {
             key: 'gateway-payload',
             label: gatewayPayloadLossLabel(gatewayName),
-            description: translate("正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快"),
+            description: translate("测试请求比同批空请求和模拟请求多出的延迟"),
             color: 'var(--chart-cat-3)',
             p50: attribution.gatewayPayloadLatency.p50Milliseconds,
             average: attribution.gatewayPayloadLatency.averageMilliseconds,
@@ -183,7 +183,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
           {
             key: 'mimicai-baseline',
             label: mimicaiSelfBenchmarkLabel(),
-            description: translate("MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"),
+            description: translate("MimicAI 直接访问模拟上游的耗时"),
             color: 'var(--chart-cat-4)',
             p50: attribution.mimicaiServiceLatency.p50Milliseconds,
             average: attribution.mimicaiServiceLatency.averageMilliseconds,
@@ -285,7 +285,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
             </LineChart>
           </ChartContainer>
         </ChartProvider>
-      ) : <ChartEmpty label={translate("当前窗口暂无延迟拆分趋势")} />}
+      ) : <ChartEmpty label={translate("暂无延迟拆分数据")} />}
     </div>
   )
 }
@@ -298,10 +298,7 @@ function LatencyDiagnosticDisclosure(props: LatencyDiagnosticDisclosureProps) {
   return (
     <CollapsibleSurface
       title={translate("延迟拆分诊断")}
-      description={(
-        <span title={translate("当前窗口的拆分口径、统计值与时间趋势")}>
-          {' '}{translate("当前窗口拆分口径与趋势")}{' '}</span>
-      )}
+      description={translate("拆分空请求、实际请求与 MimicAI 耗时")}
       toolbar={(
         <MonitorStatisticToolbar
           label={translate("延迟拆分诊断")}
@@ -327,7 +324,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const { detail } = props
   const [latencyStatistic, setLatencyStatistic] = useState<MetricStatistic>('average')
   const [speedStatistic, setSpeedStatistic] = useState<MetricStatistic>('average')
-  const gatewayName = detail.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const latencyChartConfig = latencyLossChartConfig(gatewayName)
   const latencyVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
@@ -385,8 +382,8 @@ export function MonitorCharts(props: MonitorChartsProps) {
     config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
-  const latencyDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；延迟损失按首内容计算，耗时损失按完整请求计算，速度也按完整请求耗时计算", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[latencyStatistic]) })
-  const speedDescription = translate("最近 {value0} 天 · 按时间桶汇总{value1}；正值表示变慢，负值表示变快", { value0: (detail.analysisWindowDays), value1: (STATISTIC_LABELS[speedStatistic]) })
+  const latencyDescription = translate("延迟损失按首内容计算，耗时损失按完整请求计算")
+  const speedDescription = translate("按时间桶汇总{value0}；正值表示变慢，负值表示变快", { value0: (STATISTIC_LABELS[speedStatistic]) })
 
   return (
     <div className="space-y-4">
@@ -485,7 +482,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 </LineChart>
               </ChartContainer>
             </ChartProvider>
-          ) : <ChartEmpty label={translate("当前窗口暂无延迟与耗时损失样本")} />}
+          ) : <ChartEmpty label={translate("暂无延迟与耗时数据")} />}
         </ChartCard>
 
         <ChartCard
@@ -580,7 +577,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
                 </LineChart>
               </ChartContainer>
             </ChartProvider>
-          ) : <ChartEmpty label={translate("当前窗口暂无速度损失样本")} />}
+          ) : <ChartEmpty label={translate("暂无速度损失数据")} />}
         </ChartCard>
       </div>
 

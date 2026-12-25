@@ -333,7 +333,7 @@ export function GatewayTable(props: GatewayTableProps) {
         <Empty
           icon={<NetworkIcon />}
           title={translate("还没有目标网关")}
-          description={translate("先添加被测网关及其协议入口，创建测试任务时即可直接选择。")}
+          description={translate("添加网关并配置协议后即可创建测试。")}
           action={{ label: translate("新建网关"), onClick: onCreate }}
         />
       )}

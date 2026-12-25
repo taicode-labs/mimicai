@@ -1,3 +1,8 @@
+import {
+  observationGatewayAvailabilitySql,
+  observationLatencySql,
+  observationPlanTotalDurationSql,
+} from '@modules/observation'
 import { Prisma } from '@prisma/generated/client'
 
 export interface MonitorSampleQueryScope {
@@ -11,7 +16,7 @@ const GATEWAY_PROBE_MISSING_MESSAGE = '对照批次缺少经目标网关空任�
 const MIMICAI_PROBE_MISSING_MESSAGE = '对照批次缺少MimicAI 自测探测'
 const GATEWAY_PROBE_FAILED_MESSAGE = '经目标网关空任务探测失败，该批正式请求不参与损耗测算'
 const MIMICAI_PROBE_FAILED_MESSAGE = 'MimicAI 自测探测失败，该批正式请求不参与损耗测算'
-const PROBE_CONTEXT_MISMATCH_MESSAGE = '空任务探测与正式请求的实验上下文不一致'
+const PROBE_CONTEXT_MISMATCH_MESSAGE = '空任务探测与正式请求的测试上下文不一致'
 const PROBE_DURATION_INVALID_MESSAGE = '空任务探测总耗时不是有效的非负数'
 const PLAN_ASSOCIATION_INVALID_MESSAGE = '请求未关联到不可变模拟基准，无法计算损耗'
 const PLAN_REQUEST_PROTOCOL_MISMATCH_MESSAGE = '不可变模拟计划的请求协议与请求观测不一致'
@@ -48,14 +53,15 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         observation.concurrency,
         observation."requestDigest" AS request_digest,
         observation."connectionMode" AS connection_mode,
+        observation."trigger" AS trigger,
         observation."errorCode" AS error_code,
         observation.succeeded,
-        observation."gatewayAvailability"::text AS gateway_availability,
+        ${observationGatewayAvailabilitySql()} AS gateway_availability,
         observation."requestBytes" AS request_bytes,
         observation."responseBytes" AS response_bytes,
         observation."startedTime" AS started_time,
         observation."finishedTime" AS finished_time,
-        timing."latencyMilliseconds" AS latency_milliseconds,
+        ${observationLatencySql()} AS latency_milliseconds,
         timing."totalDurationMilliseconds" AS total_duration_milliseconds,
         usage."inputUnits" AS input_units,
         usage."outputUnits" AS output_units,
@@ -67,7 +73,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         plan.streaming AS plan_streaming,
         plan."associationValid" AS plan_association_valid,
         plan."latencyMilliseconds" AS plan_latency_milliseconds,
-        plan."totalDurationMilliseconds" AS plan_total_duration_milliseconds,
+        ${observationPlanTotalDurationSql()} AS plan_total_duration_milliseconds,
         plan."inputUnits" AS plan_input_units,
         plan."outputUnits" AS plan_output_units,
         gateway_probe.id AS gateway_probe_id,
@@ -479,6 +485,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.concurrency,
         prepared.request_digest AS "requestDigest",
         prepared.connection_mode AS "connectionMode",
+        prepared.trigger AS "trigger",
         prepared.error_code AS "errorCode",
         prepared.succeeded,
         prepared.input_units AS "inputUnits",

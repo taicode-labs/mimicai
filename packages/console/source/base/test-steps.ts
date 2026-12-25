@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FieldPath, FieldValues, UseFormReturn } from 'react-hook-form'
 
-export interface ExperimentStep<TValues extends FieldValues> {
+export interface TestStep<TValues extends FieldValues> {
   readonly key: string
   readonly label: string
   readonly title: string
@@ -9,9 +9,9 @@ export interface ExperimentStep<TValues extends FieldValues> {
   readonly fields: readonly FieldPath<TValues>[]
 }
 
-export interface ExperimentSteps<TValues extends FieldValues> {
+export interface TestSteps<TValues extends FieldValues> {
   readonly current: number
-  readonly currentStep: ExperimentStep<TValues>
+  readonly currentStep: TestStep<TValues>
   readonly completed: readonly number[]
   readonly last: number
   readonly reset: () => void
@@ -21,14 +21,14 @@ export interface ExperimentSteps<TValues extends FieldValues> {
   readonly validateAll: () => Promise<boolean>
 }
 
-export const EXPERIMENT_STEP_CLASS_NAME = [
+export const TEST_STEP_CLASS_NAME = [
   '[&>ol>li>span]:mx-1 [&>ol>li>span]:min-w-1.5',
   '[&>ol>li>button]:gap-1 [&>ol>li>div]:gap-1',
   'sm:[&>ol>li>span]:mx-3 sm:[&>ol>li>span]:min-w-4',
   'sm:[&>ol>li>button]:gap-2.5 sm:[&>ol>li>div]:gap-2.5',
 ].join(' ')
 
-export function useExperimentSteps<TValues extends FieldValues>(form: UseFormReturn<TValues>, steps: readonly ExperimentStep<TValues>[]): ExperimentSteps<TValues> {
+export function useTestSteps<TValues extends FieldValues>(form: UseFormReturn<TValues>, steps: readonly TestStep<TValues>[]): TestSteps<TValues> {
   const [current, setCurrent] = useState(0)
   const [completed, setCompleted] = useState<readonly number[]>([])
   const last = steps.length - 1

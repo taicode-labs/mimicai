@@ -133,6 +133,10 @@ export async function pruneStartupComparisonGroups(db: Database, input: StartupG
         purpose: 'Startup',
       },
     })
+    await db.monitor.updateMany({
+      where: { id: input.monitorId },
+      data: { analysisSourceRevision: { increment: 1 } },
+    })
   }
   return retention
 }

@@ -12,7 +12,7 @@ MimicAI 通过一个统一生产镜像交付，PostgreSQL 是唯一业务状态�
 - 模拟上游数据面；
 - 测试与监控执行器；
 - 任务、监控调度器；
-- 观测采集、损耗测算与列表投影；
+- 观测采集与读取侧损耗测算；
 - 控制台静态资源。
 
 生产容器内由 Supervisord 启动 API 与 Nginx。Nginx 监听容器唯一端口 `8080`，按请求路径分流：
@@ -40,8 +40,7 @@ flowchart LR
   executor --> pipeline["观测队列与批写"]
   replay --> pipeline
   pipeline --> db
-  api --> analysis["损耗测算与列表投影"]
-  analysis --> db
+  api --> analysis["读取侧损耗测算"]
 ```
 
 当前所有逻辑角色共享一个 Node 进程，适合单实例和受信网络部署。进程拆分、数据库租约和多实例执行不是当前能力，已登记在 [`roadmap.md`](roadmap.md)。
@@ -60,13 +59,13 @@ packages/server/source/
     execution/        ExecutionTarget、请求构造、计划关联、正式/探测执行与健康见证
     measurement/      单调时钟、样本统计、置信区间与损耗测算
     simulation/       不可变 SimulationPlan、校验与一次性计划注册表
-    experiment/       版本化 ExperimentSpecification 与严格校验
-    observation/      观测队列、事实持久化、分析与列表投影
+    specification/       版本化 TestSpecification 与严格校验
+    observation/      观测队列、原始事实持久化与读取侧分析
     instrumentation/  事件循环、定时漂移、队列与写延迟采样
     task/             任务定义与调度模式
     runner/           运行快照、固定/Turbo 执行、调度与取消
-    monitor/          监控定义、窗口投影、固定网格采样与留存清理
-    report/           报告编排、请求查询投影、列表投影与 Markdown/CSV 导出
+    monitor/          监控定义、窗口聚合、固定网格采样与留存清理
+    report/           报告编排、分析快照读取、请求查询与 Markdown/CSV 导出
   protocols/          ProtocolAdapter、内置协议与 BUILTIN_ADAPTERS
   shared/             跨领域纯函数与中立协议类型，不承载业务规则
   plugins/            HTTP 数据面挂载与启动期种子同步
@@ -76,7 +75,7 @@ packages/server/source/
   server.ts           defineServer 组合根
 ```
 
-服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、投影、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
+服务端职责保持纵向边界。任务和监控不复制协议、执行或指标逻辑；报告和导出不复制损耗公式。模块内部再按职责拆分查询、聚合、序列化、计划、请求构造与执行编排，避免服务文件同时承担业务编排和底层纯函数。
 
 静态边界由 [`architecture.test.ts`](../packages/server/source/architecture.test.ts) 约束：
 
@@ -185,13 +184,13 @@ interface SimulationPlan {
 
 测试任务执行顺序：
 
-1. 固化不可变 `ExperimentSpecification`、环境快照和 `ExperimentRun`；
+1. 固化不可变 `TestSpecification`、环境快照和 `TestExecution`；
 2. 根据 `startupComparisonGroupCount` 执行启动预检，只验证链路；
 3. 为正式批次创建 `ComparisonGroup`，先并发执行两条批前探测；
 4. 两条探测完成后，按当前并发发送本批正式请求；
 5. 每个请求依次申请计划、发送、记录原始事实并进入观测队列；
 6. 报告按观测事实实时测算，不等待整个任务结束；
-7. 运行结束后刷新列表投影并写入最终状态。
+7. 运行结束后写入最终状态。
 
 服务启动时，遗留的 `Pending` 或 `Running` 运行会被标记为失败并注明服务重启中断，避免永久占用任务。
 
@@ -203,14 +202,18 @@ interface SimulationPlan {
 
 每次请求统一写入 `Observation`，只保存身份、上下文、状态和基础大小信息；不同生命周期的事实拆到子表：
 
-- `ObservationPlan`：实际模拟计划；
-- `ObservationTiming`：延迟、总耗时与流式关键时间点；
-- `ObservationUsage`：`inputUnits`、`outputUnits`、生成速度与吞吐速度；
+- `ObservationPlan`：实际模拟计划的原始输入，包括计划延迟、生成速度、输入/输出单位、协议、关联有效性和摘要；
+- `ObservationTiming`：响应头、首字节、首内容、末分片与完整响应等原始时间点，以及延迟来源；
+- `ObservationUsage`：协议返回的原始 usage、提取后的协议中立单位，以及输入/输出单位来源；
 - `ObservationIssue`：结构化错误与告警；
 - `ObservationEvent`：流式到达时间线；
 - `InstrumentSample`：事件循环延迟、定时漂移、队列深度和写延迟。
 
-`Observation.gatewayAvailability` 固化目标网关可用性归属。它不改写原始 `succeeded`、状态码或错误码，而是在执行结果之上增加独立判定：只有 `Available` 与 `GatewayFailed` 进入目标网关可用性分母；`SimulatorUnavailable`、`MeasurementInvalid`、`NotSent`、`Interrupted` 与 `Inconclusive` 保留为已排除证据。
+`ObservationTiming` 不保存已经按流式方式选出的最终延迟，也不保存生成阶段耗时。展示或测算所需的 `latencyMilliseconds` 由 `streaming`、`latencySource`、`firstByteMilliseconds`、`firstContentMilliseconds` 与 `totalDurationMilliseconds` 在读取侧恢复；生成阶段耗时由完整耗时与恢复出的延迟相减得到。
+
+`ObservationPlan` 不保存由输入推导出的生成阶段耗时和完整计划耗时。读取侧按 `outputUnits / generationSpeed * 1000` 计算生成阶段耗时，再与计划延迟相加得到完整计划耗时。`ObservationUsage` 不保存生成速度和吞吐速度，速度统一由当前算法从原始耗时和单位计算。
+
+数据库不为目标网关可用性增加分类列。原始 `succeeded`、状态码、错误码、计划关联有效性，以及失败请求前后由直连 MimicAI 健康见证产生的原始证据会入库；`Available`、`GatewayFailed`、`SimulatorUnavailable`、`MeasurementInvalid`、`NotSent`、`Interrupted`、`Inconclusive` 与 `NotApplicable` 是读取侧基于这些事实得到的分类。只有 `Available` 与 `GatewayFailed` 进入目标网关可用性分母。
 
 探测与正式请求通过 `ComparisonGroup` 关联：
 
@@ -246,6 +249,8 @@ MimicAI 自测探测由执行器直连 MimicAI 同协议路径，用于测量 Mi
 ```
 
 原始目标网关请求总数、有效评估数、成功数、失败数和各类已排除数分别保存。没有有效评估样本的等量分段或实时监控时间桶保持无数据样式，不因为存在被排除请求而显示 0% 或 100% 的网关结论。
+
+数据库不把分类与计数写成 `Observation` 的派生列。它们由当前算法基于请求状态、错误码、计划关联结果和健康见证事实得到；需要跨请求复用的列表与监控分析结果写入业务分析快照，并由源版本校验是否可复用，快照缺失或失效时重新计算。
 
 ### 4.4 损耗公式
 
@@ -386,7 +391,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 
 ### 6.3 实时监控
 
-`Monitor` 只保存名称、调度状态、窗口、间隔和 `ExperimentSpecification` 引用。正式采样与任务共享 `Observation`、`ComparisonGroup`、计划与测算核心。
+`Monitor` 只保存名称、调度状态、窗口、间隔和 `TestSpecification` 引用。正式采样与任务共享 `Observation`、`ComparisonGroup`、计划与测算核心。
 
 固定网格规则：
 
@@ -397,7 +402,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 - 立即采样不移动已启用的自动网格；
 - 服务重启沿用持久化调度相位和当前启用周期的启动预检结果，只记录停机 gap 并推进到下一网格；重新启用或采样间隔变化时才重新执行启动预检；
 - 启动预检组是受配置约束的一次性基线：监控只保留当前启用周期内不超过 `startupComparisonGroupCount` 的 `Startup` 组，降低配置、进入新周期或在下次采样前会裁剪多余启动组，只删除 `Startup` 组，不触碰正式 `Measurement` 采样；
-- 调度器每小时清理超过 90 天的观测、仪器样本、分析和列表投影。
+- 调度器每小时清理超过 90 天的观测与仪器样本。
 
 目标解析失败与已发出的失败请求语义不同：
 
@@ -413,7 +418,7 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 - 默认图表聚焦目标网关延迟损失、耗时损失、生成速度损失与吞吐速度损失；
 - MimicAI 自测基准、网关空任务损失和网关实际任务损失作为可展开诊断；
 - 最近样本区最多返回 20 条正式样本；
-- 列表使用 `MonitorListProjection`，不随样本量线性扫描历史事实。
+- 监控列表、详情和概览只切换 `MonitorAnalysisSnapshot` 中同一份分析结果的不同投影，不各自重算。
 
 ## 7. 报告、证据与导出
 
@@ -432,15 +437,25 @@ Turbo 仅改变正式批次并发，不绕开批前双探测：
 
 目标网关可用性覆盖真正到达目标网关的正式请求、批前探测与启动预检，不包含直连 MimicAI 的自测探测。只有 `Available` 与 `GatewayFailed` 进入分母；模拟器不可用、测量无效、未发出、中断和无法判定的样本显式计入已排除。测试报告把目标网关请求按顺序切成最多 `40` 个等量分段，避免突发流量在墙钟时间桶里留下大片空白；实时监控仍使用固定时间桶。没有有效评估样本的分段或时间桶保留为无数据。
 
-报告列表通过 `POST /test/run/query` 在服务端完成关键词、网关、状态过滤，以及排序、分页和总数计算。列表继续使用 `RunListProjection` 保存摘要与最近结论，不替代原始事实；按请求数排序时直接以投影表为排序主体，再关联运行记录，避免依赖可选一对一关系的嵌套排序。
+报告列表通过 `POST /test/execution/query` 在服务端完成关键词、网关、状态过滤，以及排序、分页和总数计算。已结束执行从 `TestAnalysisSnapshot` 读取结论、Turbo 结果与请求计数；仍在执行的执行实时计算，不写入快照。快照缺失、源版本变化或算法版本变化时由读取路径重算并覆盖，绝不把陈旧结果当作有效结果返回。
+
+监控读取拆成三个职责明确的接口，避免概览和配置页为不需要的分析付出扫描成本：
+
+```text
+POST /test/monitor/config/list     只读取监控配置，不扫描历史事实
+POST /test/monitor/analysis/list   按各监控自己的窗口计算摘要、覆盖与趋势
+POST /test/monitor/overview/list   为全部监控统一计算 7 天摘要与趋势
+```
+
+概览页只读取最新一条报告摘要，不再拉取 100 条完整报告；监控概览通过一次批量接口返回全部监控的 7 天趋势，不再逐个请求监控详情。
 
 ### 7.2 请求证据 API
 
 请求明细不作为独立页面，也不一次返回整份大列表。报告详情和实时监控详情通过同一套查询契约按条件分页：
 
 ```text
-POST /test/run/request/query/:runId
-POST /test/run/request/get/:observationId
+POST /test/execution/request/query/:executionId
+POST /test/execution/request/get/:observationId
 POST /test/monitor/sample/query/:monitorId
 POST /test/monitor/sample/get/:observationId
 ```
@@ -452,7 +467,7 @@ POST /test/monitor/sample/get/:observationId
 ### 7.3 导出
 
 ```text
-POST /test/run/export/:runId
+POST /test/execution/export/:executionId
 ```
 
 支持 Markdown 摘要与完整 CSV 原始数据。报告页面、摘要、Markdown 与 CSV 共享同一套服务端测算结果，不在控制台重复实现公式。
@@ -500,9 +515,9 @@ pnpm run data:check
 | `Dataset`、`DatasetRevision`、`DatasetEntry`、`DatasetResponse` | 数据集身份、不可变版本及其录制内容 |
 | `TimingPreset` | 延迟、生成速度与抖动预设 |
 | `Gateway`、`GatewayEndpoint` | 被测网关、加密凭据与各协议入口 |
-| `ExperimentSpecification` | 版本化、不可变的完整实验语义 |
+| `TestSpecification` | 版本化、不可变的完整测试语义 |
 
-`ExperimentSpecification` 的稳定列只保存版本、摘要和引用 ID。协议相关配置、执行策略和测量策略分别放入：
+`TestSpecification` 的稳定列只保存版本、摘要和引用 ID。协议相关配置、执行策略和测量策略分别放入：
 
 - `requestConfiguration`
 - `executionConfiguration`
@@ -510,47 +525,69 @@ pnpm run data:check
 
 三块 JSON 均由代码侧严格 schema 校验并参与摘要，新增协议参数不需要扩充数据库列。
 
-### 9.2 实验与调度
+### 9.2 测试与调度
 
 | 模型 | 职责 |
 | --- | --- |
-| `TestTask` | 任务名称、实验规格引用和手动/单次/Cron 调度 |
-| `ExperimentRun` | 单次运行、环境快照与生命周期 |
-| `ExperimentUnit` | 报告聚合使用的可比实验单元 |
+| `TestTask` | 任务名称、测试规格引用和手动/单次/Cron 调度 |
+| `TestExecution` | 单次运行、环境快照与生命周期 |
+| `MeasurementUnit` | 报告聚合使用的可比测量单元 |
+| `TestAnalysisSnapshot` | 终态测试执行的任务列表与报告列表分析快照 |
 | `ComparisonGroup` | 启动预检或正式批次的探测与正式请求关系 |
 | `Monitor` | 持续监控定义、网格游标与最近状态 |
 | `MonitorScheduleInterval`、`MonitorGap` | 启停区间与压缩后的未采样区间 |
+| `MonitorAnalysisSnapshot` | 每个监控窗口的最终概览、趋势、分桶与覆盖分析快照 |
+| `MonitorAnalysisBucketSnapshot` | 可合并、可增量复用的时间桶聚合快照 |
 
-### 9.3 原始观测与分析
+### 9.3 原始观测事实
 
 | 模型 | 职责 |
 | --- | --- |
 | `Observation` | 请求身份、执行上下文、触发方式、对照关系与结果状态 |
-| `ObservationPlan`、`ObservationTiming`、`ObservationUsage` | 实际计划、时延与中立用量/速度 |
+| `ObservationPlan`、`ObservationTiming`、`ObservationUsage` | 模拟计划输入、原始时间点、协议原始 usage 与单位来源 |
 | `ObservationIssue`、`ObservationEvent` | 结构化问题与流式时间线 |
 | `InstrumentSample` | 仪器健康与自校准事实 |
-| `AnalysisResult`、`AnalysisValidityReason` | 版本化分析主体与有效性原因 |
-| `MimicaiServiceLatencyAnalysis`、`GatewayEmptyLatencyAnalysis`、`GatewayPayloadLatencyAnalysis` | 延迟拆分诊断 |
-| `GatewayLatencyAnalysis`、`GatewayDurationAnalysis`、`GenerationSpeedLossAnalysis`、`ThroughputSpeedLossAnalysis` | 四项核心结果 |
 
-`AnalysisResult` 以 `(subjectKind, subjectId, windowDays, methodologyVersion, inputDigest)` 唯一约束保存派生结果。原始事实不保存损耗派生字段，算法升级后可重新计算。
+`Observation`、`InstrumentSample` 和模拟计划是唯一事实源。延迟、速度、可用性、置信区间、有效性原因和结论仍由代码中的当前算法计算；数据库不增加逐指标宽列，只有业务读取确实需要复用的分析结果才进入下文定义的业务快照表。
 
-监控窗口不维护逐样本派生表。窗口统计直接对 `Observation` 执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在 PostgreSQL 内完成损耗计算、时间分桶与聚合。
+`ObservationUsage` 同时保留 `rawUsage` 与 `inputUnitsSource` / `outputUnitsSource`。协议明确返回有效计数时来源为 `Reported`；协议缺失、为零或不可用时，业务可以按内容估算中立单位，但来源必须为 `Estimated`，原始响应仍可通过 `rawUsage` 审计。没有有效单位时来源为 `Unavailable`。
 
-### 9.4 列表读模型
+监控窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在一次分析中完成损耗计算、时间分桶与聚合。完整结果写入 `MonitorAnalysisSnapshot`，可复用的桶级计数、均值、方差与归因原子聚合写入 `MonitorAnalysisBucketSnapshot`，不维护逐样本派生表。聚合统计的累计大小用 KB（`requestSize` / `responseSize`），单条 `Observation` 的实测大小仍保留精确字节；聚合求和不得使用 32 位整型，避免累积值随运行时间溢出。
 
-`RunListProjection` 与 `MonitorListProjection` 保存列表页所需摘要、覆盖率和紧凑趋势。它们是读模型，不替代原始观测和分析结果。
+### 9.4 业务分析快照
+
+快照不是事实源，也不承担历史版本。它们只保存每个业务对象当前可复用的分析结果，可以随时删除后从原始事实重建。快照使用 `snapshotVersion` 隔离算法和载荷结构，并带有 `computedTime` / `updatedTime`；监控快照额外记录窗口边界与过期时间：
+
+```text
+snapshotVersion
+payload
+computedTime
+updatedTime
+sourceRevision         # 仅监控快照
+expiresTime            # 仅监控窗口快照
+windowStartTime
+windowEndTime
+```
+
+- `TestAnalysisSnapshot` 以 `executionId` 为主键，保存测试结论、Turbo 摘要、完整摘要以及正式/探测请求数量。`Success`、`Failed`、`Cancelled` 执行在终态写入一次不可变快照，读取路径可补写；`Pending` 与 `Running` 始终实时分析。终态观测不会继续变化，因此热路径不再重复扫描事实校验版本。
+- `MonitorAnalysisSnapshot` 以 `(monitorId, windowDays)` 为主键，`payload` 同时包含摘要、结论、覆盖率、趋势桶、完整时间桶与错误分布，供监控配置页之外的所有读取复用。`sourceRevision` 由配置、调度、观测和仪器写入单调递增；`expiresTime` 负责推动滚动窗口前进。命中有效快照时直接返回；失效快照可由后台刷新替换，读取路径不会为了校验版本扫描全历史事实。
+- `MonitorAnalysisBucketSnapshot` 以 `(monitorId, windowDays, bucketStartTime)` 为主键，保存桶内计数、均值、样本方差、可用性、错误、探测和归因原子聚合，明确不保存可被错误合并的桶级分位数，也不保存 `Observation` ID、`ComparisonGroup` ID 等逐请求标识。仪器健康不写入桶快照；读取时始终由当前窗口的原始 `InstrumentSample` 与本窗口正式请求的业务上下文重新关联，再作用于汇总归因。刷新窗口时，未变化且完整的中间桶直接复用，只重算窗口首尾边界和近期事实影响的桶；合并后的计数若与原始事实的对账结果不一致，自动回退全窗口重算。
+- `snapshotVersion` 编码快照结构、聚合实现和归因策略版本。读取时版本不匹配会立即重算并覆盖；监控桶只使用与当前版本和桶宽一致的缓存，因此不会把旧公式或旧窗口结构混入当前结果。
+- P50、P95、P99 等分位数必须从 `Observation` 及其关联表按当前算法精确计算，不从桶级分位数合并。分位数查询只投影所需指标，单位级归因、可用性、错误和覆盖率则优先由可合并桶恢复。
+- `payload` 是代码严格约束的 JSON，不使用通用条件查询框架，也不允许业务按任意字段筛选。需要新的强查询条件时仍建模为字段或索引；需要新的业务聚合时建立对应业务快照，而不是把快照表抽象成无业务语义的通用表。
+- 进程内只保留短生命周期的并发合并与报告分析记忆化，不再维护带 TTL 的大量读侧结果。重启、清空进程缓存或删除快照表都不影响正确性。
 
 ### 9.5 建模约定
 
-1. **一个模型只表达一个业务对象**；请求身份、计划、时延、用量、问题、事件和分析结果拆表。
-2. **除专有名词外不缩写**，使用完整英文名称，如 `ExperimentSpecification`。
-3. **字段名携带单位**，使用 `Milliseconds`、`Bytes`、`Units`、`Ratio`、`Jitter` 等后缀。
+1. **一个模型只表达一个业务对象**；请求身份、计划、时间点、用量、问题与事件拆表。
+2. **除专有名词外不缩写**，使用完整英文名称，如 `TestSpecification`。
+3. **字段名携带实际采用的单位**，使用 `Milliseconds`、`Bytes`、`Kilobytes`、`Units`、`Ratio`、`Jitter` 等后缀。单位按用途选择合适量级：单条观测大小用字节，聚合累计大小用 KB 并直接命名为 `requestSize` / `responseSize`。“保存原始值”指保存未与其他数据计算过的事实，不要求沿用原始单位。
 4. **字段顺序稳定**：先标量后关系；标量按“标识与引用 → 配置/上下文/状态 → 事实/指标/结果 → 时间”分组；组内短字段在前、长字段在后，同长按字母序。
 5. **协议差异 JSON 化**：只有需要外键、唯一约束、索引或稳定查询的字段作为强类型列。
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
-8. **干净基线**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入正式版后只按时间顺序追加，不重写已发布的 migration，正式版之间必须提供正常升级路径。beta 合并基线导致旧库无法原地升级时，部署阶段直接清空并重建数据库或 schema，运行历史与观测可以丢弃，网关、任务和监控配置人工恢复。
+8. **干净基线与手动迁移**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段只维护单一初始化基线作为新库结构定义，应用代码、镜像入口和发布工作流都不自动执行迁移或升级。线上 beta 升级由发布者先完整备份，再手动执行并验证与目标 schema 对应的迁移，确认真实数据可用后再切换镜像。进入正式版后只按时间顺序追加迁移，正式版之间必须提供正常升级路径。
+9. **事实与快照分层**：原始输入、观测和仪器样本是唯一事实源；损失、速度、可用性、置信区间、有效性原因和结论不作为事实列。`TestAnalysisSnapshot`、`MonitorAnalysisSnapshot` 与 `MonitorAnalysisBucketSnapshot` 仅缓存可重建的当前业务分析，必须通过源版本或过期时间与算法版本防止陈旧读取。
 
 ## 10. 安全与访问边界
 
@@ -570,10 +607,10 @@ pnpm run data:check
 
 ### 11.1 信息架构
 
-- **概览** `/overview`：按网关聚合的实时监控卡片、测试链路、接入状态与最近测试；
+- **概览** `/overview`：按实时监控任务展示的监控卡片、测试链路、接入状态与最近测试；
 - **实时监控** `/monitors`、`/monitors/:monitorId`：持续观测和可筛选、排序、分页的样本证据；
-- **测试任务** `/tasks`：实验定义、调度、运行与 Turbo；
-- **测试报告** `/reports`、`/reports/:runId`：核心损耗结论、趋势和请求证据；
+- **测试任务** `/tasks`：测试定义、调度、运行与 Turbo；
+- **测试报告** `/reports`、`/reports/:executionId`：核心损耗结论、趋势和请求证据；
 - **网关** `/gateways`：网关身份、加密凭据与协议入口；
 - **测试数据** `/datasets`：官方与用户数据集；
 - **时延预设** `/timing-presets`：可复用节奏配置。
@@ -619,10 +656,10 @@ pnpm run data:check
 
 ### 11.5 概览与报告
 
-概览先展示每个网关的实时监控卡片：
+概览先展示每个实时监控任务的监控卡片：
 
-- 卡片第一部分显示网关名称、协议入口与运行状态；
-- 第二部分显示该网关近 7 天可用性、延迟与耗时损失、速度损失微型趋势；
+- 卡片第一部分显示目标网关、协议入口与运行状态；
+- 第二部分显示该监控任务近 7 天可用性、延迟与耗时损失、速度损失微型趋势；
 - 卡片下方保留测试链路模块与接入模块，并提供内置自测和最近报告入口。
 
 测试报告是质量诊断报告，不显示“通过/不通过”或准入结论。顶部概览统一展示延迟损失均值、耗时损失均值、生成速度损失均值和吞吐速度损失均值，并同时给出 P50、P95、P99；目标网关可用性由下方等量分段柱状趋势完整表达，不再重复占用顶部指标卡。延迟拆分与原始测量放在下一层，详情页默认优先显示最新请求证据，而不是先展示启动预检；任务配置和底层仪器诊断不占用报告页面。
@@ -631,7 +668,7 @@ pnpm run data:check
 
 ```text
 Dockerfile             多阶段统一镜像，只暴露 Nginx 8080
-docker/api-entrypoint.sh 等待 PostgreSQL、可选 migration、启动 API 与 Nginx
+docker/api-entrypoint.sh 启动 API 与 Nginx，不执行数据库迁移
 docker/nginx.conf      单入口分流
 docker/supervisord.conf 同时管理 API 与 Nginx
 docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
@@ -639,19 +676,20 @@ docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
 
 - 镜像内置 `/health` 健康检查；
 - Compose 保留 `mimicai-postgres` 与 `mimicai-state` volume；
-- beta 阶段的单一基线迁移只保证空数据库部署；更早 beta 数据库必须在部署时重建 schema，不能依赖 `migrate deploy` 原地升级；正式版之间恢复顺序迁移和正常升级；
-- `.github/workflows/ci.yml` 执行构建、数据校验、lint、migration 与服务端 PostgreSQL 测试；
+- 数据库迁移与升级必须人工触发：先完整备份，再执行目标版本迁移并验证数据和结构，最后启动新镜像；镜像启动与 Release 发布都不会自动执行 `migrate deploy`；
+- beta 阶段的单一初始化迁移只作为空数据库基线；线上 beta 版本之间需要保留数据时，由发布者手动迁移；进入正式版后恢复顺序迁移和正常升级；
+- `.github/workflows/ci.yml` 执行构建、数据校验、lint、测试库 migration 与服务端 PostgreSQL 测试；
 - `.github/workflows/test-build-image.yml` 构建并验证生产镜像；
 - `.github/workflows/release-image.yml` 在 Release 发布或手动触发时构建并推送 `linux/amd64`、`linux/arm64` GHCR 镜像；
-- 发布工作流只发布镜像，不自动部署。
+- 发布工作流只发布镜像，不自动迁移数据库，也不自动部署。
 
 ## 13. 扩展约束
 
 - 新主动请求必须复用 `ExecutionTarget`、统一执行器、`SimulationPlan` 和协议适配器；
 - 新协议只增加适配器、测试与数据，不增加协议专用数据库列；
 - 新指标优先复用中立字段；供应商专有字段留在协议边界；
-- 新配置若可演进，放入 `ExperimentSpecification` 中对应 JSON 并由 schema 校验；需要外键、约束或索引时才新增强类型列；
-- 新观测按生命周期拆表，原始事实与派生分析不混写；
+- 新配置若可演进，放入 `TestSpecification` 中对应 JSON 并由 schema 校验；需要外键、约束或索引时才新增强类型列；
+- 新观测按生命周期拆表，只保存原始事实；只有明确业务读取需要时才增加带版本包络的业务快照表；
 - 任务和监控保持独立领域模型，共享执行与测量内核；
 - 删除功能时同时删除路由、组件、样式、类型和文档，不保留纯 re-export、静默别名或兼容分支；
 - 不引入仓库内 vendored common 副本，统一使用 npm 发布的 `@taicode/common-*`；

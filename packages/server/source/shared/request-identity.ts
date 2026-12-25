@@ -25,7 +25,7 @@ export function semanticRequestBody(body: unknown): unknown {
 /**
  * 生成统一的请求语义摘要。
  *
- * 模拟计划绑定、实验单元、批前探测匹配、观测持久化与数据集匹配必须共用
+ * 模拟计划绑定、测量单元、批前探测匹配、观测持久化与数据集匹配必须共用
  * 这一规则，避免不同层各自解释“同一请求”。
  */
 export function requestDigest(body: unknown): string {

@@ -451,7 +451,14 @@ describe('formal request execution against immutable plans', () => {
       expect(result.latencyMilliseconds!).toBeGreaterThanOrEqual(70)
       expect(result.latencyMilliseconds!).toBeLessThan(190)
       expect(result.latencySource).toBe('first_content')
+      expect(result.rawUsage).toEqual({
+        input_tokens: 2,
+        output_tokens: 4,
+        total_tokens: 6,
+      })
       expect(result.outputUnits).toBe(4)
+      expect(result.inputUnitsSource).toBe('reported')
+      expect(result.outputUnitsSource).toBe('reported')
       expect(result.generationSpeed).toBeCloseTo(
         result.outputUnits! / (result.totalDurationMilliseconds / 1000),
         10,
@@ -613,6 +620,13 @@ describe('formal request execution against immutable plans', () => {
       expect(result.succeeded).toBe(true)
       expect(result.inputUnits).toBeGreaterThan(0)
       expect(result.outputUnits).toBeGreaterThan(0)
+      expect(result.inputUnitsSource).toBe('estimated')
+      expect(result.outputUnitsSource).toBe('estimated')
+      expect(result.rawUsage).toEqual({
+        promptTokenCount: 0,
+        candidatesTokenCount: 0,
+        totalTokenCount: 0,
+      })
       expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
       expect(result.generationSpeed).toBeGreaterThan(0)
       expect(result.throughputSpeed).toBeGreaterThan(0)

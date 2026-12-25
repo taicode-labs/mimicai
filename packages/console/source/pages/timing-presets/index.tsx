@@ -110,7 +110,7 @@ export function TimingPresetsPage(
   return (
     <ManageContent
       title={translate("时延预设")}
-      description={translate("保存可复用的模拟基准延迟与生成速度组合，在测试任务、实时监控和网关测试中引用。")}
+      description={translate("保存可复用的延迟和速度配置。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -184,7 +184,7 @@ export function TimingPresetsPage(
         confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>{translate("已保存的任务和监控保留其规格快照；后续编辑时需要重新选择时延预设。")}</span>}
+        impact={<span>{translate("已有任务和监控会保留原配置；之后编辑时需要重新选择预设。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

@@ -114,7 +114,7 @@ function datasetResolution(context: RequestContentContext): RequestContentResolu
   return {
     title: `${datasetRevision.datasetName} / v${datasetRevision.version}`,
     description: datasetRevision.description?.trim()
-      || translate("{value0} 请求数据集，仅控制发往网关的请求体。", { value0: protocolTitle }),
+      || translate("{value0} 请求数据集", { value0: protocolTitle }),
     badge: translate("请求数据集"),
     badgeVariant: 'outline',
     icon: DatabaseIcon,
@@ -129,8 +129,8 @@ function syntheticResolution(context: RequestContentContext): RequestContentReso
     ?? translate("由协议决定")
   return {
     title: protocolTitle,
-    description: translate("按 {value0} 自动构造合法请求，不依赖录制数据。", { value0: protocolTitle }),
-    badge: translate("协议构造"),
+    description: translate("使用 {value0} 默认请求。", { value0: protocolTitle }),
+    badge: translate("默认请求"),
     badgeVariant: 'info',
     icon: BracesIcon,
     metrics: [

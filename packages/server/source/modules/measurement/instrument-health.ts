@@ -13,7 +13,7 @@ export const DEFAULT_INSTRUMENT_HEALTH_POLICY: InstrumentHealthPolicy = Object.f
 
 export interface InstrumentSampleFacts {
   readonly role: string
-  readonly runId: string | null
+  readonly executionId: string | null
   readonly monitorId: string | null
   readonly recordedTime: Date
   readonly eventLoopDelayMilliseconds: number | null
@@ -203,14 +203,14 @@ export function evaluateInstrumentHealth(samples: readonly InstrumentSampleFacts
     issues.push(issue(
       'INSTRUMENT_BUFFER_OVERFLOW',
       'error',
-      `仪器样本缓冲溢出，丢弃 ${Math.max(instrumentBufferDroppedCount, instrumentBufferOverflowCount)} 条样本，当前实验单元损耗结果不可用`,
+      `仪器样本缓冲溢出，丢弃 ${Math.max(instrumentBufferDroppedCount, instrumentBufferOverflowCount)} 条样本，当前测量单元损耗结果不可用`,
     ))
   }
   if (queueOverflowCount > 0 || queueDroppedCount > 0) {
     issues.push(issue(
       'INSTRUMENT_QUEUE_OVERFLOW',
       'error',
-      `观测队列溢出，丢弃 ${Math.max(queueDroppedCount, queueOverflowCount)} 条观测，当前实验单元损耗结果不可用`,
+      `观测队列溢出，丢弃 ${Math.max(queueDroppedCount, queueOverflowCount)} 条观测，当前测量单元损耗结果不可用`,
     ))
   }
   if (writeFailureCount > 0) {

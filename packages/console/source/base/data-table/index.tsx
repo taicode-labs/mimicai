@@ -104,7 +104,7 @@ export function FilteredEmpty(props: FilteredEmptyProps) {
     <Empty
       icon={<SearchXIcon />}
       title={translate("没有匹配的{value0}", { value0: (props.entity) })}
-      description={translate("当前关键词或筛选条件没有结果，调整条件或清除筛选后再试。")}
+      description={translate("请调整或清除筛选。")}
       action={{
         icon: <XIcon />,
         label: translate("清除筛选"),

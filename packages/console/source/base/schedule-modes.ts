@@ -43,7 +43,7 @@ export const TASK_SCHEDULE_MODES: readonly TaskScheduleModeDefinition[] = [
   {
     mode: 'manual',
     get label() { return translate("手动运行") },
-    get description() { return translate("创建后保留在任务列表，需要时手动运行。") },
+    get description() { return translate("需要时手动运行。") },
     icon: MousePointerClickIcon,
     field: 'none',
     validate: () => null,
@@ -54,7 +54,7 @@ export const TASK_SCHEDULE_MODES: readonly TaskScheduleModeDefinition[] = [
   {
     mode: 'once',
     get label() { return translate("单次定时") },
-    get description() { return translate("在指定时间自动运行一次，运行后自动停用。") },
+    get description() { return translate("到指定时间运行一次，完成后停用。") },
     icon: CalendarClockIcon,
     field: 'runTime',
     validate: (values) => {
@@ -80,7 +80,7 @@ export const TASK_SCHEDULE_MODES: readonly TaskScheduleModeDefinition[] = [
   {
     mode: 'cron',
     get label() { return translate("周期运行") },
-    get description() { return translate("按 Cron 表达式自动运行，适合持续观测。") },
+    get description() { return translate("按 Cron 定时运行。") },
     icon: Repeat2Icon,
     field: 'cronExpression',
     validate: (values) => {

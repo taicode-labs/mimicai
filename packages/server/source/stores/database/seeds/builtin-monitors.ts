@@ -1,11 +1,11 @@
 import {
-  ensureExperimentSpecification,
-  pruneExperimentSpecificationLineage,
-} from '@modules/experiment/persistence'
+  ensureTestSpecification,
+  pruneTestSpecificationLineage,
+} from '@modules/specification/persistence'
 import {
   DEFAULT_STARTUP_COMPARISON_GROUP_COUNT,
-  ExperimentSpecificationDefinitionSchema,
-} from '@modules/experiment/schema'
+  TestSpecificationDefinitionSchema,
+} from '@modules/specification/schema'
 import { ALL_SEED_ENVIRONMENTS, defineStoreSeed } from '@taicode/common-server'
 
 import type { Database } from '../types'
@@ -56,7 +56,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
       name: BUILTIN_SELF_MONITOR_NAME,
       description: '持续监测 MimicAI 内置网关与模拟上游的延迟损失、速度损失和目标网关可用性。',
       lineageId: BUILTIN_SELF_MONITOR_LINEAGE_ID,
-      definition: ExperimentSpecificationDefinitionSchema.parse({
+      definition: TestSpecificationDefinitionSchema.parse({
         gatewayEndpointId: selfEndpoint.id,
         requestDatasetRevisionId: revision.id,
         responseSource: 'sample',
@@ -81,7 +81,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
 
     const now = new Date()
     await db.$transaction(async (tx) => {
-      const experimentSpecification = await ensureExperimentSpecification(
+      const testSpecification = await ensureTestSpecification(
         tx,
         monitor.definition,
         { lineageId: monitor.lineageId },
@@ -97,12 +97,13 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
             name: monitor.name,
             description: monitor.description,
             builtIn: true,
-            experimentSpecificationId: experimentSpecification.id,
+            testSpecificationId: testSpecification.id,
             intervalMilliseconds: BUILTIN_MONITOR_INTERVAL_MILLISECONDS,
             windowDays: BUILTIN_MONITOR_WINDOW_DAYS,
+            analysisSourceRevision: { increment: 1 },
           },
         })
-        await pruneExperimentSpecificationLineage(tx, monitor.lineageId)
+        await pruneTestSpecificationLineage(tx, monitor.lineageId)
         return
       }
 
@@ -112,7 +113,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
           name: monitor.name,
           description: monitor.description,
           builtIn: true,
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           enabled: true,
           windowDays: BUILTIN_MONITOR_WINDOW_DAYS,
           intervalMilliseconds: BUILTIN_MONITOR_INTERVAL_MILLISECONDS,
@@ -126,7 +127,7 @@ export const builtInMonitorsSeed = defineStoreSeed<Database>({
           intervalMilliseconds: BUILTIN_MONITOR_INTERVAL_MILLISECONDS,
         },
       })
-      await pruneExperimentSpecificationLineage(tx, monitor.lineageId)
+      await pruneTestSpecificationLineage(tx, monitor.lineageId)
     })
   },
 })

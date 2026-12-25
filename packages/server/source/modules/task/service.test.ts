@@ -17,7 +17,7 @@ interface CapturedRequest {
   readonly body: Record<string, unknown>
 }
 
-interface TestRunDetailResponse {
+interface TestExecutionDetailResponse {
   data: {
     status: string
     summary: {
@@ -124,7 +124,7 @@ interface TaskSpecificationOptions {
 function taskCreatePayload(name: string, gatewayEndpointId: string, options: TaskSpecificationOptions = {}): Record<string, unknown> {
   return {
     name,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       requestConfiguration: {
         model: options.model ?? 'mimicai-test',
@@ -382,12 +382,12 @@ describe('test task comparison groups and gateway latency attribution', () => {
       data: {
         id: string
         name: string
-        experimentSpecification: { requestConfiguration: { model: string } }
+        testSpecification: { requestConfiguration: { model: string } }
       }
     }>().data
     expect(first).toMatchObject({
       name: 'unique-task',
-      experimentSpecification: {
+      testSpecification: {
         requestConfiguration: { model: 'mimicai-test' },
       },
     })
@@ -437,11 +437,11 @@ describe('test task comparison groups and gateway latency attribution', () => {
     const responses = await Promise.all([
       testApp.app.inject({
         method: 'POST',
-        url: `/test/task/run/${taskId}`,
+        url: `/test/task/execute/${taskId}`,
       }),
       testApp.app.inject({
         method: 'POST',
-        url: `/test/task/run/${taskId}`,
+        url: `/test/task/execute/${taskId}`,
       }),
     ])
     expect(responses.map((response) => response.statusCode).sort()).toEqual([200, 400])
@@ -450,7 +450,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
 
     const deadline = Date.now() + 5000
     while (Date.now() < deadline) {
-      const active = await testApp.stores.database.experimentRun.count({
+      const active = await testApp.stores.database.testExecution.count({
         where: {
           taskId,
           status: { in: ['Pending', 'Running'] },
@@ -459,7 +459,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
       if (active === 0) break
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
-    expect(await testApp.stores.database.experimentRun.count({
+    expect(await testApp.stores.database.testExecution.count({
       where: {
         taskId,
         status: { in: ['Pending', 'Running'] },
@@ -488,22 +488,22 @@ describe('test task comparison groups and gateway latency attribution', () => {
     const task = created.json<{
       data: {
         id: string
-        experimentSpecification: {
+        testSpecification: {
           measurementConfiguration: { startupComparisonGroupCount: number }
         }
       }
     }>().data
-    expect(task.experimentSpecification.measurementConfiguration.startupComparisonGroupCount).toBe(3)
+    expect(task.testSpecification.measurementConfiguration.startupComparisonGroupCount).toBe(3)
 
-    const run = await testApp.app.inject({ method: 'POST', url: `/test/task/run/${task.id}` })
-    const runId = run.json<{ data: { runId: string } }>().data.runId
+    const run = await testApp.app.inject({ method: 'POST', url: `/test/task/execute/${task.id}` })
+    const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
-    let detail: TestRunDetailResponse | null = null
+    let detail: TestExecutionDetailResponse | null = null
     let sawLiveFormalProgress = false
     const deadline = Date.now() + 12_000
     while (Date.now() < deadline) {
-      const response = await testApp.app.inject({ method: 'POST', url: `/test/run/get/${runId}` })
-      const current = response.json<TestRunDetailResponse>()
+      const response = await testApp.app.inject({ method: 'POST', url: `/test/execution/get/${executionId}` })
+      const current = response.json<TestExecutionDetailResponse>()
       detail = current
       if (
         current.data.status === 'Running'
@@ -604,8 +604,8 @@ describe('test task comparison groups and gateway latency attribution', () => {
       data: {
         list: Array<{
           id: string
-          lastRun: {
-            runId: string
+          lastExecution: {
+            executionId: string
             status: string
             requestCount: number
             formalRequestCount: number
@@ -619,8 +619,8 @@ describe('test task comparison groups and gateway latency attribution', () => {
         }>
       }
     }>().data.list.find((item) => item.id === task.id)
-    expect(listedTask?.lastRun).toMatchObject({
-      runId,
+    expect(listedTask?.lastExecution).toMatchObject({
+      executionId,
       status: 'Success',
       requestCount: 18,
       formalRequestCount: 4,
@@ -633,8 +633,8 @@ describe('test task comparison groups and gateway latency attribution', () => {
       },
       turbo: null,
     })
-    expect(listedTask).not.toHaveProperty('lastRunTime')
-    expect(listedTask).not.toHaveProperty('lastRunStatus')
+    expect(listedTask).not.toHaveProperty('lastExecutionTime')
+    expect(listedTask).not.toHaveProperty('lastExecutionStatus')
     for (const request of formal) {
       expect(request.attribution).toMatchObject({
         validity: 'valid',
@@ -644,7 +644,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
     }
 
     const groups = await testApp.stores.database.comparisonGroup.findMany({
-      where: { runId },
+      where: { executionId },
       include: { observations: { select: { phase: true, probeEndpoint: true } } },
     })
     const startupGroups = groups.filter((group) => group.purpose === 'Startup')
@@ -699,17 +699,17 @@ describe('test task comparison groups and gateway latency attribution', () => {
 
     const run = await testApp.app.inject({
       method: 'POST',
-      url: `/test/task/run/${taskId}`,
+      url: `/test/task/execute/${taskId}`,
     })
-    const runId = run.json<{ data: { runId: string } }>().data.runId
+    const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
-    let detail: TestRunDetailResponse | null = null
+    let detail: TestExecutionDetailResponse | null = null
     const deadline = Date.now() + 12_000
     while (Date.now() < deadline) {
       detail = (await testApp.app.inject({
         method: 'POST',
-        url: `/test/run/get/${runId}`,
-      })).json<TestRunDetailResponse>()
+        url: `/test/execution/get/${executionId}`,
+      })).json<TestExecutionDetailResponse>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
@@ -722,7 +722,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(4)
 
     const groups = await testApp.stores.database.comparisonGroup.findMany({
-      where: { runId },
+      where: { executionId },
       include: {
         observations: {
           select: {
@@ -791,17 +791,17 @@ describe('test task comparison groups and gateway latency attribution', () => {
 
     const run = await testApp.app.inject({
       method: 'POST',
-      url: `/test/task/run/${taskId}`,
+      url: `/test/task/execute/${taskId}`,
     })
-    const runId = run.json<{ data: { runId: string } }>().data.runId
+    const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
-    let detail: TestRunDetailResponse | null = null
+    let detail: TestExecutionDetailResponse | null = null
     const deadline = Date.now() + 12_000
     while (Date.now() < deadline) {
       detail = (await testApp.app.inject({
         method: 'POST',
-        url: `/test/run/get/${runId}`,
-      })).json<TestRunDetailResponse>()
+        url: `/test/execution/get/${executionId}`,
+      })).json<TestExecutionDetailResponse>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
       await new Promise((resolve) => setTimeout(resolve, 20))
     }
@@ -814,7 +814,7 @@ describe('test task comparison groups and gateway latency attribution', () => {
     expect(target.requests.filter((request) => !request.emptyTask)).toHaveLength(3)
 
     const groups = await testApp.stores.database.comparisonGroup.findMany({
-      where: { runId },
+      where: { executionId },
       include: { observations: { select: { phase: true } } },
     })
     const startupGroups = groups.filter((group) => group.purpose === 'Startup')
@@ -871,26 +871,26 @@ describe('test task comparison groups and gateway latency attribution', () => {
     const task = created.json<{
       data: {
         id: string
-        experimentSpecification: {
+        testSpecification: {
           executionConfiguration: { turbo: boolean }
         }
       }
     }>().data
-    expect(task.experimentSpecification.executionConfiguration.turbo).toBe(true)
+    expect(task.testSpecification.executionConfiguration.turbo).toBe(true)
 
     const run = await testApp.app.inject({
       method: 'POST',
-      url: `/test/task/run/${task.id}`,
+      url: `/test/task/execute/${task.id}`,
     })
-    const runId = run.json<{ data: { runId: string } }>().data.runId
+    const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
-    let detail: TestRunDetailResponse | null = null
+    let detail: TestExecutionDetailResponse | null = null
     for (let attempt = 0; attempt < 200; attempt += 1) {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: `/test/run/get/${runId}`,
+        url: `/test/execution/get/${executionId}`,
       })
-      detail = response.json<TestRunDetailResponse>()
+      detail = response.json<TestExecutionDetailResponse>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
       await new Promise((resolve) => setTimeout(resolve, 30))
     }

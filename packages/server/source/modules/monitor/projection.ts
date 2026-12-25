@@ -1,67 +1,144 @@
-import {
-  AttributionConclusionSchema,
-} from '@modules/measurement'
+import { DEFAULT_ATTRIBUTION_POLICY } from '@modules/measurement'
 import type { Prisma } from '@prisma/generated/client'
 import type { Database } from '@root/stores/database'
+import { digestJson } from '@shared/canonical-json'
 
-import { aggregateMonitorWindow } from './aggregate'
-import type {
-  MonitorListRow,
-  MonitorRow,
-} from './model'
+import {
+  aggregateMonitorWindow,
+  MONITOR_BUCKET_SNAPSHOT_VERSION,
+  monitorBucketAggregateFromJson,
+  type MonitorBucketAggregateSnapshot,
+  type MonitorCoverageCounts,
+  type MonitorWindowAggregateCache,
+} from './aggregate'
+import type { MonitorRow } from './model'
 import {
   type MonitorBucket,
   type MonitorCoverage,
-  MonitorCoverageSchema,
   type MonitorListItem,
   type MonitorTrendBucket,
-  MonitorTrendBucketSchema,
-  MonitorWindowSummarySchema,
 } from './schema'
+import type { MonitorSummaryMetrics } from './stats'
 import {
-  type MonitorSummaryMetrics,
+  monitorBucketSizeMilliseconds,
+  monitorBucketWindows,
 } from './stats'
 import { expectedScheduledSlots } from './time'
 
 export const MONITOR_RETENTION_DAYS = 90
 
 const DAY_MILLISECONDS = 86_400_000
+const MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS = 15_000
+const MAX_ANALYSIS_SNAPSHOT_AGE_MILLISECONDS = 60_000
+const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v3:${DEFAULT_ATTRIBUTION_POLICY.version}`
+const SNAPSHOT_WRITE_CONCURRENCY = 4
+const inFlightSnapshots = new WeakMap<Database, Map<string, Promise<MonitorAnalysisSnapshotPayload>>>()
 
 export interface MonitorWindowData {
   readonly start: Date
   readonly end: Date
+  readonly computedTime: string
   readonly summary: MonitorSummaryMetrics
   readonly buckets: readonly MonitorBucket[]
   readonly errors: readonly { readonly code: string; readonly count: number }[]
 }
 
-export interface MonitorListProjectionData {
+export interface MonitorListSnapshot {
+  readonly analysisWindowDays: number
+  readonly analysisComputedTime: string
   readonly summary: MonitorListItem['summary']
   readonly conclusion: MonitorListItem['conclusion']
   readonly coverage: MonitorCoverage
   readonly trend: MonitorTrendBucket[]
 }
 
-export async function loadMonitorWindow(db: Database, monitorId: string, windowDays: number, now = new Date()): Promise<MonitorWindowData> {
-  const end = now
-  const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
-  const { summary, buckets, errors } = await aggregateMonitorWindow(
-    db,
-    monitorId,
-    windowDays,
-    now,
-  )
-  return {
-    start,
-    end,
-    summary,
-    buckets,
-    errors,
-  }
+interface MonitorAnalysisSnapshotPayload {
+  readonly analysisWindowDays: number
+  readonly startTime: string
+  readonly endTime: string
+  readonly computedTime: string
+  readonly summary: MonitorSummaryMetrics
+  readonly conclusion: MonitorListItem['conclusion']
+  readonly coverage: MonitorCoverage
+  readonly trend: MonitorTrendBucket[]
+  readonly buckets: readonly MonitorBucket[]
+  readonly errors: readonly { readonly code: string; readonly count: number }[]
 }
 
-async function loadMonitorCoverage(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<MonitorCoverage> {
-  const [intervals, gapRows, triggerCounts] = await Promise.all([
+interface PersistedMonitorSnapshot {
+  readonly monitorId: string
+  readonly windowDays: number
+  readonly sourceRevision: bigint
+  readonly snapshotVersion: string
+  readonly payload: unknown
+  readonly expiresTime: Date
+  readonly computedTime: Date
+}
+
+export type MonitorAnalysisSource = Pick<
+  MonitorRow,
+  'id' | 'windowDays' | 'intervalMilliseconds' | 'analysisSourceRevision'
+>
+
+function inFlightOf(db: Database): Map<string, Promise<MonitorAnalysisSnapshotPayload>> {
+  let flights = inFlightSnapshots.get(db)
+  if (flights === undefined) {
+    flights = new Map()
+    inFlightSnapshots.set(db, flights)
+  }
+  return flights
+}
+
+function normalizedWindowDays(windowDays: number): number {
+  return Math.min(Math.max(1, Math.floor(windowDays)), MONITOR_RETENTION_DAYS)
+}
+
+function sourceRevisionOf(monitor: MonitorAnalysisSource): bigint {
+  return BigInt(monitor.analysisSourceRevision)
+}
+
+function snapshotMaxAgeMilliseconds(monitor: Pick<MonitorAnalysisSource, 'intervalMilliseconds'>): number {
+  return Math.min(
+    MAX_ANALYSIS_SNAPSHOT_AGE_MILLISECONDS,
+    Math.max(
+      MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS,
+      monitor.intervalMilliseconds,
+    ),
+  )
+}
+
+function snapshotCanBeServed(snapshot: PersistedMonitorSnapshot, monitor: MonitorAnalysisSource, now: Date): boolean {
+  return snapshot.snapshotVersion === MONITOR_ANALYSIS_SNAPSHOT_VERSION
+    && snapshot.sourceRevision === sourceRevisionOf(monitor)
+    && snapshot.expiresTime.getTime() > now.getTime()
+}
+
+function snapshotCanBeRefreshed(snapshot: PersistedMonitorSnapshot | undefined, monitor: MonitorAnalysisSource, now: Date, minimumRefreshAgeMilliseconds = MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS): boolean {
+  if (snapshot === undefined) return true
+  if (snapshot.snapshotVersion !== MONITOR_ANALYSIS_SNAPSHOT_VERSION) return true
+  if (snapshotCanBeServed(snapshot, monitor, now)) return false
+  return now.getTime() - snapshot.computedTime.getTime() >= minimumRefreshAgeMilliseconds
+}
+
+async function mapWithConcurrency<Input, Output>(inputs: readonly Input[], concurrency: number, transform: (input: Input) => Promise<Output>): Promise<Output[]> {
+  const output: Output[] = new Array(inputs.length)
+  let cursor = 0
+  await Promise.all(Array.from(
+    { length: Math.min(concurrency, inputs.length) },
+    async () => {
+      while (cursor < inputs.length) {
+        const index = cursor
+        cursor += 1
+        const input = inputs[index]
+        if (input !== undefined) output[index] = await transform(input)
+      }
+    },
+  ))
+  return output
+}
+
+async function loadMonitorCoverage(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, triggerCounts: MonitorCoverageCounts): Promise<MonitorCoverage> {
+  const [intervals, gapRows] = await Promise.all([
     db.monitorScheduleInterval.findMany({
       where: {
         monitorId,
@@ -86,19 +163,10 @@ async function loadMonitorCoverage(db: Database, monitorId: string, windowStart:
       },
       orderBy: { startTime: 'asc' },
     }),
-    db.observation.groupBy({
-      by: ['trigger'],
-      where: {
-        monitorId,
-        phase: 'Monitor',
-        startedTime: { gte: windowStart, lte: windowEnd },
-      },
-      _count: { _all: true },
-    }),
   ])
   const expected = expectedScheduledSlots(intervals, windowStart, windowEnd)
-  const scheduled = triggerCounts.find((row) => row.trigger === 'schedule')?._count._all ?? 0
-  const manual = triggerCounts.find((row) => row.trigger === 'manual')?._count._all ?? 0
+  const scheduled = triggerCounts.scheduled
+  const manual = triggerCounts.manual
   const missed = Math.max(0, expected - scheduled)
   return {
     expected,
@@ -156,69 +224,470 @@ function monitorTrendOf(buckets: readonly MonitorBucket[]): MonitorTrendBucket[]
   })
 }
 
-export async function refreshMonitorListProjection(db: Database, monitor: Pick<MonitorRow, 'id' | 'windowDays'>, now = new Date()): Promise<MonitorListProjectionData> {
-  const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
-  const { start, end, summary, buckets } = await loadMonitorWindow(
-    db,
-    monitor.id,
-    windowDays,
-    now,
-  )
-  const [coverage, trend] = await Promise.all([
-    loadMonitorCoverage(db, monitor.id, start, end),
-    Promise.resolve(monitorTrendOf(buckets)),
-  ])
-  const conclusion = summary.attribution.conclusion
-  const computedTime = new Date()
-  await db.monitorListProjection.upsert({
-    where: { monitorId: monitor.id },
-    create: {
-      monitorId: monitor.id,
-      windowDays,
-      windowStart: start,
-      windowEnd: end,
-      summary: summary as unknown as Prisma.InputJsonValue,
-      conclusion: conclusion as unknown as Prisma.InputJsonValue,
-      coverage: coverage as unknown as Prisma.InputJsonValue,
-      trend: trend as unknown as Prisma.InputJsonValue,
-      computedTime,
-    },
-    update: {
-      windowDays,
-      windowStart: start,
-      windowEnd: end,
-      summary: summary as unknown as Prisma.InputJsonValue,
-      conclusion: conclusion as unknown as Prisma.InputJsonValue,
-      coverage: coverage as unknown as Prisma.InputJsonValue,
-      trend: trend as unknown as Prisma.InputJsonValue,
-      computedTime,
-    },
-  })
-  return { summary, conclusion, coverage, trend }
+function payloadWithComputedTime(payload: MonitorAnalysisSnapshotPayload, computedTime: Date): MonitorAnalysisSnapshotPayload {
+  return {
+    ...payload,
+    computedTime: computedTime.toISOString(),
+  }
 }
 
-export function monitorListProjectionOf(monitor: MonitorListRow): MonitorListProjectionData | null {
-  const projection = monitor.listProjection
-  if (projection === null) return null
-  const windowDays = Math.min(monitor.windowDays, MONITOR_RETENTION_DAYS)
-  if (
-    projection.windowDays !== windowDays
-    || projection.computedTime.getTime() < monitor.updatedTime.getTime()
-  ) {
-    return null
-  }
-  try {
-    return {
-      summary: MonitorWindowSummarySchema.parse(projection.summary),
-      conclusion: AttributionConclusionSchema.parse(projection.conclusion),
-      coverage: MonitorCoverageSchema.parse(projection.coverage),
-      trend: MonitorTrendBucketSchema.array().parse(projection.trend),
-    }
-  } catch (error) {
-    console.error('[monitor] invalid list projection', {
+function jsonValueOf(value: unknown): Prisma.InputJsonValue {
+  return JSON.parse(JSON.stringify(value)) as unknown as Prisma.InputJsonValue
+}
+
+async function persistMonitorAnalysis(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now: Date, payload: MonitorAnalysisSnapshotPayload, bucketAggregates: Awaited<ReturnType<typeof aggregateMonitorWindow>>['bucketAggregates']): Promise<void> {
+  const start = new Date(payload.startTime)
+  const end = new Date(payload.endTime)
+  const bucketMilliseconds = monitorBucketSizeMilliseconds(
+    Math.max(1, end.getTime() - start.getTime()),
+  )
+  const bucketWindows = monitorBucketWindows(start, end)
+  const existingBuckets = await db.monitorAnalysisBucketSnapshot.findMany({
+    where: {
       monitorId: monitor.id,
-      error,
+      windowDays,
+    },
+    select: {
+      bucketStartTime: true,
+      aggregateDigest: true,
+      bucketMilliseconds: true,
+      snapshotVersion: true,
+    },
+  })
+  const existingSignatureByStart = new Map(existingBuckets.map((row) => [
+    row.bucketStartTime.getTime(),
+    row.snapshotVersion === MONITOR_BUCKET_SNAPSHOT_VERSION
+      ? `${row.bucketMilliseconds}:${row.aggregateDigest}`
+      : null,
+  ]))
+  const changedBuckets = bucketWindows.flatMap((window, index) => {
+    const aggregate = bucketAggregates[index]
+    if (aggregate === undefined) return []
+    const serializedAggregate = jsonValueOf(aggregate)
+    const aggregateDigest = digestJson(serializedAggregate)
+    const signature = `${bucketMilliseconds}:${aggregateDigest}`
+    if (existingSignatureByStart.get(window.startTime.getTime()) === signature) return []
+    return [{
+      window,
+      aggregate: serializedAggregate,
+      aggregateDigest,
+    }]
+  })
+  const firstBucketStart = bucketWindows[0]?.startTime
+  const sourceRevision = sourceRevisionOf(monitor)
+
+  await db.$transaction(async (tx) => {
+    for (const bucket of changedBuckets) {
+      await tx.monitorAnalysisBucketSnapshot.upsert({
+        where: {
+          monitorId_windowDays_bucketStartTime: {
+            monitorId: monitor.id,
+            windowDays,
+            bucketStartTime: bucket.window.startTime,
+          },
+        },
+        create: {
+          monitorId: monitor.id,
+          windowDays,
+          bucketStartTime: bucket.window.startTime,
+          aggregate: bucket.aggregate,
+          sourceRevision,
+          aggregateDigest: bucket.aggregateDigest,
+          snapshotVersion: MONITOR_BUCKET_SNAPSHOT_VERSION,
+          bucketMilliseconds,
+          computedTime: now,
+        },
+        update: {
+          aggregate: bucket.aggregate,
+          sourceRevision,
+          aggregateDigest: bucket.aggregateDigest,
+          snapshotVersion: MONITOR_BUCKET_SNAPSHOT_VERSION,
+          bucketMilliseconds,
+          computedTime: now,
+        },
+      })
+    }
+    if (firstBucketStart !== undefined) {
+      await tx.monitorAnalysisBucketSnapshot.deleteMany({
+        where: {
+          monitorId: monitor.id,
+          windowDays,
+          bucketStartTime: { lt: firstBucketStart },
+        },
+      })
+    }
+    await tx.monitorAnalysisSnapshot.upsert({
+      where: {
+        monitorId_windowDays: {
+          monitorId: monitor.id,
+          windowDays,
+        },
+      },
+      create: {
+        monitorId: monitor.id,
+        windowDays,
+        sourceRevision,
+        snapshotVersion: MONITOR_ANALYSIS_SNAPSHOT_VERSION,
+        payload: payload as unknown as Prisma.InputJsonValue,
+        expiresTime: new Date(now.getTime() + snapshotMaxAgeMilliseconds(monitor)),
+        computedTime: now,
+        windowStartTime: start,
+        windowEndTime: end,
+      },
+      update: {
+        sourceRevision,
+        snapshotVersion: MONITOR_ANALYSIS_SNAPSHOT_VERSION,
+        payload: payload as unknown as Prisma.InputJsonValue,
+        expiresTime: new Date(now.getTime() + snapshotMaxAgeMilliseconds(monitor)),
+        computedTime: now,
+        windowStartTime: start,
+        windowEndTime: end,
+      },
     })
-    return null
+  })
+}
+
+async function loadMonitorAggregateCache(db: Database, monitorId: string, windowDays: number): Promise<MonitorWindowAggregateCache | undefined> {
+  const [snapshot, buckets] = await Promise.all([
+    db.monitorAnalysisSnapshot.findUnique({
+      where: {
+        monitorId_windowDays: {
+          monitorId,
+          windowDays,
+        },
+      },
+      select: {
+        snapshotVersion: true,
+        payload: true,
+        computedTime: true,
+      },
+    }),
+    db.monitorAnalysisBucketSnapshot.findMany({
+      where: {
+        monitorId,
+        windowDays,
+      },
+      select: {
+        bucketStartTime: true,
+        aggregate: true,
+        bucketMilliseconds: true,
+        snapshotVersion: true,
+      },
+    }),
+  ])
+  if (
+    snapshot === null
+    || snapshot.snapshotVersion !== MONITOR_ANALYSIS_SNAPSHOT_VERSION
+  ) {
+    return undefined
   }
+  const payload = snapshot.payload as Partial<MonitorAnalysisSnapshotPayload> | null
+  if (payload === null || !Array.isArray(payload.buckets)) {
+    return undefined
+  }
+  const bucketSnapshots: MonitorBucketAggregateSnapshot[] = []
+  for (const bucket of buckets) {
+    if (bucket.snapshotVersion !== MONITOR_BUCKET_SNAPSHOT_VERSION) continue
+    const aggregate = monitorBucketAggregateFromJson(bucket.aggregate)
+    if (aggregate === null) continue
+    bucketSnapshots.push({
+      bucketStartTime: bucket.bucketStartTime,
+      aggregate,
+      bucketMilliseconds: bucket.bucketMilliseconds,
+      snapshotVersion: bucket.snapshotVersion,
+    })
+  }
+  return {
+    computedTime: snapshot.computedTime,
+    buckets: payload.buckets,
+    bucketSnapshots,
+  }
+}
+
+async function computeMonitorAnalysisSnapshot(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now: Date): Promise<MonitorAnalysisSnapshotPayload> {
+  const end = now
+  const start = new Date(end.getTime() - windowDays * DAY_MILLISECONDS)
+  const cache = await loadMonitorAggregateCache(db, monitor.id, windowDays)
+  const {
+    summary,
+    buckets,
+    bucketAggregates,
+    errors,
+    coverageCounts,
+  } = await aggregateMonitorWindow(db, monitor.id, windowDays, now, cache)
+  const coverage = await loadMonitorCoverage(
+    db,
+    monitor.id,
+    start,
+    end,
+    coverageCounts,
+  )
+  const computedTime = now
+  const payload: MonitorAnalysisSnapshotPayload = {
+    analysisWindowDays: windowDays,
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+    computedTime: computedTime.toISOString(),
+    summary,
+    conclusion: summary.attribution.conclusion,
+    coverage,
+    trend: monitorTrendOf(buckets),
+    buckets,
+    errors,
+  }
+  await persistMonitorAnalysis(
+    db,
+    monitor,
+    windowDays,
+    computedTime,
+    payload,
+    bucketAggregates,
+  )
+  return payload
+}
+
+function scheduleMonitorAnalysisRefresh(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now: Date): Promise<MonitorAnalysisSnapshotPayload> {
+  const key = `${monitor.id}:${windowDays}`
+  const flights = inFlightOf(db)
+  const inFlight = flights.get(key)
+  if (inFlight !== undefined) return inFlight
+  const promise = computeMonitorAnalysisSnapshot(
+    db,
+    monitor,
+    windowDays,
+    now,
+  ).finally(() => {
+    if (flights.get(key) === promise) flights.delete(key)
+  })
+  flights.set(key, promise)
+  return promise
+}
+
+function launchMonitorAnalysisRefresh(db: Database, monitor: MonitorAnalysisSource, windowDays: number, now: Date): void {
+  void scheduleMonitorAnalysisRefresh(db, monitor, windowDays, now)
+    .catch((error: unknown) => {
+      console.error('[monitor] failed to refresh analysis snapshot', {
+        monitorId: monitor.id,
+        windowDays,
+        error,
+      })
+    })
+}
+
+async function loadPersistedMonitorSnapshots(db: Database, monitors: readonly MonitorAnalysisSource[], windowDaysByMonitorId: ReadonlyMap<string, number>): Promise<Map<string, PersistedMonitorSnapshot>> {
+  const pairs = monitors.flatMap((monitor) => {
+    const windowDays = windowDaysByMonitorId.get(monitor.id)
+    return windowDays === undefined
+      ? []
+      : [{ monitorId: monitor.id, windowDays }]
+  })
+  if (pairs.length === 0) return new Map()
+  const rows = await db.monitorAnalysisSnapshot.findMany({
+    where: {
+      OR: pairs.map(({ monitorId, windowDays }) => ({
+        monitorId,
+        windowDays,
+      })),
+    },
+    select: {
+      monitorId: true,
+      windowDays: true,
+      sourceRevision: true,
+      snapshotVersion: true,
+      payload: true,
+      expiresTime: true,
+      computedTime: true,
+    },
+  })
+  return new Map(rows.map((row) => [
+    `${row.monitorId}:${row.windowDays}`,
+    row,
+  ]))
+}
+
+export async function waitForMonitorAnalysisRefreshes(db: Database): Promise<void> {
+  await Promise.allSettled([...inFlightOf(db).values()])
+}
+
+export async function loadMonitorListSnapshots(db: Database, monitors: readonly MonitorAnalysisSource[], now = new Date(), requestedWindowDays?: number): Promise<Map<string, MonitorListSnapshot>> {
+  const windowDaysByMonitorId = new Map(monitors.map((monitor) => [
+    monitor.id,
+    normalizedWindowDays(requestedWindowDays ?? monitor.windowDays),
+  ]))
+  const persisted = await loadPersistedMonitorSnapshots(
+    db,
+    monitors,
+    windowDaysByMonitorId,
+  )
+  const pending: Array<{
+    monitor: MonitorAnalysisSource
+    windowDays: number
+  }> = []
+  const snapshots = new Map<string, MonitorAnalysisSnapshotPayload>()
+  for (const monitor of monitors) {
+    const windowDays = windowDaysByMonitorId.get(monitor.id)
+    if (windowDays === undefined) continue
+    const key = `${monitor.id}:${windowDays}`
+    const row = persisted.get(key)
+    if (
+      row !== undefined
+      && row.snapshotVersion === MONITOR_ANALYSIS_SNAPSHOT_VERSION
+    ) {
+      snapshots.set(
+        monitor.id,
+        payloadWithComputedTime(
+          row.payload as MonitorAnalysisSnapshotPayload,
+          row.computedTime,
+        ),
+      )
+      if (snapshotCanBeRefreshed(row, monitor, now)) {
+        launchMonitorAnalysisRefresh(db, monitor, windowDays, now)
+      }
+      continue
+    }
+    pending.push({ monitor, windowDays })
+  }
+  const computed = await mapWithConcurrency(
+    pending,
+    SNAPSHOT_WRITE_CONCURRENCY,
+    ({ monitor, windowDays }) => scheduleMonitorAnalysisRefresh(
+      db,
+      monitor,
+      windowDays,
+      now,
+    ),
+  )
+  for (const [index, snapshot] of computed.entries()) {
+    const item = pending[index]
+    if (item !== undefined) snapshots.set(item.monitor.id, snapshot)
+  }
+  return new Map(monitors.flatMap((monitor) => {
+    const windowDays = windowDaysByMonitorId.get(monitor.id)
+    const snapshot = snapshots.get(monitor.id)
+    if (windowDays === undefined || snapshot === undefined) return []
+    const result: MonitorListSnapshot = {
+      analysisWindowDays: windowDays,
+      analysisComputedTime: snapshot.computedTime,
+      summary: snapshot.summary,
+      conclusion: snapshot.conclusion,
+      coverage: snapshot.coverage,
+      trend: snapshot.trend,
+    }
+    return [[monitor.id, result] as const]
+  }))
+}
+
+export async function loadMonitorListSnapshot(db: Database, monitor: MonitorAnalysisSource, now = new Date(), requestedWindowDays?: number): Promise<MonitorListSnapshot> {
+  const snapshots = await loadMonitorListSnapshots(
+    db,
+    [monitor],
+    now,
+    requestedWindowDays,
+  )
+  const snapshot = snapshots.get(monitor.id)
+  if (snapshot === undefined) {
+    throw new Error(`Missing monitor list snapshot for ${monitor.id}`)
+  }
+  return snapshot
+}
+
+export async function loadMonitorWindowSnapshot(db: Database, monitor: MonitorAnalysisSource, requestedWindowDays: number, now = new Date()): Promise<MonitorWindowData> {
+  const windowDays = normalizedWindowDays(requestedWindowDays)
+  const persisted = await loadPersistedMonitorSnapshots(
+    db,
+    [monitor],
+    new Map([[monitor.id, windowDays]]),
+  )
+  const row = persisted.get(`${monitor.id}:${windowDays}`)
+  let payload: MonitorAnalysisSnapshotPayload
+  if (
+    row !== undefined
+    && row.snapshotVersion === MONITOR_ANALYSIS_SNAPSHOT_VERSION
+  ) {
+    payload = payloadWithComputedTime(
+      row.payload as MonitorAnalysisSnapshotPayload,
+      row.computedTime,
+    )
+    if (snapshotCanBeRefreshed(row, monitor, now)) {
+      launchMonitorAnalysisRefresh(db, monitor, windowDays, now)
+    }
+  } else {
+    payload = await scheduleMonitorAnalysisRefresh(
+      db,
+      monitor,
+      windowDays,
+      now,
+    )
+  }
+  return {
+    start: new Date(payload.startTime),
+    end: new Date(payload.endTime),
+    computedTime: payload.computedTime,
+    summary: payload.summary,
+    buckets: payload.buckets,
+    errors: payload.errors,
+  }
+}
+
+export async function refreshStaleMonitorAnalysisSnapshots(db: Database, monitors: readonly MonitorAnalysisSource[], now = new Date(), minimumRefreshAgeMilliseconds = MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS): Promise<number> {
+  if (monitors.length === 0) return 0
+  const existing = await db.monitorAnalysisSnapshot.findMany({
+    where: { monitorId: { in: monitors.map((monitor) => monitor.id) } },
+    select: {
+      monitorId: true,
+      windowDays: true,
+      sourceRevision: true,
+      snapshotVersion: true,
+      payload: true,
+      expiresTime: true,
+      computedTime: true,
+    },
+  })
+  const existingByKey = new Map(existing.map((row) => [
+    `${row.monitorId}:${row.windowDays}`,
+    row,
+  ]))
+  const monitorById = new Map(monitors.map((monitor) => [monitor.id, monitor]))
+  const targets = new Map<string, {
+    monitor: MonitorAnalysisSource
+    windowDays: number
+    snapshot: PersistedMonitorSnapshot | undefined
+  }>()
+  for (const monitor of monitors) {
+    for (const windowDays of [7, normalizedWindowDays(monitor.windowDays)]) {
+      const key = `${monitor.id}:${windowDays}`
+      targets.set(key, {
+        monitor,
+        windowDays,
+        snapshot: existingByKey.get(key),
+      })
+    }
+  }
+  for (const row of existing) {
+    const monitor = monitorById.get(row.monitorId)
+    if (monitor === undefined) continue
+    const key = `${row.monitorId}:${row.windowDays}`
+    targets.set(key, {
+      monitor,
+      windowDays: row.windowDays,
+      snapshot: row,
+    })
+  }
+  let launched = 0
+  for (const target of targets.values()) {
+    if (!snapshotCanBeRefreshed(
+      target.snapshot,
+      target.monitor,
+      now,
+      minimumRefreshAgeMilliseconds,
+    )) continue
+    launchMonitorAnalysisRefresh(
+      db,
+      target.monitor,
+      target.windowDays,
+      now,
+    )
+    launched += 1
+  }
+  return launched
 }

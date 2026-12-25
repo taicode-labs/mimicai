@@ -574,7 +574,7 @@ describe('dataset management', () => {
       url: '/test/task/create',
       payload: {
         name: 'pinned revision task',
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpointId: endpoint.id,
           requestDatasetRevisionId: firstRevisionId,
           responseSource: 'generated',
@@ -613,7 +613,7 @@ describe('dataset management', () => {
       data: {
         list: Array<{
           name: string
-          experimentSpecification: {
+          testSpecification: {
             requestDatasetRevision: { id: string; datasetName: string } | null
             responseSource: 'generated' | 'sample'
           }
@@ -621,7 +621,7 @@ describe('dataset management', () => {
       }
     }>().data.list.find((item) => item.name === 'pinned revision task')
     expect(storedTask).toMatchObject({
-      experimentSpecification: {
+      testSpecification: {
         requestDatasetRevision: {
           id: firstRevisionId,
           datasetName: 'versioned-chat',

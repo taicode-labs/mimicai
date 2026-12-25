@@ -86,12 +86,12 @@ function ErrorDistribution(props: ErrorDistributionProps) {
   return (
     <SurfaceCard
       title={translate("错误分布")}
-      description={translate("最近 {value0} 天正式样本 {value1} 条：成功 {value2}，失败 {value3}", { value0: (props.detail.analysisWindowDays), value1: (props.detail.summary.total), value2: (props.detail.summary.success), value3: (props.detail.summary.failed) })}
+      description={translate("最近 {value0} 天：成功 {value1} 次，失败 {value2} 次", { value0: (props.detail.analysisWindowDays), value1: (props.detail.summary.success), value2: (props.detail.summary.failed) })}
       bodyClassName="px-4 py-2"
     >
       {errors.length === 0 ? (
         <div className="flex min-h-9 items-center justify-center rounded-(--radius-ui-md) bg-muted/40 px-4 text-ui-xs text-muted-foreground">
-          {' '}{translate("当前统计窗口内没有失败样本")}{' '}</div>
+          {' '}{translate("没有失败样本")}{' '}</div>
       ) : (
         <ul className="divide-y divide-border">
           {errors.map((item) => (
@@ -132,15 +132,10 @@ const MONITOR_OUTCOME_TONE_CLASS: Readonly<Record<MonitorOutcomeTone, string>> =
 }
 
 function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
-  const availabilityRate = availabilityRateOf(detail.summary.availability)
-  const availability = availabilityRate === null
-    ? ''
-    : translate("当前窗口目标网关可用性 {value0}。", { value0: (formatPercent(availabilityRate)) })
-
   if (!detail.enabled) {
     return {
       title: translate("监控已停用"),
-      summary: translate("{value0}当前不会继续按间隔采样，历史样本仍保留到留存期结束。", { value0: (availability) }),
+      summary: translate("已停止采样，历史数据仍会保留。"),
       tone: 'neutral',
       icon: CircleSlash2Icon,
     }
@@ -149,7 +144,7 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
   if (detail.lastStatus === null) {
     return {
       title: translate("等待首次采样"),
-      summary: translate("监控已启用，将按固定网格开始采样。"),
+      summary: translate("监控已启用，等待首次采样。"),
       tone: 'info',
       icon: Clock3Icon,
     }
@@ -158,7 +153,7 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
   if (detail.lastStatus === 'Success') {
     return {
       title: translate("监控运行正常"),
-      summary: translate("最近一次采样成功，{value0}按每 {value1} 自动采样。", { value0: (availability), value1: (formatDuration(detail.intervalMilliseconds)) }),
+      summary: translate("最近一次采样成功，每 {value0} 自动采样。", { value0: (formatDuration(detail.intervalMilliseconds)) }),
       tone: 'success',
       icon: ActivityIcon,
     }
@@ -167,11 +162,10 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
   if (detail.lastStatus === 'Failed') {
     return {
       title: translate("最近采样发现网关失败"),
-      summary: translate("{value0}，{value1}监控会按固定网格继续采样。", {
+      summary: translate("{value0}，监控会继续采样。", {
         value0: detail.lastErrorCode === null
           ? translate("最近一次网关请求失败")
           : translate("错误 {value0}", { value0: detail.lastErrorCode }),
-        value1: availability,
       }),
       tone: 'danger',
       icon: TriangleAlertIcon,
@@ -180,11 +174,10 @@ function monitorOutcome(detail: MonitorDetail): MonitorOutcome {
 
   return {
     title: translate("最近采样异常"),
-    summary: translate("{value0}，该样本不会判定为目标网关失败；{value1}监控会继续自动采样。", {
+    summary: translate("{value0}，不判定为目标网关失败；监控会继续采样。", {
       value0: detail.lastErrorCode === null
         ? translate("最近一次采样未正常完成")
         : translate("错误 {value0}", { value0: detail.lastErrorCode }),
-      value1: availability,
     }),
     tone: 'warning',
     icon: TriangleAlertIcon,
@@ -217,11 +210,11 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
       label: translate("被测网关"),
       value: (
         <GatewayReference
-          name={detail.experimentSpecification.gatewayEndpoint.gatewayName}
+          name={detail.testSpecification.gatewayEndpoint.gatewayName}
           fields={[
             {
               label: translate("网关标识"),
-              value: detail.experimentSpecification.gatewayEndpoint.gatewayId,
+              value: detail.testSpecification.gatewayEndpoint.gatewayId,
               mono: true,
             },
             ...(detail.description === null
@@ -236,13 +229,13 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
       label: translate("协议"),
       value: (
         <ProtocolReference
-          protocol={detail.experimentSpecification.gatewayEndpoint.protocol}
+          protocol={detail.testSpecification.gatewayEndpoint.protocol}
           label={props.protocolTitle}
           iconKey={props.protocolIconKey}
           fields={[
             {
               label: translate("请求路径"),
-              value: detail.experimentSpecification.resolvedPath,
+              value: detail.testSpecification.resolvedPath,
               mono: true,
             },
           ]}
@@ -291,7 +284,6 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
   return (
     <SurfaceCard
       title={translate("监控概览")}
-      description={translate("监控目标、采样节奏与运行信息")}
       bodyClassName="p-4"
     >
       {showOutcome ? (
@@ -430,7 +422,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   }
 
   const selectedProtocol = tasks.protocols.find((item) => (
-    item.id === detail?.experimentSpecification.gatewayEndpoint.protocol
+    item.id === detail?.testSpecification.gatewayEndpoint.protocol
   ))
   const labels = measurementLabels(
     selectedProtocol,
@@ -449,7 +441,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
         { value: configuredWindow, label: translate("{value0} 天", { value0: (configuredWindow) }) },
       ].sort((left, right) => left.value - right.value)
 
-  const gatewayName = detail?.experimentSpecification.gatewayEndpoint.gatewayName
+  const gatewayName = detail?.testSpecification.gatewayEndpoint.gatewayName
   const latencyLoss = detail?.summary.attribution.gatewayLatency
   const durationLoss = detail?.summary.attribution.gatewayDuration
   const generationSpeedLoss = detail?.summary.attribution.generationSpeedLoss
@@ -460,25 +452,25 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       label: translate("请求数据集"),
       value: (
         <>
-          {detail.experimentSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")}
+          {detail.testSpecification.requestDatasetRevision?.datasetName ?? translate("使用协议默认请求")}
         </>
       ),
     },
     {
       key: 'response-source',
       label: translate("响应来源"),
-      value: detail.experimentSpecification.responseSource === 'generated'
-        ? translate("按实际上游协议自动生成")
+      value: detail.testSpecification.responseSource === 'generated'
+        ? translate("自动生成")
         : translate("指定响应样本 · {value0} · {value1}", {
             value0: (
-              detail.experimentSpecification.responseSample === null
+              detail.testSpecification.responseSample === null
                 ? '-'
-                : `${detail.experimentSpecification.responseSample.datasetName} #${detail.experimentSpecification.responseSample.sequence}`
+                : `${detail.testSpecification.responseSample.datasetName} #${detail.testSpecification.responseSample.sequence}`
             ),
             value1: (
-              detail.experimentSpecification.responseSample === null
+              detail.testSpecification.responseSample === null
                 ? '-'
-                : detail.experimentSpecification.responseSample.protocol
+                : detail.testSpecification.responseSample.protocol
             ),
           }),
     },
@@ -487,25 +479,25 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       label: translate("模拟基准"),
       value: (
         <>
-          {detail.experimentSpecification.measurementConfiguration.timingPresetName ?? translate("自定义")}
+          {detail.testSpecification.measurementConfiguration.timingPresetName ?? translate("自定义")}
           {' · '}
           {' '}{translate("模拟基准延迟")}{' '}
           {formatMs(
-            detail.experimentSpecification.measurementConfiguration.expectedLatencyMilliseconds,
+            detail.testSpecification.measurementConfiguration.expectedLatencyMilliseconds,
           )}{' '}
           ±{' '}
           {formatPercent(
-            detail.experimentSpecification.measurementConfiguration.expectedLatencyJitter,
+            detail.testSpecification.measurementConfiguration.expectedLatencyJitter,
           )}
           {' / '}
           {' '}{translate("模拟基准生成速度")}{' '}
           {formatSpeed(
-            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeed,
+            detail.testSpecification.measurementConfiguration.expectedGenerationSpeed,
             labels.speedUnit,
           )}{' '}
           ±{' '}
           {formatPercent(
-            detail.experimentSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
+            detail.testSpecification.measurementConfiguration.expectedGenerationSpeedJitter,
           )}
         </>
       ),
@@ -513,22 +505,20 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     {
       key: 'timeout',
       label: translate("超时时间"),
-      value: formatMs(detail.experimentSpecification.executionConfiguration.timeoutMilliseconds),
+      value: formatMs(detail.testSpecification.executionConfiguration.timeoutMilliseconds),
       mono: true,
     },
     {
       key: 'probes',
-      label: translate("批前双探测"),
+      label: translate("同批探测"),
       value: (
         <>
           {' '}{translate("每次采样前 2 条")}{' '}{' · '}
-          {' '}{translate("参与损耗测算 经目标网关")}{' '}
+          {' '}{translate("目标网关")}{' '}
           {detail.summary.attribution.probes.gatewaySuccessful}/{detail.summary.attribution.probes.gatewayTotal}
           {' · '}
           {' '}{translate("MimicAI 自测探测")}{' '}
           {detail.summary.attribution.probes.mimicaiSuccessful}/{detail.summary.attribution.probes.mimicaiTotal}
-          <span className="mt-0.5 block font-normal text-muted-foreground">
-            {' '}{translate("窗口内记录")}{' '}{detail.summary.gatewayProbeCount + detail.summary.mimicaiProbeCount} {' '}{translate("条物理探测；启动预检只确认链路，不计入损耗测算。")}{' '}</span>
         </>
       ),
     },
@@ -575,7 +565,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       {loading && detail === null ? (
         <LoadingState
           title={translate("正在加载实时监控")}
-          description={translate("读取监控配置、最近 n 天摘要、趋势时间桶与样本记录。")}
+          description={translate("正在读取监控配置与最新结果。")}
         />
       ) : error !== null && detail === null ? (
         <ErrorDetails
@@ -602,7 +592,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
             detail={detail}
             protocolTitle={
               selectedProtocol?.title
-              ?? detail.experimentSpecification.gatewayEndpoint.protocol
+              ?? detail.testSpecification.gatewayEndpoint.protocol
             }
             protocolIconKey={selectedProtocol?.iconKey}
           />
@@ -704,7 +694,6 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
 
           <SurfaceCard
             title={translate("采样配置")}
-            description={translate("请求内容、模拟基准、超时与批前探测策略")}
             bodyClassName="p-4"
           >
             <DescriptionList

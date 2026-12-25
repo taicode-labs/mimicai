@@ -13,6 +13,8 @@ import {
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
+import { waitForMonitorAnalysisRefreshes } from './projection'
+
 interface MonitorDetailResponse {
   data: {
     id: string
@@ -349,7 +351,7 @@ interface MonitorSpecificationOptions {
 function monitorCreatePayload(name: string, gatewayEndpointId: string, options: MonitorSpecificationOptions = {}): Record<string, unknown> {
   return {
     name,
-    experimentSpecification: {
+    testSpecification: {
       gatewayEndpointId,
       ...(options.requestDatasetRevisionId === undefined
         ? {}
@@ -438,6 +440,8 @@ function commonSampleData(input: SampleInput, phase: 'Probe' | 'Monitor'): Retur
     succeeded,
     latencyMilliseconds: input.latencyMilliseconds ?? 100,
     totalDurationMilliseconds: totalDurationMilliseconds,
+    inputUnits: phase === 'Monitor' && succeeded ? 5 : null,
+    outputUnits: phase === 'Monitor' && succeeded ? 8 : null,
     errorCode: input.errorCode ?? (succeeded ? null : 'HTTP_500'),
     plan: phase === 'Monitor' ? monitoredPlan : null,
   })
@@ -446,21 +450,7 @@ function commonSampleData(input: SampleInput, phase: 'Probe' | 'Monitor'): Retur
 function testSampleData(
   input: SampleInput,
 ): ReturnType<typeof observationFixture> {
-  const sample = commonSampleData(input, 'Monitor')
-  const ok = sample.succeeded
-  return {
-    ...sample,
-    usage: ok
-      ? {
-          create: {
-            inputUnits: 5,
-            outputUnits: 8,
-            generationSpeed: 8 / 0.525,
-            throughputSpeed: 13 / 0.525,
-          },
-        }
-      : undefined,
-  }
+  return commonSampleData(input, 'Monitor')
 }
 
 function gatewayProbeSampleData(
@@ -584,6 +574,15 @@ describe('realtime gateway monitors', () => {
     return response.json<MonitorSampleSummaryResponse>().data
   }
 
+  async function forceAnalysisRefresh(monitorId: string): Promise<void> {
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: { analysisSourceRevision: { increment: 1 } },
+    })
+    await testApp.services.monitor.refreshAnalysis(new Date(), 0)
+    await waitForMonitorAnalysisRefreshes(testApp.stores.database)
+  }
+
   beforeAll(async () => {
     testApp = await createTestApp()
     await testApp.app.listen({ port: 0, host: '127.0.0.1' })
@@ -637,14 +636,14 @@ describe('realtime gateway monitors', () => {
     const monitor = created.json<{
       data: {
         id: string
-        experimentSpecification: {
+        testSpecification: {
           gatewayEndpoint: { protocol: string }
           resolvedPath: string
         }
       }
     }>().data
     expect(monitor).toMatchObject({
-      experimentSpecification: {
+      testSpecification: {
         gatewayEndpoint: { protocol: 'openai-chat-completions' },
         resolvedPath: '/v1/chat/completions',
       },
@@ -890,9 +889,6 @@ describe('realtime gateway monitors', () => {
     expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(2 / 15, 10)
-    expect(await testApp.stores.database.analysisResult.count({
-      where: { monitorId, subjectKind: 'MonitorWindow' },
-    })).toBe(0)
     expect(await testApp.stores.database.observation.count({
       where: { monitorId, phase: 'Monitor' },
     })).toBe(5)
@@ -1039,6 +1035,7 @@ describe('realtime gateway monitors', () => {
         },
       },
     })
+    await forceAnalysisRefresh(monitorId)
     const affected = await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/get/${monitorId}`,
@@ -1111,7 +1108,7 @@ describe('realtime gateway monitors', () => {
 
     const first = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     expect(first.statusCode).toBe(200)
@@ -1201,29 +1198,130 @@ describe('realtime gateway monitors', () => {
       bucket.availability.total > bucket.total
     ))).toBe(true)
 
-    const projection = await testApp.stores.database.monitorListProjection.findUniqueOrThrow({
-      where: { monitorId },
-    })
-    expect(projection.windowDays).toBe(1)
-    expect(projection.summary).toMatchObject({
-      total: 9,
-    })
-    expect(projection.coverage).toMatchObject({
-      observed: 7,
-      manual: 2,
-    })
-    expect(Array.isArray(projection.trend)).toBe(true)
-
     await testApp.stores.database.observation.deleteMany({ where: { monitorId } })
+    await forceAnalysisRefresh(monitorId)
     const second = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     const secondItem = second.json<{
       data: { list: Array<{ id: string; summary: { total: number } }> }
     }>().data.list.find((item) => item.id === monitorId)
-    expect(secondItem?.summary.total).toBe(9)
+    expect(secondItem?.summary.total).toBe(0)
+  })
+
+  it('reuses stable bucket snapshots and only recomputes affected buckets', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('增量桶快照', openaiEndpointId),
+        windowDays: 1,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    const now = Date.now()
+    const stableStartedTime = new Date(now - 3 * 3_600_000)
+    await seedMeasurementGroup(testApp, {
+      monitorId,
+      sequence: 0,
+      probeSequenceBase: 0,
+      startedTime: stableStartedTime,
+      formalLatencyMilliseconds: 60,
+      gatewayProbeMilliseconds: 15,
+      mimicaiProbeMilliseconds: 10,
+    })
+
+    const firstResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const first = firstResponse.json<MonitorDetailResponse>().data
+    expect(first.summary.total).toBe(1)
+    expect(first.summary.availability.total).toBe(2)
+
+    const beforeRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const serializedBeforeRefresh = JSON.stringify(
+      beforeRefresh.map((bucket) => bucket.aggregate),
+    )
+    expect(serializedBeforeRefresh).not.toContain('comparisonGroupIds')
+    expect(serializedBeforeRefresh).not.toContain('comparisonGroupId')
+    const stableBucket = beforeRefresh.find((bucket) => (
+      stableStartedTime.getTime() >= bucket.bucketStartTime.getTime()
+      && stableStartedTime.getTime() < bucket.bucketStartTime.getTime() + bucket.bucketMilliseconds
+    ))
+    expect(stableBucket).toBeDefined()
+
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await seedMeasurementGroup(testApp, {
+      monitorId,
+      sequence: 1,
+      probeSequenceBase: 2,
+      startedTime: new Date(now - 60_000),
+      formalLatencyMilliseconds: 65,
+      gatewayProbeMilliseconds: 15,
+      mimicaiProbeMilliseconds: 10,
+    })
+    await forceAnalysisRefresh(monitorId)
+
+    const secondResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const second = secondResponse.json<MonitorDetailResponse>().data
+    expect(second.summary.total).toBe(2)
+    expect(second.summary.availability.total).toBe(4)
+
+    const afterRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const reusedBucket = afterRefresh.find((bucket) => (
+      bucket.bucketStartTime.getTime() === stableBucket!.bucketStartTime.getTime()
+    ))
+    expect(reusedBucket?.computedTime).toEqual(stableBucket!.computedTime)
+    expect(afterRefresh.some((bucket) => (
+      bucket.computedTime.getTime() > stableBucket!.computedTime.getTime()
+    ))).toBe(true)
+    expect(JSON.stringify(afterRefresh.map((bucket) => bucket.aggregate)))
+      .not.toContain('comparisonGroupId')
+
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `stable-bucket-overflow-${monitorId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId,
+        recordedTime: stableStartedTime,
+        metadata: {
+          comparisonGroupId: `monitor-group:${monitorId}:0`,
+          queueCapacity: 10_000,
+          queueOverflowCount: 1,
+          queueDroppedCount: 1,
+        },
+      },
+    })
+    await forceAnalysisRefresh(monitorId)
+
+    const thirdResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const third = thirdResponse.json<MonitorDetailResponse>().data
+    expect(third.summary.attribution.validityReasons.map((reason) => reason.code))
+      .toContain('INSTRUMENT_QUEUE_OVERFLOW')
+    const afterInstrumentRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const stillReusedBucket = afterInstrumentRefresh.find((bucket) => (
+      bucket.bucketStartTime.getTime() === stableBucket!.bucketStartTime.getTime()
+    ))
+    expect(stillReusedBucket?.computedTime).toEqual(stableBucket!.computedTime)
+    expect(JSON.stringify(afterInstrumentRefresh.map((bucket) => bucket.aggregate)))
+      .not.toContain('comparisonGroupId')
   })
 
   it('fills startup comparison groups, then sends fresh probes before every sample', async () => {
@@ -1273,6 +1371,7 @@ describe('realtime gateway monitors', () => {
       await testApp.services.monitor.flush()
     }
 
+    await forceAnalysisRefresh(monitorId)
     const response = await testApp.app.inject({
       method: 'POST',
       url: `/test/monitor/get/${monitorId}`,
@@ -1565,7 +1664,7 @@ describe('realtime gateway monitors', () => {
       method: 'POST',
       url: '/test/monitor/create',
       payload: {
-        ...monitorCreatePayload('触发方式与实验单元', openaiEndpointId, {
+        ...monitorCreatePayload('触发方式与测量单元', openaiEndpointId, {
           prompt: 'shared monitor context',
           startupComparisonGroupCount: 2,
         }),
@@ -1643,7 +1742,7 @@ describe('realtime gateway monitors', () => {
 
     const listResponse = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/analysis/list',
       payload: {},
     })
     const listed = listResponse.json<{

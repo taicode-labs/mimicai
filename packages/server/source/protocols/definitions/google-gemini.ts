@@ -261,22 +261,29 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
   }
 }
 
-function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; text: string } {
+function parseResponse(input: ProtocolResponseInput) {
   if (input.streaming && input.stream !== undefined) {
     let usage: Usage | null = null
+    let rawUsage: Record<string, unknown> | null = null
     const text: string[] = []
     for (const item of ssePayloads(input.stream)) {
       if (!isRecord(item.payload)) continue
-      usage = mergeParsedUsage(usage, usageFrom(item.payload.usageMetadata))
+      const usageRecord = isRecord(item.payload.usageMetadata)
+        ? item.payload.usageMetadata
+        : null
+      if (usageRecord !== null) rawUsage = { ...(rawUsage ?? {}), ...usageRecord }
+      usage = mergeParsedUsage(usage, usageFrom(usageRecord))
       const chunk = responseText(item.payload)
       if (chunk !== '') text.push(chunk)
     }
-    return { usage, text: text.join('') }
+    return { usage, rawUsage, text: text.join('') }
   }
 
   const root = isRecord(input.body) ? input.body : null
+  const rawUsage = isRecord(root?.usageMetadata) ? root.usageMetadata : null
   return {
-    usage: usageFrom(root?.usageMetadata),
+    usage: usageFrom(rawUsage),
+    rawUsage,
     text: responseText(input.body),
   }
 }

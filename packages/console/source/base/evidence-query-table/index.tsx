@@ -98,7 +98,7 @@ const PROBE_ENDPOINT_OPTIONS = [
 
 const PROBE_PURPOSE_OPTIONS = [
   { value: 'startup', get label() { return translate("启动预检") } },
-  { value: 'measurement', get label() { return translate("批前探测") } },
+  { value: 'measurement', get label() { return translate("同批探测") } },
 ] as const
 
 const RESULT_OPTIONS = [

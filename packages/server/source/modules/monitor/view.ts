@@ -1,14 +1,15 @@
-import { experimentSpecificationViewOf } from '@modules/experiment'
 import {
   type AttributedObservation,
   observationSpeeds,
-  storedGatewayAvailabilityOf,
 } from '@modules/measurement'
 import {
+  gatewayAvailabilityOfObservation,
   observationApiDetails,
   type ObservationDetailsRow,
+  observationLatencyMilliseconds,
   probePurposeOf,
 } from '@modules/observation'
+import { testSpecificationViewOf } from '@modules/specification'
 
 import type { MonitorRow } from './model'
 import type { MonitorSampleView, MonitorView } from './schema'
@@ -33,7 +34,7 @@ export function toView(row: MonitorRow): MonitorView {
     lastSampleTime: row.lastSampleTime?.toISOString() ?? null,
     lastStatus: row.lastStatus,
     lastErrorCode: row.lastErrorCode,
-    experimentSpecification: experimentSpecificationViewOf(row.experimentSpecification),
+    testSpecification: testSpecificationViewOf(row.testSpecification),
     createdTime: row.createdTime.toISOString(),
     updatedTime: row.updatedTime.toISOString(),
   }
@@ -74,6 +75,7 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
   const phase = monitorSamplePhaseOf(row.phase)
   const attributionStatus = attributionStatusOf(phase, row.succeeded, attribution)
   const attributed = attributionStatus === 'valid' || attributionStatus === 'degraded'
+  const targetGateway = row.phase === 'Monitor' || row.probeEndpoint === 'TargetGateway'
   return {
     id: row.id,
     monitorId: row.monitorId,
@@ -108,8 +110,22 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
     responseBytes: row.responseBytes,
     statusCode: row.statusCode,
     succeeded: row.succeeded,
-    gatewayAvailability: storedGatewayAvailabilityOf(row.gatewayAvailability),
-    latencyMilliseconds: row.timing?.latencyMilliseconds ?? null,
+    gatewayAvailability: gatewayAvailabilityOfObservation({
+      targetGateway,
+      succeeded: row.succeeded,
+      errorCode: row.errorCode,
+      planAssociationValid: row.plan?.associationValid ?? null,
+      metadata: row.metadata,
+    }),
+    latencyMilliseconds: row.timing === null
+      ? null
+      : observationLatencyMilliseconds({
+          streaming: row.streaming,
+          latencySource: row.timing.latencySource,
+          firstByteMilliseconds: row.timing.firstByteMilliseconds,
+          firstContentMilliseconds: row.timing.firstContentMilliseconds,
+          totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+        }),
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,

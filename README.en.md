@@ -66,10 +66,15 @@ Start and verify the service:
 
 ```bash
 docker compose pull
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
 docker compose up -d --no-build
 docker compose ps
 curl -fsS http://localhost:8451/health
 ```
+
+Database migrations only run through the explicit command above. The image entrypoint, container startup, and release workflow never migrate or upgrade the database automatically.
 
 If GHCR reports an authorization error, log in first with a GitHub token that has `read:packages` permission:
 
@@ -94,7 +99,11 @@ MIMICAI_IMAGE=mimicai:local
 Then build and start:
 
 ```bash
-docker compose up -d --build
+docker compose build mimicai
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
+docker compose up -d
 docker compose ps
 ```
 
@@ -103,7 +112,7 @@ If the base images are unreachable, override them before the command:
 ```bash
 NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine \
 POSTGRES_IMAGE=docker.m.daocloud.io/library/postgres:17-alpine \
-docker compose up -d --build
+docker compose build mimicai
 ```
 
 ### Upgrades, Shutdown, and Data
@@ -112,10 +121,16 @@ To upgrade, change `MIMICAI_IMAGE` in `.env` and run:
 
 ```bash
 docker compose pull mimicai
-docker compose up -d --no-build
 ```
 
-Prisma migrations run automatically when the new container starts.
+Pulling an image and starting a container never applies database migrations. Before an upgrade, take a complete database backup, explicitly run the target version's migration SQL or command, and verify both schema and data before starting the new image:
+
+```bash
+docker compose up -d --no-build
+docker compose ps
+```
+
+During beta, the repository keeps a single initialization migration as the baseline for new databases and does not require older beta databases to upgrade automatically at application startup. Beta-to-beta schema changes are migrated manually by the release operator after taking a backup. Application code, the image entrypoint, and the release workflow never apply migrations automatically. Stable releases will restore ordered migrations and the normal upgrade path.
 
 ```bash
 docker compose down
@@ -208,7 +223,7 @@ Main console pages:
 | Overview | `/overview` | Monitor cards, test paths, integration status, and recent tests |
 | Monitors | `/monitors`, `/monitors/:monitorId` | Continuous sampling, trends, and recent samples |
 | Tests | `/tasks` | Manual, one-time, Cron, and Turbo tests |
-| Reports | `/reports`, `/reports/:runId` | Latency, duration, and speed loss results, request evidence, and exports |
+| Reports | `/reports`, `/reports/:executionId` | Latency, duration, and speed loss results, request evidence, and exports |
 | Gateways | `/gateways` | Gateways, encrypted credentials, and protocol endpoints |
 | Datasets | `/datasets` | Official dataset installation, refresh, upload, and version management |
 | Timing Presets | `/timing-presets` | Latency, generation speed, and jitter configuration |
@@ -370,13 +385,13 @@ Except for public system endpoints and the simulated data plane, all management 
 /test/task/create
 /test/task/update/:taskId
 /test/task/delete/:taskId
-/test/task/run/:taskId
-/test/run/query
-/test/run/get/:runId
-/test/run/request/query/:runId
-/test/run/request/get/:observationId
-/test/run/cancel/:runId
-/test/run/export/:runId
+/test/task/execute/:taskId
+/test/execution/query
+/test/execution/get/:executionId
+/test/execution/request/query/:executionId
+/test/execution/request/get/:observationId
+/test/execution/cancel/:executionId
+/test/execution/export/:executionId
 
 # Monitors
 /test/monitor/list

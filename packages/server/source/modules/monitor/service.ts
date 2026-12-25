@@ -2,8 +2,6 @@ import { UserError } from '@errors'
 import type { DatasetRevisionService } from '@modules/dataset-revision/service'
 import { datasetRevisionService } from '@modules/dataset-revision/service'
 import type { ExecutionPlanCoordinator } from '@modules/execution'
-import type { ExperimentSpecificationService } from '@modules/experiment'
-import { experimentSpecificationService } from '@modules/experiment'
 import type { GatewayService } from '@modules/gateway/service'
 import { gatewayService } from '@modules/gateway/service'
 import type { InstrumentationService } from '@modules/instrumentation'
@@ -19,21 +17,21 @@ import {
 } from '@modules/observation'
 import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
+import type { TestSpecificationService } from '@modules/specification'
+import { testSpecificationService } from '@modules/specification'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
 import {
   monitorInclude,
-  monitorListInclude,
   type MonitorRow,
 } from './model'
 import {
-  loadMonitorWindow,
+  loadMonitorListSnapshots,
+  loadMonitorWindowSnapshot,
   MONITOR_RETENTION_DAYS,
-  type MonitorListProjectionData,
-  monitorListProjectionOf,
-  refreshMonitorListProjection,
+  refreshStaleMonitorAnalysisSnapshots,
 } from './projection'
 import { queryMonitorSamples as queryMonitorSampleFacts } from './sample-list'
 import { createMonitorSampler } from './sampler'
@@ -49,6 +47,7 @@ import type {
 } from './schema'
 import {
   GAP_REASON,
+  markMonitorAnalysisChanged,
   nextGridTime,
   nextTimeAtPhase,
   recordMonitorGap,
@@ -80,11 +79,11 @@ function phaseOf(time: Date, intervalMilliseconds: number): number {
 
 type UpdateMonitorInput = UpdateMonitorBody & { readonly monitorId: string }
 
-export function createMonitorService(db: Database, datasets: DatasetRevisionService, experiments: ExperimentSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
+export function createMonitorService(db: Database, datasets: DatasetRevisionService, specifications: TestSpecificationService, gateways: GatewayService, pipeline: ObservationPipeline, instrumentation: InstrumentationService, planCoordinator: ExecutionPlanCoordinator) {
   const sampler = createMonitorSampler({
     db,
     datasets,
-    experiments,
+    specifications,
     gateways,
     pipeline,
     instrumentation,
@@ -119,26 +118,61 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     }
   }
 
-  async function listMonitors(): Promise<MonitorListItem[]> {
+  async function listMonitorItems(requestedWindowDays?: number): Promise<MonitorListItem[]> {
     const monitors = await db.monitor.findMany({
-      include: monitorListInclude,
+      include: monitorInclude,
       orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
     })
-    const refreshed = new Map<string, MonitorListProjectionData>()
-    await Promise.all(monitors.map(async (monitor) => {
-      if (monitorListProjectionOf(monitor) !== null) return
-      refreshed.set(monitor.id, await refreshMonitorListProjection(db, monitor))
-    }))
+    const now = new Date()
+    const snapshots = await loadMonitorListSnapshots(
+      db,
+      monitors,
+      now,
+      requestedWindowDays,
+    )
     return monitors.map((monitor) => {
-      const projection = refreshed.get(monitor.id) ?? monitorListProjectionOf(monitor)
-      if (projection === null) {
-        throw new Error(`Missing monitor list projection for ${monitor.id}`)
+      const snapshot = snapshots.get(monitor.id)
+      if (snapshot === undefined) {
+        throw new Error(`Missing monitor list snapshot for ${monitor.id}`)
       }
       return {
         ...toView(monitor),
-        ...projection,
+        ...snapshot,
       }
     })
+  }
+
+  async function listMonitors(): Promise<MonitorListItem[]> {
+    return listMonitorItems()
+  }
+
+  async function listMonitorConfigurations(): Promise<MonitorView[]> {
+    const monitors = await db.monitor.findMany({
+      include: monitorInclude,
+      orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
+    })
+    return monitors.map(toView)
+  }
+
+  async function listMonitorOverview(): Promise<MonitorListItem[]> {
+    return listMonitorItems(7)
+  }
+
+  async function refreshAnalysis(now = new Date(), minimumRefreshAgeMilliseconds?: number): Promise<number> {
+    const monitors = await db.monitor.findMany({
+      select: {
+        id: true,
+        windowDays: true,
+        intervalMilliseconds: true,
+        analysisSourceRevision: true,
+      },
+    })
+    return refreshStaleMonitorAnalysisSnapshots(
+      db,
+      monitors,
+      now,
+      minimumRefreshAgeMilliseconds,
+    )
   }
 
   async function getMonitor(monitorId: string, requestedWindowDays?: number): Promise<MonitorDetail> {
@@ -148,15 +182,21 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       MONITOR_RETENTION_DAYS,
     )
     const now = new Date()
-    const { summary, buckets, errors } = await loadMonitorWindow(
+    const {
+      computedTime,
+      summary,
+      buckets,
+      errors,
+    } = await loadMonitorWindowSnapshot(
       db,
-      monitorId,
+      monitor,
       analysisWindowDays,
       now,
     )
     return {
       ...toView(monitor),
       analysisWindowDays,
+      analysisComputedTime: computedTime,
       retentionDays: MONITOR_RETENTION_DAYS,
       summary,
       buckets: [...buckets],
@@ -220,8 +260,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   async function createMonitor(body: CreateMonitorBody): Promise<MonitorView> {
     const name = body.name.trim()
     await ensureNameAvailable(name)
-    const definition = await experiments.resolve(
-      body.experimentSpecification,
+    const definition = await specifications.resolve(
+      body.testSpecification,
       undefined,
       { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
     )
@@ -230,12 +270,12 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const now = new Date()
     const intervalMilliseconds = body.intervalMilliseconds ?? 60_000
     const row = await db.$transaction(async (tx) => {
-      const experimentSpecification = await experiments.ensure(definition, {}, tx)
+      const testSpecification = await specifications.ensure(definition, {}, tx)
       const monitor = await tx.monitor.create({
         data: {
           name,
           description: body.description?.trim() || null,
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           intervalMilliseconds: intervalMilliseconds,
           windowDays: Math.min(body.windowDays ?? 7, MONITOR_RETENTION_DAYS),
           enabled,
@@ -267,10 +307,10 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       )
     }
     if (body.name !== undefined) await ensureNameAvailable(body.name.trim(), existing.id)
-    const current = existing.experimentSpecification
-    const currentDefinition = experiments.definitionOf(current)
-    const definition = await experiments.resolve(
-      body.experimentSpecification ?? {},
+    const current = existing.testSpecification
+    const currentDefinition = specifications.definitionOf(current)
+    const definition = await specifications.resolve(
+      body.testSpecification ?? {},
       currentDefinition,
       { executionConfiguration: MONITOR_EXECUTION_CONFIGURATION },
     )
@@ -292,7 +332,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         ? now
         : existing.nextSampleTime
     const row = await db.$transaction(async (tx) => {
-      const experimentSpecification = await experiments.ensure(definition, {
+      const testSpecification = await specifications.ensure(definition, {
         lineageId: current.lineageId,
       }, tx)
       const openInterval = await tx.monitorScheduleInterval.findFirst({
@@ -310,13 +350,14 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
         data: {
           ...(body.name === undefined ? {} : { name: body.name.trim() }),
           ...(body.description === undefined ? {} : { description: body.description?.trim() || null }),
-          experimentSpecificationId: experimentSpecification.id,
+          testSpecificationId: testSpecification.id,
           intervalMilliseconds: intervalMilliseconds,
           ...(body.windowDays === undefined
             ? {}
             : { windowDays: Math.min(body.windowDays, MONITOR_RETENTION_DAYS) }),
           enabled,
           nextSampleTime,
+          analysisSourceRevision: { increment: 1 },
         },
         include: monitorInclude,
       })
@@ -329,9 +370,6 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
           },
         })
       }
-      await tx.monitorListProjection.deleteMany({
-        where: { monitorId: monitor.id },
-      })
       return monitor
     })
     if (!jobs.has(row.id)) {
@@ -364,7 +402,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       await db.$transaction(async (tx) => {
         await tx.instrumentSample.deleteMany({ where: { monitorId } })
         await tx.monitor.delete({ where: { id: monitorId } })
-        await experiments.pruneLineage(monitor.experimentSpecification.lineageId, tx)
+        await specifications.pruneLineage(monitor.testSpecification.lineageId, tx)
       })
       return true
     } finally {
@@ -522,6 +560,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               intervalMilliseconds: monitor.intervalMilliseconds,
             },
           })
+          await markMonitorAnalysisChanged(tx, monitor.id)
         })
         nextSampleTime = staggeredNextSampleTime(now, monitor.id, monitor.intervalMilliseconds)
       } else if (nextSampleTime === null) {
@@ -630,6 +669,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
               intervalMilliseconds: monitor.intervalMilliseconds,
             },
           })
+          await markMonitorAnalysisChanged(tx, monitor.id)
         })
       }
       await db.monitor.update({
@@ -643,26 +683,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function cleanupExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - MONITOR_RETENTION_DAYS * DAY_MILLISECONDS)
-    const expired = await db.observation.findMany({
-      where: {
-        source: 'Monitor',
-        startedTime: { lt: cutoff },
-      },
-      select: { monitorId: true },
-      distinct: ['monitorId'],
-    })
-    const monitorIds = expired
-      .map((row) => row.monitorId)
-      .filter((monitorId): monitorId is string => monitorId !== null)
     const deleted = await db.$transaction(async (tx) => {
-      if (monitorIds.length > 0) {
-        await tx.analysisResult.deleteMany({
-          where: {
-            monitorId: { in: monitorIds },
-            subjectKind: 'MonitorWindow',
-          },
-        })
-      }
       const observations = await tx.observation.deleteMany({
         where: {
           source: 'Monitor',
@@ -683,15 +704,8 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
       await tx.monitorGap.deleteMany({
         where: { endTime: { lt: cutoff } },
       })
-      await tx.monitorListProjection.deleteMany({
-        where: {
-          OR: [
-            { windowEnd: { lt: cutoff } },
-            ...(monitorIds.length === 0
-              ? []
-              : [{ monitorId: { in: monitorIds } }]),
-          ],
-        },
+      await tx.monitor.updateMany({
+        data: { analysisSourceRevision: { increment: 1 } },
       })
       return observations
     })
@@ -705,7 +719,10 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   }
 
   return {
+    listMonitorConfigurations,
     listMonitors,
+    listMonitorOverview,
+    refreshAnalysis,
     getMonitor,
     queryMonitorSamples,
     getMonitorSample,
@@ -732,7 +749,7 @@ export const monitorService = defineService({
   uses: [
     databaseStore,
     datasetRevisionService,
-    experimentSpecificationService,
+    testSpecificationService,
     gatewayService,
     replayService,
     observationPipelineService,
@@ -741,7 +758,7 @@ export const monitorService = defineService({
   create: (ctx) => createMonitorService(
     ctx.stores.database,
     ctx.services.datasetRevision,
-    ctx.services.experimentSpecification,
+    ctx.services.testSpecification,
     ctx.services.gateway,
     ctx.services.observationPipeline,
     ctx.services.instrumentation,

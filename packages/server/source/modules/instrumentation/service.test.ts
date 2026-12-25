@@ -8,9 +8,9 @@ import { createInstrumentationService } from '@modules/instrumentation'
 import {
   analyzeObservations,
   evaluateInstrumentHealth,
-  experimentUnitKey,
   type InstrumentSampleFacts,
   instrumentSamplesForScope,
+  measurementUnitKey,
   type ObservationAnalysisRow,
   type ObservationContextFact,
   type ObservationPlanFact,
@@ -58,7 +58,7 @@ const observationPlan: ObservationPlanFact = {
 function instrumentSample(overrides: Partial<InstrumentSampleFacts> = {}): InstrumentSampleFacts {
   return {
     role: 'combined',
-    runId: 'run-instrument',
+    executionId: 'run-instrument',
     monitorId: null,
     recordedTime: new Date('2026-12-16T01:00:00.000Z'),
     eventLoopDelayMilliseconds: 4,
@@ -159,8 +159,11 @@ function executedRequest(sequence: number): ExecutedRequest {
     firstByteMilliseconds: 5,
     firstContentMilliseconds: 110,
     lastChunkMilliseconds: 119,
+    rawUsage: null,
     inputUnits: 50,
     outputUnits: 50,
+    inputUnitsSource: 'reported',
+    outputUnitsSource: 'reported',
     generationDurationMilliseconds: 100,
     generationSpeed: 50,
     throughputSpeed: 100,
@@ -173,10 +176,10 @@ function executedRequest(sequence: number): ExecutedRequest {
 
 function observationInput(sequence: number): PersistObservationInput {
   return {
-    source: 'Experiment',
+    source: 'Test',
     phase: 'Formal',
     trigger: 'manual',
-    runId: 'run-pipeline',
+    executionId: 'run-pipeline',
     sequence,
     result: executedRequest(sequence),
   }
@@ -186,7 +189,7 @@ function monitorObservationInput(sequence: number, comparisonGroupId: string, pu
   const input = observationInput(sequence)
   return {
     ...input,
-    runId: undefined,
+    executionId: undefined,
     source: 'Monitor',
     phase: purpose === 'startup' ? 'Probe' : 'Monitor',
     monitorId: 'monitor-pipeline',
@@ -301,7 +304,7 @@ describe('instrument health evaluation', () => {
 
   it('allows a declared unit scope and rejects another unit', () => {
     const context = observationContext
-    const unitKey = experimentUnitKey(context)
+    const unitKey = measurementUnitKey(context)
     const sample = instrumentSample({ metadata: { unitKey } })
     expect(instrumentSamplesForScope([sample], { unitKey })).toHaveLength(1)
     expect(instrumentSamplesForScope([sample], { unitKey: 'another-unit' })).toHaveLength(0)
@@ -310,7 +313,7 @@ describe('instrument health evaluation', () => {
 
 describe('instrument health attribution', () => {
   it('keeps event-loop and timer diagnostics from degrading paired measurements', () => {
-    const unitKey = experimentUnitKey(observationContext)
+    const unitKey = measurementUnitKey(observationContext)
     const eventLoopSample = instrumentSample({
       eventLoopDelayMilliseconds: 300,
       timerDriftMilliseconds: 150,
@@ -338,7 +341,7 @@ describe('instrument health attribution', () => {
   })
 
   it('invalidates a unit when the observation path actually drops data', () => {
-    const unitKey = experimentUnitKey(observationContext)
+    const unitKey = measurementUnitKey(observationContext)
     const sample = instrumentSample({
       metadata: {
         unitKey,
@@ -361,7 +364,7 @@ describe('instrument health attribution', () => {
   })
 
   it('does not apply a startup comparison group overflow to formal measurements', () => {
-    const unitKey = experimentUnitKey(observationContext)
+    const unitKey = measurementUnitKey(observationContext)
     const sample = instrumentSample({
       metadata: {
         comparisonGroupPurpose: 'startup',
@@ -431,22 +434,33 @@ describe('instrument health attribution', () => {
 })
 
 describe('instrumentation service', () => {
-  it('binds run and monitor samples to their owning execution', async () => {
-    const stored: Record<string, unknown>[] = []
-    const db = {
+  function instrumentationDatabase(stored: Record<string, unknown>[]): Database {
+    const database = {
+      $transaction: async <Output>(
+        callback: (transaction: Database) => Promise<Output>,
+      ): Promise<Output> => callback(database as unknown as Database),
       instrumentSample: {
         createMany: async ({ data }: FakeInstrumentSampleInput) => {
           stored.push(...data)
           return { count: data.length }
         },
       },
-    } as unknown as Database
+      monitor: {
+        updateMany: async () => ({ count: 1 }),
+      },
+    }
+    return database as unknown as Database
+  }
+
+  it('binds run and monitor samples to their owning execution', async () => {
+    const stored: Record<string, unknown>[] = []
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
-      role: 'experiment',
+      role: 'test',
       sampleIntervalMilliseconds: 1_000,
     })
 
-    const run = service.beginRun('run-1')
+    const run = service.beginExecution('run-1')
     run.setContext({
       stage: 'turbo',
       concurrency: 16,
@@ -461,12 +475,12 @@ describe('instrumentation service', () => {
     })
     monitor.end()
 
-    expect(service.activeRunCount()).toBe(0)
+    expect(service.activeExecutionCount()).toBe(0)
     expect(service.activeMonitorCount()).toBe(0)
     await service.flush()
     await service.dispose()
 
-    const runSamples = stored.filter((sample) => sample.runId === 'run-1')
+    const runSamples = stored.filter((sample) => sample.executionId === 'run-1')
     const monitorSamples = stored.filter((sample) => sample.monitorId === 'monitor-1')
     expect(runSamples).toHaveLength(2)
     expect(runSamples[1]?.metadata).toMatchObject({
@@ -483,16 +497,9 @@ describe('instrumentation service', () => {
 
   it('periodically records active monitor health and timer drift', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
-      role: 'experiment',
+      role: 'test',
       sampleIntervalMilliseconds: 20,
     })
     service.start()
@@ -520,16 +527,9 @@ describe('instrumentation service', () => {
 
   it('carries the latest timer drift into comparison-group captures', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
-      role: 'experiment',
+      role: 'test',
       sampleIntervalMilliseconds: 20,
     })
     service.start()
@@ -558,16 +558,9 @@ describe('instrumentation service', () => {
 
   it('uses the active monitor context when a capture only supplies monitorId', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
-      role: 'experiment',
+      role: 'test',
       sampleIntervalMilliseconds: 1_000,
     })
 
@@ -593,32 +586,25 @@ describe('instrumentation service', () => {
 
   it('marks the active run when the instrument sample buffer itself overflows', async () => {
     const stored: Record<string, unknown>[] = []
-    const db = {
-      instrumentSample: {
-        createMany: async ({ data }: FakeInstrumentSampleInput) => {
-          stored.push(...data)
-          return { count: data.length }
-        },
-      },
-    } as unknown as Database
+    const db = instrumentationDatabase(stored)
     const service = createInstrumentationService(db, {
-      role: 'experiment',
+      role: 'test',
       sampleIntervalMilliseconds: 1_000,
       bufferCapacity: 2,
     })
 
-    const run = service.beginRun('run-overflow', {
+    const run = service.beginExecution('run-overflow', {
       stage: 'fixed',
       concurrency: 4,
       connectionMode: 'fresh-connection',
     })
     for (let index = 0; index < 4; index += 1) {
-      service.capture({ runId: 'run-overflow' })
+      service.capture({ executionId: 'run-overflow' })
     }
     run.end()
     await service.dispose()
 
-    const runSamples = stored.filter((sample) => sample.runId === 'run-overflow')
+    const runSamples = stored.filter((sample) => sample.executionId === 'run-overflow')
     expect(runSamples.at(-1)?.metadata).toMatchObject({
       instrumentBufferOverflowCount: expect.any(Number),
       instrumentBufferDroppedCount: expect.any(Number),
@@ -712,7 +698,7 @@ describe('bounded observation pipeline', () => {
     expect(pipeline.stats().queueDepth).toBe(0)
   })
 
-  it('records an attributable overflow for every rejected experiment unit', async () => {
+  it('records an attributable overflow for every rejected test unit', async () => {
     const { pipeline, captures } = pipelineWith(
       async (_db, records) => emptyBatch(records),
       { capacity: 2, batchSize: 2 },
@@ -734,9 +720,9 @@ describe('bounded observation pipeline', () => {
     const result = await pipeline.flush()
     expect(result).toMatchObject({ flushed: 2, overflowed: 1, dropped: 1 })
     expect(captures).toHaveLength(1)
-    expect(captures[0]?.scope.runId).toBe('run-pipeline')
+    expect(captures[0]?.scope.executionId).toBe('run-pipeline')
     expect(captures[0]?.scope.context?.unitKey)
-      .toBe(experimentUnitKey(observationContext))
+      .toBe(measurementUnitKey(observationContext))
     expect(captures[0]?.overrides).toMatchObject({
       queueCapacity: 2,
       queueOverflowCount: 1,

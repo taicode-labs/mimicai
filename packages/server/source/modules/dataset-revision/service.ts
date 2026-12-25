@@ -574,7 +574,7 @@ export function createDatasetRevisionService(db: Database) {
         `测试数据「${datasetName}」不存在`,
       )
     }
-    const specifications = await db.experimentSpecification.findMany({
+    const specifications = await db.testSpecification.findMany({
       where: {
         OR: [
           { requestDatasetRevision: { datasetId: dataset.id } },
@@ -597,17 +597,17 @@ export function createDatasetRevisionService(db: Database) {
     }
     const taskCount = taskIds.size
     const monitorCount = monitorIds.size
-    const experimentSpecificationCount = specificationIds.size
-    if (experimentSpecificationCount > 0) {
+    const testSpecificationCount = specificationIds.size
+    if (testSpecificationCount > 0) {
       throw new UserError(
         'DATASET_REVISION_IN_USE',
         {
           datasetId: dataset.id,
           taskCount,
           monitorCount,
-          experimentSpecificationCount,
+          testSpecificationCount,
         },
-        `测试数据「${dataset.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${experimentSpecificationCount} 个实验规格（含历史版本）引用`,
+        `测试数据「${dataset.name}」仍被 ${taskCount} 个测试任务、${monitorCount} 个实时监控和 ${testSpecificationCount} 个测试规格（含历史版本）引用`,
       )
     }
     await db.dataset.delete({ where: { id: dataset.id } })

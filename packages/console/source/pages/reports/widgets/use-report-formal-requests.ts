@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { useServices } from '@root/services/core'
 
-import type { RunRequestSummary, RunSample } from '@root/services/mimicai'
+import type { ExecutionRequestSample, ExecutionRequestSummary } from '@root/services/mimicai'
 
 const PAGE_SIZE = 100
 
@@ -24,9 +24,9 @@ export interface ReportFormalRequest {
 interface UseReportFormalRequestsOptions {
   readonly enabled: boolean
   readonly formalTotal: number
-  readonly preview: readonly RunSample[]
+  readonly preview: readonly ExecutionRequestSample[]
   readonly refreshVersion: number
-  readonly runId: string
+  readonly executionId: string
 }
 
 function bySequence(left: ReportFormalRequest, right: ReportFormalRequest): number {
@@ -34,8 +34,8 @@ function bySequence(left: ReportFormalRequest, right: ReportFormalRequest): numb
 }
 
 /**
- * 报告详情接口只返回最近 500 条正式请求作为首屏预览。
- * 图表和失败分组需要完整正式样本时，按请求证据接口分页补齐。
+ * 报告详情接口只返回最近 500 条测试请求作为首屏预览。
+ * 图表和失败分组需要完整样本时，按请求证据接口分页补齐。
  */
 export function useReportFormalRequests(
   options: UseReportFormalRequestsOptions,
@@ -46,7 +46,7 @@ export function useReportFormalRequests(
       .filter((request) => request.phase === 'formal')
       .sort(bySequence)
   ), [options.preview])
-  const [completeRequests, setCompleteRequests] = useState<readonly RunRequestSummary[] | null>(null)
+  const [completeRequests, setCompleteRequests] = useState<readonly ExecutionRequestSummary[] | null>(null)
   const queryId = useRef(0)
   const previewComplete = preview.length >= options.formalTotal
 
@@ -62,7 +62,7 @@ export function useReportFormalRequests(
     const current = ++queryId.current
 
     const loadAll = async () => {
-      const first = await mimicaiService.queryRunRequests(options.runId, {
+      const first = await mimicaiService.queryExecutionRequests(options.executionId, {
         filter: { phases: ['formal'] },
         paging: { index: 1, size: PAGE_SIZE },
         sort: [{ key: 'sequence', order: 'ASC' }],
@@ -71,7 +71,7 @@ export function useReportFormalRequests(
       const remaining = pageCount <= 1
         ? []
         : await Promise.all(Array.from({ length: pageCount - 1 }, (_, index) => (
-            mimicaiService.queryRunRequests(options.runId, {
+            mimicaiService.queryExecutionRequests(options.executionId, {
               filter: { phases: ['formal'] },
               paging: { index: index + 2, size: PAGE_SIZE },
               sort: [{ key: 'sequence', order: 'ASC' }],
@@ -96,7 +96,7 @@ export function useReportFormalRequests(
     options.enabled,
     options.formalTotal,
     options.refreshVersion,
-    options.runId,
+    options.executionId,
     previewComplete,
   ])
 

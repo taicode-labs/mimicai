@@ -3,12 +3,12 @@ import {
   type DescriptionListItem,
 } from '@taicode/common-web/components'
 
-interface ExperimentSummaryProps {
+interface TestSummaryProps {
   readonly items: readonly DescriptionListItem[]
   readonly className?: string
 }
 
-export function ExperimentSummary(props: ExperimentSummaryProps) {
+export function TestSummary(props: TestSummaryProps) {
   return (
     <DescriptionList
       variant="board"

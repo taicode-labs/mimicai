@@ -14,8 +14,8 @@ import {
   attributeMeasurement,
   createAnchoredMonotonicClock,
   elapsedMonotonic,
-  experimentUnitKey,
   meanConfidenceInterval,
+  measurementUnitKey,
   summarizeObservationAnalysis,
 } from '@modules/measurement'
 import { describe, expect, it } from 'vitest'
@@ -236,7 +236,7 @@ describe('same-group concurrent latency attribution', () => {
     expect(result.gatewayLatency?.sampleSize).toBe(2)
   })
 
-  it('excludes a probe from another experiment context and warns for partial groups', () => {
+  it('excludes a probe from another test context and warns for partial groups', () => {
     const groups = signedGroups()
     groups[2] = {
       ...groups[2]!,
@@ -360,7 +360,7 @@ describe('confidence interval statistics', () => {
   })
 })
 
-const experimentContext: ObservationContextFact = {
+const testContext: ObservationContextFact = {
   phase: 'formal',
   batchId: 'batch-a',
   stage: 'fixed',
@@ -390,7 +390,7 @@ const simulationPlan: ObservationPlanFact = {
   },
 }
 
-function probeRow(id: string, comparisonGroupId: string, probeEndpoint: 'gateway' | 'mimicai', totalDurationMilliseconds: number, context: ObservationContextFact = experimentContext, succeeded = true): ObservationAnalysisRow {
+function probeRow(id: string, comparisonGroupId: string, probeEndpoint: 'gateway' | 'mimicai', totalDurationMilliseconds: number, context: ObservationContextFact = testContext, succeeded = true): ObservationAnalysisRow {
   return {
     id,
     kind: 'probe',
@@ -419,7 +419,7 @@ interface FormalRowOptions {
 }
 
 function formalRow(id: string, comparisonGroupId: string, latencyMilliseconds: number, options: FormalRowOptions = {}): ObservationAnalysisRow {
-  const context = options.context ?? experimentContext
+  const context = options.context ?? testContext
   const plan = options.plan === undefined ? simulationPlan : options.plan
   return {
     id,
@@ -456,7 +456,7 @@ interface PairedRowsInput {
 }
 
 function pairedRows(input: PairedRowsInput): ObservationAnalysisRow[] {
-  const context = input.context ?? experimentContext
+  const context = input.context ?? testContext
   const groupId = `group-${input.index}`
   const formal = formalRow(
     `formal-${input.index}`,
@@ -525,18 +525,18 @@ function signedObservationRows(): ObservationAnalysisRow[] {
 
 describe('observation attribution analysis', () => {
   it('builds stable unit keys from batch-independent semantic request digests', () => {
-    const first = { ...experimentContext, batchId: 'batch-a' }
-    const second = { ...experimentContext, batchId: 'batch-b' }
+    const first = { ...testContext, batchId: 'batch-a' }
+    const second = { ...testContext, batchId: 'batch-b' }
 
-    expect(experimentUnitKey(first)).toBe(experimentUnitKey(second))
-    expect(experimentUnitKey({
+    expect(measurementUnitKey(first)).toBe(measurementUnitKey(second))
+    expect(measurementUnitKey({
       ...second,
       requestDigest: 'sha256-other-request',
-    })).not.toBe(experimentUnitKey(second))
-    expect(experimentUnitKey({
+    })).not.toBe(measurementUnitKey(second))
+    expect(measurementUnitKey({
       ...second,
       concurrency: 8,
-    })).not.toBe(experimentUnitKey(second))
+    })).not.toBe(measurementUnitKey(second))
   })
 
   it('pairs each formal request with its batch probes', () => {
@@ -622,13 +622,13 @@ describe('observation attribution analysis', () => {
     })
   })
 
-  it('deduplicates one physical batch probe across experiment units', () => {
+  it('deduplicates one physical batch probe across test units', () => {
     const firstContext = {
-      ...experimentContext,
+      ...testContext,
       requestDigest: 'sha256-request-a',
     }
     const secondContext = {
-      ...experimentContext,
+      ...testContext,
       requestDigest: 'sha256-request-b',
     }
     const rows = [
@@ -668,19 +668,19 @@ describe('observation attribution analysis', () => {
 
   it('summarizes every turbo stage while excluding unreferenced startup probes', () => {
     const turboTwoContext: ObservationContextFact = {
-      ...experimentContext,
+      ...testContext,
       stage: 'turbo',
       concurrency: 2,
       batchId: 'turbo-stage-2',
     }
     const turboFourContext: ObservationContextFact = {
-      ...experimentContext,
+      ...testContext,
       stage: 'turbo',
       concurrency: 4,
       batchId: 'turbo-stage-4',
     }
     const startupContext: ObservationContextFact = {
-      ...experimentContext,
+      ...testContext,
       stage: 'startup',
       concurrency: 2,
       batchId: 'startup-batch',
@@ -765,16 +765,16 @@ describe('observation attribution analysis', () => {
       ...firstExecution,
       requestDigest: 'sha256-other-request',
     })).not.toBe(observationContextDigest(firstExecution))
-    expect(experimentUnitKey({
-      ...experimentContext,
+    expect(measurementUnitKey({
+      ...testContext,
       streaming: false,
-    })).toBe(experimentUnitKey(experimentContext))
+    })).toBe(measurementUnitKey(testContext))
   })
 
-  it('isolates experiment units by concurrency and stage', () => {
-    const lowContext = { ...experimentContext, batchId: 'low', concurrency: 1, stage: 'fixed' }
-    const highContext = { ...experimentContext, batchId: 'high', concurrency: 8, stage: 'fixed' }
-    const stagedContext = { ...experimentContext, batchId: 'staged', concurrency: 8, stage: 'turbo' }
+  it('isolates test units by concurrency and stage', () => {
+    const lowContext = { ...testContext, batchId: 'low', concurrency: 1, stage: 'fixed' }
+    const highContext = { ...testContext, batchId: 'high', concurrency: 8, stage: 'fixed' }
+    const stagedContext = { ...testContext, batchId: 'staged', concurrency: 8, stage: 'turbo' }
     const rows = [
       ...Array.from({ length: 3 }, (_, index) => pairedRows({
         index: index + 1,
@@ -896,7 +896,7 @@ describe('observation attribution analysis', () => {
     expect(protocolAnalysis.observations.get('formal-7')?.gatewayLatencyMilliseconds).toBeNull()
 
     const missingPlanContext = {
-      ...experimentContext,
+      ...testContext,
       requestDigest: 'sha256-missing-plan',
     }
     const missingPlanAnalysis = analyzeObservations(
@@ -944,7 +944,7 @@ describe('observation attribution analysis', () => {
 
   it('computes speed loss for non-streaming requests from total-duration speeds', () => {
     const nonStreamingContext: ObservationContextFact = {
-      ...experimentContext,
+      ...testContext,
       streaming: false,
       requestDigest: 'sha256-non-streaming-request',
     }
@@ -977,7 +977,7 @@ describe('observation attribution analysis', () => {
 
   it('normalizes speed loss to planned workload when protocol conversion rewrites usage', () => {
     const convertedContext: ObservationContextFact = {
-      ...experimentContext,
+      ...testContext,
       protocol: 'google-gemini',
       path: '/v1beta/models/test:streamGenerateContent',
       requestDigest: 'sha256-gemini-converted-request',
@@ -1013,8 +1013,11 @@ describe('observation attribution analysis', () => {
     )
     const unit = analysis.units[0]!
     const observation = analysis.observations.get('formal-30')
+    const plannedTotalDuration = convertedPlan.timing.totalDurationMilliseconds
+    expect(plannedTotalDuration).not.toBeNull()
+    if (plannedTotalDuration === null) throw new Error('expected planned total duration')
     const expectedLoss = 1
-      - convertedPlan.timing.totalDurationMilliseconds / observedTotalDuration
+      - plannedTotalDuration / observedTotalDuration
 
     expect(unit.result.validity).toBe('valid')
     expect(observation?.plannedGenerationSpeed)
@@ -1181,7 +1184,7 @@ describe('observation attribution analysis', () => {
 
   it('keeps invalid units visible while excluding them from summary distributions', () => {
     const invalidContext = {
-      ...experimentContext,
+      ...testContext,
       requestDigest: 'sha256-other-request',
     }
     const mismatchedPlan: ObservationPlanFact = {
@@ -1287,12 +1290,12 @@ describe('observation attribution analysis', () => {
 
   it('selects the highest valid turbo stage without hiding an invalid higher stage', () => {
     const stableContext = {
-      ...experimentContext,
+      ...testContext,
       stage: 'turbo',
       concurrency: 2,
     }
     const unstableContext = {
-      ...experimentContext,
+      ...testContext,
       stage: 'turbo',
       concurrency: 4,
     }

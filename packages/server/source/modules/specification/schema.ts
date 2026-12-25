@@ -9,17 +9,17 @@ export type ResponseSource = z.infer<typeof ResponseSourceSchema>
 /**
  * 协议相关的请求配置。新增协议可以在这里扩展字段，而无需调整数据库表结构。
  */
-export const ExperimentRequestConfigurationSchema = z.object({
+export const TestRequestConfigurationSchema = z.object({
   model: z.string().trim().min(1).max(200),
   prompt: z.string().max(20_000).nullable(),
 }).strict()
 
-export type ExperimentRequestConfiguration = z.infer<typeof ExperimentRequestConfigurationSchema>
+export type TestRequestConfiguration = z.infer<typeof TestRequestConfigurationSchema>
 
 /**
  * 协议无关的执行策略，包含负载、连接方式和超时。
  */
-export const ExperimentExecutionConfigurationSchema = z.object({
+export const TestExecutionConfigurationSchema = z.object({
   concurrency: z.number().int().min(1).max(200),
   turbo: z.boolean(),
   requestsPerStage: z.number().int().min(1).max(20_000),
@@ -27,13 +27,13 @@ export const ExperimentExecutionConfigurationSchema = z.object({
   connectionMode: z.literal('fresh-connection'),
 }).strict()
 
-export type ExperimentExecutionConfiguration = z.infer<typeof ExperimentExecutionConfigurationSchema>
+export type TestExecutionConfiguration = z.infer<typeof TestExecutionConfigurationSchema>
 
 /**
  * 协议无关的测量配置，包含模拟节奏与启动链路预检组数。
  * 每批正式请求发送前都会固定并发执行一组经目标网关空任务探测与 MimicAI 自测探测。
  */
-export const ExperimentMeasurementConfigurationSchema = z.object({
+export const TestMeasurementConfigurationSchema = z.object({
   timingPresetId: z.string().nullable(),
   timingPresetName: z.string().nullable(),
   expectedLatencyMilliseconds: z.number().min(0).max(600_000),
@@ -43,19 +43,19 @@ export const ExperimentMeasurementConfigurationSchema = z.object({
   startupComparisonGroupCount: z.number().int().min(0).max(200),
 }).strict()
 
-export type ExperimentMeasurementConfiguration = z.infer<typeof ExperimentMeasurementConfigurationSchema>
+export type TestMeasurementConfiguration = z.infer<typeof TestMeasurementConfigurationSchema>
 
-const ExperimentSpecificationDefinitionObjectSchema = z.object({
+const TestSpecificationDefinitionObjectSchema = z.object({
   gatewayEndpointId: z.string().min(1),
   requestDatasetRevisionId: z.string().min(1).nullable(),
   responseSource: ResponseSourceSchema,
   responseSampleId: z.string().min(1).nullable(),
-  requestConfiguration: ExperimentRequestConfigurationSchema,
-  executionConfiguration: ExperimentExecutionConfigurationSchema,
-  measurementConfiguration: ExperimentMeasurementConfigurationSchema,
+  requestConfiguration: TestRequestConfigurationSchema,
+  executionConfiguration: TestExecutionConfigurationSchema,
+  measurementConfiguration: TestMeasurementConfigurationSchema,
 }).strict()
 
-export const ExperimentSpecificationDefinitionSchema = ExperimentSpecificationDefinitionObjectSchema.superRefine((value, context) => {
+export const TestSpecificationDefinitionSchema = TestSpecificationDefinitionObjectSchema.superRefine((value, context) => {
   if (value.responseSource === 'generated' && value.responseSampleId !== null) {
     context.addIssue({
       code: 'custom',
@@ -72,18 +72,18 @@ export const ExperimentSpecificationDefinitionSchema = ExperimentSpecificationDe
   }
 })
 
-export type ExperimentSpecificationDefinition = z.infer<typeof ExperimentSpecificationDefinitionSchema>
+export type TestSpecificationDefinition = z.infer<typeof TestSpecificationDefinitionSchema>
 
-export const ExperimentRequestConfigurationInputSchema = z.object({
+export const TestRequestConfigurationInputSchema = z.object({
   model: z.string().trim().min(1).max(200),
   prompt: z.string().max(20_000).nullable().optional(),
 }).strict()
 
-export const ExperimentExecutionConfigurationInputSchema = ExperimentExecutionConfigurationSchema
+export const TestExecutionConfigurationInputSchema = TestExecutionConfigurationSchema
   .partial()
   .strict()
 
-export const ExperimentMeasurementConfigurationInputSchema = z.object({
+export const TestMeasurementConfigurationInputSchema = z.object({
   timingPresetId: z.string().min(1).nullable().optional(),
   expectedLatencyMilliseconds: z.number().min(0).max(600_000).optional(),
   expectedLatencyJitter: z.number().min(0).max(1).optional(),
@@ -92,36 +92,36 @@ export const ExperimentMeasurementConfigurationInputSchema = z.object({
   startupComparisonGroupCount: z.number().int().min(0).max(200).optional(),
 }).strict()
 
-export const ExperimentSpecificationInputSchema = z.object({
+export const TestSpecificationInputSchema = z.object({
   gatewayEndpointId: z.string().min(1),
   requestDatasetRevisionId: z.string().min(1).nullable().optional(),
   responseSource: ResponseSourceSchema.optional(),
   responseSampleId: z.string().min(1).nullable().optional(),
-  requestConfiguration: ExperimentRequestConfigurationInputSchema,
-  executionConfiguration: ExperimentExecutionConfigurationInputSchema.optional(),
-  measurementConfiguration: ExperimentMeasurementConfigurationInputSchema.optional(),
+  requestConfiguration: TestRequestConfigurationInputSchema,
+  executionConfiguration: TestExecutionConfigurationInputSchema.optional(),
+  measurementConfiguration: TestMeasurementConfigurationInputSchema.optional(),
 }).strict()
 
-export type ExperimentSpecificationInput = z.infer<typeof ExperimentSpecificationInputSchema>
+export type TestSpecificationInput = z.infer<typeof TestSpecificationInputSchema>
 
-export const ExperimentRequestConfigurationPatchSchema = z.object({
+export const TestRequestConfigurationPatchSchema = z.object({
   model: z.string().trim().min(1).max(200).optional(),
   prompt: z.string().max(20_000).nullable().optional(),
 }).strict()
 
-export const ExperimentSpecificationPatchSchema = z.object({
+export const TestSpecificationPatchSchema = z.object({
   gatewayEndpointId: z.string().min(1).optional(),
   requestDatasetRevisionId: z.string().min(1).nullable().optional(),
   responseSource: ResponseSourceSchema.optional(),
   responseSampleId: z.string().min(1).nullable().optional(),
-  requestConfiguration: ExperimentRequestConfigurationPatchSchema.optional(),
-  executionConfiguration: ExperimentExecutionConfigurationInputSchema.optional(),
-  measurementConfiguration: ExperimentMeasurementConfigurationInputSchema.optional(),
+  requestConfiguration: TestRequestConfigurationPatchSchema.optional(),
+  executionConfiguration: TestExecutionConfigurationInputSchema.optional(),
+  measurementConfiguration: TestMeasurementConfigurationInputSchema.optional(),
 }).strict()
 
-export type ExperimentSpecificationPatch = z.infer<typeof ExperimentSpecificationPatchSchema>
+export type TestSpecificationPatch = z.infer<typeof TestSpecificationPatchSchema>
 
-export const ExperimentSpecificationSnapshotSchema = ExperimentSpecificationDefinitionSchema.extend({
+export const TestSpecificationSnapshotSchema = TestSpecificationDefinitionSchema.extend({
   id: z.string(),
   lineageId: z.string(),
   digest: z.string(),
@@ -129,17 +129,17 @@ export const ExperimentSpecificationSnapshotSchema = ExperimentSpecificationDefi
   createdTime: z.iso.datetime(),
 })
 
-export type ExperimentSpecificationSnapshot = z.infer<typeof ExperimentSpecificationSnapshotSchema>
+export type TestSpecificationSnapshot = z.infer<typeof TestSpecificationSnapshotSchema>
 
-export const ExperimentGatewayEndpointViewSchema = z.object({
+export const TestGatewayEndpointViewSchema = z.object({
   id: z.string(),
   gatewayId: z.string(),
   gatewayName: z.string(),
   protocol: z.string(),
 })
-export type ExperimentGatewayEndpointView = z.infer<typeof ExperimentGatewayEndpointViewSchema>
+export type TestGatewayEndpointView = z.infer<typeof TestGatewayEndpointViewSchema>
 
-export const ExperimentDatasetRevisionViewSchema = z.object({
+export const TestDatasetRevisionViewSchema = z.object({
   id: z.string(),
   datasetId: z.string(),
   datasetName: z.string(),
@@ -148,9 +148,9 @@ export const ExperimentDatasetRevisionViewSchema = z.object({
   protocol: z.string(),
   requestPath: z.string().nullable(),
 })
-export type ExperimentDatasetRevisionView = z.infer<typeof ExperimentDatasetRevisionViewSchema>
+export type TestDatasetRevisionView = z.infer<typeof TestDatasetRevisionViewSchema>
 
-export const ExperimentResponseSampleViewSchema = z.object({
+export const TestResponseSampleViewSchema = z.object({
   id: z.string(),
   datasetRevisionId: z.string(),
   datasetName: z.string(),
@@ -164,22 +164,22 @@ export const ExperimentResponseSampleViewSchema = z.object({
   outputUnits: z.number().int().nullable(),
 })
 
-export type ExperimentResponseSampleView = z.infer<typeof ExperimentResponseSampleViewSchema>
+export type TestResponseSampleView = z.infer<typeof TestResponseSampleViewSchema>
 
-export const ExperimentSpecificationViewSchema = z.object({
+export const TestSpecificationViewSchema = z.object({
   id: z.string(),
   lineageId: z.string(),
   digest: z.string(),
   version: z.number().int(),
-  requestConfiguration: ExperimentRequestConfigurationSchema,
-  executionConfiguration: ExperimentExecutionConfigurationSchema,
-  measurementConfiguration: ExperimentMeasurementConfigurationSchema,
-  gatewayEndpoint: ExperimentGatewayEndpointViewSchema,
-  requestDatasetRevision: ExperimentDatasetRevisionViewSchema.nullable(),
+  requestConfiguration: TestRequestConfigurationSchema,
+  executionConfiguration: TestExecutionConfigurationSchema,
+  measurementConfiguration: TestMeasurementConfigurationSchema,
+  gatewayEndpoint: TestGatewayEndpointViewSchema,
+  requestDatasetRevision: TestDatasetRevisionViewSchema.nullable(),
   responseSource: ResponseSourceSchema,
-  responseSample: ExperimentResponseSampleViewSchema.nullable(),
+  responseSample: TestResponseSampleViewSchema.nullable(),
   resolvedPath: z.string(),
   createdTime: z.iso.datetime(),
 })
 
-export type ExperimentSpecificationView = z.infer<typeof ExperimentSpecificationViewSchema>
+export type TestSpecificationView = z.infer<typeof TestSpecificationViewSchema>

@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { createTestApp } from '@root/server.test-support'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
-interface TestRunDetail {
+interface TestExecutionDetail {
   readonly data: {
     readonly status: string
     readonly requestCount: number
@@ -118,7 +118,7 @@ describe('built-in self-test', () => {
           id: string
           name: string
           builtIn: boolean
-          experimentSpecification: {
+          testSpecification: {
             gatewayEndpoint: { id: string; gatewayId: string }
             requestDatasetRevision: { id: string; datasetName: string } | null
             responseSource: 'generated' | 'sample'
@@ -138,7 +138,7 @@ describe('built-in self-test', () => {
     expect(selfTest).toMatchObject({
       name: 'MimicAI 内置自测',
       builtIn: true,
-      experimentSpecification: {
+      testSpecification: {
         gatewayEndpoint: {
           gatewayId: 'system-mimicai',
         },
@@ -158,14 +158,14 @@ describe('built-in self-test', () => {
         },
       },
     })
-    expect(selfTest?.experimentSpecification.gatewayEndpoint.id).toBeTruthy()
-    expect(selfTest?.experimentSpecification.requestDatasetRevision?.id).toBeTruthy()
-    expect(selfTest?.experimentSpecification.responseSample?.id).toBeTruthy()
-    expect(selfTest?.experimentSpecification.measurementConfiguration.timingPresetId).toBeTruthy()
+    expect(selfTest?.testSpecification.gatewayEndpoint.id).toBeTruthy()
+    expect(selfTest?.testSpecification.requestDatasetRevision?.id).toBeTruthy()
+    expect(selfTest?.testSpecification.responseSample?.id).toBeTruthy()
+    expect(selfTest?.testSpecification.measurementConfiguration.timingPresetId).toBeTruthy()
 
     const monitors = await testApp.app.inject({
       method: 'POST',
-      url: '/test/monitor/list',
+      url: '/test/monitor/config/list',
       payload: {},
     })
     const selfMonitor = monitors.json<{
@@ -178,7 +178,7 @@ describe('built-in self-test', () => {
           intervalMilliseconds: number
           windowDays: number
           nextSampleTime: string | null
-          experimentSpecification: {
+          testSpecification: {
             gatewayEndpoint: { id: string; gatewayId: string; protocol: string }
             requestDatasetRevision: { id: string; datasetName: string } | null
             responseSource: 'generated' | 'sample'
@@ -205,19 +205,19 @@ describe('built-in self-test', () => {
       enabled: true,
       intervalMilliseconds: 60_000,
       windowDays: 7,
-      experimentSpecification: {
+      testSpecification: {
         gatewayEndpoint: {
-          id: selfTest?.experimentSpecification.gatewayEndpoint.id,
+          id: selfTest?.testSpecification.gatewayEndpoint.id,
           gatewayId: 'system-mimicai',
           protocol: 'openai-chat-completions',
         },
         requestDatasetRevision: {
-          id: selfTest?.experimentSpecification.requestDatasetRevision?.id,
+          id: selfTest?.testSpecification.requestDatasetRevision?.id,
           datasetName: 'openai-chat-completions-agent-cache',
         },
         responseSource: 'sample',
         responseSample: {
-          id: selfTest?.experimentSpecification.responseSample?.id,
+          id: selfTest?.testSpecification.responseSample?.id,
           protocol: 'openai-chat-completions',
         },
         requestConfiguration: {
@@ -228,7 +228,7 @@ describe('built-in self-test', () => {
           requestsPerStage: 1,
         },
         measurementConfiguration: {
-          timingPresetId: selfTest?.experimentSpecification.measurementConfiguration.timingPresetId,
+          timingPresetId: selfTest?.testSpecification.measurementConfiguration.timingPresetId,
           timingPresetName: 'fast',
           startupComparisonGroupCount: 3,
         },
@@ -291,18 +291,18 @@ describe('built-in self-test', () => {
   it('runs the built-in self-test through the regular protocol path for at least 20 seconds', async () => {
     const run = await testApp.app.inject({
       method: 'POST',
-      url: '/test/task/run/self-test',
+      url: '/test/task/execute/self-test',
     })
     expect(run.statusCode).toBe(200)
-    const runId = run.json<{ data: { runId: string } }>().data.runId
+    const executionId = run.json<{ data: { executionId: string } }>().data.executionId
 
-    let detail: TestRunDetail | null = null
+    let detail: TestExecutionDetail | null = null
     for (let attempt = 0; attempt < 180; attempt += 1) {
       const response = await testApp.app.inject({
         method: 'POST',
-        url: `/test/run/get/${runId}`,
+        url: `/test/execution/get/${executionId}`,
       })
-      detail = response.json<TestRunDetail>()
+      detail = response.json<TestExecutionDetail>()
       if (detail.data.status !== 'Pending' && detail.data.status !== 'Running') break
       await new Promise((resolve) => setTimeout(resolve, 200))
     }

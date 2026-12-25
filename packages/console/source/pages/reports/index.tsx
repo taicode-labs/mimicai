@@ -19,14 +19,14 @@ import { Button } from '@taicode/common-web/ui'
 import type { DataTableSort } from '@root/base/data-table'
 import { ManageContent } from '@root/base/layout/manage/layout'
 import type { ReportsListSearch } from '@root/base/route-search'
-import { isRunActive } from '@root/format'
+import { isExecutionActive } from '@root/format'
 import { useServices } from '@root/services/core'
 
 import { ReportTable } from './widgets/report-table'
 
 import type {
   QueryReportsInput,
-  TestRunView,
+  TestExecutionView,
 } from '@root/services/mimicai'
 import { translate, useLocaleNavigate } from '@root/locale'
 
@@ -43,7 +43,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
   const keyword = search.keyword
   const gatewayId = search.gateway
   const status = search.status
-  const [runs, setRuns] = useState<readonly TestRunView[]>([])
+  const [executions, setExecutions] = useState<readonly TestExecutionView[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -88,12 +88,12 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
         setPageIndex(lastPage)
         return
       }
-      setRuns(response.list)
+      setExecutions(response.list)
       setTotal(response.total)
       setLoading(false)
     }).catch((cause: unknown) => {
       if (current !== queryId.current) return
-      setRuns([])
+      setExecutions([])
       setTotal(0)
       setLoading(false)
       setError(cause)
@@ -112,15 +112,17 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
     status,
   ])
 
-  const hasActiveRun = runs.some((run) => isRunActive(run.status))
+  const hasActiveExecution = executions.some((execution) => (
+    isExecutionActive(execution.status)
+  ))
 
   useEffect(() => {
-    if (!hasActiveRun) return
+    if (!hasActiveExecution) return
     const timer = window.setInterval(() => {
       setRefreshVersion((version) => version + 1)
     }, 8_000)
     return () => window.clearInterval(timer)
-  }, [hasActiveRun])
+  }, [hasActiveExecution])
 
   const filtering = keyword.trim() !== '' || gatewayId !== undefined || status !== undefined
   const clearFilters = () => {
@@ -132,10 +134,10 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
     setPageIndex(1)
   }
 
-  async function cancelRun(run: TestRunView) {
-    setCancellingId(run.id)
+  async function cancelExecution(execution: TestExecutionView) {
+    setCancellingId(execution.id)
     try {
-      const cancelled = await mimicaiService.cancelRun(run.id)
+      const cancelled = await mimicaiService.cancelExecution(execution.id)
       toaster.success(cancelled ? translate("已取消测试运行") : translate("任务已结束，无需取消"))
       setRefreshVersion((version) => version + 1)
     } catch (cause) {
@@ -199,7 +201,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
   return (
     <ManageContent
       title={translate("测试报告")}
-      description={translate("按运行查看网关造成的延迟损失、耗时损失与速度损失，再下钻到请求证据。")}
+      description={translate("查看每次运行产生的延迟、耗时和速度损失。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -246,7 +248,7 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
       )}
 
       <ReportTable
-        runs={runs}
+        executions={executions}
         protocols={tasks.protocols}
         totalCount={total}
         pageIndex={pageIndex}
@@ -263,11 +265,11 @@ export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsList
         cancellingId={cancellingId}
         onView={(run) => {
           navigate({
-            to: '/reports/:runId',
-            params: { runId: run.id },
+            to: '/reports/:executionId',
+            params: { executionId: run.id },
           })
         }}
-        onCancel={(run) => { void cancelRun(run) }}
+        onCancel={(execution) => { void cancelExecution(execution) }}
       />
     </ManageContent>
   )

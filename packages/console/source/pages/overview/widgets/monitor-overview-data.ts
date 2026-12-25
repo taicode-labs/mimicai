@@ -11,7 +11,6 @@ import { trustedPrimaryUnit } from '@root/measurement'
 import { monitorState } from '@root/monitor-status'
 
 import type {
-  MonitorDetail,
   MonitorView,
 } from '@root/services/mimicai'
 import { getActiveLocale, translate } from '@root/locale'
@@ -42,12 +41,6 @@ export interface OverviewMonitorTrend {
   readonly throughputSpeedLossAverage: number | null
 }
 
-export interface OverviewTrendState {
-  readonly data: OverviewMonitorTrend | null
-  readonly loading: boolean
-  readonly failed: boolean
-}
-
 export { availabilityLevelOf, availabilityRateOf, type AvailabilityLevel }
 
 function ratioPercent(value: number | null): number | null {
@@ -76,50 +69,6 @@ export function trendFromMonitor(monitor: MonitorView): OverviewMonitorTrend {
     durationAverageMilliseconds: unit?.gatewayDuration?.estimateMilliseconds ?? null,
     generationSpeedLossAverage: unit?.generationSpeedLoss?.estimate ?? null,
     throughputSpeedLossAverage: unit?.throughputSpeedLoss?.estimate ?? null,
-  }
-}
-
-export function trendFromDetail(detail: MonitorDetail): OverviewMonitorTrend {
-  const attribution = detail.summary.attribution
-  const trusted = attribution.validity !== 'invalid'
-  return {
-    buckets: detail.buckets.map((bucket) => {
-      const conclusion = bucket.attribution.conclusion
-      const primary = conclusion.validity === 'invalid'
-        ? null
-        : conclusion.primaryUnit
-      return {
-        startTime: bucket.startTime,
-        sampleCount: bucket.total,
-        availabilityTotal: bucket.availability.total,
-        availabilitySuccess: bucket.availability.success,
-        availabilityRate: bucket.availability.successRate,
-        gatewayLatencyMilliseconds: primary?.gatewayLatency?.estimateMilliseconds ?? null,
-        gatewayDurationMilliseconds: primary?.gatewayDuration?.estimateMilliseconds ?? null,
-        generationSpeedLossPercent: ratioPercent(
-          primary?.generationSpeedLoss?.estimate ?? null,
-        ),
-        throughputSpeedLossPercent: ratioPercent(
-          primary?.throughputSpeedLoss?.estimate ?? null,
-        ),
-      }
-    }),
-    sampleCount: detail.summary.total,
-    availabilityTotal: detail.summary.availability.total,
-    availabilitySuccess: detail.summary.availability.success,
-    availabilityRate: detail.summary.availability.successRate,
-    latencyAverageMilliseconds: trusted
-      ? attribution.gatewayLatency.averageMilliseconds
-      : null,
-    durationAverageMilliseconds: trusted
-      ? attribution.gatewayDuration.averageMilliseconds
-      : null,
-    generationSpeedLossAverage: trusted
-      ? attribution.generationSpeedLoss.average
-      : null,
-    throughputSpeedLossAverage: trusted
-      ? attribution.throughputSpeedLoss.average
-      : null,
   }
 }
 
@@ -157,19 +106,4 @@ export function sortOverviewMonitors(monitors: readonly MonitorView[]): MonitorV
     const rightTime = new Date(right.lastSampleTime ?? right.updatedTime).getTime()
     return rightTime - leftTime
   })
-}
-
-export function monitorTrendState(monitor: MonitorView, trendStates: Readonly<Record<string, OverviewTrendState>>): OverviewTrendState {
-  if (monitor.windowDays === OVERVIEW_WINDOW_DAYS) {
-    return {
-      data: trendFromMonitor(monitor),
-      loading: false,
-      failed: false,
-    }
-  }
-  return trendStates[monitor.id] ?? {
-    data: null,
-    loading: true,
-    failed: false,
-  }
 }

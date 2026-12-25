@@ -99,12 +99,12 @@ export const routes = [
         component: ReportsPage,
       }),
       defineRoute({
-        path: 'reports/:runId',
+        path: 'reports/:executionId',
         title: ({ data }) => data?.taskName || translate("测试报告详情"),
         loader: {
           uses: [mimicai],
           load: ({ params, services }) => (
-            services.mimicai.getRun(params.runId)
+            services.mimicai.getExecution(params.executionId)
           ),
         },
         component: ReportDetailPage,

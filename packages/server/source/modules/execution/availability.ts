@@ -1,12 +1,12 @@
 import type {
   GatewayAvailabilityEvidence,
-  StoredGatewayAvailabilityOutcome,
+  GatewayAvailabilityOutcome,
 } from '@modules/measurement'
 import { gatewayAvailabilityOf } from '@modules/measurement'
 
 import type { ExecutedRequest } from './types'
 
-export function withGatewayAvailability(result: ExecutedRequest, gatewayAvailability: StoredGatewayAvailabilityOutcome, evidence: GatewayAvailabilityEvidence): ExecutedRequest {
+export function withGatewayAvailability(result: ExecutedRequest, gatewayAvailability: GatewayAvailabilityOutcome, evidence: GatewayAvailabilityEvidence): ExecutedRequest {
   return {
     ...result,
     gatewayAvailability,
@@ -36,7 +36,7 @@ export function availabilityEvidenceOf(preWitness: Pick<ExecutedRequest, 'probeE
 
 export function annotatedGatewayAvailability(result: ExecutedRequest, evidence: GatewayAvailabilityEvidence): {
   readonly result: ExecutedRequest
-  readonly gatewayAvailability: StoredGatewayAvailabilityOutcome
+  readonly gatewayAvailability: GatewayAvailabilityOutcome
 } {
   const gatewayAvailability = gatewayAvailabilityOf({
     targetGateway: result.probeEndpoint !== 'mimicai',

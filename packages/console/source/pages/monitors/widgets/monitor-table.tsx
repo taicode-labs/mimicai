@@ -87,12 +87,12 @@ interface TrendSparklineProps {
 }
 
 function monitorMetricUnavailableTitle(monitor: MonitorView, metricLabel: string): string {
-  if (!monitor.enabled) return translate("监控已停用，暂无{value0}结论", { value0: (metricLabel) })
-  if (monitorWaitingForSamples(monitor)) return translate("等待首批正式样本，暂无{value0}结论", { value0: (metricLabel) })
+  if (!monitor.enabled) return translate("监控已停用，暂无{value0}", { value0: (metricLabel) })
+  if (monitorWaitingForSamples(monitor)) return translate("等待首批样本，暂无{value0}", { value0: (metricLabel) })
   const reason = monitorStateDetail(monitor)
   const state = monitorState(monitor).label
   return reason === null
-    ? translate("暂无可展示的{value0}结论", { value0: (metricLabel) })
+    ? translate("暂无{value0}", { value0: (metricLabel) })
     : translate("{value0}：{value1}", { value0: state, value1: reason })
 }
 
@@ -164,7 +164,7 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
   const generationSpeedLoss = unit?.generationSpeedLoss ?? null
   const throughputSpeedLoss = unit?.throughputSpeedLoss ?? null
   const availabilityRate = availabilityRateOf(monitor.summary.availability)
-  const endpoint = monitor.experimentSpecification.gatewayEndpoint
+  const endpoint = monitor.testSpecification.gatewayEndpoint
   const protocolLabel = props.protocolTitle ?? endpoint.protocol
   const timingLabel = monitorTimingLabel(monitor)
 
@@ -345,9 +345,9 @@ export function MonitorTable(props: MonitorTableProps) {
       key: 'gateway',
       header: translate("网关"),
       minWidth: 112,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayName,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayName,
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         return (
           <span
             className="block max-w-[190px] truncate text-ui-xs text-foreground"
@@ -363,11 +363,11 @@ export function MonitorTable(props: MonitorTableProps) {
       header: translate("协议"),
       minWidth: 68,
       sortValue: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         return protocolById.get(endpoint.protocol)?.title ?? endpoint.protocol
       },
       cell: (row) => {
-        const endpoint = row.experimentSpecification.gatewayEndpoint
+        const endpoint = row.testSpecification.gatewayEndpoint
         const protocol = protocolById.get(endpoint.protocol)
         const protocolLabel = protocol?.title ?? endpoint.protocol
         return (
@@ -403,7 +403,7 @@ export function MonitorTable(props: MonitorTableProps) {
       cell: (row) => (
         <span
           className="block whitespace-nowrap font-mono text-ui-xs text-foreground"
-          title={translate("每 {value0} 自动采样 · 最近 {value1} 天窗口", { value0: (formatDuration(row.intervalMilliseconds)), value1: (row.windowDays) })}
+          title={translate("每 {value0} 自动采样，统计最近 {value1} 天", { value0: (formatDuration(row.intervalMilliseconds)), value1: (row.windowDays) })}
         >
           {formatDuration(row.intervalMilliseconds)}
         </span>
@@ -423,7 +423,7 @@ export function MonitorTable(props: MonitorTableProps) {
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = latency === null
           ? monitorMetricUnavailableTitle(row, translate("延迟损失"))
           : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayLatencyLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(latency)), value4: (coverageLabel(row)), value5: (gatewayLatencyLossExplanation(gatewayName)) })
@@ -444,7 +444,7 @@ export function MonitorTable(props: MonitorTableProps) {
         const value = duration === null
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
-        const gatewayName = row.experimentSpecification.gatewayEndpoint.gatewayName
+        const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
         const title = duration === null
           ? monitorMetricUnavailableTitle(row, gatewayDurationLossLabel())
           : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayDurationLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(duration)), value4: (coverageLabel(row)), value5: (gatewayDurationLossExplanation(gatewayName)) })
@@ -515,8 +515,8 @@ export function MonitorTable(props: MonitorTableProps) {
           <TableMetricCell
             value={value}
             title={formal.total === 0
-              ? translate("尚无正式请求样本")
-              : translate("正式请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
+              ? translate("暂无测试请求")
+              : translate("测试请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
           />
         )
       },
@@ -585,8 +585,8 @@ export function MonitorTable(props: MonitorTableProps) {
       header: translate("网关标识"),
       minWidth: 150,
       defaultHidden: true,
-      sortValue: (row) => row.experimentSpecification.gatewayEndpoint.gatewayId,
-      cell: (row) => <IdCell value={row.experimentSpecification.gatewayEndpoint.gatewayId} />,
+      sortValue: (row) => row.testSpecification.gatewayEndpoint.gatewayId,
+      cell: (row) => <IdCell value={row.testSpecification.gatewayEndpoint.gatewayId} />,
     },
     {
       key: 'actions',
@@ -646,7 +646,7 @@ export function MonitorTable(props: MonitorTableProps) {
         label: translate("实时监控列表"),
         renderItem: (monitor) => {
           const protocol = protocolById.get(
-            monitor.experimentSpecification.gatewayEndpoint.protocol,
+            monitor.testSpecification.gatewayEndpoint.protocol,
           )
           return (
             <MonitorMobileItem
@@ -672,7 +672,7 @@ export function MonitorTable(props: MonitorTableProps) {
         <Empty
           icon={<RadioTowerIcon />}
           title={translate("还没有实时监控")}
-          description={translate("创建持续监控后，MimicAI 会按固定间隔采样并滚动汇总网关损耗。")}
+          description={translate("创建后按固定间隔采样，汇总网关损失。")}
           action={{ label: translate("新建监控"), onClick: onCreate }}
         />
       )}

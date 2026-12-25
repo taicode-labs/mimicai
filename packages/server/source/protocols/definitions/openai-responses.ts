@@ -301,9 +301,10 @@ function responseBody(model: string, text: string, usage: Usage): Record<string,
   }
 }
 
-function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; text: string } {
+function parseResponse(input: ProtocolResponseInput) {
   if (input.streaming && input.stream !== undefined) {
     let usage: Usage | null = null
+    let rawUsage: Record<string, unknown> | null = null
     const deltas: string[] = []
     let completedText = ''
     for (const item of ssePayloads(input.stream)) {
@@ -314,19 +315,24 @@ function parseResponse(input: ProtocolResponseInput): { usage: Usage | null; tex
       }
       const response = isRecord(item.payload.response) ? item.payload.response : null
       if (response !== null) {
-        usage = mergeParsedUsage(usage, usageFrom(response.usage))
+        const usageRecord = isRecord(response.usage) ? response.usage : null
+        if (usageRecord !== null) rawUsage = { ...(rawUsage ?? {}), ...usageRecord }
+        usage = mergeParsedUsage(usage, usageFrom(usageRecord))
         completedText = responseText(response) || completedText
       }
     }
     return {
       usage,
+      rawUsage,
       text: deltas.length > 0 ? deltas.join('') : completedText,
     }
   }
 
   const root = isRecord(input.body) ? input.body : null
+  const rawUsage = isRecord(root?.usage) ? root.usage : null
   return {
-    usage: usageFrom(root?.usage),
+    usage: usageFrom(rawUsage),
+    rawUsage,
     text: responseText(input.body),
   }
 }

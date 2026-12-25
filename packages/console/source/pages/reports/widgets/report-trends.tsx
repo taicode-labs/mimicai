@@ -40,7 +40,7 @@ import {
   gatewayPayloadLossLabel,
 } from '@root/measurement'
 
-import type { TestRunDetail } from '@root/services/mimicai'
+import type { TestExecutionDetail } from '@root/services/mimicai'
 import type { ReportFormalRequest } from './use-report-formal-requests'
 import { getActiveLocale, translate } from '@root/locale'
 
@@ -56,8 +56,8 @@ interface TrendRow {
 }
 
 interface ReportTrendsProps {
-  readonly availabilityBuckets: TestRunDetail['availabilityBuckets']
-  readonly attribution: TestRunDetail['summary']['attribution']
+  readonly availabilityBuckets: TestExecutionDetail['availabilityBuckets']
+  readonly attribution: TestExecutionDetail['summary']['attribution']
   readonly requests: readonly ReportFormalRequest[]
   readonly active: boolean
   readonly gatewayName: string
@@ -129,8 +129,8 @@ export function ReportTrends(props: ReportTrendsProps) {
   const hasDiagnostics = hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
     || hasSeriesValues(data, 'gatewayPayloadLatencyMilliseconds')
     || hasSeriesValues(data, 'mimicaiServiceLatencyMilliseconds')
-  const scope = translate("{value0} 条正式请求", { value0: (formalRequests.length) })
-  const emptyLabel = props.active ? translate("等待正式请求写入") : translate("暂无可计算的延迟与耗时损失")
+  const scope = translate("{value0} 条测试请求", { value0: (formalRequests.length) })
+  const emptyLabel = props.active ? translate("等待测试请求写入") : translate("暂无可计算的损失")
   const latencyChartLabel = describeVisibleChartSeries({
     title: translate("延迟与耗时损失图"),
     scope,
@@ -152,17 +152,17 @@ export function ReportTrends(props: ReportTrendsProps) {
     config: latencyChartConfig,
     isVisible: diagnosticVisibility.isVisible,
   })
-  const tooltipLabel = (value: unknown): string => translate("正式请求 {value0}", { value0: (String(value)) })
+  const tooltipLabel = (value: unknown): string => translate("测试请求 {value0}", { value0: (String(value)) })
   const latencyDescription = gatewayLatencyLossExplanation(props.gatewayName)
   const durationDescription = gatewayDurationLossExplanation(props.gatewayName)
-  const speedDescription = translate("相对不可变模拟基准计算；正值表示变慢，负值表示快于模拟基准")
-  const availabilityDescription = translate("覆盖所有真正到达目标网关的正式请求、批前探测与启动预检；模拟器不可用、测量无效、未发送、中断和无法判定的样本会保留并计入已排除，不进入成功率分母。不包含直连 MimicAI 的自测探测。")
+  const speedDescription = translate("与同批模拟请求相比；正值表示变慢，负值表示变快")
+  const availabilityDescription = translate("只统计发往目标网关的请求；MimicAI 异常或无效样本不计入")
 
   return (
     <div className="space-y-4">
       <AvailabilityBarChart
         title={translate("目标网关可用性")}
-        description={translate("本次运行 · 按目标网关请求等量分段")}
+        description={translate("本次运行 · 按目标网关请求分段")}
         footerLabel={translate("全部目标网关请求的成功率")}
         footerTitle={availabilityDescription}
         buckets={props.availabilityBuckets}
@@ -177,7 +177,7 @@ export function ReportTrends(props: ReportTrendsProps) {
           title={translate("延迟与耗时损失")}
           description={(
             <span title={`${latencyDescription}；${durationDescription}`}>
-              {' '}{translate("逐请求 · 同批批前双探测")}{' '}</span>
+              {' '}{translate("逐请求 · 同批探测")}{' '}</span>
           )}
           bodyClassName="p-4"
         >
@@ -346,10 +346,7 @@ export function ReportTrends(props: ReportTrendsProps) {
 
       <CollapsibleSurface
         title={translate("延迟拆分诊断")}
-        description={(
-          <span title={translate("本次运行的拆分口径、统计值与逐请求趋势")}>
-            {' '}{translate("本次运行的拆分口径与逐请求趋势")}{' '}</span>
-        )}
+        description={translate("拆分空请求、实际请求与 MimicAI 耗时")}
       >
           <div className="space-y-3">
             <DiagnosticSummaryList
@@ -357,7 +354,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                 {
                   key: 'gateway-empty',
                   label: gatewayEmptyLossLabel(props.gatewayName),
-                  description: translate("经目标网关的空任务探测耗时，减去同批 MimicAI 自测探测耗时"),
+                  description: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
                   color: 'var(--chart-cat-2)',
                   p50: attribution.gatewayEmptyLatency.p50Milliseconds,
                   average: attribution.gatewayEmptyLatency.averageMilliseconds,
@@ -366,7 +363,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                 {
                   key: 'gateway-payload',
                   label: gatewayPayloadLossLabel(props.gatewayName),
-                  description: translate("正式请求延迟，减去模拟耗时和同批经目标网关空任务探测耗时；正值表示增加延迟，负值表示更快"),
+                  description: translate("测试请求比同批空请求和模拟请求多出的延迟"),
                   color: 'var(--chart-cat-3)',
                   p50: attribution.gatewayPayloadLatency.p50Milliseconds,
                   average: attribution.gatewayPayloadLatency.averageMilliseconds,
@@ -375,7 +372,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                 {
                   key: 'mimicai-baseline',
                   label: mimicaiSelfBenchmarkLabel(),
-                  description: translate("MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"),
+                  description: translate("MimicAI 直接访问模拟上游的耗时"),
                   color: 'var(--chart-cat-4)',
                   p50: attribution.mimicaiServiceLatency.p50Milliseconds,
                   average: attribution.mimicaiServiceLatency.averageMilliseconds,
