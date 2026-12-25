@@ -252,9 +252,20 @@ export function createDatasetService(revisions: DatasetRevisionService, official
     }
   }
 
-  async function catalogState(): Promise<CatalogState> {
+  function triggerRemoteLoad(): void {
+    if (officialDatasetUrl !== null && remote.fetchedTime === null && remote.error === null) {
+      // 远程目录只影响官方数据源的可见性，不应阻塞列表与状态接口的首屏响应。
+      void refresh()
+    }
+  }
+
+  async function catalogState(awaitRemote: boolean): Promise<CatalogState> {
     const builtin = await loadBuiltinCatalog()
-    await ensureRemoteLoaded()
+    if (awaitRemote) {
+      await ensureRemoteLoaded()
+    } else {
+      triggerRemoteLoad()
+    }
     const byId = new Map(builtin.entries.map((entry) => [entry.id, entry]))
     for (const candidate of remote.entries) {
       const existing = byId.get(candidate.id)
@@ -278,7 +289,7 @@ export function createDatasetService(revisions: DatasetRevisionService, official
   }
 
   async function list(): Promise<DatasetView[]> {
-    const [catalog, installed] = await Promise.all([catalogState(), installedMap()])
+    const [catalog, installed] = await Promise.all([catalogState(false), installedMap()])
     const protocols = listBuiltinProtocols()
     const protocolMap = new Map(protocols.map((protocol) => [protocol.id, protocol]))
     const catalogNames = new Set(catalog.entries.map((entry) => entry.name))
@@ -359,7 +370,7 @@ export function createDatasetService(revisions: DatasetRevisionService, official
   }
 
   async function source(): Promise<OfficialDatasetSource> {
-    await ensureRemoteLoaded()
+    triggerRemoteLoad()
     return {
       officialConfigured: officialDatasetUrl !== null,
       officialUrl: officialDatasetUrl,
@@ -425,7 +436,7 @@ export function createDatasetService(revisions: DatasetRevisionService, official
   }
 
   async function install(datasetId: string, body: DatasetInstallBody): Promise<DatasetRevisionSummary> {
-    const catalog = await catalogState()
+    const catalog = await catalogState(true)
     const entry = catalog.entries.find((candidate) => candidate.id === datasetId || candidate.name === datasetId)
     if (entry === undefined) throw new UserError('DATASET_NOT_FOUND', { id: datasetId })
 

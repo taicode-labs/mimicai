@@ -38,6 +38,12 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
     methodologyVersion,
     formalObservationIdsSql,
   } = scope
+  const formalCandidateJoin = formalObservationIdsSql === undefined
+    ? Prisma.empty
+    : Prisma.sql`
+        JOIN (${formalObservationIdsSql}) formal_candidate
+          ON formal_candidate.id = observation.id
+      `
 
   return Prisma.sql`
     formal_base AS (
@@ -103,6 +109,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         mimicai_probe.streaming AS mimicai_probe_streaming,
         mimicai_timing."totalDurationMilliseconds" AS mimicai_probe_total_duration_milliseconds
       FROM "Observation" observation
+      ${formalCandidateJoin}
       LEFT JOIN "ObservationPlan" plan
         ON plan."observationId" = observation.id
       LEFT JOIN "ObservationTiming" timing
@@ -125,9 +132,6 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         AND observation.phase = 'Monitor'
         AND observation."startedTime" >= ${windowStart}
         AND observation."startedTime" <= ${windowEnd}
-        ${formalObservationIdsSql === undefined
-          ? Prisma.empty
-          : Prisma.sql`AND observation.id IN (${formalObservationIdsSql})`}
     ),
     relevant_issue_ids AS (
       SELECT id FROM formal_base

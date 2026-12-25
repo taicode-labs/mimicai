@@ -189,6 +189,7 @@ describe('dataset management', () => {
         testApp.services.datasetRevision,
         `http://127.0.0.1:${address.port}/index.json`,
       )
+      await service.refresh()
       const datasets = await service.list()
       expect(datasets).toHaveLength(32)
       expect(datasets.every((dataset) => dataset.loadShape !== null)).toBe(true)
@@ -205,6 +206,37 @@ describe('dataset management', () => {
           else reject(error)
         })
       })
+    }
+  })
+
+  it('does not block dataset list or source status on an unresponsive official catalog', async () => {
+    let resolveFetch: (response: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => {
+        resolveFetch = resolve
+      })),
+    )
+    try {
+      const service = createDatasetService(
+        testApp.services.datasetRevision,
+        'https://example.com/index.json',
+      )
+      const started = performance.now()
+      const datasets = await service.list()
+      const source = await service.source()
+      expect(performance.now() - started).toBeLessThan(500)
+      expect(datasets.length).toBeGreaterThan(0)
+      expect(datasets.every((dataset) => dataset.source === 'builtin')).toBe(true)
+      expect(source).toMatchObject({
+        officialConfigured: true,
+        remoteFetchedTime: null,
+        remoteError: null,
+      })
+      resolveFetch(new Response('{}', { status: 500 }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 

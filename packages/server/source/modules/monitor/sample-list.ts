@@ -81,6 +81,13 @@ interface MonitorSampleRow {
 }
 
 function sampleRowsCte(scope: MonitorSampleQueryScope, probeObservationIdsSql?: Prisma.Sql): Prisma.Sql {
+  const probeSource = probeObservationIdsSql === undefined
+    ? Prisma.sql`FROM "Observation" observation`
+    : Prisma.sql`
+        FROM (${probeObservationIdsSql}) probe_candidate
+        JOIN "Observation" observation
+          ON observation.id = probe_candidate.id
+      `
   return Prisma.sql`
     sample_rows AS (
       SELECT
@@ -198,7 +205,7 @@ function sampleRowsCte(scope: MonitorSampleQueryScope, probeObservationIdsSql?: 
         NULL::double precision AS "gatewayDurationMilliseconds",
         NULL::double precision AS "generationSpeedLoss",
         NULL::double precision AS "throughputSpeedLoss"
-      FROM "Observation" observation
+      ${probeSource}
       LEFT JOIN "ObservationPlan" plan
         ON plan."observationId" = observation.id
       LEFT JOIN "ObservationTiming" timing
@@ -221,9 +228,6 @@ function sampleRowsCte(scope: MonitorSampleQueryScope, probeObservationIdsSql?: 
         AND observation.phase = 'Probe'
         AND observation."startedTime" >= ${scope.windowStart}
         AND observation."startedTime" <= ${scope.windowEnd}
-        ${probeObservationIdsSql === undefined
-          ? Prisma.empty
-          : Prisma.sql`AND observation.id IN (${probeObservationIdsSql})`}
     )`
 }
 
@@ -345,6 +349,12 @@ function observationSortExpression(key: 'startedTime' | 'sequence' | 'succeeded'
     default:
       throw new Error(`Unsupported observation candidate sort key: ${key satisfies never}`)
   }
+}
+
+function nullsOrder(key: MonitorSampleSortKey): Prisma.Sql {
+  return key === 'startedTime' || key === 'sequence' || key === 'succeeded'
+    ? Prisma.empty
+    : Prisma.sql`NULLS LAST`
 }
 
 function filterSql(options: QueryMonitorSampleBody): Prisma.Sql {
@@ -511,7 +521,7 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
             observation.succeeded
           FROM "Observation" observation
           ${where}
-          ORDER BY ${sortOfObservation} ${direction} NULLS LAST,
+          ORDER BY ${sortOfObservation} ${direction} ${nullsOrder(sort.key)},
             observation."startedTime" DESC,
             observation.sequence DESC,
             observation.id DESC
@@ -543,7 +553,7 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
         ON true
       JOIN sample_rows f
         ON f.id = candidate.id
-      ORDER BY ${observationSortExpression(sort.key as 'startedTime' | 'sequence' | 'succeeded')} ${direction} NULLS LAST,
+      ORDER BY ${observationSortExpression(sort.key as 'startedTime' | 'sequence' | 'succeeded')} ${direction} ${nullsOrder(sort.key)},
         candidate."startedTime" DESC,
         candidate.sequence DESC,
         candidate.id DESC
@@ -583,7 +593,7 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
             f.*,
             COUNT(*) OVER()::int AS total_count,
             ROW_NUMBER() OVER (
-              ORDER BY ${sortExpression(sort.key)} ${direction} NULLS LAST,
+              ORDER BY ${sortExpression(sort.key)} ${direction} ${nullsOrder(sort.key)},
                 f."startedTime" DESC,
                 f.sequence DESC,
                 f.id DESC
@@ -658,7 +668,7 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
       f.*,
       COUNT(*) OVER()::int AS "totalCount"
     FROM filtered f
-    ORDER BY ${sortExpression(sort.key)} ${direction} NULLS LAST,
+    ORDER BY ${sortExpression(sort.key)} ${direction} ${nullsOrder(sort.key)},
       f."startedTime" DESC,
       f.sequence DESC,
       f.id DESC
