@@ -29,6 +29,11 @@ const CANDIDATE_SORT_KEYS = new Set<MonitorSampleSortKey>([
   'succeeded',
   'latencyMilliseconds',
 ])
+const OBSERVATION_SORT_KEYS = new Set<MonitorSampleSortKey>([
+  'startedTime',
+  'sequence',
+  'succeeded',
+])
 
 interface MonitorSampleRow {
   readonly id: string
@@ -308,6 +313,40 @@ function candidateRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
   `
 }
 
+function observationWhereSql(scope: MonitorSampleQueryScope, options: QueryMonitorSampleBody): Prisma.Sql {
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`observation."monitorId" = ${scope.monitorId}`,
+    Prisma.sql`observation."startedTime" >= ${scope.windowStart}`,
+    Prisma.sql`observation."startedTime" <= ${scope.windowEnd}`,
+  ]
+  if (options.filter.phases === undefined) {
+    conditions.push(Prisma.sql`observation.phase IN ('Monitor', 'Probe')`)
+  } else {
+    conditions.push(Prisma.sql`
+      observation.phase IN (${Prisma.join(options.filter.phases.map((phase) => (
+        Prisma.sql`${phase === 'monitor' ? 'Monitor' : 'Probe'}`
+      )))})
+    `)
+  }
+  if (options.filter.result !== undefined) {
+    conditions.push(Prisma.sql`observation.succeeded = ${options.filter.result === 'succeeded'}`)
+  }
+  return Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+}
+
+function observationSortExpression(key: 'startedTime' | 'sequence' | 'succeeded'): Prisma.Sql {
+  switch (key) {
+    case 'startedTime':
+      return Prisma.sql`candidate."startedTime"`
+    case 'sequence':
+      return Prisma.sql`candidate.sequence`
+    case 'succeeded':
+      return Prisma.sql`CASE WHEN candidate.succeeded THEN 1 ELSE 0 END`
+    default:
+      throw new Error(`Unsupported observation candidate sort key: ${key satisfies never}`)
+  }
+}
+
 function filterSql(options: QueryMonitorSampleBody): Prisma.Sql {
   const conditions: Prisma.Sql[] = []
   const filter = options.filter
@@ -440,6 +479,90 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
   const direction = sort.order === 'ASC' ? Prisma.sql`ASC` : Prisma.sql`DESC`
   const scope = { monitorId, windowStart, windowEnd }
   const skip = (options.paging.index - 1) * options.paging.size
+  const canUseObservationPage = OBSERVATION_SORT_KEYS.has(sort.key)
+    && options.filter.keyword === undefined
+    && options.filter.probeEndpoint === undefined
+    && options.filter.probePurpose === undefined
+    && options.filter.attribution === undefined
+
+  if (canUseObservationPage) {
+    const where = observationWhereSql(scope, options)
+    const sortOfObservation = sort.key === 'startedTime'
+      ? Prisma.sql`observation."startedTime"`
+      : sort.key === 'sequence'
+        ? Prisma.sql`observation.sequence`
+        : Prisma.sql`CASE WHEN observation.succeeded THEN 1 ELSE 0 END`
+    const rows = await db.$queryRaw<MonitorSampleRow[]>(Prisma.sql`
+      WITH
+        total_count AS MATERIALIZED (
+          SELECT COUNT(*)::int AS total_count
+          FROM "Observation" observation
+          ${where}
+        ),
+        page_candidates AS MATERIALIZED (
+          SELECT
+            observation.id,
+            CASE observation.phase
+              WHEN 'Monitor' THEN 'monitor'
+              ELSE 'probe'
+            END AS phase,
+            observation.sequence,
+            observation."startedTime",
+            observation.succeeded
+          FROM "Observation" observation
+          ${where}
+          ORDER BY ${sortOfObservation} ${direction} NULLS LAST,
+            observation."startedTime" DESC,
+            observation.sequence DESC,
+            observation.id DESC
+          LIMIT ${options.paging.size}
+          OFFSET ${skip}
+        ),
+        ${monitorSampleCtes({
+          ...scope,
+          methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
+          formalObservationIdsSql: Prisma.sql`
+            SELECT id
+            FROM page_candidates
+            WHERE phase = 'monitor'
+          `,
+        })},
+        ${sampleRowsCte(
+          scope,
+          Prisma.sql`
+            SELECT id
+            FROM page_candidates
+            WHERE phase = 'probe'
+          `,
+        )}
+      SELECT
+        f.*,
+        total_count.total_count AS "totalCount"
+      FROM total_count
+      JOIN page_candidates candidate
+        ON true
+      JOIN sample_rows f
+        ON f.id = candidate.id
+      ORDER BY ${observationSortExpression(sort.key as 'startedTime' | 'sequence' | 'succeeded')} ${direction} NULLS LAST,
+        candidate."startedTime" DESC,
+        candidate.sequence DESC,
+        candidate.id DESC
+    `)
+    if (rows.length > 0) {
+      return {
+        total: rows[0]?.totalCount ?? 0,
+        list: rows.map(sampleOf),
+      }
+    }
+    if (options.paging.index <= 1) return { total: 0, list: [] }
+    const [{ total }] = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+      SELECT COUNT(*)::int AS total
+      FROM "Observation" observation
+      ${where}
+    `)
+    return { total: total ?? 0, list: [] }
+  }
+
   const canUseCandidatePage = options.filter.attribution === undefined
     && CANDIDATE_SORT_KEYS.has(sort.key)
 
