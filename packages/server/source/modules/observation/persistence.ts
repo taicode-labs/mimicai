@@ -148,20 +148,18 @@ export async function persistObservationBatch(db: Database, records: readonly Ob
     const executionIds = [...new Set(records.flatMap((record) => (
       record.input.executionId === undefined ? [] : [record.input.executionId]
     )))]
-    const [existingMonitors, existingExecutions] = await Promise.all([
-      monitorIds.length === 0
-        ? []
-        : tx.monitor.findMany({
-            where: { id: { in: monitorIds } },
-            select: { id: true },
-          }),
-      executionIds.length === 0
-        ? []
-        : tx.testExecution.findMany({
-            where: { id: { in: executionIds } },
-            select: { id: true },
-          }),
-    ])
+    const existingMonitors = monitorIds.length === 0
+      ? []
+      : await tx.monitor.findMany({
+          where: { id: { in: monitorIds } },
+          select: { id: true },
+        })
+    const existingExecutions = executionIds.length === 0
+      ? []
+      : await tx.testExecution.findMany({
+          where: { id: { in: executionIds } },
+          select: { id: true },
+        })
     const existingMonitorIds = new Set(existingMonitors.map((row) => row.id))
     const existingExecutionIds = new Set(existingExecutions.map((row) => row.id))
     const persistableRecords = records.filter((record) => (
