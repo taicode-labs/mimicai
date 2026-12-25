@@ -5988,15 +5988,11 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "requestBytes": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
+                                  "requestSize": {
+                                    "type": "number"
                                   },
-                                  "responseBytes": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
+                                  "responseSize": {
+                                    "type": "number"
                                   },
                                   "attribution": {
                                     "type": "object",
@@ -7771,8 +7767,8 @@
                                   "inputUnits",
                                   "outputUnits",
                                   "totalUnits",
-                                  "requestBytes",
-                                  "responseBytes",
+                                  "requestSize",
+                                  "responseSize",
                                   "attribution"
                                 ],
                                 "additionalProperties": false
@@ -9327,15 +9323,11 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
-                                  "requestBytes": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
+                                  "requestSize": {
+                                    "type": "number"
                                   },
-                                  "responseBytes": {
-                                    "type": "integer",
-                                    "minimum": -9007199254740991,
-                                    "maximum": 9007199254740991
+                                  "responseSize": {
+                                    "type": "number"
                                   },
                                   "attribution": {
                                     "type": "object",
@@ -11110,8 +11102,8 @@
                                   "inputUnits",
                                   "outputUnits",
                                   "totalUnits",
-                                  "requestBytes",
-                                  "responseBytes",
+                                  "requestSize",
+                                  "responseSize",
                                   "attribution"
                                 ],
                                 "additionalProperties": false
@@ -12682,15 +12674,11 @@
                               "minimum": -9007199254740991,
                               "maximum": 9007199254740991
                             },
-                            "requestBytes": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                            "requestSize": {
+                              "type": "number"
                             },
-                            "responseBytes": {
-                              "type": "integer",
-                              "minimum": -9007199254740991,
-                              "maximum": 9007199254740991
+                            "responseSize": {
+                              "type": "number"
                             },
                             "attribution": {
                               "type": "object",
@@ -14465,8 +14453,8 @@
                             "inputUnits",
                             "outputUnits",
                             "totalUnits",
-                            "requestBytes",
-                            "responseBytes",
+                            "requestSize",
+                            "responseSize",
                             "attribution"
                           ],
                           "additionalProperties": false

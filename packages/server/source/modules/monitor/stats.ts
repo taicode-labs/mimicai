@@ -67,8 +67,8 @@ export interface MonitorSummaryMetrics {
   inputUnits: number
   outputUnits: number
   totalUnits: number
-  requestBytes: number
-  responseBytes: number
+  requestSize: number
+  responseSize: number
   attribution: AttributionSummary
 }
 
@@ -108,6 +108,7 @@ export interface MonitorBucketMetrics {
 const MINUTE_MILLISECONDS = 60_000
 const HOUR_MILLISECONDS = 60 * MINUTE_MILLISECONDS
 const DAY_MILLISECONDS = 86_400_000
+const BYTES_PER_KILOBYTE = 1024
 const TARGET_BUCKET_COUNT = 96
 const MAX_BUCKET_COUNT = 120
 const BUCKET_SIZES = [
@@ -233,8 +234,8 @@ export function summarizeMonitorSamples(rows: readonly MonitorSampleMetricRow[],
     inputUnits,
     outputUnits,
     totalUnits: inputUnits + outputUnits,
-    requestBytes: formal.reduce((sum, row) => sum + row.requestBytes, 0),
-    responseBytes: formal.reduce((sum, row) => sum + row.responseBytes, 0),
+    requestSize: formal.reduce((sum, row) => sum + row.requestBytes, 0) / BYTES_PER_KILOBYTE,
+    responseSize: formal.reduce((sum, row) => sum + row.responseBytes, 0) / BYTES_PER_KILOBYTE,
     attribution: summarizeObservationAnalysis(resolvedAnalysis),
   }
 }

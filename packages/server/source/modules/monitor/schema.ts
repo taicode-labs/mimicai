@@ -84,8 +84,8 @@ export const MonitorWindowSummarySchema = z.object({
   inputUnits: z.number().int(),
   outputUnits: z.number().int(),
   totalUnits: z.number().int(),
-  requestBytes: z.number().int(),
-  responseBytes: z.number().int(),
+  requestSize: z.number(),
+  responseSize: z.number(),
   attribution: AttributionSummarySchema,
 })
 

@@ -552,7 +552,7 @@ pnpm run data:check
 
 `ObservationUsage` 同时保留 `rawUsage` 与 `inputUnitsSource` / `outputUnitsSource`。协议明确返回有效计数时来源为 `Reported`；协议缺失、为零或不可用时，业务可以按内容估算中立单位，但来源必须为 `Estimated`，原始响应仍可通过 `rawUsage` 审计。没有有效单位时来源为 `Unavailable`。
 
-监控窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在一次分析中完成损耗计算、时间分桶与聚合。完整结果写入 `MonitorAnalysisSnapshot`，可复用的桶级计数、均值、方差与归因原子聚合写入 `MonitorAnalysisBucketSnapshot`，不维护逐样本派生表。
+监控窗口统计对 `Observation` 及其子表执行受控 SQL，按 `comparisonGroupId` 关联同批两条探测，并在一次分析中完成损耗计算、时间分桶与聚合。完整结果写入 `MonitorAnalysisSnapshot`，可复用的桶级计数、均值、方差与归因原子聚合写入 `MonitorAnalysisBucketSnapshot`，不维护逐样本派生表。聚合统计的累计大小用 KB（`requestSize` / `responseSize`），单条 `Observation` 的实测大小仍保留精确字节；聚合求和不得使用 32 位整型，避免累积值随运行时间溢出。
 
 ### 9.4 业务分析快照
 
@@ -581,7 +581,7 @@ windowEndTime
 
 1. **一个模型只表达一个业务对象**；请求身份、计划、时间点、用量、问题与事件拆表。
 2. **除专有名词外不缩写**，使用完整英文名称，如 `TestSpecification`。
-3. **字段名携带单位**，使用 `Milliseconds`、`Bytes`、`Units`、`Ratio`、`Jitter` 等后缀。
+3. **字段名携带实际采用的单位**，使用 `Milliseconds`、`Bytes`、`Kilobytes`、`Units`、`Ratio`、`Jitter` 等后缀。单位按用途选择合适量级：单条观测大小用字节，聚合累计大小用 KB 并直接命名为 `requestSize` / `responseSize`。“保存原始值”指保存未与其他数据计算过的事实，不要求沿用原始单位。
 4. **字段顺序稳定**：先标量后关系；标量按“标识与引用 → 配置/上下文/状态 → 事实/指标/结果 → 时间”分组；组内短字段在前、长字段在后，同长按字母序。
 5. **协议差异 JSON 化**：只有需要外键、唯一约束、索引或稳定查询的字段作为强类型列。
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。

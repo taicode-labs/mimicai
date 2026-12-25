@@ -30,7 +30,7 @@ export const MONITOR_RETENTION_DAYS = 90
 const DAY_MILLISECONDS = 86_400_000
 const MIN_ANALYSIS_REFRESH_INTERVAL_MILLISECONDS = 15_000
 const MAX_ANALYSIS_SNAPSHOT_AGE_MILLISECONDS = 60_000
-const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v2:${DEFAULT_ATTRIBUTION_POLICY.version}`
+const MONITOR_ANALYSIS_SNAPSHOT_VERSION = `monitor-analysis-v3:${DEFAULT_ATTRIBUTION_POLICY.version}`
 const SNAPSHOT_WRITE_CONCURRENCY = 4
 const inFlightSnapshots = new WeakMap<Database, Map<string, Promise<MonitorAnalysisSnapshotPayload>>>()
 

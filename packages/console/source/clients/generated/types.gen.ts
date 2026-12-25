@@ -1709,8 +1709,8 @@ export type ListMonitorAnalysisResponses = {
                     inputUnits: number;
                     outputUnits: number;
                     totalUnits: number;
-                    requestBytes: number;
-                    responseBytes: number;
+                    requestSize: number;
+                    responseSize: number;
                     attribution: {
                         validity: 'valid' | 'degraded' | 'invalid';
                         readonly validityReasons: Array<{
@@ -2358,8 +2358,8 @@ export type ListMonitorOverviewResponses = {
                     inputUnits: number;
                     outputUnits: number;
                     totalUnits: number;
-                    requestBytes: number;
-                    responseBytes: number;
+                    requestSize: number;
+                    responseSize: number;
                     attribution: {
                         validity: 'valid' | 'degraded' | 'invalid';
                         readonly validityReasons: Array<{
@@ -3004,8 +3004,8 @@ export type GetMonitorResponses = {
                 inputUnits: number;
                 outputUnits: number;
                 totalUnits: number;
-                requestBytes: number;
-                responseBytes: number;
+                requestSize: number;
+                responseSize: number;
                 attribution: {
                     validity: 'valid' | 'degraded' | 'invalid';
                     readonly validityReasons: Array<{

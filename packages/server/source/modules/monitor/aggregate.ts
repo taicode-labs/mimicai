@@ -40,7 +40,7 @@ import {
 const MINIMUM_FORMAL_SAMPLES = DEFAULT_ATTRIBUTION_POLICY.minimumFormalSamples
 const MINIMUM_COMPARISON_GROUPS = DEFAULT_ATTRIBUTION_POLICY.minimumComparisonGroups
 const CONFIDENCE_LEVEL = 0.95 as const
-export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v2:${DEFAULT_ATTRIBUTION_POLICY.version}`
+export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v3:${DEFAULT_ATTRIBUTION_POLICY.version}`
 
 interface ProbeBucketRow {
   readonly bucketIndex: number
@@ -143,8 +143,8 @@ interface MetricAggregateRow {
   readonly throughputP50: number | null
   readonly inputUnits: number
   readonly outputUnits: number
-  readonly requestBytes: number
-  readonly responseBytes: number
+  readonly requestSize: number
+  readonly responseSize: number
   readonly availableCount: number
   readonly gatewayFailedCount: number
   readonly simulatorUnavailableCount: number
@@ -258,8 +258,8 @@ export interface MonitorBucketAggregate {
   readonly failed: number
   readonly inputUnits: number
   readonly outputUnits: number
-  readonly requestBytes: number
-  readonly responseBytes: number
+  readonly requestSize: number
+  readonly responseSize: number
   readonly scheduledCount: number
   readonly manualCount: number
   readonly availability: GatewayAvailabilityCounts
@@ -691,8 +691,8 @@ function metricAggregateCte(includeBuckets = true): Prisma.Sql {
           FILTER (WHERE "succeeded") AS "throughputP50",
         COALESCE(SUM("inputUnits") FILTER (WHERE "succeeded"), 0) AS "inputUnits",
         COALESCE(SUM("outputUnits") FILTER (WHERE "succeeded"), 0) AS "outputUnits",
-        COALESCE(SUM("requestBytes"), 0) AS "requestBytes",
-        COALESCE(SUM("responseBytes"), 0) AS "responseBytes",
+        (COALESCE(SUM("requestBytes"), 0)::double precision / 1024) AS "requestSize",
+        (COALESCE(SUM("responseBytes"), 0)::double precision / 1024) AS "responseSize",
         COUNT(*) FILTER (WHERE "gatewayAvailability" = 'Available')::int AS "availableCount",
         COUNT(*) FILTER (WHERE "gatewayAvailability" = 'GatewayFailed')::int AS "gatewayFailedCount",
         COUNT(*) FILTER (WHERE "gatewayAvailability" = 'SimulatorUnavailable')::int AS "simulatorUnavailableCount",
@@ -1269,8 +1269,8 @@ function emptyMetricAggregate(bucketIndex: number): MetricAggregateRow {
     throughputP50: null,
     inputUnits: 0,
     outputUnits: 0,
-    requestBytes: 0,
-    responseBytes: 0,
+    requestSize: 0,
+    responseSize: 0,
     availableCount: 0,
     gatewayFailedCount: 0,
     simulatorUnavailableCount: 0,
@@ -1613,8 +1613,8 @@ function summaryMetricsOf(metrics: MetricAggregateRow, units: readonly Observati
     inputUnits: metrics.inputUnits,
     outputUnits: metrics.outputUnits,
     totalUnits: metrics.inputUnits + metrics.outputUnits,
-    requestBytes: metrics.requestBytes,
-    responseBytes: metrics.responseBytes,
+    requestSize: metrics.requestSize,
+    responseSize: metrics.responseSize,
     attribution: attributionSummaryOf(units, metrics),
   }
 }
@@ -1762,8 +1762,8 @@ export function mergeMonitorBucketAggregates(
   let success = 0
   let inputUnits = 0
   let outputUnits = 0
-  let requestBytes = 0
-  let responseBytes = 0
+  let requestSize = 0
+  let responseSize = 0
   let scheduledCount = 0
   let manualCount = 0
   let availability = emptyAvailability()
@@ -1784,8 +1784,8 @@ export function mergeMonitorBucketAggregates(
     success += aggregate.success
     inputUnits += aggregate.inputUnits
     outputUnits += aggregate.outputUnits
-    requestBytes += aggregate.requestBytes
-    responseBytes += aggregate.responseBytes
+    requestSize += aggregate.requestSize
+    responseSize += aggregate.responseSize
     scheduledCount += aggregate.scheduledCount
     manualCount += aggregate.manualCount
     availability = mergeAvailabilityCounts(availability, aggregate.availability)
@@ -1832,8 +1832,8 @@ export function mergeMonitorBucketAggregates(
     failed: total - success,
     inputUnits,
     outputUnits,
-    requestBytes,
-    responseBytes,
+    requestSize,
+    responseSize,
     scheduledCount,
     manualCount,
     availability,
@@ -1930,8 +1930,8 @@ function summarizeSampleAggregates(aggregates: SampleAggregates, windows: Return
       failed: metric.formalTotal - metric.success,
       inputUnits: metric.inputUnits,
       outputUnits: metric.outputUnits,
-      requestBytes: metric.requestBytes,
-      responseBytes: metric.responseBytes,
+      requestSize: metric.requestSize,
+      responseSize: metric.responseSize,
       scheduledCount: Number(coverage?.scheduled ?? 0),
       manualCount: Number(coverage?.manual ?? 0),
       availability,

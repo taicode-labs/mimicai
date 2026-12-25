@@ -240,6 +240,12 @@ describe('monitor aggregate reads', () => {
     expect(aggregateSql).not.toMatch(
       /SUM\("(?:inputUnits|outputUnits|requestBytes|responseBytes)"\)[^\n]*::int/u,
     )
+    expect(aggregateSql).toMatch(
+      /SUM\("requestBytes"\)[^\n]*\/ 1024\) AS "requestSize"/u,
+    )
+    expect(aggregateSql).toMatch(
+      /SUM\("responseBytes"\)[^\n]*\/ 1024\) AS "responseSize"/u,
+    )
   })
 
   it('persists mergeable bucket snapshots without bucket percentiles and reuses the window snapshot', async () => {
