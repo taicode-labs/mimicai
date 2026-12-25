@@ -69,6 +69,9 @@ mimicai:
 
 postgresql:
   enabled: true
+  args:
+    - -c
+    - max_parallel_workers_per_gather=0
   image:
     repository: postgres
     tag: 17-alpine
