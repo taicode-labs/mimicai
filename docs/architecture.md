@@ -586,7 +586,7 @@ windowEndTime
 5. **协议差异 JSON 化**：只有需要外键、唯一约束、索引或稳定查询的字段作为强类型列。
 6. **时间格式统一**：墙钟时间使用 `TIMESTAMPTZ(3)`；延迟、持续时间与事件偏移使用浮点毫秒。
 7. **协议默认响应是正常功能**：默认响应由各协议适配器实现，不依赖数据库配置；初始化只建立 MimicAI 内置自测网关、内置自测任务、自身监控与内置数据，它们受只读保护。
-8. **干净基线**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段允许将现有迁移合并为单一初始基线；进入正式版后只按时间顺序追加，不重写已发布的 migration，正式版之间必须提供正常升级路径。beta 合并基线导致旧库无法原地升级时，部署阶段直接清空并重建数据库或 schema，运行历史与观测可以丢弃，网关、任务和监控配置人工恢复。
+8. **干净基线与手动迁移**：该规则只适用于 beta 到 beta。稳定版本前的 beta 阶段只维护单一初始化基线作为新库结构定义，应用代码、镜像入口和发布工作流都不自动执行迁移或升级。线上 beta 升级由发布者先完整备份，再手动执行并验证与目标 schema 对应的迁移，确认真实数据可用后再切换镜像。进入正式版后只按时间顺序追加迁移，正式版之间必须提供正常升级路径。
 9. **事实与快照分层**：原始输入、观测和仪器样本是唯一事实源；损失、速度、可用性、置信区间、有效性原因和结论不作为事实列。`TestAnalysisSnapshot`、`MonitorAnalysisSnapshot` 与 `MonitorAnalysisBucketSnapshot` 仅缓存可重建的当前业务分析，必须通过源版本或过期时间与算法版本防止陈旧读取。
 
 ## 10. 安全与访问边界
@@ -668,7 +668,7 @@ windowEndTime
 
 ```text
 Dockerfile             多阶段统一镜像，只暴露 Nginx 8080
-docker/api-entrypoint.sh 等待 PostgreSQL、可选 migration、启动 API 与 Nginx
+docker/api-entrypoint.sh 启动 API 与 Nginx，不执行数据库迁移
 docker/nginx.conf      单入口分流
 docker/supervisord.conf 同时管理 API 与 Nginx
 docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
@@ -676,11 +676,12 @@ docker-compose.yml     PostgreSQL、MimicAI、持久卷与健康检查
 
 - 镜像内置 `/health` 健康检查；
 - Compose 保留 `mimicai-postgres` 与 `mimicai-state` volume；
-- beta 阶段的单一基线迁移只保证空数据库部署；更早 beta 数据库必须在部署时重建 schema，不能依赖 `migrate deploy` 原地升级；正式版之间恢复顺序迁移和正常升级；
-- `.github/workflows/ci.yml` 执行构建、数据校验、lint、migration 与服务端 PostgreSQL 测试；
+- 数据库迁移与升级必须人工触发：先完整备份，再执行目标版本迁移并验证数据和结构，最后启动新镜像；镜像启动与 Release 发布都不会自动执行 `migrate deploy`；
+- beta 阶段的单一初始化迁移只作为空数据库基线；线上 beta 版本之间需要保留数据时，由发布者手动迁移；进入正式版后恢复顺序迁移和正常升级；
+- `.github/workflows/ci.yml` 执行构建、数据校验、lint、测试库 migration 与服务端 PostgreSQL 测试；
 - `.github/workflows/test-build-image.yml` 构建并验证生产镜像；
 - `.github/workflows/release-image.yml` 在 Release 发布或手动触发时构建并推送 `linux/amd64`、`linux/arm64` GHCR 镜像；
-- 发布工作流只发布镜像，不自动部署。
+- 发布工作流只发布镜像，不自动迁移数据库，也不自动部署。
 
 ## 13. 扩展约束
 

@@ -68,10 +68,15 @@ MIMICAI_PORT=8451
 
 ```bash
 docker compose pull
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
 docker compose up -d --no-build
 docker compose ps
 curl -fsS http://localhost:8451/health
 ```
+
+数据库迁移只在上述手动命令中执行；镜像入口、容器启动和发布工作流均不会自动迁移或升级数据库。
 
 如果 GHCR 提示未授权，先使用有 `read:packages` 权限的 GitHub token 登录：
 
@@ -96,7 +101,11 @@ MIMICAI_IMAGE=mimicai:local
 然后构建启动：
 
 ```bash
-docker compose up -d --build
+docker compose build mimicai
+docker compose up -d postgres
+docker compose run --rm --entrypoint sh mimicai -lc \
+  'cd /app/packages/server && node ./node_modules/prisma/build/index.js migrate deploy'
+docker compose up -d
 docker compose ps
 ```
 
@@ -105,7 +114,7 @@ docker compose ps
 ```bash
 NODE_IMAGE=docker.m.daocloud.io/library/node:22-alpine \
 POSTGRES_IMAGE=docker.m.daocloud.io/library/postgres:17-alpine \
-docker compose up -d --build
+docker compose build mimicai
 ```
 
 ### 升级、停止与数据
@@ -114,12 +123,16 @@ docker compose up -d --build
 
 ```bash
 docker compose pull mimicai
-docker compose up -d --no-build
 ```
 
-新容器启动时会自动执行 Prisma migration。
+镜像拉取和容器启动不会自动执行数据库迁移。升级前必须先完整备份数据库，并按照目标版本提供的迁移 SQL 或命令显式迁移数据库、验证结构与数据正常，再启动新镜像：
 
-beta 到 beta 的结构演进允许直接合并进单一初始化迁移，不提供旧 beta 数据库的原地升级路径。如果目标数据库由更早的 beta 版本创建，不能只替换镜像并依赖 `migrate deploy`；部署前必须清空并重建 MimicAI 数据库或 schema，再重新登记网关、任务和监控配置。历史运行、观测与报告记录可以直接丢弃；如需保留网关 API Key 密文，必须同时保留原加密密钥并在重建后人工恢复配置。正式版发布后必须按顺序追加迁移，正式版之间不得使用这条重建规则。
+```bash
+docker compose up -d --no-build
+docker compose ps
+```
+
+beta 阶段只维护一份初始化迁移作为新数据库基线，不要求旧 beta 数据库能通过应用启动自动升级。线上 beta 版本之间的结构演进由发布者先备份数据库，再手动执行并验证迁移；应用代码、镜像入口和发布工作流不自动运行迁移，也不提供自动升级链。进入正式版后恢复按时间顺序维护迁移和正常升级流程。
 
 ```bash
 docker compose down
