@@ -64,6 +64,7 @@ const DAY_MILLISECONDS = 86_400_000
 const MONITOR_MAX_CONCURRENT_SAMPLES = 4
 const MONITOR_QUEUE_RESERVED_OBSERVATIONS = 256
 const MONITOR_PRESSURE_WARNING_INTERVAL_MILLISECONDS = 10_000
+const MONITOR_CLEANUP_BATCH_SIZE = 2_000
 
 const MONITOR_EXECUTION_CONFIGURATION = {
   concurrency: 1,
@@ -683,33 +684,86 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
 
   async function cleanupExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - MONITOR_RETENTION_DAYS * DAY_MILLISECONDS)
-    const deleted = await db.$transaction(async (tx) => {
-      const observations = await tx.observation.deleteMany({
-        where: {
-          source: 'Monitor',
-          startedTime: { lt: cutoff },
-        },
-      })
-      await tx.instrumentSample.deleteMany({
-        where: {
-          monitorId: { not: null },
-          recordedTime: { lt: cutoff },
-        },
-      })
-      await tx.monitorScheduleInterval.deleteMany({
-        where: {
-          endTime: { not: null, lt: cutoff },
-        },
-      })
-      await tx.monitorGap.deleteMany({
-        where: { endTime: { lt: cutoff } },
-      })
-      await tx.monitor.updateMany({
-        data: { analysisSourceRevision: { increment: 1 } },
-      })
-      return observations
-    })
-    return deleted.count
+    const monitors = await db.monitor.findMany({ select: { id: true } })
+    let deletedObservations = 0
+
+    for (const monitor of monitors) {
+      let changed = false
+
+      while (true) {
+        const expired = await db.observation.findMany({
+          where: {
+            monitorId: monitor.id,
+            source: 'Monitor',
+            startedTime: { lt: cutoff },
+          },
+          select: { id: true },
+          take: MONITOR_CLEANUP_BATCH_SIZE,
+        })
+        if (expired.length === 0) break
+        const deleted = await db.observation.deleteMany({
+          where: { id: { in: expired.map((row) => row.id) } },
+        })
+        deletedObservations += deleted.count
+        changed = true
+        if (expired.length < MONITOR_CLEANUP_BATCH_SIZE) break
+      }
+
+      while (true) {
+        const expired = await db.instrumentSample.findMany({
+          where: {
+            monitorId: monitor.id,
+            recordedTime: { lt: cutoff },
+          },
+          select: { id: true },
+          take: MONITOR_CLEANUP_BATCH_SIZE,
+        })
+        if (expired.length === 0) break
+        await db.instrumentSample.deleteMany({
+          where: { id: { in: expired.map((row) => row.id) } },
+        })
+        changed = true
+        if (expired.length < MONITOR_CLEANUP_BATCH_SIZE) break
+      }
+
+      while (true) {
+        const expired = await db.monitorScheduleInterval.findMany({
+          where: {
+            monitorId: monitor.id,
+            endTime: { not: null, lt: cutoff },
+          },
+          select: { id: true },
+          take: MONITOR_CLEANUP_BATCH_SIZE,
+        })
+        if (expired.length === 0) break
+        await db.monitorScheduleInterval.deleteMany({
+          where: { id: { in: expired.map((row) => row.id) } },
+        })
+        changed = true
+        if (expired.length < MONITOR_CLEANUP_BATCH_SIZE) break
+      }
+
+      while (true) {
+        const expired = await db.monitorGap.findMany({
+          where: {
+            monitorId: monitor.id,
+            endTime: { lt: cutoff },
+          },
+          select: { id: true },
+          take: MONITOR_CLEANUP_BATCH_SIZE,
+        })
+        if (expired.length === 0) break
+        await db.monitorGap.deleteMany({
+          where: { id: { in: expired.map((row) => row.id) } },
+        })
+        changed = true
+        if (expired.length < MONITOR_CLEANUP_BATCH_SIZE) break
+      }
+
+      if (changed) await markMonitorAnalysisChanged(db, monitor.id)
+    }
+
+    return deletedObservations
   }
 
   async function flush(): Promise<void> {
@@ -770,7 +824,6 @@ export const monitorService = defineService({
   async init(service) {
     await service.scheduleEnabledMonitors()
     await service.reconcileSchedules()
-    await service.cleanupExpired()
   },
   async dispose(service) {
     await service.dispose()
