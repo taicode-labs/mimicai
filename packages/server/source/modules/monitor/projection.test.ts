@@ -307,6 +307,27 @@ describe('monitor aggregate reads', () => {
     expect(fixture.snapshots.get('monitor-1:7')?.computedTime).toEqual(expiredAt)
   })
 
+  it('repairs bucket metadata when an otherwise identical bucket snapshot has the wrong width', async () => {
+    const fixture = snapshotDatabase()
+    const monitor = monitorSource()
+    const now = new Date('2026-12-22T00:01:00.000Z')
+
+    await loadMonitorListSnapshot(fixture.db, monitor, now)
+    const first = fixture.buckets.entries().next().value
+    if (first === undefined) throw new Error('monitor bucket was not persisted')
+    const [firstBucketKey, firstBucket] = first
+    const expectedBucketMilliseconds = firstBucket.bucketMilliseconds
+    firstBucket.bucketMilliseconds += 1
+
+    const expiredAt = new Date(now.getTime() + 61_000)
+    await loadMonitorListSnapshot(fixture.db, monitor, expiredAt)
+    await waitForMonitorAnalysisRefreshes(fixture.db)
+
+    expect(fixture.buckets.get(firstBucketKey)?.bucketMilliseconds).toBe(
+      expectedBucketMilliseconds,
+    )
+  })
+
   it('recomputes immediately when the persisted snapshot algorithm version is stale', async () => {
     const fixture = snapshotDatabase()
     const monitor = monitorSource()

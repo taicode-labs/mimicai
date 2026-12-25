@@ -40,7 +40,7 @@ import {
 const MINIMUM_FORMAL_SAMPLES = DEFAULT_ATTRIBUTION_POLICY.minimumFormalSamples
 const MINIMUM_COMPARISON_GROUPS = DEFAULT_ATTRIBUTION_POLICY.minimumComparisonGroups
 const CONFIDENCE_LEVEL = 0.95 as const
-export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v1:${DEFAULT_ATTRIBUTION_POLICY.version}`
+export const MONITOR_BUCKET_SNAPSHOT_VERSION = `monitor-bucket-v2:${DEFAULT_ATTRIBUTION_POLICY.version}`
 
 interface ProbeBucketRow {
   readonly bucketIndex: number
@@ -65,7 +65,6 @@ interface ProbeMetricEntry {
 interface UnitAggregateRow {
   readonly bucketIndex: number
   readonly unitKey: string
-  readonly comparisonGroupIds: string[]
   readonly stage: string
   readonly concurrency: number | null
   readonly connectionMode: string
@@ -202,8 +201,7 @@ interface MetricAggregateRow {
 }
 
 interface InstrumentAggregateRow {
-  readonly comparisonGroupId: string | null
-  readonly hasComparisonGroupId: boolean
+  readonly unitKey: string
   readonly sampleCount: number
   readonly minimumRecordedTime: Date
   readonly eventLoopDelayMilliseconds: number | null
@@ -442,14 +440,8 @@ function deduplicateReasons(reasons: readonly MeasurementIssue[]): ValidityReaso
   ))
 }
 
-function instrumentGroupMatchesUnit(row: InstrumentAggregateRow, aggregate: UnitAggregateRow): boolean {
-  return row.hasComparisonGroupId
-    && row.comparisonGroupId !== null
-    && aggregate.comparisonGroupIds.includes(row.comparisonGroupId)
-}
-
 function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readonly InstrumentAggregateRow[]): InstrumentHealthResult {
-  const matching = groups.filter((group) => instrumentGroupMatchesUnit(group, aggregate))
+  const matching = groups.filter((group) => group.unitKey === aggregate.unitKey)
   const sampleCount = matching.reduce((sum, group) => sum + group.sampleCount, 0)
   if (matching.length === 0) {
     return {
@@ -467,7 +459,6 @@ function instrumentHealthOfAggregate(aggregate: UnitAggregateRow, groups: readon
     queueDepth: group.queueDepth,
     writeLatencyMilliseconds: group.writeLatencyMilliseconds,
     metadata: {
-      ...(group.hasComparisonGroupId ? { comparisonGroupId: group.comparisonGroupId } : {}),
       queueCapacity: group.queueCapacity,
       queueOverflowCount: group.queueOverflowCount,
       queueDroppedCount: group.queueDroppedCount,
@@ -820,11 +811,6 @@ function unitAggregateCte(): Prisma.Sql {
       (ARRAY_AGG("path" ORDER BY "startedTime", "id"))[1] AS "path",
       (ARRAY_AGG("streaming" ORDER BY "startedTime", "id"))[1] AS "streaming",
       (ARRAY_AGG("requestDigest" ORDER BY "startedTime", "id"))[1] AS "requestDigest",
-      COALESCE(
-        ARRAY_AGG(DISTINCT "comparisonGroupId")
-          FILTER (WHERE "comparisonGroupId" IS NOT NULL),
-        ARRAY[]::text[]
-      ) AS "comparisonGroupIds",
       MIN("methodologyVersion") AS "methodologyVersion",
       MIN("startedTime") AS "startedTime",
       MAX("finishedTime") AS "finishedTime",
@@ -957,9 +943,6 @@ export function monitorBucketAggregateFromJson(value: unknown): MonitorBucketAgg
     try {
       units.push({
         ...unit,
-        comparisonGroupIds: Array.isArray(unit.comparisonGroupIds)
-          ? unit.comparisonGroupIds.filter((entry): entry is string => typeof entry === 'string')
-          : [],
         finishedTime: dateFromJson(unit.finishedTime, 'unit.finishedTime'),
         startedTime: dateFromJson(unit.startedTime, 'unit.startedTime'),
       } as UnitAggregateRow)
@@ -1073,35 +1056,44 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
       FROM bucketed
       GROUP BY GROUPING SETS ((bucket_index), ())
     ),
+    instrument_group_memberships AS (
+      SELECT
+        DISTINCT "unitKey",
+        "comparisonGroupId"
+      FROM bucketed
+      WHERE "comparisonGroupId" IS NOT NULL
+    ),
     instrument_aggregates AS (
       SELECT
-        NULLIF("metadata"->>'comparisonGroupId', '') AS "comparisonGroupId",
-        COALESCE("metadata" ? 'comparisonGroupId', false) AS "hasComparisonGroupId",
+        membership."unitKey",
         COUNT(*)::int AS "sampleCount",
-        MIN("recordedTime") AS "minimumRecordedTime",
-        MAX("eventLoopDelayMilliseconds") AS "eventLoopDelayMilliseconds",
-        MAX("timerDriftMilliseconds") AS "timerDriftMilliseconds",
-        MAX("queueDepth") AS "queueDepth",
-        MAX("writeLatencyMilliseconds") AS "writeLatencyMilliseconds",
-        MAX(NULLIF("metadata"->>'queueCapacity', '')::double precision) AS "queueCapacity",
-        COALESCE(SUM(COALESCE(NULLIF("metadata"->>'queueOverflowCount', '')::double precision, 0)), 0)
+        MIN(instrument."recordedTime") AS "minimumRecordedTime",
+        MAX(instrument."eventLoopDelayMilliseconds") AS "eventLoopDelayMilliseconds",
+        MAX(instrument."timerDriftMilliseconds") AS "timerDriftMilliseconds",
+        MAX(instrument."queueDepth") AS "queueDepth",
+        MAX(instrument."writeLatencyMilliseconds") AS "writeLatencyMilliseconds",
+        MAX(NULLIF(instrument."metadata"->>'queueCapacity', '')::double precision) AS "queueCapacity",
+        COALESCE(SUM(COALESCE(NULLIF(instrument."metadata"->>'queueOverflowCount', '')::double precision, 0)), 0)
           AS "queueOverflowCount",
-        COALESCE(SUM(COALESCE(NULLIF("metadata"->>'queueDroppedCount', '')::double precision, 0)), 0)
+        COALESCE(SUM(COALESCE(NULLIF(instrument."metadata"->>'queueDroppedCount', '')::double precision, 0)), 0)
           AS "queueDroppedCount",
-        COALESCE(SUM(COALESCE(NULLIF("metadata"->>'writeFailureCount', '')::double precision, 0)), 0)
+        COALESCE(SUM(COALESCE(NULLIF(instrument."metadata"->>'writeFailureCount', '')::double precision, 0)), 0)
           AS "writeFailureCount",
-        COALESCE(MAX(NULLIF("metadata"->>'instrumentBufferOverflowCount', '')::double precision), 0)
+        COALESCE(MAX(NULLIF(instrument."metadata"->>'instrumentBufferOverflowCount', '')::double precision), 0)
           AS "instrumentBufferOverflowCount",
-        COALESCE(MAX(NULLIF("metadata"->>'instrumentBufferDroppedCount', '')::double precision), 0)
+        COALESCE(MAX(NULLIF(instrument."metadata"->>'instrumentBufferDroppedCount', '')::double precision), 0)
           AS "instrumentBufferDroppedCount",
-        MAX(NULLIF("metadata"->>'memoryUsedRatio', '')::double precision) AS "memoryUsedRatio",
-        MAX(NULLIF("metadata"->>'cpuPercent', '')::double precision) AS "cpuPercent"
-      FROM "InstrumentSample"
-      WHERE "monitorId" = ${monitorId}
-        AND "metadata" ? 'comparisonGroupId'
-        AND "recordedTime" >= ${windowStart}
-        AND "recordedTime" <= ${windowEnd}
-      GROUP BY 1, 2
+        MAX(NULLIF(instrument."metadata"->>'memoryUsedRatio', '')::double precision) AS "memoryUsedRatio",
+        MAX(NULLIF(instrument."metadata"->>'cpuPercent', '')::double precision) AS "cpuPercent"
+      FROM instrument_group_memberships membership
+      JOIN "InstrumentSample" instrument
+        ON instrument."monitorId" = ${monitorId}
+        AND instrument."metadata"->>'comparisonGroupId' = membership."comparisonGroupId"
+      WHERE instrument."monitorId" = ${monitorId}
+        AND instrument."metadata" ? 'comparisonGroupId'
+        AND instrument."recordedTime" >= ${windowStart}
+        AND instrument."recordedTime" <= ${windowEnd}
+      GROUP BY membership."unitKey"
     ),
     metric_payload AS (
       SELECT COALESCE(
@@ -1164,7 +1156,7 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
       SELECT COALESCE(
         jsonb_agg(
           to_jsonb(instrument_row)
-          ORDER BY instrument_row."comparisonGroupId"
+          ORDER BY instrument_row."unitKey"
         ),
         '[]'::jsonb
       ) AS payload
@@ -1245,9 +1237,6 @@ async function loadSampleAggregates(db: Database, monitorId: string, windowStart
     })),
     units: serializedUnits.map((unit) => ({
       ...unit,
-      comparisonGroupIds: Array.isArray(unit.comparisonGroupIds)
-        ? unit.comparisonGroupIds.filter((value): value is string => typeof value === 'string')
-        : [],
       startedTime: dateFromJson(unit.startedTime, 'startedTime'),
       finishedTime: dateFromJson(unit.finishedTime, 'finishedTime'),
     })),
@@ -1726,10 +1715,6 @@ function mergeUnitAggregates(left: UnitAggregateRow, right: UnitAggregateRow): U
   return {
     ...left,
     bucketIndex: -1,
-    comparisonGroupIds: [...new Set([
-      ...left.comparisonGroupIds,
-      ...right.comparisonGroupIds,
-    ])].sort(),
     startedTime: new Date(Math.min(left.startedTime.getTime(), right.startedTime.getTime())),
     finishedTime: new Date(Math.max(left.finishedTime.getTime(), right.finishedTime.getTime())),
     formalTotal: left.formalTotal + right.formalTotal,

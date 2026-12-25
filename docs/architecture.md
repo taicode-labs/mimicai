@@ -571,7 +571,7 @@ windowEndTime
 
 - `TestAnalysisSnapshot` 以 `executionId` 为主键，保存测试结论、Turbo 摘要、完整摘要以及正式/探测请求数量。`Success`、`Failed`、`Cancelled` 执行在终态写入一次不可变快照，读取路径可补写；`Pending` 与 `Running` 始终实时分析。终态观测不会继续变化，因此热路径不再重复扫描事实校验版本。
 - `MonitorAnalysisSnapshot` 以 `(monitorId, windowDays)` 为主键，`payload` 同时包含摘要、结论、覆盖率、趋势桶、完整时间桶与错误分布，供监控配置页之外的所有读取复用。`sourceRevision` 由配置、调度、观测和仪器写入单调递增；`expiresTime` 负责推动滚动窗口前进。命中有效快照时直接返回；失效快照可由后台刷新替换，读取路径不会为了校验版本扫描全历史事实。
-- `MonitorAnalysisBucketSnapshot` 以 `(monitorId, windowDays, bucketStartTime)` 为主键，保存桶内计数、均值、样本方差、可用性、错误、探测和归因原子聚合，明确不保存可被错误合并的桶级分位数。刷新窗口时，未变化且完整的中间桶直接复用，只重算窗口首尾边界和近期事实影响的桶；合并后的计数若与原始事实的对账结果不一致，自动回退全窗口重算。
+- `MonitorAnalysisBucketSnapshot` 以 `(monitorId, windowDays, bucketStartTime)` 为主键，保存桶内计数、均值、样本方差、可用性、错误、探测和归因原子聚合，明确不保存可被错误合并的桶级分位数，也不保存 `Observation` ID、`ComparisonGroup` ID 等逐请求标识。仪器健康不写入桶快照；读取时始终由当前窗口的原始 `InstrumentSample` 与本窗口正式请求的业务上下文重新关联，再作用于汇总归因。刷新窗口时，未变化且完整的中间桶直接复用，只重算窗口首尾边界和近期事实影响的桶；合并后的计数若与原始事实的对账结果不一致，自动回退全窗口重算。
 - `snapshotVersion` 编码快照结构、聚合实现和归因策略版本。读取时版本不匹配会立即重算并覆盖；监控桶只使用与当前版本和桶宽一致的缓存，因此不会把旧公式或旧窗口结构混入当前结果。
 - P50、P95、P99 等分位数必须从 `Observation` 及其关联表按当前算法精确计算，不从桶级分位数合并。分位数查询只投影所需指标，单位级归因、可用性、错误和覆盖率则优先由可合并桶恢复。
 - `payload` 是代码严格约束的 JSON，不使用通用条件查询框架，也不允许业务按任意字段筛选。需要新的强查询条件时仍建模为字段或索引；需要新的业务聚合时建立对应业务快照，而不是把快照表抽象成无业务语义的通用表。

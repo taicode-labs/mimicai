@@ -250,13 +250,14 @@ async function persistMonitorAnalysis(db: Database, monitor: MonitorAnalysisSour
     select: {
       bucketStartTime: true,
       aggregateDigest: true,
+      bucketMilliseconds: true,
       snapshotVersion: true,
     },
   })
-  const existingDigestByStart = new Map(existingBuckets.map((row) => [
+  const existingSignatureByStart = new Map(existingBuckets.map((row) => [
     row.bucketStartTime.getTime(),
     row.snapshotVersion === MONITOR_BUCKET_SNAPSHOT_VERSION
-      ? row.aggregateDigest
+      ? `${row.bucketMilliseconds}:${row.aggregateDigest}`
       : null,
   ]))
   const changedBuckets = bucketWindows.flatMap((window, index) => {
@@ -264,7 +265,8 @@ async function persistMonitorAnalysis(db: Database, monitor: MonitorAnalysisSour
     if (aggregate === undefined) return []
     const serializedAggregate = jsonValueOf(aggregate)
     const aggregateDigest = digestJson(serializedAggregate)
-    if (existingDigestByStart.get(window.startTime.getTime()) === aggregateDigest) return []
+    const signature = `${bucketMilliseconds}:${aggregateDigest}`
+    if (existingSignatureByStart.get(window.startTime.getTime()) === signature) return []
     return [{
       window,
       aggregate: serializedAggregate,

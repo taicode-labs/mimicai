@@ -1245,6 +1245,11 @@ describe('realtime gateway monitors', () => {
     const beforeRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
       where: { monitorId, windowDays: 1 },
     })
+    const serializedBeforeRefresh = JSON.stringify(
+      beforeRefresh.map((bucket) => bucket.aggregate),
+    )
+    expect(serializedBeforeRefresh).not.toContain('comparisonGroupIds')
+    expect(serializedBeforeRefresh).not.toContain('comparisonGroupId')
     const stableBucket = beforeRefresh.find((bucket) => (
       stableStartedTime.getTime() >= bucket.bucketStartTime.getTime()
       && stableStartedTime.getTime() < bucket.bucketStartTime.getTime() + bucket.bucketMilliseconds
@@ -1281,6 +1286,42 @@ describe('realtime gateway monitors', () => {
     expect(afterRefresh.some((bucket) => (
       bucket.computedTime.getTime() > stableBucket!.computedTime.getTime()
     ))).toBe(true)
+    expect(JSON.stringify(afterRefresh.map((bucket) => bucket.aggregate)))
+      .not.toContain('comparisonGroupId')
+
+    await testApp.stores.database.instrumentSample.create({
+      data: {
+        id: `stable-bucket-overflow-${monitorId}`,
+        role: 'combined',
+        processId: 'test',
+        monitorId,
+        recordedTime: stableStartedTime,
+        metadata: {
+          comparisonGroupId: `monitor-group:${monitorId}:0`,
+          queueCapacity: 10_000,
+          queueOverflowCount: 1,
+          queueDroppedCount: 1,
+        },
+      },
+    })
+    await forceAnalysisRefresh(monitorId)
+
+    const thirdResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/get/${monitorId}`,
+    })
+    const third = thirdResponse.json<MonitorDetailResponse>().data
+    expect(third.summary.attribution.validityReasons.map((reason) => reason.code))
+      .toContain('INSTRUMENT_QUEUE_OVERFLOW')
+    const afterInstrumentRefresh = await testApp.stores.database.monitorAnalysisBucketSnapshot.findMany({
+      where: { monitorId, windowDays: 1 },
+    })
+    const stillReusedBucket = afterInstrumentRefresh.find((bucket) => (
+      bucket.bucketStartTime.getTime() === stableBucket!.bucketStartTime.getTime()
+    ))
+    expect(stillReusedBucket?.computedTime).toEqual(stableBucket!.computedTime)
+    expect(JSON.stringify(afterInstrumentRefresh.map((bucket) => bucket.aggregate)))
+      .not.toContain('comparisonGroupId')
   })
 
   it('fills startup comparison groups, then sends fresh probes before every sample', async () => {
