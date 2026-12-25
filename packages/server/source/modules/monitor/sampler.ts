@@ -172,38 +172,54 @@ export function createMonitorSampler(dependencies: MonitorSamplerDependencies) {
   }
 
   async function recordSampleError(monitorId: string, scheduledTime: Date, scheduled: boolean, error: unknown): Promise<void> {
-    const monitor = await db.monitor.findUnique({
-      where: { id: monitorId },
-      select: {
-        id: true,
-        windowDays: true,
-        enabled: true,
-        intervalMilliseconds: true,
-      },
-    })
-    if (monitor === null) return
-    const now = new Date()
-    const schedule = await computeNextSchedule(monitorId, scheduledTime, now, scheduled)
-    if (scheduled) {
-      await recordMonitorGap(
-        db,
+    try {
+      const monitor = await db.monitor.findUnique({
+        where: { id: monitorId },
+        select: {
+          id: true,
+          windowDays: true,
+          enabled: true,
+          intervalMilliseconds: true,
+        },
+      })
+      if (monitor === null) return
+      const now = new Date()
+      const schedule = await computeNextSchedule(
         monitorId,
         scheduledTime,
-        schedule?.nextSampleTime
-          ?? new Date(scheduledTime.getTime() + monitor.intervalMilliseconds),
-        GAP_REASON.samplingError,
-        sampleErrorCode(error),
+        now,
+        scheduled,
       )
+      if (scheduled) {
+        await recordMonitorGap(
+          db,
+          monitorId,
+          scheduledTime,
+          schedule?.nextSampleTime
+            ?? new Date(scheduledTime.getTime() + monitor.intervalMilliseconds),
+          GAP_REASON.samplingError,
+          sampleErrorCode(error),
+        )
+      }
+      await db.monitor.update({
+        where: { id: monitorId },
+        data: {
+          lastSampleTime: now,
+          lastStatus: 'Error',
+          lastErrorCode: sampleErrorCode(error),
+          nextSampleTime: schedule?.nextSampleTime ?? null,
+        },
+      })
+    } catch (recordError) {
+      // 采样失败后的补偿写入也可能遇到数据库恢复窗口；此时只记录日志，
+      // 等待下一轮调度重试，不能让后台任务产生未处理的 Promise 拒绝。
+      console.error('[monitor] failed to record sample error', {
+        monitorId,
+        scheduled,
+        error: recordError,
+        samplingError: error,
+      })
     }
-    await db.monitor.update({
-      where: { id: monitorId },
-      data: {
-        lastSampleTime: now,
-        lastStatus: 'Error',
-        lastErrorCode: sampleErrorCode(error),
-        nextSampleTime: schedule?.nextSampleTime ?? null,
-      },
-    }).catch(() => {})
   }
 
   async function executeSample(monitorId: string, scheduledTime: Date, scheduled: boolean, signal: AbortSignal): Promise<void> {

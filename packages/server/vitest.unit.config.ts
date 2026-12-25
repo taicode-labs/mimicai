@@ -14,6 +14,7 @@ export default defineConfig({
       'source/modules/measurement/gateway-availability.test.ts',
       'source/modules/measurement/speed.test.ts',
       'source/modules/monitor/projection.test.ts',
+      'source/modules/monitor/sampler.test.ts',
       'source/modules/monitor/startup-groups.test.ts',
       'source/modules/monitor/stats.test.ts',
       'source/modules/monitor/time.test.ts',

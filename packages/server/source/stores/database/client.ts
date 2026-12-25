@@ -6,7 +6,10 @@ import { translatePrismaError } from './errors'
 
 const DATABASE_POOL_MAXIMUM_CONNECTIONS = 16
 const DATABASE_POOL_CONNECTION_TIMEOUT_MILLISECONDS = 5_000
-const DATABASE_POOL_IDLE_TIMEOUT_MILLISECONDS = 30_000
+// 0 disables pg-pool's idle reaper. Periodically closing otherwise healthy
+// connections can interrupt in-flight PostgreSQL writes and reset all database
+// sessions with SIGPIPE. The pool is already bounded by the connection limit.
+const DATABASE_POOL_IDLE_TIMEOUT_MILLISECONDS = 0
 
 export function createDatabaseClient(databaseUrl: string) {
   const connection = parsePostgresConnection(databaseUrl)

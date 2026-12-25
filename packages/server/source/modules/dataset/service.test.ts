@@ -263,6 +263,51 @@ describe('dataset management', () => {
     }
   })
 
+  it('retries the official catalog after a transient background refresh failure', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const fetchMock = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) throw new Error('temporary network failure')
+      return new Response(JSON.stringify({
+        schemaVersion: 1,
+        version: '1.0.0',
+        datasets: [],
+      }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const service = createDatasetService(
+        testApp.services.datasetRevision,
+        'https://example.com/index.json',
+      )
+      const failed = await service.refresh()
+      expect(failed.error).toBe('temporary network failure')
+
+      await service.list()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(29_999)
+      await service.list()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(1)
+      await service.list()
+      await service.refresh()
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+      await expect(service.source()).resolves.toMatchObject({
+        officialConfigured: true,
+        remoteError: null,
+      })
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('installs every protocol dataset and preserves version plus checksum', async () => {
     for (const id of ['openai-chat-completions-demo', 'openai-responses-demo', 'anthropic-messages-demo', 'google-gemini-demo']) {
       const install = await testApp.app.inject({

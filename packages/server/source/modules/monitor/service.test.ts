@@ -11,7 +11,7 @@ import {
   requireProtocolAdapter,
 } from '@root/protocols'
 import { createTestApp } from '@root/server.test-support'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { waitForMonitorAnalysisRefreshes } from './projection'
 
@@ -1657,6 +1657,51 @@ describe('realtime gateway monitors', () => {
     expect(formalRequests).toHaveLength(3)
     expect(formalRequests.every((request) => request.body.includes('monitor-entry-0'))).toBe(true)
     expect(formalRequests.some((request) => request.body.includes('monitor-entry-1'))).toBe(false)
+  })
+
+  it('contains database outages while recording background sample failures', async () => {
+    const created = await testApp.app.inject({
+      method: 'POST',
+      url: '/test/monitor/create',
+      payload: {
+        ...monitorCreatePayload('数据库恢复窗口', openaiEndpointId),
+        intervalMilliseconds: 60_000,
+        enabled: true,
+      },
+    })
+    expect(created.statusCode).toBe(200)
+    const monitorId = created.json<{ data: { id: string } }>().data.id
+    await testApp.stores.database.monitor.update({
+      where: { id: monitorId },
+      data: { nextSampleTime: new Date(0) },
+    })
+
+    const unhandledRejections: unknown[] = []
+    const onUnhandledRejection = (reason: unknown) => {
+      unhandledRejections.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandledRejection)
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const findUnique = vi.spyOn(testApp.stores.database.monitor, 'findUnique')
+      .mockRejectedValue(new Error('database is recovering'))
+    try {
+      expect(await testApp.services.monitor.dispatchDue(new Date())).toBe(1)
+      await testApp.services.monitor.flush()
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(unhandledRejections).toEqual([])
+      expect(consoleError).toHaveBeenCalledWith(
+        '[monitor] sample failed',
+        expect.objectContaining({ monitorId }),
+      )
+      expect(consoleError).toHaveBeenCalledWith(
+        '[monitor] failed to record sample error',
+        expect.objectContaining({ monitorId, scheduled: true }),
+      )
+    } finally {
+      findUnique.mockRestore()
+      consoleError.mockRestore()
+      process.off('unhandledRejection', onUnhandledRejection)
+    }
   })
 
   it('shares one measurement unit across scheduled and manual samples while keeping triggers distinct', async () => {

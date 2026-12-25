@@ -32,6 +32,8 @@ import {
 
 export type DatasetService = ReturnType<typeof createDatasetService>
 
+const OFFICIAL_CATALOG_RETRY_DELAY_MILLISECONDS = 30_000
+
 interface CatalogEntry {
   id: string
   name: string
@@ -196,6 +198,7 @@ export function createDatasetService(revisions: DatasetRevisionService, official
   let resolvedDir: Promise<string> | null = null
   let remote: RemoteState = { entries: [], fetchedTime: null, error: null }
   let refreshInFlight: Promise<RemoteState> | null = null
+  let lastRefreshAttemptTime = 0
 
   function directory(): Promise<string> {
     if (resolvedDir === null) resolvedDir = resolveDataDirectory('data')
@@ -221,6 +224,7 @@ export function createDatasetService(revisions: DatasetRevisionService, official
       remote = { entries: [], fetchedTime: null, error: null }
       return remote
     }
+    lastRefreshAttemptTime = Date.now()
     try {
       const payload = await fetchJson(requireHttpUrl(officialDatasetUrl))
       const catalog = parseCatalog(payload, 'official')
@@ -253,10 +257,14 @@ export function createDatasetService(revisions: DatasetRevisionService, official
   }
 
   function triggerRemoteLoad(): void {
-    if (officialDatasetUrl !== null && remote.fetchedTime === null && remote.error === null) {
-      // 远程目录只影响官方数据源的可见性，不应阻塞列表与状态接口的首屏响应。
-      void refresh()
-    }
+    if (officialDatasetUrl === null || refreshInFlight !== null) return
+    const neverLoaded = remote.fetchedTime === null && remote.error === null
+    const retryAfterFailure = remote.error !== null
+      && Date.now() - lastRefreshAttemptTime >= OFFICIAL_CATALOG_RETRY_DELAY_MILLISECONDS
+    if (!neverLoaded && !retryAfterFailure) return
+    // 远程目录只影响官方数据源的可见性，不应阻塞列表与状态接口的首屏响应；
+    // 短暂网络失败后允许冷却重试，成功后会清除旧错误。
+    void refresh()
   }
 
   async function catalogState(awaitRemote: boolean): Promise<CatalogState> {

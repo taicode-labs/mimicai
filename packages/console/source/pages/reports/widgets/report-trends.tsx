@@ -23,6 +23,12 @@ import {
 
 import { AvailabilityBarChart } from '@root/base/availability-bar-chart'
 import { describeVisibleChartSeries } from '@root/base/chart-accessibility'
+import {
+  DURATION_AXIS_WIDTH,
+  PERCENT_AXIS_WIDTH,
+  formatDurationAxisTick,
+  formatPercentAxisTick,
+} from '@root/base/chart-axis'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import { DiagnosticSummaryList } from '@root/base/diagnostic-summary'
 import {
@@ -195,7 +201,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                 role="img"
                 aria-label={latencyChartLabel}
               >
-                <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
+                <LineChart data={data} margin={{ left: 0, right: 6, top: 6, bottom: 0 }}>
                   <ChartGrid />
                   <XAxis
                     dataKey="label"
@@ -210,8 +216,8 @@ export function ReportTrends(props: ReportTrendsProps) {
                     tick={chartAxisTick}
                     tickLine={false}
                     axisLine={false}
-                    width={48}
-                    tickFormatter={(value: number) => `${value}ms`}
+                    width={DURATION_AXIS_WIDTH}
+                    tickFormatter={formatDurationAxisTick}
                   />
                   <ChartTooltip
                     cursor={false}
@@ -280,7 +286,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                 role="img"
                 aria-label={speedChartLabel}
               >
-                <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
+                <LineChart data={data} margin={{ left: 0, right: 6, top: 6, bottom: 0 }}>
                   <ChartGrid />
                   <XAxis
                     dataKey="label"
@@ -295,8 +301,8 @@ export function ReportTrends(props: ReportTrendsProps) {
                     tick={chartAxisTick}
                     tickLine={false}
                     axisLine={false}
-                    width={48}
-                    tickFormatter={(value: number) => `${value}%`}
+                    width={PERCENT_AXIS_WIDTH}
+                    tickFormatter={formatPercentAxisTick}
                   />
                   <ChartTooltip
                     cursor={false}
@@ -395,7 +401,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                   role="img"
                   aria-label={diagnosticChartLabel}
                 >
-                  <LineChart data={data} margin={{ left: -2, right: 6, top: 6, bottom: 0 }}>
+                  <LineChart data={data} margin={{ left: 0, right: 6, top: 6, bottom: 0 }}>
                     <ChartGrid />
                     <XAxis
                       dataKey="label"
@@ -410,8 +416,8 @@ export function ReportTrends(props: ReportTrendsProps) {
                       tick={chartAxisTick}
                       tickLine={false}
                       axisLine={false}
-                      width={48}
-                      tickFormatter={(value: number) => `${value}ms`}
+                      width={DURATION_AXIS_WIDTH}
+                      tickFormatter={formatDurationAxisTick}
                     />
                     <ChartTooltip
                       cursor={false}

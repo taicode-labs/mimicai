@@ -492,17 +492,35 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     }
     const controller = new AbortController()
     controllers.set(monitorId, controller)
-    const job = sampler.executeSample(monitorId, scheduledTime, scheduled, controller.signal)
-      .catch((error: unknown) => {
+    const job = (async () => {
+      try {
+        await sampler.executeSample(
+          monitorId,
+          scheduledTime,
+          scheduled,
+          controller.signal,
+        )
+      } catch (error) {
         console.error('[monitor] sample failed', { monitorId, error })
-        if (!controller.signal.aborted) {
-          return sampler.recordSampleError(monitorId, scheduledTime, scheduled, error)
-        }
-        return undefined
-      })
+        if (controller.signal.aborted) return
+        await sampler.recordSampleError(
+          monitorId,
+          scheduledTime,
+          scheduled,
+          error,
+        )
+      }
+    })()
       .finally(() => {
         if (jobs.get(monitorId) === job) jobs.delete(monitorId)
         if (controllers.get(monitorId) === controller) controllers.delete(monitorId)
+      })
+      .catch((error: unknown) => {
+        // 后台任务必须自行收敛异常，否则数据库短暂不可用会升级为进程退出。
+        console.error('[monitor] sample job failed unexpectedly', {
+          monitorId,
+          error,
+        })
       })
     jobs.set(monitorId, job)
     return true
