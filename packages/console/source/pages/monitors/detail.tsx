@@ -330,6 +330,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const [sampling, setSampling] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const requestId = useRef(0)
+  const lastSampleTime = useRef(data?.lastSampleTime ?? null)
 
   async function refresh(initial: boolean, requestedWindowDays = windowDays) {
     const current = ++requestId.current
@@ -342,6 +343,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     try {
       const next = await mimicaiService.getMonitor(monitorId, requestedWindowDays)
       if (current !== requestId.current) return
+      lastSampleTime.current = next.lastSampleTime
       setDetail(next)
       setDetailVersion((version) => version + 1)
       setError(null)
@@ -356,7 +358,9 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   }
 
   useEffect(() => {
+    lastSampleTime.current = data?.lastSampleTime ?? null
     setDetail(data)
+    setDetailVersion((version) => version + 1)
     setLoading(false)
     setError(null)
     void mimicaiService.loadTasks()
@@ -371,29 +375,59 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     if (!pollingEnabled) return
     let disposed = false
     let timer: number | undefined
+    let inFlight = false
+
+    const clearTimer = () => {
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        timer = undefined
+      }
+    }
+
+    const poll = async () => {
+      if (disposed || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      let continuePolling = true
+      try {
+        const next = await mimicaiService.getMonitor(monitorId, windowDays)
+        if (disposed) return
+        const sampleChanged = next.lastSampleTime !== lastSampleTime.current
+        lastSampleTime.current = next.lastSampleTime
+        setDetail(next)
+        if (sampleChanged) setDetailVersion((version) => version + 1)
+        setError(null)
+        continuePolling = next.enabled
+      } catch (cause) {
+        if (disposed) return
+        setError(cause)
+      } finally {
+        inFlight = false
+        if (!disposed && continuePolling) schedule()
+      }
+    }
 
     const schedule = () => {
+      if (disposed || timer !== undefined || document.visibilityState === 'hidden') return
       timer = window.setTimeout(() => {
-        void mimicaiService.getMonitor(monitorId, windowDays)
-          .then((next) => {
-            if (disposed) return
-            setDetail(next)
-            setDetailVersion((version) => version + 1)
-            setError(null)
-            if (next.enabled) schedule()
-          })
-          .catch((cause: unknown) => {
-            if (disposed) return
-            setError(cause)
-            schedule()
-          })
+        timer = undefined
+        void poll()
       }, POLL_INTERVAL_MILLISECONDS)
     }
 
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        clearTimer()
+        return
+      }
+      if (!inFlight) void poll()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
     schedule()
     return () => {
       disposed = true
-      if (timer !== undefined) window.clearTimeout(timer)
+      clearTimer()
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [mimicaiService, monitorId, pollingEnabled, windowDays])
 

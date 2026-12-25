@@ -10,6 +10,7 @@ export interface MonitorSampleQueryScope {
   readonly windowStart: Date
   readonly windowEnd: Date
   readonly methodologyVersion: string
+  readonly formalObservationIdsSql?: Prisma.Sql
 }
 
 const GATEWAY_PROBE_MISSING_MESSAGE = '对照批次缺少经目标网关空任务探测'
@@ -35,6 +36,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
     windowStart,
     windowEnd,
     methodologyVersion,
+    formalObservationIdsSql,
   } = scope
 
   return Prisma.sql`
@@ -123,6 +125,9 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         AND observation.phase = 'Monitor'
         AND observation."startedTime" >= ${windowStart}
         AND observation."startedTime" <= ${windowEnd}
+        ${formalObservationIdsSql === undefined
+          ? Prisma.empty
+          : Prisma.sql`AND observation.id IN (${formalObservationIdsSql})`}
     ),
     relevant_issue_ids AS (
       SELECT id FROM formal_base

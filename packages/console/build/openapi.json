@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Taicode MimicAI Service",
-    "version": "0.0.1-beta.27"
+    "version": "0.0.1-beta.28"
   },
   "x-service": "mimicai",
   "servers": [

@@ -23,6 +23,13 @@ interface MonitorSampleQueryScope {
   readonly windowEnd: Date
 }
 
+const CANDIDATE_SORT_KEYS = new Set<MonitorSampleSortKey>([
+  'startedTime',
+  'sequence',
+  'succeeded',
+  'latencyMilliseconds',
+])
+
 interface MonitorSampleRow {
   readonly id: string
   readonly monitorId: string
@@ -68,7 +75,7 @@ interface MonitorSampleRow {
   readonly totalCount?: number
 }
 
-function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
+function sampleRowsCte(scope: MonitorSampleQueryScope, probeObservationIdsSql?: Prisma.Sql): Prisma.Sql {
   return Prisma.sql`
     sample_rows AS (
       SELECT
@@ -198,7 +205,8 @@ function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
       LEFT JOIN LATERAL (
         SELECT paired.sequence
         FROM "Observation" paired
-        WHERE paired."comparisonGroupId" = observation."comparisonGroupId"
+        WHERE observation.phase = 'Probe'
+          AND paired."comparisonGroupId" = observation."comparisonGroupId"
           AND paired."monitorId" = observation."monitorId"
           AND paired.phase = 'Monitor'
         ORDER BY paired.sequence
@@ -208,7 +216,96 @@ function sampleRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
         AND observation.phase = 'Probe'
         AND observation."startedTime" >= ${scope.windowStart}
         AND observation."startedTime" <= ${scope.windowEnd}
+        ${probeObservationIdsSql === undefined
+          ? Prisma.empty
+          : Prisma.sql`AND observation.id IN (${probeObservationIdsSql})`}
     )`
+}
+
+/**
+ * Builds the lightweight row set used to filter, count, sort and paginate
+ * monitor observations before any loss attribution is computed.
+ *
+ * Loss attribution is deliberately absent here: it is only needed for the
+ * current page (and only for formal monitor observations).
+ */
+function candidateRowsCte(scope: MonitorSampleQueryScope): Prisma.Sql {
+  return Prisma.sql`
+    candidate_rows AS MATERIALIZED (
+      SELECT
+        observation.id,
+        observation."monitorId",
+        CASE observation.phase
+          WHEN 'Monitor' THEN 'monitor'
+          ELSE 'probe'
+        END AS phase,
+        observation.stage,
+        observation.trigger::text AS trigger,
+        observation.sequence,
+        CASE
+          WHEN observation.phase = 'Monitor' THEN observation.sequence
+          ELSE paired_monitor.sequence
+        END AS "sampleSequence",
+        COALESCE(observation."scheduledTime", observation."startedTime") AS "scheduledTime",
+        observation."startedTime",
+        observation."finishedTime",
+        observation.method,
+        observation.path,
+        observation.protocol AS "requestProtocol",
+        plan.source AS "responseSource",
+        plan."expectedResponseProtocol",
+        plan."responseProtocol",
+        observation.model,
+        observation.streaming,
+        observation."comparisonGroupId",
+        CASE
+          WHEN observation.phase <> 'Probe' THEN NULL
+          WHEN observation."probeEndpoint" = 'TargetGateway' THEN 'gateway'
+          WHEN observation."probeEndpoint" = 'MimicaiService' THEN 'mimicai'
+          ELSE NULL
+        END AS "probeEndpoint",
+        CASE
+          WHEN observation.phase = 'Probe'
+            THEN LOWER(comparison_group.purpose::text)
+          ELSE NULL
+        END AS "probePurpose",
+        observation."requestBytes",
+        observation."responseBytes",
+        observation."statusCode",
+        observation.succeeded,
+        ${observationGatewayAvailabilitySql()} AS "gatewayAvailability",
+        CASE
+          WHEN observation.phase = 'Monitor' AND NOT observation.succeeded THEN NULL
+          ELSE ${observationLatencySql()}
+        END AS "latencyMilliseconds",
+        COALESCE(timing."totalDurationMilliseconds", 0) AS "totalDurationMilliseconds",
+        usage."inputUnits",
+        usage."outputUnits",
+        observation."errorCode"
+      FROM "Observation" observation
+      LEFT JOIN "ObservationPlan" plan
+        ON plan."observationId" = observation.id
+      LEFT JOIN "ObservationTiming" timing
+        ON timing."observationId" = observation.id
+      LEFT JOIN "ObservationUsage" usage
+        ON usage."observationId" = observation.id
+      LEFT JOIN "ComparisonGroup" comparison_group
+        ON comparison_group.id = observation."comparisonGroupId"
+      LEFT JOIN LATERAL (
+        SELECT paired.sequence
+        FROM "Observation" paired
+        WHERE paired."comparisonGroupId" = observation."comparisonGroupId"
+          AND paired."monitorId" = observation."monitorId"
+          AND paired.phase = 'Monitor'
+        ORDER BY paired.sequence
+        LIMIT 1
+      ) paired_monitor ON true
+      WHERE observation."monitorId" = ${scope.monitorId}
+        AND observation.phase IN ('Monitor', 'Probe')
+        AND observation."startedTime" >= ${scope.windowStart}
+        AND observation."startedTime" <= ${scope.windowEnd}
+    )
+  `
 }
 
 function filterSql(options: QueryMonitorSampleBody): Prisma.Sql {
@@ -341,6 +438,84 @@ function sampleOf(row: MonitorSampleRow) {
 export async function queryMonitorSamples(db: Database, monitorId: string, windowStart: Date, windowEnd: Date, options: QueryMonitorSampleBody): Promise<{ total: number; list: ReturnType<typeof sampleOf>[] }> {
   const sort = options.sort?.[0] ?? { key: 'startedTime' as const, order: 'DESC' as const }
   const direction = sort.order === 'ASC' ? Prisma.sql`ASC` : Prisma.sql`DESC`
+  const scope = { monitorId, windowStart, windowEnd }
+  const skip = (options.paging.index - 1) * options.paging.size
+  const canUseCandidatePage = options.filter.attribution === undefined
+    && CANDIDATE_SORT_KEYS.has(sort.key)
+
+  if (canUseCandidatePage) {
+    const filteredCte = Prisma.sql`
+      ${candidateRowsCte(scope)},
+      filtered_candidates AS MATERIALIZED (
+        SELECT f.*
+        FROM candidate_rows f
+        ${filterSql(options)}
+      )
+    `
+    const rows = await db.$queryRaw<MonitorSampleRow[]>(Prisma.sql`
+      WITH
+        ${candidateRowsCte(scope)},
+        filtered_candidates AS MATERIALIZED (
+          SELECT
+            f.*,
+            COUNT(*) OVER()::int AS total_count,
+            ROW_NUMBER() OVER (
+              ORDER BY ${sortExpression(sort.key)} ${direction} NULLS LAST,
+                f."startedTime" DESC,
+                f.sequence DESC,
+                f.id DESC
+            )::int AS page_order
+          FROM candidate_rows f
+          ${filterSql(options)}
+        ),
+        page_candidates AS MATERIALIZED (
+          SELECT *
+          FROM filtered_candidates
+          ORDER BY page_order
+          LIMIT ${options.paging.size}
+          OFFSET ${skip}
+        ),
+        ${monitorSampleCtes({
+          ...scope,
+          methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
+          formalObservationIdsSql: Prisma.sql`
+            SELECT id
+            FROM page_candidates
+            WHERE phase = 'monitor'
+          `,
+        })},
+        ${sampleRowsCte(
+          scope,
+          Prisma.sql`
+            SELECT id
+            FROM page_candidates
+            WHERE phase = 'probe'
+          `,
+        )}
+      SELECT
+        f.*,
+        candidate.total_count AS "totalCount"
+      FROM page_candidates candidate
+      JOIN sample_rows f
+        ON f.id = candidate.id
+      ORDER BY candidate.page_order
+    `)
+    if (rows.length > 0) {
+      return {
+        total: rows[0]?.totalCount ?? 0,
+        list: rows.map(sampleOf),
+      }
+    }
+    if (options.paging.index <= 1) return { total: 0, list: [] }
+    const [{ total }] = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`
+      WITH
+        ${filteredCte}
+      SELECT COUNT(*)::int AS total
+      FROM filtered_candidates
+    `)
+    return { total: total ?? 0, list: [] }
+  }
+
   const ctes = Prisma.sql`
     ${monitorSampleCtes({
       monitorId,
@@ -348,13 +523,12 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
       windowEnd,
       methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
     })},
-    ${sampleRowsCte({ monitorId, windowStart, windowEnd })},
+    ${sampleRowsCte(scope)},
     filtered AS (
       SELECT * FROM sample_rows f
       ${filterSql(options)}
     )
   `
-  const skip = (options.paging.index - 1) * options.paging.size
   const rows = await db.$queryRaw<MonitorSampleRow[]>(Prisma.sql`
     WITH ${ctes}
     SELECT
