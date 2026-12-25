@@ -56,7 +56,7 @@ export function MonitorOverviewSection(props: MonitorOverviewSectionProps) {
             <h3 className="mt-3 text-ui-sm font-semibold text-foreground">
               {' '}{translate("还没有实时监控")}{' '}</h3>
             <p className="mt-1 max-w-[360px] text-ui-xs leading-5 text-muted-foreground">
-              {' '}{translate("开启后会持续记录每个网关的延迟损失、耗时损失与速度损失。")}{' '}</p>
+              {' '}{translate("开启后会持续记录网关的延迟、耗时和速度损失。")}{' '}</p>
             <div className="mt-4">
               <Button asChild size="sm">
                 <LocaleLink to="/monitors">

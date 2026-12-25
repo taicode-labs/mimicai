@@ -473,33 +473,33 @@ export function OverviewPage() {
   const enabledMonitorCount = activeMonitors.length
   const monitoringReady = monitors.loaded && enabledMonitorCount > 0
   const selfTestAvailable = tasks.loaded && builtInTask !== null
-  let flowDescription = translate("请求经过被测网关进入模拟上游，响应返回后用于计算网关损耗。")
+  let flowDescription = translate("测试请求经目标网关发往模拟上游，用于测量网关延迟与速度损失。")
   if (gatewaysFailed) {
-    flowDescription = translate("网关配置读取失败，请刷新后重试。")
+    flowDescription = translate("网关读取失败，请刷新重试。")
   } else if (!gateways.loaded) {
-    flowDescription = translate("正在读取网关设置。")
+    flowDescription = translate("正在读取网关。")
   } else if (gatewayCount === 0) {
     flowDescription = translate("先在「网关」接入被测网关。")
   } else if (endpointCount === 0) {
-    flowDescription = translate("网关已添加，还需配置至少 1 个协议入口。")
+    flowDescription = translate("还需为网关配置至少 1 个协议入口。")
   } else if (datasetsFailed) {
-    flowDescription = translate("测试数据读取失败，请刷新后重试。")
+    flowDescription = translate("测试数据读取失败，请刷新重试。")
   } else if (!datasets.loaded) {
-    flowDescription = translate("网关已就绪，正在读取测试数据。")
+    flowDescription = translate("正在读取测试数据。")
   } else if (datasetCount === 0) {
-    flowDescription = translate("网关已就绪，选择或上传测试数据后即可开始测试。")
+    flowDescription = translate("下一步：准备测试数据。")
   } else if (timingPresetsFailed) {
-    flowDescription = translate("时延预设读取失败，请刷新后重试。")
+    flowDescription = translate("时延预设读取失败，请刷新重试。")
   } else if (!timingPresets.loaded) {
-    flowDescription = translate("网关与测试数据已就绪，正在读取时延预设。")
+    flowDescription = translate("正在读取时延预设。")
   } else if (timingPresetCount === 0) {
-    flowDescription = translate("网关与测试数据已就绪，还需配置时延预设。")
+    flowDescription = translate("下一步：配置时延预设。")
   }
 
   return (
     <ManageContent
       title={translate("概览")}
-      description={translate("实时掌握网关损耗，检查测试链路与接入状态。")}
+      description={translate("查看实时损失、测试链路与接入状态。")}
       toolbar={(
         <RefreshButton
           label={translate("刷新")}
@@ -516,7 +516,7 @@ export function OverviewPage() {
               : translate("部分概览数据加载失败")}
           </AlertTitle>
           <AlertDescription>
-            {' '}{translate("未能加载：{value0}。请点击右上角的刷新按钮重试。", { value0: joinList(failedSections) })}{' '}</AlertDescription>
+            {' '}{translate("未加载：{value0}。点击右上角刷新重试。", { value0: joinList(failedSections) })}{' '}</AlertDescription>
         </Alert>
       ) : null}
 

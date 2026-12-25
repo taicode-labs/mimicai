@@ -197,7 +197,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
           aria-label={translate("请求数据集")}
           onChange={(event) => changeDatasetRevision(event.target.value)}
         >
-          <NativeSelectOption value="">{translate("协议自动构造请求")}</NativeSelectOption>
+          <NativeSelectOption value="">{translate("使用协议默认请求")}</NativeSelectOption>
           {missingDatasetRevision ? (
             <NativeSelectOption value={values.requestDatasetRevisionId}>
               {values.requestDatasetRevisionId}{translate("（不可用）")}{' '}</NativeSelectOption>
@@ -209,7 +209,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
           ))}
         </NativeSelect>
         <p className="text-ui-xs text-muted-foreground">
-          {' '}{translate("只控制发往目标网关的请求体；数据集协议必须与当前请求协议一致。")}{' '}</p>
+          {' '}{translate("仅显示与当前协议兼容的数据集。")}{' '}</p>
       </Field>
 
       {missingDatasetRevision ? (
@@ -256,7 +256,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
         >
           <ToggleGroupItem value="generated" className="flex-1">
             <SparklesIcon />
-            {' '}{translate("按实际协议自动生成")}{' '}
+            {' '}{translate("自动生成")}{' '}
           </ToggleGroupItem>
           <ToggleGroupItem value="sample" className="flex-1">
             <DatabaseIcon />
@@ -265,8 +265,8 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
         </ToggleGroup>
         <p className="text-ui-xs leading-5 text-muted-foreground">
           {values.responseSource === 'generated'
-            ? translate("MimicAI 根据目标网关实际转发到入站路由的协议生成合法响应。")
-            : translate("样本协议可以与请求协议不同，用于验证网关协议转换；实际入站协议与样本协议不一致时会报错且不消耗计划。")}
+            ? translate("按 MimicAI 收到的协议自动生成。")
+            : translate("可跨协议测试转换；协议不匹配会失败。")}
         </p>
       </Field>
 
@@ -342,7 +342,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
           ))}
         </NativeSelect>
         <p className="text-ui-xs text-muted-foreground">
-          {' '}{translate("预设会固定延迟与生成速度；选择自定义后可分别调整。")}{' '}</p>
+          {' '}{translate("预设固定延迟和速度；自定义可分别填写。")}{' '}</p>
       </Field>
 
       {missingTimingPreset ? (
@@ -397,7 +397,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
                   },
                 })}
               />
-              <p className="text-ui-xs text-muted-foreground">{translate("0 到 1 的稳定波动比例。")}</p>
+              <p className="text-ui-xs text-muted-foreground">{translate("0–1；数值越大波动越明显。")}</p>
               <FieldError errors={[errors.expectedLatencyJitter]} />
             </Field>
 
@@ -417,7 +417,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
                       const parsed = Number(value)
                       return Number.isFinite(parsed) && parsed > 0 && parsed <= 100_000
                         ? true
-                        : translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字")
+                        : translate("生成速度需大于 0 且不超过 100000")
                     },
                   })}
                 />
@@ -445,7 +445,7 @@ export function TestRequestSection<TValues extends TestRequestFormValues>(
                   },
                 })}
               />
-              <p className="text-ui-xs text-muted-foreground">{translate("0 到 1 的稳定波动比例。")}</p>
+              <p className="text-ui-xs text-muted-foreground">{translate("0–1；数值越大波动越明显。")}</p>
               <FieldError errors={[errors.expectedGenerationSpeedJitter]} />
             </Field>
           </div>

@@ -107,7 +107,7 @@ export interface EvidenceRecord {
   readonly phase: 'probe' | 'formal' | 'monitor'
   readonly stage?: string
   readonly sequence: number
-  /** 实时监控中，同一次采样的正式请求与批前探测共享该采样序号。 */
+  /** 实时监控中，同一次采样的测试请求与同批探测共享该采样序号。 */
   readonly sampleSequence?: number | null
   readonly statusCode: number | null
   readonly succeeded: boolean
@@ -216,7 +216,7 @@ function probePurposeLabel(
 ): string | null {
   if (row.phase !== 'probe') return null
   if (row.probePurpose === 'startup') return translate("启动预检")
-  if (row.probePurpose === 'measurement') return translate("批前探测")
+  if (row.probePurpose === 'measurement') return translate("同批探测")
   return translate("空任务探测")
 }
 
@@ -233,9 +233,9 @@ function phaseLabel(
     return probePurposeLabel(row) ?? translate("空任务探测")
   }
   if (row.phase === 'monitor') return translate("实时监控")
-  if (row.stage === 'turbo') return translate("Turbo 正式")
+  if (row.stage === 'turbo') return translate("Turbo 测试请求")
   if (row.stage === 'fixed') return translate("固定并发")
-  return translate("正式请求")
+  return translate("测试请求")
 }
 
 function requestPurpose(
@@ -244,16 +244,16 @@ function requestPurpose(
   if (row.phase === 'probe') {
     const endpoint = probeEndpointLabel(row)
     if (row.probePurpose === 'startup') {
-      return translate("启动预检：{value0}确认链路可达，不进入损失测算", { value0: (endpoint) })
+      return translate("启动预检：确认{value0}链路可用，不参与损失计算", { value0: (endpoint) })
     }
     if (row.probePurpose === 'measurement') {
-      return translate("批前探测：{value0}取得本批当下基线，与同批正式请求共享双探测基线", { value0: (endpoint) })
+      return translate("同批探测：{value0}，用于本批对比", { value0: (endpoint) })
     }
-    return translate("空任务探测：{value0}，未记录测算用途", { value0: (endpoint) })
+    return translate("空任务探测：{value0}", { value0: (endpoint) })
   }
-  if (row.phase === 'monitor') return translate("实时监控采样：每次采样前先完成一组批前双探测")
-  if (row.stage === 'turbo') return translate("Turbo 阶梯正式测量：结果计入所在并发级别")
-  return translate("固定并发正式测量")
+  if (row.phase === 'monitor') return translate("实时监控采样：每次采样前先完成同批探测")
+  if (row.stage === 'turbo') return translate("Turbo 测试请求：结果计入当前并发级别")
+  return translate("固定并发测试请求")
 }
 
 function resultCode(row: EvidenceRecord): string {
@@ -274,19 +274,19 @@ function gatewayAvailabilityBadge(row: EvidenceRecord): {
     case 'gateway_failed':
       return {
         label: translate("网关故障"),
-        title: translate("MimicAI 在请求前后均健康，失败归属于目标网关"),
+        title: translate("MimicAI 正常，目标网关请求失败"),
         tone: 'danger',
       }
     case 'simulator_unavailable':
       return {
         label: translate("环境异常·已排除"),
-        title: translate("MimicAI 不可用或进程已切换，该样本不计入目标网关成功率"),
+        title: translate("MimicAI 不可用，不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'measurement_invalid':
       return {
         label: translate("测量无效·已排除"),
-        title: translate("请求未正确关联到不可变模拟基准，该样本不计入目标网关成功率"),
+        title: translate("请求缺少有效模拟记录，不计入目标网关成功率"),
         tone: 'neutral',
       }
     case 'not_sent':
@@ -304,7 +304,7 @@ function gatewayAvailabilityBadge(row: EvidenceRecord): {
     case 'inconclusive':
       return {
         label: translate("无法判定·已排除"),
-        title: translate("缺少可信的模拟环境健康见证，该样本保守排除"),
+        title: translate("无法确认测量环境状态，不计入成功率"),
         tone: 'neutral',
       }
   }
@@ -312,9 +312,9 @@ function gatewayAvailabilityBadge(row: EvidenceRecord): {
 
 function attributionStatusLabel(status: EvidenceAttributionStatus): string {
   if (status === 'valid') return translate("损失可用")
-  if (status === 'degraded') return translate("测量降级")
-  if (status === 'invalid') return translate("测量异常")
-  if (status === 'unavailable') return translate("暂无可比损失")
+  if (status === 'degraded') return translate("精度下降")
+  if (status === 'invalid') return translate("结果不可用")
+  if (status === 'unavailable') return translate("暂无结果")
   return ''
 }
 
@@ -369,11 +369,11 @@ function attributionUnavailableReason(row: EvidenceRecord): string | null {
   if (!row.succeeded) return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
   if (row.attributionStatus === 'unavailable') return translate("该请求没有形成可用的损失结果")
   if (row.attributionStatus === 'invalid') {
-    if (row.attribution === null || row.attribution === undefined) return translate("缺少可用的模拟基准")
-    if (!row.attribution.planAssociationValid) return translate("请求未关联到模拟基准，无法计算损失")
+    if (row.attribution === null || row.attribution === undefined) return translate("缺少模拟记录")
+    if (!row.attribution.planAssociationValid) return translate("请求缺少模拟记录")
     const reason = row.attribution.validityReasons.find((item) => item.severity === 'error')
       ?? row.attribution.validityReasons[0]
-    return reason === undefined ? translate("当前损失结果不可用") : validityReasonHeadline(reason)
+    return reason === undefined ? translate("结果不可用") : validityReasonHeadline(reason)
   }
   return null
 }
@@ -388,15 +388,15 @@ function probeMetricLabel(row: Pick<EvidenceRecord, 'phase' | 'probePurpose'>): 
 
 function probeDurationTitle(row: Pick<EvidenceRecord, 'phase' | 'probePurpose'>): string {
   return isStartupProbe(row)
-    ? translate("启动预检总耗时；只确认链路可达，不参与损失测算")
-    : translate("单条批前探测的完整总耗时；MimicAI 自测探测直连 MimicAI，同一批正式请求共享这组双探测基线")
+    ? translate("启动预检耗时；不参与损失计算")
+    : translate("单条探测的耗时")
 }
 
 function comparisonGroupLabel(row: EvidenceRecord): string {
-  return isStartupProbe(row) ? translate("启动预检批次") : translate("批前双探测批次")
+  return isStartupProbe(row) ? translate("启动预检批次") : translate("同批探测批次")
 }
 
-function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: string): ReactNode {
+function latencyCell(row: EvidenceRecord, probeMode: boolean): ReactNode {
   if (probeMode || row.phase === 'probe') {
     return (
       <TableMetricCell
@@ -408,7 +408,7 @@ function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: stri
   return (
     <TableMetricCell
       value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-      title={translate("{value0} = {value1} + {value2}；正值表示增加延迟，负值表示快于同批参照", { value0: (gatewayLatencyLossLabel(gatewayName)), value1: (gatewayEmptyLossLabel(gatewayName)), value2: (gatewayPayloadLossLabel(gatewayName)) })}
+      title={translate("延迟损失由空任务损失和实际任务损失组成；正值表示网关增加延迟")}
     />
   )
 }
@@ -516,7 +516,7 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
 
       <MobileListFooter>
         <span className="min-w-0 truncate text-ui-2xs text-muted-foreground">
-          {' '}{translate("点击查看完整测算与原始观测")}{' '}</span>
+          {' '}{translate("点击查看完整数据")}{' '}</span>
         <Button
           type="button"
           variant="ghost"
@@ -538,7 +538,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
   const rawAttribution = row?.attribution ?? null
   const protocolDisplay = props.protocolTitle ?? row?.requestProtocol ?? '—'
   const responseSourceDisplay = row?.responseSource === 'generated'
-    ? translate("按实际协议自动生成")
+    ? translate("自动生成")
     : row?.responseSource === 'sample'
       ? translate("指定响应样本")
       : row?.responseSource === 'emptyTask'
@@ -973,8 +973,8 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
                       />
                       <p className="mt-3 text-ui-xs leading-5 text-muted-foreground">
                         {isStartupProbe(row)
-                          ? translate("启动预检用于确认启动阶段的链路与响应校验，只验证可达性，不进入损失测算。")
-                          : translate("每批正式请求发送前会先并发完成经目标网关空任务探测与 MimicAI 自测探测，再发送本批正式请求；两条探测共同构成本批的当下基线。")}
+                          ? translate("启动预检只确认链路可用，不参与损失计算。")
+                          : translate("同批探测与测试请求一起发送，作为损失计算基准。")}
                       </p>
                     </>
                   ) : attributedPhase ? (
@@ -996,7 +996,7 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
 
                 <section>
                   <h3 className="text-ui-xs font-semibold text-foreground">
-                    {row.phase === 'probe' ? translate("探测观测") : translate("观测与模拟基准")}
+                    {row.phase === 'probe' ? translate("探测数据") : translate("原始数据")}
                   </h3>
                   <DescriptionList
                     variant="label-strips"
@@ -1060,7 +1060,7 @@ function EvidenceTableRow(props: DataTableRowRenderProps<EvidenceRecord>) {
   )
 }
 
-function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?: string): readonly DataTableColumn<EvidenceRecord>[] {
+function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly DataTableColumn<EvidenceRecord>[] {
   const columns: DataTableColumn<EvidenceRecord>[] = [
     {
       key: 'request',
@@ -1150,7 +1150,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
         formatMs(probeDuration(row)),
         formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
       ].join(' '),
-      cell: (row) => latencyCell(row, probeMode, gatewayName),
+      cell: (row) => latencyCell(row, probeMode),
     },
   ]
 
@@ -1166,7 +1166,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?
       cell: (row) => (
         <TableMetricCell
           value={formatSignedMilliseconds(row.gatewayDurationMilliseconds)}
-          title={translate("正式请求完整耗时 - 模拟计划完整耗时 - 同批 MimicAI 自测耗时；正值表示增加完整请求耗时")}
+          title={translate("测试请求比同批模拟请求多出的总耗时；正值表示网关增加耗时")}
         />
       ),
     })
@@ -1281,11 +1281,7 @@ export function EvidenceTable(props: EvidenceTableProps) {
     detailRequest.current += 1
     setActive(null)
   }, [])
-  const columns = buildColumns(
-    props.probeMode,
-    props.showConcurrency === true,
-    props.gatewayName,
-  )
+  const columns = buildColumns(props.probeMode, props.showConcurrency === true)
   const empty = props.filtering === true
     ? (
         <FilteredEmpty

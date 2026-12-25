@@ -14,7 +14,7 @@ type RequestPhase = 'formal' | 'probe'
 type RequestSortKey = NonNullable<QueryExecutionRequestsInput['sort']>[number]['key']
 
 const PHASE_OPTIONS = [
-  { value: 'formal', get label() { return translate("正式请求") } },
+  { value: 'formal', get label() { return translate("测试请求") } },
   { value: 'probe', get label() { return translate("空任务探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: RequestPhase
@@ -74,11 +74,11 @@ export function ReportRequestTable(props: ReportRequestTableProps) {
   return (
     <EvidenceQueryTable<ExecutionRequestSummary>
       title={translate("请求证据")}
-      description={translate("本次运行的全部正式请求、批前探测与启动预检。点击任意一行查看完整证据。")}
+      description={translate("本次运行的全部测试请求与探测。点击行查看详情。")}
       storageKey="report-requests-v13"
       mobileLabel={translate("测试请求与探测证据")}
       emptyTitle={translate("还没有请求证据")}
-      emptyDescription={translate("任务开始后会记录启动预检；每批正式请求发送前会先并发保存经目标网关空任务探测与 MimicAI 自测探测。")}
+      emptyDescription={translate("运行后会显示启动预检、同批探测和测试请求。")}
       keywordPlaceholder={translate("搜索 #序号、用途、阶段、链路、错误码或模型")}
       labels={props.labels}
       protocolTitle={props.protocolTitle}

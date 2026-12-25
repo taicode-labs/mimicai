@@ -66,6 +66,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { validityReasonHeadline } from '@root/base/evidence-table/validity-reason-copy'
 import {
   GatewayReference,
   ProtocolReference,
@@ -155,19 +156,18 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
   const status = detail.status.toLowerCase()
 
   if (isExecutionActive(detail.status)) {
-    let copy = translate("正在准备测量，启动预检或首批请求结果写入后会自动更新。")
+    let copy = translate("正在准备测试请求，结果会自动更新。")
     if (detail.requestCount > 0 && summary.total === 0) {
-      copy = translate("正在建立测试基线并准备第一批正式请求。")
+      copy = translate("正在准备第一批测试请求。")
     } else if (summary.total > 0) {
       copy = summary.failed > 0
-        ? translate("已收到 {value0} 条正式请求，{value1} 条成功，{value2} 条失败。数据会持续刷新。", {
+        ? translate("已收到 {value0} 条测试请求：成功 {value1}，失败 {value2}。页面会自动更新。", {
             value0: summary.total,
             value1: summary.success,
             value2: summary.failed,
           })
-        : translate("已收到 {value0} 条正式请求，{value1} 条成功。数据会持续刷新。", {
+        : translate("已收到 {value0} 条测试请求，全部成功。页面会自动更新。", {
             value0: summary.total,
-            value1: summary.success,
           })
     }
     return {
@@ -180,16 +180,15 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
 
   if (status === 'cancelled') {
     const copy = summary.total === 0
-      ? translate("任务在产生正式请求前被取消，未形成可用的延迟、耗时与速度结论。")
+      ? translate("任务在发送测试请求前已取消。")
       : summary.failed > 0
-        ? translate("任务已取消，取消前记录到 {value0} 条正式请求，{value1} 条成功，{value2} 条失败。", {
+        ? translate("任务已取消，取消前记录了 {value0} 条测试请求：成功 {value1}，失败 {value2}。", {
             value0: summary.total,
             value1: summary.success,
             value2: summary.failed,
           })
-        : translate("任务已取消，取消前记录到 {value0} 条正式请求，{value1} 条成功。", {
+        : translate("任务已取消，取消前记录了 {value0} 条测试请求且全部成功。", {
             value0: summary.total,
-            value1: summary.success,
           })
     return {
       title: translate("测量已取消"),
@@ -201,11 +200,11 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
 
   if (summary.failed > 0) {
     const copy = summary.success === 0
-      ? translate("已记录 {value0} 条正式请求，均未成功。", { value0: (summary.total) })
-      : translate("已记录 {value0} 条正式请求，其中 {value1} 条失败，失败率 {value2}。", { value0: (summary.total), value1: (summary.failed), value2: (formatPercent(summary.errorRate)) })
+      ? translate("已记录 {value0} 条测试请求，均未成功。", { value0: (summary.total) })
+      : translate("已记录 {value0} 条测试请求，其中 {value1} 条失败（{value2}）。", { value0: (summary.total), value1: (summary.failed), value2: (formatPercent(summary.errorRate)) })
     return {
       title: summary.success === 0 ? translate("未获得有效样本") : translate("发现失败请求"),
-      summary: translate("{value0}错误类型见下方错误分布，失败请求不参与延迟、耗时与速度损失测算。", { value0: (copy) }),
+      summary: joinSentences([copy, translate("失败请求不参与损失计算")]),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
@@ -226,16 +225,16 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
   ))
   if (instrumentReasons.some((reason) => reason.severity === 'error')) {
     return {
-      title: translate("测量环境异常，当前结论不可信"),
-      summary: joinSentences(instrumentReasons.map((reason) => reason.message)),
+      title: translate("MimicAI 运行异常，当前结果不可用"),
+      summary: joinSentences(instrumentReasons.map(validityReasonHeadline)),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
   }
   if (instrumentReasons.length > 0) {
     return {
-      title: translate("测量环境已降级"),
-      summary: translate("{value0}。结果仍保留，但可信度已降低。", { value0: joinSentences(instrumentReasons.map((reason) => reason.message)) }),
+      title: translate("MimicAI 运行有波动"),
+      summary: translate("{value0}。结果仍可参考，但精度下降。", { value0: joinSentences(instrumentReasons.map(validityReasonHeadline)) }),
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
@@ -243,8 +242,8 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
 
   if (summary.total === 0) {
     return {
-      title: translate("没有正式样本"),
-      summary: translate("正式请求阶段未写入样本，无法计算延迟、耗时与速度损失。"),
+      title: translate("没有测试请求"),
+      summary: translate("没有收到测试请求，无法计算损失。"),
       tone: 'warning',
       icon: Clock3Icon,
     }
@@ -253,28 +252,28 @@ function outcomeFor(detail: TestExecutionDetail): ReportOutcome {
   const attributionReasons = summary.attribution.validityReasons
   if (summary.attribution.validity === 'invalid') {
     return {
-      title: translate("测量已完成，部分损失结果不可用"),
+      title: translate("部分损失结果不可用"),
       summary: attributionReasons.length === 0
-        ? translate("正式请求已经写入，但缺少完整的批前对照：同批需要同时具备经目标网关空任务探测与 MimicAI 自测探测。")
-        : joinSentences(attributionReasons.map((reason) => reason.message)),
+        ? translate("部分测试请求缺少同批探测，无法计算损失。")
+        : joinSentences(attributionReasons.map(validityReasonHeadline)),
       tone: 'danger',
       icon: TriangleAlertIcon,
     }
   }
   if (summary.attribution.validity === 'degraded') {
     return {
-      title: translate("测量已完成，结果精度下降"),
+      title: translate("结果可用，但精度下降"),
       summary: attributionReasons.length === 0
-        ? translate("部分样本未形成完整测算，已写入的样本仍会保留，展开完整测量数据可查看测量范围。")
-        : translate("{value0}。已写入的样本仍会保留，展开完整测量数据可查看测量范围。", { value0: joinSentences(attributionReasons.map((reason) => reason.message)) }),
+        ? translate("部分测试请求缺少同批探测，系统只计算完整样本。")
+        : translate("{value0}。系统只计算完整样本。", { value0: joinSentences(attributionReasons.map(validityReasonHeadline)) }),
       tone: 'warning',
       icon: TriangleAlertIcon,
     }
   }
 
   return {
-    title: translate("测量有效"),
-    summary: translate("已完成 {value0} 条正式请求采样，同批批前对照完整，核心损失结果可用。", { value0: (summary.total) }),
+    title: translate("结果可用"),
+    summary: translate("已完成 {value0} 条测试请求，结果可用。", { value0: (summary.total) }),
     tone: 'neutral',
     icon: ActivityIcon,
   }
@@ -359,13 +358,13 @@ function ReportConclusion(props: ReportConclusionProps) {
       key: 'request-dataset',
       label: translate("请求数据集"),
       value: detail.testSpecification.requestDatasetRevision?.datasetName
-        ?? translate("协议自动构造请求"),
+        ?? translate("使用协议默认请求"),
     },
     {
       key: 'response-source',
       label: translate("响应来源"),
       value: detail.testSpecification.responseSource === 'generated'
-        ? translate("按实际协议自动生成")
+        ? translate("自动生成")
         : translate("指定响应样本 · {value0} · {value1}", {
             value0: detail.testSpecification.responseSample === null
               ? '-'
@@ -375,7 +374,7 @@ function ReportConclusion(props: ReportConclusionProps) {
     },
     {
       key: 'trigger',
-      label: translate("调度方式"),
+      label: translate("触发方式"),
       value: executionTriggerLabel(detail.trigger),
     },
     {
@@ -400,7 +399,6 @@ function ReportConclusion(props: ReportConclusionProps) {
   return (
     <SurfaceCard
       title={translate("测试概览")}
-      description={translate("测试目标、负载与运行信息")}
       bodyClassName="p-4"
     >
       {showOutcome ? (
@@ -509,7 +507,7 @@ function ErrorDistributionPanel(props: ErrorDistributionPanelProps) {
   return (
     <SurfaceCard
       title={translate("错误分布")}
-      description={translate("本次运行正式请求 {value0} 条：成功 {value1}，失败 {value2}", { value0: (props.detail.summary.total), value1: (props.detail.summary.success), value2: (props.detail.summary.failed) })}
+      description={translate("测试请求 {value0} 条：成功 {value1}，失败 {value2}", { value0: (props.detail.summary.total), value1: (props.detail.summary.success), value2: (props.detail.summary.failed) })}
       bodyClassName="px-4 py-2"
     >
       {props.failures.length === 0 ? (
@@ -551,7 +549,7 @@ function TurboSection(props: TurboSectionProps) {
   return (
     <SurfaceCard
       title={translate("Turbo 最大负载")}
-      description={translate("逐级增加并发，连续两级吞吐 P50 下降、出现失败请求或达到并发上限时停止")}
+      description={translate("逐级加压，直到吞吐下降、出现失败或达到并发上限")}
       bodyClassName="p-0"
     >
       <div className="p-4">
@@ -559,12 +557,12 @@ function TurboSection(props: TurboSectionProps) {
           <Stat
             label={translate("最大稳定并发")}
             value={turbo.maxStableConcurrency ?? '—'}
-            hint={translate("吞吐未下降且没有失败的最高并发级别")}
+            hint={translate("无失败且吞吐未下降的最高并发")}
           />
           <Stat
             label={translate("峰值吞吐")}
             value={displayCompactSpeed(turbo.peakThroughputSpeed, labels.speedUnit)}
-            hint={translate("稳定级别中的最高吞吐速度 P50")}
+            hint={translate("各并发级别中的最高吞吐")}
             icon={ZapIcon}
           />
           <Stat
@@ -747,32 +745,32 @@ function DetailedMetrics(props: DetailedMetricsProps) {
           {
             label: translate("MimicAI 自测基准均值"),
             value: displayMilliseconds(attribution.mimicaiServiceLatency.averageMilliseconds),
-            title: translate("MimicAI 直接访问模拟上游的总耗时，作为同批延迟测算的扣除基线"),
+            title: translate("MimicAI 直接访问模拟上游的耗时"),
           },
           {
             label: translate("{value0}均值", { value0: (gatewayEmptyLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
-            title: translate("经目标网关空任务探测耗时 - MimicAI 自测基准耗时"),
+            title: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
           },
           {
             label: translate("{value0}均值", { value0: (gatewayPayloadLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
-            title: translate("正式请求延迟 - 模拟基准延迟 - 经目标网关空任务探测耗时"),
+            title: translate("测试请求比同批空请求和模拟请求多出的延迟"),
           },
           {
-            label: translate("完整批前对照（正式请求）"),
+            label: translate("同批探测完整率"),
             value: `${attribution.comparisons.complete} / ${attribution.comparisons.total}`,
-            title: translate("具备同批经目标网关空任务探测与 MimicAI 自测探测，并形成损失测算的正式请求数 / 正式请求总数"),
+            title: translate("同时完成两条同批探测的测试请求数 / 测试请求总数"),
           },
           {
-            label: translate("经目标网关批前探测"),
+            label: translate("目标网关同批探测"),
             value: `${attribution.probes.gatewaySuccessful} / ${attribution.probes.gatewayTotal}`,
-            title: translate("参与正式请求损失测算的经目标网关空任务探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入"),
+            title: translate("参与损失计算；同一批只计一次，启动预检不计入"),
           },
           {
             label: translate("MimicAI 自测探测"),
             value: `${attribution.probes.mimicaiSuccessful} / ${attribution.probes.mimicaiTotal}`,
-            title: translate("参与正式请求损失测算的 MimicAI 自测探测；按物理请求去重，同一批正式请求共享的一组探测只计一次，启动预检不计入"),
+            title: translate("参与损失计算；同一批只计一次，启动预检不计入"),
           },
         ]}
       />
@@ -798,7 +796,7 @@ function SupplementalData(props: SupplementalDataProps) {
   return (
     <CollapsibleSurface
       title={translate("测量明细")}
-      description={translate("原始读数、模拟基准与探测数量")}
+      description={translate("模拟基准、探测与运行统计")}
     >
       <DetailedMetrics
         summary={props.detail.summary}
@@ -953,8 +951,8 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:executi
     <ManageContent
       title={detail?.taskName ?? translate("测试报告")}
       description={detail === null
-        ? translate("读取运行状态、测量结果、请求记录与实时聚合指标。")
-        : translate("{value0} · {value1} 条请求记录 · {value2} 条正式请求", { value0: (executionTriggerLabel(detail.trigger)), value1: (detail.requestCount), value2: (detail.formalRequestCount) })}
+        ? translate("正在读取测试结果")
+        : translate("{value0} · {value1} 条测试请求", { value0: (executionTriggerLabel(detail.trigger)), value1: (detail.formalRequestCount) })}
       toolbar={(
         <div className="flex shrink-0 items-center gap-2">
           <ResponsiveActionButton
@@ -1014,7 +1012,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:executi
       {loading && detail === null ? (
         <LoadingState
           title={translate("正在加载报告")}
-          description={translate("读取运行状态、逐请求记录和实时聚合指标。")}
+          description={translate("正在读取测试结果与请求记录。")}
         />
       ) : error !== null && detail === null ? (
         <ErrorDetails

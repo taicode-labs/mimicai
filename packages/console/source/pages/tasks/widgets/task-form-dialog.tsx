@@ -139,15 +139,15 @@ const TASK_STEPS: readonly TestStep<TaskFormValues>[] = [
   {
     key: 'basic',
     get label() { return translate("基础") },
-    get title() { return translate("任务对象") },
-    get description() { return translate("为任务命名，并选择被测网关与本次执行的协议入口。") },
+    get title() { return translate("测试对象") },
+    get description() { return translate("填写名称，并选择目标网关和协议。") },
     fields: ['name', 'description', 'gatewayId', 'gatewayEndpointId'],
   },
   {
     key: 'request',
     get label() { return translate("请求") },
-    get title() { return translate("测试请求与模拟基准") },
-    get description() { return translate("选择请求数据与模拟节奏。") },
+    get title() { return translate("请求与模拟") },
+    get description() { return translate("选择请求内容、响应方式与模拟速度。") },
     fields: [
       'requestDatasetRevisionId',
       'responseSource',
@@ -164,7 +164,7 @@ const TASK_STEPS: readonly TestStep<TaskFormValues>[] = [
     key: 'runtime',
     get label() { return translate("运行") },
     get title() { return translate("负载与调度") },
-    get description() { return translate("设置请求规模、触发方式与运行状态。") },
+    get description() { return translate("设置请求数量、并发和触发方式。") },
     fields: [
       'concurrency',
       'turbo',
@@ -180,8 +180,8 @@ const TASK_STEPS: readonly TestStep<TaskFormValues>[] = [
   {
     key: 'confirm',
     get label() { return translate("确认") },
-    get title() { return translate("确认任务配置") },
-    get description() { return translate("核对关键配置后提交任务。") },
+    get title() { return translate("确认配置") },
+    get description() { return translate("核对后保存任务。") },
     fields: [],
   },
 ]
@@ -316,7 +316,7 @@ function buildTaskBody(form: TaskFormValues, model: string): TaskSubmitPayload {
     || expectedGenerationSpeed <= 0
     || expectedGenerationSpeed > 100_000
   ) {
-    throw new Error(translate("模拟基准生成速度必须是大于 0 且不超过 100000 的数字"))
+    throw new Error(translate("生成速度需大于 0 且不超过 100000"))
   }
 
   const scheduleError = taskScheduleValidation(form)
@@ -604,11 +604,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
 
   const requestSummary = [
     values.requestDatasetRevisionId === ''
-      ? translate("协议自动构造请求")
+      ? translate("使用协议默认请求")
       : translate("请求数据集 · {value0}", { value0: (selectedDatasetRevision?.datasetName ?? values.requestDatasetRevisionId) }),
   ].join(' · ')
   const responseSummary = values.responseSource === 'generated'
-    ? translate("按实际上游协议自动生成")
+    ? translate("自动生成")
     : translate("指定响应样本 · {value0}", {
         value0: (
           selectedResponseSample === undefined
@@ -681,10 +681,10 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
       onOpenChange={onOpenChange}
       title={editing ? translate("编辑测试任务") : copying ? translate("复制测试任务") : translate("新建测试任务")}
       description={copying
-        ? translate("已带入原任务配置并创建独立副本；定时副本默认停用。")
+        ? translate("已复制原任务配置，定时副本默认停用。")
         : editing
-          ? translate("修改测试对象、请求内容与运行计划。")
-          : translate("配置目标网关、测试请求与运行计划；每批正式请求前自动执行双探测。")}
+          ? translate("修改请求内容和运行方式。")
+          : translate("选择网关和请求，再设置运行方式。")}
       size="2xl"
       className="max-h-[min(92dvh,56rem)]"
       bodyClassName="flex min-h-0 flex-1 flex-col overflow-hidden p-0"
@@ -742,7 +742,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               id="task-name"
               autoComplete="off"
               maxLength={120}
-              placeholder={translate("例如：OSW 本地代理延迟基线")}
+              placeholder={translate("例如：OSW 延迟测试")}
               aria-invalid={errors.name !== undefined}
               {...form.register('name', {
                 validate: (value) => value.trim() !== '' || translate("任务名称不能为空"),
@@ -758,7 +758,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               rows={2}
               maxLength={500}
               className="min-h-16 resize-none"
-              placeholder={translate("可选，这次测试要回答什么问题？")}
+              placeholder={translate("可选，补充测试目的")}
               {...form.register('description')}
             />
             <FieldError errors={[errors.description]} />
@@ -832,11 +832,11 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 <ZapIcon />
                 {' '}{translate("Turbo 阶梯")}{' '}</ToggleGroupItem>
             </ToggleGroup>
-            <p className="text-ui-xs text-muted-foreground">
-              {values.turbo
-                ? translate("从起始并发开始逐级翻倍，连续两级吞吐下降或出现失败时停止。")
-                : translate("按固定并发执行全部正式请求。")}
-            </p>
+            {values.turbo ? (
+              <p className="text-ui-xs text-muted-foreground">
+                {translate("并发逐级翻倍，直到吞吐下降或出现失败。")}
+              </p>
+            ) : null}
           </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -857,7 +857,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                 })}
               />
               <p className="text-ui-xs text-muted-foreground">
-                {values.turbo ? translate("Turbo 第一级的并发数。") : translate("同时执行的正式请求数。")}
+                {values.turbo ? translate("第一级同时发送的请求数。") : translate("同时发送的请求数。")}
               </p>
               <FieldError errors={[errors.concurrency]} />
             </Field>
@@ -885,19 +885,15 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               />
               <p className="text-ui-xs text-muted-foreground">
                 {values.turbo
-                  ? translate("每个并发级别执行的请求数。")
-                  : translate("参与测试报告统计的正式请求数。")}
+                  ? translate("每个并发级别发送的请求数。")
+                  : translate("本次执行的测试请求数。")}
               </p>
               <FieldError errors={[errors.requestsPerStage]} />
             </Field>
           </div>
 
           <section className="border-t border-border pt-4">
-            <div className="mb-3">
-              <h4 className="text-ui-sm font-semibold text-foreground">{translate("调度方式")}</h4>
-              <p className="mt-0.5 text-ui-xs text-muted-foreground">
-                {' '}{translate("选择任务的触发方式。")}{' '}</p>
-            </div>
+            <h4 className="mb-3 text-ui-sm font-semibold text-foreground">{translate("调度方式")}</h4>
             <TaskScheduleModeSelector mode={values.mode} onChange={changeMode} />
             <div className="mt-4">
               <TaskScheduleFields
@@ -918,7 +914,7 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                       })}
                     />
                     <p className="text-ui-xs text-muted-foreground">
-                      {' '}{translate("到达执行时间后自动运行一次，完成后自动停用。")}{' '}</p>
+                      {' '}{translate("到点运行一次，完成后停用。")}{' '}</p>
                     <FieldError errors={[errors.runTime]} />
                   </Field>
                 )}
@@ -1008,12 +1004,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
                   })}
                 />
                 <p className="text-ui-xs text-muted-foreground">
-                  {' '}{translate("启动时先发送的预检组；0 表示跳过。")}{' '}</p>
+                  {' '}{translate("任务启动时执行次数，0 表示关闭。")}{' '}</p>
                 <FieldError errors={[errors.startupComparisonGroupCount]} />
               </Field>
             </div>
             <p className="text-ui-xs leading-5 text-muted-foreground">
-              {' '}{translate("每批正式请求前先并发执行经网关空任务与 MimicAI 自测双探测，本批共享这组基线。")}{' '}</p>
+              {' '}{translate("每批测试请求前同时测目标网关和 MimicAI，用来区分网关损失与 MimicAI 自身耗时。")}{' '}</p>
           </FormAdvancedSection>
         </div>
 
@@ -1024,9 +1020,12 @@ export function TaskFormDialog(props: TaskFormDialogProps) {
               aria-hidden="true"
             />
             <span>
-              {editing ? translate("保存后按当前配置更新任务。") : copying ? translate("创建后得到一份独立任务副本。") : translate("确认后会创建并保存任务。")}
-              {' '}
-              {' '}{translate("请核对关键配置。")}{' '}</span>
+              {editing
+                ? translate("保存后会更新当前任务。")
+                : copying
+                  ? translate("创建后会生成独立副本。")
+                  : translate("核对后点击下方按钮创建任务。")}
+            </span>
           </div>
           <TestSummary items={summaryItems} />
         </div>

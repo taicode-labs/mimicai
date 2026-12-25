@@ -15,7 +15,7 @@ type MonitorSamplePhase = 'monitor' | 'probe'
 type MonitorSampleSortKey = NonNullable<QueryMonitorSamplesInput['sort']>[number]['key']
 
 const PHASE_OPTIONS = [
-  { value: 'monitor', get label() { return translate("正式采样") } },
+  { value: 'monitor', get label() { return translate("监控采样") } },
   { value: 'probe', get label() { return translate("空任务探测") } },
 ] as const satisfies ReadonlyArray<{
   readonly value: MonitorSamplePhase
@@ -71,11 +71,11 @@ export function MonitorSampleTable(props: MonitorSampleTableProps) {
   return (
     <EvidenceQueryTable<MonitorSampleSummary>
       title={translate("监控样本")}
-      description={translate("统计窗口内的正式采样、启动预检与批前双探测。点击任意一行查看完整证据。")}
+      description={translate("最近采样及同批探测。点击行查看详情。")}
       storageKey="monitor-samples-v9"
       mobileLabel={translate("监控样本与探测证据")}
       emptyTitle={translate("还没有监控样本")}
-      emptyDescription={translate("监控启用后会按固定间隔写入正式样本；启动预检只确认链路，每次采样前另会并发保存一组参与损耗测算的批前双探测。")}
+      emptyDescription={translate("启用后按固定间隔采样；启动预检不参与损失计算。")}
       keywordPlaceholder={translate("搜索 #序号、用途、阶段、链路、错误码或模型")}
       labels={props.labels}
       protocolTitle={props.protocolTitle}

@@ -214,7 +214,7 @@ export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsL
   return (
     <ManageContent
       title={translate("实时监控")}
-      description={translate("系统的持续观测入口：按固定间隔采样，重点跟踪延迟损失、耗时损失、速度损失与目标网关可用性。")}
+      description={translate("按固定间隔采样，查看网关延迟、耗时和速度损失。")}
       filters={(
         <FilterBar
           fields={fields}

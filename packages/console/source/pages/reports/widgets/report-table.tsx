@@ -331,8 +331,8 @@ export function ReportTable(props: ReportTableProps) {
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const title = latency === null
           ? isExecutionActive(row.status)
-            ? translate("运行中，等待可用的延迟损失结论")
-            : translate("没有可展示的可信延迟损失结论")
+            ? translate("运行中，等待结果")
+            : translate("暂无可用结果")
           : translate("{value0}：{value1}；{value2}；{value3}", {
               value0: gatewayLatencyLossLabel(row.gatewayName),
               value1: value,
@@ -360,8 +360,8 @@ export function ReportTable(props: ReportTableProps) {
           : formatSignedMilliseconds(duration.estimateMilliseconds)
         const title = duration === null
           ? isExecutionActive(row.status)
-            ? translate("运行中，等待可用的{value0}结论", { value0: (gatewayDurationLossLabel()) })
-            : translate("没有可展示的可信{value0}结论", { value0: (gatewayDurationLossLabel()) })
+            ? translate("运行中，等待结果")
+            : translate("暂无可用结果")
           : translate("{value0}：{value1}；{value2}；{value3}", {
               value0: gatewayDurationLossLabel(row.gatewayName),
               value1: value,
@@ -387,8 +387,8 @@ export function ReportTable(props: ReportTableProps) {
         const value = formatSignedRatio(generation?.estimate)
         const title = generation === null
           ? isExecutionActive(row.status)
-            ? translate("运行中，等待可用的{value0}结论", { value0: (generationSpeedLossLabel()) })
-            : translate("没有可展示的可信{value0}结论", { value0: (generationSpeedLossLabel()) })
+            ? translate("运行中，等待结果")
+            : translate("暂无可用结果")
           : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
         return (
           <TableMetricCell
@@ -409,8 +409,8 @@ export function ReportTable(props: ReportTableProps) {
         const value = formatSignedRatio(throughput?.estimate)
         const title = throughput === null
           ? isExecutionActive(row.status)
-            ? translate("运行中，等待可用的{value0}结论", { value0: (throughputSpeedLossLabel()) })
-            : translate("没有可展示的可信{value0}结论", { value0: (throughputSpeedLossLabel()) })
+            ? translate("运行中，等待结果")
+            : translate("暂无可用结果")
           : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
         return (
           <TableMetricCell
@@ -434,8 +434,8 @@ export function ReportTable(props: ReportTableProps) {
           <TableMetricCell
             value={value}
             title={formal.total === 0
-              ? translate("尚无正式请求样本")
-              : translate("正式请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
+              ? translate("暂无测试请求")
+              : translate("测试请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
           />
         )
       },
@@ -472,7 +472,7 @@ export function ReportTable(props: ReportTableProps) {
             ? translate("未稳定")
             : translate("并发 {value0}", { value0: (row.turbo.maxStableConcurrency) })}
           detail={translate("停止：{value0}", { value0: (turboStopReasonLabel(row.turbo.stopReason)) })}
-          title={translate("Turbo 在稳定条件下达到的最高并发，以及停止继续加压的原因")}
+          title={translate("最高稳定并发与停止原因")}
         />
       ),
     },
@@ -487,7 +487,7 @@ export function ReportTable(props: ReportTableProps) {
       cell: (row) => (
         <TableMetricCell
           value={row.requestCount}
-          detail={translate("正式 {value0} · 探测 {value1}", { value0: (row.formalRequestCount), value1: (row.probeRequestCount) })}
+          detail={translate("测试请求 {value0} · 探测 {value1}", { value0: (row.formalRequestCount), value1: (row.probeRequestCount) })}
         />
       ),
     },
@@ -583,7 +583,7 @@ export function ReportTable(props: ReportTableProps) {
         <Empty
           icon={<BarChart3Icon />}
           title={translate("还没有测试报告")}
-          description={translate("运行测试任务后，这里会按测量状态汇总延迟损失、耗时损失与速度损失。")}
+          description={translate("运行任务后，这里会显示延迟、耗时和速度损失。")}
         />
       )}
     />

@@ -128,7 +128,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
   return (
     <ManageContent
       title={translate("网关管理")}
-      description={translate("维护被测网关、协议入口、默认模型与 API Key；创建任务时直接选择已有网关。")}
+      description={translate("添加被测网关，配置协议地址和鉴权。")}
       filters={(
         <FilterBar
           fields={fields}
@@ -207,7 +207,7 @@ export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysL
         confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>{translate("历史测试报告会保留网关名称快照；仍有任务引用时无法删除。")}</span>}
+        impact={<span>{translate("历史报告会保留网关名称；被任务引用时无法删除。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

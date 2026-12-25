@@ -87,12 +87,12 @@ interface TrendSparklineProps {
 }
 
 function monitorMetricUnavailableTitle(monitor: MonitorView, metricLabel: string): string {
-  if (!monitor.enabled) return translate("监控已停用，暂无{value0}结论", { value0: (metricLabel) })
-  if (monitorWaitingForSamples(monitor)) return translate("等待首批正式样本，暂无{value0}结论", { value0: (metricLabel) })
+  if (!monitor.enabled) return translate("监控已停用，暂无{value0}", { value0: (metricLabel) })
+  if (monitorWaitingForSamples(monitor)) return translate("等待首批样本，暂无{value0}", { value0: (metricLabel) })
   const reason = monitorStateDetail(monitor)
   const state = monitorState(monitor).label
   return reason === null
-    ? translate("暂无可展示的{value0}结论", { value0: (metricLabel) })
+    ? translate("暂无{value0}", { value0: (metricLabel) })
     : translate("{value0}：{value1}", { value0: state, value1: reason })
 }
 
@@ -403,7 +403,7 @@ export function MonitorTable(props: MonitorTableProps) {
       cell: (row) => (
         <span
           className="block whitespace-nowrap font-mono text-ui-xs text-foreground"
-          title={translate("每 {value0} 自动采样 · 最近 {value1} 天窗口", { value0: (formatDuration(row.intervalMilliseconds)), value1: (row.windowDays) })}
+          title={translate("每 {value0} 自动采样，统计最近 {value1} 天", { value0: (formatDuration(row.intervalMilliseconds)), value1: (row.windowDays) })}
         >
           {formatDuration(row.intervalMilliseconds)}
         </span>
@@ -515,8 +515,8 @@ export function MonitorTable(props: MonitorTableProps) {
           <TableMetricCell
             value={value}
             title={formal.total === 0
-              ? translate("尚无正式请求样本")
-              : translate("正式请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
+              ? translate("暂无测试请求")
+              : translate("测试请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
           />
         )
       },
@@ -672,7 +672,7 @@ export function MonitorTable(props: MonitorTableProps) {
         <Empty
           icon={<RadioTowerIcon />}
           title={translate("还没有实时监控")}
-          description={translate("创建持续监控后，MimicAI 会按固定间隔采样并滚动汇总网关损耗。")}
+          description={translate("创建后按固定间隔采样，汇总网关损失。")}
           action={{ label: translate("新建监控"), onClick: onCreate }}
         />
       )}

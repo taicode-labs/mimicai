@@ -209,8 +209,8 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
   ]
 
   const description = data?.officialConfigured === true
-    ? translate("管理内置、上传与官方测试数据。官方仓库最近刷新：{value0}。", { value0: (formatDate(data.remoteFetchedTime)) })
-    : translate("管理内置、上传与官方测试数据。官方仓库未配置，当前使用仓库内置数据。")
+    ? translate("管理内置、官方和上传的数据。官方数据更新于 {value0}。", { value0: (formatDate(data.remoteFetchedTime)) })
+    : translate("管理内置、官方和上传的数据。")
 
   return (
     <ManageContent
@@ -253,9 +253,9 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
     >
       {data !== null && !data.officialConfigured ? (
         <Alert variant="muted">
-          <AlertTitle>{translate("官方仓库未配置")}</AlertTitle>
+          <AlertTitle>{translate("官方仓库未连接")}</AlertTitle>
           <AlertDescription>
-            {' '}{translate("配置 MIMICAI_OFFICIAL_DATASET_URL 后即可从官方 index.json 刷新和安装数据集；仓库内置与手动上传仍可正常使用。")}{' '}</AlertDescription>
+            {' '}{translate("仍可使用内置或上传的数据；连接官方仓库请联系管理员。")}{' '}</AlertDescription>
         </Alert>
       ) : null}
 
@@ -263,7 +263,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         <Alert variant="destructive">
           <AlertTitle>{translate("官方仓库刷新失败")}</AlertTitle>
           <AlertDescription>
-            {data.remoteError}{translate("。当前继续展示已缓存或内置的数据集，可以稍后重试。")}{' '}</AlertDescription>
+            {data.remoteError}{translate("。当前显示已缓存或内置数据，请稍后重试。")}{' '}</AlertDescription>
         </Alert>
       )}
 
@@ -306,7 +306,7 @@ export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsL
         confirmText={translate("删除")}
         variant="destructive"
         loading={deleteLoading}
-        impact={<span>{translate("已创建的测试规格保留不可变版本快照；删除本地数据后，新建或编辑任务时不能再选择该版本。")}</span>}
+        impact={<span>{translate("已有任务保留原版本；之后的任务不能再选择它。")}</span>}
         onConfirm={remove}
       />
     </ManageContent>

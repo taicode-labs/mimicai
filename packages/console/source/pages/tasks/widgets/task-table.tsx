@@ -111,14 +111,14 @@ function taskState(task: TestTaskView): TaskStateView {
 
 function taskLossUnavailableTitle(task: TestTaskView, metricLabel: string): string {
   const run = task.lastExecution
-  if (run === null) return translate("任务尚未运行，没有可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
+  if (run === null) return translate("任务尚未运行，暂无{value0}", { value0: (metricLabel) })
   if (isExecutionActive(run.status)) {
-    return translate("最近一次运行尚未完成，等待可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
+    return translate("最近一次运行尚未完成，暂无{value0}", { value0: (metricLabel) })
   }
   const reason = conclusionReasonText(run.conclusion)
   return reason === null
-    ? translate("最近一次测量没有形成可用的{value0}；不会回退到历史运行", { value0: (metricLabel) })
-    : translate("最近一次测量异常：{value0}；不会回退到历史运行", { value0: (reason) })
+    ? translate("最近一次测量暂无{value0}", { value0: (metricLabel) })
+    : translate("最近一次测量异常：{value0}", { value0: (reason) })
 }
 
 function TaskMobileItem(props: TaskMobileItemProps) {
@@ -464,7 +464,7 @@ export function TaskTable(props: TaskTableProps) {
       minWidth: 180,
       defaultHidden: true,
       sortValue: (row) => (
-        row.testSpecification.requestDatasetRevision?.datasetName ?? translate("协议自动构造请求")
+        row.testSpecification.requestDatasetRevision?.datasetName ?? translate("使用协议默认请求")
       ),
       cell: (row) => {
         const specification = row.testSpecification
@@ -473,7 +473,7 @@ export function TaskTable(props: TaskTableProps) {
         const measurement = specification.measurementConfiguration
         const protocol = protocolById.get(endpoint.protocol)
         const responseSourceLabel = specification.responseSource === 'generated'
-          ? translate("按实际协议自动生成")
+          ? translate("自动生成")
           : translate("指定响应样本 · {value0}", {
               value0: (
                 specification.responseSample === null
@@ -669,7 +669,7 @@ export function TaskTable(props: TaskTableProps) {
         <Empty
           icon={<ListChecksIcon />}
           title={translate("还没有测试任务")}
-          description={translate("创建任务并指定目标网关，按模拟基准延迟与生成速度发起测试请求。")}
+          description={translate("添加任务后，按设定延迟和速度发起测试。")}
           action={{ label: translate("新建任务"), onClick: onCreate }}
         />
       )}

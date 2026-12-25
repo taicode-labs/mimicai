@@ -57,7 +57,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             aria-invalid={props.gatewayError !== undefined && props.gatewayError !== null}
           >
             <SelectValue
-              placeholder={props.gateways.length === 0 ? translate("暂无已配置网关") : translate("请选择目标网关")}
+              placeholder={props.gateways.length === 0 ? translate("暂无网关") : translate("选择目标网关")}
             />
           </SelectTrigger>
           <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -67,8 +67,6 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-ui-xs text-muted-foreground">
-          {' '}{translate("选择已登记的网关。")}{' '}</p>
         {props.gatewayError}
       </Field>
 
@@ -82,7 +80,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             onClick={props.onManageGateways}
           >
             <Settings2Icon />
-            {' '}{translate("管理网关协议")}{' '}</Button>
+            {' '}{translate("管理网关")}{' '}</Button>
         </div>
         <Select
           value={props.endpointId === '' ? undefined : props.endpointId}
@@ -95,8 +93,8 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
           >
             <SelectValue
               placeholder={selectedGateway === undefined
-                ? translate("请先选择目标网关")
-                : translate("请选择协议")}
+                ? translate("请先选择网关")
+                : translate("选择协议")}
             />
           </SelectTrigger>
           <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
@@ -107,11 +105,6 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
             ))}
           </SelectContent>
         </Select>
-        <p className="text-ui-xs text-muted-foreground">
-          {selectedGateway === undefined
-            ? translate("选择网关后，再选择本次测试使用的协议。")
-            : translate("该网关已配置 {value0} 个协议。", { value0: (selectedGateway.endpoints.length) })}
-        </p>
         {props.endpointError}
       </Field>
 
@@ -122,7 +115,7 @@ export function GatewayEndpointSelector(props: GatewayEndpointSelectorProps) {
               <ProtocolReference
                 protocol={selectedEndpoint.protocol}
                 label={selectedProtocol?.title}
-                description={translate("本次测试使用的协议")}
+                description={translate("请求协议")}
                 fields={[
                   { label: translate("请求地址"), value: selectedEndpoint.baseUrl, mono: true },
                 ]}

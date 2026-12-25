@@ -34,8 +34,8 @@ function bySequence(left: ReportFormalRequest, right: ReportFormalRequest): numb
 }
 
 /**
- * 报告详情接口只返回最近 500 条正式请求作为首屏预览。
- * 图表和失败分组需要完整正式样本时，按请求证据接口分页补齐。
+ * 报告详情接口只返回最近 500 条测试请求作为首屏预览。
+ * 图表和失败分组需要完整样本时，按请求证据接口分页补齐。
  */
 export function useReportFormalRequests(
   options: UseReportFormalRequestsOptions,

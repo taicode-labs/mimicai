@@ -72,7 +72,7 @@ function parseDatasetFile(payload: unknown): Pick<ParsedDatasetFile, 'name' | 'd
       entries: payload.entries,
     }
   }
-  throw new Error(translate("数据集文件必须是包含 entries 的对象，或直接提供 entry 数组"))
+  throw new Error(translate("文件格式不正确：需要 entries 对象或 entry 数组"))
 }
 
 function inferProtocol(entries: readonly unknown[], protocols: readonly DatasetProtocol[]): DatasetProtocol | undefined {
@@ -131,12 +131,12 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
     try {
       const text = await file.text()
       const parsed = parseDatasetFile(JSON.parse(text) as unknown)
-      if (parsed.entries.length === 0) throw new Error(translate("数据集至少需要包含 1 条记录"))
+      if (parsed.entries.length === 0) throw new Error(translate("文件里没有可用记录"))
       if (
         parsed.protocol !== undefined
         && !protocols.some((protocol) => protocol.id === parsed.protocol)
       ) {
-        throw new Error(translate("协议「{value0}」未在代码注册表中登记", { value0: (parsed.protocol) }))
+        throw new Error(translate("当前不支持协议「{value0}」", { value0: (parsed.protocol) }))
       }
       const next: ParsedDatasetFile = {
         file,
@@ -170,7 +170,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       return
     }
     if (!protocols.some((protocol) => protocol.id === values.protocol)) {
-      form.setError('protocol', { message: translate("请选择代码已注册的协议") })
+      form.setError('protocol', { message: translate("请选择当前支持的协议") })
       return
     }
 
@@ -189,7 +189,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       open={open}
       onOpenChange={(next) => { if (!next) onOpenChange(false) }}
       title={translate("上传测试数据")}
-      description={translate("导入后会生成不可变数据集版本，可供测试任务引用；协议必须来自代码注册表，版本与描述会优先从文件内容读取。")}
+      description={translate("上传 JSON 文件后即可用于测试。")}
       size="xl"
       bodyClassName="grid gap-4"
       loading={saving || parsing}
@@ -200,7 +200,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
       <Alert variant="muted">
         <FileJsonIcon />
         <AlertDescription>
-          {' '}{translate("支持完整的")}{' '}<code className="font-mono">{' { entries: [...] } '}</code> {' '}{translate("数据集文件，或直接上传 entry 数组。")}{' '}</AlertDescription>
+          {' '}{translate("支持")}{' '}<code className="font-mono">{' { entries: [...] } '}</code> {' '}{translate("或直接提供 entry 数组。")}{' '}</AlertDescription>
       </Alert>
 
       {submitError === null ? null : (
@@ -242,7 +242,7 @@ export function DatasetUploadDialog(props: DatasetUploadDialogProps) {
             })}
           >
             <NativeSelectOption value="">
-              {protocols.length === 0 ? translate("暂无已注册协议") : translate("请选择协议")}
+              {protocols.length === 0 ? translate("暂无可用协议") : translate("请选择协议")}
             </NativeSelectOption>
             {protocols.map((item) => (
               <NativeSelectOption key={item.id} value={item.id}>

@@ -72,7 +72,7 @@ export function AboutDialog(props: AboutDialogProps) {
         <DialogHeader>
           <DialogTitle>{translate("关于 MimicAI")}</DialogTitle>
           <DialogDescription>
-            {' '}{translate("可校准的模拟 AI 上游与 AI 网关性能测量工具，由")}{' '}{PROJECT_INFO.author} {' '}{translate("创建并维护。")}{' '}</DialogDescription>
+            {' '}{translate("用于测量 AI 网关的延迟与速度损失。")}{' '}</DialogDescription>
         </DialogHeader>
         <DialogBody className="grid gap-5">
           <section aria-labelledby="about-project">
