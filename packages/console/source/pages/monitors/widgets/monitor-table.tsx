@@ -15,6 +15,7 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import { availabilityRateOf } from '@root/base/monitor-availability'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
@@ -30,16 +31,25 @@ import {
   MISSING_VALUE,
 } from '@root/format'
 import {
+  failureRateExplanation,
+  gatewayAvailabilityExplanation,
+  gatewayDurationLossDirection,
   gatewayDurationLossExplanation,
   gatewayDurationLossLabel,
+  gatewayLatencyLossDirection,
+  generationSpeedLossExplanation,
+  generationSpeedLossDirection,
   generationSpeedLossLabel,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
-  latencyIntervalDetail,
-  speedLossEstimateTitle,
+  latencyTrendDirection,
+  latencyTrendExplanation,
+  sampleCoverageExplanation,
   trustedPrimaryUnit,
 } from '@root/measurement'
 import {
@@ -49,7 +59,7 @@ import {
 } from '@root/monitor-status'
 
 import type { DatasetProtocol, MonitorView } from '@root/services/mimicai'
-import { joinSentences, translate } from '@root/locale'
+import { translate } from '@root/locale'
 
 interface MonitorTableProps {
   readonly monitors: readonly MonitorView[]
@@ -111,15 +121,6 @@ function coverageLabel(monitor: MonitorView): string {
   const rate = coverage.rate === null ? MISSING_VALUE : formatPercent(coverage.rate)
   const missed = coverage.missed > 0 ? translate(" · 缺 {value0}", { value0: (coverage.missed) }) : ''
   return translate("覆盖 {value0} · {value1}/{value2}{value3}", { value0: (rate), value1: (coverage.observed), value2: (coverage.expected), value3: (missed) })
-}
-
-function coverageDetail(monitor: MonitorView): string {
-  if (monitor.coverage.gaps.length === 0) return coverageLabel(monitor)
-  return joinSentences(monitor.coverage.gaps
-    .slice(0, 4)
-    .map((gap) => (
-      `${gap.reason}${gap.errorCode === null ? '' : translate("（{value0}）", { value0: gap.errorCode })}`
-    )))
 }
 
 function TrendSparkline(props: TrendSparklineProps) {
@@ -222,6 +223,12 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            tooltip: {
+              title: gatewayLatencyLossLabel(endpoint.gatewayName),
+              description: gatewayLatencyLossExplanation(endpoint.gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
@@ -230,24 +237,47 @@ function MonitorMobileItem(props: MonitorMobileItemProps) {
             value: duration === null
               ? '—'
               : formatSignedMilliseconds(duration.estimateMilliseconds),
+            tooltip: {
+              title: gatewayDurationLossLabel(endpoint.gatewayName),
+              description: gatewayDurationLossExplanation(endpoint.gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'generation-speed-loss',
             label: generationSpeedLossLabel(),
             value: formatSignedRatio(generationSpeedLoss?.estimate),
+            tooltip: {
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
             label: throughputSpeedLossLabel(),
             value: formatSignedRatio(throughputSpeedLoss?.estimate),
+            tooltip: {
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'availability',
             label: translate("可用性"),
             value: formatPercent(availabilityRate),
+            tooltip: {
+              title: translate("目标网关可用性"),
+              description: gatewayAvailabilityExplanation(),
+              color: 'var(--success)',
+            },
             mono: true,
           },
         ]}
@@ -424,10 +454,19 @@ export function MonitorTable(props: MonitorTableProps) {
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
-        const title = latency === null
-          ? monitorMetricUnavailableTitle(row, translate("延迟损失"))
-          : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayLatencyLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(latency)), value4: (coverageLabel(row)), value5: (gatewayLatencyLossExplanation(gatewayName)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = monitorMetricUnavailableTitle(row, translate("延迟损失"))
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: gatewayLatencyLossLabel(gatewayName),
+              description: gatewayLatencyLossExplanation(gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
+          />
+        )
       },
     },
     {
@@ -445,10 +484,19 @@ export function MonitorTable(props: MonitorTableProps) {
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
         const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
-        const title = duration === null
-          ? monitorMetricUnavailableTitle(row, gatewayDurationLossLabel())
-          : translate("最近 {value0} 天{value1}均值：{value2}；{value3}；{value4}；{value5}", { value0: (row.windowDays), value1: (gatewayDurationLossLabel(gatewayName)), value2: (value), value3: (latencyIntervalDetail(duration)), value4: (coverageLabel(row)), value5: (gatewayDurationLossExplanation(gatewayName)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = monitorMetricUnavailableTitle(row, gatewayDurationLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: gatewayDurationLossLabel(gatewayName),
+              description: gatewayDurationLossExplanation(gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
+          />
+        )
       },
     },
     {
@@ -463,10 +511,19 @@ export function MonitorTable(props: MonitorTableProps) {
         const unit = trustedPrimaryUnit(row.conclusion)
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
-        const title = generation === null
-          ? monitorMetricUnavailableTitle(row, generationSpeedLossLabel())
-          : translate("最近 {value0} 天{value1}；{value2}", { value0: (row.windowDays), value1: (speedLossEstimateTitle(generationSpeedLossLabel(), generation)), value2: (coverageLabel(row)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = monitorMetricUnavailableTitle(row, generationSpeedLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
+          />
+        )
       },
     },
     {
@@ -481,10 +538,19 @@ export function MonitorTable(props: MonitorTableProps) {
         const unit = trustedPrimaryUnit(row.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
-        const title = throughput === null
-          ? monitorMetricUnavailableTitle(row, throughputSpeedLossLabel())
-          : translate("最近 {value0} 天{value1}；{value2}", { value0: (row.windowDays), value1: (speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)), value2: (coverageLabel(row)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = monitorMetricUnavailableTitle(row, throughputSpeedLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
+          />
+        )
       },
     },
     {
@@ -514,9 +580,10 @@ export function MonitorTable(props: MonitorTableProps) {
         return (
           <TableMetricCell
             value={value}
-            title={formal.total === 0
-              ? translate("暂无测试请求")
-              : translate("测试请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
+            tooltip={{
+              title: translate("失败率"),
+              description: failureRateExplanation(),
+            }}
           />
         )
       },
@@ -528,12 +595,17 @@ export function MonitorTable(props: MonitorTableProps) {
       defaultHidden: true,
       sortValue: (row) => row.coverage.rate,
       cell: (row) => (
-        <span
-          className="block max-w-[230px] truncate text-ui-xs text-muted-foreground"
-          title={coverageDetail(row)}
+        <MetricTooltip
+          title={translate("采样覆盖")}
+          description={sampleCoverageExplanation()}
         >
-          {coverageLabel(row)}
-        </span>
+          <span
+            tabIndex={0}
+            className="block max-w-[230px] truncate text-ui-xs text-muted-foreground"
+          >
+            {coverageLabel(row)}
+          </span>
+        </MetricTooltip>
       ),
     },
     {
@@ -548,7 +620,18 @@ export function MonitorTable(props: MonitorTableProps) {
             label={translate("{value0} 的延迟损失滚动趋势", { value0: (row.name) })}
           />
         )
-        return sparkline ?? <span className="text-ui-xs text-muted-foreground">—</span>
+        if (sparkline === null) return <span className="text-ui-xs text-muted-foreground">—</span>
+        return (
+          <MetricTooltip
+            title={translate("延迟趋势")}
+            description={latencyTrendExplanation()}
+            direction={latencyTrendDirection()}
+          >
+            <span tabIndex={0} className="inline-flex">
+              {sparkline}
+            </span>
+          </MetricTooltip>
+        )
       },
     },
     {

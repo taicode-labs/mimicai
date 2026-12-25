@@ -27,14 +27,23 @@ import {
 import { getErrorMessage } from '@taicode/common-base/error'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import {
   executionStatusLabel,
   executionTriggerLabel,
   statusTone,
 } from '@root/format'
 import {
+  gatewayDurationLossDirection,
+  gatewayDurationLossExplanation,
   gatewayDurationLossLabel,
+  gatewayLatencyLossDirection,
+  gatewayLatencyLossExplanation,
+  generationSpeedLossDirection,
+  generationSpeedLossExplanation,
   generationSpeedLossLabel,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
@@ -171,38 +180,66 @@ function FlowResultStrip(props: FlowResultStripProps) {
           </span>
         </span>
       </div>
-      <div className="min-w-0 border-b border-r border-(--cf-line) px-3 py-3 sm:border-b-0">
-        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
-          {props.latestLatency}
+      <MetricTooltip
+        title={translate("延迟损失")}
+        description={gatewayLatencyLossExplanation(report.gatewayName)}
+        direction={gatewayLatencyLossDirection()}
+        color="var(--chart-cat-1)"
+      >
+        <div className="min-w-0 border-b border-r border-(--cf-line) px-3 py-3 sm:border-b-0">
+          <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
+            {props.latestLatency}
+          </div>
+          <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+            {translate("延迟损失")}
+          </div>
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={translate("延迟损失")}>
-          {translate("延迟损失")}
+      </MetricTooltip>
+      <MetricTooltip
+        title={gatewayDurationLossLabel(report.gatewayName)}
+        description={gatewayDurationLossExplanation(report.gatewayName)}
+        direction={gatewayDurationLossDirection()}
+        color="var(--chart-cat-5)"
+      >
+        <div className="min-w-0 border-b border-(--cf-line) px-3 py-3 sm:border-b-0 sm:border-r">
+          <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
+            {props.latestDurationLoss}
+          </div>
+          <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+            {gatewayDurationLossLabel()}
+          </div>
         </div>
-      </div>
-      <div className="min-w-0 border-b border-(--cf-line) px-3 py-3 sm:border-b-0 sm:border-r">
-        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
-          {props.latestDurationLoss}
+      </MetricTooltip>
+      <MetricTooltip
+        title={generationSpeedLossLabel()}
+        description={generationSpeedLossExplanation()}
+        direction={generationSpeedLossDirection()}
+        color="var(--chart-cat-1)"
+      >
+        <div className="min-w-0 border-r border-(--cf-line) px-3 py-3">
+          <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
+            {props.latestGenerationSpeedLoss}
+          </div>
+          <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+            {generationSpeedLossLabel()}
+          </div>
         </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={gatewayDurationLossLabel()}>
-          {gatewayDurationLossLabel()}
+      </MetricTooltip>
+      <MetricTooltip
+        title={throughputSpeedLossLabel()}
+        description={throughputSpeedLossExplanation()}
+        direction={throughputSpeedLossDirection()}
+        color="var(--chart-cat-5)"
+      >
+        <div className="min-w-0 px-3 py-3 sm:border-r sm:border-(--cf-line)">
+          <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
+            {props.latestThroughputSpeedLoss}
+          </div>
+          <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground">
+            {throughputSpeedLossLabel()}
+          </div>
         </div>
-      </div>
-      <div className="min-w-0 border-r border-(--cf-line) px-3 py-3">
-        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
-          {props.latestGenerationSpeedLoss}
-        </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={generationSpeedLossLabel()}>
-          {generationSpeedLossLabel()}
-        </div>
-      </div>
-      <div className="min-w-0 px-3 py-3 sm:border-r sm:border-(--cf-line)">
-        <div className="truncate font-mono text-ui-sm font-medium text-foreground tabular-nums">
-          {props.latestThroughputSpeedLoss}
-        </div>
-        <div className="mt-0.5 truncate text-ui-2xs text-muted-foreground" title={throughputSpeedLossLabel()}>
-          {throughputSpeedLossLabel()}
-        </div>
-      </div>
+      </MetricTooltip>
       <div className="hidden items-center justify-center sm:flex">
         <ArrowUpRightIcon
           className="size-3.5 text-(--cf-neutral-400) transition-colors group-hover:text-foreground"

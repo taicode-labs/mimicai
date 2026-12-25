@@ -13,7 +13,6 @@ import {
   ChartContainer,
   ChartEmpty,
   ChartGrid,
-  ChartLegendContent,
   ChartProvider,
   ChartTooltip,
   ChartTooltipContent,
@@ -31,18 +30,26 @@ import {
 } from '@root/base/chart-axis'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import { DiagnosticSummaryList } from '@root/base/diagnostic-summary'
+import { MetricChartLegend } from '@root/base/metric-chart-legend'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import {
   LATENCY_LOSS_SERIES,
+  SPEED_LOSS_DIRECTIONS,
+  SPEED_LOSS_DESCRIPTIONS,
   SPEED_LOSS_CHART_CONFIG,
   SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
   SPEED_LOSS_SERIES,
+  latencyMetricDirections,
+  latencyMetricDescriptions,
   latencyLossChartConfig,
 } from '@root/base/measurement-chart-config'
 import {
   mimicaiSelfBenchmarkLabel,
   gatewayDurationLossExplanation,
+  gatewayEmptyLossDirection,
   gatewayEmptyLossLabel,
   gatewayLatencyLossExplanation,
+  gatewayPayloadLossDirection,
   gatewayPayloadLossLabel,
 } from '@root/measurement'
 
@@ -106,6 +113,8 @@ function formatBucketTooltip(value: string): string {
 
 export function ReportTrends(props: ReportTrendsProps) {
   const latencyChartConfig = latencyLossChartConfig(props.gatewayName)
+  const latencyDescriptions = latencyMetricDescriptions(props.gatewayName)
+  const latencyDirections = latencyMetricDirections(props.gatewayName)
   const latencyVisibility = useChartSeriesVisibility()
   const diagnosticVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
@@ -159,10 +168,14 @@ export function ReportTrends(props: ReportTrendsProps) {
     isVisible: diagnosticVisibility.isVisible,
   })
   const tooltipLabel = (value: unknown): string => translate("测试请求 {value0}", { value0: (String(value)) })
-  const latencyDescription = gatewayLatencyLossExplanation(props.gatewayName)
-  const durationDescription = gatewayDurationLossExplanation(props.gatewayName)
-  const speedDescription = translate("与同批模拟请求相比；正值表示变慢，负值表示变快")
-  const availabilityDescription = translate("只统计发往目标网关的请求；MimicAI 异常或无效样本不计入")
+  const latencyDescription = [
+    gatewayLatencyLossExplanation(props.gatewayName),
+    gatewayDurationLossExplanation(props.gatewayName),
+  ].join(' ')
+  const speedDescription = [
+    SPEED_LOSS_DESCRIPTIONS.generationSpeedLossPercent,
+    SPEED_LOSS_DESCRIPTIONS.throughputSpeedLossPercent,
+  ].join(' ')
 
   return (
     <div className="space-y-4">
@@ -170,7 +183,6 @@ export function ReportTrends(props: ReportTrendsProps) {
         title={translate("目标网关可用性")}
         description={translate("本次运行 · 按目标网关请求分段")}
         footerLabel={translate("全部目标网关请求的成功率")}
-        footerTitle={availabilityDescription}
         buckets={props.availabilityBuckets}
         formatBucketLabel={formatBucketLabel}
         formatBucketTooltip={formatBucketTooltip}
@@ -182,16 +194,33 @@ export function ReportTrends(props: ReportTrendsProps) {
         <ChartCard
           title={translate("延迟与耗时损失")}
           description={(
-            <span title={`${latencyDescription}；${durationDescription}`}>
-              {' '}{translate("逐请求 · 同批探测")}{' '}</span>
+            <MetricTooltip
+              title={translate("延迟与耗时损失")}
+              description={latencyDescription}
+              direction={{
+                positive: translate("网关增加首内容延迟或完成耗时"),
+                negative: translate("快于同批模拟基准"),
+              }}
+              color="var(--chart-cat-1)"
+            >
+              <span
+                tabIndex={0}
+                className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {' '}{translate("逐请求 · 同批探测")}{' '}
+              </span>
+            </MetricTooltip>
           )}
           bodyClassName="p-4"
         >
           {hasLatency ? (
             <ChartProvider config={latencyChartConfig}>
-              <ChartLegendContent
+              <MetricChartLegend
                 verticalAlign="top"
+                config={latencyChartConfig}
                 series={PRIMARY_LATENCY_SERIES}
+                descriptions={latencyDescriptions}
+                directions={latencyDirections}
                 hiddenKeys={latencyVisibility.hiddenKeys}
                 onToggle={latencyVisibility.toggle}
               />
@@ -267,16 +296,33 @@ export function ReportTrends(props: ReportTrendsProps) {
         <ChartCard
           title={translate("速度损失")}
           description={(
-            <span title={speedDescription}>
-              {' '}{translate("逐请求 · 相对模拟基准")}{' '}</span>
+            <MetricTooltip
+              title={translate("速度损失")}
+              description={speedDescription}
+              direction={{
+                positive: translate("生成或吞吐速度变慢"),
+                negative: translate("生成或吞吐速度变快"),
+              }}
+              color="var(--chart-cat-1)"
+            >
+              <span
+                tabIndex={0}
+                className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {' '}{translate("逐请求 · 相对模拟基准")}{' '}
+              </span>
+            </MetricTooltip>
           )}
           bodyClassName="p-4"
         >
           {hasSpeed ? (
             <ChartProvider config={SPEED_LOSS_CHART_CONFIG}>
-              <ChartLegendContent
+              <MetricChartLegend
                 verticalAlign="top"
+                config={SPEED_LOSS_CHART_CONFIG}
                 series={SPEED_LOSS_SERIES}
+                descriptions={SPEED_LOSS_DESCRIPTIONS}
+                directions={SPEED_LOSS_DIRECTIONS}
                 hiddenKeys={speedVisibility.hiddenKeys}
                 onToggle={speedVisibility.toggle}
               />
@@ -361,6 +407,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                   key: 'gateway-empty',
                   label: gatewayEmptyLossLabel(props.gatewayName),
                   description: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
+                  direction: gatewayEmptyLossDirection(),
                   color: 'var(--chart-cat-2)',
                   p50: attribution.gatewayEmptyLatency.p50Milliseconds,
                   average: attribution.gatewayEmptyLatency.averageMilliseconds,
@@ -370,6 +417,7 @@ export function ReportTrends(props: ReportTrendsProps) {
                   key: 'gateway-payload',
                   label: gatewayPayloadLossLabel(props.gatewayName),
                   description: translate("测试请求比同批空请求和模拟请求多出的延迟"),
+                  direction: gatewayPayloadLossDirection(),
                   color: 'var(--chart-cat-3)',
                   p50: attribution.gatewayPayloadLatency.p50Milliseconds,
                   average: attribution.gatewayPayloadLatency.averageMilliseconds,
@@ -389,9 +437,12 @@ export function ReportTrends(props: ReportTrendsProps) {
 
             {hasDiagnostics ? (
               <ChartProvider config={latencyChartConfig}>
-                <ChartLegendContent
+                <MetricChartLegend
                   verticalAlign="top"
+                  config={latencyChartConfig}
                   series={DIAGNOSTIC_SERIES}
+                  descriptions={latencyDescriptions}
+                  directions={latencyDirections}
                   hiddenKeys={diagnosticVisibility.hiddenKeys}
                   onToggle={diagnosticVisibility.toggle}
                 />

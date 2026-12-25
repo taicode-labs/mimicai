@@ -66,6 +66,10 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import {
+  MetricTooltip,
+  type MetricTooltipDirection,
+} from '@root/base/metric-tooltip'
 import { validityReasonHeadline } from '@root/base/evidence-table/validity-reason-copy'
 import {
   GatewayReference,
@@ -79,13 +83,24 @@ import {
   executionTriggerLabel,
 } from '@root/format'
 import {
+  failureRateExplanation,
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayDurationLossDirection,
   gatewayDurationLossLabel,
+  gatewayDurationLossExplanation,
+  gatewayEmptyLossDirection,
   gatewayEmptyLossLabel,
+  gatewayLatencyLossDirection,
+  gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
+  gatewayPayloadLossDirection,
   gatewayPayloadLossLabel,
+  generationSpeedLossDirection,
+  generationSpeedLossExplanation,
   measurementLabels,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   turboStopReasonLabel,
   type MeasurementLabels,
 } from '@root/measurement'
@@ -445,7 +460,18 @@ function ReportMetricBand(props: ReportMetricBandProps) {
         items={[
           {
             key: 'latency',
-            label: translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) }),
+            label: (
+              <MetricTooltip
+                title={gatewayLatencyLossLabel(gatewayName)}
+                description={gatewayLatencyLossExplanation(gatewayName)}
+                direction={gatewayLatencyLossDirection()}
+                color="var(--chart-cat-2)"
+              >
+                <span tabIndex={0} className="cursor-help">
+                  {translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) })}
+                </span>
+              </MetricTooltip>
+            ),
             value: displaySignedMilliseconds(latency.averageMilliseconds),
             accent: 'var(--chart-cat-2)',
             icon: TimerIcon,
@@ -457,7 +483,18 @@ function ReportMetricBand(props: ReportMetricBandProps) {
           },
           {
             key: 'duration',
-            label: translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) }),
+            label: (
+              <MetricTooltip
+                title={gatewayDurationLossLabel(gatewayName)}
+                description={gatewayDurationLossExplanation(gatewayName)}
+                direction={gatewayDurationLossDirection()}
+                color="var(--chart-cat-5)"
+              >
+                <span tabIndex={0} className="cursor-help">
+                  {translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) })}
+                </span>
+              </MetricTooltip>
+            ),
             value: displaySignedMilliseconds(duration.averageMilliseconds),
             accent: 'var(--chart-cat-5)',
             icon: Clock3Icon,
@@ -469,7 +506,18 @@ function ReportMetricBand(props: ReportMetricBandProps) {
           },
           {
             key: 'generation',
-            label: translate("生成速度损失 · 均值"),
+            label: (
+              <MetricTooltip
+                title={translate("生成速度损失")}
+                description={generationSpeedLossExplanation()}
+                direction={generationSpeedLossDirection()}
+                color="var(--chart-cat-1)"
+              >
+                <span tabIndex={0} className="cursor-help">
+                  {translate("生成速度损失 · 均值")}
+                </span>
+              </MetricTooltip>
+            ),
             value: formatSignedRatio(generation.average),
             accent: 'var(--chart-cat-1)',
             icon: ZapIcon,
@@ -481,7 +529,18 @@ function ReportMetricBand(props: ReportMetricBandProps) {
           },
           {
             key: 'throughput',
-            label: translate("吞吐速度损失 · 均值"),
+            label: (
+              <MetricTooltip
+                title={translate("吞吐速度损失")}
+                description={throughputSpeedLossExplanation()}
+                direction={throughputSpeedLossDirection()}
+                color="var(--chart-cat-5)"
+              >
+                <span tabIndex={0} className="cursor-help">
+                  {translate("吞吐速度损失 · 均值")}
+                </span>
+              </MetricTooltip>
+            ),
             value: formatSignedRatio(throughput.average),
             accent: 'var(--chart-cat-5)',
             icon: GaugeIcon,
@@ -580,7 +639,20 @@ function TurboSection(props: TurboSectionProps) {
         <TableHeader>
           <TableRow>
             <TableHead scope="col">{translate("并发")}</TableHead>
-            <TableHead scope="col" className="text-right">{translate("失败率")}</TableHead>
+            <TableHead scope="col" className="text-right">
+              <MetricTooltip
+                title={translate("失败率")}
+                description={failureRateExplanation()}
+                color="var(--destructive)"
+              >
+                <span
+                  tabIndex={0}
+                  className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                >
+                  {translate("失败率")}
+                </span>
+              </MetricTooltip>
+            </TableHead>
             <TableHead scope="col" className="text-right">{translate("吞吐 P50")}</TableHead>
             <TableHead scope="col" className="text-right">{translate("请求吞吐")}</TableHead>
             <TableHead scope="col" className="text-right">{translate("阶段")}</TableHead>
@@ -669,6 +741,7 @@ interface MetricRow {
   readonly label: string
   readonly value: ReactNode
   readonly title?: string
+  readonly direction?: MetricTooltipDirection
 }
 
 interface MetricGroupProps {
@@ -679,9 +752,21 @@ interface MetricGroupProps {
 function MetricGroup(props: MetricGroupProps) {
   const items: readonly DescriptionListItem[] = props.rows.map((row) => ({
     key: row.label,
-    label: row.label,
+    label: row.title === undefined ? row.label : (
+      <MetricTooltip
+        title={row.label}
+        description={row.title}
+        direction={row.direction}
+      >
+        <span
+          tabIndex={0}
+          className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {row.label}
+        </span>
+      </MetricTooltip>
+    ),
     value: row.value,
-    title: row.title,
     mono: true,
   }))
 
@@ -751,11 +836,13 @@ function DetailedMetrics(props: DetailedMetricsProps) {
             label: translate("{value0}均值", { value0: (gatewayEmptyLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayEmptyLatency.averageMilliseconds),
             title: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
+            direction: gatewayEmptyLossDirection(),
           },
           {
             label: translate("{value0}均值", { value0: (gatewayPayloadLossLabel(gatewayName)) }),
             value: displaySignedMilliseconds(attribution.gatewayPayloadLatency.averageMilliseconds),
             title: translate("测试请求比同批空请求和模拟请求多出的延迟"),
+            direction: gatewayPayloadLossDirection(),
           },
           {
             label: translate("同批探测完整率"),

@@ -21,18 +21,23 @@ import {
   taskModeLabel,
 } from '@root/format'
 import {
+  failureRateExplanation,
+  gatewayDurationLossDirection,
   gatewayDurationLossExplanation,
   gatewayDurationLossLabel,
+  gatewayLatencyLossDirection,
+  generationSpeedLossExplanation,
+  generationSpeedLossDirection,
   generationSpeedLossLabel,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
   formatSignedRatio,
   gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
-  latencyIntervalDetail,
   mimicaiMeasurementFailureLabel,
-  speedLossEstimateTitle,
   trustedPrimaryUnit,
 } from '@root/measurement'
 
@@ -183,6 +188,12 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            tooltip: {
+              title: gatewayLatencyLossLabel(endpoint.gatewayName),
+              description: gatewayLatencyLossExplanation(endpoint.gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
@@ -191,24 +202,47 @@ function TaskMobileItem(props: TaskMobileItemProps) {
             value: duration === null
               ? '—'
               : formatSignedMilliseconds(duration.estimateMilliseconds),
+            tooltip: {
+              title: gatewayDurationLossLabel(endpoint.gatewayName),
+              description: gatewayDurationLossExplanation(endpoint.gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'generation-speed-loss',
             label: generationSpeedLossLabel(),
             value: formatSignedRatio(generationSpeedLoss?.estimate),
+            tooltip: {
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
             label: throughputSpeedLossLabel(),
             value: formatSignedRatio(throughputSpeedLoss?.estimate),
+            tooltip: {
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'failure-rate',
             label: translate("失败率"),
             value: formatPercent(failureRate),
+            tooltip: {
+              title: translate("失败率"),
+              description: failureRateExplanation(),
+              color: 'var(--destructive)',
+            },
             mono: true,
           },
         ]}
@@ -375,10 +409,19 @@ export function TaskTable(props: TaskTableProps) {
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
         const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
-        const title = latency === null
-          ? taskLossUnavailableTitle(row, translate("延迟损失"))
-          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayLatencyLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(latency)), value3: (gatewayLatencyLossExplanation(gatewayName)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = taskLossUnavailableTitle(row, translate("延迟损失"))
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: gatewayLatencyLossLabel(gatewayName),
+              description: gatewayLatencyLossExplanation(gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
+          />
+        )
       },
     },
     {
@@ -398,10 +441,19 @@ export function TaskTable(props: TaskTableProps) {
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
         const gatewayName = row.testSpecification.gatewayEndpoint.gatewayName
-        const title = duration === null
-          ? taskLossUnavailableTitle(row, gatewayDurationLossLabel())
-          : translate("最近一次运行的{value0}：{value1}；{value2}；{value3}", { value0: (gatewayDurationLossLabel(gatewayName)), value1: (value), value2: (latencyIntervalDetail(duration)), value3: (gatewayDurationLossExplanation(gatewayName)) })
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = taskLossUnavailableTitle(row, gatewayDurationLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: gatewayDurationLossLabel(gatewayName),
+              description: gatewayDurationLossExplanation(gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
+          />
+        )
       },
     },
     {
@@ -418,10 +470,19 @@ export function TaskTable(props: TaskTableProps) {
         const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
-        const title = generation === null
-          ? taskLossUnavailableTitle(row, generationSpeedLossLabel())
-          : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = taskLossUnavailableTitle(row, generationSpeedLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
+          />
+        )
       },
     },
     {
@@ -438,10 +499,19 @@ export function TaskTable(props: TaskTableProps) {
         const unit = row.lastExecution === null ? null : trustedPrimaryUnit(row.lastExecution.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
-        const title = throughput === null
-          ? taskLossUnavailableTitle(row, throughputSpeedLossLabel())
-          : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
-        return <TableMetricCell value={value} title={title} />
+        const unavailable = taskLossUnavailableTitle(row, throughputSpeedLossLabel())
+        return (
+          <TableMetricCell
+            value={value}
+            title={unavailable}
+            tooltip={{
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
+          />
+        )
       },
     },
     {

@@ -8,6 +8,7 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from '@root/base/data-table'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import {
@@ -26,9 +27,16 @@ import {
   statusTone,
 } from '@root/format'
 import {
+  failureRateExplanation,
+  gatewayDurationLossDirection,
   gatewayDurationLossExplanation,
   gatewayDurationLossLabel,
+  gatewayLatencyLossDirection,
+  generationSpeedLossExplanation,
+  generationSpeedLossDirection,
   generationSpeedLossLabel,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   throughputSpeedLossLabel,
   conclusionReasonText,
   formatSignedMilliseconds,
@@ -36,7 +44,6 @@ import {
   gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
   latencyIntervalDetail,
-  speedLossEstimateTitle,
   trustedPrimaryUnit,
   turboStopReasonLabel,
   validityLabel,
@@ -141,6 +148,12 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             value: latency === null
               ? '—'
               : formatSignedMilliseconds(latency.estimateMilliseconds),
+            tooltip: {
+              title: gatewayLatencyLossLabel(run.gatewayName),
+              description: gatewayLatencyLossExplanation(run.gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
@@ -149,24 +162,47 @@ function ReportMobileItem(props: ReportMobileItemProps) {
             value: duration === null
               ? '—'
               : formatSignedMilliseconds(duration.estimateMilliseconds),
+            tooltip: {
+              title: gatewayDurationLossLabel(run.gatewayName),
+              description: gatewayDurationLossExplanation(run.gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'generation-speed-loss',
             label: generationSpeedLossLabel(),
             value: formatSignedRatio(generationSpeedLoss?.estimate),
+            tooltip: {
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            },
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
             label: throughputSpeedLossLabel(),
             value: formatSignedRatio(throughputSpeedLoss?.estimate),
+            tooltip: {
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            },
             mono: true,
           },
           {
             key: 'failure-rate',
             label: translate("失败率"),
             value: failure.failureRate === null ? '—' : formatPercent(failure.failureRate),
+            tooltip: {
+              title: translate("失败率"),
+              description: failureRateExplanation(),
+              color: 'var(--destructive)',
+            },
             mono: true,
           },
         ]}
@@ -329,20 +365,15 @@ export function ReportTable(props: ReportTableProps) {
         const value = latency === null
           ? '—'
           : formatSignedMilliseconds(latency.estimateMilliseconds)
-        const title = latency === null
-          ? isExecutionActive(row.status)
-            ? translate("运行中，等待结果")
-            : translate("暂无可用结果")
-          : translate("{value0}：{value1}；{value2}；{value3}", {
-              value0: gatewayLatencyLossLabel(row.gatewayName),
-              value1: value,
-              value2: latencyIntervalDetail(latency),
-              value3: gatewayLatencyLossExplanation(row.gatewayName),
-            })
         return (
           <TableMetricCell
             value={value}
-            title={title}
+            tooltip={{
+              title: gatewayLatencyLossLabel(row.gatewayName),
+              description: gatewayLatencyLossExplanation(row.gatewayName),
+              direction: gatewayLatencyLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
           />
         )
       },
@@ -358,20 +389,15 @@ export function ReportTable(props: ReportTableProps) {
         const value = duration === null
           ? '—'
           : formatSignedMilliseconds(duration.estimateMilliseconds)
-        const title = duration === null
-          ? isExecutionActive(row.status)
-            ? translate("运行中，等待结果")
-            : translate("暂无可用结果")
-          : translate("{value0}：{value1}；{value2}；{value3}", {
-              value0: gatewayDurationLossLabel(row.gatewayName),
-              value1: value,
-              value2: latencyIntervalDetail(duration),
-              value3: gatewayDurationLossExplanation(row.gatewayName),
-            })
         return (
           <TableMetricCell
             value={value}
-            title={title}
+            tooltip={{
+              title: gatewayDurationLossLabel(row.gatewayName),
+              description: gatewayDurationLossExplanation(row.gatewayName),
+              direction: gatewayDurationLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
           />
         )
       },
@@ -385,15 +411,15 @@ export function ReportTable(props: ReportTableProps) {
         const unit = trustedPrimaryUnit(row.conclusion)
         const generation = unit?.generationSpeedLoss ?? null
         const value = formatSignedRatio(generation?.estimate)
-        const title = generation === null
-          ? isExecutionActive(row.status)
-            ? translate("运行中，等待结果")
-            : translate("暂无可用结果")
-          : speedLossEstimateTitle(generationSpeedLossLabel(), generation)
         return (
           <TableMetricCell
             value={value}
-            title={title}
+            tooltip={{
+              title: generationSpeedLossLabel(),
+              description: generationSpeedLossExplanation(),
+              direction: generationSpeedLossDirection(),
+              color: 'var(--chart-cat-1)',
+            }}
           />
         )
       },
@@ -407,15 +433,15 @@ export function ReportTable(props: ReportTableProps) {
         const unit = trustedPrimaryUnit(row.conclusion)
         const throughput = unit?.throughputSpeedLoss ?? null
         const value = formatSignedRatio(throughput?.estimate)
-        const title = throughput === null
-          ? isExecutionActive(row.status)
-            ? translate("运行中，等待结果")
-            : translate("暂无可用结果")
-          : speedLossEstimateTitle(throughputSpeedLossLabel(), throughput)
         return (
           <TableMetricCell
             value={value}
-            title={title}
+            tooltip={{
+              title: throughputSpeedLossLabel(),
+              description: throughputSpeedLossExplanation(),
+              direction: throughputSpeedLossDirection(),
+              color: 'var(--chart-cat-5)',
+            }}
           />
         )
       },
@@ -433,9 +459,10 @@ export function ReportTable(props: ReportTableProps) {
         return (
           <TableMetricCell
             value={value}
-            title={formal.total === 0
-              ? translate("暂无测试请求")
-              : translate("测试请求 {value0} 条，失败 {value1} 条，成功 {value2} 条", { value0: (formal.total), value1: (formal.failed), value2: (formal.successful) })}
+            tooltip={{
+              title: translate("失败率"),
+              description: failureRateExplanation(),
+            }}
           />
         )
       },
@@ -448,13 +475,23 @@ export function ReportTable(props: ReportTableProps) {
       defaultHidden: true,
       cell: (row) => {
         const latency = trustedPrimaryUnit(row.conclusion)?.gatewayLatency ?? null
+        const value = latency === null ? '—' : latencyIntervalDetail(latency)
+        if (latency === null) {
+          return <span className="text-ui-xs text-muted-foreground">—</span>
+        }
         return (
-          <span
-            className="block max-w-[210px] truncate font-mono text-ui-xs text-muted-foreground"
-            title={latency === null ? undefined : latencyIntervalDetail(latency)}
+          <MetricTooltip
+            title={translate("延迟区间")}
+            description={translate("延迟损失的 95% 置信区间与样本量。")}
+            color="var(--chart-cat-1)"
           >
-            {latency === null ? '—' : latencyIntervalDetail(latency)}
-          </span>
+            <span
+              tabIndex={0}
+              className="block max-w-[210px] truncate font-mono text-ui-xs text-muted-foreground"
+            >
+              {value}
+            </span>
+          </MetricTooltip>
         )
       },
     },
@@ -464,17 +501,25 @@ export function ReportTable(props: ReportTableProps) {
       align: 'right',
       minWidth: 112,
       defaultHidden: true,
-      cell: (row) => row.turbo === null ? (
-        <span className="text-ui-xs text-muted-foreground">—</span>
-      ) : (
-        <TableMetricCell
-          value={row.turbo.maxStableConcurrency === null
-            ? translate("未稳定")
-            : translate("并发 {value0}", { value0: (row.turbo.maxStableConcurrency) })}
-          detail={translate("停止：{value0}", { value0: (turboStopReasonLabel(row.turbo.stopReason)) })}
-          title={translate("最高稳定并发与停止原因")}
-        />
-      ),
+      cell: (row) => {
+        if (row.turbo === null) {
+          return <span className="text-ui-xs text-muted-foreground">—</span>
+        }
+        const value = row.turbo.maxStableConcurrency === null
+          ? translate("未稳定")
+          : translate("并发 {value0}", { value0: (row.turbo.maxStableConcurrency) })
+        return (
+          <TableMetricCell
+            value={value}
+            detail={translate("停止：{value0}", { value0: (turboStopReasonLabel(row.turbo.stopReason)) })}
+            tooltip={{
+              title: translate("Turbo 容量"),
+              description: translate("最高稳定并发与停止原因。"),
+              color: 'var(--chart-cat-1)',
+            }}
+          />
+        )
+      },
     },
     {
       key: 'requests',

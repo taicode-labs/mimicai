@@ -6,10 +6,16 @@ import {
 import { formatSignedMilliseconds } from '@root/measurement'
 import { translate } from '@root/locale'
 
+import {
+  MetricTooltip,
+  type MetricTooltipDirection,
+} from './metric-tooltip'
+
 export interface DiagnosticSummaryEntry {
   readonly key: string
   readonly label: string
   readonly description?: string
+  readonly direction?: MetricTooltipDirection
   readonly color: string
   readonly p50: number | null
   readonly average: number | null
@@ -24,18 +30,25 @@ export function DiagnosticSummaryList(props: DiagnosticSummaryListProps) {
   const items: readonly DescriptionListItem[] = props.items.map((item) => ({
     key: item.key,
     mono: true,
-    title: item.description === undefined
-      ? item.label
-      : translate("{value0}：{value1}", { value0: item.label, value1: item.description }),
     label: (
-      <span className="flex min-w-0 items-center gap-2">
+      <MetricTooltip
+        title={item.label}
+        description={item.description ?? item.label}
+        direction={item.direction}
+        color={item.color}
+      >
         <span
-          className="size-2 shrink-0 rounded-full"
-          style={{ backgroundColor: item.color }}
-          aria-hidden="true"
-        />
-        <span className="truncate">{item.label}</span>
-      </span>
+          tabIndex={0}
+          className="flex min-w-0 cursor-help items-center gap-2 rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: item.color }}
+            aria-hidden="true"
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+      </MetricTooltip>
     ),
     value: (
       <>

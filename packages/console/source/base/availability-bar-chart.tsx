@@ -10,6 +10,8 @@ import {
   availabilityRateOf,
   type MonitorAvailabilityValue,
 } from './monitor-availability'
+import { MetricTooltip } from './metric-tooltip'
+import { gatewayAvailabilityExplanation } from '@root/measurement'
 import { getActiveLocale, translate } from '@root/locale'
 
 export interface AvailabilityBucket extends MonitorAvailabilityValue {
@@ -21,7 +23,6 @@ export interface AvailabilityBarChartProps {
   readonly title: string
   readonly description: string
   readonly footerLabel: string
-  readonly footerTitle?: string
   readonly buckets: readonly AvailabilityBucket[]
   readonly formatBucketLabel: (value: string) => string
   readonly formatBucketTooltip: (value: string) => string
@@ -81,11 +82,35 @@ export function AvailabilityBarChart(props: AvailabilityBarChartProps) {
 
   return (
     <ThresholdBarChart
-      title={props.title}
+      title={(
+        <MetricTooltip
+          title={props.title}
+          description={gatewayAvailabilityExplanation()}
+          color="var(--success)"
+        >
+          <span
+            tabIndex={0}
+            className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {props.title}
+          </span>
+        </MetricTooltip>
+      )}
       description={props.description}
-      descriptionTitle={props.footerTitle ?? props.description}
-      footerLabel={props.footerLabel}
-      footerTitle={props.footerTitle ?? props.description}
+      footerLabel={(
+        <MetricTooltip
+          title={props.title}
+          description={gatewayAvailabilityExplanation()}
+          color="var(--success)"
+        >
+          <span
+            tabIndex={0}
+            className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {props.footerLabel}
+          </span>
+        </MetricTooltip>
+      )}
       data={data}
       legend={AVAILABILITY_LEGEND}
       valueLabel={translate("目标网关可用性")}

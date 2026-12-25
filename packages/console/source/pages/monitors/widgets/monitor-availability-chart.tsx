@@ -46,7 +46,6 @@ export function MonitorAvailabilityChart(props: MonitorAvailabilityChartProps) {
       title={translate("目标网关可用性")}
       description={translate("最近 {value0} 天 · 全部目标网关请求", { value0: (detail.analysisWindowDays) })}
       footerLabel={translate("全部目标网关请求的成功率")}
-      footerTitle={translate("只统计发往目标网关的请求；MimicAI 异常或无效样本不计入")}
       buckets={detail.buckets.map((bucket) => ({
         startTime: bucket.startTime,
         ...bucket.availability,

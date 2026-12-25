@@ -4,11 +4,24 @@ import type {
 } from '@taicode/common-web/ui'
 
 import {
+  gatewayDurationLossExplanation,
+  gatewayDurationLossDirection,
   gatewayDurationLossLabel,
+  gatewayEmptyLossDirection,
+  gatewayEmptyLossExplanation,
   gatewayEmptyLossLabel,
+  gatewayLatencyLossDirection,
+  gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
+  gatewayPayloadLossDirection,
+  gatewayPayloadLossExplanation,
   gatewayPayloadLossLabel,
+  generationSpeedLossDirection,
+  generationSpeedLossExplanation,
+  mimicaiBaselineExplanation,
   mimicaiSelfBenchmarkLabel,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
 } from '@root/measurement'
 import { translate } from '@root/locale'
 
@@ -82,3 +95,39 @@ export const SPEED_LOSS_SERIES = [
 ] as const satisfies readonly ChartLegendSeries[]
 
 export const SPEED_LOSS_DEFAULT_HIDDEN_KEYS = [] as const
+
+export function latencyMetricDescriptions(gatewayName: string): Record<string, string> {
+  return {
+    gatewayLatencyMilliseconds: gatewayLatencyLossExplanation(gatewayName),
+    gatewayDurationMilliseconds: gatewayDurationLossExplanation(gatewayName),
+    gatewayEmptyLatencyMilliseconds: gatewayEmptyLossExplanation(),
+    gatewayPayloadLatencyMilliseconds: gatewayPayloadLossExplanation(),
+    mimicaiServiceLatencyMilliseconds: mimicaiBaselineExplanation(),
+  }
+}
+
+export function latencyMetricDirections(_gatewayName: string): Readonly<Record<string, {
+  readonly positive: string
+  readonly negative: string
+}>> {
+  void _gatewayName
+  return {
+    gatewayLatencyMilliseconds: gatewayLatencyLossDirection(),
+    gatewayDurationMilliseconds: gatewayDurationLossDirection(),
+    gatewayEmptyLatencyMilliseconds: gatewayEmptyLossDirection(),
+    gatewayPayloadLatencyMilliseconds: gatewayPayloadLossDirection(),
+  }
+}
+
+export const SPEED_LOSS_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  generationSpeedLossPercent: generationSpeedLossExplanation(),
+  throughputSpeedLossPercent: throughputSpeedLossExplanation(),
+}
+
+export const SPEED_LOSS_DIRECTIONS: Readonly<Record<string, {
+  readonly positive: string
+  readonly negative: string
+}>> = {
+  generationSpeedLossPercent: generationSpeedLossDirection(),
+  throughputSpeedLossPercent: throughputSpeedLossDirection(),
+}

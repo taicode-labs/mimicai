@@ -41,6 +41,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
 import type { MonitorDetailSearch } from '@root/base/route-search'
 import {
@@ -50,9 +51,18 @@ import {
 import {
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayAvailabilityExplanation,
+  gatewayDurationLossDirection,
   gatewayDurationLossLabel,
+  gatewayDurationLossExplanation,
+  gatewayLatencyLossDirection,
+  gatewayLatencyLossExplanation,
   gatewayLatencyLossLabel,
+  generationSpeedLossDirection,
+  generationSpeedLossExplanation,
   measurementLabels,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
 } from '@root/measurement'
 import {
   availabilityColorOf,
@@ -254,7 +264,20 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
     },
     {
       key: 'availability',
-      label: translate("目标网关可用性"),
+      label: (
+        <MetricTooltip
+          title={translate("目标网关可用性")}
+          description={gatewayAvailabilityExplanation()}
+          color="var(--success)"
+        >
+          <span
+            tabIndex={0}
+            className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {translate("目标网关可用性")}
+          </span>
+        </MetricTooltip>
+      ),
       value: (
         <span style={{ color: availabilityColorOf(availabilityLevel) }}>
           {availabilityRate === null ? translate("无数据") : formatPercent(availabilityRate)}
@@ -636,7 +659,18 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               items={[
                 {
                   key: 'latency',
-                  label: translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) }),
+                  label: (
+                    <MetricTooltip
+                      title={gatewayLatencyLossLabel(gatewayName)}
+                      description={gatewayLatencyLossExplanation(gatewayName)}
+                      direction={gatewayLatencyLossDirection()}
+                      color="var(--chart-cat-2)"
+                    >
+                      <span tabIndex={0} className="cursor-help">
+                        {translate("{value0} · 均值", { value0: (gatewayLatencyLossLabel(gatewayName)) })}
+                      </span>
+                    </MetricTooltip>
+                  ),
                   value: formatSignedMilliseconds(latencyLoss?.averageMilliseconds ?? null),
                   accent: 'var(--chart-cat-2)',
                   icon: TimerIcon,
@@ -657,7 +691,18 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'duration',
-                  label: translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) }),
+                  label: (
+                    <MetricTooltip
+                      title={gatewayDurationLossLabel(gatewayName)}
+                      description={gatewayDurationLossExplanation(gatewayName)}
+                      direction={gatewayDurationLossDirection()}
+                      color="var(--chart-cat-5)"
+                    >
+                      <span tabIndex={0} className="cursor-help">
+                        {translate("{value0} · 均值", { value0: (gatewayDurationLossLabel(gatewayName)) })}
+                      </span>
+                    </MetricTooltip>
+                  ),
                   value: formatSignedMilliseconds(durationLoss?.averageMilliseconds ?? null),
                   accent: 'var(--chart-cat-5)',
                   icon: Clock3Icon,
@@ -678,7 +723,18 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'generation',
-                  label: translate("生成速度损失 · 均值"),
+                  label: (
+                    <MetricTooltip
+                      title={translate("生成速度损失")}
+                      description={generationSpeedLossExplanation()}
+                      direction={generationSpeedLossDirection()}
+                      color="var(--chart-cat-1)"
+                    >
+                      <span tabIndex={0} className="cursor-help">
+                        {translate("生成速度损失 · 均值")}
+                      </span>
+                    </MetricTooltip>
+                  ),
                   value: formatSignedRatio(generationSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-1)',
                   icon: ZapIcon,
@@ -695,7 +751,18 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
                 },
                 {
                   key: 'throughput',
-                  label: translate("吞吐速度损失 · 均值"),
+                  label: (
+                    <MetricTooltip
+                      title={translate("吞吐速度损失")}
+                      description={throughputSpeedLossExplanation()}
+                      direction={throughputSpeedLossDirection()}
+                      color="var(--chart-cat-5)"
+                    >
+                      <span tabIndex={0} className="cursor-help">
+                        {translate("吞吐速度损失 · 均值")}
+                      </span>
+                    </MetricTooltip>
+                  ),
                   value: formatSignedRatio(throughputSpeedLoss?.average ?? null),
                   accent: 'var(--chart-cat-5)',
                   icon: GaugeIcon,

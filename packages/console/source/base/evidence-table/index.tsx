@@ -57,10 +57,23 @@ import {
   throughputSpeedLossLabel,
   formatSignedMilliseconds,
   formatSignedRatio,
+  gatewayDurationLossDirection,
   gatewayDurationLossLabel,
+  gatewayDurationLossExplanation,
+  gatewayEmptyLossDirection,
+  gatewayEmptyLossExplanation,
   gatewayEmptyLossLabel,
+  gatewayLatencyLossDirection,
   gatewayLatencyLossLabel,
+  gatewayLatencyLossExplanation,
+  gatewayPayloadLossDirection,
+  gatewayPayloadLossExplanation,
   gatewayPayloadLossLabel,
+  generationSpeedLossDirection,
+  generationSpeedLossExplanation,
+  mimicaiBaselineExplanation,
+  throughputSpeedLossDirection,
+  throughputSpeedLossExplanation,
   validityLabel,
   validityTone,
   type MeasurementLabels,
@@ -70,6 +83,10 @@ import {
   ValidityReasonList,
 } from './validity-reason'
 import { validityReasonHeadline } from './validity-reason-copy'
+import {
+  MetricTooltip,
+  type MetricTooltipDirection,
+} from '../metric-tooltip'
 import { translate } from '@root/locale'
 
 export interface EvidenceAttribution {
@@ -355,15 +372,6 @@ function requestDisplayIdentity(row: EvidenceRecord): string {
   return '—'
 }
 
-function speedLossTitle(row: EvidenceRecord, label: string, value: number | null): string {
-  if (row.phase === 'probe') {
-    return translate("{value0}不计算{value1}", { value0: (probePurposeLabel(row) ?? translate("空任务探测")), value1: (label) })
-  }
-  if (!row.succeeded) return translate("失败请求没有可用的{value0}", { value0: (label) })
-  if (value === null) return translate("该请求没有形成可用的{value0}", { value0: (label) })
-  return translate("{value0}：{value1}；正值表示变慢", { value0: (label), value1: (formatSignedRatio(value)) })
-}
-
 function attributionUnavailableReason(row: EvidenceRecord): string | null {
   if (!isAttributedPhase(row)) return null
   if (!row.succeeded) return row.errorCode ?? `HTTP ${row.statusCode ?? '—'}`
@@ -396,19 +404,47 @@ function comparisonGroupLabel(row: EvidenceRecord): string {
   return isStartupProbe(row) ? translate("启动预检批次") : translate("同批探测批次")
 }
 
-function latencyCell(row: EvidenceRecord, probeMode: boolean): ReactNode {
+function metricLabel(label: ReactNode, description: string, color?: string, direction?: MetricTooltipDirection): ReactNode {
+  return (
+    <MetricTooltip
+      title={label}
+      description={description}
+      direction={direction}
+      color={color}
+    >
+      <span
+        tabIndex={0}
+        className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      >
+        {label}
+      </span>
+    </MetricTooltip>
+  )
+}
+
+function latencyCell(row: EvidenceRecord, probeMode: boolean, gatewayName?: string): ReactNode {
   if (probeMode || row.phase === 'probe') {
+    const label = probeMetricLabel(row)
     return (
       <TableMetricCell
         value={formatMs(probeDuration(row))}
-        title={probeDurationTitle(row)}
+        tooltip={{
+          title: label,
+          description: probeDurationTitle(row),
+          color: 'var(--chart-cat-4)',
+        }}
       />
     )
   }
   return (
     <TableMetricCell
       value={formatSignedMilliseconds(row.gatewayLatencyMilliseconds)}
-      title={translate("延迟损失由空任务损失和实际任务损失组成；正值表示网关增加延迟")}
+      tooltip={{
+        title: gatewayLatencyLossLabel(gatewayName),
+        description: gatewayLatencyLossExplanation(gatewayName),
+        direction: gatewayLatencyLossDirection(),
+        color: 'var(--chart-cat-1)',
+      }}
     />
   )
 }
@@ -421,11 +457,16 @@ function displayedDuration(row: EvidenceRecord): number | null {
   return null
 }
 
-function speedLossCell(row: EvidenceRecord, label: string, value: number | null): ReactNode {
+function speedLossCell(label: string, description: string, value: number | null, color: string, direction: MetricTooltipDirection): ReactNode {
   return (
     <TableMetricCell
       value={formatSignedRatio(value)}
-      title={speedLossTitle(row, label, value)}
+      tooltip={{
+        title: label,
+        description,
+        direction,
+        color,
+      }}
     />
   )
 }
@@ -475,6 +516,11 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
                 label: probeMetricLabel(row),
                 value: formatMs(probeDuration(row)),
                 detail: `${probePurposeLabel(row) ?? translate("空任务探测")} · ${probeEndpointLabel(row)}`,
+                tooltip: {
+                  title: probeMetricLabel(row),
+                  description: probeDurationTitle(row),
+                  color: 'var(--chart-cat-4)',
+                },
                 mono: true,
               },
             ]
@@ -483,24 +529,48 @@ function EvidenceMobileItem(props: EvidenceMobileItemProps) {
                 key: 'latency-loss',
                 label: gatewayLatencyLossLabel(gatewayName),
                 value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
+                tooltip: {
+                  title: gatewayLatencyLossLabel(gatewayName),
+                  description: gatewayLatencyLossExplanation(gatewayName),
+                  direction: gatewayLatencyLossDirection(),
+                  color: 'var(--chart-cat-1)',
+                },
                 mono: true,
               },
               {
                 key: 'gateway-duration-loss',
                 label: gatewayDurationLossLabel(gatewayName),
                 value: formatSignedMilliseconds(row.gatewayDurationMilliseconds),
+                tooltip: {
+                  title: gatewayDurationLossLabel(gatewayName),
+                  description: gatewayDurationLossExplanation(gatewayName),
+                  direction: gatewayDurationLossDirection(),
+                  color: 'var(--chart-cat-5)',
+                },
                 mono: true,
               },
               {
                 key: 'generation-speed-loss',
                 label: generationSpeedLossLabel(),
                 value: formatSignedRatio(row.generationSpeedLoss),
+                tooltip: {
+                  title: generationSpeedLossLabel(),
+                  description: generationSpeedLossExplanation(),
+                  direction: generationSpeedLossDirection(),
+                  color: 'var(--chart-cat-1)',
+                },
                 mono: true,
               },
               {
                 key: 'throughput-speed-loss',
                 label: throughputSpeedLossLabel(),
                 value: formatSignedRatio(row.throughputSpeedLoss),
+                tooltip: {
+                  title: throughputSpeedLossLabel(),
+                  description: throughputSpeedLossExplanation(),
+                  direction: throughputSpeedLossDirection(),
+                  color: 'var(--chart-cat-5)',
+                },
                 mono: true,
               },
               ...(showConcurrency
@@ -558,43 +628,77 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       ? [
           {
             key: 'gateway-loss',
-            label: gatewayLatencyLossLabel(gatewayName),
+            label: metricLabel(
+              gatewayLatencyLossLabel(gatewayName),
+              gatewayLatencyLossExplanation(gatewayName),
+              'var(--chart-cat-1)',
+              gatewayLatencyLossDirection(),
+            ),
             value: formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
             mono: true,
           },
           {
             key: 'gateway-duration-loss',
-            label: gatewayDurationLossLabel(gatewayName),
+            label: metricLabel(
+              gatewayDurationLossLabel(gatewayName),
+              gatewayDurationLossExplanation(gatewayName),
+              'var(--chart-cat-5)',
+              gatewayDurationLossDirection(),
+            ),
             value: formatSignedMilliseconds(row.gatewayDurationMilliseconds),
             mono: true,
           },
           {
             key: 'mimicai-baseline',
-            label: translate("MimicAI 自测基准"),
+            label: metricLabel(
+              translate("MimicAI 自测基准"),
+              mimicaiBaselineExplanation(),
+              'var(--chart-cat-4)',
+            ),
             value: formatMs(row.mimicaiServiceLatencyMilliseconds),
             mono: true,
           },
           {
             key: 'gateway-empty-loss',
-            label: gatewayEmptyLossLabel(gatewayName),
+            label: metricLabel(
+              gatewayEmptyLossLabel(gatewayName),
+              gatewayEmptyLossExplanation(),
+              'var(--chart-cat-2)',
+              gatewayEmptyLossDirection(),
+            ),
             value: formatSignedMilliseconds(row.gatewayEmptyLatencyMilliseconds),
             mono: true,
           },
           {
             key: 'gateway-payload-loss',
-            label: gatewayPayloadLossLabel(gatewayName),
+            label: metricLabel(
+              gatewayPayloadLossLabel(gatewayName),
+              gatewayPayloadLossExplanation(),
+              'var(--chart-cat-3)',
+              gatewayPayloadLossDirection(),
+            ),
             value: formatSignedMilliseconds(row.gatewayPayloadLatencyMilliseconds),
             mono: true,
           },
           {
             key: 'generation-speed-loss',
-            label: translate("生成速度损失"),
+            label: metricLabel(
+              translate("生成速度损失"),
+              generationSpeedLossExplanation(),
+              'var(--chart-cat-1)',
+              generationSpeedLossDirection(),
+            ),
             value: formatSignedRatio(row.generationSpeedLoss),
             mono: true,
           },
           {
             key: 'throughput-speed-loss',
-            label: translate("吞吐速度损失"),
+            label: metricLabel(
+              translate("吞吐速度损失"),
+              throughputSpeedLossExplanation(),
+              'var(--chart-cat-5)',
+              throughputSpeedLossDirection(),
+            ),
             value: formatSignedRatio(row.throughputSpeedLoss),
             mono: true,
           },
@@ -602,7 +706,11 @@ function EvidenceDrawer(props: EvidenceDrawerProps) {
       : row.phase === 'probe'
         ? [{
             key: 'probe-duration',
-            label: probeMetricLabel(row),
+            label: metricLabel(
+              probeMetricLabel(row),
+              probeDurationTitle(row),
+              'var(--chart-cat-4)',
+            ),
             value: formatMs(probeDuration(row)),
             mono: true,
           }]
@@ -1060,7 +1168,7 @@ function EvidenceTableRow(props: DataTableRowRenderProps<EvidenceRecord>) {
   )
 }
 
-function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly DataTableColumn<EvidenceRecord>[] {
+function buildColumns(probeMode: boolean, showConcurrency: boolean, gatewayName?: string): readonly DataTableColumn<EvidenceRecord>[] {
   const columns: DataTableColumn<EvidenceRecord>[] = [
     {
       key: 'request',
@@ -1112,11 +1220,20 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly Da
                 {row.succeeded ? translate("成功") : translate("失败")}
               </StatusText>
               {availabilityBadge === null ? null : (
-                <span title={availabilityBadge.title}>
+                <MetricTooltip
+                  title={availabilityBadge.label}
+                  description={availabilityBadge.title}
+                  color="var(--warning)"
+                >
+                  <span
+                    tabIndex={0}
+                    className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                  >
                   <StatusText tone={availabilityBadge.tone} size="xs">
                     {availabilityBadge.label}
                   </StatusText>
-                </span>
+                  </span>
+                </MetricTooltip>
               )}
               {attributionStatus === null ? null : (
                 <StatusText
@@ -1150,7 +1267,7 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly Da
         formatMs(probeDuration(row)),
         formatSignedMilliseconds(row.gatewayLatencyMilliseconds),
       ].join(' '),
-      cell: (row) => latencyCell(row, probeMode),
+      cell: (row) => latencyCell(row, probeMode, gatewayName),
     },
   ]
 
@@ -1166,7 +1283,12 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly Da
       cell: (row) => (
         <TableMetricCell
           value={formatSignedMilliseconds(row.gatewayDurationMilliseconds)}
-          title={translate("测试请求比同批模拟请求多出的总耗时；正值表示网关增加耗时")}
+          tooltip={{
+            title: gatewayDurationLossLabel(gatewayName),
+            description: gatewayDurationLossExplanation(gatewayName),
+            direction: gatewayDurationLossDirection(),
+            color: 'var(--chart-cat-5)',
+          }}
         />
       ),
     })
@@ -1178,9 +1300,11 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly Da
       sortValue: (row) => row.generationSpeedLoss,
       filterValue: (row) => formatSignedRatio(row.generationSpeedLoss),
       cell: (row) => speedLossCell(
-        row,
         generationSpeedLossLabel(),
+        generationSpeedLossExplanation(),
         row.generationSpeedLoss,
+        'var(--chart-cat-1)',
+        generationSpeedLossDirection(),
       ),
     })
     columns.push({
@@ -1191,9 +1315,11 @@ function buildColumns(probeMode: boolean, showConcurrency: boolean): readonly Da
       sortValue: (row) => row.throughputSpeedLoss,
       filterValue: (row) => formatSignedRatio(row.throughputSpeedLoss),
       cell: (row) => speedLossCell(
-        row,
         throughputSpeedLossLabel(),
+        throughputSpeedLossExplanation(),
         row.throughputSpeedLoss,
+        'var(--chart-cat-5)',
+        throughputSpeedLossDirection(),
       ),
     })
   }
@@ -1281,7 +1407,11 @@ export function EvidenceTable(props: EvidenceTableProps) {
     detailRequest.current += 1
     setActive(null)
   }, [])
-  const columns = buildColumns(props.probeMode, props.showConcurrency === true)
+  const columns = buildColumns(
+    props.probeMode,
+    props.showConcurrency === true,
+    props.gatewayName,
+  )
   const empty = props.filtering === true
     ? (
         <FilteredEmpty

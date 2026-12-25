@@ -9,7 +9,6 @@ import {
   ChartContainer,
   ChartEmpty,
   ChartGrid,
-  ChartLegendContent,
   ChartProvider,
   ChartTooltip,
   ChartTooltipContent,
@@ -26,11 +25,17 @@ import {
 } from '@root/base/chart-axis'
 import { hasSeriesValues, pointDotForSeries } from '@root/base/chart-series'
 import { DiagnosticSummaryList } from '@root/base/diagnostic-summary'
+import { MetricChartLegend } from '@root/base/metric-chart-legend'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import {
   LATENCY_LOSS_SERIES,
+  SPEED_LOSS_DIRECTIONS,
+  SPEED_LOSS_DESCRIPTIONS,
   SPEED_LOSS_CHART_CONFIG,
   SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
   SPEED_LOSS_SERIES,
+  latencyMetricDirections,
+  latencyMetricDescriptions,
   latencyLossChartConfig,
 } from '@root/base/measurement-chart-config'
 import {
@@ -40,7 +45,9 @@ import {
 import { MonitorStatisticToolbar } from '@root/base/monitor-statistic-toggle'
 import {
   mimicaiSelfBenchmarkLabel,
+  gatewayEmptyLossDirection,
   gatewayEmptyLossLabel,
+  gatewayPayloadLossDirection,
   gatewayPayloadLossLabel,
 } from '@root/measurement'
 
@@ -150,6 +157,8 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
   const { detail, data, statistic } = props
   const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const chartConfig = latencyLossChartConfig(gatewayName)
+  const descriptions = latencyMetricDescriptions(gatewayName)
+  const directions = latencyMetricDirections(gatewayName)
   const visibility = useChartSeriesVisibility()
   const attribution = detail.summary.attribution
   const hasDiagnostics = hasSeriesValues(data, 'gatewayEmptyLatencyMilliseconds')
@@ -172,6 +181,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
             key: 'gateway-empty',
             label: gatewayEmptyLossLabel(gatewayName),
             description: translate("同批空请求经网关比 MimicAI 直连多出的耗时"),
+            direction: gatewayEmptyLossDirection(),
             color: 'var(--chart-cat-2)',
             p50: attribution.gatewayEmptyLatency.p50Milliseconds,
             average: attribution.gatewayEmptyLatency.averageMilliseconds,
@@ -181,6 +191,7 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
             key: 'gateway-payload',
             label: gatewayPayloadLossLabel(gatewayName),
             description: translate("测试请求比同批空请求和模拟请求多出的延迟"),
+            direction: gatewayPayloadLossDirection(),
             color: 'var(--chart-cat-3)',
             p50: attribution.gatewayPayloadLatency.p50Milliseconds,
             average: attribution.gatewayPayloadLatency.averageMilliseconds,
@@ -200,9 +211,12 @@ function LatencyDiagnosticPanel(props: LatencyDiagnosticPanelProps) {
 
       {hasDiagnostics ? (
         <ChartProvider config={chartConfig}>
-          <ChartLegendContent
+          <MetricChartLegend
             verticalAlign="top"
+            config={chartConfig}
             series={LATENCY_DIAGNOSTIC_SERIES}
+            descriptions={descriptions}
+            directions={directions}
             hiddenKeys={visibility.hiddenKeys}
             onToggle={visibility.toggle}
           />
@@ -332,6 +346,8 @@ export function MonitorCharts(props: MonitorChartsProps) {
   const [speedStatistic, setSpeedStatistic] = useState<MetricStatistic>('average')
   const gatewayName = detail.testSpecification.gatewayEndpoint.gatewayName
   const latencyChartConfig = latencyLossChartConfig(gatewayName)
+  const latencyDescriptions = latencyMetricDescriptions(gatewayName)
+  const latencyDirections = latencyMetricDirections(gatewayName)
   const latencyVisibility = useChartSeriesVisibility()
   const speedVisibility = useChartSeriesVisibility(
     SPEED_LOSS_DEFAULT_HIDDEN_KEYS,
@@ -388,8 +404,14 @@ export function MonitorCharts(props: MonitorChartsProps) {
     config: SPEED_LOSS_CHART_CONFIG,
     isVisible: speedVisibility.isVisible,
   })
-  const latencyDescription = translate("延迟损失按首内容计算，耗时损失按完整请求计算")
-  const speedDescription = translate("按时间桶汇总{value0}；正值表示变慢，负值表示变快", { value0: (STATISTIC_LABELS[speedStatistic]) })
+  const latencyDescription = [
+    latencyDescriptions.gatewayLatencyMilliseconds,
+    latencyDescriptions.gatewayDurationMilliseconds,
+  ].join(' ')
+  const speedDescription = [
+    SPEED_LOSS_DESCRIPTIONS.generationSpeedLossPercent,
+    SPEED_LOSS_DESCRIPTIONS.throughputSpeedLossPercent,
+  ].join(' ')
 
   return (
     <div className="space-y-4">
@@ -399,7 +421,22 @@ export function MonitorCharts(props: MonitorChartsProps) {
         <ChartCard
           title={translate("延迟与耗时损失")}
           description={(
-            <span title={latencyDescription}>{translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}</span>
+            <MetricTooltip
+              title={translate("延迟与耗时损失")}
+              description={latencyDescription}
+              direction={{
+                positive: translate("网关增加首内容延迟或完成耗时"),
+                negative: translate("快于同批模拟基准"),
+              }}
+              color="var(--chart-cat-1)"
+            >
+              <span
+                tabIndex={0}
+                className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}
+              </span>
+            </MetricTooltip>
           )}
           actions={(
             <MonitorStatisticToolbar
@@ -412,9 +449,12 @@ export function MonitorCharts(props: MonitorChartsProps) {
         >
           {hasLatency ? (
             <ChartProvider config={latencyChartConfig}>
-              <ChartLegendContent
+              <MetricChartLegend
                 verticalAlign="top"
+                config={latencyChartConfig}
                 series={PRIMARY_LATENCY_SERIES}
+                descriptions={latencyDescriptions}
+                directions={latencyDirections}
                 hiddenKeys={latencyVisibility.hiddenKeys}
                 onToggle={latencyVisibility.toggle}
               />
@@ -494,7 +534,22 @@ export function MonitorCharts(props: MonitorChartsProps) {
         <ChartCard
           title={translate("速度损失")}
           description={(
-            <span title={speedDescription}>{translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}</span>
+            <MetricTooltip
+              title={translate("速度损失")}
+              description={speedDescription}
+              direction={{
+                positive: translate("生成或吞吐速度变慢"),
+                negative: translate("生成或吞吐速度变快"),
+              }}
+              color="var(--chart-cat-1)"
+            >
+              <span
+                tabIndex={0}
+                className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+              >
+                {translate("最近")}{' '}{detail.analysisWindowDays} {' '}{translate("天")}
+              </span>
+            </MetricTooltip>
           )}
           actions={(
             <MonitorStatisticToolbar
@@ -507,9 +562,12 @@ export function MonitorCharts(props: MonitorChartsProps) {
         >
           {hasSpeed ? (
             <ChartProvider config={SPEED_LOSS_CHART_CONFIG}>
-              <ChartLegendContent
+              <MetricChartLegend
                 verticalAlign="top"
+                config={SPEED_LOSS_CHART_CONFIG}
                 series={SPEED_LOSS_SERIES}
+                descriptions={SPEED_LOSS_DESCRIPTIONS}
+                directions={SPEED_LOSS_DIRECTIONS}
                 hiddenKeys={speedVisibility.hiddenKeys}
                 onToggle={speedVisibility.toggle}
               />

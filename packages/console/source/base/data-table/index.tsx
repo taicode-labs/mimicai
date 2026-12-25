@@ -15,6 +15,11 @@ import { SearchXIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { translate } from '@root/locale'
 
+import {
+  MetricTooltip,
+  type MetricTooltipDirection,
+} from '../metric-tooltip'
+
 export type {
   DataTableColumn,
   DataTableRowRenderProps,
@@ -115,11 +120,19 @@ export function FilteredEmpty(props: FilteredEmptyProps) {
   )
 }
 
+export interface MetricCellTooltip {
+  readonly title?: string
+  readonly description: string
+  readonly direction?: MetricTooltipDirection
+  readonly color?: string
+}
+
 interface TableMetricCellProps {
   readonly value: ReactNode
   readonly detail?: ReactNode
   readonly title?: string
   readonly detailTitle?: string
+  readonly tooltip?: MetricCellTooltip
 }
 
 /**
@@ -127,10 +140,16 @@ interface TableMetricCellProps {
  * 列头负责说明指标名称，单元格里不再重复“网关 / 生成”等前缀。
  */
 export function TableMetricCell(props: TableMetricCellProps) {
-  return (
+  const content = (
     <div
-      className="flex min-w-0 flex-col items-end gap-0.5 whitespace-nowrap font-mono tabular-nums"
-      title={props.title}
+      className={[
+        'flex min-w-0 flex-col items-end gap-0.5 whitespace-nowrap font-mono tabular-nums',
+        props.tooltip === undefined
+          ? ''
+          : 'cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+      ].filter(Boolean).join(' ')}
+      title={props.tooltip === undefined ? props.title : undefined}
+      tabIndex={props.tooltip === undefined ? undefined : 0}
     >
       <span className="text-ui-sm font-medium text-foreground">{props.value}</span>
       {props.detail === undefined || props.detail === null ? null : (
@@ -143,6 +162,19 @@ export function TableMetricCell(props: TableMetricCellProps) {
       )}
     </div>
   )
+  if (props.tooltip === undefined) return content
+  return (
+    <MetricTooltip
+      title={props.tooltip.title}
+      description={props.tooltip.description}
+      direction={props.tooltip.direction}
+      color={props.tooltip.color}
+      side="top"
+      align="end"
+    >
+      {content}
+    </MetricTooltip>
+  )
 }
 
 export interface MobileMetricItem {
@@ -150,6 +182,7 @@ export interface MobileMetricItem {
   readonly label: ReactNode
   readonly value: ReactNode
   readonly detail?: ReactNode
+  readonly tooltip?: MetricCellTooltip
   readonly mono?: boolean
   readonly wide?: boolean
 }
@@ -161,7 +194,9 @@ interface MobileMetricListProps {
 /** 手机摘要行中的核心指标，统一使用值优先的字段块。 */
 export function MobileMetricList(props: MobileMetricListProps) {
   const items: readonly DescriptionListItem[] = props.items.map((item) => {
-    const title = typeof item.label === 'string' && typeof item.value === 'string'
+    const title = item.tooltip !== undefined
+      ? undefined
+      : typeof item.label === 'string' && typeof item.value === 'string'
       ? [
           item.label,
           item.value,
@@ -170,7 +205,21 @@ export function MobileMetricList(props: MobileMetricListProps) {
       : undefined
     return {
       key: item.key,
-      label: item.label,
+      label: item.tooltip === undefined ? item.label : (
+        <MetricTooltip
+          title={item.tooltip.title}
+          description={item.tooltip.description}
+          direction={item.tooltip.direction}
+          color={item.tooltip.color}
+        >
+          <span
+            tabIndex={0}
+            className="cursor-help rounded-(--radius-ui-2xs) outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            {item.label}
+          </span>
+        </MetricTooltip>
+      ),
       title,
       mono: item.mono,
       span: item.wide === true ? 'full' : undefined,

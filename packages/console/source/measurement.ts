@@ -23,6 +23,11 @@ export type TurboOutcome = NonNullable<TestExecutionView['turbo']>
 
 type Tone = 'success' | 'danger' | 'warning' | 'info' | 'neutral'
 
+export interface MetricDirectionExplanation {
+  readonly positive: string
+  readonly negative: string
+}
+
 export function neutralSpeedUnit(): string {
   return translate("输出单位/秒")
 }
@@ -109,21 +114,102 @@ export function gatewayPayloadLossLabel(gatewayName: string | null | undefined):
  * 页面提示统一使用实际网关名称，并准确说明双探测各自参与的计算部分。
  */
 export function gatewayLatencyLossExplanation(
-  gatewayName: string | null | undefined,
+  _gatewayName: string | null | undefined,
 ): string {
-  const gatewayLoss = gatewayLatencyLossLabel(gatewayName)
-  return translate("{value0}：测试请求比同批模拟请求多出的首包耗时；正值表示网关增加延迟", {
-    value0: (gatewayLoss),
-  })
+  void _gatewayName
+  return translate("测试请求比同批模拟请求多出的首内容耗时；流式为首个内容单元，非流式为完整响应。")
+}
+
+export function gatewayLatencyLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("网关增加首内容延迟"),
+    negative: translate("快于同批模拟基准"),
+  }
 }
 
 export function gatewayDurationLossExplanation(
-  gatewayName: string | null | undefined,
+  _gatewayName: string | null | undefined,
 ): string {
-  const gatewayLoss = gatewayDurationLossLabel(gatewayName)
-  return translate("{value0}：测试请求比同批模拟请求多出的总耗时；正值表示网关增加耗时", {
-    value0: (gatewayLoss),
-  })
+  void _gatewayName
+  return translate("测试请求比同批模拟请求多出的完整请求总耗时。")
+}
+
+export function gatewayDurationLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("网关增加完成耗时"),
+    negative: translate("快于同批模拟基准"),
+  }
+}
+
+export function gatewayEmptyLossExplanation(): string {
+  return translate("同批空请求经目标网关相比 MimicAI 直连多出的耗时。")
+}
+
+export function gatewayEmptyLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("网关增加空请求耗时"),
+    negative: translate("快于 MimicAI 直连基准"),
+  }
+}
+
+export function gatewayPayloadLossExplanation(): string {
+  return translate("测试请求比同批空请求与模拟请求多出的延迟，表示真实载荷在网关上额外引入的部分。")
+}
+
+export function gatewayPayloadLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("真实载荷额外增加延迟"),
+    negative: translate("快于同批探测基线"),
+  }
+}
+
+export function mimicaiBaselineExplanation(): string {
+  return translate("MimicAI 直接请求模拟上游的首内容耗时，作为同批比较的基准。")
+}
+
+export function generationSpeedLossExplanation(): string {
+  return translate("按完整请求耗时计算的输出生成速度，相对同批模拟基准的变化。")
+}
+
+export function generationSpeedLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("生成速度变慢"),
+    negative: translate("生成速度变快"),
+  }
+}
+
+export function throughputSpeedLossExplanation(): string {
+  return translate("按完整请求耗时计算的输入与输出总量处理速度，相对同批模拟基准的变化。")
+}
+
+export function throughputSpeedLossDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("吞吐速度变慢"),
+    negative: translate("吞吐速度变快"),
+  }
+}
+
+export function gatewayAvailabilityExplanation(): string {
+  return translate("所有经过目标网关的请求成功率，包含启动预检、批前探测与正式请求；MimicAI 不可用或测量无效的请求会被排除。99% 及以上为正常，90%–99% 为关注，90% 以下为异常，无数据为灰色。")
+}
+
+export function failureRateExplanation(): string {
+  return translate("正式测试请求中失败请求所占的比例；比例越高表示失败越多。")
+}
+
+export function sampleCoverageExplanation(): string {
+  return translate("实际观测到的计划采样点占应采样点的比例；比例越低表示缺失采样越多。")
+}
+
+export function latencyTrendExplanation(): string {
+  return translate("该监控统计窗口内，延迟损失随时间桶的变化趋势。")
+}
+
+export function latencyTrendDirection(): MetricDirectionExplanation {
+  return {
+    positive: translate("网关延迟高于同批模拟基准"),
+    negative: translate("网关延迟快于同批模拟基准"),
+  }
 }
 
 /**
@@ -213,6 +299,20 @@ export function latencyIntervalDetail(estimate: MeasurementLatency | null): stri
   })
 }
 
+export function latencyConfidenceRange(estimate: MeasurementLatency | null): string {
+  if (estimate === null) return translate("暂无样本")
+  if (
+    estimate.lowerMilliseconds === null
+    || estimate.upperMilliseconds === null
+  ) {
+    return translate("暂无置信区间")
+  }
+  return translate("{value0} 至 {value1}", {
+    value0: formatSignedMilliseconds(estimate.lowerMilliseconds),
+    value1: formatSignedMilliseconds(estimate.upperMilliseconds),
+  })
+}
+
 export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): string {
   if (estimate === null) return translate("暂无样本")
   if (estimate.lower === null || estimate.upper === null) {
@@ -222,6 +322,17 @@ export function speedLossIntervalDetail(estimate: SpeedLossEstimate | null): str
     value0: formatSignedRatio(estimate.lower),
     value1: formatSignedRatio(estimate.upper),
     value2: estimate.sampleSize,
+  })
+}
+
+export function speedLossConfidenceRange(estimate: SpeedLossEstimate | null): string {
+  if (estimate === null) return translate("暂无样本")
+  if (estimate.lower === null || estimate.upper === null) {
+    return translate("暂无置信区间")
+  }
+  return translate("{value0} 至 {value1}", {
+    value0: formatSignedRatio(estimate.lower),
+    value1: formatSignedRatio(estimate.upper),
   })
 }
 

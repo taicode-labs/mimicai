@@ -33,11 +33,17 @@ import {
   type AvailabilityChartColors,
 } from '@root/base/monitor-availability'
 import { SPEED_LOSS_CHART_CONFIG } from '@root/base/measurement-chart-config'
+import { MetricTooltip } from '@root/base/metric-tooltip'
 import { ProtocolLogo } from '@root/base/protocol-logo'
 import {
+  gatewayAvailabilityExplanation,
   gatewayDurationLossLabel,
+  gatewayDurationLossExplanation,
+  gatewayLatencyLossExplanation,
   formatSignedMilliseconds,
   formatSignedRatio,
+  generationSpeedLossExplanation,
+  throughputSpeedLossExplanation,
 } from '@root/measurement'
 
 import {
@@ -436,10 +442,30 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
 
       <div className="border-t border-(--cf-line) px-3 pb-2 pt-2">
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <span className="text-ui-2xs text-muted-foreground">{translate("可用性")}</span>
-          <span className="truncate font-mono text-ui-md font-semibold text-foreground tabular-nums">
-            {availabilityValue(trend)}
-          </span>
+          <MetricTooltip
+            title={translate("目标网关可用性")}
+            description={gatewayAvailabilityExplanation()}
+            color="var(--success)"
+          >
+            <span
+              tabIndex={0}
+              className="cursor-help rounded-(--radius-ui-2xs) text-ui-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              {translate("可用性")}
+            </span>
+          </MetricTooltip>
+          <MetricTooltip
+            title={translate("目标网关可用性")}
+            description={gatewayAvailabilityExplanation()}
+            color="var(--success)"
+          >
+            <span
+              tabIndex={0}
+              className="cursor-help truncate rounded-(--radius-ui-2xs) font-mono text-ui-md font-semibold text-foreground tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              {availabilityValue(trend)}
+            </span>
+          </MetricTooltip>
         </div>
         <LoadingOr loading={props.loading} failed={props.failed} height={40}>
           <AvailabilitySpark points={points} height={40} className="mt-1" />
@@ -448,31 +474,44 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
 
       <div className="border-t border-(--cf-line)">
         <div className="grid min-w-0 grid-cols-[78px_88px_minmax(0,1fr)] items-center gap-2 px-3 py-1.5">
-          <span
-            className="min-w-0 truncate text-ui-2xs text-muted-foreground"
+          <MetricTooltip
             title={translate("延迟 / 耗时")}
+            description={`${gatewayLatencyLossExplanation(endpoint.gatewayName)} ${gatewayDurationLossExplanation(endpoint.gatewayName)}`}
+            direction={{
+              positive: translate("网关增加首内容延迟或完成耗时"),
+              negative: translate("快于同批模拟基准"),
+            }}
+            color="var(--chart-cat-1)"
           >
-            {translate("延迟 / 耗时")}
-          </span>
-          <div
-            className="min-w-0"
-            title={translate("延迟损失：{value0}；耗时损失：{value1}", {
-              value0: latencyValue(trend),
-              value1: durationValue(trend),
-            })}
+            <span
+              tabIndex={0}
+              className="min-w-0 cursor-help truncate rounded-(--radius-ui-2xs) text-ui-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              {translate("延迟 / 耗时")}
+            </span>
+          </MetricTooltip>
+          <MetricTooltip
+            title={translate("延迟 / 耗时")}
+            description={`${gatewayLatencyLossExplanation(endpoint.gatewayName)} ${gatewayDurationLossExplanation(endpoint.gatewayName)}`}
+            direction={{
+              positive: translate("网关增加首内容延迟或完成耗时"),
+              negative: translate("快于同批模拟基准"),
+            }}
           >
-            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
-              {latencyValue(trend)}
+            <div className="min-w-0" tabIndex={0}>
+              <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+                {latencyValue(trend)}
+              </div>
+              <div className="flex min-w-0 items-baseline gap-1">
+                <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
+                  {durationValue(trend)}
+                </span>
+                <span className="shrink-0 text-ui-2xs text-muted-foreground">
+                  {translate("耗时")}
+                </span>
+              </div>
             </div>
-            <div className="flex min-w-0 items-baseline gap-1">
-              <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
-                {durationValue(trend)}
-              </span>
-              <span className="shrink-0 text-ui-2xs text-muted-foreground">
-                {translate("耗时")}
-              </span>
-            </div>
-          </div>
+          </MetricTooltip>
           <div className="min-w-0">
             <LoadingOr loading={props.loading} failed={props.failed} height={22}>
               <LatencyLossSpark points={points} height={22} />
@@ -480,31 +519,44 @@ export function OverviewMonitorCard(props: OverviewMonitorCardProps) {
           </div>
         </div>
         <div className="grid min-w-0 grid-cols-[78px_88px_minmax(0,1fr)] items-center gap-2 border-t border-(--cf-line) px-3 py-1.5">
-          <span
-            className="min-w-0 truncate text-ui-2xs text-muted-foreground"
+          <MetricTooltip
             title={translate("生成 / 吞吐")}
+            description={`${generationSpeedLossExplanation()} ${throughputSpeedLossExplanation()}`}
+            direction={{
+              positive: translate("生成或吞吐速度变慢"),
+              negative: translate("生成或吞吐速度变快"),
+            }}
+            color="var(--chart-cat-1)"
           >
-            {translate("生成 / 吞吐")}
-          </span>
-          <div
-            className="min-w-0"
-            title={translate("生成速度损失：{value0}；吞吐速度损失：{value1}", {
-              value0: formatSignedRatio(trend?.generationSpeedLossAverage ?? null),
-              value1: formatSignedRatio(trend?.throughputSpeedLossAverage ?? null),
-            })}
+            <span
+              tabIndex={0}
+              className="min-w-0 cursor-help truncate rounded-(--radius-ui-2xs) text-ui-2xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            >
+              {translate("生成 / 吞吐")}
+            </span>
+          </MetricTooltip>
+          <MetricTooltip
+            title={translate("生成 / 吞吐")}
+            description={`${generationSpeedLossExplanation()} ${throughputSpeedLossExplanation()}`}
+            direction={{
+              positive: translate("生成或吞吐速度变慢"),
+              negative: translate("生成或吞吐速度变快"),
+            }}
           >
-            <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
-              {formatSignedRatio(trend?.generationSpeedLossAverage ?? null)}
+            <div className="min-w-0" tabIndex={0}>
+              <div className="truncate font-mono text-ui-xs font-semibold text-foreground tabular-nums">
+                {formatSignedRatio(trend?.generationSpeedLossAverage ?? null)}
+              </div>
+              <div className="flex min-w-0 items-baseline gap-1">
+                <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
+                  {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
+                </span>
+                <span className="shrink-0 text-ui-2xs text-muted-foreground">
+                  {translate("吞吐")}
+                </span>
+              </div>
             </div>
-            <div className="flex min-w-0 items-baseline gap-1">
-              <span className="truncate font-mono text-ui-2xs text-muted-foreground tabular-nums">
-                {formatSignedRatio(trend?.throughputSpeedLossAverage ?? null)}
-              </span>
-              <span className="shrink-0 text-ui-2xs text-muted-foreground">
-                {translate("吞吐")}
-              </span>
-            </div>
-          </div>
+          </MetricTooltip>
           <div className="min-w-0">
             <LoadingOr loading={props.loading} failed={props.failed} height={22}>
               <SpeedLossSpark
