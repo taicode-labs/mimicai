@@ -122,7 +122,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   async function listMonitorItems(requestedWindowDays?: number): Promise<MonitorListItem[]> {
     const monitors = await db.monitor.findMany({
       include: monitorInclude,
-      orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
+      orderBy: [{ createdTime: 'desc' }, { id: 'asc' }],
     })
     const now = new Date()
     const snapshots = await loadMonitorListSnapshots(
@@ -150,7 +150,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
   async function listMonitorConfigurations(): Promise<MonitorView[]> {
     const monitors = await db.monitor.findMany({
       include: monitorInclude,
-      orderBy: [{ enabled: 'desc' }, { createdTime: 'desc' }],
+      orderBy: [{ createdTime: 'desc' }, { id: 'asc' }],
     })
     return monitors.map(toView)
   }

@@ -1046,6 +1046,63 @@ describe('realtime gateway monitors', () => {
       .toContain('INSTRUMENT_QUEUE_OVERFLOW')
   })
 
+  it('keeps monitor overview order independent of runtime state', async () => {
+    const monitors: string[] = []
+    for (const name of ['固定顺序 A', '固定顺序 B', '固定顺序 C']) {
+      const response = await testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/create',
+        payload: monitorCreatePayload(name, openaiEndpointId),
+      })
+      expect(response.statusCode).toBe(200)
+      monitors.push(response.json<{ data: { id: string } }>().data.id)
+    }
+    const firstId = monitors[0]!
+    const secondId = monitors[1]!
+    const thirdId = monitors[2]!
+    const sharedCreatedTime = new Date('2026-12-01T00:00:00.000Z')
+    await testApp.stores.database.monitor.update({
+      where: { id: firstId },
+      data: { createdTime: sharedCreatedTime, enabled: false },
+    })
+    await testApp.stores.database.monitor.update({
+      where: { id: secondId },
+      data: { createdTime: sharedCreatedTime, enabled: true },
+    })
+    await testApp.stores.database.monitor.update({
+      where: { id: thirdId },
+      data: { createdTime: new Date('2026-12-02T00:00:00.000Z'), enabled: false },
+    })
+
+    const tiedIds = [firstId, secondId].sort()
+    const expected = [thirdId, ...tiedIds]
+    async function overviewIds(): Promise<string[]> {
+      const response = await testApp.app.inject({
+        method: 'POST',
+        url: '/test/monitor/overview/list',
+        payload: {},
+      })
+      expect(response.statusCode).toBe(200)
+      return response.json<{ data: { list: Array<{ id: string }> } }>()
+        .data.list
+        .map((monitor) => monitor.id)
+        .filter((id) => monitors.includes(id))
+    }
+
+    expect(await overviewIds()).toEqual(expected)
+
+    await testApp.stores.database.monitor.update({
+      where: { id: thirdId },
+      data: { enabled: true, updatedTime: new Date('2026-12-03T00:00:00.000Z') },
+    })
+    await testApp.stores.database.monitor.update({
+      where: { id: secondId },
+      data: { enabled: false, updatedTime: new Date('2026-12-04T00:00:00.000Z') },
+    })
+
+    expect(await overviewIds()).toEqual(expected)
+  })
+
   it('serves monitor lists from a compact projection with coverage, gaps, and trend', async () => {
     const created = await testApp.app.inject({
       method: 'POST',

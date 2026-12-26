@@ -8,7 +8,6 @@ import {
   type AvailabilityLevel,
 } from '@root/base/monitor-availability'
 import { trustedPrimaryUnit } from '@root/measurement'
-import { monitorState } from '@root/monitor-status'
 
 import type {
   MonitorView,
@@ -90,20 +89,10 @@ export function formatTrendTime(value: string): string {
 }
 
 export function sortOverviewMonitors(monitors: readonly MonitorView[]): MonitorView[] {
-  function rank(monitor: MonitorView): number {
-    if (!monitor.enabled) return 4
-    const state = monitorState(monitor)
-    if (state.tone === 'danger') return 0
-    if (state.tone === 'warning') return 1
-    if (state.tone === 'info') return 2
-    return 3
-  }
-
   return [...monitors].sort((left, right) => {
-    const rankDifference = rank(left) - rank(right)
-    if (rankDifference !== 0) return rankDifference
-    const leftTime = new Date(left.lastSampleTime ?? left.updatedTime).getTime()
-    const rightTime = new Date(right.lastSampleTime ?? right.updatedTime).getTime()
-    return rightTime - leftTime
+    const timeDifference = new Date(right.createdTime).getTime() - new Date(left.createdTime).getTime()
+    if (timeDifference !== 0) return timeDifference
+    if (left.id === right.id) return 0
+    return left.id < right.id ? -1 : 1
   })
 }
