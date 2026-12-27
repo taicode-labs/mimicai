@@ -12,7 +12,7 @@ import { MetricTooltip } from '@root/base/metric-tooltip'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
 import {
-  Empty,
+  EmptyView,
   IdCell,
   Pagination,
   StatusText,
@@ -625,7 +625,7 @@ export function ReportTable(props: ReportTableProps) {
       empty={filtering ? (
         <FilteredEmpty entity={translate("测试报告")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<BarChart3Icon />}
           title={translate("还没有测试报告")}
           description={translate("运行任务后，这里会显示延迟、耗时和速度损失。")}

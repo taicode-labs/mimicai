@@ -6,8 +6,8 @@ import {
 } from 'recharts'
 
 import {
-  ChartCard,
   CollapsibleSurface,
+  SurfaceCard,
 } from '@taicode/common-web/components'
 import {
   ChartContainer,
@@ -191,7 +191,7 @@ export function ReportTrends(props: ReportTrendsProps) {
       />
 
       <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-        <ChartCard
+        <SurfaceCard
           title={translate("延迟与耗时损失")}
           description={(
             <MetricTooltip
@@ -291,9 +291,9 @@ export function ReportTrends(props: ReportTrendsProps) {
               </ChartContainer>
             </ChartProvider>
           ) : <ChartEmpty label={emptyLabel} />}
-        </ChartCard>
+        </SurfaceCard>
 
-        <ChartCard
+        <SurfaceCard
           title={translate("速度损失")}
           description={(
             <MetricTooltip
@@ -393,7 +393,7 @@ export function ReportTrends(props: ReportTrendsProps) {
               </ChartContainer>
             </ChartProvider>
           ) : <ChartEmpty label={emptyLabel} />}
-        </ChartCard>
+        </SurfaceCard>
       </div>
 
       <CollapsibleSurface

@@ -130,7 +130,7 @@ docker compose up -d --no-build
 docker compose ps
 ```
 
-During beta, the repository keeps a single initialization migration as the baseline for new databases and does not require older beta databases to upgrade automatically at application startup. Beta-to-beta schema changes are migrated manually by the release operator after taking a backup. Application code, the image entrypoint, and the release workflow never apply migrations automatically. Stable releases will restore ordered migrations and the normal upgrade path.
+The repository starts its stable release lineage with a single clean initialization migration and does not retain beta-to-beta migrations. Application code, the image entrypoint, and the release workflow never apply migrations automatically. Before upgrading, take a complete database backup, apply and verify the target release's migration manually, and start the new image only after the data is confirmed usable. Stable releases append migrations chronologically and preserve the normal upgrade path.
 
 ```bash
 docker compose down

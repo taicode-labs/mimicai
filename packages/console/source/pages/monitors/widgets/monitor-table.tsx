@@ -18,7 +18,7 @@ import { availabilityRateOf } from '@root/base/monitor-availability'
 import { MetricTooltip } from '@root/base/metric-tooltip'
 import { ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { EmptyView, IdCell, StatusText } from '@taicode/common-web/components'
 import { Switch } from '@taicode/common-web/ui'
 import { formatDateTime, formatRelativeTime } from '@taicode/common-base/datetime'
 import {
@@ -752,7 +752,7 @@ export function MonitorTable(props: MonitorTableProps) {
       empty={filtering && totalCount > 0 ? (
         <FilteredEmpty entity={translate("实时监控")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<RadioTowerIcon />}
           title={translate("还没有实时监控")}
           description={translate("创建后按固定间隔采样，汇总网关损失。")}

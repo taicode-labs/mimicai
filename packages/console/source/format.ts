@@ -1,6 +1,5 @@
 import { formatDate, formatDateTime } from '@taicode/common-base/datetime'
 
-import { taskModeLabel as scheduleModeLabel } from '@root/base/schedule-modes'
 import { translate } from '@root/locale'
 
 export const MISSING_VALUE = '—'
@@ -75,10 +74,6 @@ export function executionTriggerLabel(trigger: string): string {
 export function isExecutionActive(status: string): boolean {
   const normalized = status.toLowerCase()
   return normalized === 'pending' || normalized === 'running'
-}
-
-export function taskModeLabel(mode: string): string {
-  return scheduleModeLabel(mode)
 }
 
 export function monitorStatusLabel(status: string | null, enabled: boolean): string {

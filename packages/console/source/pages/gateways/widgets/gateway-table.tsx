@@ -12,7 +12,7 @@ import {
   GatewayReference,
 } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { EmptyView, IdCell, StatusText } from '@taicode/common-web/components'
 import { formatRelativeTime } from '@taicode/common-base/datetime'
 
 import { formatOptionalDate } from '@root/format'
@@ -330,7 +330,7 @@ export function GatewayTable(props: GatewayTableProps) {
       empty={filtering && totalCount > 0 ? (
         <FilteredEmpty entity={translate("目标网关")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<NetworkIcon />}
           title={translate("还没有目标网关")}
           description={translate("添加网关并配置协议后即可创建测试。")}

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Line, LineChart, XAxis, YAxis } from 'recharts'
 
 import {
-  ChartCard,
   CollapsibleSurface,
+  SurfaceCard,
 } from '@taicode/common-web/components'
 import {
   ChartContainer,
@@ -418,7 +418,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
       <MonitorAvailabilityChart detail={detail} />
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <ChartCard
+        <SurfaceCard
           title={translate("延迟与耗时损失")}
           description={(
             <MetricTooltip
@@ -529,9 +529,9 @@ export function MonitorCharts(props: MonitorChartsProps) {
               </ChartContainer>
             </ChartProvider>
           ) : <ChartEmpty label={translate("暂无延迟与耗时数据")} />}
-        </ChartCard>
+        </SurfaceCard>
 
-        <ChartCard
+        <SurfaceCard
           title={translate("速度损失")}
           description={(
             <MetricTooltip
@@ -642,7 +642,7 @@ export function MonitorCharts(props: MonitorChartsProps) {
               </ChartContainer>
             </ChartProvider>
           ) : <ChartEmpty label={translate("暂无速度损失数据")} />}
-        </ChartCard>
+        </SurfaceCard>
       </div>
 
       <LatencyDiagnosticDisclosure

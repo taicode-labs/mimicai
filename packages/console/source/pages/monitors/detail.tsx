@@ -20,8 +20,8 @@ import {
   DateRangePresetSelect,
   DescriptionList,
   IdCell,
-  LoadingState,
   MetricBand,
+  SkeletonDetail,
   SurfaceCard,
   type DescriptionListItem,
 } from '@taicode/common-web/components'
@@ -620,10 +620,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
       )}
     >
       {loading && detail === null ? (
-        <LoadingState
-          title={translate("正在加载实时监控")}
-          description={translate("正在读取监控配置与最新结果。")}
-        />
+        <SkeletonDetail blocks={3} label={translate("正在加载实时监控")} />
       ) : error !== null && detail === null ? (
         <ErrorDetails
           error={error}

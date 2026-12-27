@@ -9,7 +9,7 @@ import {
 } from '@root/base/data-table'
 import { DatasetReference, ProtocolReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { EmptyView, IdCell, StatusText } from '@taicode/common-web/components'
 import { formatBytes } from '@taicode/common-base/format'
 
 import { formatOptionalDate, MISSING_VALUE } from '@root/format'
@@ -532,7 +532,7 @@ export function DatasetTable(props: DatasetTableProps) {
       empty={filtering && totalCount > 0 ? (
         <FilteredEmpty entity={translate("测试数据")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<DatabaseIcon />}
           title={translate("没有可用的测试数据")}
           description={translate("可刷新官方数据，或上传自己的 JSON 文件。")}

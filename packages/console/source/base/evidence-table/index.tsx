@@ -16,7 +16,7 @@ import {
 
 import {
   DescriptionList,
-  Empty,
+  EmptyView,
   StatusText,
   type DescriptionListItem,
 } from '@taicode/common-web/components'
@@ -1420,7 +1420,7 @@ export function EvidenceTable(props: EvidenceTableProps) {
         />
       )
     : (
-        <Empty
+        <EmptyView
           icon={<ListTreeIcon />}
           title={props.emptyTitle}
           description={props.emptyDescription}

@@ -10,7 +10,7 @@ import {
 } from '@root/base/data-table'
 import { TimingPresetReference } from '@root/base/reference'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell } from '@taicode/common-web/components'
+import { EmptyView, IdCell } from '@taicode/common-web/components'
 import { formatDate } from '@taicode/common-base/datetime'
 import { formatMs, formatPercent } from '@taicode/common-base/format'
 
@@ -239,7 +239,7 @@ export function TimingPresetTable(props: TimingPresetTableProps) {
       empty={filtering && totalCount > 0 ? (
         <FilteredEmpty entity={translate("时延预设")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<GaugeIcon />}
           title={translate("还没有时延预设")}
           description={translate("保存后可在任务和监控中复用。")}

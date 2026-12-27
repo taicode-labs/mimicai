@@ -9,8 +9,9 @@ import {
   type DataTableColumn,
 } from '@root/base/data-table'
 import { ProtocolReference, RequestDefinitionReference } from '@root/base/reference'
+import { taskModeLabel } from '@root/base/schedule-modes'
 import { TableRowActions } from '@root/base/table-row-actions'
-import { Empty, IdCell, StatusText } from '@taicode/common-web/components'
+import { EmptyView, IdCell, StatusText } from '@taicode/common-web/components'
 import { formatDateTime } from '@taicode/common-base/datetime'
 import { formatDuration, formatPercent } from '@taicode/common-base/format'
 
@@ -18,7 +19,6 @@ import {
   formatOptionalDateTime,
   isExecutionActive,
   MISSING_VALUE,
-  taskModeLabel,
 } from '@root/format'
 import {
   failureRateExplanation,
@@ -736,7 +736,7 @@ export function TaskTable(props: TaskTableProps) {
       empty={filtering && totalCount > 0 ? (
         <FilteredEmpty entity={translate("测试任务")} onClearFilters={onClearFilters} />
       ) : (
-        <Empty
+        <EmptyView
           icon={<ListChecksIcon />}
           title={translate("还没有测试任务")}
           description={translate("添加任务后，按设定延迟和速度发起测试。")}

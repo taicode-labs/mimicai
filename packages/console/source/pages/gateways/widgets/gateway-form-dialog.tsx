@@ -5,8 +5,6 @@ import {
   BoxesIcon,
   BracesIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
   CircleAlertIcon,
   KeyRoundIcon,
   ListFilterIcon,
@@ -14,7 +12,6 @@ import {
   MessageSquareTextIcon,
   OrbitIcon,
   ShieldCheckIcon,
-  SlidersHorizontalIcon,
   SparklesIcon,
   TriangleAlertIcon,
 } from 'lucide-react'
@@ -74,6 +71,7 @@ import type {
   GatewayMimicaiTestResult,
   GatewayView,
 } from '@root/services/mimicai'
+import { FormAdvancedSection } from '@root/base/form-advanced-section'
 import { joinSentences, translate } from '@root/locale'
 
 const STEPS = [
@@ -1050,69 +1048,49 @@ export function GatewayFormDialog(props: GatewayFormDialogProps) {
             </div>
           </section>
 
-          <button
-            type="button"
-            className="flex w-full items-center justify-between gap-3 border-t border-border pt-4 text-left"
-            onClick={() => setAdvancedOpen((open) => !open)}
-            aria-expanded={advancedOpen}
-          >
-            <span className="flex items-start gap-2.5">
-              <SlidersHorizontalIcon className="mt-0.5 size-4 text-muted-foreground" />
-              <strong className="text-ui-sm font-medium text-foreground">{translate("高级设置")}</strong>
-            </span>
-            <span className="flex items-center gap-1 text-ui-xs text-muted-foreground">
-              {advancedOpen ? translate("收起") : ''}
-              {advancedOpen
-                ? <ChevronUpIcon className="size-4" />
-                : <ChevronDownIcon className="size-4" />}
-            </span>
-          </button>
-
-          {advancedOpen ? (
-            <div className="grid gap-3 pt-1">
-              <div className="grid content-start gap-1.5">
-                <Label htmlFor="gateway-default-model">{translate("默认测试模型")}</Label>
-                <InputGroup>
-                  <InputGroupInput
-                    id="gateway-default-model"
-                    className="font-mono text-ui-xs"
-                    value={draft.defaultModel}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      mutateDraft((current) => ({ ...current, defaultModel: value }), [
-                        'defaultModel',
-                      ])
-                    }}
+          <FormAdvancedSection open={advancedOpen} onOpenChange={setAdvancedOpen}>
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="gateway-default-model">{translate("默认测试模型")}</Label>
+              <InputGroup>
+                <InputGroupInput
+                  id="gateway-default-model"
+                  className="font-mono text-ui-xs"
+                  value={draft.defaultModel}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    mutateDraft((current) => ({ ...current, defaultModel: value }), [
+                      'defaultModel',
+                    ])
+                  }}
+                />
+                <InputGroupAddon align="inline-end">
+                  <FieldVerifyButton
+                    check={modelCheck}
+                    label={translate("检查")}
+                    onClick={validateDefaultModel}
                   />
-                  <InputGroupAddon align="inline-end">
-                    <FieldVerifyButton
-                      check={modelCheck}
-                      label={translate("检查")}
-                      onClick={validateDefaultModel}
-                    />
-                  </InputGroupAddon>
-                </InputGroup>
-                <FieldFeedback check={modelCheck} />
-              </div>
-              <div className="grid content-start gap-1.5">
-                <Label htmlFor="gateway-description">{translate("网关说明")}</Label>
-                <InputGroup>
-                  <InputGroupTextarea
-                    id="gateway-description"
-                    rows={3}
-                    className="min-h-20 resize-none"
-                    maxLength={500}
-                    value={draft.description}
-                    placeholder={translate("可选，补充环境或用途")}
-                    onChange={(event) => {
-                      const value = event.target.value
-                      mutateDraft((current) => ({ ...current, description: value }))
-                    }}
-                  />
-                </InputGroup>
-              </div>
+                </InputGroupAddon>
+              </InputGroup>
+              <FieldFeedback check={modelCheck} />
             </div>
-          ) : null}
+            <div className="grid content-start gap-1.5">
+              <Label htmlFor="gateway-description">{translate("网关说明")}</Label>
+              <InputGroup>
+                <InputGroupTextarea
+                  id="gateway-description"
+                  rows={3}
+                  className="min-h-20 resize-none"
+                  maxLength={500}
+                  value={draft.description}
+                  placeholder={translate("可选，补充环境或用途")}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    mutateDraft((current) => ({ ...current, description: value }))
+                  }}
+                />
+              </InputGroup>
+            </div>
+          </FormAdvancedSection>
         </div>
     )
   }

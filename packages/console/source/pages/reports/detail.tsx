@@ -31,8 +31,8 @@ import {
   CollapsibleSurface,
   DescriptionList,
   IdCell,
-  LoadingState,
   MetricBand,
+  SkeletonDetail,
   Stat,
   StatGroup,
   StatusText,
@@ -1097,10 +1097,7 @@ export function ReportDetailPage(props: WebRouteComponentProps<'reports/:executi
       )}
     >
       {loading && detail === null ? (
-        <LoadingState
-          title={translate("正在加载报告")}
-          description={translate("正在读取测试结果与请求记录。")}
-        />
+        <SkeletonDetail blocks={3} label={translate("正在加载报告")} />
       ) : error !== null && detail === null ? (
         <ErrorDetails
           error={error}

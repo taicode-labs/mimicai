@@ -5,7 +5,7 @@ import {
 import type { DataTableProps } from '@taicode/common-web/components/data-table'
 import {
   DescriptionList,
-  Empty,
+  EmptyView,
   type DescriptionListItem,
 } from '@taicode/common-web/components'
 import { SkeletonList } from '@taicode/common-web/components/loading-skeleton'
@@ -106,7 +106,7 @@ interface FilteredEmptyProps {
 
 export function FilteredEmpty(props: FilteredEmptyProps) {
   return (
-    <Empty
+    <EmptyView
       icon={<SearchXIcon />}
       title={translate("没有匹配的{value0}", { value0: (props.entity) })}
       description={translate("请调整或清除筛选。")}
