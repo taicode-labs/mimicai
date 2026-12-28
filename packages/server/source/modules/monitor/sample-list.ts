@@ -689,3 +689,19 @@ export async function queryMonitorSamples(db: Database, monitorId: string, windo
   `)
   return { total: total ?? 0, list: [] }
 }
+
+export async function queryMonitorSamplesForExport(db: Database, monitorId: string, windowStart: Date, windowEnd: Date): Promise<ReturnType<typeof sampleOf>[]> {
+  const scope = { monitorId, windowStart, windowEnd }
+  const rows = await db.$queryRaw<MonitorSampleRow[]>(Prisma.sql`
+    WITH
+      ${monitorSampleCtes({
+        ...scope,
+        methodologyVersion: DEFAULT_ATTRIBUTION_POLICY.version,
+      })},
+      ${sampleRowsCte(scope)}
+    SELECT f.*
+    FROM sample_rows f
+    ORDER BY f."startedTime" DESC, f.sequence DESC, f.id DESC
+  `)
+  return rows.map(sampleOf)
+}

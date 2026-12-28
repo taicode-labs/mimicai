@@ -66,6 +66,7 @@ import {
 } from '@taicode/common-web/ui'
 
 import { ManageContent } from '@root/base/layout/manage/layout'
+import { downloadTextFile } from '@root/base/download-text-file'
 import {
   MetricTooltip,
   type MetricTooltipDirection,
@@ -139,18 +140,6 @@ const TONE_COLOR: Readonly<Record<UiTone, string>> = {
   warning: 'var(--cf-warning)',
   info: 'var(--cf-info)',
   neutral: 'var(--cf-ink)',
-}
-
-function downloadTextFile(filename: string, content: string, contentType: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: contentType }))
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = filename
-  anchor.style.display = 'none'
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 function formalFailureGroups(requests: readonly ReportFormalRequest[]): FailureGroup[] {

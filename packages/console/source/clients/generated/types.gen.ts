@@ -3835,6 +3835,57 @@ export type QueryMonitorSampleResponses = {
 
 export type QueryMonitorSampleResponse = QueryMonitorSampleResponses[keyof QueryMonitorSampleResponses];
 
+export type ExportMonitorData = {
+    body: {
+        format: 'markdown' | 'csv';
+    };
+    path: {
+        monitorId: string;
+    };
+    query?: {
+        windowDays?: number;
+    };
+    url: '/test/monitor/export/{monitorId}';
+};
+
+export type ExportMonitorErrors = {
+    /**
+     * Bad Request
+     */
+    400: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+    /**
+     * Internal Server Error
+     */
+    500: {
+        status: string;
+        message: string;
+        data: unknown;
+    };
+};
+
+export type ExportMonitorError = ExportMonitorErrors[keyof ExportMonitorErrors];
+
+export type ExportMonitorResponses = {
+    /**
+     * OK
+     */
+    200: {
+        status: 'SUCCESS';
+        message: string;
+        data: {
+            filename: string;
+            contentType: string;
+            content: string;
+        };
+    };
+};
+
+export type ExportMonitorResponse = ExportMonitorResponses[keyof ExportMonitorResponses];
+
 export type GetMonitorSampleData = {
     body?: never;
     path: {

@@ -947,6 +947,43 @@ describe('realtime gateway monitors', () => {
         validity: 'valid',
       },
     })
+
+    const markdownResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/export/${monitorId}?windowDays=3`,
+      payload: { format: 'markdown' },
+    })
+    expect(markdownResponse.statusCode).toBe(200)
+    const markdown = markdownResponse.json<{
+      data: { filename: string; contentType: string; content: string }
+    }>().data
+    expect(markdown.filename).toBe(`mimicai-monitor-${monitorId.slice(0, 8)}.md`)
+    expect(markdown.contentType).toBe('text/markdown; charset=utf-8')
+    expect(markdown.content).toContain('# MimicAI 实时监控报告：窗口统计')
+    expect(markdown.content).toContain('## 核心指标')
+    expect(markdown.content).toContain('## 网关损耗测算')
+    expect(markdown.content).toContain('## 时间趋势')
+    expect(markdown.content).toContain('## 计算口径')
+
+    const csvResponse = await testApp.app.inject({
+      method: 'POST',
+      url: `/test/monitor/export/${monitorId}?windowDays=3`,
+      payload: { format: 'csv' },
+    })
+    expect(csvResponse.statusCode).toBe(200)
+    const csv = csvResponse.json<{
+      data: { filename: string; contentType: string; content: string }
+    }>().data
+    expect(csv.filename).toBe(`mimicai-monitor-${monitorId.slice(0, 8)}.csv`)
+    expect(csv.contentType).toBe('text/csv; charset=utf-8')
+    const csvLines = csv.content.trim().split('\n')
+    expect(csvLines).toHaveLength(13)
+    expect(csvLines[0]).toContain('phase,stage,trigger,sequence,sampleSequence')
+    expect(csvLines[0]).toContain('usageUnit')
+    expect(csvLines.slice(1).some((line) => line.includes(',monitor,'))).toBe(true)
+    expect(csvLines.slice(1).some((line) => line.includes(',probe,'))).toBe(true)
+    expect(csvLines.slice(1).every((line) => line.endsWith(',token'))).toBe(true)
+
     expect(detail.buckets.every((bucket) => bucket.total <= 4)).toBe(true)
     expect(detail.buckets.some((bucket) => (
       bucket.total === 0

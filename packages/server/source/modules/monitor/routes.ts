@@ -4,6 +4,8 @@ import { z } from 'zod'
 import {
   CreateMonitorBodySchema,
   MonitorDetailSchema,
+  MonitorExportBodySchema,
+  MonitorExportResponseSchema,
   MonitorListItemSchema,
   MonitorSampleSummarySchema,
   MonitorSampleViewSchema,
@@ -111,6 +113,30 @@ export const monitorRoutes = [
         request.params.monitorId,
         request.query.windowDays,
         request.body,
+      )
+    },
+  }),
+
+  defineRouter({
+    method: 'POST',
+    path: '/test/monitor/export/:monitorId',
+    operationId: 'exportMonitor',
+    summary: '导出实时监控报告',
+    description: '将指定监控窗口导出为 Markdown 摘要或 CSV 原始样本；不修改监控记录。',
+    tags: ['实时监控'],
+    access: 'public',
+    uses: [monitorService] as const,
+    request: {
+      params: MonitorIdParamsSchema,
+      query: MonitorGetQuerySchema,
+      body: MonitorExportBodySchema,
+    },
+    response: MonitorExportResponseSchema,
+    handler(request, ctx) {
+      return ctx.services.monitor.exportMonitor(
+        request.params.monitorId,
+        request.query.windowDays,
+        request.body.format,
       )
     },
   }),

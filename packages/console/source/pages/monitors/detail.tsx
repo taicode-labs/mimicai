@@ -2,8 +2,12 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import {
   ActivityIcon,
   ArrowLeftIcon,
+  ChevronDownIcon,
   CircleSlash2Icon,
   Clock3Icon,
+  DownloadIcon,
+  FileSpreadsheetIcon,
+  FileTextIcon,
   GaugeIcon,
   PlayIcon,
   TimerIcon,
@@ -37,9 +41,14 @@ import {
   Alert,
   AlertDescription,
   Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Progress,
 } from '@taicode/common-web/ui'
 
+import { downloadTextFile } from '@root/base/download-text-file'
 import { ManageContent } from '@root/base/layout/manage/layout'
 import { MetricTooltip } from '@root/base/metric-tooltip'
 import { GatewayReference, ProtocolReference } from '@root/base/reference'
@@ -351,6 +360,7 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
   const [refreshing, setRefreshing] = useState(false)
   const [detailVersion, setDetailVersion] = useState(0)
   const [sampling, setSampling] = useState(false)
+  const [exporting, setExporting] = useState<'markdown' | 'csv' | null>(null)
   const [error, setError] = useState<unknown>(null)
   const requestId = useRef(0)
   const lastSampleTime = useRef(data?.lastSampleTime ?? null)
@@ -478,6 +488,28 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
     }
   }
 
+  async function exportMonitorReport(format: 'markdown' | 'csv') {
+    if (detail === null) return
+    setExporting(format)
+    try {
+      const file = await mimicaiService.exportMonitor(
+        monitorId,
+        detail.analysisWindowDays,
+        format,
+      )
+      downloadTextFile(file.filename, file.content, file.contentType)
+      toaster.success(
+        format === 'markdown'
+          ? translate("已导出 Markdown 报告")
+          : translate("已导出 CSV"),
+      )
+    } catch (cause) {
+      toaster.error(getErrorMessage(cause))
+    } finally {
+      setExporting(null)
+    }
+  }
+
   const selectedProtocol = tasks.protocols.find((item) => (
     item.id === detail?.testSpecification.gatewayEndpoint.protocol
   ))
@@ -602,6 +634,33 @@ export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monit
               disabled={sampling}
               onClick={() => { void sampleNow() }}
             />
+          )}
+          {detail === null ? null : (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm" disabled={exporting !== null}>
+                  <DownloadIcon />
+                  {exporting === null ? translate("导出报告") : translate("正在导出…")}
+                  <ChevronDownIcon className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem
+                  disabled={exporting !== null}
+                  onSelect={() => { void exportMonitorReport('markdown') }}
+                >
+                  <FileTextIcon />
+                  Markdown
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={exporting !== null}
+                  onSelect={() => { void exportMonitorReport('csv') }}
+                >
+                  <FileSpreadsheetIcon />
+                  CSV
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           {detail === null ? null : (
             <DateRangePresetSelect

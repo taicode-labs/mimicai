@@ -251,6 +251,17 @@ export const QueryMonitorSampleBodySchema = queryParamsSchema(
 ).strict()
 export type QueryMonitorSampleBody = z.infer<typeof QueryMonitorSampleBodySchema>
 
+export const MonitorExportBodySchema = z.object({
+  format: z.enum(['markdown', 'csv']),
+}).strict()
+export type MonitorExportBody = z.infer<typeof MonitorExportBodySchema>
+
+export const MonitorExportResponseSchema = z.object({
+  filename: z.string(),
+  contentType: z.string(),
+  content: z.string(),
+})
+
 export const MonitorDetailSchema = MonitorViewSchema.extend({
   analysisWindowDays: z.number().int(),
   analysisComputedTime: z.iso.datetime(),

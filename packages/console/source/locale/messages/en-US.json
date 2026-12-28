@@ -1743,5 +1743,18 @@
   "延迟损失的 95% 置信区间与样本量。": "95% confidence interval and sample size for latency loss.",
   "最高稳定并发与停止原因。": "Highest stable concurrency and stop reason.",
   "暂无置信区间": "No confidence interval",
-  "{value0} 至 {value1}": "{value0} to {value1}"
+  "{value0} 至 {value1}": "{value0} to {value1}",
+  "目标网关的可用性、延迟与速度损失实时概览": "Live overview of target-gateway availability, latency, and speed loss",
+  "控制台": "Console",
+  "进入控制台": "Open console",
+  "每 15 秒自动刷新": "Refreshes every 15 seconds",
+  "每 15 秒自动刷新 · 已于 {value0} 更新": "Refreshes every 15 seconds · Updated at {value0}",
+  "实时监控概览": "Live monitoring overview",
+  "运行中监控": "Running monitors",
+  "已启用的实时监控任务": "Enabled real-time monitoring tasks",
+  "所有监控请求的综合成功率": "Combined success rate across all monitored requests",
+  "最近监控采样": "Latest monitor sample",
+  "尚无采样记录": "No samples yet",
+  "监控指标": "Monitoring metrics",
+  "{value0} 个监控": "{value0} monitors"
 }

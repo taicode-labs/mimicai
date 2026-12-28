@@ -1,10 +1,9 @@
-import { useEffect } from 'react'
-
-import { defineRoute } from '@taicode/common-web/core'
+import { defineRoute, useRoutePath } from '@taicode/common-web/core'
 
 import {
   DatasetsPage,
   GatewaysPage,
+  HomePage,
   MonitorDetailPage,
   MonitorsPage,
   OverviewPage,
@@ -23,7 +22,7 @@ import {
   tasksListSearch,
   timingPresetsListSearch,
 } from '@root/base/route-search'
-import { translate, useLocaleNavigate } from '@root/locale'
+import { stripLocale, translate } from '@root/locale'
 import { mimicai } from '@root/services/mimicai'
 
 import type { ReactNode } from 'react'
@@ -33,17 +32,9 @@ interface ManageRouteLayoutProps {
 }
 
 function ManageRouteLayout(props: ManageRouteLayoutProps) {
+  const path = stripLocale(useRoutePath())
+  if (path === '/') return <>{props.children}</>
   return <ManageLayout>{props.children}</ManageLayout>
-}
-
-function IndexRedirect() {
-  const navigate = useLocaleNavigate()
-
-  useEffect(() => {
-    navigate({ to: '/overview', replace: true })
-  }, [navigate])
-
-  return null
 }
 
 export const routes = [
@@ -54,8 +45,8 @@ export const routes = [
     children: [
       defineRoute({
         path: '',
-        title: '概览',
-        component: IndexRedirect,
+        title: '实时监控',
+        component: HomePage,
       }),
       defineRoute({
         path: 'overview',

@@ -10,6 +10,7 @@ import {
   deleteMonitor,
   deleteTestTask,
   deleteTimingPreset,
+  exportMonitor,
   getConfig,
   getDatasetSource,
   getMonitor,
@@ -50,6 +51,8 @@ import type {
   CreateMonitorData,
   CreateTestTaskData,
   DeleteGatewayData,
+  ExportMonitorData,
+  ExportMonitorResponse,
   ExportTestExecutionResponse,
   GetConfigResponse,
   GetDatasetSourceResponse,
@@ -130,6 +133,8 @@ export type UploadDatasetInput = UploadDatasetData['body']
 export type UpsertTimingPresetInput = UpsertTimingPresetData['body'] & { name: string }
 export type DatasetRefreshResult = ApiData<RefreshDatasetResponse>
 export type ExecutionExportResult = ApiData<ExportTestExecutionResponse>
+export type MonitorExportResult = ApiData<ExportMonitorResponse>
+export type ExportMonitorInput = ExportMonitorData['body']
 export type QueryMonitorSamplesInput = QueryMonitorSampleData['body']
 export type QueryReportsInput = QueryTestExecutionData['body']
 export type QueryExecutionRequestsInput = QueryTestExecutionRequestData['body']
@@ -706,6 +711,17 @@ export class MimicaiService extends StatefulService<MimicaiState> {
     const response = await exportTestExecution({
       client: this.mimicai,
       path: { executionId },
+      body: { format },
+      throwOnError: true,
+    })
+    return response.data.data
+  }
+
+  async exportMonitor(monitorId: string, windowDays: number | undefined, format: ExportMonitorInput['format']): Promise<MonitorExportResult> {
+    const response = await exportMonitor({
+      client: this.mimicai,
+      path: { monitorId },
+      ...(windowDays === undefined ? {} : { query: { windowDays } }),
       body: { format },
       throwOnError: true,
     })

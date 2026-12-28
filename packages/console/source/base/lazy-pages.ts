@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 
+export const HomePage = lazy(() => import('@root/pages/home').then((module) => ({ default: module.HomePage })))
 export const OverviewPage = lazy(() => import('@root/pages/overview').then((module) => ({ default: module.OverviewPage })))
 export const GatewaysPage = lazy(() => import('@root/pages/gateways').then((module) => ({ default: module.GatewaysPage })))
 export const TasksPage = lazy(() => import('@root/pages/tasks').then((module) => ({ default: module.TasksPage })))

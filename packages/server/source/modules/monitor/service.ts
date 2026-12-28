@@ -19,10 +19,13 @@ import { observationPipelineService } from '@modules/observation'
 import { replayService } from '@modules/replay/service'
 import type { TestSpecificationService } from '@modules/specification'
 import { testSpecificationService } from '@modules/specification'
+import { getBuiltinProtocol } from '@root/protocols'
 import type { Database } from '@root/stores/database'
 import { databaseStore } from '@root/stores/database'
 import { defineService } from '@taicode/common-server'
 
+import { createMonitorCsv } from './csv'
+import { createMonitorMarkdown } from './markdown'
 import {
   monitorInclude,
   type MonitorRow,
@@ -33,11 +36,15 @@ import {
   MONITOR_RETENTION_DAYS,
   refreshStaleMonitorAnalysisSnapshots,
 } from './projection'
-import { queryMonitorSamples as queryMonitorSampleFacts } from './sample-list'
+import {
+  queryMonitorSamples as queryMonitorSampleFacts,
+  queryMonitorSamplesForExport,
+} from './sample-list'
 import { createMonitorSampler } from './sampler'
 import type {
   CreateMonitorBody,
   MonitorDetail,
+  MonitorExportBody,
   MonitorListItem,
   MonitorSampleSummary,
   MonitorSampleView,
@@ -214,6 +221,27 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     const end = new Date()
     const start = new Date(end.getTime() - analysisWindowDays * DAY_MILLISECONDS)
     return queryMonitorSampleFacts(db, monitorId, start, end, options)
+  }
+
+  async function exportMonitor(monitorId: string, requestedWindowDays: number | undefined, format: MonitorExportBody['format']): Promise<{ filename: string; contentType: string; content: string }> {
+    const detail = await getMonitor(monitorId, requestedWindowDays)
+    const suffix = detail.id.slice(0, 8)
+    if (format === 'markdown') {
+      return {
+        filename: `mimicai-monitor-${suffix}.md`,
+        contentType: 'text/markdown; charset=utf-8',
+        content: createMonitorMarkdown(detail),
+      }
+    }
+    const end = new Date(detail.analysisComputedTime)
+    const start = new Date(end.getTime() - detail.analysisWindowDays * DAY_MILLISECONDS)
+    const rows = await queryMonitorSamplesForExport(db, monitorId, start, end)
+    const measurement = getBuiltinProtocol(detail.testSpecification.gatewayEndpoint.protocol)?.measurement
+    return {
+      filename: `mimicai-monitor-${suffix}.csv`,
+      contentType: 'text/csv; charset=utf-8',
+      content: createMonitorCsv(rows, measurement?.usageUnit ?? 'unit'),
+    }
   }
 
   async function getMonitorSample(observationId: string): Promise<MonitorSampleView> {
@@ -796,6 +824,7 @@ export function createMonitorService(db: Database, datasets: DatasetRevisionServ
     listMonitorOverview,
     refreshAnalysis,
     getMonitor,
+    exportMonitor,
     queryMonitorSamples,
     getMonitorSample,
     createMonitor,
