@@ -1,4 +1,4 @@
-import { defineRouter, queryResultSchema } from '@taicode/common-server'
+import { createQueryResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -31,7 +31,7 @@ export const reportRoutes = [
     access: 'public',
     uses: [reportService] as const,
     request: { body: QueryTestExecutionBodySchema },
-    response: queryResultSchema(TestExecutionListItemSchema),
+    response: createQueryResultSchema(TestExecutionListItemSchema),
     async handler(request, ctx) {
       return ctx.services.report.listExecutions(request.body)
     },
@@ -65,7 +65,7 @@ export const reportRoutes = [
       params: ExecutionIdParamsSchema,
       body: QueryTestExecutionRequestBodySchema,
     },
-    response: queryResultSchema(TestExecutionRequestSummarySchema),
+    response: createQueryResultSchema(TestExecutionRequestSummarySchema),
     handler(request, ctx) {
       return ctx.services.report.queryExecutionRequests(
         request.params.executionId,

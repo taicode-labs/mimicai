@@ -24,6 +24,7 @@ import {
 } from '@root/base/route-search'
 import { stripLocale, translate } from '@root/locale'
 import { mimicai } from '@root/services/mimicai'
+import { ConsoleShell } from '@root/shell'
 
 import type { ReactNode } from 'react'
 
@@ -33,8 +34,11 @@ interface ManageRouteLayoutProps {
 
 function ManageRouteLayout(props: ManageRouteLayoutProps) {
   const path = stripLocale(useRoutePath())
-  if (path === '/') return <>{props.children}</>
-  return <ManageLayout>{props.children}</ManageLayout>
+  return (
+    <ConsoleShell>
+      {path === '/' ? props.children : <ManageLayout>{props.children}</ManageLayout>}
+    </ConsoleShell>
+  )
 }
 
 export const routes = [

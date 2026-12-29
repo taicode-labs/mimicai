@@ -16,7 +16,7 @@ import {
   TestSpecificationViewSchema,
 } from '@modules/specification'
 import { ProtocolIdSchema } from '@root/protocols'
-import { queryParamsSchema } from '@taicode/common-server'
+import { createQueryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 const MonitorEditableShape = {
@@ -244,7 +244,7 @@ export const MonitorSampleSortKeySchema = z.enum([
 ])
 export type MonitorSampleSortKey = z.infer<typeof MonitorSampleSortKeySchema>
 
-export const QueryMonitorSampleBodySchema = queryParamsSchema(
+export const QueryMonitorSampleBodySchema = createQueryParamsSchema(
   MonitorSampleFilterSchema,
   MonitorSampleSortKeySchema,
   { sort: 'optional' },

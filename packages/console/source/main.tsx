@@ -1,11 +1,9 @@
 import './styles.css'
-import { mountWebApp } from '@taicode/common-web/core'
+import { browserPlatform, mountApp } from '@taicode/common-web/core'
 
 import { app } from './app'
 import { readEnv } from './env'
 
-import type { WebApp } from '@taicode/common-web/core'
-import type { ConsoleEnv } from './env'
 import { translate } from '@root/locale'
 
 const container = document.getElementById('root')
@@ -15,12 +13,12 @@ function describe(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-void mountWebApp(app, { container, env: readEnv() })
+void mountApp(app, browserPlatform, { container, env: readEnv() })
   .then((mount) => {
     if (!import.meta.hot) return
 
     import.meta.hot.accept('./app.ts', (next) => {
-      const nextApp = next?.app as WebApp<ConsoleEnv> | undefined
+      const nextApp = next?.app as typeof app | undefined
       if (nextApp === undefined) return
       mount.update(nextApp).catch((cause: unknown) => {
         console.error('[console] 热更新失败，保留当前应用', cause)

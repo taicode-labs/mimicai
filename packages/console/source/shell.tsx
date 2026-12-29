@@ -1,4 +1,3 @@
-import { defineWebShell } from '@taicode/common-web/core'
 import { OfflineIndicator } from '@taicode/common-web/components/offline-indicator'
 
 import { LocaleRuntime } from '@root/locale'
@@ -9,13 +8,11 @@ interface ConsoleShellProps {
   readonly children?: ReactNode
 }
 
-export const shell = defineWebShell({
-  create: () => function ConsoleShell(props: ConsoleShellProps) {
-    return (
-      <LocaleRuntime>
-        <OfflineIndicator />
-        {props.children}
-      </LocaleRuntime>
-    )
-  },
-})
+export function ConsoleShell(props: ConsoleShellProps) {
+  return (
+    <LocaleRuntime>
+      <OfflineIndicator />
+      {props.children}
+    </LocaleRuntime>
+  )
+}

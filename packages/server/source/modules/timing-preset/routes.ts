@@ -1,4 +1,4 @@
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { createListResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -20,7 +20,7 @@ export const timingPresetRoutes = [
     tags: ['时延预设'],
     access: 'public',
     uses: [timingPresetService] as const,
-    response: listResultSchema(TimingPresetViewSchema),
+    response: createListResultSchema(TimingPresetViewSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.timingPreset.list()
       return { total: list.length, list }

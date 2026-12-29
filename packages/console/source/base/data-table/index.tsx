@@ -10,7 +10,7 @@ import {
 } from '@taicode/common-web/components'
 import { SkeletonList } from '@taicode/common-web/components/loading-skeleton'
 import { SurfaceCard } from '@taicode/common-web/components/surface-card'
-import { useIsMobile } from '@taicode/common-web/hooks/use-mobile'
+import { useIsMobile } from '@taicode/common-web/hooks/use-is-mobile'
 import { SearchXIcon, XIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { translate } from '@root/locale'

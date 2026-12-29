@@ -1,4 +1,4 @@
-import { defineRouter, listResultSchema, queryResultSchema } from '@taicode/common-server'
+import { createListResultSchema, createQueryResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -36,7 +36,7 @@ export const monitorRoutes = [
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    response: listResultSchema(MonitorViewSchema),
+    response: createListResultSchema(MonitorViewSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.monitor.listMonitorConfigurations()
       return { total: list.length, list }
@@ -52,7 +52,7 @@ export const monitorRoutes = [
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    response: listResultSchema(MonitorListItemSchema),
+    response: createListResultSchema(MonitorListItemSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.monitor.listMonitors()
       return { total: list.length, list }
@@ -68,7 +68,7 @@ export const monitorRoutes = [
     tags: ['实时监控'],
     access: 'public',
     uses: [monitorService] as const,
-    response: listResultSchema(MonitorListItemSchema),
+    response: createListResultSchema(MonitorListItemSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.monitor.listMonitorOverview()
       return { total: list.length, list }
@@ -107,7 +107,7 @@ export const monitorRoutes = [
       query: MonitorGetQuerySchema,
       body: QueryMonitorSampleBodySchema,
     },
-    response: queryResultSchema(MonitorSampleSummarySchema),
+    response: createQueryResultSchema(MonitorSampleSummarySchema),
     handler(request, ctx) {
       return ctx.services.monitor.queryMonitorSamples(
         request.params.monitorId,

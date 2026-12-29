@@ -4,7 +4,7 @@ import { XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -34,7 +34,7 @@ const PAGE_SIZE = 20
 const DEFAULT_SORT: DataTableSort = { key: 'startedTime', order: 'desc' }
 type ReportSortKey = NonNullable<QueryReportsInput['sort']>[number]['key']
 
-export function ReportsPage(props: WebRouteComponentProps<'reports', ReportsListSearch>) {
+export function ReportsPage(props: RouteComponentProps<'reports', ReportsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useLocaleNavigate()

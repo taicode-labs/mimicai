@@ -1,4 +1,4 @@
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { createListResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -21,7 +21,7 @@ export const taskRoutes = [
     tags: ['压测任务'],
     access: 'public',
     uses: [taskService] as const,
-    response: listResultSchema(TestTaskViewSchema),
+    response: createListResultSchema(TestTaskViewSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.task.listTasks()
       return { total: list.length, list }

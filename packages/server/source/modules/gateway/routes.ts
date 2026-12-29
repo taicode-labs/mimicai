@@ -1,4 +1,4 @@
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { createListResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -25,7 +25,7 @@ export const gatewayRoutes = [
     tags: ['网关管理'],
     access: 'public',
     uses: [gatewayService] as const,
-    response: listResultSchema(GatewayViewSchema),
+    response: createListResultSchema(GatewayViewSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.gateway.list()
       return { total: list.length, list }

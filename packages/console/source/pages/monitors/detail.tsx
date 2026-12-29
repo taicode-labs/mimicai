@@ -18,7 +18,7 @@ import {
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import {
   DateRangePresetSelect,
@@ -347,7 +347,7 @@ function MonitorOverviewCard(props: MonitorOverviewCardProps) {
   )
 }
 
-export function MonitorDetailPage(props: WebRouteComponentProps<'monitors/:monitorId', MonitorDetailSearch, MonitorDetail>) {
+export function MonitorDetailPage(props: RouteComponentProps<'monitors/:monitorId', MonitorDetailSearch, MonitorDetail>) {
   const { data, params, search, updateSearch } = props
   const { monitorId } = params
   const windowDays = search.days

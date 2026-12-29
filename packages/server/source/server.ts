@@ -24,26 +24,29 @@ import { stores } from './stores/index'
  * 数据面 `/v1/*` 通过插件注册，不进入 OpenAPI。
  */
 export const server = defineServer({
-  app: {
-    service: 'mimicai',
-    title: 'Taicode MimicAI Service',
-    version: packageJson.version,
+  manifest: {
+    identity: {
+      service: 'mimicai',
+      title: 'Taicode MimicAI Service',
+      version: packageJson.version,
+    },
   },
-
-  stores,
-  configs,
-  services,
-  plugins: [protocolPlugin, seedSyncPlugin],
-  routes: [
-    ...configRoutes,
-    ...datasetRevisionRoutes,
-    ...datasetRoutes,
-    ...gatewayRoutes,
-    ...monitorRoutes,
-    ...timingPresetRoutes,
-    ...protocolRoutes,
-    ...reportRoutes,
-    ...taskRoutes,
-    ...runnerRoutes,
-  ],
+  modules: {
+    stores,
+    configs,
+    services,
+    plugins: [protocolPlugin, seedSyncPlugin],
+    routes: [
+      ...configRoutes,
+      ...datasetRevisionRoutes,
+      ...datasetRoutes,
+      ...gatewayRoutes,
+      ...monitorRoutes,
+      ...timingPresetRoutes,
+      ...protocolRoutes,
+      ...reportRoutes,
+      ...taskRoutes,
+      ...runnerRoutes,
+    ],
+  },
 })

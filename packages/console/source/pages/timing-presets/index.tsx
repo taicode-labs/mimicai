@@ -4,7 +4,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -27,7 +27,7 @@ import type { TimingPreset, UpsertTimingPresetInput } from '@root/services/mimic
 import { translate } from '@root/locale'
 
 export function TimingPresetsPage(
-  props: WebRouteComponentProps<'timing-presets', TimingPresetsListSearch>,
+  props: RouteComponentProps<'timing-presets', TimingPresetsListSearch>,
 ) {
   const { search, updateSearch } = props
   const { toaster } = useCore()

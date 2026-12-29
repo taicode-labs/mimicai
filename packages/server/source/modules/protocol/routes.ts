@@ -1,5 +1,5 @@
 import { ProtocolDescriptorSchema } from '@root/protocols'
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { createListResultSchema, defineRouter } from '@taicode/common-server'
 
 import { protocolService } from './service'
 
@@ -13,7 +13,7 @@ export const protocolRoutes = [
     tags: ['协议目录'],
     access: 'public',
     uses: [protocolService] as const,
-    response: listResultSchema(ProtocolDescriptorSchema),
+    response: createListResultSchema(ProtocolDescriptorSchema),
     handler(_request, ctx) {
       const list = ctx.services.protocol.list()
       return { total: list.length, list }

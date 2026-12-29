@@ -1,4 +1,4 @@
-import { defineRouter, listResultSchema, queryParamsSchema, queryResultSchema } from '@taicode/common-server'
+import { createListResultSchema, createQueryParamsSchema, createQueryResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -15,7 +15,7 @@ const DatasetRevisionIdParamsSchema = z.object({
   datasetRevisionId: z.string().trim().min(1),
 })
 
-const DatasetRevisionEntriesQueryBodySchema = queryParamsSchema(
+const DatasetRevisionEntriesQueryBodySchema = createQueryParamsSchema(
   z.object({}).strict(),
 ).strict()
 
@@ -33,7 +33,7 @@ export const datasetRevisionRoutes = [
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetRevisionService] as const,
-    response: listResultSchema(DatasetRevisionSummarySchema),
+    response: createListResultSchema(DatasetRevisionSummarySchema),
     async handler(_request, ctx) {
       const list = await ctx.services.datasetRevision.list()
       return { total: list.length, list }
@@ -49,7 +49,7 @@ export const datasetRevisionRoutes = [
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetRevisionService] as const,
-    response: listResultSchema(ResponseSampleSummarySchema),
+    response: createListResultSchema(ResponseSampleSummarySchema),
     handler(_request, ctx) {
       const list = ctx.services.datasetRevision.listResponseSamples()
       return { total: list.length, list }
@@ -114,7 +114,7 @@ export const datasetRevisionRoutes = [
       params: DatasetRevisionIdParamsSchema,
       body: DatasetRevisionEntriesQueryBodySchema,
     },
-    response: queryResultSchema(DatasetRevisionEntryPreviewSchema),
+    response: createQueryResultSchema(DatasetRevisionEntryPreviewSchema),
     handler(request, ctx) {
       const { index, size } = request.body.paging
       return ctx.services.datasetRevision.listEntries(

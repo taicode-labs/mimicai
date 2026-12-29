@@ -15,7 +15,7 @@ import {
 } from '@modules/runner/schema'
 import { TestSpecificationViewSchema } from '@modules/specification'
 import { ProtocolIdSchema } from '@root/protocols'
-import { queryParamsSchema } from '@taicode/common-server'
+import { createQueryParamsSchema } from '@taicode/common-server'
 import { z } from 'zod'
 
 export const TestExecutionRequestPhaseSchema = z.enum(TEST_EXECUTION_REQUEST_PHASES)
@@ -216,7 +216,7 @@ export const TestExecutionSortKeySchema = z.enum([
 ])
 export type TestExecutionSortKey = z.infer<typeof TestExecutionSortKeySchema>
 
-export const QueryTestExecutionBodySchema = queryParamsSchema(
+export const QueryTestExecutionBodySchema = createQueryParamsSchema(
   TestExecutionFilterSchema,
   TestExecutionSortKeySchema,
   { sort: 'optional' },
@@ -253,7 +253,7 @@ export const TestExecutionRequestSortKeySchema = z.enum([
 
 export type TestExecutionRequestSortKey = z.infer<typeof TestExecutionRequestSortKeySchema>
 
-export const QueryTestExecutionRequestBodySchema = queryParamsSchema(
+export const QueryTestExecutionRequestBodySchema = createQueryParamsSchema(
   TestExecutionRequestFilterSchema,
   TestExecutionRequestSortKeySchema,
   { sort: 'optional' },

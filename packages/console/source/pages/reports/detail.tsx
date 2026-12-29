@@ -23,8 +23,8 @@ import {
 import {
   useCore,
   useServiceState,
-  type DefaultSearch,
-  type WebRouteComponentProps,
+  type SearchRecord,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -883,7 +883,7 @@ function SupplementalData(props: SupplementalDataProps) {
   )
 }
 
-export function ReportDetailPage(props: WebRouteComponentProps<'reports/:executionId', DefaultSearch, TestExecutionDetail>) {
+export function ReportDetailPage(props: RouteComponentProps<'reports/:executionId', SearchRecord, TestExecutionDetail>) {
   const { data, params } = props
   const { executionId } = params
   const { toaster } = useCore()

@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, type AnchorHTMLAttributes, type ReactElement } from 'react'
-import { Link, useCore, useI18n, useRoutePath, type DefaultSearch } from '@taicode/common-web/core'
+import { Link, useCore, useI18n, useRoutePath, type SearchRecord } from '@taicode/common-web/core'
 
 import {
   DEFAULT_LOCALE,
@@ -32,7 +32,7 @@ export const LocaleLink = forwardRef<HTMLAnchorElement, LocaleLinkProps>(functio
       ref={ref}
       to={localeRoutePath(to)}
       params={{ ...params, locale }}
-      search={search as DefaultSearch | undefined}
+      search={search as SearchRecord | undefined}
       hash={hash}
       replace={replace}
     />

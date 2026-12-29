@@ -10,7 +10,7 @@ import { replayService } from '@modules/replay/service'
 import {
   listBuiltinProtocols,
 } from '@root/protocols'
-import { definePlugin, routerSchema } from '@taicode/common-server'
+import { createRouterSchema, definePlugin } from '@taicode/common-server'
 
 const clock = createSystemMonotonicClock()
 
@@ -75,14 +75,14 @@ export const protocolPlugin = definePlugin({
   name: 'protocol',
   uses: [replayService] as const,
   setup(app, ctx) {
-    const protocolSchema = routerSchema({
+    const protocolSchema = createRouterSchema({
       operationId: 'replayProtocol',
       summary: 'AI 协议回放数据面',
       description: 'OpenAI / Anthropic / Responses 等协议回放入口，不进入权限目录。',
       tags: ['协议回放'],
       roles: [],
     })
-    const statusSchema = routerSchema({
+    const statusSchema = createRouterSchema({
       operationId: 'replayProtocolStatus',
       summary: '回放数据面状态',
       description: '返回数据面支持的协议路径。',

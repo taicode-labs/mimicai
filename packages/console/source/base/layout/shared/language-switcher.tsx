@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { LanguageSwitcher as CommonLanguageSwitcher, type LanguageOption } from '@taicode/common-web/components/language-switcher'
+import { LanguageSwitcher as CommonLanguageSwitcher, type LanguageSwitcherOption } from '@taicode/common-web/components/language-switcher'
 import { useCore, useI18n, useRouteMatch, useRoutePath } from '@taicode/common-web/core'
 
 import {
@@ -8,7 +8,7 @@ import {
   stripLocale,
 } from '@root/locale'
 
-const languages: readonly LanguageOption[] = [
+const languages: readonly LanguageSwitcherOption[] = [
   { code: 'zh-CN', label: '简体中文', shortLabel: '中文', mark: '中' },
   { code: 'en-US', label: 'English', shortLabel: 'EN', mark: 'EN' },
 ]

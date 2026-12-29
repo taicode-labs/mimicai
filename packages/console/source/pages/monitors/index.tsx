@@ -4,7 +4,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -27,7 +27,7 @@ import { MonitorTable } from './widgets/monitor-table'
 import type { MonitorView } from '@root/services/mimicai'
 import { translate, useLocaleNavigate } from '@root/locale'
 
-export function MonitorsPage(props: WebRouteComponentProps<'monitors', MonitorsListSearch>) {
+export function MonitorsPage(props: RouteComponentProps<'monitors', MonitorsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useLocaleNavigate()

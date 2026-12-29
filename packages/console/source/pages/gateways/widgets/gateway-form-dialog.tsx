@@ -22,7 +22,7 @@ import {
 import {
   CopyButton,
   StatusText,
-  type StatusTone,
+  type StatusTextTone,
 } from '@taicode/common-web/components'
 import { FormDialog } from '@taicode/common-web/components/form-dialog'
 import { getErrorMessage } from '@taicode/common-base/error'
@@ -110,7 +110,7 @@ function gatewayUrlCheckKey(protocolId: string): string {
   return `gatewayUrl:${protocolId}`
 }
 
-function fieldFeedbackTone(status: FieldCheck['status']): StatusTone {
+function fieldFeedbackTone(status: FieldCheck['status']): StatusTextTone {
   if (status === 'passed') return 'success'
   if (status === 'warning') return 'warning'
   if (status === 'failed') return 'danger'

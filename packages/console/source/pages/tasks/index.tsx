@@ -4,7 +4,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -29,7 +29,7 @@ import { translate, useLocaleNavigate } from '@root/locale'
 
 type TaskModeFilter = NonNullable<TasksListSearch['mode']>
 
-export function TasksPage(props: WebRouteComponentProps<'tasks', TasksListSearch>) {
+export function TasksPage(props: RouteComponentProps<'tasks', TasksListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const navigate = useLocaleNavigate()

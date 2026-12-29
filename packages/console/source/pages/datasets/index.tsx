@@ -4,7 +4,7 @@ import { RefreshCwIcon, UploadIcon, XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -34,7 +34,7 @@ const EMPTY_PROTOCOLS = [] as const
 
 type SourceFilter = NonNullable<DatasetsListSearch['source']>
 
-export function DatasetsPage(props: WebRouteComponentProps<'datasets', DatasetsListSearch>) {
+export function DatasetsPage(props: RouteComponentProps<'datasets', DatasetsListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const mimicaiService = useServices().mimicai

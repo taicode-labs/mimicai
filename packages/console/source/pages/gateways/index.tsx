@@ -4,7 +4,7 @@ import { PlusIcon, XIcon } from 'lucide-react'
 import {
   useCore,
   useServiceState,
-  type WebRouteComponentProps,
+  type RouteComponentProps,
 } from '@taicode/common-web/core'
 import { ErrorDetails } from '@taicode/common-web/components/error-details'
 import {
@@ -26,7 +26,7 @@ import { GatewayTable } from './widgets/gateway-table'
 import type { GatewayView } from '@root/services/mimicai'
 import { translate } from '@root/locale'
 
-export function GatewaysPage(props: WebRouteComponentProps<'gateways', GatewaysListSearch>) {
+export function GatewaysPage(props: RouteComponentProps<'gateways', GatewaysListSearch>) {
   const { search, updateSearch } = props
   const { toaster } = useCore()
   const mimicaiService = useServices().mimicai

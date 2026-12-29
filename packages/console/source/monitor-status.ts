@@ -1,4 +1,4 @@
-import type { StatusTone } from '@taicode/common-web/components'
+import type { StatusTextTone } from '@taicode/common-web/components'
 
 import {
   conclusionReasonText,
@@ -9,7 +9,7 @@ import { joinSentences, translate } from '@root/locale'
 
 export interface MonitorState {
   readonly label: string
-  readonly tone: StatusTone
+  readonly tone: StatusTextTone
 }
 
 export function monitorWaitingForSamples(monitor: MonitorView): boolean {

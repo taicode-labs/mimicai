@@ -16,7 +16,7 @@ import {
 import {
   StatusText,
   SurfaceCard,
-  type StatusTone,
+  type StatusTextTone,
 } from '@taicode/common-web/components'
 import { RefreshButton } from '@taicode/common-web/components/list-actions'
 import { LoadingButton } from '@taicode/common-web/components/loading-button'
@@ -255,7 +255,7 @@ interface AccessStepProps {
   readonly title: string
   readonly meta: string
   readonly statusLabel: string
-  readonly statusTone: StatusTone
+  readonly statusTone: StatusTextTone
   readonly to: string
 }
 

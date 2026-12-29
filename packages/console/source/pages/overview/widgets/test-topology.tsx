@@ -11,7 +11,7 @@ import {
 import {
   StatusText,
   SurfaceCard,
-  type StatusTone,
+  type StatusTextTone,
 } from '@taicode/common-web/components'
 
 import type { GatewayView } from '@root/services/mimicai'
@@ -46,23 +46,23 @@ interface TopologyGateway {
   readonly id: string
   readonly name: string
   readonly status: string
-  readonly tone: StatusTone
+  readonly tone: StatusTextTone
   readonly endpointCount: number
 }
 
 interface TopologyData {
   readonly sources: readonly TopologySource[]
   readonly gateways: readonly TopologyGateway[]
-  readonly gatewayTone: StatusTone
+  readonly gatewayTone: StatusTextTone
   readonly gatewayCount: number
   readonly endpointCount: number
   readonly upstreamStatus: string
-  readonly upstreamTone: StatusTone
+  readonly upstreamTone: StatusTextTone
   readonly datasetCount: number
   readonly timingPresetCount: number
 }
 
-const TOPOLOGY_TONE_COLOR: Readonly<Record<StatusTone, string>> = {
+const TOPOLOGY_TONE_COLOR: Readonly<Record<StatusTextTone, string>> = {
   success: 'var(--success)',
   danger: 'var(--destructive)',
   warning: 'var(--warning)',
@@ -162,7 +162,7 @@ interface TopologyShellProps {
 }
 
 interface TopologyDotProps {
-  readonly tone?: StatusTone
+  readonly tone?: StatusTextTone
 }
 
 interface TopologyNodeProps {

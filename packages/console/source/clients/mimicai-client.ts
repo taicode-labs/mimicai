@@ -1,5 +1,5 @@
 import { defineClient } from '@taicode/common-web/core'
-import { errorInterceptor } from '@taicode/common-web/utils/http-error'
+import { throwOnHttpError } from '@taicode/common-web/utils/http-error'
 
 import { createClient, createConfig } from './generated/client'
 
@@ -16,7 +16,7 @@ export const mimicaiClient = defineClient<'mimicai', MimicaiClient, [], ConsoleE
       throwOnError: true,
       fetch,
     }))
-    client.interceptors.response.use(errorInterceptor)
+    client.interceptors.response.use(throwOnHttpError)
     return client
   },
 })

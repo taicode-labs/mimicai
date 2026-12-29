@@ -1,5 +1,5 @@
 import { DatasetRevisionSummarySchema } from '@modules/dataset-revision/schema'
-import { defineRouter, listResultSchema } from '@taicode/common-server'
+import { createListResultSchema, defineRouter } from '@taicode/common-server'
 import { z } from 'zod'
 
 import {
@@ -29,7 +29,7 @@ export const datasetRoutes = [
     tags: ['测试数据'],
     access: 'public',
     uses: [datasetService] as const,
-    response: listResultSchema(DatasetViewSchema),
+    response: createListResultSchema(DatasetViewSchema),
     async handler(_request, ctx) {
       const list = await ctx.services.dataset.list()
       return { total: list.length, list }

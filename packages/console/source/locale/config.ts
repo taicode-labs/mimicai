@@ -1,4 +1,4 @@
-import { defineI18n, useI18n } from '@taicode/common-web/core'
+import { useI18n, type I18nConfig } from '@taicode/common-web/core'
 
 import {
   DEFAULT_LOCALE,
@@ -11,13 +11,13 @@ export type TranslateParams = Readonly<Record<string, string | number>>
 
 let activeLocale: Locale = DEFAULT_LOCALE
 
-export const i18n = defineI18n<Record<TranslationKey, string>>({
+export const i18n = {
   defaultLocale: DEFAULT_LOCALE,
   locales: {
-    'en-US': () => enUS,
+    'en-US': enUS,
   },
   storageKey: 'mimicai-locale',
-})
+} satisfies I18nConfig
 
 export function bindLocale(locale: Locale): void {
   activeLocale = locale
