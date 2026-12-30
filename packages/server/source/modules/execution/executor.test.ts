@@ -460,7 +460,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.inputUnitsSource).toBe('reported')
       expect(result.outputUnitsSource).toBe('reported')
       expect(result.generationSpeed).toBeCloseTo(
-        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        result.outputUnits! / (result.generationDurationMilliseconds! / 1000),
         10,
       )
       expect(result.throughputSpeed).toBeCloseTo(
@@ -556,10 +556,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.latencyMilliseconds).toBe(result.totalDurationMilliseconds)
       expect(result.totalDurationMilliseconds).toBeGreaterThanOrEqual(70)
       expect(result.generationDurationMilliseconds).toBeNull()
-      expect(result.generationSpeed).toBeCloseTo(
-        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
-        10,
-      )
+      expect(result.generationSpeed).toBeNull()
       expect(result.throughputSpeed).toBeCloseTo(
         (result.inputUnits! + result.outputUnits!) / (result.totalDurationMilliseconds / 1000),
         10,
@@ -699,7 +696,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.inputUnits).toBe(25)
       expect(result.outputUnits).toBe(1_172)
       expect(result.generationSpeed).toBeCloseTo(
-        1_024 / (result.totalDurationMilliseconds / 1000),
+        1_024 / (result.generationDurationMilliseconds! / 1000),
         10,
       )
       expect(result.throughputSpeed).toBeCloseTo(
@@ -893,7 +890,7 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('calculates speed from total duration even when a single streaming chunk is returned', async () => {
+  it('calculates generation speed from the generation window for a single streaming chunk', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
@@ -929,7 +926,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.issues).toEqual([])
       expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
       expect(result.generationSpeed).toBeCloseTo(
-        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        result.outputUnits! / (result.generationDurationMilliseconds! / 1000),
         10,
       )
       expect(result.throughputSpeed).toBeCloseTo(
@@ -951,7 +948,7 @@ describe('formal request execution against immutable plans', () => {
     }
   })
 
-  it('calculates speed from total duration across a very short multi-chunk generation phase', async () => {
+  it('calculates generation speed over a very short multi-chunk generation phase', async () => {
     const server = createServer((request, response) => {
       request.resume()
       response.writeHead(200, {
@@ -1002,7 +999,7 @@ describe('formal request execution against immutable plans', () => {
       expect(result.issues).toEqual([])
       expect(result.generationDurationMilliseconds).toBeGreaterThanOrEqual(0)
       expect(result.generationSpeed).toBeCloseTo(
-        result.outputUnits! / (result.totalDurationMilliseconds / 1000),
+        result.outputUnits! / (result.generationDurationMilliseconds! / 1000),
         10,
       )
       expect(result.throughputSpeed).toBeCloseTo(

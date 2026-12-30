@@ -4,6 +4,7 @@ import {
 } from '@modules/measurement'
 import {
   observationGatewayAvailabilitySql,
+  observationGenerationDurationSql,
   observationLatencySql,
 } from '@modules/observation'
 import { Prisma } from '@prisma/generated/client'
@@ -180,10 +181,10 @@ function sampleRowsCte(scope: MonitorSampleQueryScope, probeObservationIdsSql?: 
         usage."outputUnits",
         CASE
           WHEN observation.succeeded
-            AND timing."totalDurationMilliseconds" > 0
+            AND ${observationGenerationDurationSql()} > 0
             AND usage."outputUnits" > 0
             THEN usage."outputUnits"
-              / (timing."totalDurationMilliseconds" / 1000.0)
+              / (${observationGenerationDurationSql()} / 1000.0)
           ELSE NULL
         END AS "generationSpeed",
         CASE

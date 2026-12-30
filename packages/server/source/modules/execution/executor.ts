@@ -455,6 +455,7 @@ export async function executeFormalRequest(input: ExecuteFormalRequestInput): Pr
       protocol: target.requestProtocol,
       succeeded,
       totalDurationMilliseconds,
+      generationDurationMilliseconds,
       inputUnits,
       outputUnits,
       plan: {

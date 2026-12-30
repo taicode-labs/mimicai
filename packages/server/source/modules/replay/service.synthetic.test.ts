@@ -222,7 +222,7 @@ describe('generic prompt synthetic replay', () => {
         expect(request.generationSpeed).not.toBeNull()
         expect(request.totalDurationMilliseconds).toBeGreaterThan(0)
         expect(request.generationSpeed!).toBeCloseTo(
-          8 / (request.totalDurationMilliseconds / 1000),
+          8 / ((request.totalDurationMilliseconds - request.latencyMilliseconds!) / 1000),
           6,
         )
         expect(request.generationSpeed!).toBeGreaterThan(50)

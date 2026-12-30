@@ -1,5 +1,6 @@
 import {
   observationGatewayAvailabilitySql,
+  observationGenerationDurationSql,
   observationLatencySql,
   observationPlanTotalDurationSql,
 } from '@modules/observation'
@@ -70,6 +71,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         observation."startedTime" AS started_time,
         observation."finishedTime" AS finished_time,
         ${observationLatencySql()} AS latency_milliseconds,
+        ${observationGenerationDurationSql()} AS generation_duration_milliseconds,
         timing."totalDurationMilliseconds" AS total_duration_milliseconds,
         usage."inputUnits" AS input_units,
         usage."outputUnits" AS output_units,
@@ -81,6 +83,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         plan.streaming AS plan_streaming,
         plan."associationValid" AS plan_association_valid,
         plan."latencyMilliseconds" AS plan_latency_milliseconds,
+        plan."generationSpeed" AS plan_generation_speed,
         ${observationPlanTotalDurationSql()} AS plan_total_duration_milliseconds,
         plan."inputUnits" AS plan_input_units,
         plan."outputUnits" AS plan_output_units,
@@ -224,10 +227,9 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         END AS planned_latency_milliseconds,
         CASE
           WHEN base.plan_id IS NOT NULL
-            AND base.plan_total_duration_milliseconds > 0
+            AND base.plan_generation_speed > 0
             AND base.plan_output_units > 0
-            THEN base.plan_output_units
-              / (base.plan_total_duration_milliseconds / 1000.0)
+            THEN base.plan_generation_speed
           ELSE NULL
         END AS planned_generation_speed,
         CASE
@@ -275,18 +277,19 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
           AND assessed.planned_latency_milliseconds IS NOT NULL
         ) AS formal_usable,
         CASE
-          WHEN assessed.succeeded AND assessed.total_duration_milliseconds > 0 THEN
+          WHEN assessed.succeeded
+            AND assessed.generation_duration_milliseconds > 0 THEN
             CASE
               WHEN assessed.valid_plan AND assessed.protocol_converted THEN
                 CASE
                   WHEN assessed.plan_output_units > 0
                     THEN assessed.plan_output_units
-                      / (assessed.total_duration_milliseconds / 1000.0)
+                      / (assessed.generation_duration_milliseconds / 1000.0)
                   ELSE NULL
                 END
               WHEN assessed.output_units > 0
                 THEN assessed.output_units
-                  / (assessed.total_duration_milliseconds / 1000.0)
+                  / (assessed.generation_duration_milliseconds / 1000.0)
               ELSE NULL
             END
           ELSE NULL
@@ -519,6 +522,7 @@ export function monitorSampleCtes(scope: MonitorSampleQueryScope): Prisma.Sql {
         prepared.valid_plan AS "planAssociationValid",
         (
           prepared.valid_plan
+          AND prepared.streaming
           AND prepared.planned_generation_speed IS NOT NULL
         ) AS "requiresGenerationSpeed",
         (

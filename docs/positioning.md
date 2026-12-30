@@ -62,7 +62,7 @@ MimicAI 把不可控的真实模型替换成稳定、可校准的模拟上游，
 3. **生成速度损失**：`generationSpeedLoss`；
 4. **吞吐速度损失**：`throughputSpeedLoss`。
 
-延迟损失衡量首个内容到达前的额外成本；耗时损失衡量完整请求从发出到响应完全读完的额外成本。两项都扣除模拟计划成本和同批 MimicAI 自测基准，但使用不同的观测端点，不能互相替代。生成速度损失与吞吐速度损失采用不同计量口径，始终分别展示，不合并成一个复合速度值；两者都基于完整请求耗时计算，不从总耗时中减去首内容延迟。
+延迟损失衡量首个内容到达前的额外成本；耗时损失衡量完整请求从发出到响应完全读完的额外成本。两项都扣除模拟计划成本和同批 MimicAI 自测基准，但使用不同的观测端点，不能互相替代。生成速度损失与吞吐速度损失采用不同阶段和计量口径，始终分别展示，不合并成一个复合速度值：生成速度只衡量首内容之后的输出阶段，吞吐速度衡量完整请求内的输入与输出总量。
 
 延迟损失还需要三项拆分来回答“损失发生在哪里”：
 
@@ -139,19 +139,34 @@ throughputSpeedLoss =
 - 非流式请求的 `latencyMilliseconds` 等于完整响应到达耗时；
 - `totalDurationMilliseconds` 是从发出请求到完整读取响应的总耗时，也是耗时损失与两项速度的计算基础；
 - `gatewayDurationMilliseconds` 以完整请求耗时为观测端点，扣除不可变模拟计划的完整耗时和同批 MimicAI 自测耗时；
-- 同一协议下，成功请求无论流式还是非流式，生成速度都按 `outputUnits / (totalDurationMilliseconds / 1000)` 计算；吞吐速度同时计入输入与输出：
+- 流式成功请求的生成阶段耗时为 `totalDurationMilliseconds - latencyMilliseconds`，生成速度按该阶段计算；非流式响应无法区分首内容到达和后续生成，因此不计算生成速度。吞吐速度同时计入输入与输出，并按完整请求耗时计算：
 
 ```text
+observedGenerationSpeed =
+  outputUnits
+  / ((totalDurationMilliseconds - latencyMilliseconds) / 1000)
+
 observedThroughputSpeed =
   (inputUnits + outputUnits)
   / (totalDurationMilliseconds / 1000)
 ```
 
-- 模拟计划侧的基准速度使用完整计划耗时：生成速度为 `plan.outputUnits / (plan.totalDurationMilliseconds / 1000)`，吞吐速度为 `(plan.inputUnits + plan.outputUnits) / (plan.totalDurationMilliseconds / 1000)`；
-- 当目标网关实际转发到 MimicAI 的协议与客户端请求协议不同时，网关回写的用量计数可能来自转换后的请求或另一套协议计量体系，不能与计划单位直接相除；此时以模拟计划固化的输入/输出单位作为本次交付的工作量，按完整实测耗时折算实测速度，再与计划速度比较，避免把计量口径差异误判为速度损失；
+- 模拟计划侧的生成速度使用生成阶段耗时 `plan.generationDurationMilliseconds`，吞吐速度使用完整计划耗时：
+
+```text
+plannedGenerationSpeed =
+  plan.outputUnits
+  / (plan.generationDurationMilliseconds / 1000)
+
+plannedThroughputSpeed =
+  (plan.inputUnits + plan.outputUnits)
+  / (plan.totalDurationMilliseconds / 1000)
+```
+
+- 当目标网关实际转发到 MimicAI 的协议与客户端请求协议不同时，网关回写的用量计数可能来自转换后的请求或另一套协议计量体系，不能与计划单位直接相除；此时以模拟计划固化的输入/输出单位作为本次交付的工作量，生成速度按实测生成阶段、吞吐速度按完整实测耗时折算，再与计划速度比较，避免把计量口径差异误判为速度损失；
 - 无论上游发生了何种协议转换，目标网关返回给客户端的结果都必须符合任务声明的请求协议，执行器也严格按该协议解析；`plan.responseProtocol` 仅描述 MimicAI 实际收到的上游协议，不能作为兼容目标网关错误响应格式的依据；
 - 时延预设中的 `latencyMilliseconds` 与 `generationSpeed` 仍用于安排模拟响应：首内容在延迟点返回，后续内容按生成阶段铺开，完整计划耗时等于首内容延迟与生成阶段时长之和；
-- 速度统一按完整请求时间计算，不从总耗时中减去首内容延迟，避免网关缓冲或极短分片把速度放大成不稳定值；
+- 生成速度只使用首内容之后的生成阶段，吞吐速度使用完整请求耗时；两项指标不再在正常同协议样本上退化为同一个损耗比例；
 - 协议响应中的 `usage` 缺失、为零或不可用时，不把它当作真实零用量：原始输入单位回退为按实际请求内容估算，输出单位回退为按实际响应内容估算并如实记录；同协议速度对比使用该实测用量，跨协议速度对比使用模拟计划的工作量单位；
 - 数据库、API、模拟计划和计算链路统一使用中立单位 `inputUnits` / `outputUnits` 与浮点毫秒；具体协议的单位名称由协议适配器在展示边界解释。
 

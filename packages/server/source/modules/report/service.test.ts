@@ -246,9 +246,31 @@ describe('realtime report and export', () => {
       outputUnits: 90,
     },
   } as const
-  const firstFormalSpeedLoss = 1 - 1000 / 1050
-  const secondFormalSpeedLoss = 1 - 1000 / 1025
-  const formalSpeedLossAverage = (firstFormalSpeedLoss + secondFormalSpeedLoss) / 3
+  const generationSpeedLosses = [
+    1 - 90 / ((1_050 - 95) / 1_000) / 100,
+    1 - 90 / ((1_025 - 90) / 1_000) / 100,
+    1 - 90 / ((1_000 - 85) / 1_000) / 100,
+  ] as const
+  const throughputSpeedLosses = [
+    1 - 1_000 / 1_050,
+    1 - 1_000 / 1_025,
+    0,
+  ] as const
+  const firstFormalGenerationSpeedLoss = generationSpeedLosses[0]
+  const secondFormalGenerationSpeedLoss = generationSpeedLosses[1]
+  const thirdFormalGenerationSpeedLoss = generationSpeedLosses[2]
+  const firstFormalThroughputSpeedLoss = throughputSpeedLosses[0]
+  const secondFormalThroughputSpeedLoss = throughputSpeedLosses[1]
+  const generationSpeedLossAverage = (
+    firstFormalGenerationSpeedLoss
+    + secondFormalGenerationSpeedLoss
+    + thirdFormalGenerationSpeedLoss
+  ) / 3
+  const throughputSpeedLossAverage = (
+    firstFormalThroughputSpeedLoss
+    + secondFormalThroughputSpeedLoss
+    + throughputSpeedLosses[2]
+  ) / 3
 
   beforeAll(async () => {
     testApp = await createTestApp()
@@ -509,7 +531,7 @@ describe('realtime report and export', () => {
       inputUnits: 30,
       outputUnits: 270,
       totalUnits: 300,
-      generationSpeedAverage: (90 / 1.05 + 90 / 1.025 + 90) / 3,
+      generationSpeedAverage: (90 / 0.955 + 90 / 0.935 + 90 / 0.915) / 3,
       throughputSpeedAverage: (100 / 1.05 + 100 / 1.025 + 100) / 3,
     })
     expect(report.availabilityBuckets.length).toBeGreaterThan(1)
@@ -575,12 +597,12 @@ describe('realtime report and export', () => {
       },
     })
     expect(report.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
-      .toBeCloseTo(formalSpeedLossAverage, 6)
+      .toBeCloseTo(generationSpeedLossAverage, 6)
     expect(report.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
-      .toBeCloseTo(formalSpeedLossAverage, 6)
+      .toBeCloseTo(throughputSpeedLossAverage, 6)
     expect(report.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v5',
+      methodologyVersion: 'mimicai-attribution-v6',
       comparisons: {
         total: 4,
         complete: 3,
@@ -626,16 +648,22 @@ describe('realtime report and export', () => {
       plan: {
         sampleSize: 3,
         latencyAverageMilliseconds: 100,
-        generationSpeedAverage: 90,
+        generationSpeedAverage: 100,
         throughputSpeedAverage: 100,
       },
     })
-    expect(report.summary.attribution.generationSpeedLoss.average).toBeCloseTo(formalSpeedLossAverage, 10)
-    expect(report.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(secondFormalSpeedLoss, 10)
-    expect(report.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(firstFormalSpeedLoss, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(formalSpeedLossAverage, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(secondFormalSpeedLoss, 10)
-    expect(report.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(firstFormalSpeedLoss, 10)
+    expect(report.summary.attribution.generationSpeedLoss.average)
+      .toBeCloseTo(generationSpeedLossAverage, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p50)
+      .toBeCloseTo(secondFormalGenerationSpeedLoss, 10)
+    expect(report.summary.attribution.generationSpeedLoss.p95)
+      .toBeCloseTo(firstFormalGenerationSpeedLoss, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.average)
+      .toBeCloseTo(throughputSpeedLossAverage, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p50)
+      .toBeCloseTo(secondFormalThroughputSpeedLoss, 10)
+    expect(report.summary.attribution.throughputSpeedLoss.p95)
+      .toBeCloseTo(firstFormalThroughputSpeedLoss, 10)
     const formal = report.requests.filter((request) => request.phase === 'formal')
     expect(formal.map((request) => request.attribution?.gatewayLatencyMilliseconds)).toEqual([
       -15,
@@ -656,9 +684,14 @@ describe('realtime report and export', () => {
       gatewayDurationMilliseconds: 40,
       validity: 'valid',
     })
-    expect(formal[0]?.attribution?.generationSpeedLoss).toBeCloseTo(firstFormalSpeedLoss, 6)
-    expect(formal[0]?.attribution?.throughputSpeedLoss).toBeCloseTo(firstFormalSpeedLoss, 6)
-    expect(formal[1]?.attribution?.generationSpeedLoss).toBeCloseTo(secondFormalSpeedLoss, 6)
+    expect(formal[0]?.attribution?.generationSpeedLoss)
+      .toBeCloseTo(firstFormalGenerationSpeedLoss, 6)
+    expect(formal[0]?.attribution?.throughputSpeedLoss)
+      .toBeCloseTo(firstFormalThroughputSpeedLoss, 6)
+    expect(formal[1]?.attribution?.generationSpeedLoss)
+      .toBeCloseTo(secondFormalGenerationSpeedLoss, 6)
+    expect(formal[1]?.attribution?.throughputSpeedLoss)
+      .toBeCloseTo(secondFormalThroughputSpeedLoss, 6)
     expect(formal[2]?.attribution?.throughputSpeedLoss).toBeCloseTo(0, 6)
   })
 
@@ -772,9 +805,9 @@ describe('realtime report and export', () => {
     const speedLosses = speedLossSorted.list.map((item) => (
       item.generationSpeedLoss ?? item.throughputSpeedLoss
     ))
-    expect(speedLosses[0]).toBeCloseTo(0, 6)
-    expect(speedLosses[1]).toBeCloseTo(secondFormalSpeedLoss, 6)
-    expect(speedLosses[2]).toBeCloseTo(firstFormalSpeedLoss, 6)
+    expect(speedLosses[0]).toBeCloseTo(thirdFormalGenerationSpeedLoss, 6)
+    expect(speedLosses[1]).toBeCloseTo(secondFormalGenerationSpeedLoss, 6)
+    expect(speedLosses[2]).toBeCloseTo(firstFormalGenerationSpeedLoss, 6)
     expect(speedLosses[3]).toBeNull()
 
     const failed = await query({
@@ -1246,9 +1279,12 @@ describe('realtime report and export', () => {
     expect(markdownData.content).toContain('启动预检不进入以上统计，也不进入损耗公式。')
     expect(markdownData.content).toContain('-21.00 ms / -21.00 ms / -15.00 ms')
     expect(markdownData.content).toContain('14.00 ms / 14.00 ms / 40.00 ms')
+    expect(markdownData.content).toContain('3.71% / 3.74% / 5.76%')
     expect(markdownData.content).toContain('2.40% / 2.44% / 4.76%')
-    expect(markdownData.content).toContain('延迟 100.00 ms，生成速度 90.00 token/s')
-    expect(markdownData.content).toContain('mimicai-attribution-v5')
+    expect(markdownData.content).toContain(
+      '延迟 100.00 ms，生成速度 100.00 token/s，吞吐速度 100.00 token/s',
+    )
+    expect(markdownData.content).toContain('mimicai-attribution-v6')
     expect(markdownData.content).toContain('-21.00 ms')
     expect(markdownData.content).toContain('95% CI')
     expect(markdownData.content).toContain('4.76%')
@@ -1268,15 +1304,23 @@ describe('realtime report and export', () => {
       'throughputSpeedLoss = 1 - observedThroughputSpeed / plannedThroughputSpeed',
     )
     expect(markdownData.content).toContain(
-      'generationSpeed = outputUnits / (totalDurationMilliseconds / 1000)',
+      'generationDurationMilliseconds = totalDurationMilliseconds - latencyMilliseconds',
+    )
+    expect(markdownData.content).toContain(
+      'generationSpeed = outputUnits / (generationDurationMilliseconds / 1000)',
     )
     expect(markdownData.content).toContain(
       'throughputSpeed = (inputUnits + outputUnits) / (totalDurationMilliseconds / 1000)',
     )
     expect(markdownData.content).toContain(
-      'plannedSpeed = protocolUnits / (plan.totalDurationMilliseconds / 1000)',
+      'plannedGenerationSpeed = plan.outputUnits / (plan.generationDurationMilliseconds / 1000)',
     )
-    expect(markdownData.content).toContain('速度由完整请求耗时计算。')
+    expect(markdownData.content).toContain(
+      'plannedThroughputSpeed = (plan.inputUnits + plan.outputUnits) / (plan.totalDurationMilliseconds / 1000)',
+    )
+    expect(markdownData.content).toContain(
+      '生成速度只使用首内容之后的生成阶段，吞吐速度使用完整请求耗时。',
+    )
     expect(markdownData.content).toContain(
       'mimicaiServiceLatencyMilliseconds = directMimicaiProbeDurationMilliseconds',
     )

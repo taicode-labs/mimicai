@@ -3,25 +3,27 @@ import { describe, expect, it } from 'vitest'
 import { observationSpeeds, protocolSpeeds } from './speed'
 
 describe('protocolSpeeds', () => {
-  it('uses the complete request duration for generation and throughput speed', () => {
+  it('uses the generation window for generation speed and total duration for throughput speed', () => {
     expect(protocolSpeeds({
       inputUnits: 25,
       outputUnits: 100,
-      durationMilliseconds: 2_000,
+      totalDurationMilliseconds: 2_000,
+      generationDurationMilliseconds: 1_500,
     })).toEqual({
-      generationSpeed: 50,
+      generationSpeed: 100 / 1.5,
       throughputSpeed: 62.5,
     })
   })
 
-  it('supports every response mode because it only depends on usage and total duration', () => {
+  it('does not report generation speed without a separate generation window', () => {
     expect(protocolSpeeds({
-      inputUnits: 0,
+      inputUnits: 10,
       outputUnits: 10,
-      durationMilliseconds: 500,
+      totalDurationMilliseconds: 500,
+      generationDurationMilliseconds: null,
     })).toEqual({
-      generationSpeed: 20,
-      throughputSpeed: 20,
+      generationSpeed: null,
+      throughputSpeed: 40,
     })
   })
 
@@ -29,7 +31,8 @@ describe('protocolSpeeds', () => {
     expect(protocolSpeeds({
       inputUnits: 10,
       outputUnits: 20,
-      durationMilliseconds: 0,
+      totalDurationMilliseconds: 0,
+      generationDurationMilliseconds: 0,
     })).toEqual({
       generationSpeed: null,
       throughputSpeed: null,
@@ -37,15 +40,17 @@ describe('protocolSpeeds', () => {
     expect(protocolSpeeds({
       inputUnits: null,
       outputUnits: 20,
-      durationMilliseconds: 1_000,
+      totalDurationMilliseconds: 1_000,
+      generationDurationMilliseconds: 800,
     })).toEqual({
-      generationSpeed: 20,
+      generationSpeed: 25,
       throughputSpeed: null,
     })
     expect(protocolSpeeds({
       inputUnits: 10,
       outputUnits: 0,
-      durationMilliseconds: 1_000,
+      totalDurationMilliseconds: 1_000,
+      generationDurationMilliseconds: 800,
     })).toEqual({
       generationSpeed: null,
       throughputSpeed: 10,
@@ -59,6 +64,7 @@ describe('observationSpeeds', () => {
       protocol: 'openai-chat-completions',
       succeeded: true,
       totalDurationMilliseconds: 2_000,
+      generationDurationMilliseconds: 1_500,
       inputUnits: 25,
       outputUnits: 100,
       plan: {
@@ -71,16 +77,17 @@ describe('observationSpeeds', () => {
         outputUnits: 80,
       },
     })).toEqual({
-      generationSpeed: 50,
+      generationSpeed: 100 / 1.5,
       throughputSpeed: 62.5,
     })
   })
 
-  it('uses planned workload units when protocol conversion rewrites usage', () => {
+  it('uses planned workload units in the matching phase when protocol conversion rewrites usage', () => {
     const speeds = observationSpeeds({
       protocol: 'google-gemini',
       succeeded: true,
       totalDurationMilliseconds: 17_034.412401,
+      generationDurationMilliseconds: 7_034.412401,
       inputUnits: 25,
       outputUnits: 1172,
       plan: {
@@ -93,7 +100,7 @@ describe('observationSpeeds', () => {
         outputUnits: 1_024,
       },
     })
-    expect(speeds.generationSpeed).toBeCloseTo(1_024 / 17.034412401, 10)
+    expect(speeds.generationSpeed).toBeCloseTo(1_024 / 7.034412401, 10)
     expect(speeds.throughputSpeed).toBeCloseTo(17_527 / 17.034412401, 10)
   })
 
@@ -102,6 +109,7 @@ describe('observationSpeeds', () => {
       protocol: 'google-gemini',
       succeeded: true,
       totalDurationMilliseconds: 2_000,
+      generationDurationMilliseconds: 1_500,
       inputUnits: 25,
       outputUnits: 100,
       plan: {
@@ -114,13 +122,14 @@ describe('observationSpeeds', () => {
         outputUnits: 1_024,
       },
     })).toEqual({
-      generationSpeed: 50,
+      generationSpeed: 100 / 1.5,
       throughputSpeed: 62.5,
     })
     expect(observationSpeeds({
       protocol: 'google-gemini',
       succeeded: false,
       totalDurationMilliseconds: 2_000,
+      generationDurationMilliseconds: 1_500,
       inputUnits: 25,
       outputUnits: 100,
       plan: null,

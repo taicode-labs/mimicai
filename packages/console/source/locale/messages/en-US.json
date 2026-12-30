@@ -1722,7 +1722,7 @@
   "显示": "Show",
   "测试请求比同批模拟请求多出的首内容耗时；流式为首个内容单元，非流式为完整响应。": "Extra time to first content compared with same-batch simulated requests; for streaming this is the first content unit, for non-streaming the complete response.",
   "测试请求比同批模拟请求多出的完整请求总耗时。": "Extra complete request duration compared with same-batch simulated requests.",
-  "按完整请求耗时计算的输出生成速度，相对同批模拟基准的变化。": "Output generation speed measured over the complete request duration, relative to the same-batch simulation baseline.",
+  "扣除首内容延迟后，仅按生成阶段耗时计算的输出速度，相对同批模拟基准的变化。非流式请求无法单独拆分生成阶段，因此不计算该项。": "Output speed measured only over the generation window after first content, relative to the same-batch simulation baseline. Non-streaming responses do not expose a separate generation window, so this metric is not calculated for them.",
   "按完整请求耗时计算的输入与输出总量处理速度，相对同批模拟基准的变化。": "Combined input and output processing speed measured over the complete request duration, relative to the same-batch simulation baseline.",
   "网关增加首内容延迟": "Gateway adds time to first content",
   "网关增加完成耗时": "Gateway adds completion time",

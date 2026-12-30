@@ -541,23 +541,28 @@ describe('unified observation persistence', () => {
     expect(aggregate?.gatewayDuration?.estimateMilliseconds)
       .toBeCloseTo(expectedGatewayDurations[1]!, 10)
     const formalDurationsMilliseconds = [120.5, 121.75, 123]
-    const expectedSpeedLoss = formalDurationsMilliseconds.reduce(
+    const expectedThroughputSpeedLoss = formalDurationsMilliseconds.reduce(
       (sum, duration) => sum + (1 - plannedTotalDurationMilliseconds / duration),
       0,
     ) / formalDurationsMilliseconds.length
+    const generationDurationMilliseconds = 1.375
+    const expectedGenerationSpeedLoss = formalDurationsMilliseconds.reduce(
+      (sum) => sum + (1 - (100 / (generationDurationMilliseconds / 1_000)) / 100.025),
+      0,
+    ) / formalDurationsMilliseconds.length
     expect(aggregate?.speedLoss.generation?.estimate).toBeCloseTo(
-      expectedSpeedLoss,
+      expectedGenerationSpeedLoss,
       10,
     )
     expect(aggregate?.speedLoss.throughput?.estimate).toBeCloseTo(
-      expectedSpeedLoss,
+      expectedThroughputSpeedLoss,
       10,
     )
     expect(aggregate?.validityReasons).toEqual([])
     const summary = summarizeObservationAnalysis(analysis)
     expect(summary).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v5',
+      methodologyVersion: 'mimicai-attribution-v6',
       mimicaiServiceLatency: { sampleSize: 3 },
       gatewayEmptyLatency: { sampleSize: 3 },
       gatewayPayloadLatency: { sampleSize: 3 },
@@ -578,7 +583,7 @@ describe('unified observation persistence', () => {
       },
     })
     expect(summary.plan.generationSpeedAverage).toBeCloseTo(
-      100 / (plannedTotalDurationMilliseconds / 1_000),
+      100.025,
       10,
     )
     expect(summary.plan.throughputSpeedAverage).toBeCloseTo(

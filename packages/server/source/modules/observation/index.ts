@@ -30,6 +30,7 @@ export {
   gatewayAvailabilityOfObservation,
   observationGatewayAvailabilitySql,
   observationGenerationDurationMilliseconds,
+  observationGenerationDurationSql,
   observationLatencyMilliseconds,
   observationLatencySql,
   observationPlanTiming,

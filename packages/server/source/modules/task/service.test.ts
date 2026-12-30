@@ -559,8 +559,10 @@ describe('test task comparison groups and gateway latency attribution', () => {
       && request.concurrency === 1
     ))).toBe(true)
     for (const request of formal) {
-      expect(request.generationSpeed).toBe(
-        (request.outputUnits ?? 0) / (request.totalDurationMilliseconds / 1000),
+      expect(request.generationSpeed).toBeCloseTo(
+        (request.outputUnits ?? 0)
+          / ((request.totalDurationMilliseconds - request.latencyMilliseconds!) / 1000),
+        10,
       )
       expect(request.throughputSpeed).toBe(
         ((request.inputUnits ?? 0) + (request.outputUnits ?? 0))

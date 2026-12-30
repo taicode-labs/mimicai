@@ -11,6 +11,7 @@ import type { ObservationFactRow } from '@modules/observation'
 import {
   gatewayAvailabilityOfObservation,
   loadExecutionObservationFactsBatch,
+  observationGenerationDurationMilliseconds,
   observationLatencyMilliseconds,
   refreshExecutionAnalysesFromFacts,
 } from '@modules/observation'
@@ -62,12 +63,24 @@ function executionRequestPhaseOf(phase: ObservationFactRow['phase']): TestExecut
 }
 
 export function executionMetricRowOf(row: ObservationFactRow, phase: TestExecutionRequestPhase): TestExecutionRequestMetricRow {
+  const timingFact = row.timing === null
+    ? null
+    : {
+        streaming: row.streaming,
+        latencySource: row.timing.latencySource,
+        firstByteMilliseconds: row.timing.firstByteMilliseconds,
+        firstContentMilliseconds: row.timing.firstContentMilliseconds,
+        totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+      }
   const inputUnits = row.usage?.inputUnits ?? null
   const outputUnits = row.usage?.outputUnits ?? null
   const speeds = observationSpeeds({
     protocol: row.protocol,
     succeeded: row.succeeded,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+    generationDurationMilliseconds: timingFact === null
+      ? null
+      : observationGenerationDurationMilliseconds(timingFact),
     inputUnits,
     outputUnits,
     plan: row.plan === null
@@ -96,15 +109,9 @@ export function executionMetricRowOf(row: ObservationFactRow, phase: TestExecuti
       planAssociationValid: row.plan?.associationValid ?? null,
       metadata: row.metadata,
     }),
-    latencyMilliseconds: row.timing === null
+    latencyMilliseconds: timingFact === null
       ? null
-      : observationLatencyMilliseconds({
-          streaming: row.streaming,
-          latencySource: row.timing.latencySource,
-          firstByteMilliseconds: row.timing.firstByteMilliseconds,
-          firstContentMilliseconds: row.timing.firstContentMilliseconds,
-          totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
-        }),
+      : observationLatencyMilliseconds(timingFact),
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits,
     outputUnits,

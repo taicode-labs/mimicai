@@ -142,7 +142,7 @@ describe('same-group concurrent latency attribution', () => {
     })
 
     expect(result.validity).toBe('valid')
-    expect(result.methodologyVersion).toBe('mimicai-attribution-v5')
+    expect(result.methodologyVersion).toBe('mimicai-attribution-v6')
     expect(result.counts).toMatchObject({
       formalTotal: 3,
       formalSuccessful: 3,
@@ -546,7 +546,7 @@ describe('observation attribution analysis', () => {
 
     expect(analysis.units).toHaveLength(1)
     expect(analysis.units[0]?.result.validity).toBe('valid')
-    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v5')
+    expect(analysis.units[0]?.result.methodologyVersion).toBe('mimicai-attribution-v6')
     expect(analysis.units[0]?.result.mimicaiServiceLatency?.estimateMilliseconds)
       .toBeCloseTo(11, 10)
     expect(analysis.units[0]?.result.gatewayEmptyLatency?.estimateMilliseconds)
@@ -556,7 +556,8 @@ describe('observation attribution analysis', () => {
     expect(analysis.units[0]?.result.gatewayLatency?.estimateMilliseconds)
       .toBeCloseTo(-40 / 3, 10)
     expect(analysis.units[0]?.result.gatewayLatency?.sampleSize).toBe(3)
-    expect(analysis.units[0]?.result.speedLoss.generation?.estimate).toBeCloseTo(-0.15, 10)
+    expect(analysis.units[0]?.result.speedLoss.generation?.estimate)
+      .toBeCloseTo(-0.126_778_894_213_505_08, 10)
     expect(analysis.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(-0.35 / 3, 10)
     expect(analysis.observations.get('formal-1')).toMatchObject({
@@ -568,7 +569,7 @@ describe('observation attribution analysis', () => {
       gatewayDurationMilliseconds: 190,
       planAssociationValid: true,
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v5',
+      methodologyVersion: 'mimicai-attribution-v6',
     })
     expect(analysis.observations.get('formal-2')?.gatewayLatencyMilliseconds).toBe(-16)
     expect(analysis.observations.get('formal-3')?.gatewayLatencyMilliseconds).toBe(-14)
@@ -942,7 +943,7 @@ describe('observation attribution analysis', () => {
       .toBeCloseTo(10, 10)
   })
 
-  it('computes speed loss for non-streaming requests from total-duration speeds', () => {
+  it('keeps non-streaming throughput speed and leaves generation speed unavailable', () => {
     const nonStreamingContext: ObservationContextFact = {
       ...testContext,
       streaming: false,
@@ -965,12 +966,12 @@ describe('observation attribution analysis', () => {
     const unit = analysis.units[0]!
 
     expect(unit.result.validity).toBe('valid')
-    expect(unit.result.speedLoss.generation?.sampleSize).toBe(3)
+    expect(unit.result.speedLoss.generation).toBeNull()
     expect(unit.result.speedLoss.throughput?.sampleSize).toBe(3)
     expect(analysis.observations.get('formal-20')).toMatchObject({
-      plannedGenerationSpeed: 100,
+      plannedGenerationSpeed: 100 / 0.9,
       plannedThroughputSpeed: 200,
-      generationSpeedLoss: 0,
+      generationSpeedLoss: null,
       throughputSpeedLoss: 0,
     })
   })
@@ -1001,7 +1002,7 @@ describe('observation attribution analysis', () => {
     const analysis = analyzeObservations(
       Array.from({ length: 3 }, (_, index) => pairedRows({
         index: index + 30,
-        formalLatency: 17_034.24,
+        formalLatency: 10_050,
         gatewayProbe: 93.4,
         mimicaiProbe: 14.7,
         totalDurationMilliseconds: observedTotalDuration,
@@ -1016,16 +1017,21 @@ describe('observation attribution analysis', () => {
     const plannedTotalDuration = convertedPlan.timing.totalDurationMilliseconds
     expect(plannedTotalDuration).not.toBeNull()
     if (plannedTotalDuration === null) throw new Error('expected planned total duration')
-    const expectedLoss = 1
+    const expectedThroughputLoss = 1
       - plannedTotalDuration / observedTotalDuration
+    const observedGenerationDuration = observedTotalDuration - 10_050
+    const expectedGenerationLoss = 1
+      - (1_024 / (observedGenerationDuration / 1_000)) / 150
 
     expect(unit.result.validity).toBe('valid')
-    expect(observation?.plannedGenerationSpeed)
-      .toBeCloseTo(1_024 / 16.826666666666668, 10)
-    expect(observation?.generationSpeedLoss).toBeCloseTo(expectedLoss, 10)
-    expect(observation?.throughputSpeedLoss).toBeCloseTo(expectedLoss, 10)
-    expect(unit.result.speedLoss.generation?.estimate).toBeCloseTo(expectedLoss, 10)
-    expect(unit.result.speedLoss.throughput?.estimate).toBeCloseTo(expectedLoss, 10)
+    expect(observation?.plannedGenerationSpeed).toBeCloseTo(150, 10)
+    expect(observation?.generationSpeedLoss).toBeCloseTo(expectedGenerationLoss, 10)
+    expect(observation?.throughputSpeedLoss).toBeCloseTo(expectedThroughputLoss, 10)
+    expect(observation?.generationSpeedLoss).not.toBeCloseTo(expectedThroughputLoss, 6)
+    expect(unit.result.speedLoss.generation?.estimate)
+      .toBeCloseTo(expectedGenerationLoss, 10)
+    expect(unit.result.speedLoss.throughput?.estimate)
+      .toBeCloseTo(expectedThroughputLoss, 10)
   })
 
   it('reduces complete groups instead of filling missing probes from unit averages', () => {
@@ -1141,7 +1147,7 @@ describe('observation attribution analysis', () => {
 
     expect(summary.validity).toBe('valid')
     expect(summary.validityReasons).toEqual([])
-    expect(summary.methodologyVersion).toBe('mimicai-attribution-v5')
+    expect(summary.methodologyVersion).toBe('mimicai-attribution-v6')
     expect(summary.mimicaiServiceLatency).toMatchObject({
       sampleSize: 3,
       averageMilliseconds: 11,
@@ -1164,22 +1170,27 @@ describe('observation attribution analysis', () => {
     expect(summary.gatewayLatency.p99Milliseconds).toBe(-10)
     expect(summary.gatewayDuration.sampleSize).toBe(3)
     expect(summary.gatewayDuration.averageMilliseconds).toBe(189)
-    expect(summary.generationSpeedLoss.average).toBeCloseTo(-0.15, 10)
-    expect(summary.generationSpeedLoss.p50).toBeCloseTo(-0.15, 10)
-    expect(summary.generationSpeedLoss.p90).toBeCloseTo(-0.1, 10)
-    expect(summary.generationSpeedLoss.p95).toBeCloseTo(-0.1, 10)
-    expect(summary.generationSpeedLoss.p99).toBeCloseTo(-0.1, 10)
+    expect(summary.generationSpeedLoss.average)
+      .toBeCloseTo(-0.126_778_894_213_505_08, 10)
+    expect(summary.generationSpeedLoss.p50)
+      .toBeCloseTo(-0.127_041_742_286_751_36, 10)
+    expect(summary.generationSpeedLoss.p90)
+      .toBeCloseTo(-0.075_113_122_171_945_66, 10)
+    expect(summary.generationSpeedLoss.p95)
+      .toBeCloseTo(-0.075_113_122_171_945_66, 10)
+    expect(summary.generationSpeedLoss.p99)
+      .toBeCloseTo(-0.075_113_122_171_945_66, 10)
     expect(summary.throughputSpeedLoss.average).toBeCloseTo(-0.35 / 3, 10)
     expect(summary.throughputSpeedLoss.p50).toBeCloseTo(-0.1, 10)
     expect(summary.throughputSpeedLoss.p90).toBeCloseTo(-0.1, 10)
     expect(summary.throughputSpeedLoss.p95).toBeCloseTo(-0.1, 10)
     expect(summary.throughputSpeedLoss.p99).toBeCloseTo(-0.1, 10)
-    expect(summary.plan).toEqual({
+    expect(summary.plan).toMatchObject({
       sampleSize: 3,
       latencyAverageMilliseconds: 100,
-      generationSpeedAverage: 100,
       throughputSpeedAverage: 200,
     })
+    expect(summary.plan.generationSpeedAverage).toBeCloseTo(100 / 0.9, 10)
   })
 
   it('keeps invalid units visible while excluding them from summary distributions', () => {
@@ -1274,7 +1285,7 @@ describe('observation attribution analysis', () => {
           key: `${unit.key}:v5`,
           result: {
             ...unit.result,
-            methodologyVersion: 'mimicai-attribution-v6',
+            methodologyVersion: 'mimicai-attribution-v7',
           },
         },
       ],

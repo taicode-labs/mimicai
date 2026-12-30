@@ -297,14 +297,23 @@ function prepareFormalObservation(row: ObservationAnalysisRow): PreparedFormalOb
     : protocolSpeeds({
         inputUnits: plan.timing.inputUnits,
         outputUnits: plan.timing.outputUnits,
-        durationMilliseconds: plan.timing.totalDurationMilliseconds,
+        totalDurationMilliseconds: plan.timing.totalDurationMilliseconds,
+        generationDurationMilliseconds: plan.timing.generationDurationMilliseconds,
       })
   const plannedGenerationSpeed = plannedSpeeds.generationSpeed
   const plannedThroughputSpeed = plannedSpeeds.throughputSpeed
+  const observedGenerationDurationMilliseconds = row.streaming
+    && row.succeeded
+    && row.latencyMilliseconds !== null
+    && row.totalDurationMilliseconds !== null
+    && row.totalDurationMilliseconds >= row.latencyMilliseconds
+      ? row.totalDurationMilliseconds - row.latencyMilliseconds
+      : null
   const observedSpeeds = observationSpeeds({
     protocol: row.protocol,
     succeeded: row.succeeded,
     totalDurationMilliseconds: row.totalDurationMilliseconds,
+    generationDurationMilliseconds: observedGenerationDurationMilliseconds,
     inputUnits: row.inputUnits,
     outputUnits: row.outputUnits,
     plan: plan === null
@@ -654,7 +663,11 @@ export function analyzeObservations(rows: readonly ObservationAnalysisRow[], opt
       )
     }))
     const requiredSpeedMetrics: SpeedMetric[] = []
-    if ([...preparedFormal.values()].some((item) => item.input.validPlan && item.plannedGenerationSpeed !== null)) {
+    if ([...preparedFormal.values()].some((item) => (
+      item.input.validPlan
+      && item.row.streaming
+      && item.plannedGenerationSpeed !== null
+    ))) {
       requiredSpeedMetrics.push('generation')
     }
     if ([...preparedFormal.values()].some((item) => item.input.validPlan && item.plannedThroughputSpeed !== null)) {

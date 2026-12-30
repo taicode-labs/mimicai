@@ -805,6 +805,15 @@ describe('realtime gateway monitors', () => {
       mimicaiProbeSuccess: 4,
     })
     expect(detail.summary.attribution.units).toHaveLength(1)
+    const generationSpeedLosses = [60, 61, 62].map((latency) => (
+      1 - 8 / ((525 - latency) / 1_000) / 20
+    ))
+    const generationSpeedLossAverage = generationSpeedLosses.reduce(
+      (sum, value) => sum + value,
+      0,
+    ) / generationSpeedLosses.length
+    const generationSpeedLossP50 = generationSpeedLosses[1]!
+    const generationSpeedLossP95 = generationSpeedLosses[0]!
     expect(detail.summary.attribution.units[0]?.result).toMatchObject({
       validity: 'valid',
       counts: {
@@ -840,12 +849,12 @@ describe('realtime gateway monitors', () => {
       },
     })
     expect(detail.summary.attribution.units[0]?.result.speedLoss.generation?.estimate)
-      .toBeCloseTo(0.2, 6)
+      .toBeCloseTo(generationSpeedLossAverage, 6)
     expect(detail.summary.attribution.units[0]?.result.speedLoss.throughput?.estimate)
       .toBeCloseTo(2 / 15, 6)
     expect(detail.summary.attribution).toMatchObject({
       validity: 'valid',
-      methodologyVersion: 'mimicai-attribution-v5',
+      methodologyVersion: 'mimicai-attribution-v6',
       mimicaiServiceLatency: {
         sampleSize: 3,
         averageMilliseconds: 11,
@@ -879,13 +888,16 @@ describe('realtime gateway monitors', () => {
       plan: {
         sampleSize: 3,
         latencyAverageMilliseconds: 25,
-        generationSpeedAverage: 10 / 0.525,
+        generationSpeedAverage: 20,
         throughputSpeedAverage: 15 / 0.525,
       },
     })
-    expect(detail.summary.attribution.generationSpeedLoss.average).toBeCloseTo(0.2, 10)
-    expect(detail.summary.attribution.generationSpeedLoss.p50).toBeCloseTo(0.2, 10)
-    expect(detail.summary.attribution.generationSpeedLoss.p95).toBeCloseTo(0.2, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.average)
+      .toBeCloseTo(generationSpeedLossAverage, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p50)
+      .toBeCloseTo(generationSpeedLossP50, 10)
+    expect(detail.summary.attribution.generationSpeedLoss.p95)
+      .toBeCloseTo(generationSpeedLossP95, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.average).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p50).toBeCloseTo(2 / 15, 10)
     expect(detail.summary.attribution.throughputSpeedLoss.p95).toBeCloseTo(2 / 15, 10)

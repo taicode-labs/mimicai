@@ -11,6 +11,7 @@ import type {
 import {
   gatewayAvailabilityOfObservation,
   observationApiDetails,
+  observationGenerationDurationMilliseconds,
   observationLatencyMilliseconds,
   probePurposeOf,
 } from '@modules/observation'
@@ -464,10 +465,22 @@ export function requestView(row: ObservationDetailsRow, phase: TestExecutionRequ
   const responseSource = row.plan?.source
   const inputUnits = row.usage?.inputUnits ?? null
   const outputUnits = row.usage?.outputUnits ?? null
+  const timingFact = row.timing === null
+    ? null
+    : {
+        streaming: row.streaming,
+        latencySource: row.timing.latencySource,
+        firstByteMilliseconds: row.timing.firstByteMilliseconds,
+        firstContentMilliseconds: row.timing.firstContentMilliseconds,
+        totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+      }
   const speeds = observationSpeeds({
     protocol: row.protocol,
     succeeded: row.succeeded,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+    generationDurationMilliseconds: timingFact === null
+      ? null
+      : observationGenerationDurationMilliseconds(timingFact),
     inputUnits,
     outputUnits,
     plan: row.plan === null

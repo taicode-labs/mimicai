@@ -168,7 +168,7 @@ export function mimicaiBaselineExplanation(): string {
 }
 
 export function generationSpeedLossExplanation(): string {
-  return translate("按完整请求耗时计算的输出生成速度，相对同批模拟基准的变化。")
+  return translate("扣除首内容延迟后，仅按生成阶段耗时计算的输出速度，相对同批模拟基准的变化。非流式请求无法单独拆分生成阶段，因此不计算该项。")
 }
 
 export function generationSpeedLossDirection(): MetricDirectionExplanation {

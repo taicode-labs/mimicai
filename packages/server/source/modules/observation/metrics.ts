@@ -63,6 +63,7 @@ export function observationLatencyMilliseconds(
 export function observationGenerationDurationMilliseconds(
   fact: ObservationTimingFact,
 ): number | null {
+  if (!fact.streaming) return null
   const latency = observationLatencyMilliseconds(fact)
   const total = finiteNonNegative(fact.totalDurationMilliseconds)
   return latency === null || total === null || total < latency
@@ -167,6 +168,20 @@ export function observationLatencySql(): Prisma.Sql {
       WHEN timing."latencySource" = 'first_chunk' THEN timing."firstByteMilliseconds"
       WHEN timing."latencySource" = 'response_complete' THEN timing."totalDurationMilliseconds"
       ELSE NULL
+    END
+  `
+}
+
+export function observationGenerationDurationSql(): Prisma.Sql {
+  return Prisma.sql`
+    CASE
+      WHEN NOT observation.streaming THEN NULL
+      WHEN timing."totalDurationMilliseconds" IS NULL THEN NULL
+      WHEN ${observationLatencySql()} IS NULL THEN NULL
+      WHEN timing."totalDurationMilliseconds" < 0 THEN NULL
+      WHEN ${observationLatencySql()} < 0 THEN NULL
+      WHEN timing."totalDurationMilliseconds" < ${observationLatencySql()} THEN NULL
+      ELSE timing."totalDurationMilliseconds" - ${observationLatencySql()}
     END
   `
 }

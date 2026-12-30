@@ -6,6 +6,7 @@ import {
   gatewayAvailabilityOfObservation,
   observationApiDetails,
   type ObservationDetailsRow,
+  observationGenerationDurationMilliseconds,
   observationLatencyMilliseconds,
   probePurposeOf,
 } from '@modules/observation'
@@ -53,10 +54,22 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
   if (row.monitorId === null) {
     throw new Error('Monitor observation is missing monitorId')
   }
+  const timingFact = row.timing === null
+    ? null
+    : {
+        streaming: row.streaming,
+        latencySource: row.timing.latencySource,
+        firstByteMilliseconds: row.timing.firstByteMilliseconds,
+        firstContentMilliseconds: row.timing.firstContentMilliseconds,
+        totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
+      }
   const speeds = observationSpeeds({
     protocol: row.protocol,
     succeeded: row.succeeded,
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? null,
+    generationDurationMilliseconds: timingFact === null
+      ? null
+      : observationGenerationDurationMilliseconds(timingFact),
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,
     plan: row.plan === null
@@ -117,15 +130,9 @@ export function toSampleView(row: ObservationDetailsRow, attribution: Attributed
       planAssociationValid: row.plan?.associationValid ?? null,
       metadata: row.metadata,
     }),
-    latencyMilliseconds: row.timing === null
+    latencyMilliseconds: timingFact === null
       ? null
-      : observationLatencyMilliseconds({
-          streaming: row.streaming,
-          latencySource: row.timing.latencySource,
-          firstByteMilliseconds: row.timing.firstByteMilliseconds,
-          firstContentMilliseconds: row.timing.firstContentMilliseconds,
-          totalDurationMilliseconds: row.timing.totalDurationMilliseconds,
-        }),
+      : observationLatencyMilliseconds(timingFact),
     totalDurationMilliseconds: row.timing?.totalDurationMilliseconds ?? 0,
     inputUnits: row.usage?.inputUnits ?? null,
     outputUnits: row.usage?.outputUnits ?? null,
